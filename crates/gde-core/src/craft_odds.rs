@@ -8,11 +8,13 @@
 //! pesos do PoE2DB, os mesmos presságios —, então o simulador e as chances nunca discordam:
 //!
 //! - **Conta fechada** quando o material põe um modificador só: Transmutation, Augmentation, Regal, Exalted (um
-//!   presságio de lado ou o Homogenising mudam a pool, e a conta acompanha) e Chaos (cada modificador que pode sair
-//!   é uma parcela, com a pool que sobra depois dele).
-//! - **Sorteio repetido** quando ele põe mais de um (Alchemy põe quatro; o Omen of Greater Exaltation, dois): a
-//!   ordem importa e a conta fechada não compensa. O próprio [`craft::apply`] roda [`TRIALS`] vezes com um gerador
-//!   fixo — o resultado é sempre o mesmo para o mesmo item, e o erro fica em torno de 1 ponto percentual.
+//!   presságio de lado e o Homogenising mudam a pool, sozinhos ou juntos, e a conta acompanha) e Chaos (cada
+//!   modificador que pode sair é uma parcela, com a pool que sobra depois dele; o lado do Erasure e o Whittling
+//!   valem juntos).
+//! - **Sorteio repetido** quando ele põe mais de um (Alchemy põe quatro; o Omen of Greater Exaltation, dois, com os
+//!   outros presságios ativos valendo para os dois): a ordem importa e a conta fechada não compensa. O próprio
+//!   [`craft::apply`] roda [`TRIALS`] vezes com um gerador fixo — o resultado é sempre o mesmo para o mesmo item, e o
+//!   erro fica em torno de 1 ponto percentual.
 //!
 //! Tudo é função pura (sem iced, sem disco): a tela só pede e desenha.
 
@@ -91,10 +93,10 @@ pub fn chance_in(p: f64, n: u32) -> f64 {
     1.0 - (1.0 - p).powf(f64::from(n))
 }
 
-/// As chances de usar `mat` (com o presságio `omen`) no item. `None` quando o material não serve agora (o motivo
-/// é o de [`craft::why_not`]) ou quando ele não sorteia modificador (Divine, Annulment, essência, profanação…).
-pub fn odds(item: &CraftItem, data: &CraftClassData, mat: &Material, omen: Option<&Omen>) -> Option<Odds> {
-    odds_for_targets(item, data, mat, omen, &HashSet::new()).map(|(odds, _)| odds)
+/// As chances de usar `mat` (com os presságios ativos `omens`) no item. `None` quando o material não serve agora (o
+/// motivo é o de [`craft::why_not`]) ou quando ele não sorteia modificador (Divine, Annulment, essência, profanação…).
+pub fn odds(item: &CraftItem, data: &CraftClassData, mat: &Material, omens: &[&Omen]) -> Option<Odds> {
+    odds_for_targets(item, data, mat, omens, &HashSet::new()).map(|(odds, _)| odds)
 }
 
 /// Como [`odds`], e também a chance de pelo menos uma das famílias de `targets` sair — no sorteio repetido ela é
@@ -103,18 +105,14 @@ pub fn odds_for_targets(
     item: &CraftItem,
     data: &CraftClassData,
     mat: &Material,
-    omen: Option<&Omen>,
+    omens: &[&Omen],
     targets: &HashSet<String>,
 ) -> Option<(Odds, f64)> {
-    if craft::why_not(item, data, mat, omen).is_some() {
+    if craft::why_not(item, data, mat, omens).is_some() {
         return None;
     }
-    let efeito = omen.map(|pressagio| pressagio.effect);
-    let lado = match efeito {
-        Some(Effect::Sinistral) => Some(Side::Prefix),
-        Some(Effect::Dextral) => Some(Side::Suffix),
-        _ => None,
-    };
+    let tem = |efeito: Effect| craft::has_effect(omens, efeito);
+    let lado = craft::side_of(omens);
     let tiers = tier_map(data);
     let fechada = |item: &CraftItem, opts: PoolOpts, same_tag: bool| {
         let pool = pool(item, data, opts, same_tag);
@@ -132,14 +130,14 @@ pub fn odds_for_targets(
             raro.rarity = Rarity::Rare;
             fechada(&raro, PoolOpts { min_lvl: mat.min_lvl, side: None, rarity: None }, false)
         }
-        Action::Exalt if efeito != Some(Effect::Greater) => fechada(
+        Action::Exalt if !tem(Effect::Greater) => fechada(
             item,
             PoolOpts { min_lvl: mat.min_lvl, side: lado, rarity: None },
-            efeito == Some(Effect::Homogenising),
+            tem(Effect::Homogenising),
         ),
-        Action::Chaos => chaos(item, data, mat, lado, efeito == Some(Effect::Whittling), &tiers),
+        Action::Chaos => chaos(item, data, mat, lado, tem(Effect::Whittling), &tiers),
         Action::Alchemy | Action::Exalt => {
-            return Some(sampled(item, data, mat, omen, targets, &tiers));
+            return Some(sampled(item, data, mat, omens, targets, &tiers));
         }
         _ => return None,
     };
@@ -268,7 +266,7 @@ fn sampled(
     item: &CraftItem,
     data: &CraftClassData,
     mat: &Material,
-    omen: Option<&Omen>,
+    omens: &[&Omen],
     targets: &HashSet<String>,
     tiers: &craft::TierMap,
 ) -> (Odds, f64) {
@@ -279,7 +277,7 @@ fn sampled(
     let mut adds = 0u32;
     let peso = 1.0 / f64::from(TRIALS);
     for _ in 0..TRIALS {
-        let ApplyResult::Ok { added, .. } = craft::apply(item, data, mat, omen, &mut rnd) else { continue };
+        let ApplyResult::Ok { added, .. } = craft::apply(item, data, mat, omens, &mut rnd) else { continue };
         validas += 1;
         adds = adds.max(added.len() as u32);
         let mut vistas: HashSet<&str> = HashSet::new();
@@ -364,7 +362,7 @@ mod testes {
     fn transmutation_e_a_conta_dos_pesos() {
         let data = arco();
         let item = novo(&data, 82);
-        let odds = odds(&item, &data, moeda("transmute"), None).expect("serve num item normal");
+        let odds = odds(&item, &data, moeda("transmute"), &[]).expect("serve num item normal");
         assert!(odds.exact);
         assert!((soma(&odds) - 1.0).abs() < 1e-9, "soma {}", soma(&odds));
         // À mão: a família mais provável é o peso dela sobre o total da pool de um item mágico.
@@ -384,8 +382,8 @@ mod testes {
     fn perfect_corta_os_tiers_baixos() {
         let data = arco();
         let item = novo(&data, 82);
-        let comum = odds(&item, &data, moeda("transmute"), None).expect("serve");
-        let perfeita = odds(&item, &data, moeda("transmute:perfect"), None).expect("serve");
+        let comum = odds(&item, &data, moeda("transmute"), &[]).expect("serve");
+        let perfeita = odds(&item, &data, moeda("transmute:perfect"), &[]).expect("serve");
         assert!(perfeita.families.len() <= comum.families.len());
         for familia in &perfeita.families {
             assert!(familia.best.lvl >= moeda("transmute:perfect").min_lvl, "{}", familia.fam);
@@ -400,9 +398,49 @@ mod testes {
         let mut item = novo(&data, 82);
         item.rarity = Rarity::Rare;
         let item = com(item, &data, data.mods.iter().find(|linha| linha.gen == Side::Suffix && linha.w > 0.0).expect("há sufixo").fam.as_str());
-        let odds = odds(&item, &data, moeda("exalt"), pressagio("om-sin-exal")).expect("serve");
+        let odds = odds(&item, &data, moeda("exalt"), &[pressagio("om-sin-exal").expect("existe")]).expect("serve");
         assert!(odds.families.iter().all(|familia| familia.gen == Side::Prefix));
         assert!((soma(&odds) - 1.0).abs() < 1e-9);
+    }
+
+    /// Dois presságios: Greater + Dextral Exaltation é estimativa de dois modificadores, os dois sufixos; Sinistral +
+    /// Homogenising continua conta fechada, só com prefixos que dividem etiqueta com o item.
+    #[test]
+    fn dois_pressagios_juntos() {
+        let data = arco();
+        let mut item = novo(&data, 82);
+        item.rarity = Rarity::Rare;
+        let sufixo = data.mods.iter().find(|linha| linha.gen == Side::Suffix && linha.w > 0.0 && !linha.tags.is_empty());
+        let item = com(item, &data, sufixo.expect("há sufixo com etiqueta").fam.as_str());
+        let greater = pressagio("om-gr-exal").expect("existe");
+        let dextral = pressagio("om-dex-exal").expect("existe");
+        let dois = odds(&item, &data, moeda("exalt"), &[greater, dextral]).expect("serve");
+        assert!(!dois.exact, "dois modificadores: estimativa");
+        assert_eq!(dois.adds, 2);
+        assert!(dois.families.iter().all(|familia| familia.gen == Side::Suffix));
+        assert!((soma(&dois) - 2.0).abs() < 1e-6, "soma {}", soma(&dois));
+
+        let sinistral = pressagio("om-sin-exal").expect("existe");
+        let homogenising = pressagio("om-homo").expect("existe");
+        if let Some(juntos) = odds(&item, &data, moeda("exalt"), &[sinistral, homogenising]) {
+            let etiquetas: HashSet<&str> = item.mods[0].row.tags.iter().map(String::as_str).collect();
+            assert!(juntos.exact);
+            for familia in &juntos.families {
+                assert_eq!(familia.gen, Side::Prefix);
+                assert!(familia.best.tags.iter().any(|etiqueta| etiquetas.contains(etiqueta.as_str())), "{}", familia.fam);
+            }
+        }
+
+        // Chaos com Whittling + Sinistral Erasure: conta fechada (sai o prefixo de nível mais baixo).
+        let prefixo = data.mods.iter().find(|linha| linha.gen == Side::Prefix && linha.w > 0.0).expect("há prefixo");
+        let item = com(item, &data, prefixo.fam.as_str());
+        let whittling = pressagio("om-whit").expect("existe");
+        let erasure = pressagio("om-sin-eras").expect("existe");
+        let chaos = odds(&item, &data, moeda("chaos"), &[whittling, erasure]).expect("serve");
+        assert!(chaos.exact);
+        assert!((soma(&chaos) - 1.0).abs() < 1e-9);
+        // Presságio de outra moeda junto: não serve, como no simulador.
+        assert!(odds(&item, &data, moeda("chaos"), &[whittling, greater]).is_none());
     }
 
     /// Família que o item já tem não sai de novo (a pool é a mesma do simulador).
@@ -413,7 +451,7 @@ mod testes {
         item.rarity = Rarity::Magic;
         let fam = data.mods.iter().find(|linha| linha.w > 0.0).expect("há linha").fam.clone();
         let item = com(item, &data, &fam);
-        let odds = odds(&item, &data, moeda("augment"), None).expect("serve num mágico com um");
+        let odds = odds(&item, &data, moeda("augment"), &[]).expect("serve num mágico com um");
         assert!(odds.families.iter().all(|familia| familia.fam != fam));
     }
 
@@ -435,7 +473,7 @@ mod testes {
         for fam in &prefixos {
             item = com(item, &data, fam);
         }
-        let odds = odds(&item, &data, moeda("chaos"), None).expect("serve num raro");
+        let odds = odds(&item, &data, moeda("chaos"), &[]).expect("serve num raro");
         assert!(odds.exact);
         assert!((soma(&odds) - 1.0).abs() < 1e-9);
         assert!(odds.families.iter().any(|familia| prefixos.contains(&familia.fam)), "a que saiu pode voltar");
@@ -446,8 +484,8 @@ mod testes {
     fn alchemy_e_sorteio_fixo() {
         let data = arco();
         let item = novo(&data, 82);
-        let uma = odds(&item, &data, moeda("alchemy"), None).expect("serve");
-        let outra = odds(&item, &data, moeda("alchemy"), None).expect("serve");
+        let uma = odds(&item, &data, moeda("alchemy"), &[]).expect("serve");
+        let outra = odds(&item, &data, moeda("alchemy"), &[]).expect("serve");
         assert!(!uma.exact);
         assert_eq!(uma.adds, 4);
         assert_eq!(uma, outra, "o gerador é fixo");
@@ -455,7 +493,7 @@ mod testes {
         assert!((soma(&uma) - 4.0).abs() < 1e-6, "soma {}", soma(&uma));
         // Alvo: pelo menos uma de duas famílias. A chance conjunta fica entre a maior e a soma das duas.
         let alvos: HashSet<String> = uma.families.iter().take(2).map(|familia| familia.fam.clone()).collect();
-        let (_, junta) = odds_for_targets(&item, &data, moeda("alchemy"), None, &alvos).expect("serve");
+        let (_, junta) = odds_for_targets(&item, &data, moeda("alchemy"), &[], &alvos).expect("serve");
         let maior = uma.families[0].chance;
         let somadas = uma.families[0].chance + uma.families[1].chance;
         assert!(junta >= maior - 0.02 && junta <= somadas + 0.02, "{maior} ≤ {junta} ≤ {somadas}");
@@ -466,9 +504,9 @@ mod testes {
     fn alvos_na_conta_fechada() {
         let data = arco();
         let item = novo(&data, 82);
-        let todas = odds(&item, &data, moeda("transmute"), None).expect("serve");
+        let todas = odds(&item, &data, moeda("transmute"), &[]).expect("serve");
         let alvos: HashSet<String> = todas.families.iter().take(3).map(|familia| familia.fam.clone()).collect();
-        let (_, hit) = odds_for_targets(&item, &data, moeda("transmute"), None, &alvos).expect("serve");
+        let (_, hit) = odds_for_targets(&item, &data, moeda("transmute"), &[], &alvos).expect("serve");
         let esperado: f64 = todas.families.iter().take(3).map(|familia| familia.chance).sum();
         assert!((hit - esperado).abs() < 1e-12);
     }
@@ -478,8 +516,8 @@ mod testes {
     fn sem_conta_quando_nao_serve() {
         let data = arco();
         let item = novo(&data, 82);
-        assert!(odds(&item, &data, moeda("augment"), None).is_none(), "augment num item normal");
-        assert!(odds(&item, &data, moeda("divine"), None).is_none(), "divine não sorteia modificador");
+        assert!(odds(&item, &data, moeda("augment"), &[]).is_none(), "augment num item normal");
+        assert!(odds(&item, &data, moeda("divine"), &[]).is_none(), "divine não sorteia modificador");
     }
 
     #[test]

@@ -34,7 +34,7 @@ pub(super) fn view<'a>(state: &'a State, bench: &Bench, theme: Theme, dict: Dict
     let name = shown(view, &mat.name);
     let Some((odds, each)) = &state.odds else {
         // Sem conta: o material não serve agora ou não tira modificador novo (Divine, Annulment, fluxo).
-        let why = craft::why_not(&bench.item, &bench.data, mat, state.omen()).map(|err| {
+        let why = craft::why_not(&bench.item, &bench.data, mat, &state.omens()).map(|err| {
             let n = err.n.map(|n| n.to_string()).unwrap_or_default();
             dict.tp("craft.blocked", &[("why", &dict.tp(err.key, &[("n", &n)]))])
         });

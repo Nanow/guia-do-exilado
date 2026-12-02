@@ -124,8 +124,10 @@ pub enum Message {
     Pick(String),
     /// Escolhe o material de uma linha da lista (o nível normal) ou o solta.
     PickGroup(String),
+    /// Liga ou desliga um presságio; o que não fica junto com ele sai (como no jogo).
     Omen(&'static str),
-    ClearOmen,
+    /// Tira este presságio da mão.
+    ClearOmen(&'static str),
     Keep(bool),
     /// O clique no item com o material na mão.
     Apply,
@@ -181,7 +183,8 @@ pub struct State {
     tab: MatTab,
     pane: Pane,
     selected: Option<String>,
-    omen: Option<&'static str>,
+    /// Os presságios ativos, na ordem em que foram escolhidos.
+    omens: Vec<&'static str>,
     keep: bool,
     toast: Option<Toast>,
     flash: HashSet<u64>,
@@ -223,7 +226,7 @@ impl Default for State {
             tab: MatTab::Currencies,
             pane: Pane::Chances,
             selected: None,
-            omen: None,
+            omens: Vec::new(),
             keep: false,
             toast: None,
             flash: HashSet::new(),
@@ -290,14 +293,19 @@ impl State {
         self.bench.as_ref()?.materials.find(id).cloned()
     }
 
-    fn omen(&self) -> Option<&'static Omen> {
-        self.omen.and_then(craft::omen)
+    fn omens(&self) -> Vec<&'static Omen> {
+        craft::omens_of(&self.omens)
+    }
+
+    /// Algum presságio ativo é o Omen of Abyssal Echoes (rerrola a revelação).
+    fn echoes(&self) -> bool {
+        craft::has_effect(&self.omens(), craft::Effect::Echoes)
     }
 
     /// Soltar tudo o que dependia do item de antes.
     fn forget(&mut self) {
         self.selected = None;
-        self.omen = None;
+        self.omens.clear();
         self.toast = None;
         self.open.clear();
         self.revealing = None;
@@ -360,7 +368,7 @@ impl State {
         targets.sort();
         format!(
             "{}|{}|{}|{:?}|{}|{uids:?}|{selected}|{:?}|{targets:?}",
-            self.slug, item.base.name, item.ilvl, item.rarity, item.corrupted, self.omen
+            self.slug, item.base.name, item.ilvl, item.rarity, item.corrupted, self.omens
         )
     }
 
@@ -371,7 +379,7 @@ impl State {
             return;
         }
         self.odds = match (&self.bench, self.selected_material()) {
-            (Some(bench), Some(mat)) => bench.odds(&mat, self.omen(), &self.targets),
+            (Some(bench), Some(mat)) => bench.odds(&mat, &self.omens(), &self.targets),
             _ => None,
         };
         self.odds_key = key;
@@ -427,8 +435,15 @@ impl State {
                     self.selected = if holding { None } else { group.main().map(|m| m.id.clone()) };
                 }
             }
-            Message::Omen(id) => self.omen = if self.omen == Some(id) { None } else { Some(id) },
-            Message::ClearOmen => self.omen = None,
+            Message::Omen(id) => {
+                let out = craft::toggle_omen(&mut self.omens, id);
+                if let (false, Some(new)) = (out.is_empty(), craft::omen(id)) {
+                    let names: Vec<String> = out.iter().map(|omen| shown(view, omen.name)).collect();
+                    let text = dict.tp("craft.omenOut", &[("name", &names.join(", ")), ("other", &shown(view, new.name))]);
+                    self.say(text, true, now);
+                }
+            }
+            Message::ClearOmen(id) => self.omens.retain(|omen| *omen != id),
             Message::Keep(keep) => self.keep = keep,
             Message::Apply => self.apply(dict, view, now),
             Message::Cancel => {
@@ -459,13 +474,18 @@ impl State {
                 }
             }
             Message::Reroll => {
-                let echoes = self.omen().is_some_and(|o| o.effect == craft::Effect::Echoes);
+                let echoes = self.echoes();
                 let rng = &mut self.rng;
                 if let (Some(bench), Some(revealing), true) = (&mut self.bench, &mut self.revealing, echoes) {
                     if !revealing.rerolled {
-                        if let Some(id) = self.omen.take() {
-                            bench.spend_omen(id);
-                        }
+                        // Só o Abyssal Echoes é gasto aqui; os outros presságios continuam na mão.
+                        self.omens.retain(|id| {
+                            let spent = craft::omen(id).is_some_and(|omen| omen.effect == craft::Effect::Echoes);
+                            if spent {
+                                bench.spend_omen(id);
+                            }
+                            !spent
+                        });
                         revealing.options = bench.reveal_options(&mut || rng.next_f64());
                         revealing.rerolled = true;
                     }
@@ -515,9 +535,9 @@ impl State {
     /// O clique no item com o material na mão.
     fn apply(&mut self, dict: Dictionary, view: GameView<'_>, now: Instant) {
         let (Some(mat), Some(bench)) = (self.selected_material(), self.bench.as_mut()) else { return };
-        let omen = self.omen.and_then(craft::omen);
+        let omens = craft::omens_of(&self.omens);
         let rng = &mut self.rng;
-        match bench.apply(&mat, omen, &mut || rng.next_f64()) {
+        match bench.apply(&mat, &omens, &mut || rng.next_f64()) {
             Err(err) => {
                 let n = err.n.map(|n| n.to_string()).unwrap_or_default();
                 let why = dict.tp(err.key, &[("n", &n)]);
@@ -548,9 +568,8 @@ impl State {
                 if let Some(socket) = &mat.socket {
                     parts.push(if lang == ModLang::Pt && !socket.pt.is_empty() { socket.pt.clone() } else { socket.en.clone() });
                 }
-                if omen.is_some() {
-                    self.omen = None;
-                }
+                // Saem da mão só os presságios gastos (os que valem para este material).
+                self.omens.retain(|id| !applied.omens.contains(id));
                 if !self.keep {
                     self.selected = None;
                 }
@@ -1088,17 +1107,69 @@ mod testes {
         let mut state = State::default();
         manda(&mut state, Message::Tab(MatTab::Omens));
         manda(&mut state, Message::Omen("om-sin-alch"));
-        assert_eq!(state.omen, Some("om-sin-alch"));
+        assert_eq!(state.omens, ["om-sin-alch"]);
         manda(&mut state, Message::Pick("alchemy".into()));
         manda(&mut state, Message::Apply);
-        assert!(state.omen.is_none(), "o presságio foi usado");
+        assert!(state.omens.is_empty(), "o presságio foi usado");
         let bench = bancada(&state);
         let prefixos = bench.item.mods.iter().filter(|m| m.row.gen == craft::Side::Prefix).count();
         assert_eq!(prefixos, 3, "sinistro: três prefixos");
         assert_eq!(bench.used_count(), 2);
         manda(&mut state, Message::Omen("om-whit"));
         manda(&mut state, Message::Omen("om-whit"));
-        assert!(state.omen.is_none(), "clicar de novo tira");
+        assert!(state.omens.is_empty(), "clicar de novo tira");
+    }
+
+    /// Dois presságios na mão, como no jogo: o que não combina troca o anterior, o x tira um só, e o uso gasta os dois.
+    #[test]
+    fn dois_pressagios_na_mao() {
+        let mut state = State::default();
+        let view = jogo(GameNames::En);
+        manda(&mut state, Message::Pick("alchemy".into()));
+        manda(&mut state, Message::Apply);
+        manda(&mut state, Message::Pick("annul".into()));
+        manda(&mut state, Message::Apply);
+        manda(&mut state, Message::Pick("annul".into()));
+        manda(&mut state, Message::Apply);
+        assert_eq!(bancada(&state).item.mods.len(), 2, "{:?}", state.toast);
+
+        manda(&mut state, Message::Tab(MatTab::Omens));
+        manda(&mut state, Message::Omen("om-gr-exal"));
+        manda(&mut state, Message::Omen("om-sin-exal"));
+        assert_eq!(state.omens, ["om-gr-exal", "om-sin-exal"], "Greater e Sinistral ficam juntos");
+        // Dextral tira o Sinistral, e avisa.
+        let _ = state.update(Message::Omen("om-dex-exal"), view, Instant::now());
+        assert_eq!(state.omens, ["om-gr-exal", "om-dex-exal"]);
+        let aviso = state.toast.clone().expect("avisa quem saiu");
+        assert!(aviso.text.contains("Omen of Sinistral Exaltation") && aviso.text.contains("Omen of Dextral Exaltation"), "{}", aviso.text);
+        // O x tira um só.
+        manda(&mut state, Message::ClearOmen("om-gr-exal"));
+        assert_eq!(state.omens, ["om-dex-exal"]);
+        manda(&mut state, Message::Omen("om-gr-exal"));
+
+        // Com um presságio de outra moeda junto, o uso é recusado e nada sai da mão.
+        manda(&mut state, Message::Pick("regal".into()));
+        manda(&mut state, Message::Apply);
+        assert!(state.toast.as_ref().is_some_and(|t| !t.ok));
+        assert_eq!(state.omens, ["om-dex-exal", "om-gr-exal"]);
+
+        // Exalted com Greater + Dextral: dois sufixos, e os dois presságios gastos.
+        let antes = bancada(&state).used_count();
+        let sufixos = bancada(&state).item.mods.iter().filter(|m| m.row.gen == craft::Side::Suffix).count();
+        manda(&mut state, Message::Pick("exalt".into()));
+        manda(&mut state, Message::Apply);
+        if sufixos <= 1 {
+            assert!(state.toast.as_ref().is_some_and(|t| t.ok), "{:?}", state.toast);
+            let bench = bancada(&state);
+            assert_eq!(bench.item.mods.iter().filter(|m| m.row.gen == craft::Side::Suffix).count(), sufixos + 2);
+            assert_eq!(bench.used_count(), antes + 3, "a moeda e os dois presságios");
+            assert!(state.omens.is_empty(), "os dois saíram da mão");
+        }
+
+        // Trocar de item solta todos.
+        manda(&mut state, Message::Omen("om-whit"));
+        manda(&mut state, Message::Reset);
+        assert!(state.omens.is_empty());
     }
 
     #[test]
@@ -1119,7 +1190,7 @@ mod testes {
         assert!(!opcoes.is_empty());
         manda(&mut state, Message::Reroll);
         assert!(state.revealing.as_ref().unwrap().rerolled);
-        assert!(state.omen.is_none(), "Abyssal Echoes foi usado");
+        assert!(state.omens.is_empty(), "Abyssal Echoes foi usado");
         manda(&mut state, Message::Reroll);
         manda(&mut state, Message::RevealPick(0));
         assert!(state.revealing.is_none());

@@ -366,25 +366,28 @@ fn hand<'a>(state: &'a State, bench: &Bench, theme: Theme, dict: Dictionary, vie
         }
     };
 
-    // O presságio vale para a próxima moeda: fica à vista aqui, com o x para tirar; sem ele, o atalho para a aba.
-    let omen: Element<'a, Message> = match state.omen() {
-        Some(omen) => {
-            let face = Row::new()
-                .spacing(theme.px(6.0))
-                .align_y(iced::Alignment::Center)
-                .extend(named_icon(view, omen.name, theme.px(22.0)))
-                .push(text(shown(view, omen.name)).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(tk::FORGE_TEXT))
-                .push(widgets::ghost_btn(theme, Icon::Hide, theme.px(12.0), iced::Size::new(theme.px(26.0), theme.px(26.0)), tk::FORGE_TEXT, Some(Message::ClearOmen)));
+    // Os presságios valem para a próxima moeda: ficam à vista aqui, cada um com o x para tirar, e o atalho para a aba
+    // continua no fim, para pôr mais um (Greater + Dextral Exaltation, por exemplo).
+    let mut extras = Row::new().spacing(theme.px(8.0)).align_y(iced::Alignment::Center);
+    for omen in state.omens() {
+        let face = Row::new()
+            .spacing(theme.px(6.0))
+            .align_y(iced::Alignment::Center)
+            .extend(named_icon(view, omen.name, theme.px(22.0)))
+            .push(text(shown(view, omen.name)).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(tk::FORGE_TEXT))
+            .push(widgets::ghost_btn(theme, Icon::Hide, theme.px(12.0), iced::Size::new(theme.px(26.0), theme.px(26.0)), tk::FORGE_TEXT, Some(Message::ClearOmen(omen.id))));
+        extras = extras.push(
             container(face)
                 .padding(Padding { top: theme.px(2.0), right: theme.px(2.0), bottom: theme.px(2.0), left: theme.px(8.0) })
                 .style(|_| container::Style {
                     background: Some(tk::vertical(tk::FORGE_TOP, tk::FORGE_BOTTOM)),
                     border: Border { color: tk::COPPER, width: 1.0, radius: Radius::new(999.0) },
                     ..Default::default()
-                })
-                .into()
-        }
-        None => button(
+                }),
+        );
+    }
+    extras = extras.push(
+        button(
             row![widgets::glyph(theme, Icon::Plus, theme.px(12.0), tk::TEXT_2), text(dict.t("craft.omenSlot")).font(tk::body_font()).size(theme.fs(Fs::Xs))]
                 .spacing(theme.px(6.0))
                 .align_y(iced::Alignment::Center),
@@ -399,13 +402,14 @@ fn hand<'a>(state: &'a State, bench: &Bench, theme: Theme, dict: Dictionary, vie
                 border: Border { color: if lit { tk::COPPER } else { tk::COPPER_DIM }, width: 1.0, radius: Radius::new(999.0) },
                 ..Default::default()
             }
-        })
-        .into(),
-    };
-    let mut extras = Row::new().spacing(theme.px(16.0)).align_y(iced::Alignment::Center).push(omen);
+        }),
+    );
     if state.selected.is_some() {
+        extras = extras.push(Space::new().width(theme.px(8.0)));
         extras = extras.push(widgets::check(theme, dict.t("craft.keepShort"), state.keep, false, tk::TEXT_2, Message::Keep(!state.keep)));
     }
+    // Com três presságios e o "manter" a linha não cabe: quebra para baixo.
+    let extras = extras.wrap().vertical_spacing(theme.px(6.0));
 
     // O resultado do último material, ou como se usa a bancada.
     let (said, color) = match &state.toast {
@@ -473,8 +477,7 @@ fn reveal<'a>(
     if revealing.options.is_empty() {
         body = body.push(note(theme, dict.t("craft.err.noPool"), tk::DANGER));
     }
-    let echoes = state.omen().is_some_and(|omen| omen.effect == gde_core::craft::Effect::Echoes);
-    if echoes && !revealing.rerolled {
+    if state.echoes() && !revealing.rerolled {
         let label = dict.tp("craft.reveal.reroll", &[("name", &shown(view, "Omen of Abyssal Echoes"))]);
         body = body.push(widgets::small_btn(theme, label, Message::Reroll, false));
     }

@@ -12,7 +12,7 @@ use regex::Regex;
 
 use crate::craft::{
     self, alloy_materials, bone_materials, essence_materials, essence_type, max_sockets, socket_materials, Action,
-    ApplyError, ApplyResult, CraftBase, CraftClassData, CraftItem, CraftMod, CraftRow, CraftSocket, Effect,
+    ApplyError, ApplyResult, CraftBase, CraftClassData, CraftItem, CraftMod, CraftRow, CraftSocket,
     MatTier, Material, ModLang, ModSource, Omen, PoolGroup, PoolOpts, Rarity, Side, TierMap, FLUXES, OMENS,
 };
 use crate::craft_odds::{self, Odds};
@@ -265,6 +265,8 @@ pub struct Applied {
     pub added: Vec<CraftMod>,
     pub removed: Vec<CraftMod>,
     pub rerolled: bool,
+    /// Os presságios gastos (os que valem para o material), para a tela tirá-los da mão.
+    pub omens: Vec<&'static str>,
 }
 
 /// O item em construção, com o que veio antes.
@@ -342,18 +344,23 @@ impl Bench {
         }
     }
 
-    /// Usa o material (com o presságio, que é gasto) no item.
-    pub fn apply(&mut self, mat: &Material, omen: Option<&Omen>, rnd: &mut dyn FnMut() -> f64) -> Result<Applied, ApplyError> {
-        match craft::apply(&self.item, &self.data, mat, omen, rnd) {
+    /// Usa o material no item, com os presságios ativos. Só os que valem para o material são gastos (e entram no
+    /// gasto), cada um uma vez; presságio que não serve recusa o uso (ver [`craft::apply`]).
+    pub fn apply(&mut self, mat: &Material, omens: &[&Omen], rnd: &mut dyn FnMut() -> f64) -> Result<Applied, ApplyError> {
+        match craft::apply(&self.item, &self.data, mat, omens, rnd) {
             ApplyResult::Err(err) => Err(err),
             ApplyResult::Ok { item, added, removed, rerolled } => {
                 self.remember(&mat.name);
                 self.item = item;
                 self.spend(&mat.id);
-                if let Some(omen) = omen {
-                    self.spend(omen.id);
+                let mut spent: Vec<&'static str> = Vec::new();
+                for omen in omens.iter().filter(|omen| omen.applies_to(mat.action)) {
+                    if !spent.contains(&omen.id) {
+                        self.spend(omen.id);
+                        spent.push(omen.id);
+                    }
                 }
-                Ok(Applied { added, removed, rerolled })
+                Ok(Applied { added, removed, rerolled, omens: spent })
             }
         }
     }
@@ -437,9 +444,9 @@ impl Bench {
             .unwrap_or_else(|| id.to_owned())
     }
 
-    /// A pool para a próxima adição, com o material escolhido: a raridade que ele dá e o lado que o presságio
-    /// pede. Porte do `pool` computado do app atual.
-    pub fn pool(&self, mat: Option<&Material>, omen: Option<&Omen>) -> (Vec<PoolGroup>, f64) {
+    /// A pool para a próxima adição, com o material escolhido: a raridade que ele dá e o lado que os presságios
+    /// ativos pedem. Porte do `pool` computado do app atual.
+    pub fn pool(&self, mat: Option<&Material>, omens: &[&Omen]) -> (Vec<PoolGroup>, f64) {
         let action = mat.map(|m| m.action);
         let adds = action.is_none_or(|a| {
             matches!(a, Action::Transmute | Action::Augment | Action::Regal | Action::Alchemy | Action::Chaos | Action::Exalt)
@@ -450,22 +457,21 @@ impl Bench {
             (Rarity::Magic, Some(Action::Regal)) => Rarity::Rare,
             (rarity, _) => rarity,
         };
-        let side = match (adds, omen, action) {
-            (true, Some(omen), Some(action)) if omen.actions.contains(&craft::OmenAction::On(action)) => match omen.effect {
-                Effect::Sinistral => Some(Side::Prefix),
-                Effect::Dextral => Some(Side::Suffix),
-                _ => None,
-            },
+        let side = match (adds, action) {
+            (true, Some(action)) => {
+                let valem: Vec<&Omen> = omens.iter().copied().filter(|omen| omen.applies_to(action)).collect();
+                craft::side_of(&valem)
+            }
             _ => None,
         };
         let min_lvl = if adds { mat.map_or(0, |m| m.min_lvl) } else { 0 };
         craft::pool_groups(&self.item, &self.data, PoolOpts { min_lvl, side, rarity: Some(rarity) })
     }
 
-    /// As chances do material escolhido (com o presságio) no item de agora, e a de pelo menos um dos alvos sair.
-    /// `None` quando o material não serve agora ou não sorteia modificador.
-    pub fn odds(&self, mat: &Material, omen: Option<&Omen>, targets: &HashSet<String>) -> Option<(Odds, f64)> {
-        craft_odds::odds_for_targets(&self.item, &self.data, mat, omen, targets)
+    /// As chances do material escolhido (com os presságios ativos) no item de agora, e a de pelo menos um dos alvos
+    /// sair. `None` quando o material não serve agora ou não sorteia modificador.
+    pub fn odds(&self, mat: &Material, omens: &[&Omen], targets: &HashSet<String>) -> Option<(Odds, f64)> {
+        craft_odds::odds_for_targets(&self.item, &self.data, mat, omens, targets)
     }
 
     /// O item em texto, no formato que o jogo copia (para colar em outras ferramentas). Sempre em inglês.
@@ -943,20 +949,20 @@ mod testes {
         let mut bench = arco();
         let mut rnd = dado();
         let transmute = craft::currency("transmute").unwrap().clone();
-        let applied = bench.apply(&transmute, None, &mut rnd).unwrap();
+        let applied = bench.apply(&transmute, &[], &mut rnd).unwrap();
         assert_eq!(applied.added.len(), 1);
         assert_eq!(bench.item.rarity, Rarity::Magic);
         assert_eq!(bench.history.len(), 1);
         assert_eq!(bench.used, vec![("transmute".to_owned(), 1)]);
-        let err = bench.apply(&transmute, None, &mut rnd).unwrap_err();
+        let err = bench.apply(&transmute, &[], &mut rnd).unwrap_err();
         assert_eq!(err.key, "craft.err.needNormal");
         assert_eq!(bench.history.len(), 1, "o erro não entra no histórico");
         let regal = craft::currency("regal").unwrap().clone();
         let omen = craft::omen("om-sin-exal").unwrap();
-        assert_eq!(bench.apply(&regal, Some(omen), &mut rnd).unwrap_err().key, "craft.err.omen");
-        bench.apply(&regal, None, &mut rnd).unwrap();
+        assert_eq!(bench.apply(&regal, &[omen], &mut rnd).unwrap_err().key, "craft.err.omen");
+        bench.apply(&regal, &[], &mut rnd).unwrap();
         let exalt = craft::currency("exalt").unwrap().clone();
-        bench.apply(&exalt, Some(omen), &mut rnd).unwrap();
+        bench.apply(&exalt, &[omen], &mut rnd).unwrap();
         assert_eq!(bench.used_count(), 4, "três moedas e o presságio");
         assert_eq!(bench.used_name("om-sin-exal"), "Omen of Sinistral Exaltation");
         assert_eq!(bench.used_name("exalt"), "Exalted Orb");
@@ -969,13 +975,38 @@ mod testes {
     }
 
     #[test]
+    fn varios_pressagios_sao_gastos_juntos() {
+        let mut bench = arco();
+        let mut rnd = dado();
+        bench.apply(&craft::currency("alchemy").unwrap().clone(), &[], &mut rnd).unwrap();
+        let exalt = craft::currency("exalt").unwrap().clone();
+        let greater = craft::omen("om-gr-exal").unwrap();
+        let whittling = craft::omen("om-whit").unwrap();
+        // Um presságio que não serve recusa tudo, e nada é gasto.
+        let antes = bench.used_count();
+        assert_eq!(bench.apply(&exalt, &[greater, whittling], &mut rnd).unwrap_err().key, "craft.err.omen");
+        assert_eq!(bench.used_count(), antes);
+        // Greater + Homogenising (o mesmo presságio repetido conta uma vez): os dois são gastos com a moeda.
+        let homogenising = craft::omen("om-homo").unwrap();
+        let applied = bench.apply(&exalt, &[greater, homogenising, greater], &mut rnd).unwrap();
+        assert_eq!(applied.added.len(), 2);
+        assert_eq!(applied.omens, ["om-gr-exal", "om-homo"]);
+        assert_eq!(bench.used_count(), antes + 3, "a moeda e os dois presságios");
+        assert!(bench.used.iter().any(|(id, n)| id == "om-gr-exal" && *n == 1));
+        // A pool segue o lado do presságio que vale para o material.
+        let dextral = craft::omen("om-dex-exal").unwrap();
+        let (grupos, _) = bench.pool(Some(&exalt), &[greater, dextral]);
+        assert!(grupos.iter().filter(|g| g.chance > 0.0).all(|g| g.gen == Side::Suffix));
+    }
+
+    #[test]
     fn o_historico_guarda_ate_duzentos_passos() {
         let mut bench = arco();
         let mut rnd = dado();
         let divine = craft::currency("divine").unwrap().clone();
-        bench.apply(&craft::currency("alchemy").unwrap().clone(), None, &mut rnd).unwrap();
+        bench.apply(&craft::currency("alchemy").unwrap().clone(), &[], &mut rnd).unwrap();
         for _ in 0..MAX_HISTORY + 20 {
-            bench.apply(&divine, None, &mut rnd).unwrap();
+            bench.apply(&divine, &[], &mut rnd).unwrap();
         }
         assert_eq!(bench.history.len(), MAX_HISTORY);
         assert_eq!(bench.history[0].label, "Divine Orb", "o mais antigo saiu");
@@ -988,7 +1019,7 @@ mod testes {
         assert!(bases.windows(2).all(|w| w[0].lvl >= w[1].lvl), "da mais alta para a mais baixa");
         assert_eq!(bench.base, bases[0].name);
         let outra = bases[3].name.clone();
-        bench.apply(&craft::currency("alchemy").unwrap().clone(), None, &mut dado()).unwrap();
+        bench.apply(&craft::currency("alchemy").unwrap().clone(), &[], &mut dado()).unwrap();
         bench.pick_base(&outra);
         assert_eq!(bench.item.base.name, outra);
         assert!(bench.history.is_empty() && bench.item.mods.is_empty(), "trocar a base recomeça");
@@ -998,8 +1029,8 @@ mod testes {
         assert_eq!(bench.item.ilvl, 1);
         assert_eq!(bench.item.sockets, 2, "arco nasce com os dois soquetes");
         let runa = bench.materials.sockets[0].clone();
-        bench.apply(&runa, None, &mut dado()).unwrap();
-        bench.apply(&runa, None, &mut dado()).unwrap();
+        bench.apply(&runa, &[], &mut dado()).unwrap();
+        bench.apply(&runa, &[], &mut dado()).unwrap();
         assert_eq!(bench.item.socketed.len(), 2);
         bench.set_sockets(1);
         assert_eq!(bench.item.socketed.len(), 1, "menos soquetes tiram a runa que sobrou");
@@ -1015,20 +1046,20 @@ mod testes {
     #[test]
     fn a_pool_segue_o_material_e_o_presságio() {
         let bench = arco();
-        let (_, total) = bench.pool(None, None);
+        let (_, total) = bench.pool(None, &[]);
         assert!(total > 0.0);
         // Item normal: sem material, a pool é a de um mágico (dois lados com vaga).
-        let (grupos, _) = bench.pool(None, None);
+        let (grupos, _) = bench.pool(None, &[]);
         assert!(grupos.iter().any(|g| g.gen == Side::Prefix && g.chance > 0.0));
         assert!(grupos.iter().any(|g| g.gen == Side::Suffix && g.chance > 0.0));
         // Alquimia com presságio sinistro: só prefixos.
         let alchemy = craft::currency("alchemy").unwrap();
         let sinistro = craft::omen("om-sin-alch").unwrap();
-        let (grupos, _) = bench.pool(Some(alchemy), Some(sinistro));
+        let (grupos, _) = bench.pool(Some(alchemy), &[sinistro]);
         assert!(grupos.iter().filter(|g| g.chance > 0.0).all(|g| g.gen == Side::Prefix));
         // Moeda Perfect: só tiers a partir do nível dela.
         let perfeita = craft::currency("transmute:perfect").unwrap();
-        let (grupos, _) = bench.pool(Some(perfeita), None);
+        let (grupos, _) = bench.pool(Some(perfeita), &[]);
         for grupo in &grupos {
             for (linha, chance) in &grupo.rows {
                 if *chance > 0.0 {
@@ -1048,13 +1079,13 @@ mod testes {
     fn profanar_revelar_e_as_listas_de_origem() {
         let mut bench = arco();
         let mut rnd = dado();
-        bench.apply(&craft::currency("alchemy").unwrap().clone(), None, &mut rnd).unwrap();
+        bench.apply(&craft::currency("alchemy").unwrap().clone(), &[], &mut rnd).unwrap();
         let osso = bench.materials.bones[1].clone();
-        let mut profanou = bench.apply(&osso, None, &mut rnd);
+        let mut profanou = bench.apply(&osso, &[], &mut rnd);
         if profanou.is_err() {
             // Item cheio: tira um e tenta de novo.
-            bench.apply(&craft::currency("annul").unwrap().clone(), None, &mut rnd).unwrap();
-            profanou = bench.apply(&osso, None, &mut rnd);
+            bench.apply(&craft::currency("annul").unwrap().clone(), &[], &mut rnd).unwrap();
+            profanou = bench.apply(&osso, &[], &mut rnd);
         }
         profanou.unwrap();
         assert!(bench.unrevealed());
@@ -1099,7 +1130,7 @@ mod testes {
         let view = item_view(&bench.item, &bench.tiers, ModLang::En);
         assert_eq!((view.max, view.free_pre, view.free_suf), (0, 0, 0));
         assert_eq!(view.sockets.len(), 2);
-        bench.apply(&craft::currency("transmute").unwrap().clone(), None, &mut rnd).unwrap();
+        bench.apply(&craft::currency("transmute").unwrap().clone(), &[], &mut rnd).unwrap();
         let view = item_view(&bench.item, &bench.tiers, ModLang::En);
         assert_eq!(view.max, 1);
         assert_eq!(view.pre.len() + view.suf.len(), 1);
@@ -1137,14 +1168,14 @@ mod testes {
     fn as_chances_do_material_na_bancada() {
         let bench = arco();
         let transmute = craft::currency("transmute").unwrap();
-        let (odds, nenhum) = bench.odds(transmute, None, &HashSet::new()).unwrap();
+        let (odds, nenhum) = bench.odds(transmute, &[], &HashSet::new()).unwrap();
         assert!(odds.exact && !odds.families.is_empty());
         assert_eq!(nenhum, 0.0, "sem alvo, nada a acertar");
         let alvo: HashSet<String> = [odds.families[0].fam.clone()].into();
-        let (_, um) = bench.odds(transmute, None, &alvo).unwrap();
+        let (_, um) = bench.odds(transmute, &[], &alvo).unwrap();
         assert!((um - odds.families[0].chance).abs() < 1e-9);
-        assert!(bench.odds(craft::currency("divine").unwrap(), None, &HashSet::new()).is_none(), "Divine não sorteia");
-        let (sorteio, _) = bench.odds(craft::currency("alchemy").unwrap(), None, &HashSet::new()).unwrap();
+        assert!(bench.odds(craft::currency("divine").unwrap(), &[], &HashSet::new()).is_none(), "Divine não sorteia");
+        let (sorteio, _) = bench.odds(craft::currency("alchemy").unwrap(), &[], &HashSet::new()).unwrap();
         assert!(!sorteio.exact, "a Alquimia põe quatro: estimativa");
     }
 

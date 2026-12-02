@@ -19,7 +19,7 @@ const RAIL: f32 = 80.0;
 
 /// Por que este material não serve agora, já traduzido. `None` = serve.
 fn blocked(bench: &Bench, dict: Dictionary, mat: &Material) -> Option<String> {
-    craft::why_not(&bench.item, &bench.data, mat, None).map(|err| {
+    craft::why_not(&bench.item, &bench.data, mat, &[]).map(|err| {
         let n = err.n.map(|n| n.to_string()).unwrap_or_default();
         dict.tp(err.key, &[("n", &n)])
     })
@@ -214,10 +214,10 @@ fn detail<'a>(
         .into()
 }
 
-/// As linhas dos presságios: o efeito embaixo do nome; o escolhido fica aceso e vai para a faixa "na mão".
+/// As linhas dos presságios: o efeito embaixo do nome; os ativos ficam acesos e vão para a faixa "na mão".
 fn omens<'a>(state: &'a State, theme: Theme, dict: Dictionary, view: GameView<'_>) -> (Element<'a, Message>, usize, usize) {
     let list = OMENS.iter().fold(Column::new().spacing(theme.px(4.0)), |list, omen| {
-        let on = state.omen == Some(omen.id);
+        let on = state.omens.contains(&omen.id);
         let face = row_face(theme, mat_icon(view, [omen.name], theme.px(32.0), false), shown(view, omen.name), false, None, Some(omen_effect(dict, omen)), on);
         list.push(row_frame(Column::new().push(row_btn(theme, face, on, false, Message::Omen(omen.id))), on))
     });

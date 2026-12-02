@@ -68,6 +68,8 @@ craft.noSlots = Normal item: no modifier slots yet.
 craft.inHand = In hand
 craft.each = {price} each
 craft.omenSlot = {game:Omen}
+# Several active omens (02/12/2026): activating one that doesn't combine with another removes the other, as in the game.
+craft.omenOut = {name} was removed: it doesn't combine with {other}
 craft.odds.on = {name} on this item
 craft.odds.empty = With a material in hand, this shows the chance of each modifier rolling. Star the ones you want.
 craft.odds.oneTarget = 1 target marked

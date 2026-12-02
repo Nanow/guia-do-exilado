@@ -345,6 +345,66 @@ pub struct Omen {
     pub actions: &'static [OmenAction],
 }
 
+impl Omen {
+    /// O presságio age quando se usa um material desta ação.
+    pub fn applies_to(&self, action: Action) -> bool {
+        self.actions.contains(&OmenAction::On(action))
+    }
+
+    /// Os dois não ficam ativos juntos: no jogo, ativar um tira o outro.
+    ///
+    /// Vários presságios da **mesma moeda** ficam ativos juntos e os efeitos se somam (Greater + Dextral
+    /// Exaltation = dois sufixos; Greater + Sinistral Annulment = tira dois prefixos). Não ficam juntos:
+    ///
+    /// - os de **moedas diferentes** — o poe2wiki (Omens) diz que ativar um presságio não relacionado pode
+    ///   desativar o anterior; o conservador é tirar sempre;
+    /// - **Sinistral e Dextral** da mesma moeda, que pedem lados opostos;
+    /// - **dois lordes** (Blackblooded, Liege, Sovereign) — não conferido em fonte nenhuma; cada um garante a opção
+    ///   de um lorde, e o conservador é ficar um só;
+    /// - **Putrefaction** com os outros da profanação — também não conferido; ele troca o item inteiro por não
+    ///   revelados, e o conservador é ficar sozinho.
+    pub fn conflicts_with(&self, other: &Omen) -> bool {
+        if self.id == other.id {
+            return false;
+        }
+        if !self.actions.iter().any(|acao| other.actions.contains(acao)) {
+            return true;
+        }
+        let (um, outro) = (self.effect, other.effect);
+        matches!((um, outro), (Effect::Sinistral, Effect::Dextral) | (Effect::Dextral, Effect::Sinistral))
+            || (um.is_lord() && outro.is_lord())
+            || um == Effect::Putrefaction
+            || outro == Effect::Putrefaction
+    }
+}
+
+/// Liga ou desliga um presságio na lista dos ativos, como no jogo: clicar num ativo tira só ele; ativar um que não
+/// fica junto com outro ([`Omen::conflicts_with`]) tira o outro. O mesmo presságio não entra duas vezes. Devolve os
+/// que saíram por conflito, para a tela avisar.
+pub fn toggle_omen(active: &mut Vec<&'static str>, id: &str) -> Vec<&'static Omen> {
+    let Some(novo) = omen(id) else { return Vec::new() };
+    if let Some(posicao) = active.iter().position(|ativo| *ativo == novo.id) {
+        active.remove(posicao);
+        return Vec::new();
+    }
+    let mut sairam = Vec::new();
+    active.retain(|ativo| match omen(ativo) {
+        Some(antigo) if antigo.conflicts_with(novo) => {
+            sairam.push(antigo);
+            false
+        }
+        Some(_) => true,
+        None => false,
+    });
+    active.push(novo.id);
+    sairam
+}
+
+/// Os presságios ativos, pelos ids (os que não existem ficam de fora).
+pub fn omens_of(ids: &[&str]) -> Vec<&'static Omen> {
+    ids.iter().filter_map(|id| omen(id)).collect()
+}
+
 /// Por que o material não serve agora.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApplyError {
@@ -955,7 +1015,7 @@ fn add_random(
     rnd: &mut dyn FnMut() -> f64,
     min_lvl: u32,
     side: Option<Side>,
-    same_tag: bool,
+    same_tag: Option<&HashSet<String>>,
 ) -> Option<CraftMod> {
     let mut rows = eligible_rows(
         item,
@@ -966,18 +1026,13 @@ fn add_random(
             rarity: None,
         },
     );
-    if same_tag {
-        // Homogenising: só modificadores que dividem alguma etiqueta com os que o item já tem.
-        let etiquetas: HashSet<&str> = item
-            .mods
-            .iter()
-            .flat_map(|modificador| modificador.row.tags.iter().map(String::as_str))
-            .collect();
+    if let Some(etiquetas) = same_tag {
+        // Homogenising: só modificadores que dividem alguma etiqueta com estas (as do item antes da moeda).
         rows.retain(|linha| {
             linha
                 .tags
                 .iter()
-                .any(|etiqueta| etiquetas.contains(etiqueta.as_str()))
+                .any(|etiqueta| etiquetas.contains(etiqueta))
         });
     }
     let row = pick_weighted(&rows, rnd)?.clone();
@@ -1026,12 +1081,18 @@ fn remove_one(
     Some(item.mods.remove(escolhido))
 }
 
-fn side_of(omen: Option<&Omen>) -> Option<Side> {
-    match omen.map(|pressagio| pressagio.effect) {
-        Some(Effect::Sinistral) => Some(Side::Prefix),
-        Some(Effect::Dextral) => Some(Side::Suffix),
+/// O lado que os presságios pedem (Sinistral = prefixo, Dextral = sufixo), se algum pede.
+pub fn side_of(omens: &[&Omen]) -> Option<Side> {
+    omens.iter().find_map(|pressagio| match pressagio.effect {
+        Effect::Sinistral => Some(Side::Prefix),
+        Effect::Dextral => Some(Side::Suffix),
         _ => None,
-    }
+    })
+}
+
+/// Algum dos presságios tem este efeito.
+pub fn has_effect(omens: &[&Omen], effect: Effect) -> bool {
+    omens.iter().any(|pressagio| pressagio.effect == effect)
 }
 
 /// Modificador profanado ainda sem revelar: só ocupa a vaga do lado.
@@ -1063,26 +1124,35 @@ pub fn why_not(
     item: &CraftItem,
     data: &CraftClassData,
     mat: &Material,
-    omen: Option<&Omen>,
+    omens: &[&Omen],
 ) -> Option<ApplyError> {
-    match apply(item, data, mat, omen, &mut || 0.5) {
+    match apply(item, data, mat, omens, &mut || 0.5) {
         ApplyResult::Ok { .. } => None,
         ApplyResult::Err(erro) => Some(erro),
     }
 }
 
-/// Usa o material no item. Devolve uma cópia nova; o original não muda.
+/// Usa o material no item, com os presságios ativos. Devolve uma cópia nova; o original não muda.
+///
+/// Os efeitos dos presságios se somam (Greater + Dextral Exaltation = dois sufixos). Presságio que não serve para o
+/// material recusa o uso, e uma lista que o [`toggle_omen`] não deixaria montar (Sinistral com Dextral, dois
+/// lordes) também.
 pub fn apply(
     src: &CraftItem,
     data: &CraftClassData,
     mat: &Material,
-    omen: Option<&Omen>,
+    omens: &[&Omen],
     rnd: &mut dyn FnMut() -> f64,
 ) -> ApplyResult {
-    if let Some(pressagio) = omen {
-        if !pressagio.actions.contains(&OmenAction::On(mat.action)) {
-            return fail("craft.err.omen");
-        }
+    if omens.iter().any(|pressagio| !pressagio.applies_to(mat.action)) {
+        return fail("craft.err.omen");
+    }
+    let em_conflito = omens
+        .iter()
+        .enumerate()
+        .any(|(posicao, um)| omens[posicao + 1..].iter().any(|outro| um.conflicts_with(outro)));
+    if em_conflito {
+        return fail("craft.err.omen");
     }
     if src.corrupted {
         return fail("craft.err.corrupted");
@@ -1091,8 +1161,9 @@ pub fn apply(
     let mut added: Vec<CraftMod> = Vec::new();
     let mut removed: Vec<CraftMod> = Vec::new();
     let min = mat.min_lvl;
-    let side = side_of(omen);
-    let efeito = omen.map(|pressagio| pressagio.effect);
+    let side = side_of(omens);
+    let tem = |efeito: Effect| has_effect(omens, efeito);
+    let lorde = omens.iter().find_map(|pressagio| pressagio.effect.lord_name());
 
     match mat.action {
         Action::Transmute => {
@@ -1100,7 +1171,7 @@ pub fn apply(
                 return fail("craft.err.needNormal");
             }
             item.rarity = Rarity::Magic;
-            let Some(modificador) = add_random(&mut item, data, rnd, min, None, false) else {
+            let Some(modificador) = add_random(&mut item, data, rnd, min, None, None) else {
                 return fail("craft.err.noPool");
             };
             added.push(modificador);
@@ -1112,7 +1183,7 @@ pub fn apply(
             if item.mods.len() >= 2 {
                 return fail("craft.err.full");
             }
-            let Some(modificador) = add_random(&mut item, data, rnd, min, None, false) else {
+            let Some(modificador) = add_random(&mut item, data, rnd, min, None, None) else {
                 return fail("craft.err.noPool");
             };
             added.push(modificador);
@@ -1122,7 +1193,7 @@ pub fn apply(
                 return fail("craft.err.needMagic");
             }
             item.rarity = Rarity::Rare;
-            let Some(modificador) = add_random(&mut item, data, rnd, min, None, false) else {
+            let Some(modificador) = add_random(&mut item, data, rnd, min, None, None) else {
                 return fail("craft.err.noPool");
             };
             added.push(modificador);
@@ -1135,7 +1206,7 @@ pub fn apply(
             // Com presságio de lado: 3 do lado escolhido e 1 do outro (o raro aceita 3 por lado).
             for passo in 0..4 {
                 let so = side.map(|lado| if passo < 3 { lado } else { lado.other() });
-                let Some(modificador) = add_random(&mut item, data, rnd, min, so, false) else {
+                let Some(modificador) = add_random(&mut item, data, rnd, min, so, None) else {
                     return fail("craft.err.noPool");
                 };
                 added.push(modificador);
@@ -1145,7 +1216,13 @@ pub fn apply(
             if src.rarity != Rarity::Rare {
                 return fail("craft.err.needRare");
             }
-            let quantos = if efeito == Some(Effect::Greater) { 2 } else { 1 };
+            // Greater: dois modificadores; o lado (Sinistral/Dextral) e o Homogenising valem para os dois.
+            let quantos = if tem(Effect::Greater) { 2 } else { 1 };
+            // As etiquetas do item antes da moeda ("um modificador existente"): com o Greater, o segundo modificador
+            // também divide etiqueta com o que já estava lá, não com o primeiro que acabou de entrar. Os dois valerem é
+            // o que os jogadores relatam no fórum da GGG; de qual etiqueta, não foi conferido.
+            let etiquetas: Option<HashSet<String>> = tem(Effect::Homogenising)
+                .then(|| src.mods.iter().flat_map(|modificador| modificador.row.tags.iter().cloned()).collect());
             if item.mods.len() + quantos > 6 {
                 return fail("craft.err.full");
             }
@@ -1165,7 +1242,7 @@ pub fn apply(
                     rnd,
                     min,
                     side,
-                    efeito == Some(Effect::Homogenising),
+                    etiquetas.as_ref(),
                 ) else {
                     return fail("craft.err.noPool");
                 };
@@ -1176,13 +1253,8 @@ pub fn apply(
             if src.rarity != Rarity::Rare {
                 return fail("craft.err.needRare");
             }
-            let Some(saiu) = remove_one(
-                &mut item,
-                rnd,
-                side,
-                efeito == Some(Effect::Whittling),
-                false,
-            ) else {
+            // Whittling com Sinistral/Dextral Erasure: o de nível mais baixo daquele lado.
+            let Some(saiu) = remove_one(&mut item, rnd, side, tem(Effect::Whittling), false) else {
                 return fail(if side.is_some() {
                     "craft.err.noSideMods"
                 } else {
@@ -1190,7 +1262,7 @@ pub fn apply(
                 });
             };
             removed.push(saiu);
-            let Some(modificador) = add_random(&mut item, data, rnd, min, None, false) else {
+            let Some(modificador) = add_random(&mut item, data, rnd, min, None, None) else {
                 return fail("craft.err.noPool");
             };
             added.push(modificador);
@@ -1199,16 +1271,13 @@ pub fn apply(
             if src.rarity == Rarity::Normal {
                 return fail("craft.err.needMagicOrRare");
             }
-            let quantos = if efeito == Some(Effect::Greater) { 2 } else { 1 };
+            // Greater: dois; Sinistral/Dextral: só daquele lado; Light: só profanados. Somados, valem juntos
+            // (Greater + Sinistral = dois prefixos, como no poe2wiki; com o Light, não conferido).
+            let quantos = if tem(Effect::Greater) { 2 } else { 1 };
+            let luz = tem(Effect::Light);
             for _ in 0..quantos {
-                let Some(saiu) = remove_one(
-                    &mut item,
-                    rnd,
-                    side,
-                    false,
-                    efeito == Some(Effect::Light),
-                ) else {
-                    return fail(if efeito == Some(Effect::Light) {
+                let Some(saiu) = remove_one(&mut item, rnd, side, false, luz) else {
+                    return fail(if luz {
                         "craft.err.noDesecrated"
                     } else if side.is_some() {
                         "craft.err.noSideMods"
@@ -1271,12 +1340,11 @@ pub fn apply(
                     return fail_n("craft.err.maxIlvl", maximo);
                 }
             }
-            if efeito.is_some_and(Effect::is_lord)
-                && !["weapon", "jewellery"].contains(&data.group.as_str())
+            if lorde.is_some() && !["weapon", "jewellery"].contains(&data.group.as_str())
             {
                 return fail("craft.err.omenLord");
             }
-            if efeito == Some(Effect::Putrefaction) {
+            if tem(Effect::Putrefaction) {
                 // Troca tudo por até 6 não revelados e corrompe o item.
                 item.mods.clear();
                 for gen in [
@@ -1319,7 +1387,8 @@ pub fn apply(
             }
             let gen = abertos[(rnd() * abertos.len() as f64).floor() as usize];
             let mut novo = unrevealed(&mut item, gen, min);
-            if let Some(lorde) = efeito.and_then(Effect::lord_name) {
+            // Necromancy com presságio de lorde: o lado de um e o lorde do outro.
+            if let Some(lorde) = lorde {
                 novo.lord = Some(lorde.to_string());
             }
             if mat.altered {
@@ -1841,10 +1910,10 @@ mod testes {
         item: &CraftItem,
         data: &CraftClassData,
         mat: &Material,
-        pressagio: Option<&Omen>,
+        pressagios: &[&Omen],
         rnd: &mut dyn FnMut() -> f64,
     ) -> CraftItem {
-        match apply(item, data, mat, pressagio, rnd) {
+        match apply(item, data, mat, pressagios, rnd) {
             ApplyResult::Ok { item, .. } => item,
             ApplyResult::Err(erro) => panic!("não devia falhar: {}", erro.key),
         }
@@ -1878,36 +1947,36 @@ mod testes {
         let mut rnd = lcg();
 
         // Transmutação: normal → mágico com 1 mod.
-        let magico = usar(&novo_item(&data), &data, moeda("transmute"), None, &mut rnd);
+        let magico = usar(&novo_item(&data), &data, moeda("transmute"), &[], &mut rnd);
         assert_eq!(magico.rarity, Rarity::Magic);
         assert_eq!(magico.mods.len(), 1);
         // Não repete em mágico.
         assert_eq!(
-            apply(&magico, &data, moeda("transmute"), None, &mut rnd).key(),
+            apply(&magico, &data, moeda("transmute"), &[], &mut rnd).key(),
             Some("craft.err.needNormal")
         );
 
         // Augmentação: o segundo mod é do outro lado.
-        let dois = usar(&magico, &data, moeda("augment"), None, &mut rnd);
+        let dois = usar(&magico, &data, moeda("augment"), &[], &mut rnd);
         assert_eq!(dois.mods.len(), 2);
         assert_eq!(do_lado(&dois, Side::Prefix), 1);
         assert_eq!(do_lado(&dois, Side::Suffix), 1);
 
         // Regal: mágico → raro.
-        let raro = usar(&dois, &data, moeda("regal"), None, &mut rnd);
+        let raro = usar(&dois, &data, moeda("regal"), &[], &mut rnd);
         assert_eq!(raro.rarity, Rarity::Rare);
         assert_eq!(raro.mods.len(), 3);
 
         // Exalted até 6; depois acusa cheio.
         let mut item = raro;
         for passo in 0..3 {
-            let resultado = apply(&item, &data, moeda("exalt"), None, &mut rnd);
+            let resultado = apply(&item, &data, moeda("exalt"), &[], &mut rnd);
             assert!(resultado.is_ok(), "exalted {passo}");
             item = resultado.item().expect("deu certo").clone();
         }
         assert_eq!(item.mods.len(), 6);
         assert_eq!(
-            apply(&item, &data, moeda("exalt"), None, &mut rnd).key(),
+            apply(&item, &data, moeda("exalt"), &[], &mut rnd).key(),
             Some("craft.err.full")
         );
         assert_eq!(do_lado(&item, Side::Prefix), 3);
@@ -1926,16 +1995,16 @@ mod testes {
         let data = arco();
         let mut rnd = lcg();
         let cheio = {
-            let mut item = usar(&novo_item(&data), &data, moeda("alchemy"), None, &mut rnd);
+            let mut item = usar(&novo_item(&data), &data, moeda("alchemy"), &[], &mut rnd);
             for _ in 0..2 {
-                item = usar(&item, &data, moeda("exalt"), None, &mut rnd);
+                item = usar(&item, &data, moeda("exalt"), &[], &mut rnd);
             }
             item
         };
         assert_eq!(cheio.mods.len(), 6);
 
         // Chaos troca um por um.
-        match apply(&cheio, &data, moeda("chaos"), None, &mut rnd) {
+        match apply(&cheio, &data, moeda("chaos"), &[], &mut rnd) {
             ApplyResult::Ok {
                 item,
                 added,
@@ -1950,11 +2019,11 @@ mod testes {
         }
 
         // Annulment tira um.
-        let menos_um = usar(&cheio, &data, moeda("annul"), None, &mut rnd);
+        let menos_um = usar(&cheio, &data, moeda("annul"), &[], &mut rnd);
         assert_eq!(menos_um.mods.len(), 5);
 
         // Divine rerrola os valores.
-        match apply(&cheio, &data, moeda("divine"), None, &mut rnd) {
+        match apply(&cheio, &data, moeda("divine"), &[], &mut rnd) {
             ApplyResult::Ok { rerolled, item, .. } => {
                 assert!(rerolled);
                 assert_eq!(item.mods.len(), 6);
@@ -1963,7 +2032,7 @@ mod testes {
         }
 
         // Fratura trava um, e um item já fraturado não aceita outra.
-        let fraturado = usar(&cheio, &data, moeda("fracture"), None, &mut rnd);
+        let fraturado = usar(&cheio, &data, moeda("fracture"), &[], &mut rnd);
         assert_eq!(
             fraturado
                 .mods
@@ -1973,7 +2042,7 @@ mod testes {
             1
         );
         assert_eq!(
-            apply(&fraturado, &data, moeda("fracture"), None, &mut rnd).key(),
+            apply(&fraturado, &data, moeda("fracture"), &[], &mut rnd).key(),
             Some("craft.err.alreadyFractured")
         );
         // E o fraturado não sai mais.
@@ -1984,7 +2053,7 @@ mod testes {
             .expect("tem um fraturado")
             .uid;
         for _ in 0..20 {
-            let depois = usar(&fraturado, &data, moeda("annul"), None, &mut rnd);
+            let depois = usar(&fraturado, &data, moeda("annul"), &[], &mut rnd);
             assert!(depois.mods.iter().any(|modificador| modificador.uid == travado));
         }
     }
@@ -1994,10 +2063,10 @@ mod testes {
         let data = arco();
         let mut rnd = lcg();
         let sinistral = omen("om-sin-exal").expect("o presságio existe");
-        let raro = usar(&novo_item(&data), &data, moeda("alchemy"), None, &mut rnd);
+        let raro = usar(&novo_item(&data), &data, moeda("alchemy"), &[], &mut rnd);
         assert_eq!(raro.mods.len(), 4);
         if do_lado(&raro, Side::Prefix) < 3 {
-            match apply(&raro, &data, moeda("exalt"), Some(sinistral), &mut rnd) {
+            match apply(&raro, &data, moeda("exalt"), &[sinistral], &mut rnd) {
                 ApplyResult::Ok { added, .. } => {
                     assert_eq!(added[0].row.gen, Side::Prefix);
                 }
@@ -2006,7 +2075,185 @@ mod testes {
         }
         // Presságio na ação errada é recusado.
         assert_eq!(
-            apply(&raro, &data, moeda("chaos"), Some(sinistral), &mut rnd).key(),
+            apply(&raro, &data, moeda("chaos"), &[sinistral], &mut rnd).key(),
+            Some("craft.err.omen")
+        );
+    }
+
+    fn ids(lista: &[&Omen]) -> Vec<&'static str> {
+        lista.iter().map(|pressagio| pressagio.id).collect()
+    }
+
+    #[test]
+    fn os_pressagios_que_nao_ficam_juntos() {
+        let mut ativos: Vec<&'static str> = Vec::new();
+        assert!(toggle_omen(&mut ativos, "om-gr-exal").is_empty());
+        assert!(toggle_omen(&mut ativos, "om-dex-exal").is_empty());
+        assert_eq!(ativos, ["om-gr-exal", "om-dex-exal"], "Greater e Dextral ficam juntos");
+        // Sinistral tira o Dextral da mesma moeda; o Greater fica.
+        assert_eq!(ids(&toggle_omen(&mut ativos, "om-sin-exal")), ["om-dex-exal"]);
+        assert_eq!(ativos, ["om-gr-exal", "om-sin-exal"]);
+        assert!(toggle_omen(&mut ativos, "om-homo").is_empty(), "o Homogenising soma");
+        // Clicar num ativo tira só ele.
+        assert!(toggle_omen(&mut ativos, "om-gr-exal").is_empty());
+        assert_eq!(ativos, ["om-sin-exal", "om-homo"]);
+        // Presságio de outra moeda tira os de antes.
+        assert_eq!(ids(&toggle_omen(&mut ativos, "om-whit")), ["om-sin-exal", "om-homo"]);
+        assert_eq!(ativos, ["om-whit"]);
+        assert!(toggle_omen(&mut ativos, "om-dex-eras").is_empty(), "Whittling e Erasure ficam juntos");
+        // Profanação: lado e lorde juntos; dois lordes não; Putrefaction sozinho.
+        ativos.clear();
+        toggle_omen(&mut ativos, "om-sin-necro");
+        toggle_omen(&mut ativos, "om-liege");
+        assert_eq!(ativos, ["om-sin-necro", "om-liege"]);
+        assert_eq!(ids(&toggle_omen(&mut ativos, "om-sover")), ["om-liege"]);
+        assert_eq!(ids(&toggle_omen(&mut ativos, "om-putre")), ["om-sin-necro", "om-sover"]);
+        assert_eq!(ids(&toggle_omen(&mut ativos, "om-dex-necro")), ["om-putre"]);
+        // Presságio que não existe não muda nada.
+        assert!(toggle_omen(&mut ativos, "om-nada").is_empty());
+        assert_eq!(ativos, ["om-dex-necro"]);
+        assert_eq!(omens_of(&["om-whit", "om-nada"]).len(), 1);
+    }
+
+    #[test]
+    fn greater_com_lado_poe_dois_do_mesmo_lado() {
+        let data = arco();
+        let mut rnd = lcg();
+        let greater = omen("om-gr-exal").expect("o presságio existe");
+        let dextral = omen("om-dex-exal").expect("o presságio existe");
+        let sinistral = omen("om-sin-exal").expect("o presságio existe");
+        for _ in 0..20 {
+            let vazio = raro_vazio(&data, 82);
+            match apply(&vazio, &data, moeda("exalt"), &[greater, dextral], &mut rnd) {
+                ApplyResult::Ok { added, .. } => {
+                    assert_eq!(added.len(), 2);
+                    assert!(added.iter().all(|modificador| modificador.row.gen == Side::Suffix), "dois sufixos");
+                }
+                ApplyResult::Err(erro) => panic!("Greater + Dextral falhou: {}", erro.key),
+            }
+            // A ordem em que foram ativados não importa.
+            match apply(&vazio, &data, moeda("exalt"), &[sinistral, greater], &mut rnd) {
+                ApplyResult::Ok { added, .. } => {
+                    assert_eq!(added.len(), 2);
+                    assert!(added.iter().all(|modificador| modificador.row.gen == Side::Prefix), "dois prefixos");
+                }
+                ApplyResult::Err(erro) => panic!("Greater + Sinistral falhou: {}", erro.key),
+            }
+        }
+        // Com uma vaga de sufixo só, os dois não cabem.
+        let dois = usar(&raro_vazio(&data, 82), &data, moeda("exalt"), &[dextral], &mut rnd);
+        let dois = usar(&dois, &data, moeda("exalt"), &[dextral], &mut rnd);
+        assert_eq!(
+            apply(&dois, &data, moeda("exalt"), &[greater, dextral], &mut rnd).key(),
+            Some("craft.err.noSuffix")
+        );
+    }
+
+    #[test]
+    fn greater_com_homogenising_poe_dois_da_mesma_etiqueta() {
+        let data = arco();
+        let mut rnd = lcg();
+        let greater = omen("om-gr-exal").expect("o presságio existe");
+        let homogenising = omen("om-homo").expect("o presságio existe");
+        for _ in 0..20 {
+            let um = usar(&raro_vazio(&data, 82), &data, moeda("exalt"), &[], &mut rnd);
+            let etiquetas: HashSet<&str> = um.mods[0].row.tags.iter().map(String::as_str).collect();
+            if etiquetas.is_empty() {
+                continue;
+            }
+            let ApplyResult::Ok { added, .. } = apply(&um, &data, moeda("exalt"), &[greater, homogenising], &mut rnd)
+            else {
+                continue;
+            };
+            assert_eq!(added.len(), 2);
+            for modificador in &added {
+                assert!(
+                    modificador.row.tags.iter().any(|etiqueta| etiquetas.contains(etiqueta.as_str())),
+                    "{} divide etiqueta com o que já estava no item",
+                    modificador.row.fam
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn whittling_com_erasure_tira_o_mais_baixo_do_lado() {
+        let data = arco();
+        let mut rnd = lcg();
+        let whittling = omen("om-whit").expect("o presságio existe");
+        let erasure = omen("om-sin-eras").expect("o presságio existe");
+        for _ in 0..20 {
+            let raro = usar(&novo_item(&data), &data, moeda("alchemy"), &[], &mut rnd);
+            let mais_baixo = raro
+                .mods
+                .iter()
+                .filter(|modificador| modificador.row.gen == Side::Prefix)
+                .map(|modificador| modificador.row.lvl)
+                .min()
+                .expect("a Alquimia põe pelo menos um prefixo");
+            match apply(&raro, &data, moeda("chaos"), &[whittling, erasure], &mut rnd) {
+                ApplyResult::Ok { removed, .. } => {
+                    assert_eq!(removed[0].row.gen, Side::Prefix);
+                    assert_eq!(removed[0].row.lvl, mais_baixo);
+                }
+                ApplyResult::Err(erro) => panic!("Whittling + Sinistral Erasure falhou: {}", erro.key),
+            }
+        }
+    }
+
+    #[test]
+    fn greater_annulment_com_lado_tira_dois_do_lado() {
+        let data = arco();
+        let mut rnd = lcg();
+        let sinistral_alchemy = omen("om-sin-alch").expect("o presságio existe");
+        let greater = omen("om-gr-ann").expect("o presságio existe");
+        let sinistral = omen("om-sin-ann").expect("o presságio existe");
+        let raro = usar(&novo_item(&data), &data, moeda("alchemy"), &[sinistral_alchemy], &mut rnd);
+        match apply(&raro, &data, moeda("annul"), &[greater, sinistral], &mut rnd) {
+            ApplyResult::Ok { item, removed, .. } => {
+                assert_eq!(removed.len(), 2);
+                assert!(removed.iter().all(|modificador| modificador.row.gen == Side::Prefix));
+                assert_eq!(do_lado(&item, Side::Prefix), 1);
+                assert_eq!(do_lado(&item, Side::Suffix), 1);
+            }
+            ApplyResult::Err(erro) => panic!("Greater + Sinistral Annulment falhou: {}", erro.key),
+        }
+    }
+
+    #[test]
+    fn necromancy_com_lorde_profana_do_lado_e_do_lorde() {
+        let data = arco();
+        let mut rnd = lcg();
+        let preserved = bone_materials(&data)
+            .into_iter()
+            .find(|osso| osso.name.starts_with("Preserved"))
+            .expect("todo grupo tem o Preserved");
+        let sinistral = omen("om-sin-necro").expect("o presságio existe");
+        let blackblooded = omen("om-black").expect("o presságio existe");
+        match apply(&raro_vazio(&data, 82), &data, &preserved, &[sinistral, blackblooded], &mut rnd) {
+            ApplyResult::Ok { added, .. } => {
+                assert_eq!(added[0].row.gen, Side::Prefix);
+                assert_eq!(added[0].lord.as_deref(), Some("kurgal"));
+            }
+            ApplyResult::Err(erro) => panic!("Necromancy + Blackblooded falhou: {}", erro.key),
+        }
+    }
+
+    #[test]
+    fn pressagio_que_nao_serve_ou_lista_em_conflito_recusa() {
+        let data = arco();
+        let mut rnd = lcg();
+        let raro = usar(&novo_item(&data), &data, moeda("alchemy"), &[], &mut rnd);
+        let greater = omen("om-gr-exal").expect("o presságio existe");
+        let whittling = omen("om-whit").expect("o presságio existe");
+        let sinistral = omen("om-sin-exal").expect("o presságio existe");
+        let dextral = omen("om-dex-exal").expect("o presságio existe");
+        // Sobrou um presságio de outra moeda: a mesma recusa de quando era um só.
+        assert_eq!(apply(&raro, &data, moeda("exalt"), &[greater, whittling], &mut rnd).key(), Some("craft.err.omen"));
+        // Lista que o `toggle_omen` não montaria.
+        assert_eq!(apply(&raro, &data, moeda("exalt"), &[sinistral, dextral], &mut rnd).key(), Some("craft.err.omen"));
+        assert_eq!(
+            why_not(&raro, &data, moeda("exalt"), &[greater, whittling]).map(|erro| erro.key),
             Some("craft.err.omen")
         );
     }
@@ -2020,7 +2267,7 @@ mod testes {
                 &novo_item(&data),
                 &data,
                 moeda("transmute:perfect"),
-                None,
+                &[],
                 &mut rnd,
             );
             if let ApplyResult::Ok { item, .. } = resultado {
@@ -2048,7 +2295,7 @@ mod testes {
             .clone();
         let garantida = escolhida.row.clone().expect("a essência tem linha");
 
-        let mut magico = usar(&novo_item(&data), &data, moeda("transmute"), None, &mut rnd);
+        let mut magico = usar(&novo_item(&data), &data, moeda("transmute"), &[], &mut rnd);
         // Se o mod sorteado for da mesma família, o item fica sem mods (como no teste original).
         if magico
             .mods
@@ -2057,7 +2304,7 @@ mod testes {
         {
             magico.mods.clear();
         }
-        let raro = usar(&magico, &data, &escolhida, None, &mut rnd);
+        let raro = usar(&magico, &data, &escolhida, &[], &mut rnd);
         assert_eq!(raro.rarity, Rarity::Rare);
         assert!(raro
             .mods
@@ -2069,7 +2316,7 @@ mod testes {
             .any(|modificador| modificador.src == ModSource::Essence));
         // Em item normal, a essência comum não serve.
         assert_eq!(
-            apply(&novo_item(&data), &data, &escolhida, None, &mut rnd).key(),
+            apply(&novo_item(&data), &data, &escolhida, &[], &mut rnd).key(),
             Some("craft.err.needMagic")
         );
     }
@@ -2078,7 +2325,7 @@ mod testes {
     fn as_chances_da_proxima_adicao_somam_um() {
         let data = arco();
         let mut rnd = lcg();
-        let magico = usar(&novo_item(&data), &data, moeda("transmute"), None, &mut rnd);
+        let magico = usar(&novo_item(&data), &data, moeda("transmute"), &[], &mut rnd);
         let (grupos, total) = pool_groups(&magico, &data, PoolOpts::default());
         let soma: f64 = grupos.iter().map(|grupo| grupo.chance).sum();
         assert!((soma - 1.0).abs() < 1e-9, "a soma deu {soma}");
@@ -2106,14 +2353,14 @@ mod testes {
             vec!["Gnawed Jawbone", "Preserved Jawbone", "Ancient Jawbone"]
         );
 
-        let raro = usar(&novo_item(&data), &data, moeda("alchemy"), None, &mut rnd);
+        let raro = usar(&novo_item(&data), &data, moeda("alchemy"), &[], &mut rnd);
         // O Gnawed só vale até o nível 64.
         assert_eq!(
-            apply(&raro, &data, &ossos[0], None, &mut rnd).key(),
+            apply(&raro, &data, &ossos[0], &[], &mut rnd).key(),
             Some("craft.err.maxIlvl")
         );
 
-        let profanado = usar(&raro, &data, &ossos[1], None, &mut rnd);
+        let profanado = usar(&raro, &data, &ossos[1], &[], &mut rnd);
         assert_eq!(profanado.mods.len(), 5);
         assert_eq!(
             profanado
@@ -2125,7 +2372,7 @@ mod testes {
         );
         // Um profanado por vez.
         assert_eq!(
-            apply(&profanado, &data, &ossos[1], None, &mut rnd).key(),
+            apply(&profanado, &data, &ossos[1], &[], &mut rnd).key(),
             Some("craft.err.hasDesecrated")
         );
 
@@ -2150,10 +2397,10 @@ mod testes {
         let data = arco();
         let mut rnd = lcg();
         let ossos = bone_materials(&data);
-        let raro = usar(&novo_item(&data), &data, moeda("alchemy"), None, &mut rnd);
+        let raro = usar(&novo_item(&data), &data, moeda("alchemy"), &[], &mut rnd);
         let blackblooded = omen("om-black").expect("o presságio existe");
         if let ApplyResult::Ok { item, .. } =
-            apply(&raro, &data, &ossos[1], Some(blackblooded), &mut rnd)
+            apply(&raro, &data, &ossos[1], &[blackblooded], &mut rnd)
         {
             let opcoes = reveal_options(&item, &data, &mut rnd);
             assert!(opcoes
@@ -2180,7 +2427,7 @@ mod testes {
         rnd: &mut dyn FnMut() -> f64,
     ) -> CraftItem {
         let pressagio = omen(if lado == Side::Prefix { "om-sin-necro" } else { "om-dex-necro" });
-        usar(item, data, osso, pressagio, rnd)
+        usar(item, data, osso, pressagio.as_slice(), rnd)
     }
 
     #[test]
@@ -2267,8 +2514,8 @@ mod testes {
         let preserved = &bone_materials(&data)[1];
         for _ in 0..20 {
             // Raro com 4 modificadores; o profanado ocupa a quinta vaga.
-            let raro = usar(&novo_item(&data), &data, moeda("alchemy"), None, &mut rnd);
-            let profanado = usar(&raro, &data, preserved, None, &mut rnd);
+            let raro = usar(&novo_item(&data), &data, moeda("alchemy"), &[], &mut rnd);
+            let profanado = usar(&raro, &data, preserved, &[], &mut rnd);
             let do_item: HashSet<&str> = raro.mods.iter().map(|modificador| modificador.row.fam.as_str()).collect();
             for linha in reveal_options(&profanado, &data, &mut rnd) {
                 assert!(!do_item.contains(linha.fam.as_str()), "{} já está no item", linha.fam);
@@ -2282,18 +2529,18 @@ mod testes {
         let mut rnd = lcg();
         let ossos = bone_materials(&data);
         let luz = omen("om-light").expect("o presságio existe");
-        let raro = usar(&novo_item(&data), &data, moeda("alchemy"), None, &mut rnd);
+        let raro = usar(&novo_item(&data), &data, moeda("alchemy"), &[], &mut rnd);
         // Sem profanado, não há o que tirar.
         assert_eq!(
-            apply(&raro, &data, moeda("annul"), Some(luz), &mut rnd).key(),
+            apply(&raro, &data, moeda("annul"), &[luz], &mut rnd).key(),
             Some("craft.err.noDesecrated")
         );
         // Com um profanado revelado, é ele que sai.
-        let profanado = usar(&raro, &data, &ossos[1], None, &mut rnd);
+        let profanado = usar(&raro, &data, &ossos[1], &[], &mut rnd);
         let opcoes = reveal_options(&profanado, &data, &mut rnd);
         let escolhida = opcoes[0].clone();
         let (revelado, _) = reveal(&profanado, &escolhida, &mut rnd).expect("revela");
-        match apply(&revelado, &data, moeda("annul"), Some(luz), &mut rnd) {
+        match apply(&revelado, &data, moeda("annul"), &[luz], &mut rnd) {
             ApplyResult::Ok { removed, .. } => {
                 assert_eq!(removed.len(), 1);
                 assert_eq!(removed[0].src, ModSource::Desecrated);
@@ -2308,8 +2555,8 @@ mod testes {
         let mut rnd = lcg();
         let ossos = bone_materials(&data);
         let putrefacao = omen("om-putre").expect("o presságio existe");
-        let raro = usar(&novo_item(&data), &data, moeda("alchemy"), None, &mut rnd);
-        let corrompido = usar(&raro, &data, &ossos[1], Some(putrefacao), &mut rnd);
+        let raro = usar(&novo_item(&data), &data, moeda("alchemy"), &[], &mut rnd);
+        let corrompido = usar(&raro, &data, &ossos[1], &[putrefacao], &mut rnd);
         assert!(corrompido.corrupted);
         assert_eq!(corrompido.mods.len(), 6);
         assert!(corrompido
@@ -2318,7 +2565,7 @@ mod testes {
             .all(|modificador| modificador.unrevealed));
         // Item corrompido não aceita mais moeda.
         assert_eq!(
-            apply(&corrompido, &data, moeda("exalt"), None, &mut rnd).key(),
+            apply(&corrompido, &data, moeda("exalt"), &[], &mut rnd).key(),
             Some("craft.err.corrupted")
         );
     }
@@ -2330,7 +2577,7 @@ mod testes {
         let alloys = alloy_materials(&data);
         assert!(alloys.len() >= 3, "o arco tem alloys");
 
-        let raro = usar(&novo_item(&data), &data, moeda("alchemy"), None, &mut rnd);
+        let raro = usar(&novo_item(&data), &data, moeda("alchemy"), &[], &mut rnd);
         let escolhido = alloys
             .iter()
             .find(|material| {
@@ -2346,7 +2593,7 @@ mod testes {
             .clone();
         let linha = escolhido.row.clone().expect("o alloy tem linha");
 
-        match apply(&raro, &data, &escolhido, None, &mut rnd) {
+        match apply(&raro, &data, &escolhido, &[], &mut rnd) {
             ApplyResult::Ok { item, removed, .. } => {
                 assert_eq!(removed.len(), 1, "o alloy tira um modificador");
                 assert!(item
@@ -2358,7 +2605,7 @@ mod testes {
         }
         // Em item normal, não serve.
         assert_eq!(
-            apply(&novo_item(&data), &data, &escolhido, None, &mut rnd).key(),
+            apply(&novo_item(&data), &data, &escolhido, &[], &mut rnd).key(),
             Some("craft.err.needRare")
         );
     }
@@ -2373,11 +2620,11 @@ mod testes {
 
         let mut item = novo_item(&data);
         for _ in 0..2 {
-            item = usar(&item, &data, &soquetaveis[0], None, &mut rnd);
+            item = usar(&item, &data, &soquetaveis[0], &[], &mut rnd);
         }
         assert_eq!(item.socketed.len(), 2);
         assert_eq!(
-            apply(&item, &data, &soquetaveis[0], None, &mut rnd).key(),
+            apply(&item, &data, &soquetaveis[0], &[], &mut rnd).key(),
             Some("craft.err.socketsFull")
         );
 
@@ -2386,7 +2633,7 @@ mod testes {
             ..novo_item(&data)
         };
         assert_eq!(
-            apply(&sem_soquete, &data, &soquetaveis[0], None, &mut rnd).key(),
+            apply(&sem_soquete, &data, &soquetaveis[0], &[], &mut rnd).key(),
             Some("craft.err.noSockets")
         );
     }
@@ -2432,7 +2679,7 @@ mod testes {
         };
 
         let fogo = flux("flux:fire").expect("o fluxo existe");
-        let convertido = usar(&item, &data, fogo, None, &mut rnd);
+        let convertido = usar(&item, &data, fogo, &[], &mut rnd);
         assert_eq!(convertido.mods.len(), 2);
         assert_eq!(
             convertido
@@ -2450,7 +2697,7 @@ mod testes {
             ..item.clone()
         };
         assert_eq!(
-            apply(&so_fogo, &data, fogo, None, &mut rnd).key(),
+            apply(&so_fogo, &data, fogo, &[], &mut rnd).key(),
             Some("craft.err.noResist")
         );
     }
@@ -2475,7 +2722,7 @@ mod testes {
             sockets: 0,
             socketed: Vec::new(),
         };
-        let profanado = usar(&raro, &data, alterado, None, &mut rnd);
+        let profanado = usar(&raro, &data, alterado, &[], &mut rnd);
         assert!(profanado.mods[0].altered);
         assert!(!reveal_options(&profanado, &data, &mut rnd).is_empty());
     }
@@ -2491,7 +2738,7 @@ mod testes {
             &novo_item(&data),
             &data,
             moeda("alchemy"),
-            Some(sinistral),
+            &[sinistral],
             &mut rnd,
         );
         assert_eq!(pela_esquerda.mods.len(), 4);
@@ -2502,7 +2749,7 @@ mod testes {
             &novo_item(&data),
             &data,
             moeda("alchemy"),
-            Some(dextral),
+            &[dextral],
             &mut rnd,
         );
         assert_eq!(do_lado(&pela_direita, Side::Suffix), 3);
@@ -2513,13 +2760,13 @@ mod testes {
     fn annul_tira_o_ultimo_mod_do_magico_e_volta_a_normal() {
         let data = arco();
         let mut rnd = lcg();
-        let magico = usar(&novo_item(&data), &data, moeda("transmute"), None, &mut rnd);
-        let voltou = usar(&magico, &data, moeda("annul"), None, &mut rnd);
+        let magico = usar(&novo_item(&data), &data, moeda("transmute"), &[], &mut rnd);
+        let voltou = usar(&magico, &data, moeda("annul"), &[], &mut rnd);
         assert_eq!(voltou.rarity, Rarity::Normal);
         assert!(voltou.mods.is_empty());
         // E em item normal não há o que tirar.
         assert_eq!(
-            apply(&voltou, &data, moeda("annul"), None, &mut rnd).key(),
+            apply(&voltou, &data, moeda("annul"), &[], &mut rnd).key(),
             Some("craft.err.needMagicOrRare")
         );
     }
@@ -2529,13 +2776,13 @@ mod testes {
         let data = arco();
         let mut rnd = lcg();
         let ossos = bone_materials(&data);
-        let raro = usar(&novo_item(&data), &data, moeda("alchemy"), None, &mut rnd);
-        let com_profanado = usar(&raro, &data, &ossos[1], None, &mut rnd);
+        let raro = usar(&novo_item(&data), &data, moeda("alchemy"), &[], &mut rnd);
+        let com_profanado = usar(&raro, &data, &ossos[1], &[], &mut rnd);
         assert_eq!(com_profanado.mods.len(), 5);
 
         for _ in 0..20 {
             if let ApplyResult::Ok { item, .. } =
-                apply(&com_profanado, &data, moeda("fracture"), None, &mut rnd)
+                apply(&com_profanado, &data, moeda("fracture"), &[], &mut rnd)
             {
                 let travado = item
                     .mods
@@ -2667,10 +2914,10 @@ mod testes {
         let data = arco();
         let novo = novo_item(&data);
         // Exalted precisa de raro.
-        let erro = why_not(&novo, &data, moeda("exalt"), None).expect("não serve");
+        let erro = why_not(&novo, &data, moeda("exalt"), &[]).expect("não serve");
         assert_eq!(erro.key, "craft.err.needRare");
         // Transmutação serve.
-        assert!(why_not(&novo, &data, moeda("transmute"), None).is_none());
+        assert!(why_not(&novo, &data, moeda("transmute"), &[]).is_none());
         // E conferir não muda o item.
         assert!(novo.mods.is_empty());
     }
@@ -2705,7 +2952,7 @@ mod testes {
                 socketed: Vec::new(),
             };
             let mut rnd = lcg();
-            assert!(apply(&item, &data, moeda("transmute"), None, &mut rnd).is_ok(), "{}", info.slug);
+            assert!(apply(&item, &data, moeda("transmute"), &[], &mut rnd).is_ok(), "{}", info.slug);
         }
         assert!(indice.classes.len() >= 13);
     }

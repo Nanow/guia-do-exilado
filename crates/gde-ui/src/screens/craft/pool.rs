@@ -55,7 +55,7 @@ pub(super) fn view<'a>(state: &'a State, bench: &'a Bench, theme: Theme, dict: D
     let list: Element<'a, Message> = match state.origin {
         Origin::Base => {
             let mat = state.selected.as_deref().and_then(|id| bench.materials.find(id));
-            let (groups, total) = bench.pool(mat, state.omen());
+            let (groups, total) = bench.pool(mat, &state.omens());
             let shown_groups = craft_bench::pool_shown(&groups, state.side, &state.query, lang);
             body = body.push(
                 row![sides, Space::new().width(Length::Fill), note(theme, dict.tp("craft.groups", &[("n", &shown_groups.len().to_string())]), tk::MUTED)]

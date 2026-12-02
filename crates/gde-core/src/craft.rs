@@ -1567,9 +1567,14 @@ pub fn first_unrevealed(item: &CraftItem) -> Option<&CraftMod> {
 ///
 /// Como no jogo, saem dos modificadores **comuns** da classe (os mesmos de um Exalted, pelo nível do item
 /// e acima do piso do osso) e dos **exclusivos** da profanação (Amanamu, Kurgal, Ulaman; só em item de
-/// nível 65 ou mais). Com o Altered Collarbone entram também os Otherworldly. Com presságio de lorde,
-/// pelo menos uma opção é desse lorde. Sem os comuns, item abaixo do 65 e prefixo de armadura (que não
-/// tem exclusivo de prefixo) abriam a revelação vazia.
+/// nível 65 ou mais). Com o Altered Collarbone entram também os Otherworldly. Sem os comuns, item abaixo do
+/// 65 e prefixo de armadura (que não tem exclusivo de prefixo) abriam a revelação vazia.
+///
+/// Com presságio de lorde (Blackblooded, Liege, Sovereign), pelo menos uma opção é desse lorde quando ele tem
+/// modificador possível, e os modificadores **dos outros dois lordes não saem** (poe2wiki, Omen of the Liege e os
+/// outros dois: "will also block Ulaman and Kurgal modifiers from rolling"). As outras opções vêm do resto da pool,
+/// o que inclui mais modificadores do mesmo lorde (o wiki diz que pode haver mais de um exclusivo; o Craft of Exile
+/// também garante só a primeira). Sem modificador do lorde possível, só saem os comuns.
 pub fn reveal_options<'d>(
     item: &CraftItem,
     data: &'d CraftClassData,
@@ -1611,7 +1616,16 @@ pub fn reveal_options<'d>(
             && linha.lvl >= nao_revelado.min_lvl
             && !familias.contains(linha.fam.as_str())
     });
-    let pool: Vec<&CraftRow> = comuns.into_iter().chain(exclusivos).collect();
+    // Com presságio de lorde, os exclusivos dos outros dois lordes ficam de fora.
+    let lorde = nao_revelado.lord.as_deref().filter(|lorde| !lorde.is_empty());
+    let pool: Vec<&CraftRow> = comuns
+        .into_iter()
+        .chain(exclusivos)
+        .filter(|linha| {
+            let dele = linha.lord.as_deref().filter(|dele| !dele.is_empty());
+            lorde.is_none() || dele.is_none() || dele == lorde
+        })
+        .collect();
 
     let mut out: Vec<&CraftRow> = Vec::new();
     let mut pegar = |de: &[&'d CraftRow], out: &mut Vec<&'d CraftRow>| {
@@ -1626,10 +1640,10 @@ pub fn reveal_options<'d>(
         }
     };
 
-    if let Some(lorde) = &nao_revelado.lord {
+    if let Some(lorde) = lorde {
         let do_lorde: Vec<&CraftRow> = pool
             .iter()
-            .filter(|linha| linha.lord.as_deref() == Some(lorde.as_str()))
+            .filter(|linha| linha.lord.as_deref() == Some(lorde))
             .copied()
             .collect();
         pegar(&do_lorde, &mut out);
@@ -2441,19 +2455,42 @@ mod testes {
     }
 
     #[test]
-    fn pressagio_do_lorde_garante_uma_opcao_dele() {
-        let data = arco();
+    fn pressagio_do_lorde_garante_uma_opcao_dele_e_bloqueia_os_outros() {
         let mut rnd = lcg();
-        let ossos = bone_materials(&data);
-        let raro = usar(&novo_item(&data), &data, moeda("alchemy"), &[], &mut rnd);
-        let blackblooded = omen("om-black").expect("o presságio existe");
-        if let ApplyResult::Ok { item, .. } =
-            apply(&raro, &data, &ossos[1], &[blackblooded], &mut rnd)
-        {
-            let opcoes = reveal_options(&item, &data, &mut rnd);
-            assert!(opcoes
-                .iter()
-                .any(|linha| linha.lord.as_deref() == Some("kurgal")));
+        for slug in ["Bows", "Rings", "Amulets"] {
+            let data = class_data(slug).expect("a classe abre");
+            let preserved = bone_materials(&data)
+                .into_iter()
+                .find(|osso| osso.name.starts_with("Preserved"))
+                .expect("todo grupo tem o Preserved");
+            for (id, lorde) in [("om-black", "kurgal"), ("om-liege", "amanamu"), ("om-sover", "ulaman")] {
+                for lado in ["om-sin-necro", "om-dex-necro"] {
+                    let pressagios = [omen(lado).expect("existe"), omen(id).expect("existe")];
+                    let profanado = usar(&raro_vazio(&data, 82), &data, &preserved, &pressagios, &mut rnd);
+                    let gen = first_unrevealed(&profanado).expect("profanou").row.gen;
+                    let tem_do_lorde = data
+                        .desecrated
+                        .iter()
+                        .any(|linha| linha.gen == gen && linha.lvl <= 82 && linha.lord.as_deref() == Some(lorde));
+                    for _ in 0..10 {
+                        let opcoes = reveal_options(&profanado, &data, &mut rnd);
+                        assert!(!opcoes.is_empty(), "{slug} {lorde} {gen:?}");
+                        assert!(
+                            opcoes.iter().all(|linha| linha
+                                .lord
+                                .as_deref()
+                                .is_none_or(|dele| dele.is_empty() || dele == lorde)),
+                            "{slug} {lorde} {gen:?}: só o lorde do presságio"
+                        );
+                        if tem_do_lorde {
+                            assert!(
+                                opcoes.iter().any(|linha| linha.lord.as_deref() == Some(lorde)),
+                                "{slug} {lorde} {gen:?}: pelo menos uma do lorde"
+                            );
+                        }
+                    }
+                }
+            }
         }
     }
 

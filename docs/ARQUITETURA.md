@@ -109,7 +109,7 @@ Os hosts, o que vai em cada pedido e quando: [PRIVACIDADE.md](PRIVACIDADE.md).
 | --- | --- |
 | `app.rs` | Junta tudo: estado, mensagens, as janelas (`iced::daemon`), a bandeja e o `start_system` |
 | `shell.rs` | O quadro da janela: cabeçalho com a marca e as abas, barra de estado embaixo |
-| `screens/` | Uma pasta por aba: `campaign`, `regex`, `maps`, `guides`, `builds`, `economy`, `tools` (Craft, alarmes, notas, macros, trocas), `settings`, mais `help` e `coming_soon` |
+| `screens/` | Uma pasta por aba: `campaign`, `regex`, `maps`, `guides`, `builds`, `craft` (a bancada, aba própria desde 02/12/2026), `economy`, `tools` (alarmes, notas, macros, trocas), `settings`, mais `help` e `coming_soon` |
 | `overlays/` | Os overlays: `hud`, `item` (popup de item e waystone), `macros`, `quick` (menu rápido de regex), `price` (janela de preço e prévia), `widget_alarm` e `widget_note`; `process` (o lado do app), `stage` (o processo dos overlays), `wire` (a conversa), `measure` (onde cada um recebe clique) |
 | `ingame.rs` | O que o jogador faz dentro do jogo: copiar um item, abrir um menu, mandar uma macro, procurar no vendedor |
 | `progress.rs` · `map_log.rs` · `tools_desk.rs` | Os arquivos do jogador: `state.json`, `mapas.json`, `ferramentas.json` |

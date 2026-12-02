@@ -1,0 +1,489 @@
+//! A coluna do item: o cartão (clicar nele com o material na mão aplica), com as vagas livres à vista, a
+//! revelação do profanado dentro dele e, embaixo, a faixa "na mão" — o material, o presságio, o "manter na mão" e
+//! o aviso do resultado.
+
+use iced::border::Radius;
+use iced::widget::{button, column, container, row, text, tooltip, Column, Row, Space};
+use iced::{Background, Border, Color, Element, Length, Padding};
+
+use gde_core::craft::{ModSource, Rarity};
+use gde_core::craft_bench::{self, Bench, ItemView, ModLine, RevealOrigin};
+use gde_core::{Dictionary, GameView};
+
+use super::{badge, base_name, frame, line_text, mat_name, mod_lang, named_icon, note, panel_title, scroll, shown, tier_pill, Message, State};
+use crate::theme::{self as tk, Fs, Theme};
+use crate::widgets::{self, Icon, Touch};
+
+/// A cor do nome pela raridade, como no jogo.
+const fn rarity_color(rarity: Rarity) -> Color {
+    match rarity {
+        Rarity::Normal => tk::TITLE,
+        Rarity::Magic => tk::BLUE,
+        Rarity::Rare => tk::EDGE,
+    }
+}
+
+const fn rarity_key(rarity: Rarity) -> &'static str {
+    match rarity {
+        Rarity::Normal => "rarity.normal",
+        Rarity::Magic => "rarity.magic",
+        Rarity::Rare => "rarity.rare",
+    }
+}
+
+pub(super) fn view<'a>(state: &'a State, bench: &'a Bench, theme: Theme, dict: Dictionary, view: GameView<'_>) -> Element<'a, Message> {
+    let mut card = craft_bench::item_view(&bench.item, &bench.tiers, mod_lang(view));
+    // O nome oficial da base no idioma do jogo, que os dados do Craft nem sempre trazem.
+    let official = base_name(view, &bench.item.base.name, &bench.item.base.pt);
+    if card.base != official {
+        card.name = card.name.replace(&card.base, &official);
+        card.base = official;
+    }
+    let steps = bench.history.len();
+    let actions = match steps {
+        0 => dict.t("craft.noActions"),
+        1 => dict.t("craft.oneAction"),
+        n => dict.tp("craft.actions", &[("n", &n.to_string())]),
+    };
+    let head = row![
+        panel_title(theme, dict.t("craft.item")),
+        note(theme, actions, tk::MUTED),
+        Space::new().width(Length::Fill),
+        undo_btn(theme, dict, (steps > 0).then_some(Message::Undo)),
+    ]
+    .spacing(theme.px(12.0))
+    .align_y(iced::Alignment::Center)
+    .into();
+    frame(theme, head, scroll(theme, item(state, bench, &card, theme, dict, view)), Some(hand(state, bench, theme, dict, view)))
+}
+
+/// O "Desfazer", com o atalho do lado.
+fn undo_btn<'a>(theme: Theme, dict: Dictionary, message: Option<Message>) -> Element<'a, Message> {
+    let on = message.is_some();
+    let ink = if on { tk::TEXT_2 } else { tk::faded(tk::TEXT_2) };
+    let face = row![
+        widgets::glyph(theme, Icon::ArrowLeft, theme.px(14.0), ink),
+        text(dict.t("craft.undoShort")).font(tk::body_font()).size(theme.fs(Fs::Sm)),
+        text("Ctrl+Z").font(tk::body_font()).size(theme.fs(Fs::Xs)).color(if on { tk::MUTED } else { tk::faded(tk::MUTED) }),
+    ]
+    .spacing(theme.px(8.0))
+    .align_y(iced::Alignment::Center);
+    button(face)
+        .padding(Padding::from([theme.px(6.0), theme.px(12.0)]))
+        .on_press_maybe(message)
+        .style(move |_, status| {
+            let touch = Touch::of(status);
+            let lit = on && touch.lit();
+            button::Style {
+                background: Some(tk::vertical(tk::BTN_TOP, tk::BTN_BOTTOM)),
+                text_color: if lit { tk::EMBER } else { ink },
+                border: Border { color: if lit { tk::COPPER_DIM } else { tk::LINE_2 }, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
+                ..Default::default()
+            }
+        })
+        .into()
+}
+
+/// O cartão do item. Com o material na mão, ele inteiro é o botão de aplicar.
+fn item<'a>(state: &'a State, bench: &Bench, card: &ItemView, theme: Theme, dict: Dictionary, view: GameView<'_>) -> Element<'a, Message> {
+    let holding = state.selected.is_some();
+    let lang = mod_lang(view);
+    let mut head = Column::new()
+        .spacing(theme.px(2.0))
+        .align_x(iced::Alignment::Center)
+        .width(Length::Fill)
+        .push(text(card.name.clone()).font(tk::title_font()).size(theme.fs(Fs::Xl)).color(rarity_color(card.rarity)));
+    if card.rarity == Rarity::Magic && card.base != card.name {
+        head = head.push(line_text(theme, card.base.clone(), tk::TEXT_2));
+    }
+    let mut meta = format!("{} · iLvl {}", view.term(rarity_key(card.rarity)), card.ilvl);
+    if card.corrupted {
+        meta = format!("{meta} · {}", dict.t("craft.corrupted"));
+    }
+    head = head.push(note(theme, meta, if card.corrupted { tk::DANGER } else { tk::MUTED }));
+    if holding {
+        head = head.push(badge(theme, dict.t("craft.clickToApply"), tk::COPPER_2));
+    }
+
+    // A figura da base ao lado das propriedades, para os modificadores aparecerem sem rolar.
+    let mut facts = Column::new().spacing(theme.px(2.0)).width(Length::Fill);
+    for prop in &card.props {
+        facts = facts.push(line_text(theme, prop.clone(), tk::TEXT_2));
+    }
+    if !card.req.is_empty() {
+        facts = facts.push(line_text(theme, card.req.clone(), tk::MUTED));
+    }
+    if !card.sockets.is_empty() {
+        let sockets = card.sockets.iter().enumerate().fold(
+            Row::new().spacing(theme.px(6.0)).align_y(iced::Alignment::Center).push(note(theme, dict.t("craft.socketsN"), tk::MUTED)),
+            |line, (index, rune)| line.push(socket(theme, dict, view, index, rune.as_ref().map(|r| r.name.en.as_str()), holding)),
+        );
+        facts = facts.push(container(sockets).padding(Padding { top: theme.px(6.0), ..Padding::ZERO }));
+        for rune in card.sockets.iter().flatten() {
+            let effect = if lang == gde_core::craft::ModLang::Pt && !rune.pt.is_empty() { rune.pt.clone() } else { rune.en.clone() };
+            facts = facts.push(line_text(theme, effect, tk::BLUE));
+        }
+    }
+    let mut body = Row::new().spacing(theme.px(16.0)).align_y(iced::Alignment::Center);
+    if let Some(handle) = crate::game_icons::by_path(&card.img) {
+        let art = container(iced::widget::image(handle).content_fit(iced::ContentFit::ScaleDown))
+            .max_width(theme.px(84.0))
+            .max_height(theme.px(132.0));
+        body = body.push(art);
+    }
+    body = body.push(facts);
+
+    let mut lines = Column::new()
+        .spacing(theme.px(6.0))
+        .push(head)
+        .push(widgets::hairline(tk::LINE))
+        .push(container(body).padding(Padding::from([theme.px(6.0), 0.0])));
+    if !card.implicit.is_empty() {
+        lines = lines.push(widgets::hairline(tk::LINE));
+        for implicit in &card.implicit {
+            lines = lines.push(line_text(theme, implicit.clone(), tk::BLUE));
+        }
+    }
+    for (head_key, free_key, mods, free) in [
+        ("craft.prefixHead", "craft.prefixFree", &card.pre, card.free_pre),
+        ("craft.suffixHead", "craft.suffixFree", &card.suf, card.free_suf),
+    ] {
+        lines = lines.push(widgets::hairline(tk::LINE)).push(side_head(theme, dict, dict.t(head_key), mods.len(), card.max));
+        for line in mods {
+            lines = lines.push(mod_line(state, bench, theme, dict, view, line));
+            // A revelação abre logo embaixo do profanado que o jogador clicou, e não no fim do cartão, fora da vista.
+            if let (Some(revealing), true) = (&state.revealing, line.unrevealed) {
+                lines = lines.push(reveal(state, bench, revealing, theme, dict, view));
+            }
+        }
+        for _ in 0..free {
+            lines = lines.push(free_slot(theme, dict.t(free_key)));
+        }
+        if card.max == 0 {
+            lines = lines.push(note(theme, dict.t("craft.noSlots"), tk::MUTED));
+        }
+    }
+
+    let edge = if holding { tk::COPPER } else { tk::LINE_2 };
+    button(lines)
+        .width(Length::Fill)
+        .padding(Padding { top: theme.px(12.0), right: theme.px(16.0), bottom: theme.px(16.0), left: theme.px(16.0) })
+        .on_press_maybe(holding.then_some(Message::Apply))
+        .style(move |_, status| {
+            let lit = holding && Touch::of(status).lit();
+            button::Style {
+                background: Some(Background::Color(tk::with_alpha(tk::BG, 0.6))),
+                text_color: tk::TEXT,
+                // Sem o brilho de brasa do desenho: dentro da rolagem, a sombra do cartão vaza por cima da faixa "na mão".
+                border: Border { color: if lit { tk::EMBER } else { edge }, width: 1.0, radius: Radius::new(tk::RADIUS) },
+                ..Default::default()
+            }
+        })
+        .into()
+}
+
+/// "PREFIXOS" e quantas vagas estão ocupadas.
+fn side_head<'a>(theme: Theme, dict: Dictionary, label: String, used: usize, max: usize) -> Element<'a, Message> {
+    let mut line = Row::new().align_y(iced::Alignment::Center).push(container(widgets::eyebrow(theme, &label)).width(Length::Fill));
+    if max > 0 {
+        line = line.push(note(theme, dict.tp("craft.slots", &[("n", &used.to_string()), ("max", &max.to_string())]), tk::MUTED));
+    }
+    container(line).padding(Padding { top: theme.px(4.0), ..Padding::ZERO }).into()
+}
+
+/// Uma vaga livre: a moldura vazia, para o jogador ver onde cabe mais um.
+fn free_slot<'a>(theme: Theme, label: String) -> Element<'a, Message> {
+    container(note(theme, label, tk::MUTED))
+        .width(Length::Fill)
+        .padding(Padding::from([theme.px(7.0), theme.px(10.0)]))
+        .style(|_| container::Style {
+            border: Border { color: tk::LINE_2, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
+            ..Default::default()
+        })
+        .into()
+}
+
+fn mod_line<'a>(state: &'a State, bench: &Bench, theme: Theme, dict: Dictionary, view: GameView<'_>, line: &ModLine) -> Element<'a, Message> {
+    if line.unrevealed {
+        // O profanado por revelar: clicar nele abre a revelação.
+        let face = Row::new()
+            .spacing(theme.px(10.0))
+            .align_y(iced::Alignment::Center)
+            .extend(named_icon(view, "Preserved Jawbone", theme.px(24.0)))
+            .push(text(dict.t("craft.unrevealed")).font(tk::body_font()).size(theme.fs(Fs::Sm)));
+        return button(face)
+            .width(Length::Fill)
+            .padding(Padding::from([theme.px(6.0), theme.px(10.0)]))
+            .on_press(Message::OpenReveal)
+            .style(|_, status| button::Style {
+                background: Some(Background::Color(tk::with_alpha(tk::COPPER, if Touch::of(status).lit() { 0.2 } else { 0.12 }))),
+                text_color: tk::COPPER_2,
+                border: Border { color: tk::COPPER, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
+                ..Default::default()
+            })
+            .into();
+    }
+    let lit = state.flash.contains(&line.uid);
+    let ink = if line.fractured {
+        tk::EDGE
+    } else {
+        match line.origin {
+            ModSource::Essence => tk::BLUE,
+            ModSource::Desecrated => tk::WARN,
+            ModSource::Explicit => tk::TEXT,
+        }
+    };
+    let mut right = Row::new().spacing(theme.px(6.0)).align_y(iced::Alignment::Center);
+    match line.origin {
+        ModSource::Essence => right = right.push(badge(theme, dict.t("craft.badge.essence"), tk::BLUE)),
+        ModSource::Desecrated => {
+            let lord = craft_bench::lord_name(&line.lord);
+            right = right.push(badge(theme, if lord.is_empty() { dict.t("craft.badge.desecrated") } else { lord }, tk::WARN));
+        }
+        ModSource::Explicit => {}
+    }
+    if state.fresh.contains(&line.uid) {
+        right = right.push(badge(theme, dict.t("craft.new"), tk::COPPER_2));
+    }
+    let (tier, tint) = if line.fractured { (format!("◆ T{}", line.tier), tk::EDGE) } else { (format!("T{}", line.tier), tk::COPPER_2) };
+    // A faixa do tier ("Dano físico aumentado em (155—169)%") aparece com o mouse em cima do T.
+    let range = bench.item.mods.iter().find(|m| m.uid == line.uid).map(|m| craft_bench::row_text(&m.row, mod_lang(view)));
+    let pill = tier_pill(theme, tier, tint);
+    right = right.push(match range {
+        Some(range) => tooltip(pill, tip(theme, range), tooltip::Position::Top).gap(theme.px(4.0)).into(),
+        None => pill,
+    });
+    container(
+        row![text(line.text.clone()).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(ink).width(Length::Fill), right]
+            .spacing(theme.px(8.0))
+            .align_y(iced::Alignment::Center),
+    )
+    .width(Length::Fill)
+    .padding(Padding::from([theme.px(6.0), theme.px(10.0)]))
+    .style(move |_| container::Style {
+        background: Some(if lit {
+            tk::horizontal(&[(0.0, tk::with_alpha(tk::EMBER, 0.14)), (1.0, tk::with_alpha(tk::EMBER, 0.03))])
+        } else {
+            Background::Color(tk::PANEL_2)
+        }),
+        border: Border { color: if lit { tk::COPPER_DIM } else { Color::TRANSPARENT }, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
+        ..Default::default()
+    })
+    .into()
+}
+
+/// A caixinha de dica, como a das ferramentas.
+fn tip<'a>(theme: Theme, label: String) -> Element<'a, Message> {
+    container(text(label).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(tk::TEXT))
+        .padding(Padding::from([theme.px(4.0), theme.px(10.0)]))
+        .max_width(theme.px(320.0))
+        .style(|_| container::Style {
+            background: Some(Background::Color(tk::PANEL_2)),
+            border: Border { color: tk::LINE_2, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
+            ..Default::default()
+        })
+        .into()
+}
+
+/// Um soquete. Cheio e sem material na mão, clicar tira a runa; com material, o clique é do item.
+fn socket<'a>(theme: Theme, dict: Dictionary, view: GameView<'_>, index: usize, rune: Option<&str>, holding: bool) -> Element<'a, Message> {
+    let side = theme.px(30.0);
+    let full = rune.is_some();
+    // A imagem da runa (ou do núcleo, do ídolo); sem ela, a primeira letra do nome.
+    let face: Element<'a, Message> = match rune {
+        Some(rune) => named_icon(view, rune, side - theme.px(6.0)).unwrap_or_else(|| {
+            text(shown(view, rune).chars().next().unwrap_or('◆').to_string()).font(tk::title_font()).size(theme.fs(Fs::Sm)).into()
+        }),
+        None => Space::new().into(),
+    };
+    let label = match rune {
+        Some(rune) => shown(view, rune),
+        None => dict.t("craft.socketEmpty"),
+    };
+    let message = (full && !holding).then_some(Message::Unsocket(index));
+    let face = button(container(face).center_x(Length::Fill).center_y(Length::Fill))
+        .width(Length::Fixed(side))
+        .height(Length::Fixed(side))
+        .padding(0)
+        .on_press_maybe(message)
+        .style(move |_, status| button::Style {
+            background: Some(Background::Color(if full { tk::with_alpha(tk::BLUE, 0.15) } else { tk::SINK })),
+            text_color: tk::BLUE,
+            border: Border {
+                color: if Touch::of(status).lit() { tk::EMBER } else if full { tk::BLUE_2 } else { tk::LINE_2 },
+                width: 1.0,
+                radius: Radius::new(side / 2.0),
+            },
+            ..Default::default()
+        });
+    tooltip(face, tip(theme, label), tooltip::Position::Top).into()
+}
+
+/// A faixa "na mão", embaixo do item: o material escolhido (ou a dica), o presságio, o "manter na mão", o soltar e,
+/// por último, o aviso do resultado.
+fn hand<'a>(state: &'a State, bench: &Bench, theme: Theme, dict: Dictionary, view: GameView<'_>) -> Element<'a, Message> {
+    let side = theme.px(44.0);
+    let held: Element<'a, Message> = match state.selected_material() {
+        Some(mat) => {
+            let icon = container(Row::new().extend(named_icon(view, &mat.name, theme.px(34.0))))
+                .width(Length::Fixed(side))
+                .height(Length::Fixed(side))
+                .center_x(Length::Fixed(side))
+                .center_y(Length::Fixed(side))
+                .style(|_| container::Style {
+                    background: Some(Background::Color(tk::with_alpha(tk::COPPER_GLOW, 0.12))),
+                    border: Border { color: tk::COPPER, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
+                    ..Default::default()
+                });
+            let mut name = Row::new()
+                .spacing(theme.px(8.0))
+                .align_y(iced::Alignment::Center)
+                .push(text(mat_name(view, &mat)).font(tk::body_font()).size(theme.fs(Fs::Md)).color(tk::TEXT));
+            if let Some(price) = state.price_text(&mat.name, 1, dict, view) {
+                name = name.push(note(theme, dict.tp("craft.each", &[("price", &price)]), tk::MUTED));
+            }
+            let words = column![
+                text(tk::spaced(&dict.t("craft.inHand").to_uppercase())).font(tk::title_font()).size(theme.fs(Fs::Xs)).color(tk::COPPER),
+                name,
+            ]
+            .spacing(theme.px(1.0))
+            .width(Length::Fill);
+            row![icon, words, widgets::tool(theme, Icon::Hide, tk::TEXT_2, dict.t("craft.cancel"), Some(Message::Cancel))]
+                .spacing(theme.px(10.0))
+                .align_y(iced::Alignment::Center)
+                .into()
+        }
+        None => {
+            let empty = container(Space::new().width(side).height(side)).style(|_| container::Style {
+                border: Border { color: tk::LINE_2, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
+                ..Default::default()
+            });
+            let hint = if bench.unrevealed() { dict.t("craft.revealHint") } else { dict.t("craft.hint.pick") };
+            row![empty, container(line_text(theme, hint, tk::MUTED)).width(Length::Fill)]
+                .spacing(theme.px(10.0))
+                .align_y(iced::Alignment::Center)
+                .into()
+        }
+    };
+
+    // O presságio vale para a próxima moeda: fica à vista aqui, com o x para tirar; sem ele, o atalho para a aba.
+    let omen: Element<'a, Message> = match state.omen() {
+        Some(omen) => {
+            let face = Row::new()
+                .spacing(theme.px(6.0))
+                .align_y(iced::Alignment::Center)
+                .extend(named_icon(view, omen.name, theme.px(22.0)))
+                .push(text(shown(view, omen.name)).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(tk::FORGE_TEXT))
+                .push(widgets::ghost_btn(theme, Icon::Hide, theme.px(12.0), iced::Size::new(theme.px(26.0), theme.px(26.0)), tk::FORGE_TEXT, Some(Message::ClearOmen)));
+            container(face)
+                .padding(Padding { top: theme.px(2.0), right: theme.px(2.0), bottom: theme.px(2.0), left: theme.px(8.0) })
+                .style(|_| container::Style {
+                    background: Some(tk::vertical(tk::FORGE_TOP, tk::FORGE_BOTTOM)),
+                    border: Border { color: tk::COPPER, width: 1.0, radius: Radius::new(999.0) },
+                    ..Default::default()
+                })
+                .into()
+        }
+        None => button(
+            row![widgets::glyph(theme, Icon::Plus, theme.px(12.0), tk::TEXT_2), text(dict.t("craft.omenSlot")).font(tk::body_font()).size(theme.fs(Fs::Xs))]
+                .spacing(theme.px(6.0))
+                .align_y(iced::Alignment::Center),
+        )
+        .padding(Padding::from([theme.px(5.0), theme.px(12.0)]))
+        .on_press(Message::Tab(gde_core::craft_bench::MatTab::Omens))
+        .style(|_, status| {
+            let lit = Touch::of(status).lit();
+            button::Style {
+                background: None,
+                text_color: if lit { tk::EMBER } else { tk::TEXT_2 },
+                border: Border { color: if lit { tk::COPPER } else { tk::COPPER_DIM }, width: 1.0, radius: Radius::new(999.0) },
+                ..Default::default()
+            }
+        })
+        .into(),
+    };
+    let mut extras = Row::new().spacing(theme.px(16.0)).align_y(iced::Alignment::Center).push(omen);
+    if state.selected.is_some() {
+        extras = extras.push(widgets::check(theme, dict.t("craft.keepShort"), state.keep, false, tk::TEXT_2, Message::Keep(!state.keep)));
+    }
+
+    // O resultado do último material, ou como se usa a bancada.
+    let (said, color) = match &state.toast {
+        // O aviso inteiro (a Alquimia lista os quatro modificadores) empurraria o item para fora: o resto está no
+        // item aceso e no Histórico.
+        Some(toast) => (widgets::ellipsis(&toast.text, 120), if toast.ok { tk::OK } else { tk::DANGER }),
+        None => (dict.t("craft.keys.port"), tk::MUTED),
+    };
+    let mut parts = Column::new().spacing(theme.px(8.0)).push(held).push(extras).push(note(theme, said, color));
+    parts = parts.width(Length::Fill);
+    container(parts)
+        .width(Length::Fill)
+        .padding(Padding { top: theme.px(10.0), right: theme.px(14.0), bottom: theme.px(10.0), left: theme.px(14.0) })
+        .style(|_| container::Style { background: Some(Background::Color(tk::BG_2)), ..Default::default() })
+        .into()
+}
+
+/// A revelação, dentro do cartão: as opções sorteadas, o rerrolar do presságio e o fechar.
+fn reveal<'a>(
+    state: &'a State,
+    bench: &Bench,
+    revealing: &'a super::Revealing,
+    theme: Theme,
+    dict: Dictionary,
+    view: GameView<'_>,
+) -> Element<'a, Message> {
+    let lang = mod_lang(view);
+    let title = Row::new()
+        .spacing(theme.px(10.0))
+        .align_y(iced::Alignment::Center)
+        .extend(named_icon(view, "Preserved Jawbone", theme.px(28.0)))
+        .push(text(dict.t("craft.reveal.title")).font(tk::title_font()).size(theme.fs(Fs::Md)).color(tk::TITLE).width(Length::Fill))
+        .push(widgets::tool(theme, Icon::Hide, tk::TEXT_2, dict.t("craft.reveal.close"), Some(Message::CloseReveal)));
+    let mut body = Column::new()
+        .spacing(theme.px(8.0))
+        .push(title)
+        .push(note(theme, dict.tp("craft.reveal.hint", &[("n", &revealing.options.len().to_string())]), tk::MUTED));
+    for (index, option) in revealing.options.iter().enumerate() {
+        // Exclusivo de lorde ou Otherworldly ganha o selo; o comum mostra o tier, como no cartão.
+        let origin: Element<'a, Message> = match bench.reveal_origin(option) {
+            RevealOrigin::Lord(lord) => badge(theme, lord, tk::COPPER_2),
+            RevealOrigin::Otherworldly => badge(theme, dict.t("craft.badge.otherworldly"), tk::COPPER_2),
+            RevealOrigin::Regular(tier) => tier_pill(theme, format!("T{tier}"), tk::COPPER_2),
+        };
+        body = body.push(
+            button(
+                row![text(craft_bench::row_text(option, lang)).font(tk::body_font()).size(theme.fs(Fs::Sm)).width(Length::Fill), origin]
+                    .spacing(theme.px(10.0))
+                    .align_y(iced::Alignment::Center),
+            )
+            .width(Length::Fill)
+            .padding(Padding::from([theme.px(9.0), theme.px(12.0)]))
+            .on_press(Message::RevealPick(index))
+            .style(|_, status| {
+                let lit = Touch::of(status).lit();
+                button::Style {
+                    background: Some(Background::Color(if lit { tk::with_alpha(tk::EMBER, 0.08) } else { tk::PANEL_2 })),
+                    text_color: if lit { tk::EMBER } else { tk::TEXT },
+                    border: Border { color: if lit { tk::COPPER_DIM } else { tk::LINE_2 }, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
+                    ..Default::default()
+                }
+            }),
+        );
+    }
+    if revealing.options.is_empty() {
+        body = body.push(note(theme, dict.t("craft.err.noPool"), tk::DANGER));
+    }
+    let echoes = state.omen().is_some_and(|omen| omen.effect == gde_core::craft::Effect::Echoes);
+    if echoes && !revealing.rerolled {
+        let label = dict.tp("craft.reveal.reroll", &[("name", &shown(view, "Omen of Abyssal Echoes"))]);
+        body = body.push(widgets::small_btn(theme, label, Message::Reroll, false));
+    }
+    container(body)
+        .padding(Padding::from([theme.px(12.0), theme.px(14.0)]))
+        .style(|_| container::Style {
+            background: Some(tk::vertical(tk::with_alpha(tk::COPPER, 0.14), tk::with_alpha(tk::COPPER, 0.04))),
+            border: Border { color: tk::COPPER, width: 1.0, radius: Radius::new(tk::RADIUS) },
+            ..Default::default()
+        })
+        .into()
+}

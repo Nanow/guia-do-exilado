@@ -38,8 +38,9 @@ soon.tab.regex = Gerador de busca de até 250 caracteres, biblioteca e favoritas
 soon.tab.maps = {game:Waystones}, modificadores e o que interessa para a sua build.
 soon.tab.guides = Quatro guias ilustrados e a oficina.
 soon.tab.builds = Builds por classe e ascendência, com o guia de cada uma.
+soon.tab.craft = Bancada de craft: materiais, chances e gasto.
 soon.tab.economy = Preços da liga, com gráficos.
-soon.tab.tools = Craft, trades, alarmes e notas.
+soon.tab.tools = Macros, trocas, alarmes e notas.
 hud.noClicks = Em tela cheia o jogo prende o mouse: use os atalhos.
 # Campanha em Rust: o que o app em Electron não escreve na tela.
 camp.stepInAct = etapa {n} de {total}

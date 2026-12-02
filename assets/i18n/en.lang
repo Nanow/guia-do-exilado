@@ -127,7 +127,6 @@ widget.repeat = Repeat
 nav.economy = Economy
 tools.tab.macros = Macros
 tools.tab.macros.d = Chat and hideout
-tools.tab.craft = Craft (BETA)
 tools.tab.profit = Profit Calculator
 tools.tab.soon = Coming soon
 prices.title = Economy

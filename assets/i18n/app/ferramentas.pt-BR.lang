@@ -1,4 +1,5 @@
-# Chaves do porte em Rust: Ferramentas: macros, Craft BETA, alarmes, notas, Trades e os widgets por cima do jogo — Fase 5c e Fase 4.
+# Chaves do porte em Rust: Ferramentas (macros, alarmes, notas, Trocas e os widgets por cima do jogo — Fase 5c e Fase 4) e a
+# aba Craft, que saiu das Ferramentas em 02/12/2026.
 # Escrito à mão, como o pt-BR.lang/en.lang desta pasta. Uma chave mora num arquivo só (teste nenhuma_chave_do_porte_repetida).
 
 # ── Notas: os modelos (no app atual ficavam escritos no código, em `noteTemplates`) ──
@@ -24,10 +25,10 @@ tools.minShort = min
 # ── fim das chaves das Ferramentas; daqui para baixo, só as do Craft ──
 #
 # ── Craft ──
-# O selo da aba e o que mudou na bancada do porte (sem o ícone que seguia o mouse, sem Shift + clique, sem rede).
-craft.beta = BETA
-craft.keep = Manter o material na mão depois de aplicar
-craft.keys.port = Clique no item para aplicar · o × solta o material · a seta desfaz
+# O que mudou na bancada do porte (sem o ícone que seguia o mouse, sem Shift + clique). Sem selo de BETA desde que
+# virou aba própria (02/12/2026).
+craft.keepShort = Manter na mão
+craft.keys.port = Clique no item para aplicar · botão direito ou Esc solta o material · Ctrl+Z desfaz
 craft.cancel = Soltar o material
 craft.noPrices = Sem cotações por enquanto (poe.ninja)
 # Termos do jogo ({game:...}): o original escreve "presságio" e "runa" direto.
@@ -54,3 +55,30 @@ craft.tab.currencies = {game:Currencies}
 # O gasto da bancada com as cotações do poe.ninja (expansão do Craft, 02/12/2026).
 craft.unpriced = {n} sem cotação
 craft.pricesFrom = Cotações do poe.ninja
+# A tela exclusiva (02/12/2026, desenho aprovado no canvas "Craft — tela exclusiva").
+craft.pane.pool = Pool
+craft.usable = {n} de {total} servem
+craft.noMaterials = Nenhum material desta aba serve para este tipo de item.
+craft.noActions = Nenhuma ação
+craft.oneAction = 1 ação
+craft.undoShort = Desfazer
+craft.new = Novo
+craft.slots = {n} de {max}
+craft.noSlots = Item normal: ainda sem vagas para modificadores.
+craft.inHand = Na mão
+craft.each = {price} cada
+craft.omenSlot = {game:Omen}
+craft.odds.on = {name} neste item
+craft.odds.empty = Com um material na mão, aqui aparece a chance de cada modificador sair. Marque com a estrela os que você quer.
+craft.odds.oneTarget = 1 alvo marcado
+craft.odds.targets = {n} alvos marcados
+craft.odds.perUse = de pelo menos um alvo por uso
+craft.odds.inUses = em {n} usos
+craft.historyUndo = O Desfazer (Ctrl+Z) volta um passo de cada vez.
+craft.hist.unsocket = Soquete esvaziado
+craft.hist.out = Saiu do soquete: {name}
+# O presságio da revelação vem pelo nome do jogo; e "Alloy" é "Liga" no jogo em português (Liga Soberana, Liga Protetora).
+craft.reveal.reroll = Rerrolar as opções ({name})
+craft.tab.alloys = {game:Alloys}
+craft.origin.alloy = {game:Alloys}
+craft.origin.alloyHint = Cada {game:alloy} tira um modificador e garante um destes, conforme a classe do item e o nível mínimo.

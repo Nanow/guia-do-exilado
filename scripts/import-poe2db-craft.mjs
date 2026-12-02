@@ -11,7 +11,7 @@ import path from 'node:path';
 const root = path.resolve(import.meta.dirname, '..');
 const cacheDir = path.join(import.meta.dirname, '.cache-poe2db');
 const outDir = path.join(root, 'public', 'data', 'craft');
-const UA = 'Mozilla/5.0 (compatible; guia-do-exilado-import; +https://github.com/zahduk/guia-do-exilado)';
+const UA = 'Mozilla/5.0 (compatible; guia-do-exilado-import; +https://github.com/Nanow/guia-do-exilado)';
 
 /** Classes de item suportadas: slug da página do PoE2DB, grupo e rótulos. `kind` ajuda a escolher a interface (armadura, arma...). */
 export const CLASSES = [

@@ -2,27 +2,25 @@
 
 Valem para qualquer pessoa (ou IA) que contribua com o Guia do Exilado.
 
-## 1. Privacidade do autor
+## 1. Mantenedor e privacidade
 
-- O projeto é publicado sob o nome criativo **Zahduk**.
+- O projeto é mantido por **Nanow** desde 02/12/2026, no repositório `github.com/Nanow/guia-do-exilado`.
 - **Nunca** colocar nome real, e-mail pessoal, caminhos de pasta do usuário (`/home/...`, `C:\Users\...`) ou qualquer dado
   pessoal em código, commits, issues, releases, documentação **ou binário**. O `scripts/empacotar-linux.sh` compila trocando
   os caminhos da pasta pessoal por neutros e recusa empacotar se sobrar algum; build de release feito à mão não tem essa
   proteção.
-- Commits usam a identidade local do repositório (`git config user.name "Zahduk"` e um e-mail `noreply` do GitHub). Não use a
-  identidade global da máquina.
+- Commits usam a identidade git do mantenedor.
 - O `debug.log` não guarda tecla, conteúdo da área de transferência, texto de item nem título de janela que não seja o jogo
   (ver [SEGURANCA.md](SEGURANCA.md)).
 
 ## 1.1 Git e releases
 
-- Commit e push **só quando o autor autorizar**: o trabalho fica local e sobe em lotes.
-- **Versão nova só quando o autor pedir.** O número fica em `version`, no `[workspace.package]` do `Cargo.toml`.
+- Commit e push **só quando o mantenedor pedir**: o trabalho fica local e sobe em lotes.
+- **Versão nova só quando o mantenedor pedir.** O número fica em `version`, no `[workspace.package]` do `Cargo.toml`.
 - Os pacotes saem de `scripts/empacotar-linux.sh` (`.deb`, `.rpm`, AppImage, `.tar.gz` e `SHA256SUMS` em `dist/`). O
   atualizador exige o SHA-256 que o GitHub publica para cada arquivo da Release, e só o AppImage se troca sozinho.
-- **Cuidado com a Release "latest":** o app 0.6.0 no Windows e o app em Rust leem a mesma. Uma Release sem EXE faz o Windows
-  anunciar uma versão que não consegue baixar. Como publicar enquanto o Windows não chega é decisão do autor (ver
-  [STATUS.md](STATUS.md)).
+- O atualizador lê a última Release **deste** repositório (o `REPO` de `crates/gde-net/src/updater.rs`). Trocar o
+  repositório de lugar exige trocar essa linha.
 
 ## 2. Anti-cheat e política da GGG
 

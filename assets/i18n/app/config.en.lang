@@ -75,7 +75,7 @@ set.price.league.reload = Fetch the leagues again
 set.upd.port = Rust version, in testing.
 
 # ── about ──
-set.about.by = Made by Zahduk
+set.about.by = Maintained by Nanow
 set.about.license = Open source · MIT license
 set.about.safety.linux = On Linux, reading the keyboard is optional (Settings → Hotkeys) and filters on the spot: only the chosen combinations, only with the game focused, without recording any key.
 set.about.exileui = Exile-UI — Copyright (c) 2022 Lailloken — MIT License.

@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Metadados do AppStream: é o que lojas e o appimagetool leem. Sem endereço do autor (MIGRACAO_RUST.md §1). -->
 <component type="desktop-application">
-  <id>io.github.zahduk.GuiaDoExilado</id>
+  <id>io.github.nanow.GuiaDoExilado</id>
   <metadata_license>MIT</metadata_license>
   <project_license>MIT</project_license>
   <name>Guia do Exilado</name>
   <summary>Path of Exile 2 companion: campaign, regex, maps and price check</summary>
   <summary xml:lang="pt-BR">Companheiro do Path of Exile 2: campanha, regex, mapas e checagem de preço</summary>
-  <developer id="io.github.zahduk">
-    <name>Zahduk</name>
+  <developer id="io.github.nanow">
+    <name>Nanow</name>
   </developer>
   <description>
     <p>

@@ -22,7 +22,7 @@ use crate::error::{NetError, NetErrorKind};
 use crate::http::{host_allowed, Reply, Request, Transport, Ureq};
 
 /// O repositório das Releases.
-const REPO: &str = "zahduk/guia-do-exilado";
+const REPO: &str = "Nanow/guia-do-exilado";
 /// A API do GitHub, o site (de onde sai o endereço de download) e os dois hosts para onde o GitHub redireciona os
 /// arquivos (o de hoje, conferido em 02/12/2026, e o anterior).
 pub const ALLOWED_HOSTS: &[&str] =
@@ -593,7 +593,7 @@ mod tests {
         assert_eq!(release.version, "0.7.0");
         assert_eq!(
             fake.asked.lock().unwrap()[0],
-            "application/vnd.github+json https://api.github.com/repos/zahduk/guia-do-exilado/releases/latest"
+            "application/vnd.github+json https://api.github.com/repos/Nanow/guia-do-exilado/releases/latest"
         );
         let (em_dia, _) = updater(200, RELEASE, "0.7.0", Install::Loose);
         assert_eq!(em_dia.check().unwrap(), None);

@@ -17,7 +17,7 @@ umask 022
 cd "$(dirname "$0")/.."
 RAIZ="$PWD"
 NOME="guia-do-exilado"
-ID_APPSTREAM="io.github.zahduk.GuiaDoExilado"
+ID_APPSTREAM="io.github.nanow.GuiaDoExilado"
 ARQ="x86_64"
 ARQ_DEB="amd64"
 
@@ -102,7 +102,7 @@ if quer deb; then
         cat > "$DEB/usr/share/doc/$NOME/copyright" <<EOF
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: Guia do Exilado
-Upstream-Contact: Zahduk
+Upstream-Contact: Nanow
 
 Files: *
 Copyright: 2026 Guia do Exilado contributors

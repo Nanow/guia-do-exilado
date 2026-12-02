@@ -46,7 +46,7 @@ Outros sintomas:
 - **Informação velha convivendo com a nova.** "Checagem de preço (novo, não publicado)" saiu na 0.5.3; o item "Corrigir o que aparecer
   nos testes da 0.4.3" ainda está nos próximos passos; a memória dizia "v0.4.10 é a última" (corrigido hoje).
 - **Regras repetidas em três lugares:** `CLAUDE.md`, `REGRAS.md` (seção 8) e a memória do assistente (EXE de teste, versão só quando
-  o autor pedir, autor Zahduk).
+  o autor pedir, nome público do autor).
 - **Procedimentos escritos como prosa.** "Após cada entrega…", "Fluxo: varredura de privacidade → commit → push → script" e o checklist
   da GGG são receitas. Hoje dependem de o assistente reler e interpretar.
 - `REGRAS.md` seção 7 lista os documentos à mão: vai desatualizar a cada arquivo novo.
@@ -95,7 +95,7 @@ Skills servem para **procedimentos**; fatos ficam nos documentos. Candidatas, da
 | --- | --- | --- |
 | `entrega` | Atualiza STATUS, `EM_DESENVOLVIMENTO.md` e TESTES_PENDENTES; roda `ng build`; gera `dist:teste`; **confere o log do build e a data dos arquivos** (hoje o portátil ficou velho sem aviso, porque só se lia o fim do log); informa os caminhos | Depois de qualquer mudança no app |
 | `novo-guia` | Pesquisa, escreve `core/guides/<id>.ts`, registra em `guides-index.ts`, escolhe categoria/dificuldade, cuida da capa, confere a busca e o leitor no navegador. Já leva o **tom do autor** (ver §5) | "Crie um guia sobre X" |
-| `publicar-versao` | Varredura de privacidade → `git fetch` → commit como `zahduk` → push → **só depois** `publish-release.ps1`. Só dispara quando o autor digita o comando (efeito externo) | Autor pede uma versão |
+| `publicar-versao` | Varredura de privacidade → `git fetch` → commit com a identidade do autor → push → **só depois** `publish-release.ps1`. Só dispara quando o autor digita o comando (efeito externo) | Autor pede uma versão |
 | `auditoria-ggg` | Checklist da seção 6 do POLITICAS_GGG sobre o diff atual, em linguagem simples | Antes de função que mexe em teclas, área de transferência, rede ou overlay |
 | `testar-sem-jogo` | Capturas com `GDE_SNAPSHOT_*`, simulação do GuideEngine, navegador de teste; lembra de dizer o que não foi testado no jogo | Antes de entregar |
 
@@ -106,7 +106,7 @@ Não vale criar skill para: regras de visual (`--fs-*`, `.set-*`, cores) e idiom
 
 Guardar só o que **não está no repositório**: preferências do autor e correções de rumo.
 
-- Já existem: EXE de teste sem subir versão; política de versões/Releases; português do Brasil; pseudônimo Zahduk.
+- Já existem: EXE de teste sem subir versão; política de versões/Releases; português do Brasil; pseudônimo do autor.
 - **Novo (criado hoje):** tom dos guias (amigável, curto, direto ao ponto; não ensinar sintaxe de regex; mostrar exemplos e como fazer no
   próprio app).
 - **Corrigir:** a memória "sempre-gerar-exe" ainda dizia "última Release: v0.4.10". Fato que envelhece não deve morar na memória: ela

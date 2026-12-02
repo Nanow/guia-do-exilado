@@ -17,7 +17,8 @@ Regras que valem sempre (detalhes em docs/REGRAS.md):
 - Atalho global no Linux pelo **evdev** lê o teclado inteiro: filtrar na hora, só as combinações configuradas, só com o jogo
   em foco, e **nunca** gravar tecla em arquivo — nem no `debug.log`. O padrão é o atalho do sistema (`--acao <id>`), que não
   lê o teclado.
-- Autor público: Zahduk. Nunca expor nome real, e-mail ou caminhos pessoais — no código, nos commits **e nos binários**.
+- Mantenedor: **Nanow**, desde 02/12/2026 (`github.com/Nanow/guia-do-exilado`). Nunca expor nome real, e-mail ou caminhos
+  pessoais no código **nem nos binários**.
 - Manter o aviso de copyright do Exile-UI e creditar as fontes (PoB, poe2db, poe.ninja) em NOTICE.md. Guia da campanha: texto
   próprio.
 - **Tudo em português E em inglês**: interface, guias, campanha, builds, mensagens de erro e da bandeja. Nada de texto fixo em
@@ -31,8 +32,7 @@ Regras que valem sempre (detalhes em docs/REGRAS.md):
   valor estranho cai no padrão, números em `f64`, nada de "consertar" esquisitice que faria os dois divergirem.
 - `unsafe` é proibido no workspace (`unsafe_code = "forbid"`). Dependência nova só com licença compatível com a MIT
   (o `cosmic-protocols`, GPL-3.0, não entra).
-- Não subir nada ao GitHub e não mudar a versão sem o autor pedir. A Release "latest" é lida também pelo app 0.6.0 no Windows:
-  ver docs/STATUS.md antes de publicar.
+- Não subir nada ao GitHub e não mudar a versão sem o mantenedor pedir. O atualizador lê as Releases deste repositório.
 - Responder em português do Brasil, em linguagem simples. Dizer claramente o que não foi testado dentro do jogo.
 
 Fora do escopo (decisões de 30/11/2026) — não ressuscitar: transmissão de tela no OBS, selo da live, os endereços fixos do autor

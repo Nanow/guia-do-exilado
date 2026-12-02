@@ -21,14 +21,14 @@ Building) e valoriza o criador (YouTube, Twitch). Código: `src/app/pages/builds
 Editar `public/data/builds.json` (não precisa mexer em código). Dois blocos: `creators` e `builds`.
 
 ```json
-{ "id": "zahduk", "name": "Zahduk", "youtube": "https://…", "twitch": "https://…", "mobalytics": "", "maxroll": "" }
+{ "id": "deadrabb1t", "name": "DEADRABB1T" }
 ```
 
 ```json
 {
-  "id": "ice-shot", "name": "Ice Shot", "class": "Ranger", "ascendancy": "Deadeye", "skill": "Ice Shot",
-  "summary": "Uma frase curta.", "summaryEn": "One short sentence.", "purposes": ["league-start", "endgame"], "languages": ["pt-BR"],
-  "creator": "zahduk", "image": "builds/ice-shot.webp",
+  "id": "chaos-dot-lich", "name": "Chaos DoT Lich", "class": "Witch", "ascendancy": "Lich", "skill": "Contagion",
+  "summary": "Uma frase curta.", "summaryEn": "One short sentence.", "purposes": ["league-start", "endgame"], "languages": ["en"],
+  "creator": "deadrabb1t", "image": "builds/lich.webp",
   "links": [
     { "type": "mobalytics", "label": "Guia de leveling", "url": "https://…" },
     { "type": "mobalytics", "label": "Guia de endgame", "url": "https://…" }
@@ -53,8 +53,6 @@ Editar `public/data/builds.json` (não precisa mexer em código). Dois blocos: `
 
 | Build | Classe · ascendência | Criador | Idioma |
 | --- | --- | --- | --- |
-| Ice Shot | Ranger · Deadeye | Zahduk (leveling e endgame, Mobalytics) | Português |
-| Gemling Grenades | Mercenary · Gemling Legionnaire | Zahduk (leveling, Mobalytics) | Português |
 | Chaos DoT Lich | Witch · Lich | DEADRABB1T (Mobalytics) | Inglês |
 | Plants Abyssal Lich | Witch · Abyssal Lich | DEADRABB1T (Mobalytics) | Inglês |
 | Grim Pillars | Druid · Oracle | Palsteron (Maxroll) | Inglês |
@@ -66,10 +64,9 @@ Editar `public/data/builds.json` (não precisa mexer em código). Dois blocos: `
 
 Classe, ascendência, finalidades e versão foram tiradas das páginas dos guias (Mobalytics e Maxroll, lidas em 30/11/2026); os resumos são
 nossos. Todas as páginas trazem a etiqueta **0.5.5 FR** (Forbidden Rites), por isso o campo `league` é "Forbidden Rites 0.5.5". O `status`
-não foi preenchido (quem decide é o autor). **Canais (30/11/2026):** os 8 criadores têm YouTube e Twitch cadastrados, e cada build tem o vídeo do criador. Os endereços vieram dos links oficiais do
+não foi preenchido (quem decide é o autor). **Canais (30/11/2026):** os criadores têm YouTube e Twitch cadastrados, e cada build tem o vídeo do criador. Os endereços vieram dos links oficiais do
 próprio canal do YouTube (página Sobre) ou do perfil do criador no Mobalytics; não foram deduzidos pelo nome. **Atenção:** o vídeo da Oil Barrage Martial Artist é do **J_Macc**, não do Peuget2 (autor do guia no Mobalytics): o botão diz "Vídeo · por J_Macc". Trocar por um vídeo do Peuget2 se existir.
-O Mobalytics do Zahduk também tem a
-**Ice Shot Pathfinder**, ainda não cadastrada. Atenção: o Grim Pillars é mais difícil de conseguir no evento Forbidden Rites (a própria página avisa).
+Atenção: o Grim Pillars é mais difícil de conseguir no evento Forbidden Rites (a própria página avisa).
 
 ## Imagens: arte oficial das ascendências
 

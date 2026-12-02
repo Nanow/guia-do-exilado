@@ -905,7 +905,7 @@ mod testes {
 
     #[test]
     fn o_anuncio_do_site_vira_linha() {
-        let rows = to_rows(&[anuncio("a", "Zahduk", 2.0, "exalted")], &dados(), &cambio());
+        let rows = to_rows(&[anuncio("a", "Exilado", 2.0, "exalted")], &dados(), &cambio());
         let r = &rows[0];
         assert_eq!((r.id.as_str(), r.amount, r.currency.as_str()), ("a", 2.0, "exalted"));
         assert_eq!(r.currency_text, "Exalted Orb");
@@ -935,9 +935,9 @@ mod testes {
     #[test]
     fn o_mesmo_vendedor_pelo_mesmo_preco_e_uma_linha() {
         let itens = [
-            anuncio("a", "Zahduk", 2.0, "exalted"),
-            anuncio("b", "Zahduk", 2.0, "exalted"),
-            anuncio("c", "Zahduk", 3.0, "exalted"),
+            anuncio("a", "Exilado", 2.0, "exalted"),
+            anuncio("b", "Exilado", 2.0, "exalted"),
+            anuncio("c", "Exilado", 3.0, "exalted"),
             anuncio("d", "Outro", 2.0, "exalted"),
         ];
         let rows = group(to_rows(&itens, &dados(), &cambio()));

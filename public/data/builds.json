@@ -3,14 +3,6 @@
   "updated": "2026-11-30",
   "creators": [
     {
-      "id": "zahduk",
-      "name": "Zahduk",
-      "youtube": "https://www.youtube.com/@zahduk",
-      "twitch": "https://www.twitch.tv/zahduk",
-      "mobalytics": "https://mobalytics.gg/poe-2/profile/zahduk-yrhbbw/builds",
-      "maxroll": ""
-    },
-    {
       "id": "deadrabb1t",
       "name": "DEADRABB1T",
       "youtube": "https://www.youtube.com/channel/UCrjIqMTwQGk6Vw2Tgz7Jb0A",
@@ -68,68 +60,6 @@
     }
   ],
   "builds": [
-    {
-      "id": "ice-shot",
-      "name": "Ice Shot",
-      "class": "Ranger",
-      "ascendancy": "Deadeye",
-      "skill": "Ice Shot",
-      "summary": "Ice Shot no arco: clear rápido, controle com Freeze e leveling confortável. Tem guia de leveling e de endgame.",
-      "purposes": [
-        "league-start",
-        "endgame"
-      ],
-      "languages": [
-        "pt-BR"
-      ],
-      "creator": "zahduk",
-      "image": "builds/deadeye.webp",
-      "links": [
-        {
-          "type": "mobalytics",
-          "label": "Guia de leveling",
-          "url": "https://mobalytics.gg/poe-2/profile/zahduk-yrhbbw/builds/707d6652-763e-4acb-9ae6-dc97e934a596",
-          "labelEn": "Leveling guide"
-        },
-        {
-          "type": "mobalytics",
-          "label": "Guia de endgame",
-          "url": "https://mobalytics.gg/poe-2/profile/zahduk-yrhbbw/builds/a13f6297-434c-4943-affa-f8c4682576a5",
-          "labelEn": "Endgame guide"
-        }
-      ],
-      "league": "Forbidden Rites 0.5.5",
-      "playstyle": "Speed leveling",
-      "summaryEn": "Ice Shot with a bow: fast clearing, Freeze control and comfortable leveling. Has a leveling guide and an endgame guide."
-    },
-    {
-      "id": "gemling-grenades",
-      "name": "Gemling Grenades",
-      "class": "Mercenary",
-      "ascendancy": "Gemling Legionnaire",
-      "skill": "Grenades",
-      "summary": "Granadas do início da campanha ao endgame: ótimo League Starter, que depende pouco de equipamento.",
-      "purposes": [
-        "league-start",
-        "endgame"
-      ],
-      "languages": [
-        "pt-BR"
-      ],
-      "creator": "zahduk",
-      "image": "builds/gemling-legionnaire.webp",
-      "links": [
-        {
-          "type": "mobalytics",
-          "label": "Guia de leveling",
-          "url": "https://mobalytics.gg/poe-2/profile/zahduk-yrhbbw/builds/263c5a38-a89b-4e39-a84b-dc7bba96b03b",
-          "labelEn": "Leveling guide"
-        }
-      ],
-      "league": "Forbidden Rites 0.5.5",
-      "playstyle": "Speed leveling",
-      "summaryEn": "Grenades from the start of the campaign to the endgame: a great League Starter that depends little on gear."
-    },
     {
       "id": "chaos-dot-lich",
       "name": "Chaos DoT Lich",

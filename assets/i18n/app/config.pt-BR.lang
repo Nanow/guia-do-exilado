@@ -75,7 +75,7 @@ set.price.league.reload = Buscar as ligas de novo
 set.upd.port = Versão em Rust, em teste.
 
 # ── sobre ──
-set.about.by = Desenvolvido por Zahduk
+set.about.by = Mantido por Nanow
 set.about.license = Código aberto · licença MIT
 set.about.safety.linux = No Linux, ler o teclado é opcional (Configurações → Atalhos) e filtra na hora: só as combinações escolhidas, só com o jogo em foco, sem gravar tecla nenhuma.
 set.about.exileui = Exile-UI — Copyright (c) 2022 Lailloken — MIT License.

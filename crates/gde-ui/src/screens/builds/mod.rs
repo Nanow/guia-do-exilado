@@ -624,12 +624,12 @@ mod testes {
     fn abrir_favoritar_e_voltar() {
         let mut cfg = config(UiLang::PtBr);
         let mut tela = State::default();
-        tela.update(Message::Open("ice-shot".into()), &mut cfg);
-        assert_eq!(tela.open.as_deref(), Some("ice-shot"));
+        tela.update(Message::Open("grim-pillars".into()), &mut cfg);
+        assert_eq!(tela.open.as_deref(), Some("grim-pillars"));
         tela.update(Message::Open("nao-existe".into()), &mut cfg);
-        assert_eq!(tela.open.as_deref(), Some("ice-shot"));
-        tela.update(Message::Fav("ice-shot".into()), &mut cfg);
-        assert!(tela.is_fav("ice-shot"));
+        assert_eq!(tela.open.as_deref(), Some("grim-pillars"));
+        tela.update(Message::Fav("grim-pillars".into()), &mut cfg);
+        assert!(tela.is_fav("grim-pillars"));
         tela.update(Message::Back, &mut cfg);
         assert!(tela.open.is_none());
     }

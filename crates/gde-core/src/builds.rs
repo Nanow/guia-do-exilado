@@ -66,7 +66,7 @@ pub struct Build {
     /// Idiomas dos guias do criador para esta build.
     pub languages: Vec<UiLang>,
     pub creator: String,
-    /// Imagem de dentro do app (ex.: `builds/ice-shot.webp`). Vazio = arte padrão.
+    /// Imagem de dentro do app (ex.: `builds/lich.webp`). Vazio = arte padrão.
     pub image: String,
     pub status: Option<Status>,
     pub league: Option<String>,
@@ -497,7 +497,7 @@ mod testes {
         assert!(!em_texto.contains("twitch"), "{em_texto}");
         assert!(!em_texto.contains("youtube"), "{em_texto}");
         assert!(!em_texto.contains("http"), "{em_texto}");
-        assert!(catalogo.creator("zahduk").is_some());
+        assert!(catalogo.creator("deadrabb1t").is_some());
     }
 
     #[test]
@@ -576,8 +576,10 @@ mod testes {
         assert!(!filtro.only_favs, "escolher classe tira as favoritas");
 
         let mut filtro = BuildFilter::default();
+        filtro.toggle_lang(UiLang::En);
+        assert_eq!(lista(&filtro, &[]).len(), todas, "todas as builds do catálogo são em inglês");
         filtro.toggle_lang(UiLang::PtBr);
-        assert_eq!(lista(&filtro, &[]), ["ice-shot", "gemling-grenades"]);
+        assert!(lista(&filtro, &[]).is_empty(), "e nenhuma em português");
         filtro.toggle_lang(UiLang::PtBr);
         filtro.toggle_purpose(Purpose::Endgame);
         assert!(!lista(&filtro, &[]).contains(&"twister-gemling"));
@@ -592,8 +594,8 @@ mod testes {
             let filtro = BuildFilter { query: texto.into(), ..BuildFilter::default() };
             ids(&filtered(&catalogo, &builds, &[], &filtro))
         };
-        assert_eq!(busca("ICE shot"), ["ice-shot"]);
-        assert_eq!(busca("zahduk ice"), ["ice-shot"]);
+        assert_eq!(busca("GRIM pillars"), ["grim-pillars"]);
+        assert_eq!(busca("deadrabb1t entangle"), ["plants-abyssal-lich"]);
         assert!(busca("lich").contains(&"plants-abyssal-lich"));
         assert!(busca("nada disso").is_empty());
     }

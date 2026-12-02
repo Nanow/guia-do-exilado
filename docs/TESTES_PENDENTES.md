@@ -56,5 +56,4 @@ cargo run -p gde-platform --example log                     # o Client.txt desta
 
 - [ ] O `.deb`, o `.rpm`, o AppImage e o `.tar.gz` instalados **nesta** máquina, com o jogo. (Em máquina limpa, sem jogo, os
       três primeiros abriram e fecharam sem erro.)
-- [ ] O atualizador de ponta a ponta: pede uma Release com AppImage. **Cuidado:** se ela for a "latest" do repositório, o app
-      0.6.0 no Windows anuncia a versão e não consegue baixar. Um repositório de teste evita isso.
+- [ ] O atualizador de ponta a ponta: pede uma Release com AppImage neste repositório (`Nanow/guia-do-exilado`).

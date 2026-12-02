@@ -1,5 +1,5 @@
-//! A coluna da pool: a chance de cada família na próxima adição, com o material escolhido, e as listas de
-//! origem (o que só sai por profanação, por essência, por alloy, e as outras fontes da classe).
+//! A aba "Pool" da coluna da direita: a chance de cada família na próxima adição, com o material escolhido, e as
+//! listas de origem (o que só sai por profanação, por essência, por liga, e as outras fontes da classe).
 
 use iced::border::Radius;
 use iced::widget::{button, column, container, row, text, Column, Row, Space};
@@ -9,7 +9,7 @@ use gde_core::craft::{self, PoolGroup, Side};
 use gde_core::craft_bench::{self, Bench, MatTab, OriginRow, SideFilter};
 use gde_core::{Dictionary, GameView};
 
-use super::{badge, chip_btn, icon_chip_btn, mat_icon, mod_lang, note, panel, panel_title, shown, Message, Origin, State};
+use super::{badge, chip_btn, icon_chip_btn, mat_icon, mat_name, mod_lang, note, shown, Message, Origin, State};
 use crate::theme::{self as tk, Fs, Theme};
 use crate::widgets::{self, Touch};
 
@@ -48,10 +48,6 @@ pub(super) fn view<'a>(state: &'a State, bench: &'a Bench, theme: Theme, dict: D
         });
 
     let mut body = Column::new().spacing(theme.px(10.0));
-    // As chances do material na mão vêm antes: é a pergunta de quem está com a moeda na mão.
-    if let Some(panel) = super::odds::view(state, bench, theme, dict, view) {
-        body = body.push(panel);
-    }
     body = body
         .push(tabs.wrap().vertical_spacing(theme.px(6.0)))
         .push(widgets::search_field(theme, &dict.t("craft.search"), &state.query, Message::Query));
@@ -96,7 +92,7 @@ pub(super) fn view<'a>(state: &'a State, bench: &'a Bench, theme: Theme, dict: D
                     .spacing(theme.px(8.0))
                     .align_y(iced::Alignment::Center)
                     .extend(icon)
-                    .push(text(shown(view, &group.kind)).font(tk::title_font()).size(theme.fs(Fs::Sm)).color(tk::TITLE));
+                    .push(text(kind_name(view, &group.rows, &group.kind)).font(tk::title_font()).size(theme.fs(Fs::Sm)).color(tk::TITLE));
                 let mut lines = Column::new().spacing(theme.px(3.0)).push(title);
                 for (mat, row) in group.rows.iter().filter(|(_, row)| state.side.lets(row.gen)) {
                     let label = if alloy {
@@ -131,8 +127,7 @@ pub(super) fn view<'a>(state: &'a State, bench: &'a Bench, theme: Theme, dict: D
             list.into()
         }
     };
-    body = body.push(list);
-    panel(theme, panel_title(theme, dict.t("craft.pool")), body)
+    body.push(list).into()
 }
 
 /// O peso total, como o JavaScript escreve o número.
@@ -237,4 +232,10 @@ fn origin_rows<'a>(theme: Theme, dict: Dictionary, side: SideFilter, rows: Vec<O
         );
     }
     list.into()
+}
+
+/// O nome do tipo de uma lista de origem no idioma do jogo: o do `names-pt.json` ou, para as ligas que ele não tem,
+/// o dos dados do Craft.
+fn kind_name(view: GameView<'_>, rows: &[(gde_core::craft::Material, gde_core::craft::CraftRow)], kind: &str) -> String {
+    rows.iter().find(|(mat, _)| mat.name == kind).map_or_else(|| shown(view, kind), |(mat, _)| mat_name(view, mat))
 }

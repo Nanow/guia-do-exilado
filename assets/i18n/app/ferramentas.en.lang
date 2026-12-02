@@ -1,4 +1,5 @@
-# Chaves do porte em Rust: Ferramentas: macros, Craft BETA, alarmes, notas, Trades e os widgets por cima do jogo — Fase 5c e Fase 4.
+# Chaves do porte em Rust: Ferramentas (macros, alarmes, notas, Trocas e os widgets por cima do jogo — Fase 5c e Fase 4) e a
+# aba Craft, que saiu das Ferramentas em 02/12/2026.
 # Escrito à mão, como o pt-BR.lang/en.lang desta pasta. Uma chave mora num arquivo só (teste nenhuma_chave_do_porte_repetida).
 
 # ── Notes: the templates (the current app kept them in code, in `noteTemplates`) ──
@@ -24,10 +25,10 @@ tools.minShort = min
 # ── end of the Tools keys; below this line, only the Craft ones ──
 #
 # ── Craft ──
-# The tab badge and what changed on the port's bench (no icon following the mouse, no Shift + click, no network).
-craft.beta = BETA
-craft.keep = Keep the material in hand after applying
-craft.keys.port = Click the item to apply · × puts the material down · the arrow undoes
+# What changed on the port's bench (no icon following the mouse, no Shift + click). No BETA badge since it became its
+# own tab (02/12/2026).
+craft.keepShort = Keep in hand
+craft.keys.port = Click the item to apply · right click or Esc puts the material down · Ctrl+Z undoes
 craft.cancel = Put the material down
 craft.noPrices = No prices yet (poe.ninja)
 # Game terms ({game:...}): the original writes "omen" and "rune" directly.
@@ -54,3 +55,30 @@ craft.tab.currencies = {game:Currencies}
 # The bench spend with poe.ninja prices (Craft expansion, 02/12/2026).
 craft.unpriced = {n} unpriced
 craft.pricesFrom = Prices from poe.ninja
+# The dedicated screen (02/12/2026, design approved on the "Craft — tela exclusiva" canvas).
+craft.pane.pool = Pool
+craft.usable = {n} of {total} usable
+craft.noMaterials = No material in this tab works for this item type.
+craft.noActions = No actions yet
+craft.oneAction = 1 action
+craft.undoShort = Undo
+craft.new = New
+craft.slots = {n} of {max}
+craft.noSlots = Normal item: no modifier slots yet.
+craft.inHand = In hand
+craft.each = {price} each
+craft.omenSlot = {game:Omen}
+craft.odds.on = {name} on this item
+craft.odds.empty = With a material in hand, this shows the chance of each modifier rolling. Star the ones you want.
+craft.odds.oneTarget = 1 target marked
+craft.odds.targets = {n} targets marked
+craft.odds.perUse = of at least one target per use
+craft.odds.inUses = in {n} uses
+craft.historyUndo = Undo (Ctrl+Z) goes back one step at a time.
+craft.hist.unsocket = Socket emptied
+craft.hist.out = Removed from the socket: {name}
+# The reveal omen comes by its game name; and "Alloy" is "Liga" in the Portuguese game (Liga Soberana, Liga Protetora).
+craft.reveal.reroll = Reroll the options ({name})
+craft.tab.alloys = {game:Alloys}
+craft.origin.alloy = {game:Alloys}
+craft.origin.alloyHint = Each {game:alloy} removes a modifier and guarantees one of these, depending on the item class and the minimum level.

@@ -38,8 +38,9 @@ soon.tab.regex = Search generator up to 250 characters, library and favorites.
 soon.tab.maps = {game:Waystones}, modifiers and what matters for your build.
 soon.tab.guides = Four illustrated guides and the workshop.
 soon.tab.builds = Builds by class and ascendancy, each with its guide.
+soon.tab.craft = Crafting bench: materials, odds and cost.
 soon.tab.economy = League prices, with charts.
-soon.tab.tools = Crafting, trades, alarms and notes.
+soon.tab.tools = Macros, trades, alarms and notes.
 hud.noClicks = In fullscreen the game captures the mouse: use the hotkeys.
 # Campaign in Rust: what the Electron app does not write on screen.
 camp.stepInAct = step {n} of {total}

@@ -1,11 +1,12 @@
 //! As telas da janela principal.
 //!
-//! Configurações, Campanha, Regex e Mapas são de verdade. Guias, Builds, Economia e Ferramentas já estão ligadas à
-//! raiz (02/12/2026) e mostram o selo de "em breve" até o conteúdo chegar.
+//! Uma por aba do cabeçalho (Campanha, Regex, Mapas, Guias, Builds, Craft, Economia e Ferramentas), mais as
+//! Configurações e a Ajuda. O Craft saiu das Ferramentas e virou aba própria em 02/12/2026.
 
 pub mod builds;
 pub mod campaign;
 pub mod coming_soon;
+pub mod craft;
 pub mod economy;
 pub mod guides;
 pub mod help;

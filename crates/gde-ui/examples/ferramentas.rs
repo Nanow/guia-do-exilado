@@ -82,9 +82,6 @@ fn main() {
         }
 
         for tab in tools::Tab::ALL {
-            if tab == tools::Tab::Craft {
-                continue;
-            }
             send(&mut state, tools::Message::Open(tab), &mut config, &mut desk);
             // A janela padrão, na escala de fábrica, sem o cabeçalho e a barra de estado.
             let scale = config.app_scale() as f32;

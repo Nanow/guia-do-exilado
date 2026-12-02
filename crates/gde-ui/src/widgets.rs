@@ -271,6 +271,22 @@ pub fn action_btn<'a, M: Clone + 'a>(
         .into()
 }
 
+/// O [`action_btn`] com a pele do botão principal (o degradê quente e o brilho de brasa), da altura dos campos:
+/// a ação que a tela entrega (o "Copiar item" da bancada de Craft). `None` desliga.
+pub fn forge_action_btn<'a, M: Clone + 'a>(theme: Theme, icon: Icon, label: String, message: Option<M>) -> Element<'a, M> {
+    let tint = if message.is_some() { tk::FORGE_TEXT } else { tk::faded(tk::FORGE_TEXT) };
+    let face = row![glyph(theme, icon, theme.px(16.0), tint), text(label).font(tk::body_font()).size(theme.fs(Fs::Md))]
+        .spacing(theme.px(8.0))
+        .height(Length::Fill)
+        .align_y(iced::Alignment::Center);
+    button(face)
+        .height(Length::Fixed(theme.px(44.0)))
+        .padding(Padding::from([0.0, theme.px(18.0)]))
+        .on_press_maybe(message)
+        .style(|_, status| primary_skin(Touch::of(status)))
+        .into()
+}
+
 /// Um botão da largura toda do painel, com o ícone na frente. `None` desliga.
 pub fn wide_btn<'a, M: Clone + 'a>(
     theme: Theme,

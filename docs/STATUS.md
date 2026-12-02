@@ -14,7 +14,7 @@ próprio, listado em "Onde está cada coisa".
 2. **Só Linux.** O Windows foi adiado em 02/12/2026; quem joga no Windows continua na 0.6.0 em Electron. O caminho para ele
    entrar está pronto: o `trait Platform` e a função `start_system` (ver [ARQUITETURA.md](ARQUITETURA.md)).
 3. **Nada foi usado dentro do jogo.** O que falta conferir: [TESTES_PENDENTES.md](TESTES_PENDENTES.md).
-4. **Testes:** `cargo test --workspace` com 1.276 testes passando (28 do `gde-importar`), e `cargo clippy --workspace --all-targets -- -D warnings`
+4. **Testes:** `cargo test --workspace` com 1.279 testes passando (28 do `gde-importar`), e `cargo clippy --workspace --all-targets -- -D warnings`
    limpo (02/12/2026).
 5. **Mantido por Nanow desde 02/12/2026**, em `github.com/Nanow/guia-do-exilado`. O atualizador lê as Releases daqui, e não
    as do app 0.6.0 em Electron: publicar aqui não afeta quem usa aquele app no Windows. Subir só quando o mantenedor mandar.

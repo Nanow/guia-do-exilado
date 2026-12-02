@@ -1,19 +1,24 @@
-//! Craft BETA — porte de `pages/tools/craft` (a bancada de craft).
+//! Craft — a bancada de craft, porte de `pages/tools/craft`.
+//!
+//! Até 02/12/2026 morava nas Ferramentas como "Craft (BETA)". A pedido do autor virou **aba própria do
+//! cabeçalho** (depois de Builds), sem o selo de beta, com o desenho aprovado no canvas "Craft — tela exclusiva":
+//! o título e o item na faixa de cima, três colunas e a faixa do gasto embaixo.
 //!
 //! As regras são do `gde_core::craft` (porte do `craft-engine.ts`) e as contas da tela, do
-//! `gde_core::craft_bench`; aqui fica só o que se vê e o que se clica. Três colunas, como no app atual:
+//! `gde_core::craft_bench`; aqui fica só o que se vê e o que se clica.
 //!
-//! | Arquivo | Coluna |
+//! | Arquivo | O quê |
 //! | --- | --- |
-//! | [`materials`] | os materiais por aba, os níveis, o presságio e o que cada um faz |
-//! | [`item_card`] | o item, o aviso do resultado, a revelação do profanado e o histórico |
-//! | [`pool`] | a pool com a chance de cada modificador e as listas de origem |
-//! | [`odds`] | as chances do material na mão e a conta dos alvos marcados (a expansão de 02/12/2026) |
+//! | [`materials`] | a coluna dos materiais: os tipos na trilha da esquerda, um material por linha, com o preço e o motivo de não servir |
+//! | [`item_card`] | a coluna do item: o cartão, as vagas livres, a revelação do profanado e a faixa "na mão" |
+//! | [`odds`] | a aba Chances da coluna da direita: a chance de cada modificador e a conta dos alvos |
+//! | [`pool`] | a aba Pool: a pool com a chance de cada família e as listas de origem |
+//! | [`history`] | a aba Histórico: o que cada passo fez no item |
 //!
-//! O que muda do app atual: sem rede (poe.ninja é da Fase 6) não há ícone nem preço; o ícone que seguia o
-//! mouse virou o material aceso na grade e no aviso de baixo do item; o Shift + clique virou a opção "manter
-//! o material na mão".
+//! O ícone que seguia o mouse no app em Electron virou a faixa "na mão" embaixo do item; o Shift + clique virou a
+//! opção "manter na mão".
 
+mod history;
 mod item_card;
 mod materials;
 mod odds;
@@ -23,7 +28,7 @@ use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use iced::border::Radius;
-use iced::widget::{button, column, container, row, text, Column, Row, Space};
+use iced::widget::{button, column, container, row, scrollable, text, Column, Row, Space};
 use iced::{Background, Border, Color, Element, Length, Padding};
 
 use gde_core::craft::{self, CraftClassInfo, CraftRow, Material, ModLang, Omen};
@@ -34,7 +39,7 @@ use gde_core::config::GameNames;
 use gde_core::data::NameKind;
 use gde_core::{Dictionary, GameView};
 
-use crate::motion::Pace;
+use crate::motion::{self, Look, Pace};
 use crate::theme::{self as tk, Fs, Theme};
 use crate::widgets::{self, Icon, Touch};
 
@@ -43,6 +48,16 @@ const TOAST_OK: Duration = Duration::from_millis(6000);
 const TOAST_ERR: Duration = Duration::from_millis(4500);
 /// Quanto o modificador novo fica aceso.
 const FLASH: Duration = Duration::from_millis(1400);
+
+/// A margem esquerda da faixa do título: a ponta do estandarte pende ali, como nas outras abas.
+const LEFT: f32 = 100.0;
+/// A margem dos lados da bancada (as colunas começam abaixo do estandarte).
+const SIDE: f32 = 32.0;
+/// A largura da coluna dos materiais e a da coluna da direita, em pixels do desenho. O item fica com o resto.
+const MATERIALS_WIDTH: f32 = 340.0;
+const ANALYSIS_WIDTH: f32 = 400.0;
+/// A altura da cabeça das três colunas: as três linhas de cima se alinham.
+const HEAD: f32 = 48.0;
 
 /// O que a tela recebe para se desenhar.
 pub struct Scene<'s> {
@@ -53,7 +68,7 @@ pub struct Scene<'s> {
     pub view: GameView<'s>,
 }
 
-/// As abas da coluna da pool: de onde cada modificador pode vir.
+/// As abas da lista de origem da pool: de onde cada modificador pode vir.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Origin {
     #[default]
@@ -62,6 +77,39 @@ pub enum Origin {
     Essence,
     Alloy,
     Other,
+}
+
+/// As abas da coluna da direita.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Pane {
+    /// A chance de cada modificador sair com o material na mão, e a conta dos alvos.
+    #[default]
+    Chances,
+    /// A pool da classe e as listas de origem.
+    Pool,
+    /// O que cada passo fez no item.
+    History,
+}
+
+impl Pane {
+    pub const ALL: [Self; 3] = [Self::Chances, Self::Pool, Self::History];
+
+    const fn label_key(self) -> &'static str {
+        match self {
+            Self::Chances => "craft.odds.title",
+            Self::Pool => "craft.pane.pool",
+            Self::History => "craft.history",
+        }
+    }
+}
+
+/// As teclas da bancada, que a janela principal repassa quando nenhum campo as usou e a aba está aberta.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Key {
+    /// Esc: fecha a revelação do profanado, ou solta o material.
+    Escape,
+    /// Ctrl+Z: desfaz o último passo.
+    Undo,
 }
 
 #[derive(Debug, Clone)]
@@ -74,9 +122,8 @@ pub enum Message {
     Tab(MatTab),
     /// Escolhe (ou solta) este material.
     Pick(String),
-    /// Escolhe o material de um botão da grade (o nível normal) ou o solta.
+    /// Escolhe o material de uma linha da lista (o nível normal) ou o solta.
     PickGroup(String),
-    Hover(Option<String>),
     Omen(&'static str),
     ClearOmen,
     Keep(bool),
@@ -89,12 +136,13 @@ pub enum Message {
     Reroll,
     RevealPick(usize),
     CloseReveal,
+    /// Troca a aba da coluna da direita.
+    Pane(Pane),
     Side(SideFilter),
     Query(String),
     /// Abre ou fecha uma família da pool.
     Toggle(String),
     Origin(Origin),
-    UsedOpen,
     Copy,
     /// Marca (ou desmarca) uma família como alvo, pela família (`IncreasedLife`).
     Target(String),
@@ -131,19 +179,20 @@ pub struct State {
     slug: String,
     bench: Option<Bench>,
     tab: MatTab,
+    pane: Pane,
     selected: Option<String>,
-    hover: Option<String>,
     omen: Option<&'static str>,
     keep: bool,
     toast: Option<Toast>,
     flash: HashSet<u64>,
+    /// Dos acesos, os que entraram agora (os outros só tiveram os valores rerrolados): ganham o selo "Novo".
+    fresh: HashSet<u64>,
     flash_until: Option<Instant>,
     side: SideFilter,
     query: String,
     open: HashSet<String>,
     origin: Origin,
     revealing: Option<Revealing>,
-    used_open: bool,
     ilvl_text: String,
     rng: Rng,
     /// As famílias que o jogador quer acertar.
@@ -172,19 +221,19 @@ impl Default for State {
             slug: DEFAULT_SLUG.to_owned(),
             bench: Bench::open(DEFAULT_SLUG, DEFAULT_ILVL),
             tab: MatTab::Currencies,
+            pane: Pane::Chances,
             selected: None,
-            hover: None,
             omen: None,
             keep: false,
             toast: None,
             flash: HashSet::new(),
+            fresh: HashSet::new(),
             flash_until: None,
             side: SideFilter::All,
             query: String::new(),
             open: HashSet::new(),
             origin: Origin::Base,
             revealing: None,
-            used_open: false,
             ilvl_text: DEFAULT_ILVL.to_string(),
             rng: Rng::new(seed),
             targets: HashSet::new(),
@@ -204,6 +253,30 @@ fn mod_lang(view: GameView<'_>) -> ModLang {
 /// O nome de um item do jogo no idioma do jogo (PoE2DB).
 fn shown(view: GameView<'_>, name: &str) -> String {
     view.game_name(name, Some(NameKind::Items))
+}
+
+/// O nome de um material no idioma do jogo. As ligas que o `names-pt.json` não tem (Protective Alloy, The Runebinder's
+/// Alloy) trazem o nome oficial nos próprios dados do Craft (o `essence` da linha garantida).
+fn mat_name(view: GameView<'_>, mat: &Material) -> String {
+    let official = shown(view, &mat.name);
+    if view.names != GameNames::Pt || official != mat.name {
+        return official;
+    }
+    mat.row
+        .as_ref()
+        .and_then(|row| row.essence.as_ref())
+        .filter(|essence| essence.en == mat.name && !essence.pt.is_empty())
+        .map_or(official, |essence| essence.pt.clone())
+}
+
+/// O nome de uma base no idioma do jogo. Os dados do Craft trazem o `pt` da base em inglês quando o PoE2DB não
+/// tinha a tradução na hora da importação ("Fanatic Bow"); o `names-pt.json` tem o nome oficial ("Arco Fanático").
+fn base_name(view: GameView<'_>, en: &str, pt: &str) -> String {
+    if view.names != GameNames::Pt {
+        return en.to_owned();
+    }
+    let official = view.game_name(en, Some(NameKind::Bases));
+    if official == en && !pt.is_empty() { pt.to_owned() } else { official }
 }
 
 impl State {
@@ -229,6 +302,7 @@ impl State {
         self.open.clear();
         self.revealing = None;
         self.flash.clear();
+        self.fresh.clear();
     }
 
     /// A bancada ainda não tem cotação e ninguém pediu: marca o pedido e diz à raiz para pedir ao poe.ninja.
@@ -241,12 +315,12 @@ impl State {
     }
 
     /// As cotações, quando já chegaram.
-    pub(super) fn prices(&self) -> Option<&CraftPrices> {
+    fn prices(&self) -> Option<&CraftPrices> {
         self.prices.as_ref()
     }
 
     /// O preço de `n` unidades de um material, em Exalted (o nome do jogo sem "Orb"), quando o poe.ninja cota.
-    pub(super) fn price_text(&self, name: &str, n: u32, dict: Dictionary, view: GameView<'_>) -> Option<String> {
+    fn price_text(&self, name: &str, n: u32, dict: Dictionary, view: GameView<'_>) -> Option<String> {
         let ex = self.prices()?.ex_of(name)?;
         Some(format!("{} {}", amount(dict, ex * f64::from(n)), orb_word(view, "Exalted Orb")))
     }
@@ -263,6 +337,18 @@ impl State {
         let action = self.handle(message, view, now);
         self.refresh_odds();
         action
+    }
+
+    /// Esc e Ctrl+Z, como o `@HostListener('window:keydown')` do app em Electron.
+    pub fn key(&mut self, key: Key, view: GameView<'_>, now: Instant) {
+        let messages: &[Message] = match key {
+            // Abrir a revelação já solta o material: fechar e soltar juntos é o mesmo que o app em Electron fazia.
+            Key::Escape => &[Message::CloseReveal, Message::Cancel],
+            Key::Undo => &[Message::Undo],
+        };
+        for message in messages {
+            let _ = self.update(message.clone(), view, now);
+        }
     }
 
     /// De que escolha seriam as chances agora: o item, o material e o presságio na mão e os alvos.
@@ -341,7 +427,6 @@ impl State {
                     self.selected = if holding { None } else { group.main().map(|m| m.id.clone()) };
                 }
             }
-            Message::Hover(id) => self.hover = id,
             Message::Omen(id) => self.omen = if self.omen == Some(id) { None } else { Some(id) },
             Message::ClearOmen => self.omen = None,
             Message::Keep(keep) => self.keep = keep,
@@ -353,6 +438,7 @@ impl State {
             Message::Undo => {
                 if self.bench.as_mut().is_some_and(Bench::undo) {
                     self.flash.clear();
+                    self.fresh.clear();
                     self.toast = None;
                     self.revealing = None;
                 }
@@ -392,6 +478,7 @@ impl State {
                     if let Some(added) = bench.reveal(&row, &mut || rng.next_f64()) {
                         self.revealing = None;
                         self.flash = HashSet::from([added.uid]);
+                        self.fresh = self.flash.clone();
                         self.flash_until = Some(now + FLASH);
                         let text = dict.tp("craft.revealed", &[("mod", &craft::mod_text(&added, lang))]);
                         self.say(text, true, now);
@@ -399,6 +486,7 @@ impl State {
                 }
             }
             Message::CloseReveal => self.revealing = None,
+            Message::Pane(pane) => self.pane = pane,
             Message::Side(side) => self.side = side,
             Message::Query(query) => self.query = query,
             Message::Toggle(key) => {
@@ -407,7 +495,6 @@ impl State {
                 }
             }
             Message::Origin(origin) => self.origin = origin,
-            Message::UsedOpen => self.used_open = !self.used_open,
             Message::Copy => {
                 if let Some(bench) = &self.bench {
                     return Action::Copy(bench.copy_text());
@@ -439,8 +526,9 @@ impl State {
             Ok(applied) => {
                 let lang = mod_lang(view);
                 self.flash = craft_bench::flashed(&bench.item, &applied);
+                self.fresh = applied.added.iter().map(|m| m.uid).collect();
                 self.flash_until = Some(now + FLASH);
-                let mut parts = vec![dict.tp("craft.applied", &[("name", &shown(view, &mat.name))])];
+                let mut parts = vec![dict.tp("craft.applied", &[("name", &mat_name(view, &mat))])];
                 for m in &applied.removed {
                     parts.push(dict.tp("craft.removed", &[("mod", &craft::mod_text(m, lang))]));
                 }
@@ -478,8 +566,15 @@ impl State {
         }
         if self.flash_until.is_some_and(|until| now >= until) {
             self.flash.clear();
+            self.fresh.clear();
             self.flash_until = None;
         }
+    }
+
+    /// Quantos passos a bancada guarda, para os testes da raiz.
+    #[cfg(test)]
+    pub(crate) fn steps(&self) -> usize {
+        self.bench.as_ref().map_or(0, |bench| bench.history.len())
     }
 
     /// A área de transferência respondeu ao [`Action::Copy`].
@@ -489,33 +584,51 @@ impl State {
     }
 
     pub fn view<'a>(&'a self, scene: Scene<'a>) -> Element<'a, Message> {
-        let Scene { theme, dict, view, .. } = scene;
-        let head = self.header(theme, dict, view);
+        let Scene { theme, dict, pace, view } = scene;
+        let head = container(self.header(theme, dict, view)).padding(Padding {
+            top: theme.px(10.0),
+            right: theme.px(SIDE),
+            bottom: theme.px(12.0),
+            left: theme.px(LEFT),
+        });
         let Some(bench) = &self.bench else {
             let error = text(dict.t("craft.loadError")).font(tk::body_font()).size(theme.fs(Fs::Md)).color(tk::DANGER);
-            return column![head, error].spacing(theme.px(14.0)).into();
+            return column![head, container(error).padding(Padding::from([0.0, theme.px(LEFT)]))].into();
         };
         let columns = row![
-            container(materials::view(self, bench, theme, dict, view)).width(Length::FillPortion(3)).height(Length::Fill),
-            container(item_card::view(self, bench, theme, dict, view)).width(Length::FillPortion(4)).height(Length::Fill),
-            container(pool::view(self, bench, theme, dict, view)).width(Length::FillPortion(4)).height(Length::Fill),
+            container(materials::view(self, bench, theme, dict, view)).width(Length::Fixed(theme.px(MATERIALS_WIDTH))).height(Length::Fill),
+            container(item_card::view(self, bench, theme, dict, view)).width(Length::Fill).height(Length::Fill),
+            container(self.analysis(bench, theme, dict, pace, view)).width(Length::Fixed(theme.px(ANALYSIS_WIDTH))).height(Length::Fill),
         ]
-        .spacing(theme.px(12.0))
+        .spacing(theme.px(16.0))
         .height(Length::Fill);
-        let mut page = Column::new().spacing(theme.px(12.0)).height(Length::Fill).push(head).push(columns);
-        page = page.push(self.footer(bench, theme, dict, view));
-        // O botão direito em qualquer lugar da bancada solta o material, como no app atual.
+        let page = column![
+            head,
+            widgets::hairline(tk::with_alpha(tk::LINE, 0.7)),
+            container(columns).height(Length::Fill).padding(Padding {
+                top: theme.px(14.0),
+                right: theme.px(SIDE),
+                bottom: 0.0,
+                left: theme.px(SIDE),
+            }),
+            container(self.spent(bench, theme, dict, view)).padding(Padding::from([theme.px(12.0), theme.px(SIDE)])),
+        ]
+        .height(Length::Fill);
+        // O botão direito em qualquer lugar da bancada solta o material, como no app em Electron.
         iced::widget::mouse_area(page).on_right_press(Message::Cancel).into()
     }
 
+    /// A faixa de cima: o título à esquerda; à direita, o item que está na bancada (tipo, base, nível, soquetes),
+    /// o reiniciar e o copiar.
     fn header<'a>(&'a self, theme: Theme, dict: Dictionary, view: GameView<'_>) -> Element<'a, Message> {
-        let title = row![
-            text(dict.t("craft.title")).font(tk::title_font()).size(theme.fs(Fs::Xl)).color(tk::TITLE),
-            beta(theme, dict),
-        ]
-        .spacing(theme.px(10.0))
-        .align_y(iced::Alignment::Center);
-        let sub = text(dict.t("craft.sub")).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::MUTED);
+        let mut title = Column::new()
+            .spacing(theme.px(2.0))
+            .width(Length::Fill)
+            .push(text(dict.t("craft.title")).font(tk::title_font()).size(theme.fs(Fs::Xl)).color(tk::TITLE));
+        // Na janela estreita a frase de baixo quebraria em três linhas e empurraria a bancada: fica só o título.
+        if theme.room() >= 0.97 {
+            title = title.push(text(dict.t("craft.sub")).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(tk::MUTED));
+        }
 
         let classes: Vec<Choice> = self
             .classes
@@ -528,33 +641,32 @@ impl State {
             })
             .collect();
         let class = classes.iter().find(|c| c.value == self.slug).cloned();
-        let mut pickers = Row::new().spacing(theme.px(12.0)).align_y(iced::Alignment::End).push(labeled(
+        let mut controls = Row::new().spacing(theme.px(12.0)).align_y(iced::Alignment::End).push(labeled(
             theme,
             dict.t("craft.class"),
-            container(widgets::select(theme, classes, class, |c: Choice| Message::Class(c.value))).width(Length::Fixed(theme.px(230.0))),
+            container(widgets::select(theme, classes, class, |c: Choice| Message::Class(c.value))).width(Length::Fixed(theme.px(190.0))),
         ));
         if let Some(bench) = &self.bench {
-            let pt = view.names == GameNames::Pt;
             let bases: Vec<Choice> = bench
                 .bases()
                 .into_iter()
                 .map(|base| {
-                    let name = if pt && !base.pt.is_empty() { base.pt.clone() } else { base.name.clone() };
+                    let name = base_name(view, &base.name, &base.pt);
                     let label = if base.lvl > 0 { format!("{name} ({})", base.lvl) } else { name };
                     Choice { value: base.name.clone(), label }
                 })
                 .collect();
             let base = bases.iter().find(|b| b.value == bench.base).cloned();
-            pickers = pickers
+            controls = controls
                 .push(labeled(
                     theme,
                     dict.t("craft.base"),
-                    container(widgets::select(theme, bases, base, |b: Choice| Message::Base(b.value))).width(Length::Fixed(theme.px(280.0))),
+                    container(widgets::select(theme, bases, base, |b: Choice| Message::Base(b.value))).width(Length::Fixed(theme.px(230.0))),
                 ))
                 .push(labeled(
                     theme,
                     dict.t("craft.ilvl"),
-                    container(widgets::field(theme, "82", &self.ilvl_text, Message::Ilvl)).width(Length::Fixed(theme.px(70.0))),
+                    container(widgets::field(theme, "82", &self.ilvl_text, Message::Ilvl)).width(Length::Fixed(theme.px(64.0))),
                 ));
             let max = bench.materials.socket_max;
             if max > 0 {
@@ -566,71 +678,109 @@ impl State {
                 ]
                 .spacing(theme.px(6.0))
                 .align_y(iced::Alignment::Center);
-                pickers = pickers.push(labeled(theme, dict.t("craft.socketsN"), sockets));
+                controls = controls.push(labeled(theme, dict.t("craft.socketsN"), sockets));
             }
-            pickers = pickers.push(widgets::action_btn(theme, Icon::Reset, Some(dict.t("craft.reset")), Some(Message::Reset)));
+            controls = controls
+                .push(widgets::tool(theme, Icon::Reset, tk::TEXT_2, dict.t("craft.reset"), Some(Message::Reset)))
+                .push(widgets::forge_action_btn(theme, Icon::Copy, dict.t("craft.copy"), Some(Message::Copy)));
         }
-        column![title, sub, pickers.wrap().vertical_spacing(theme.px(8.0))].spacing(theme.px(6.0)).into()
+        row![title, controls].spacing(theme.px(24.0)).align_y(iced::Alignment::End).into()
     }
 
-    fn footer<'a>(&'a self, bench: &'a Bench, theme: Theme, dict: Dictionary, view: GameView<'_>) -> Element<'a, Message> {
-        let count = bench.used_count();
-        let mut line = Row::new()
-            .spacing(theme.px(14.0))
-            .align_y(iced::Alignment::Center)
-            .push(widgets::action_btn(
-                theme,
-                Icon::Coins,
-                Some(dict.tp("craft.used", &[("n", &count.to_string())])),
-                Some(Message::UsedOpen),
-            ));
-        if count > 0 {
-            let (cost, color) = match self.prices() {
+    /// A coluna da direita: as abas Chances, Pool e Histórico, com o fio que desliza até a aberta.
+    fn analysis<'a>(&'a self, bench: &'a Bench, theme: Theme, dict: Dictionary, pace: Pace, view: GameView<'_>) -> Element<'a, Message> {
+        let tabs = Pane::ALL.iter().fold(Row::new().spacing(theme.px(22.0)).height(Length::Fill), |line, pane| {
+            let active = *pane == self.pane;
+            let mut label = dict.t(pane.label_key());
+            if *pane == Pane::History && !bench.history.is_empty() {
+                label = format!("{label} {}", bench.history.len());
+            }
+            let face = text(tk::spaced(&label.to_uppercase()))
+                .font(tk::title_font())
+                .size(theme.fs(Fs::Xs))
+                .height(Length::Fill)
+                .align_y(iced::alignment::Vertical::Center);
+            line.push(button(face).height(Length::Fill).padding(0).on_press(Message::Pane(*pane)).style(move |_, status| button::Style {
+                background: None,
+                text_color: if active {
+                    tk::NAV_ACTIVE
+                } else if Touch::of(status).lit() {
+                    tk::EMBER
+                } else {
+                    tk::MUTED
+                },
+                ..Default::default()
+            }))
+        });
+        let selected = Pane::ALL.iter().position(|pane| *pane == self.pane);
+        let head = motion::marker(pace, Look::Line, selected, tabs);
+        let body: Element<'a, Message> = match self.pane {
+            Pane::Chances => odds::view(self, bench, theme, dict, view),
+            Pane::Pool => pool::view(self, bench, theme, dict, view),
+            Pane::History => history::view(bench, theme, dict, view),
+        };
+        frame(theme, head.into(), scroll(theme, body), None)
+    }
+
+    /// A faixa do gasto: o que foi usado, com o ícone e a quantidade, e o total pelas cotações do poe.ninja.
+    fn spent<'a>(&'a self, bench: &'a Bench, theme: Theme, dict: Dictionary, view: GameView<'_>) -> Element<'a, Message> {
+        let label = text(tk::spaced(&dict.t("craft.cost").to_uppercase())).font(tk::title_font()).size(theme.fs(Fs::Xs)).color(tk::COPPER);
+        let source = if self.prices().is_some() { dict.t("craft.pricesFrom") } else { dict.t("craft.noPrices") };
+        let source = text(source).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(tk::MUTED);
+        let mut line = Row::new().spacing(theme.px(14.0)).align_y(iced::Alignment::Center).push(label);
+        if bench.used_count() == 0 {
+            line = line
+                .push(text(dict.t("craft.noUsed")).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::MUTED))
+                .push(Space::new().width(Length::Fill))
+                .push(source);
+        } else {
+            let chips = bench.used_list().into_iter().fold(Row::new().spacing(theme.px(6.0)), |chips, (id, n)| {
+                let name = bench.used_name(&id);
+                let shown_name = bench.materials.find(&id).map_or_else(|| shown(view, &name), |mat| mat_name(view, mat));
+                let mut label = format!("{shown_name} ×{n}");
+                if let Some(price) = self.price_text(&name, n, dict, view) {
+                    label = format!("{label} · {price}");
+                }
+                chips.push(used_chip(theme, named_icon(view, &name, theme.px(22.0)), label))
+            });
+            let total: Element<'a, Message> = match self.prices() {
                 Some(prices) => {
-                    let names: Vec<(String, u32)> =
-                        bench.used_list().into_iter().map(|(id, n)| (bench.used_name(&id), n)).collect();
+                    let names: Vec<(String, u32)> = bench.used_list().into_iter().map(|(id, n)| (bench.used_name(&id), n)).collect();
                     let spent = prices.spent(names.iter().map(|(name, n)| (name.as_str(), *n)));
-                    let mut cost = format!("{} {}", amount(dict, spent.ex), orb_word(view, "Exalted Orb"));
+                    let mut total = Row::new()
+                        .spacing(theme.px(10.0))
+                        .align_y(iced::Alignment::Center)
+                        .push(note(theme, dict.t("craft.total"), tk::MUTED))
+                        .push(
+                            text(format!("{} {}", amount(dict, spent.ex), orb_word(view, "Exalted Orb")))
+                                .font(tk::body_font())
+                                .size(theme.fs(Fs::Lg))
+                                .color(tk::COPPER_2),
+                        );
                     if let Some(divine) = spent.divine {
-                        cost.push_str(&format!(" ≈ {} {}", amount(dict, divine), orb_word(view, "Divine Orb")));
+                        total = total.push(note(theme, format!("≈ {} {}", amount(dict, divine), orb_word(view, "Divine Orb")), tk::MUTED));
                     }
                     if spent.unpriced > 0 {
-                        cost.push_str(&format!(" · {}", dict.tp("craft.unpriced", &[("n", &spent.unpriced.to_string())])));
+                        total = total.push(note(theme, dict.tp("craft.unpriced", &[("n", &spent.unpriced.to_string())]), tk::MUTED));
                     }
-                    (cost, tk::TEXT)
+                    total.into()
                 }
-                None => (dict.t("craft.noPrice"), tk::MUTED),
+                None => note(theme, format!("{}: {}", dict.t("craft.total"), dict.t("craft.noPrice")), tk::MUTED),
             };
-            line = line.push(
-                text(format!("{}: {cost}", dict.t("craft.cost"))).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(color),
-            );
+            line = line
+                .push(container(chips.wrap().vertical_spacing(theme.px(6.0))).width(Length::Fill))
+                .push(total)
+                .push(source);
         }
-        let source = if self.prices().is_some() { dict.t("craft.pricesFrom") } else { dict.t("craft.noPrices") };
-        line = line
-            .push(Space::new().width(Length::Fill))
-            .push(text(source).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(tk::MUTED))
-            .push(widgets::action_btn(theme, Icon::Copy, Some(dict.t("craft.copy")), Some(Message::Copy)));
-        let mut foot = Column::new().spacing(theme.px(8.0)).push(line);
-        if self.used_open {
-            let mut list = Row::new().spacing(theme.px(8.0));
-            for (id, n) in bench.used_list() {
-                let name = bench.used_name(&id);
-                let price = self.price_text(&name, n, dict, view).unwrap_or_else(|| dict.t("craft.noPrice"));
-                let label = widgets::chip(theme, format!("{} ×{n} · {price}", shown(view, &name)));
-                let entry = Row::new()
-                    .spacing(theme.px(4.0))
-                    .align_y(iced::Alignment::Center)
-                    .extend(named_icon(view, &name, theme.px(22.0)))
-                    .push(label);
-                list = list.push(entry);
-            }
-            if count == 0 {
-                foot = foot.push(text(dict.t("craft.noUsed")).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::MUTED));
-            } else {
-                foot = foot.push(list.wrap().vertical_spacing(theme.px(6.0)));
-            }
-        }
-        foot.into()
+        container(line)
+            .width(Length::Fill)
+            .padding(Padding::from([theme.px(7.0), theme.px(14.0)]))
+            .style(|_| container::Style {
+                background: Some(Background::Color(tk::BG_2)),
+                border: Border { color: tk::LINE, width: 1.0, radius: Radius::new(tk::RADIUS) },
+                ..Default::default()
+            })
+            .into()
     }
 }
 
@@ -642,18 +792,6 @@ fn amount(dict: Dictionary, value: f64) -> String {
 /// A moeda pelo nome oficial sem "Orb"/"Orbe", como na Economia ("Exaltado", "Divino").
 fn orb_word(view: GameView<'_>, en: &str) -> String {
     crate::screens::economy::orb_word(view, en)
-}
-
-/// O selo BETA, como no menu do app atual.
-fn beta<'a>(theme: Theme, dict: Dictionary) -> Element<'a, Message> {
-    container(text(dict.t("craft.beta")).font(tk::title_font()).size(theme.fs(Fs::Xs)).color(tk::FORGE_TEXT))
-        .padding(Padding::from([theme.px(2.0), theme.px(9.0)]))
-        .style(|_| container::Style {
-            background: Some(tk::vertical(tk::FORGE_TOP, tk::FORGE_BOTTOM)),
-            border: Border { color: tk::COPPER, width: 1.0, radius: Radius::new(999.0) },
-            ..Default::default()
-        })
-        .into()
 }
 
 /// Uma opção de lista de escolha: o valor e o nome que aparece.
@@ -671,27 +809,42 @@ impl std::fmt::Display for Choice {
 
 /// Um rótulo pequeno em cima de um controle.
 fn labeled<'a>(theme: Theme, label: String, control: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
-    column![text(label).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::MUTED), control.into()]
+    column![text(label).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(tk::MUTED), control.into()]
         .spacing(theme.px(4.0))
         .into()
 }
 
-/// O painel de uma coluna, com o título e o conteúdo que rola.
-fn panel<'a>(theme: Theme, title: Element<'a, Message>, body: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
-    let body = iced::widget::scrollable(container(body).padding(Padding { right: theme.px(10.0), ..Padding::ZERO }))
-        .direction(widgets::slim_bar())
-        .style(widgets::slim_rail)
-        .height(Length::Fill);
-    widgets::panel(column![title, body].spacing(theme.px(10.0)))
-        .padding(Padding::from([theme.px(12.0), theme.px(14.0)]))
+/// Uma coluna da bancada: a cabeça (da mesma altura nas três), o corpo e, se houver, o pé.
+fn frame<'a>(theme: Theme, head: Element<'a, Message>, body: Element<'a, Message>, foot: Option<Element<'a, Message>>) -> Element<'a, Message> {
+    let head = container(head)
+        .height(Length::Fixed(theme.px(HEAD)))
         .width(Length::Fill)
-        .height(Length::Fill)
-        .into()
+        .align_y(iced::alignment::Vertical::Center)
+        .padding(Padding::from([0.0, theme.px(16.0)]));
+    let mut parts = Column::new().push(head).push(widgets::hairline(tk::LINE)).push(container(body).height(Length::Fill));
+    if let Some(foot) = foot {
+        parts = parts.push(widgets::hairline(tk::LINE)).push(foot);
+    }
+    widgets::panel(parts).padding(0).width(Length::Fill).height(Length::Fill).clip(true).into()
+}
+
+/// O corpo que rola de uma coluna.
+fn scroll<'a>(theme: Theme, content: Element<'a, Message>) -> Element<'a, Message> {
+    scrollable(container(content).width(Length::Fill).padding(Padding {
+        top: theme.px(12.0),
+        right: theme.px(18.0),
+        bottom: theme.px(14.0),
+        left: theme.px(14.0),
+    }))
+    .direction(widgets::slim_bar())
+    .style(widgets::slim_rail)
+    .height(Length::Fill)
+    .into()
 }
 
 /// O título de uma coluna.
 fn panel_title<'a>(theme: Theme, label: String) -> Element<'a, Message> {
-    text(label).font(tk::title_font()).size(theme.fs(Fs::Lg)).color(tk::TITLE).into()
+    text(label).font(tk::title_font()).size(theme.fs(Fs::Md)).color(tk::TITLE).into()
 }
 
 /// Um botão pequeno de escolha: aceso quando escolhido, apagado quando não serve agora.
@@ -714,7 +867,7 @@ fn icon_chip_btn<'a>(
         .extend(icon)
         .push(text(label).font(tk::body_font()).size(theme.fs(Fs::Sm)));
     button(face)
-        .padding(Padding::from([theme.px(5.0), theme.px(10.0)]))
+        .padding(Padding::from([theme.px(5.0), theme.px(12.0)]))
         .on_press_maybe(message)
         .style(move |_, status| {
             let lit = Touch::of(status).lit();
@@ -727,22 +880,39 @@ fn icon_chip_btn<'a>(
             button::Style {
                 background: Some(background),
                 text_color: ink,
-                border: Border { color: edge, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
+                border: Border { color: edge, width: 1.0, radius: Radius::new(999.0) },
                 ..Default::default()
             }
         })
         .into()
 }
 
+/// Uma pílula do gasto: o ícone do material e o texto.
+fn used_chip<'a>(theme: Theme, icon: Option<Element<'a, Message>>, label: String) -> Element<'a, Message> {
+    let face = Row::new()
+        .spacing(theme.px(6.0))
+        .align_y(iced::Alignment::Center)
+        .extend(icon)
+        .push(text(label).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(tk::TEXT_2));
+    container(face)
+        .padding(Padding { top: theme.px(2.0), right: theme.px(10.0), bottom: theme.px(2.0), left: theme.px(4.0) })
+        .style(|_| container::Style {
+            background: Some(Background::Color(tk::PANEL)),
+            border: Border { color: tk::LINE_2, width: 1.0, radius: Radius::new(999.0) },
+            ..Default::default()
+        })
+        .into()
+}
+
 /// O ícone de um material: o do primeiro nome da lista que o app tiver (`craft_bench::icon_path`, a regra do app
-/// atual). Apagado como o texto quando o material não serve agora.
+/// em Electron). Apagado quando o material não serve agora.
 fn mat_icon<'a, 'n>(view: GameView<'_>, names: impl IntoIterator<Item = &'n str>, side: f32, dim: bool) -> Option<Element<'a, Message>> {
     let handle = craft_bench::icon_path(&view.data.icons, names).and_then(crate::game_icons::by_path)?;
     let opacity = if dim { tk::DISABLED } else { 1.0 };
     Some(iced::widget::image(handle).width(Length::Fixed(side)).height(Length::Fixed(side)).opacity(opacity).into())
 }
 
-/// O ícone de um material pelo nome dele, ou pelo do tipo sem Lesser/Greater/Perfect (o `matIcon` do app atual).
+/// O ícone de um material pelo nome dele, ou pelo do tipo sem Lesser/Greater/Perfect (o `matIcon` do app em Electron).
 fn named_icon<'a>(view: GameView<'_>, name: &str, side: f32) -> Option<Element<'a, Message>> {
     let names = craft_bench::material_icon_names(name);
     mat_icon(view, names.iter().map(String::as_str), side, false)
@@ -751,7 +921,7 @@ fn named_icon<'a>(view: GameView<'_>, name: &str, side: f32) -> Option<Element<'
 /// Um selo pequeno (origem do modificador, lorde).
 fn badge<'a>(theme: Theme, label: String, color: Color) -> Element<'a, Message> {
     container(text(label).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(color))
-        .padding(Padding::from([theme.px(1.0), theme.px(7.0)]))
+        .padding(Padding::from([theme.px(1.0), theme.px(8.0)]))
         .style(move |_| container::Style {
             background: Some(Background::Color(tk::with_alpha(color, 0.08))),
             border: Border { color: tk::with_alpha(color, 0.45), width: 1.0, radius: Radius::new(999.0) },
@@ -760,8 +930,25 @@ fn badge<'a>(theme: Theme, label: String, color: Color) -> Element<'a, Message> 
         .into()
 }
 
-/// Um texto pequeno e apagado.
+/// A pílula do tier ("T2"), em cobre.
+fn tier_pill<'a>(theme: Theme, label: String, color: Color) -> Element<'a, Message> {
+    container(text(label).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(color))
+        .padding(Padding::from([theme.px(1.0), theme.px(7.0)]))
+        .style(|_| container::Style {
+            background: Some(Background::Color(tk::with_alpha(tk::COPPER_DIM, 0.25))),
+            border: Border { color: tk::COPPER_DIM, width: 1.0, radius: Radius::new(999.0) },
+            ..Default::default()
+        })
+        .into()
+}
+
+/// Um texto pequeno.
 fn note<'a>(theme: Theme, content: String, color: Color) -> Element<'a, Message> {
+    text(content).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(color).into()
+}
+
+/// Um texto do tamanho do corpo das colunas.
+fn line_text<'a>(theme: Theme, content: String, color: Color) -> Element<'a, Message> {
     text(content).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(color).into()
 }
 
@@ -789,6 +976,10 @@ mod testes {
 
     fn bancada(state: &State) -> &Bench {
         state.bench.as_ref().unwrap()
+    }
+
+    fn cena(lang: UiLang, names: GameNames) -> Scene<'static> {
+        Scene { theme: Theme::default(), dict: Dictionary::new(lang).with_game(names), pace: Pace::POSED, view: GameView { data: dados(), lang, names } }
     }
 
     /// As cotações do gasto (expansão de 02/12/2026): a bancada pede uma vez; sem rede, pede de novo na próxima
@@ -819,6 +1010,32 @@ mod testes {
         assert!(state.classes.len() >= 13);
         assert!(state.classes.iter().all(|c| craft::class_data(&c.slug).is_some()));
         assert_eq!(bancada(&state).item.rarity, Rarity::Normal);
+        assert_eq!(state.pane, Pane::Chances, "a coluna da direita abre nas Chances, como no desenho aprovado");
+    }
+
+    /// A base aparece com o nome oficial do jogo: os dados do Craft trazem "Fanatic Bow" no campo em português.
+    #[test]
+    fn a_base_usa_o_nome_oficial_em_portugues() {
+        let state = State::default();
+        let base = &bancada(&state).item.base;
+        assert_eq!(base.name, "Fanatic Bow");
+        assert_eq!(base_name(jogo(GameNames::Pt), &base.name, &base.pt), "Arco Fanático");
+        assert_eq!(base_name(jogo(GameNames::En), &base.name, &base.pt), "Fanatic Bow");
+        // Sem o nome no `names-pt.json`, fica o do dado (ou o inglês).
+        assert_eq!(base_name(jogo(GameNames::Pt), "Nada Assim", "Nada em pt"), "Nada em pt");
+        assert_eq!(base_name(jogo(GameNames::Pt), "Nada Assim", ""), "Nada Assim");
+    }
+
+    /// As ligas que o `names-pt.json` não tem saem com o nome oficial que vem nos dados do Craft.
+    #[test]
+    fn as_ligas_usam_o_nome_dos_dados_quando_o_dicionario_nao_tem() {
+        let state = State::default();
+        let alloys = &bancada(&state).materials.alloys;
+        let protective = alloys.iter().find(|m| m.name == "Protective Alloy").expect("a liga no arco");
+        assert_eq!(mat_name(jogo(GameNames::Pt), protective), "Liga Protetora");
+        assert_eq!(mat_name(jogo(GameNames::En), protective), "Protective Alloy");
+        let sovereign = alloys.iter().find(|m| m.name == "Sovereign Alloy").expect("a Sovereign no arco");
+        assert_eq!(mat_name(jogo(GameNames::Pt), sovereign), "Liga Soberana");
     }
 
     #[test]
@@ -827,7 +1044,7 @@ mod testes {
         manda(&mut state, Message::Apply);
         assert!(state.toast.is_none(), "sem material na mão, o clique no item não faz nada");
         manda(&mut state, Message::PickGroup("Transmute".into()));
-        assert_eq!(state.selected.as_deref(), Some("transmute"), "o botão escolhe o nível normal");
+        assert_eq!(state.selected.as_deref(), Some("transmute"), "a linha escolhe o nível normal");
         manda(&mut state, Message::Apply);
         assert_eq!(bancada(&state).item.rarity, Rarity::Magic);
         assert!(state.toast.as_ref().is_some_and(|t| t.ok));
@@ -847,7 +1064,23 @@ mod testes {
         manda(&mut state, Message::Undo);
         assert_eq!(bancada(&state).history.len(), 1);
         manda(&mut state, Message::PickGroup("Augment".into()));
-        assert!(state.selected.is_none(), "clicar de novo no botão solta");
+        assert!(state.selected.is_none(), "clicar de novo na linha solta");
+    }
+
+    /// Esc fecha a revelação e solta o material; Ctrl+Z desfaz. Quem decide se a aba está aberta é a raiz.
+    #[test]
+    fn as_teclas_da_bancada() {
+        let mut state = State::default();
+        let view = jogo(GameNames::En);
+        manda(&mut state, Message::Pick("alchemy".into()));
+        manda(&mut state, Message::Apply);
+        manda(&mut state, Message::Pick("annul".into()));
+        state.key(Key::Escape, view, Instant::now());
+        assert!(state.selected.is_none(), "o Esc solta o material");
+        assert_eq!(bancada(&state).history.len(), 1);
+        state.key(Key::Undo, view, Instant::now());
+        assert!(bancada(&state).history.is_empty(), "o Ctrl+Z desfaz");
+        assert_eq!(bancada(&state).item.rarity, Rarity::Normal);
     }
 
     #[test]
@@ -963,8 +1196,7 @@ mod testes {
             assert_eq!(bancada(&state).item.rarity, Rarity::Magic, "{slug}: {:?}", state.toast);
             for tab in bancada(&state).materials.tabs() {
                 state.tab = tab;
-                let scene = Scene { theme: Theme::default(), dict: Dictionary::new(UiLang::PtBr), pace: Pace::POSED, view: jogo(GameNames::Pt) };
-                let _ = state.view(scene);
+                let _ = state.view(cena(UiLang::PtBr, GameNames::Pt));
             }
         }
     }
@@ -996,25 +1228,40 @@ mod testes {
         assert!(state.odds.is_none() && state.targets.is_empty(), "outra classe, outra conta");
     }
 
-    /// Todas as abas de material e de origem desenham, nos dois idiomas e com o jogo nos dois idiomas.
+    /// Todas as abas de material, as três da direita e as de origem desenham, nos dois idiomas, com o jogo nos dois
+    /// idiomas, com e sem material na mão, com a revelação aberta e com o gasto cotado.
     #[test]
     fn tudo_desenha_sem_cair() {
         for (lang, names) in [(UiLang::PtBr, GameNames::Pt), (UiLang::En, GameNames::En), (UiLang::PtBr, GameNames::En)] {
             let view = GameView { data: dados(), lang, names };
-            let dict = Dictionary::new(lang).with_game(names);
             let mut state = State::default();
+            let _ = state.view(cena(lang, names));
             state.update(Message::Pick("alchemy".into()), view, Instant::now());
             state.update(Message::Apply, view, Instant::now());
-            state.used_open = true;
+            let mut prices = CraftPrices::default();
+            prices.add("Currency", Some(200.0), [("Orb of Alchemy".to_owned(), 0.5)]);
+            state.update(Message::Prices(prices), view, Instant::now());
             for tab in bancada(&state).materials.tabs() {
-                for origin in [Origin::Base, Origin::Desecrated, Origin::Essence, Origin::Alloy, Origin::Other] {
-                    state.tab = tab;
-                    state.origin = origin;
-                    state.open.insert("Life|1".into());
-                    let scene = Scene { theme: Theme::default(), dict, pace: Pace::POSED, view };
-                    let _ = state.view(scene);
+                for pane in Pane::ALL {
+                    for origin in [Origin::Base, Origin::Desecrated, Origin::Essence, Origin::Alloy, Origin::Other] {
+                        state.tab = tab;
+                        state.pane = pane;
+                        state.origin = origin;
+                        state.open.insert("Life|1".into());
+                        let _ = state.view(cena(lang, names));
+                    }
                 }
             }
+            state.update(Message::Pick("exalt".into()), view, Instant::now());
+            state.update(Message::Target("IncreasedLife".into()), view, Instant::now());
+            state.pane = Pane::Chances;
+            let _ = state.view(cena(lang, names));
+            let osso = bancada(&state).materials.bones[1].id.clone();
+            state.update(Message::Pick(osso), view, Instant::now());
+            state.update(Message::Apply, view, Instant::now());
+            state.update(Message::OpenReveal, view, Instant::now());
+            assert!(state.revealing.is_some());
+            let _ = state.view(cena(lang, names));
         }
     }
 }

@@ -176,6 +176,9 @@ const GAME_WORDS: &[(&str, &str, &str)] = &[
     ("book of specialisation", "Book of Specialisation", "Livro de Especialização"),
     // O "Stackable Currency"/"Moedas Empilháveis" do jogo, encurtado (`names-pt.json`, classes).
     ("currencies", "currencies", "moedas"),
+    // As ligas do Templo (Sovereign Alloy = Liga Soberana, Protective Alloy = Liga Protetora: `names-pt.json`, itens).
+    ("alloy", "alloy", "liga"),
+    ("alloys", "alloys", "ligas"),
     // Propriedades do waystone (tabela de textos do cliente em pt-BR, a mesma do `item_lang.rs`).
     ("item rarity", "item rarity", "raridade de itens"),
     ("monster rarity", "monster rarity", "raridade de monstros"),

@@ -1,14 +1,14 @@
 //! A aba Ferramentas — porte de `pages/tools` do app em Electron.
 //!
-//! Um menu lateral, como o das Configurações, com seis itens na ordem de lá: Macros, Craft (BETA), Profit
-//! ("em breve", como lá), Alarmes, Notas e Trocas. Cada item é uma subtela com o próprio `Message` e o
-//! próprio estado, num arquivo seu; este só escolhe qual aparece e repassa.
+//! Um menu lateral, como o das Configurações, com cinco itens: Macros, Profit ("em breve", como no app em
+//! Electron), Alarmes, Notas e Trocas. Cada item é uma subtela com o próprio `Message` e o próprio estado, num
+//! arquivo seu; este só escolhe qual aparece e repassa. O Craft, que morava aqui como "Craft (BETA)", virou aba
+//! própria do cabeçalho em 02/12/2026 ([`crate::screens::craft`]).
 //!
 //! Os alarmes, as notas e as trocas são da janela principal (o [`Desk`]), e não da tela: os alarmes tocam e
 //! aparecem no HUD e nos widgets com a aba fechada.
 
 pub mod alarms;
-pub mod craft;
 pub mod macros;
 pub mod notes;
 pub mod trades;
@@ -33,7 +33,6 @@ use crate::widgets::{self, Icon};
 pub enum Tab {
     #[default]
     Macros,
-    Craft,
     Profit,
     Alarm,
     Notes,
@@ -41,13 +40,12 @@ pub enum Tab {
 }
 
 impl Tab {
-    pub const ALL: [Self; 6] = [Self::Macros, Self::Craft, Self::Profit, Self::Alarm, Self::Notes, Self::Trades];
+    pub const ALL: [Self; 5] = [Self::Macros, Self::Profit, Self::Alarm, Self::Notes, Self::Trades];
 
     /// Chave do nome no dicionário (as mesmas do app atual).
     pub const fn label_key(self) -> &'static str {
         match self {
             Self::Macros => "tools.tab.macros",
-            Self::Craft => "tools.tab.craft",
             Self::Profit => "tools.tab.profit",
             Self::Alarm => "tools.tab.alarm",
             Self::Notes => "tools.tab.notes",
@@ -58,7 +56,6 @@ impl Tab {
     const fn icon(self) -> Icon {
         match self {
             Self::Macros => Icon::Chat,
-            Self::Craft => Icon::Hammer,
             Self::Profit => Icon::Spark,
             Self::Alarm => Icon::Timer,
             Self::Notes => Icon::Book,
@@ -124,21 +121,10 @@ pub struct Ctx<'c> {
     pub instant: Instant,
 }
 
-/// As teclas da aba, que a janela principal repassa quando nenhum campo as usou.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Key {
-    /// Esc: fecha a revelação do profanado, ou solta o material (Craft).
-    Escape,
-    /// Ctrl+Z: desfaz o último passo (Craft).
-    Undo,
-}
-
 #[derive(Debug, Clone)]
 pub enum Message {
     Open(Tab),
-    Key(Key),
     Macros(macros::Message),
-    Craft(craft::Message),
     Alarms(alarms::Message),
     Notes(notes::Message),
     Trades(trades::Message),
@@ -150,17 +136,12 @@ pub enum Action {
     None,
     /// A config mudou (as macros): grave.
     SaveConfig,
-    /// Pôr este texto na área de transferência.
-    Copy(String),
-    /// Pedir ao poe.ninja as cotações do gasto da bancada (a resposta volta em `craft::Message::Prices`).
-    LoadCraftPrices,
 }
 
 #[derive(Debug, Default)]
 pub struct State {
     tab: Tab,
     macros: macros::State,
-    craft: craft::State,
     alarms: alarms::State,
     notes: notes::State,
     trades: trades::State,
@@ -190,25 +171,6 @@ impl State {
                 if tab == Tab::Notes {
                     self.notes.sync(&ctx.desk.tools);
                 }
-                // Como o `loadPrices()` do Craft de lá: na primeira vez que a bancada abre.
-                if tab == Tab::Craft && self.craft.wants_prices() {
-                    return Action::LoadCraftPrices;
-                }
-                Action::None
-            }
-            // Como o `@HostListener('window:keydown')` do Craft: as teclas só valem com ele aberto.
-            Message::Key(key) => {
-                if self.tab != Tab::Craft {
-                    return Action::None;
-                }
-                let messages: &[craft::Message] = match key {
-                    // Abrir a revelação já solta o material: fechar e soltar juntos é o mesmo que o app atual faz.
-                    Key::Escape => &[craft::Message::CloseReveal, craft::Message::Cancel],
-                    Key::Undo => &[craft::Message::Undo],
-                };
-                for message in messages {
-                    let _ = self.craft.update(message.clone(), ctx.view, ctx.instant);
-                }
                 Action::None
             }
             Message::Macros(message) => {
@@ -219,10 +181,6 @@ impl State {
                     macros::Outcome::Save => Action::SaveConfig,
                 }
             }
-            Message::Craft(message) => match self.craft.update(message, ctx.view, ctx.instant) {
-                craft::Action::None => Action::None,
-                craft::Action::Copy(text) => Action::Copy(text),
-            },
             Message::Alarms(message) => {
                 self.alarms.update(message, ctx);
                 Action::None
@@ -235,18 +193,6 @@ impl State {
                 self.trades.update(message, ctx);
                 Action::None
             }
-        }
-    }
-
-    /// O pulso de 250 ms: os avisos que somem sozinhos.
-    pub fn tick(&mut self, now: Instant) {
-        self.craft.tick(now);
-    }
-
-    /// A área de transferência respondeu a um [`Action::Copy`].
-    pub fn copied(&mut self, done: bool, dict: Dictionary, now: Instant) {
-        if self.tab == Tab::Craft {
-            self.craft.copied(done, dict, now);
         }
     }
 
@@ -266,10 +212,6 @@ impl State {
 
         let body: Element<'a, Message> = match self.tab {
             Tab::Macros => self.macros.view(theme, dict, config).map(Message::Macros),
-            Tab::Craft => {
-                let scene = craft::Scene { theme, dict, pace, view };
-                return frame(side, self.craft.view(scene).map(Message::Craft), self.tab, theme, pace, false);
-            }
             // "Em breve", como no app atual: o selo da aba que ainda não chegou, dentro do menu.
             Tab::Profit => {
                 let soon = coming_soon::view(
@@ -293,7 +235,7 @@ impl State {
     }
 }
 
-/// O menu, o fio e o conteúdo. `scroll`: a subtela rola inteira (o Craft cuida da própria rolagem).
+/// O menu, o fio e o conteúdo. `scroll`: a subtela rola inteira (o "em breve" do Profit fica parado).
 fn frame<'a>(
     side: impl Into<Element<'a, Message>>,
     body: Element<'a, Message>,
@@ -433,7 +375,7 @@ pub(crate) mod testes {
     }
 
     #[test]
-    fn o_menu_tem_os_seis_itens_nos_dois_idiomas() {
+    fn o_menu_tem_os_cinco_itens_nos_dois_idiomas() {
         for lang in UiLang::ALL {
             let dict = Dictionary::new(lang);
             for tab in Tab::ALL {
@@ -454,22 +396,6 @@ pub(crate) mod testes {
         let action = state.update(Message::Macros(macros::Message::Move(0, false)), ctx(&mut config, &mut desk, 0.0));
         assert_eq!(action, Action::SaveConfig);
         assert_eq!(config.macros.items[1].id, "m-hideout");
-    }
-
-    #[test]
-    fn as_teclas_so_valem_com_o_craft_aberto() {
-        let (mut config, mut desk, _mesa) = bancada("teclas");
-        let mut state = State::default();
-        for key in [Key::Escape, Key::Undo] {
-            assert_eq!(state.update(Message::Key(key), ctx(&mut config, &mut desk, 0.0)), Action::None);
-        }
-        // Abrir a bancada a primeira vez pede as cotações do gasto ao poe.ninja; a segunda, não.
-        assert_eq!(state.update(Message::Open(Tab::Craft), ctx(&mut config, &mut desk, 0.0)), Action::LoadCraftPrices);
-        assert_eq!(state.update(Message::Open(Tab::Craft), ctx(&mut config, &mut desk, 0.0)), Action::None);
-        for key in [Key::Escape, Key::Undo, Key::Escape] {
-            assert_eq!(state.update(Message::Key(key), ctx(&mut config, &mut desk, 0.0)), Action::None);
-        }
-        assert_eq!(state.tab(), Tab::Craft);
     }
 
     #[test]

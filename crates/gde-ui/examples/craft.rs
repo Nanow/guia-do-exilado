@@ -1,6 +1,7 @@
-//! Desenha a bancada de craft (Ferramentas → Craft BETA) em PNG, **sem abrir janela**, do tamanho que ela tem
-//! na janela do app, em alguns estados: o arco novo, um raro com o material na mão, a revelação de um
-//! profanado, as essências, os presságios e as runas nos soquetes (com o gasto aberto).
+//! Desenha a bancada de craft (a aba Craft) em PNG, **sem abrir janela**, do tamanho que ela tem na janela do app
+//! (a janela padrão sem o cabeçalho e a barra de estado), em alguns estados: o arco novo, um raro com o material
+//! na mão e alvos marcados, a pool aberta, a revelação de um profanado, as essências, os presságios, as runas nos
+//! soquetes e o histórico. A cena `estreita` usa a janela mínima (1200 × 680).
 //!
 //! ```bash
 //! cargo run -p gde-ui --example craft -- /tmp/craft
@@ -16,16 +17,14 @@ use gde_core::craft_bench::MatTab;
 use gde_core::{Dictionary, GameData, GameView, UiLang};
 use gde_ui::motion::Pace;
 use gde_ui::overlays::headless;
-use gde_ui::screens::tools::{self, craft};
+use gde_ui::screens::craft;
 use gde_ui::theme::{self as tk, Theme};
-use gde_ui::tools_desk::Desk;
 
 fn main() {
     let dir = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "/tmp/craft".into()));
     std::fs::create_dir_all(&dir).expect("a pasta das capturas");
-    let desk_dir = std::env::temp_dir().join(format!("gde-exemplo-craft-{}", std::process::id()));
     let data = GameData::load().expect("os dados embutidos");
-    let scenes: [(&str, Vec<craft::Message>); 10] = [
+    let scenes: [(&str, Vec<craft::Message>); 13] = [
         (
             "chances",
             vec![
@@ -49,6 +48,7 @@ fn main() {
                 craft::Message::Pick("alchemy".into()),
                 craft::Message::Apply,
                 craft::Message::Pick("exalt".into()),
+                craft::Message::Pane(craft::Pane::Pool),
                 craft::Message::Toggle("IncreasedAccuracy|1".into()),
             ],
         ),
@@ -62,8 +62,8 @@ fn main() {
                 craft::Message::Pick("desecrate:Preserved Jawbone".into()),
                 craft::Message::Apply,
                 craft::Message::OpenReveal,
+                craft::Message::Pane(craft::Pane::Pool),
                 craft::Message::Origin(craft::Origin::Desecrated),
-                craft::Message::UsedOpen,
             ],
         ),
         (
@@ -84,7 +84,39 @@ fn main() {
                 craft::Message::Pick("socket:1".into()),
                 craft::Message::Apply,
                 craft::Message::Pick("chaos".into()),
-                craft::Message::UsedOpen,
+            ],
+        ),
+        (
+            "historico",
+            vec![
+                craft::Message::Pick("transmute".into()),
+                craft::Message::Apply,
+                craft::Message::Pick("augment".into()),
+                craft::Message::Apply,
+                craft::Message::Pick("regal".into()),
+                craft::Message::Apply,
+                craft::Message::Pick("divine".into()),
+                craft::Message::Apply,
+                craft::Message::Pane(craft::Pane::History),
+            ],
+        ),
+        (
+            "ligas",
+            vec![
+                craft::Message::Pick("alchemy".into()),
+                craft::Message::Apply,
+                craft::Message::Tab(MatTab::Alloys),
+                craft::Message::Pane(craft::Pane::Pool),
+                craft::Message::Origin(craft::Origin::Alloy),
+            ],
+        ),
+        (
+            "estreita",
+            vec![
+                craft::Message::Pick("alchemy".into()),
+                craft::Message::Apply,
+                craft::Message::Pick("exalt".into()),
+                craft::Message::Target("IncreasedAccuracy".into()),
             ],
         ),
     ];
@@ -92,35 +124,21 @@ fn main() {
         let mut config = gde_core::config::prepare(None, lang).config;
         config.ui.game_names = names;
         for (name, messages) in &scenes {
-            let mut desk = Desk::open(&desk_dir);
-            let mut state = tools::State::default();
+            let mut state = craft::State::default();
             let view = GameView { data: &data, lang, names };
-            let mut send = |message: tools::Message, config: &mut gde_core::config::AppConfig, desk: &mut Desk| {
-                let ctx = tools::Ctx { config, desk, view, now: 0.0, instant: Instant::now() };
-                let _ = state.update(message, ctx);
-            };
-            send(tools::Message::Open(tools::Tab::Craft), &mut config, &mut desk);
             for message in messages {
-                send(tools::Message::Craft(message.clone()), &mut config, &mut desk);
+                let _ = state.update(message.clone(), view, Instant::now());
             }
-            // A janela padrão, na escala de fábrica, sem o cabeçalho e a barra de estado.
+            // A janela padrão (ou a mínima), na escala de fábrica, sem o cabeçalho (65) e a barra de estado (35).
             let scale = config.app_scale() as f32;
-            let units = Size::new(1320.0 / scale, 723.0 / scale);
+            let (width, height) = if *name == "estreita" { (1200.0, 680.0) } else { (1320.0, 820.0) };
+            let units = Size::new(width / scale, (height - 100.0) / scale);
             let theme = Theme::for_width(units.width).at(scale);
-            let scene = tools::Scene {
-                theme,
-                dict: Dictionary::new(lang).with_game(names),
-                pace: Pace::POSED,
-                config: &config,
-                view,
-                desk: &desk,
-                now: 0.0,
-            };
+            let scene = craft::Scene { theme, dict: Dictionary::new(lang).with_game(names), pace: Pace::POSED, view };
             let (w, h, pixels) = headless::picture(state.view(scene), units, scale, tk::BG);
             let file = dir.join(format!("{name}-{}.png", lang.tag()));
             image::RgbaImage::from_raw(w, h, pixels).expect("a imagem").save(&file).expect("o PNG");
         }
     }
-    let _ = std::fs::remove_dir_all(&desk_dir);
     println!("capturas em {}", dir.display());
 }

@@ -53,7 +53,7 @@ use crate::ingame::{Effect, InGame, Scene};
 use crate::map_log::MapLog;
 use crate::overlays::{self, HudFrame, ItemFrame, MenuFrame, Overlays};
 use crate::progress::{now_ms, Progress};
-use crate::screens::{builds, campaign, coming_soon, economy, guides, help, maps, regex, settings, tools};
+use crate::screens::{builds, campaign, coming_soon, craft, economy, guides, help, maps, regex, settings, tools};
 use crate::shell;
 use crate::theme::{self as tk, Theme};
 use crate::updates;
@@ -102,6 +102,8 @@ pub enum Tab {
     Maps,
     Guides,
     Builds,
+    /// A bancada de craft: até 02/12/2026 morava nas Ferramentas, como "Craft (BETA)".
+    Craft,
     Economy,
     Tools,
     /// Fica na engrenagem, fora da fila de abas.
@@ -110,12 +112,13 @@ pub enum Tab {
 
 impl Tab {
     /// As abas que aparecem no cabeçalho.
-    pub const NAV: [Self; 7] = [
+    pub const NAV: [Self; 8] = [
         Self::Campaign,
         Self::Regex,
         Self::Maps,
         Self::Guides,
         Self::Builds,
+        Self::Craft,
         Self::Economy,
         Self::Tools,
     ];
@@ -127,6 +130,7 @@ impl Tab {
             Self::Maps => "nav.maps",
             Self::Guides => "nav.guides",
             Self::Builds => "nav.builds",
+            Self::Craft => "nav.craft",
             Self::Economy => "nav.economy",
             Self::Tools => "nav.tools",
             Self::Settings => "nav.settings",
@@ -142,6 +146,7 @@ impl Tab {
             Self::Maps,
             Self::Guides,
             Self::Builds,
+            Self::Craft,
             Self::Economy,
             Self::Tools,
             Self::Settings,
@@ -158,6 +163,7 @@ impl Tab {
             Self::Maps => "soon.tab.maps",
             Self::Guides => "soon.tab.guides",
             Self::Builds => "soon.tab.builds",
+            Self::Craft => "soon.tab.craft",
             Self::Economy => "soon.tab.economy",
             Self::Tools => "soon.tab.tools",
             Self::Settings => "soon.hint",
@@ -172,8 +178,9 @@ impl Tab {
             Self::Maps => Icon::Map,
             Self::Guides => Icon::Scroll,
             Self::Builds => Icon::Shield,
+            Self::Craft => Icon::Hammer,
             Self::Economy => Icon::Coins,
-            Self::Tools => Icon::Hammer,
+            Self::Tools => Icon::Timer,
             Self::Settings => Icon::Gear,
         }
     }
@@ -181,7 +188,7 @@ impl Tab {
     /// Em qual fase da migração o conteúdo desta aba chega.
     fn phase(self) -> u8 {
         match self {
-            Self::Campaign | Self::Regex | Self::Maps | Self::Guides | Self::Builds | Self::Tools => 5,
+            Self::Campaign | Self::Regex | Self::Maps | Self::Guides | Self::Builds | Self::Craft | Self::Tools => 5,
             Self::Economy => 6,
             Self::Settings => 1,
         }
@@ -340,6 +347,10 @@ pub enum Message {
     Builds(builds::Message),
     /// Mensagem da aba Economia.
     Economy(economy::Message),
+    /// Mensagem da aba Craft.
+    Craft(craft::Message),
+    /// Esc ou Ctrl+Z que nenhum campo usou: valem para a bancada de Craft, quando ela está aberta.
+    CraftKey(craft::Key),
     /// Mensagem da aba Ferramentas.
     Tools(tools::Message),
     /// Resposta da rede para a checagem de preço (ou o clique na janela dela, pelo app).
@@ -388,6 +399,8 @@ pub struct App {
     builds: builds::State,
     /// O estado da aba Economia.
     economy: economy::State,
+    /// O estado da aba Craft (a bancada).
+    craft: craft::State,
     /// O estado da aba Ferramentas.
     tools: tools::State,
     /// A rede (Fase 6): site de trade e poe.ninja, pelo contrato. Bloqueante — os pedidos saem por
@@ -577,7 +590,7 @@ impl App {
                 Some(prices)
             },
             |prices: Option<Option<CraftPrices>>| {
-                Message::Tools(tools::Message::Craft(tools::craft::Message::Prices(prices.flatten().unwrap_or_default())))
+                Message::Craft(craft::Message::Prices(prices.flatten().unwrap_or_default()))
             },
         )
     }
@@ -874,7 +887,7 @@ impl App {
         match self.tab {
             Tab::Maps => self.maps.copied(done, self.dict, Instant::now()),
             Tab::Guides => self.guides.copied(done, self.dict, Instant::now()),
-            Tab::Tools => self.tools.copied(done, self.dict, Instant::now()),
+            Tab::Craft => self.craft.copied(done, self.dict, Instant::now()),
             _ => self.regex.copied(done, self.dict, Instant::now()),
         }
         task
@@ -1360,6 +1373,8 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 Tab::Guides => app.guides.load_art().map(Message::Guides),
                 Tab::Builds => app.builds.load_art().map(Message::Builds),
                 Tab::Economy => update(app, Message::Economy(economy::Message::Opened)),
+                // Como o `loadPrices()` do Craft de lá: na primeira vez que a bancada abre, as cotações do gasto.
+                Tab::Craft if app.craft.wants_prices() => app.craft_prices(),
                 _ => Task::none(),
             };
             Task::batch([app.follow(), opened])
@@ -1455,8 +1470,21 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             match app.tools.update(message, ctx) {
                 tools::Action::None => {}
                 tools::Action::SaveConfig => app.save(),
-                tools::Action::Copy(text) => return app.copy(text),
-                tools::Action::LoadCraftPrices => return app.craft_prices(),
+            }
+            Task::none()
+        }
+        Message::Craft(message) => {
+            let view = app.progress.view(&app.config);
+            match app.craft.update(message, view, Instant::now()) {
+                craft::Action::None => Task::none(),
+                craft::Action::Copy(text) => app.copy(text),
+            }
+        }
+        // Como o `@HostListener('window:keydown')` do Craft de lá: as teclas só valem com a bancada aberta.
+        Message::CraftKey(key) => {
+            if app.tab == Tab::Craft {
+                let view = app.progress.view(&app.config);
+                app.craft.key(key, view, Instant::now());
             }
             Task::none()
         }
@@ -1586,7 +1614,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             app.campaign.tick(Instant::now());
             app.maps.tick(Instant::now());
             app.guides.tick(Instant::now());
-            app.tools.tick(Instant::now());
+            app.craft.tick(Instant::now());
             app.desk.tick(now_ms() as f64);
             Task::batch([app.follow(), app.price_jobs()])
         }
@@ -1682,6 +1710,11 @@ fn main_view(app: &App) -> Element<'_, Message> {
             let game = app.progress.view(&app.config);
             let scene = economy::Scene { theme, dict, pace, config: &app.config, game };
             app.economy.view(scene).map(Message::Economy)
+        }
+        Tab::Craft => {
+            let view = app.progress.view(&app.config);
+            let scene = craft::Scene { theme, dict, pace, view };
+            app.craft.view(scene).map(Message::Craft)
         }
         Tab::Tools => {
             let view = app.progress.view(&app.config);
@@ -1820,16 +1853,16 @@ fn window_event(event: iced::Event, status: iced::event::Status, id: window::Id)
         {
             Some(Message::FocusField { back: modifiers.shift() })
         }
-        // Esc e Ctrl+Z da aba Ferramentas (o Craft), quando nenhum campo usou a tecla.
+        // Esc e Ctrl+Z da aba Craft, quando nenhum campo usou a tecla.
         iced::Event::Keyboard(Key::KeyPressed { key: Pressed::Named(Named::Escape), .. })
             if status == iced::event::Status::Ignored =>
         {
-            Some(Message::Tools(tools::Message::Key(tools::Key::Escape)))
+            Some(Message::CraftKey(craft::Key::Escape))
         }
         iced::Event::Keyboard(Key::KeyPressed { key: Pressed::Character(letter), modifiers, .. })
             if status == iced::event::Status::Ignored && modifiers.command() && letter.eq_ignore_ascii_case("z") =>
         {
-            Some(Message::Tools(tools::Message::Key(tools::Key::Undo)))
+            Some(Message::CraftKey(craft::Key::Undo))
         }
         iced::Event::Window(window::Event::Focused) => Some(Message::Focus(id, true)),
         iced::Event::Window(window::Event::Unfocused) => Some(Message::Focus(id, false)),
@@ -2020,6 +2053,7 @@ pub fn run() -> iced::Result {
                 .map(|dir| builds::State::open_store(JsonStore::new(dir, "builds-favoritas")))
                 .unwrap_or_default(),
             economy: economy::State::open(economy_store.clone()),
+            craft: craft::State::default(),
             tools: tools::State::from_env(),
             net: std::sync::Arc::clone(&net),
             updates: updates::State::new(gde_net::updater::Updater::new(system::version())),
@@ -2296,6 +2330,7 @@ mod tests {
             guides: guides::State::default(),
             builds: builds::State::default(),
             economy: economy::State::default(),
+            craft: craft::State::default(),
             tools: tools::State::default(),
             // Nenhum pedido de verdade sai do `cargo test`.
             net: std::sync::Arc::new(gde_net::TradeClient::offline()),
@@ -2871,6 +2906,36 @@ mod tests {
         assert_eq!(em_disco.ui.game_names, GameNames::Pt);
         // Escolher o idioma do jogo à mão desliga a detecção automática, como no app atual.
         assert_eq!(em_disco.ui.game_names_manual, Some(true));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A bancada de Craft virou aba própria em 02/12/2026: vem depois de Builds, saiu das Ferramentas, pede as cotações
+    /// do gasto só na primeira abertura, e o Esc e o Ctrl+Z só valem com ela aberta.
+    #[test]
+    fn o_craft_e_uma_aba_propria() {
+        let (mut app, dir) = app_de_teste("craft-aba");
+        let builds = Tab::NAV.iter().position(|tab| *tab == Tab::Builds).unwrap();
+        assert_eq!(Tab::NAV[builds + 1], Tab::Craft);
+        assert!(tools::Tab::ALL.iter().all(|tab| !tab.label_key().contains("craft")), "saiu das Ferramentas");
+        for lang in UiLang::ALL {
+            assert_eq!(Dictionary::new(lang).t("nav.craft"), "Craft");
+        }
+
+        let _ = update(&mut app, Message::Go(Tab::Craft));
+        assert_eq!(app.tab, Tab::Craft);
+        assert!(!app.craft.wants_prices(), "a primeira abertura já pediu as cotações");
+        let _ = update(&mut app, Message::Craft(craft::Message::Pick("alchemy".into())));
+        let _ = update(&mut app, Message::Craft(craft::Message::Apply));
+        assert_eq!(app.craft.steps(), 1);
+
+        let _ = update(&mut app, Message::Go(Tab::Maps));
+        let _ = update(&mut app, Message::CraftKey(craft::Key::Undo));
+        assert_eq!(app.craft.steps(), 1, "com outra aba aberta, o Ctrl+Z não mexe na bancada");
+        let _ = update(&mut app, Message::Go(Tab::Craft));
+        let _ = update(&mut app, Message::CraftKey(craft::Key::Undo));
+        assert_eq!(app.craft.steps(), 0);
+        let _ = main_view(&app);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

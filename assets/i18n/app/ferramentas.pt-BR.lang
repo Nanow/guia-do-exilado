@@ -68,8 +68,8 @@ craft.noSlots = Item normal: ainda sem vagas para modificadores.
 craft.inHand = Na mão
 craft.each = {price} cada
 craft.omenSlot = {game:Omen}
-# Vários presságios ativos (02/12/2026): ativar um que não combina com outro tira o outro, como no jogo.
-craft.omenOut = {name} saiu: não combina com {other}
+# Vários presságios ativos (02/12/2026): como no jogo, Sinistral com Dextral da mesma moeda (ou dois lordes) recusa a moeda.
+craft.err.omenCombo = esta combinação de {game:omen}s não é válida
 craft.odds.on = {name} neste item
 craft.odds.empty = Com um material na mão, aqui aparece a chance de cada modificador sair. Marque com a estrela os que você quer.
 craft.odds.oneTarget = 1 alvo marcado

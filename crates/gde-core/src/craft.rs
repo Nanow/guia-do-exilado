@@ -351,53 +351,50 @@ impl Omen {
         self.actions.contains(&OmenAction::On(action))
     }
 
-    /// Os dois não ficam ativos juntos: no jogo, ativar um tira o outro.
+    /// Os dois, ativos para a mesma moeda, formam uma combinação inválida: o jogo não deixa usar a moeda.
     ///
-    /// Vários presságios da **mesma moeda** ficam ativos juntos e os efeitos se somam (Greater + Dextral
-    /// Exaltation = dois sufixos; Greater + Sinistral Annulment = tira dois prefixos). Não ficam juntos:
+    /// Como no jogo, vários presságios ficam ativos ao mesmo tempo. Na hora de usar uma moeda, valem só os dela
+    /// (os outros continuam na mão), e os efeitos se somam (Greater + Dextral Exaltation = dois sufixos; Greater +
+    /// Sinistral Annulment = tira dois prefixos). O poe2wiki (Omen) diz que os efeitos se empilham e que uma
+    /// combinação inválida impede o craft; o simulador do Craft of Exile faz igual ("This combination of Omens is not
+    /// valid"). Combinações inválidas:
     ///
-    /// - os de **moedas diferentes** — o poe2wiki (Omens) diz que ativar um presságio não relacionado pode
-    ///   desativar o anterior; o conservador é tirar sempre;
-    /// - **Sinistral e Dextral** da mesma moeda, que pedem lados opostos;
-    /// - **dois lordes** (Blackblooded, Liege, Sovereign) — não conferido em fonte nenhuma; cada um garante a opção
-    ///   de um lorde, e o conservador é ficar um só;
-    /// - **Putrefaction** com os outros da profanação — também não conferido; ele troca o item inteiro por não
-    ///   revelados, e o conservador é ficar sozinho.
+    /// - **Sinistral e Dextral** da mesma moeda (Craft of Exile, em todas as moedas);
+    /// - **dois lordes** (Blackblooded, Liege, Sovereign) na mesma profanação (Craft of Exile; no poe2wiki, cada um
+    ///   impede os modificadores dos outros dois lordes);
+    /// - **Putrefaction** com Necromancy ou com um lorde — **não conferido**: o Craft of Exile não simula o
+    ///   Putrefaction, e o poe2wiki diz que ele nunca sorteia modificador exclusivo de lorde. O conservador é recusar.
+    ///
+    /// Alguns guias dizem que ativar o segundo de um par inválido desativa o primeiro; o poe2wiki e o Craft of Exile
+    /// dizem que os dois ficam e a moeda é recusada, e é o que vale aqui.
     pub fn conflicts_with(&self, other: &Omen) -> bool {
-        if self.id == other.id {
+        if self.id == other.id || !self.actions.iter().any(|acao| other.actions.contains(acao)) {
             return false;
         }
-        if !self.actions.iter().any(|acao| other.actions.contains(acao)) {
-            return true;
-        }
         let (um, outro) = (self.effect, other.effect);
+        let necromancia_ou_lorde = |efeito: Effect| matches!(efeito, Effect::Sinistral | Effect::Dextral) || efeito.is_lord();
         matches!((um, outro), (Effect::Sinistral, Effect::Dextral) | (Effect::Dextral, Effect::Sinistral))
             || (um.is_lord() && outro.is_lord())
-            || um == Effect::Putrefaction
-            || outro == Effect::Putrefaction
+            || (um == Effect::Putrefaction && necromancia_ou_lorde(outro))
+            || (outro == Effect::Putrefaction && necromancia_ou_lorde(um))
     }
 }
 
-/// Liga ou desliga um presságio na lista dos ativos, como no jogo: clicar num ativo tira só ele; ativar um que não
-/// fica junto com outro ([`Omen::conflicts_with`]) tira o outro. O mesmo presságio não entra duas vezes. Devolve os
-/// que saíram por conflito, para a tela avisar.
-pub fn toggle_omen(active: &mut Vec<&'static str>, id: &str) -> Vec<&'static Omen> {
-    let Some(novo) = omen(id) else { return Vec::new() };
-    if let Some(posicao) = active.iter().position(|ativo| *ativo == novo.id) {
-        active.remove(posicao);
-        return Vec::new();
-    }
-    let mut sairam = Vec::new();
-    active.retain(|ativo| match omen(ativo) {
-        Some(antigo) if antigo.conflicts_with(novo) => {
-            sairam.push(antigo);
-            false
+/// Liga ou desliga um presságio na lista dos ativos, como no jogo: clicar num ativo tira só ele, e o mesmo presságio
+/// não entra duas vezes. Nada sai por conflito — a combinação inválida é recusada na hora de usar a moeda.
+pub fn toggle_omen(active: &mut Vec<&'static str>, id: &str) {
+    let Some(novo) = omen(id) else { return };
+    match active.iter().position(|ativo| *ativo == novo.id) {
+        Some(posicao) => {
+            active.remove(posicao);
         }
-        Some(_) => true,
-        None => false,
-    });
-    active.push(novo.id);
-    sairam
+        None => active.push(novo.id),
+    }
+}
+
+/// Os presságios ativos que valem para esta ação: só eles agem e são gastos; os outros continuam na mão.
+pub fn omens_for_action<'o>(omens: &[&'o Omen], action: Action) -> Vec<&'o Omen> {
+    omens.iter().copied().filter(|pressagio| pressagio.applies_to(action)).collect()
 }
 
 /// Os presságios ativos, pelos ids (os que não existem ficam de fora).
@@ -1026,8 +1023,10 @@ fn add_random(
             rarity: None,
         },
     );
-    if let Some(etiquetas) = same_tag {
-        // Homogenising: só modificadores que dividem alguma etiqueta com estas (as do item antes da moeda).
+    // Homogenising: só modificadores que dividem alguma etiqueta com estas (as do item antes da moeda). Sem etiqueta
+    // nenhuma no item, o presságio é gasto e o modificador sai da pool inteira (poe2wiki, Omen of Homogenising
+    // Exaltation).
+    if let Some(etiquetas) = same_tag.filter(|etiquetas| !etiquetas.is_empty()) {
         rows.retain(|linha| {
             linha
                 .tags
@@ -1063,21 +1062,22 @@ fn remove_one(
     if candidatos.is_empty() {
         return None;
     }
-    let escolhido = if lowest {
-        // Whittling: tira o de nível mais baixo. Empate fica com o primeiro, como no `reduce`.
-        *candidatos
+    // Whittling: só o de nível mais baixo (com o Erasure, o mais baixo daquele lado). Empate é sorteado entre eles,
+    // como no Craft of Exile; o poe2wiki não fala de empate.
+    let candidatos: Vec<usize> = if lowest {
+        let menor = candidatos
             .iter()
-            .reduce(|melhor, atual| {
-                if item.mods[*atual].row.lvl < item.mods[*melhor].row.lvl {
-                    atual
-                } else {
-                    melhor
-                }
-            })
-            .expect("a lista não está vazia")
+            .map(|&posicao| item.mods[posicao].row.lvl)
+            .min()
+            .expect("a lista não está vazia");
+        candidatos
+            .into_iter()
+            .filter(|&posicao| item.mods[posicao].row.lvl == menor)
+            .collect()
     } else {
-        candidatos[(rnd() * candidatos.len() as f64).floor() as usize]
+        candidatos
     };
+    let escolhido = candidatos[(rnd() * candidatos.len() as f64).floor() as usize];
     Some(item.mods.remove(escolhido))
 }
 
@@ -1134,9 +1134,9 @@ pub fn why_not(
 
 /// Usa o material no item, com os presságios ativos. Devolve uma cópia nova; o original não muda.
 ///
-/// Os efeitos dos presságios se somam (Greater + Dextral Exaltation = dois sufixos). Presságio que não serve para o
-/// material recusa o uso, e uma lista que o [`toggle_omen`] não deixaria montar (Sinistral com Dextral, dois
-/// lordes) também.
+/// Valem só os presságios desta moeda ([`omens_for_action`]); os de outra moeda são ignorados (no jogo, ficam
+/// ativos esperando a moeda deles). Os efeitos se somam (Greater + Dextral Exaltation = dois sufixos), e uma
+/// combinação inválida ([`Omen::conflicts_with`]) recusa o uso.
 pub fn apply(
     src: &CraftItem,
     data: &CraftClassData,
@@ -1144,15 +1144,14 @@ pub fn apply(
     omens: &[&Omen],
     rnd: &mut dyn FnMut() -> f64,
 ) -> ApplyResult {
-    if omens.iter().any(|pressagio| !pressagio.applies_to(mat.action)) {
-        return fail("craft.err.omen");
-    }
-    let em_conflito = omens
+    let omens = omens_for_action(omens, mat.action);
+    let omens = omens.as_slice();
+    let invalida = omens
         .iter()
         .enumerate()
         .any(|(posicao, um)| omens[posicao + 1..].iter().any(|outro| um.conflicts_with(outro)));
-    if em_conflito {
-        return fail("craft.err.omen");
+    if invalida {
+        return fail("craft.err.omenCombo");
     }
     if src.corrupted {
         return fail("craft.err.corrupted");
@@ -1218,9 +1217,9 @@ pub fn apply(
             }
             // Greater: dois modificadores; o lado (Sinistral/Dextral) e o Homogenising valem para os dois.
             let quantos = if tem(Effect::Greater) { 2 } else { 1 };
-            // As etiquetas do item antes da moeda ("um modificador existente"): com o Greater, o segundo modificador
-            // também divide etiqueta com o que já estava lá, não com o primeiro que acabou de entrar. Os dois valerem é
-            // o que os jogadores relatam no fórum da GGG; de qual etiqueta, não foi conferido.
+            // As etiquetas do item antes da moeda: com o Greater, cada um dos dois divide etiqueta com o que já estava
+            // lá, independente do outro, e a moeda falha se não couberem os dois (poe2wiki, Omen of Homogenising
+            // Exaltation; o Craft of Exile também tira as etiquetas antes de sortear).
             let etiquetas: Option<HashSet<String>> = tem(Effect::Homogenising)
                 .then(|| src.mods.iter().flat_map(|modificador| modificador.row.tags.iter().cloned()).collect());
             if item.mods.len() + quantos > 6 {
@@ -2073,11 +2072,8 @@ mod testes {
                 ApplyResult::Err(erro) => panic!("sinistral falhou: {}", erro.key),
             }
         }
-        // Presságio na ação errada é recusado.
-        assert_eq!(
-            apply(&raro, &data, moeda("chaos"), &[sinistral], &mut rnd).key(),
-            Some("craft.err.omen")
-        );
+        // Presságio de outra moeda não faz nada (no jogo, fica esperando o Exalted).
+        assert!(apply(&raro, &data, moeda("chaos"), &[sinistral], &mut rnd).is_ok());
     }
 
     fn ids(lista: &[&Omen]) -> Vec<&'static str> {
@@ -2085,34 +2081,50 @@ mod testes {
     }
 
     #[test]
-    fn os_pressagios_que_nao_ficam_juntos() {
+    fn varios_pressagios_ficam_ativos() {
         let mut ativos: Vec<&'static str> = Vec::new();
-        assert!(toggle_omen(&mut ativos, "om-gr-exal").is_empty());
-        assert!(toggle_omen(&mut ativos, "om-dex-exal").is_empty());
-        assert_eq!(ativos, ["om-gr-exal", "om-dex-exal"], "Greater e Dextral ficam juntos");
-        // Sinistral tira o Dextral da mesma moeda; o Greater fica.
-        assert_eq!(ids(&toggle_omen(&mut ativos, "om-sin-exal")), ["om-dex-exal"]);
-        assert_eq!(ativos, ["om-gr-exal", "om-sin-exal"]);
-        assert!(toggle_omen(&mut ativos, "om-homo").is_empty(), "o Homogenising soma");
-        // Clicar num ativo tira só ele.
-        assert!(toggle_omen(&mut ativos, "om-gr-exal").is_empty());
-        assert_eq!(ativos, ["om-sin-exal", "om-homo"]);
-        // Presságio de outra moeda tira os de antes.
-        assert_eq!(ids(&toggle_omen(&mut ativos, "om-whit")), ["om-sin-exal", "om-homo"]);
-        assert_eq!(ativos, ["om-whit"]);
-        assert!(toggle_omen(&mut ativos, "om-dex-eras").is_empty(), "Whittling e Erasure ficam juntos");
-        // Profanação: lado e lorde juntos; dois lordes não; Putrefaction sozinho.
-        ativos.clear();
-        toggle_omen(&mut ativos, "om-sin-necro");
-        toggle_omen(&mut ativos, "om-liege");
-        assert_eq!(ativos, ["om-sin-necro", "om-liege"]);
-        assert_eq!(ids(&toggle_omen(&mut ativos, "om-sover")), ["om-liege"]);
-        assert_eq!(ids(&toggle_omen(&mut ativos, "om-putre")), ["om-sin-necro", "om-sover"]);
-        assert_eq!(ids(&toggle_omen(&mut ativos, "om-dex-necro")), ["om-putre"]);
+        toggle_omen(&mut ativos, "om-gr-exal");
+        toggle_omen(&mut ativos, "om-dex-exal");
+        // Sinistral com Dextral e um presságio de outra moeda: todos ficam (a combinação é cobrada no uso).
+        toggle_omen(&mut ativos, "om-sin-exal");
+        toggle_omen(&mut ativos, "om-whit");
+        assert_eq!(ativos, ["om-gr-exal", "om-dex-exal", "om-sin-exal", "om-whit"]);
+        // Clicar num ativo tira só ele; o mesmo não entra duas vezes.
+        toggle_omen(&mut ativos, "om-dex-exal");
+        assert_eq!(ativos, ["om-gr-exal", "om-sin-exal", "om-whit"]);
+        toggle_omen(&mut ativos, "om-whit");
+        toggle_omen(&mut ativos, "om-whit");
+        assert_eq!(ativos.iter().filter(|id| **id == "om-whit").count(), 1);
         // Presságio que não existe não muda nada.
-        assert!(toggle_omen(&mut ativos, "om-nada").is_empty());
-        assert_eq!(ativos, ["om-dex-necro"]);
+        toggle_omen(&mut ativos, "om-nada");
+        assert_eq!(ativos.len(), 3);
         assert_eq!(omens_of(&["om-whit", "om-nada"]).len(), 1);
+        // Na moeda, valem só os dela.
+        let todos = omens_of(&ativos);
+        assert_eq!(ids(&omens_for_action(&todos, Action::Exalt)), ["om-gr-exal", "om-sin-exal"]);
+        assert_eq!(ids(&omens_for_action(&todos, Action::Chaos)), ["om-whit"]);
+    }
+
+    #[test]
+    fn as_combinacoes_invalidas() {
+        let invalida = |a: &str, b: &str| omen(a).expect("existe").conflicts_with(omen(b).expect("existe"));
+        assert!(invalida("om-sin-exal", "om-dex-exal"));
+        assert!(invalida("om-sin-eras", "om-dex-eras"));
+        assert!(invalida("om-sin-ann", "om-dex-ann"));
+        assert!(invalida("om-sin-necro", "om-dex-necro"));
+        assert!(invalida("om-liege", "om-sover"), "dois lordes");
+        assert!(invalida("om-putre", "om-black"));
+        assert!(invalida("om-sin-necro", "om-putre"));
+        // Valem juntos.
+        assert!(!invalida("om-gr-exal", "om-dex-exal"));
+        assert!(!invalida("om-gr-exal", "om-homo"));
+        assert!(!invalida("om-whit", "om-sin-eras"));
+        assert!(!invalida("om-gr-ann", "om-light"));
+        assert!(!invalida("om-sin-necro", "om-liege"));
+        // Moedas diferentes nunca são inválidas: cada um espera a sua.
+        assert!(!invalida("om-sin-exal", "om-dex-eras"));
+        assert!(!invalida("om-echoes", "om-putre"));
+        assert!(!invalida("om-gr-exal", "om-gr-exal"));
     }
 
     #[test]
@@ -2240,22 +2252,58 @@ mod testes {
     }
 
     #[test]
-    fn pressagio_que_nao_serve_ou_lista_em_conflito_recusa() {
+    fn pressagio_de_outra_moeda_espera_e_combinacao_invalida_recusa() {
         let data = arco();
         let mut rnd = lcg();
         let raro = usar(&novo_item(&data), &data, moeda("alchemy"), &[], &mut rnd);
+        let raro = usar(&raro, &data, moeda("annul"), &[], &mut rnd);
         let greater = omen("om-gr-exal").expect("o presságio existe");
         let whittling = omen("om-whit").expect("o presságio existe");
         let sinistral = omen("om-sin-exal").expect("o presságio existe");
         let dextral = omen("om-dex-exal").expect("o presságio existe");
-        // Sobrou um presságio de outra moeda: a mesma recusa de quando era um só.
-        assert_eq!(apply(&raro, &data, moeda("exalt"), &[greater, whittling], &mut rnd).key(), Some("craft.err.omen"));
-        // Lista que o `toggle_omen` não montaria.
-        assert_eq!(apply(&raro, &data, moeda("exalt"), &[sinistral, dextral], &mut rnd).key(), Some("craft.err.omen"));
+        // O Whittling é do Chaos: no Exalted não faz nada, e o Greater age.
+        match apply(&raro, &data, moeda("exalt"), &[greater, whittling], &mut rnd) {
+            ApplyResult::Ok { added, .. } => assert_eq!(added.len(), 2),
+            ApplyResult::Err(erro) => panic!("o Whittling não devia atrapalhar o Exalted: {}", erro.key),
+        }
+        // Sinistral com Dextral da mesma moeda: a moeda é recusada.
         assert_eq!(
-            why_not(&raro, &data, moeda("exalt"), &[greater, whittling]).map(|erro| erro.key),
-            Some("craft.err.omen")
+            apply(&raro, &data, moeda("exalt"), &[sinistral, dextral], &mut rnd).key(),
+            Some("craft.err.omenCombo")
         );
+        assert_eq!(
+            why_not(&raro, &data, moeda("exalt"), &[greater, sinistral, dextral]).map(|erro| erro.key),
+            Some("craft.err.omenCombo")
+        );
+        // A mesma dupla não atrapalha outra moeda.
+        assert!(why_not(&raro, &data, moeda("chaos"), &[sinistral, dextral]).is_none());
+    }
+
+    #[test]
+    fn dois_lordes_ou_putrefaction_com_necromancy_recusam() {
+        let data = arco();
+        let mut rnd = lcg();
+        let preserved = bone_materials(&data)
+            .into_iter()
+            .find(|osso| osso.name.starts_with("Preserved"))
+            .expect("todo grupo tem o Preserved");
+        let vazio = raro_vazio(&data, 82);
+        let lordes = [omen("om-liege").expect("existe"), omen("om-sover").expect("existe")];
+        assert_eq!(apply(&vazio, &data, &preserved, &lordes, &mut rnd).key(), Some("craft.err.omenCombo"));
+        let putrefacao = [omen("om-putre").expect("existe"), omen("om-dex-necro").expect("existe")];
+        assert_eq!(apply(&vazio, &data, &preserved, &putrefacao, &mut rnd).key(), Some("craft.err.omenCombo"));
+        // O Abyssal Echoes é da revelação: fica esperando, e a profanação acontece.
+        let com_ecos = [omen("om-sin-necro").expect("existe"), omen("om-echoes").expect("existe")];
+        assert!(apply(&vazio, &data, &preserved, &com_ecos, &mut rnd).is_ok());
+    }
+
+    #[test]
+    fn homogenising_sem_etiqueta_sorteia_da_pool_toda() {
+        let data = arco();
+        let mut rnd = lcg();
+        let homogenising = omen("om-homo").expect("o presságio existe");
+        // Raro sem modificador nenhum: sem etiqueta para dividir, o modificador sai da pool inteira.
+        assert!(apply(&raro_vazio(&data, 82), &data, moeda("exalt"), &[homogenising], &mut rnd).is_ok());
     }
 
     #[test]

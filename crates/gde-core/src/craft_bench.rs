@@ -344,8 +344,9 @@ impl Bench {
         }
     }
 
-    /// Usa o material no item, com os presságios ativos. Só os que valem para o material são gastos (e entram no
-    /// gasto), cada um uma vez; presságio que não serve recusa o uso (ver [`craft::apply`]).
+    /// Usa o material no item, com os presságios ativos. Só os que valem para o material agem e são gastos (entram no
+    /// gasto, cada um uma vez); os outros continuam ativos, como no jogo. Combinação inválida recusa o uso (ver
+    /// [`craft::apply`]).
     pub fn apply(&mut self, mat: &Material, omens: &[&Omen], rnd: &mut dyn FnMut() -> f64) -> Result<Applied, ApplyError> {
         match craft::apply(&self.item, &self.data, mat, omens, rnd) {
             ApplyResult::Err(err) => Err(err),
@@ -354,7 +355,7 @@ impl Bench {
                 self.item = item;
                 self.spend(&mat.id);
                 let mut spent: Vec<&'static str> = Vec::new();
-                for omen in omens.iter().filter(|omen| omen.applies_to(mat.action)) {
+                for omen in craft::omens_for_action(omens, mat.action) {
                     if !spent.contains(&omen.id) {
                         self.spend(omen.id);
                         spent.push(omen.id);
@@ -458,10 +459,7 @@ impl Bench {
             (rarity, _) => rarity,
         };
         let side = match (adds, action) {
-            (true, Some(action)) => {
-                let valem: Vec<&Omen> = omens.iter().copied().filter(|omen| omen.applies_to(action)).collect();
-                craft::side_of(&valem)
-            }
+            (true, Some(action)) => craft::side_of(&craft::omens_for_action(omens, action)),
             _ => None,
         };
         let min_lvl = if adds { mat.map_or(0, |m| m.min_lvl) } else { 0 };
@@ -959,10 +957,10 @@ mod testes {
         assert_eq!(bench.history.len(), 1, "o erro não entra no histórico");
         let regal = craft::currency("regal").unwrap().clone();
         let omen = craft::omen("om-sin-exal").unwrap();
-        assert_eq!(bench.apply(&regal, &[omen], &mut rnd).unwrap_err().key, "craft.err.omen");
-        bench.apply(&regal, &[], &mut rnd).unwrap();
+        // O presságio do Exalted não age no Regal e não é gasto.
+        assert!(bench.apply(&regal, &[omen], &mut rnd).unwrap().omens.is_empty());
         let exalt = craft::currency("exalt").unwrap().clone();
-        bench.apply(&exalt, &[omen], &mut rnd).unwrap();
+        assert_eq!(bench.apply(&exalt, &[omen], &mut rnd).unwrap().omens, ["om-sin-exal"]);
         assert_eq!(bench.used_count(), 4, "três moedas e o presságio");
         assert_eq!(bench.used_name("om-sin-exal"), "Omen of Sinistral Exaltation");
         assert_eq!(bench.used_name("exalt"), "Exalted Orb");
@@ -982,21 +980,26 @@ mod testes {
         let exalt = craft::currency("exalt").unwrap().clone();
         let greater = craft::omen("om-gr-exal").unwrap();
         let whittling = craft::omen("om-whit").unwrap();
-        // Um presságio que não serve recusa tudo, e nada é gasto.
+        // Combinação inválida recusa, e nada é gasto.
         let antes = bench.used_count();
-        assert_eq!(bench.apply(&exalt, &[greater, whittling], &mut rnd).unwrap_err().key, "craft.err.omen");
+        let sinistral = craft::omen("om-sin-exal").unwrap();
+        let dextral = craft::omen("om-dex-exal").unwrap();
+        assert_eq!(bench.apply(&exalt, &[sinistral, dextral], &mut rnd).unwrap_err().key, "craft.err.omenCombo");
         assert_eq!(bench.used_count(), antes);
-        // Greater + Homogenising (o mesmo presságio repetido conta uma vez): os dois são gastos com a moeda.
+        // Greater + Homogenising (o mesmo presságio repetido conta uma vez) são gastos com a moeda; o Whittling, que é
+        // do Chaos, não.
         let homogenising = craft::omen("om-homo").unwrap();
-        let applied = bench.apply(&exalt, &[greater, homogenising, greater], &mut rnd).unwrap();
+        let applied = bench.apply(&exalt, &[greater, whittling, homogenising, greater], &mut rnd).unwrap();
         assert_eq!(applied.added.len(), 2);
         assert_eq!(applied.omens, ["om-gr-exal", "om-homo"]);
         assert_eq!(bench.used_count(), antes + 3, "a moeda e os dois presságios");
         assert!(bench.used.iter().any(|(id, n)| id == "om-gr-exal" && *n == 1));
-        // A pool segue o lado do presságio que vale para o material.
-        let dextral = craft::omen("om-dex-exal").unwrap();
+        assert!(!bench.used.iter().any(|(id, _)| id == "om-whit"));
+        // A pool segue o lado do presságio que vale para o material; o de outra moeda não muda nada.
         let (grupos, _) = bench.pool(Some(&exalt), &[greater, dextral]);
         assert!(grupos.iter().filter(|g| g.chance > 0.0).all(|g| g.gen == Side::Suffix));
+        let erasure = craft::omen("om-sin-eras").unwrap();
+        assert_eq!(bench.pool(Some(&exalt), &[erasure]), bench.pool(Some(&exalt), &[]));
     }
 
     #[test]

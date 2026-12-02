@@ -366,22 +366,26 @@ fn hand<'a>(state: &'a State, bench: &Bench, theme: Theme, dict: Dictionary, vie
         }
     };
 
-    // Os presságios valem para a próxima moeda: ficam à vista aqui, cada um com o x para tirar, e o atalho para a aba
-    // continua no fim, para pôr mais um (Greater + Dextral Exaltation, por exemplo).
+    // Os presságios ativos ficam à vista aqui, cada um com o x para tirar, e o atalho para a aba continua no fim, para
+    // pôr mais um (Greater + Dextral Exaltation, por exemplo). Com um material na mão, o presságio de outra moeda fica
+    // apagado: continua ativo, esperando a moeda dele, como no jogo.
+    let action = state.selected_material().map(|mat| mat.action);
     let mut extras = Row::new().spacing(theme.px(8.0)).align_y(iced::Alignment::Center);
     for omen in state.omens() {
+        let waiting = action.is_some_and(|action| !omen.applies_to(action));
+        let ink = if waiting { tk::TEXT_2 } else { tk::FORGE_TEXT };
         let face = Row::new()
             .spacing(theme.px(6.0))
             .align_y(iced::Alignment::Center)
             .extend(named_icon(view, omen.name, theme.px(22.0)))
-            .push(text(shown(view, omen.name)).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(tk::FORGE_TEXT))
-            .push(widgets::ghost_btn(theme, Icon::Hide, theme.px(12.0), iced::Size::new(theme.px(26.0), theme.px(26.0)), tk::FORGE_TEXT, Some(Message::ClearOmen(omen.id))));
+            .push(text(shown(view, omen.name)).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(ink))
+            .push(widgets::ghost_btn(theme, Icon::Hide, theme.px(12.0), iced::Size::new(theme.px(26.0), theme.px(26.0)), ink, Some(Message::ClearOmen(omen.id))));
         extras = extras.push(
             container(face)
                 .padding(Padding { top: theme.px(2.0), right: theme.px(2.0), bottom: theme.px(2.0), left: theme.px(8.0) })
-                .style(|_| container::Style {
-                    background: Some(tk::vertical(tk::FORGE_TOP, tk::FORGE_BOTTOM)),
-                    border: Border { color: tk::COPPER, width: 1.0, radius: Radius::new(999.0) },
+                .style(move |_| container::Style {
+                    background: if waiting { None } else { Some(tk::vertical(tk::FORGE_TOP, tk::FORGE_BOTTOM)) },
+                    border: Border { color: if waiting { tk::COPPER_DIM } else { tk::COPPER }, width: 1.0, radius: Radius::new(999.0) },
                     ..Default::default()
                 }),
         );

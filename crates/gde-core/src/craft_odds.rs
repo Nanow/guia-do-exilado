@@ -111,6 +111,9 @@ pub fn odds_for_targets(
     if craft::why_not(item, data, mat, omens).is_some() {
         return None;
     }
+    // Só os presságios desta moeda contam; os outros ficam na mão, sem efeito aqui.
+    let omens = craft::omens_for_action(omens, mat.action);
+    let omens = omens.as_slice();
     let tem = |efeito: Effect| craft::has_effect(omens, efeito);
     let lado = craft::side_of(omens);
     let tiers = tier_map(data);
@@ -145,12 +148,13 @@ pub fn odds_for_targets(
     Some((odds, hit))
 }
 
-/// A pool de um sorteio, com o filtro do Homogenising (só quem divide etiqueta com o que o item já tem).
+/// A pool de um sorteio, com o filtro do Homogenising (só quem divide etiqueta com o que o item já tem; sem
+/// etiqueta nenhuma no item, a pool inteira, como em `craft::apply`).
 fn pool<'d>(item: &CraftItem, data: &'d CraftClassData, opts: PoolOpts, same_tag: bool) -> Vec<&'d CraftRow> {
     let mut rows = eligible_rows(item, data, opts);
-    if same_tag {
-        let etiquetas: HashSet<&str> =
-            item.mods.iter().flat_map(|modificador| modificador.row.tags.iter().map(String::as_str)).collect();
+    let etiquetas: HashSet<&str> =
+        item.mods.iter().flat_map(|modificador| modificador.row.tags.iter().map(String::as_str)).collect();
+    if same_tag && !etiquetas.is_empty() {
         rows.retain(|linha| linha.tags.iter().any(|etiqueta| etiquetas.contains(etiqueta.as_str())));
     }
     rows
@@ -221,18 +225,13 @@ fn chaos(
         .filter(|(_, modificador)| !modificador.fractured && lado.is_none_or(|lado| modificador.row.gen == lado))
         .map(|(posicao, _)| posicao)
         .collect();
-    // O Whittling tira sempre o de nível mais baixo (empate: o primeiro), como em `craft::apply`.
-    let saidas: Vec<(usize, f64)> = if whittling {
-        candidatos
-            .iter()
-            .copied()
-            .reduce(|melhor, atual| if item.mods[atual].row.lvl < item.mods[melhor].row.lvl { atual } else { melhor })
-            .map(|posicao| vec![(posicao, 1.0)])
-            .unwrap_or_default()
-    } else {
-        let cada = 1.0 / candidatos.len().max(1) as f64;
-        candidatos.iter().map(|&posicao| (posicao, cada)).collect()
+    // O Whittling tira sempre o de nível mais baixo (empate: sorteado entre eles), como em `craft::apply`.
+    let candidatos: Vec<usize> = match candidatos.iter().map(|&posicao| item.mods[posicao].row.lvl).min() {
+        Some(menor) if whittling => candidatos.into_iter().filter(|&posicao| item.mods[posicao].row.lvl == menor).collect(),
+        _ => candidatos,
     };
+    let cada = 1.0 / candidatos.len().max(1) as f64;
+    let saidas: Vec<(usize, f64)> = candidatos.iter().map(|&posicao| (posicao, cada)).collect();
     let mut tally = Tally::default();
     for (posicao, chance_de_sair) in saidas {
         let mut sem = item.clone();
@@ -439,8 +438,10 @@ mod testes {
         let chaos = odds(&item, &data, moeda("chaos"), &[whittling, erasure]).expect("serve");
         assert!(chaos.exact);
         assert!((soma(&chaos) - 1.0).abs() < 1e-9);
-        // Presságio de outra moeda junto: não serve, como no simulador.
-        assert!(odds(&item, &data, moeda("chaos"), &[whittling, greater]).is_none());
+        // Presságio de outra moeda junto não muda a conta; combinação inválida não tem conta (como no simulador).
+        assert_eq!(odds(&item, &data, moeda("chaos"), &[whittling, erasure, greater, dextral]), Some(chaos));
+        let dextral_erasure = pressagio("om-dex-eras").expect("existe");
+        assert!(odds(&item, &data, moeda("chaos"), &[erasure, dextral_erasure]).is_none());
     }
 
     /// Família que o item já tem não sai de novo (a pool é a mesma do simulador).

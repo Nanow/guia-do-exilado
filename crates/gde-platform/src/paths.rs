@@ -6,7 +6,8 @@
 
 use std::path::PathBuf;
 
-/// Nome da pasta: o `name` do `package.json` do app atual.
+/// Nome da pasta: o mesmo do app em Electron (o `name` do `package.json` de lá), para os dois lerem o mesmo
+/// `config.json`.
 pub const APP_DIR: &str = "guia-do-exilado";
 
 /// Pasta de dados do jogador. `GDE_USER_DATA` manda, como no app atual (`main.cjs:82`).

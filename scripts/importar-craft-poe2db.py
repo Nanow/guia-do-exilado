@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Gera os dados do simulador de Craft (assets/data/craft/*.json) a partir do PoE2DB, em inglês e português.
 
-Porte de guia-do-exilado/scripts/import-poe2db-craft.mjs (02/12/2026, expansão do Craft BETA): o mesmo formato de
-arquivo, as mesmas regras de leitura, para o motor (gde-core/src/craft.rs) ler as classes novas sem mudar nada. O
-Node não está instalado na máquina do porte, e o script de lá mora numa pasta que é só leitura.
+Porte do scripts/import-poe2db-craft.mjs do app em Electron (02/12/2026, expansão do Craft BETA; o .mjs saiu do
+repositório no mesmo dia, ver `git show 5968c5e:scripts/import-poe2db-craft.mjs`): o mesmo formato de arquivo, as mesmas
+regras de leitura, para o motor (gde-core/src/craft.rs) ler as classes novas sem mudar nada. Os outros importadores de
+dados estão no crate gde-importar (cargo run -p gde-importar -- --help).
 
     scripts/importar-craft-poe2db.py --cache /tmp/cache-poe2db             # todas as classes da lista
     scripts/importar-craft-poe2db.py --cache /tmp/cache-poe2db Gloves_str  # só algumas (o índice não muda)

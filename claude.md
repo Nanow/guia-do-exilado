@@ -6,7 +6,8 @@ autor de 30/11/2026. Hoje roda **só no Linux** (Wayland; medido no COSMIC, Pop!
 ficou para depois: quem joga lá continua na 0.6.0.
 
 Workspace Cargo: `gde-core` (regras do jogo, puro), `gde-platform` (sistema), `gde-net` (rede), `gde-ui` (iced), e o binário
-em `src/main.rs`. Dois processos: o app (janela principal, bandeja, log, atalhos, rede) e o dos overlays
+em `src/main.rs`. À parte, fora do pacote: `gde-importar`, que refaz os dados de `assets/` (poe2db, poe.ninja, Exile-UI).
+Dois processos: o app (janela principal, bandeja, log, atalhos, rede) e o dos overlays
 (`--overlays`, pelo `wlr-layer-shell`: HUD, popup de item/waystone, menus de macros e de regex, janela de preço, widgets).
 Detalhes: docs/ARQUITETURA.md.
 
@@ -50,6 +51,7 @@ Como rodar:
 - `GDE_USER_DATA=<pasta>` para não mexer na config de verdade; `GDE_SNAPSHOT_DIR` + `GDE_TAB` salvam um PNG da tela e fecham;
   `ICED_BACKEND=tiny-skia` desenha sem placa de vídeo.
 - Pacotes: `scripts/empacotar-linux.sh` (em `dist/`).
+- Dados do jogo: `cargo run -p gde-importar -- --help` (e `scripts/importar-craft-poe2db.py` para o Craft).
 - Várias compilações ao mesmo tempo estouram a memória: `CARGO_PROFILE_DEV_DEBUG=0`, `CARGO_BUILD_JOBS` baixo e um
   `CARGO_TARGET_DIR` próprio para cada uma.
 

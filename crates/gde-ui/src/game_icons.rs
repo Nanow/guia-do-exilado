@@ -1,8 +1,8 @@
 //! Os ícones dos itens do jogo — moedas, essências, presságios, runas, núcleos d'alma, fragmentos — e as figuras das
 //! bases de equipamento, embutidos no executável (decisões do autor, 02/12/2026).
 //!
-//! São os mesmos 579 arquivos que o app em Electron guarda em `public/icons/` (576 baixados do poe.ninja pelo
-//! `import-icons.mjs` e as 3 ligas), achados pelo mesmo `icons.json` (nome em inglês, minúsculo → arquivo), que o
+//! São os 579 arquivos que o app em Electron guardava em `public/icons/` (576 baixados do poe.ninja, hoje pelo comando
+//! `icones` do `gde-importar`, e as 3 ligas), achados pelo mesmo `icons.json` (nome em inglês, minúsculo → arquivo), que o
 //! `gde-core` já carrega em [`GameData::icons`](gde_core::data::GameData). Lá, item sem ícone local caía para a imagem
 //! no site do jogo; aqui não há esse pedido de rede: sem ícone, a tela mostra só o nome (6,7 MB a mais no executável,
 //! em troca de nenhum host novo na lista fechada da rede).

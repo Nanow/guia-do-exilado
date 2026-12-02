@@ -1,0 +1,109 @@
+//! `gde-importar`: refaz os dados do jogo em `assets/` a partir das fontes. É a ferramenta de quem mantém o app; não
+//! entra no pacote (`scripts/empacotar-linux.sh` só compila o `guia-do-exilado`).
+//!
+//! Porte (02/12/2026) dos `scripts/import-*.mjs` do app em Electron, que gravavam em `public/`, a pasta do Angular.
+//! Os dados do Craft continuam em `scripts/importar-craft-poe2db.py`, que já era o porte do importador de Craft.
+//!
+//! ```text
+//! cargo run -p gde-importar -- <comando> [argumentos] [--saida <pasta>]
+//! ```
+
+mod augments;
+mod base;
+mod exileui;
+mod icones;
+mod missoes;
+mod nomes;
+mod ordem;
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use base::{Http, Pastas, Resultado};
+
+const AJUDA: &str = "\
+gde-importar — refaz os dados do jogo em assets/ a partir das fontes
+
+Uso: cargo run -p gde-importar -- <comando> [argumentos] [--saida <pasta>]
+
+Comandos que leem uma cópia local de outro projeto:
+  areas-e-gemas <pasta do Exile-UI>      data/areas.json e data/gems.json
+  mods-de-mapa <pasta do Exile-UI>       data/map-mods.json
+  augments <pasta do Exiled-Exchange-2>  data/augments.json (runas, núcleos d'alma e ídolos)
+
+Comandos que pedem ao poe2db.tw (um pedido por vez, com pausa):
+  missoes                 data/quests.json (nome em português pareado pelo endereço da missão)
+  nomes                   data/names-pt.json: classes, bases, únicos e áreas que faltam
+  chefes                  data/names-pt.json: os chefes do guia que faltam
+  itens-de-recompensa     data/names-pt.json: os itens das recompensas de missão que faltam
+
+Comando que pede ao poe.ninja:
+  icones                  icons/ninja/*.png, icons/misc/*.webp e data/icons.json
+
+Comandos sem rede:
+  nomes-extra             data/names-pt.json: os nomes de names-pt-extra.txt que faltam
+  recompensas-no-guia     data/guide.json: as recompensas de quests.json em cada passo
+
+Os comandos de names-pt.json só acrescentam: nome que já existe não é trocado (o que o site escreve
+diferente aparece no resumo). Ordem sugerida depois de uma liga nova: missoes, recompensas-no-guia,
+nomes, chefes, itens-de-recompensa, nomes-extra, icones.
+
+--saida <pasta>  grava numa pasta de teste no lugar de assets/ (lê de lá o que já tiver sido gravado,
+                 e de assets/ o resto), para comparar antes de trocar os dados de verdade.";
+
+fn main() -> ExitCode {
+    match executar(std::env::args().skip(1).collect()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(erro) => {
+            eprintln!("erro: {erro}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn executar(argumentos: Vec<String>) -> Resultado<()> {
+    let mut saida = None;
+    let mut resto = Vec::new();
+    let mut lista = argumentos.into_iter();
+    while let Some(argumento) = lista.next() {
+        match argumento.as_str() {
+            "--saida" => saida = Some(PathBuf::from(lista.next().ok_or("--saida precisa de uma pasta")?)),
+            "-h" | "--help" | "ajuda" => {
+                println!("{AJUDA}");
+                return Ok(());
+            }
+            _ => resto.push(argumento),
+        }
+    }
+    let Some((comando, parametros)) = resto.split_first() else {
+        println!("{AJUDA}");
+        return Err("falta o comando".into());
+    };
+    let pastas = Pastas::achar(saida)?;
+    let pasta = |o_que: &str| -> Resultado<PathBuf> {
+        match parametros {
+            [pasta] => Ok(PathBuf::from(pasta)),
+            _ => Err(format!("{comando} precisa da {o_que}").into()),
+        }
+    };
+    let sem_parametros = || -> Resultado<()> {
+        if parametros.is_empty() {
+            Ok(())
+        } else {
+            Err(format!("{comando} não recebe argumentos").into())
+        }
+    };
+    match comando.as_str() {
+        "areas-e-gemas" => exileui::areas_e_gemas(&pastas, &pasta("pasta do Exile-UI")?),
+        "mods-de-mapa" => exileui::mods_de_mapa(&pastas, &pasta("pasta do Exile-UI")?),
+        "augments" => augments::importar(&pastas, &pasta("pasta do Exiled-Exchange-2")?),
+        "missoes" => sem_parametros().and_then(|()| missoes::missoes(&pastas, &Http::new())),
+        "nomes" => sem_parametros().and_then(|()| nomes::nomes(&pastas, &Http::new())),
+        "chefes" => sem_parametros().and_then(|()| nomes::chefes(&pastas, &Http::new())),
+        "itens-de-recompensa" => sem_parametros().and_then(|()| nomes::itens_de_recompensa(&pastas, &Http::new())),
+        "icones" => sem_parametros().and_then(|()| icones::importar(&pastas, &Http::new())),
+        "nomes-extra" => sem_parametros().and_then(|()| nomes::nomes_extra(&pastas)),
+        "recompensas-no-guia" => sem_parametros().and_then(|()| missoes::recompensas_no_guia(&pastas)),
+        outro => Err(format!("comando desconhecido: {outro} (veja --help)").into()),
+    }
+}

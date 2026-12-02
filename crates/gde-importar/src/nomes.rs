@@ -1,0 +1,406 @@
+//! `names-pt.json`: o nome oficial em português de cada coisa do jogo, vindo das páginas `/pt/` do poe2db.tw. Porte
+//! do `import-poe2db-names.mjs`, do `import-boss-names.mjs`, do `import-reward-names.mjs` e do
+//! `merge-names-extra.mjs`.
+//!
+//! **Diferença de propósito:** os scripts antigos refaziam o arquivo do zero. Aqui eles só **acrescentam** o que
+//! falta. Desde 01/12/2026 o arquivo foi conferido e corrigido à mão contra o poe2db (áreas com o nome oficial,
+//! missões e objetos novos, lixo como `Spirit_Gems` fora), e refazer do zero desfaria isso. Quando o site diz outra
+//! coisa para um nome que já existe, o comando avisa e não troca: quem decide é quem mantém o app.
+
+use std::collections::HashSet;
+
+use regex::Regex;
+use serde_json::{Map, Value};
+
+use crate::base::{
+    decodificar, endereco_do_nome, gravar_json, ler_json, nome_do_endereco, pausa, titulo_do_poe2db, Http, Pastas,
+    Recuo, Resultado,
+};
+
+const ARQUIVO: &str = "data/names-pt.json";
+const POE2DB_PT: &str = "https://poe2db.tw/pt/";
+
+/// As páginas de categoria do poe2db cujo título é o nome da classe e cujos links são os itens.
+const CATEGORIAS: [&str; 41] = [
+    "Claws",
+    "Daggers",
+    "Wands",
+    "One_Hand_Swords",
+    "One_Hand_Axes",
+    "One_Hand_Maces",
+    "Sceptres",
+    "Spears",
+    "Flails",
+    "Bows",
+    "Staves",
+    "Two_Hand_Swords",
+    "Two_Hand_Axes",
+    "Two_Hand_Maces",
+    "Quarterstaves",
+    "Crossbows",
+    "Traps",
+    "Talismans",
+    "Quivers",
+    "Shields",
+    "Bucklers",
+    "Foci",
+    "Gloves",
+    "Boots",
+    "Body_Armours",
+    "Helmets",
+    "Amulets",
+    "Rings",
+    "Belts",
+    "Life_Flasks",
+    "Mana_Flasks",
+    "Charms",
+    "Stackable_Currency",
+    "Omen",
+    "Waystones",
+    "Tablet",
+    "Jewels",
+    "Relics",
+    "Skill_Gems",
+    "Support_Gems",
+    "Spirit_Gems",
+];
+
+/// Os chefes que o guia cita.
+const CHEFES: [&str; 36] = [
+    "The Bloated Miller",
+    "Beira of the Rotten Pack",
+    "The Devourer",
+    "The Brambleghast",
+    "The Rust King",
+    "The Rotten Druid",
+    "Asinia, the Praetor's Consort",
+    "Draven, the Eternal Praetor",
+    "Lachlann of Endless Lament",
+    "The Crowbell",
+    "The King in the Mists",
+    "The Executioner",
+    "Candlemass, the Living Rite",
+    "Count Geonor",
+    "Rathbreaker",
+    "Rudja, the Dread Engineer",
+    "Balbala, the Traitor",
+    "Jamanra, the Risen King",
+    "Jamanra, the Abomination",
+    "Kabala, Constrictor Queen",
+    "Azarian, the Forsaken Son",
+    "Iktab, the Deathlord",
+    "Ekbab, Ancient Steed",
+    "Zalmarath, the Colossus",
+    "Tor Gul, the Defiler",
+    "Mighty Silverfist",
+    "Xyclucian, the Chimera",
+    "Blackjaw, the Remnant",
+    "Zicoatl, Warden of the Core",
+    "Ignagduk, the Bog Witch",
+    "The Queen of Filth",
+    "Ketzuli, High Priest of the Sun",
+    "Viper Napuatzi",
+    "Doryani's Triumph",
+    "Mektul, the Forgemaster",
+    "Rootdredge",
+];
+
+/// O arquivo aberto, com o que mudou contado para o resumo.
+struct Nomes {
+    dados: Value,
+    novos: usize,
+    diferentes: Vec<String>,
+}
+
+impl Nomes {
+    fn abrir(pastas: &Pastas) -> Resultado<Self> {
+        let dados = ler_json(&pastas.ler(ARQUIVO))?;
+        if !dados.is_object() {
+            return Err(format!("{ARQUIVO}: esperava um objeto").into());
+        }
+        Ok(Self { dados, novos: 0, diferentes: Vec::new() })
+    }
+
+    fn secao(&mut self, nome: &str) -> &mut Map<String, Value> {
+        let raiz = self.dados.as_object_mut().expect("conferido em `abrir`");
+        let secao = raiz.entry(nome).or_insert_with(|| Value::Object(Map::new()));
+        if !secao.is_object() {
+            *secao = Value::Object(Map::new());
+        }
+        secao.as_object_mut().expect("acabou de virar objeto")
+    }
+
+    fn tem(&mut self, secao: &str, ingles: &str) -> bool {
+        self.secao(secao).contains_key(ingles)
+    }
+
+    /// Acrescenta se ainda não existe; se existe com outro nome, só anota a diferença.
+    fn acrescentar(&mut self, secao: &str, ingles: &str, portugues: &str) {
+        if !nome_aceitavel(ingles) || !nome_aceitavel(portugues) {
+            return;
+        }
+        match self.secao(secao).get(ingles).and_then(Value::as_str).map(str::to_owned) {
+            None => {
+                self.secao(secao).insert(ingles.to_owned(), Value::from(portugues));
+                self.novos += 1;
+            }
+            Some(atual) if atual != portugues => {
+                self.diferentes.push(format!("{secao}.{ingles}: aqui \"{atual}\", no site \"{portugues}\""));
+            }
+            Some(_) => {}
+        }
+    }
+
+    fn gravar(self, pastas: &Pastas) -> Resultado<()> {
+        gravar_json(&pastas.gravar(ARQUIVO), &self.dados, Recuo::Um)?;
+        println!("{} nomes novos", self.novos);
+        if !self.diferentes.is_empty() {
+            println!("{} nomes que o site escreve diferente (não trocados):", self.diferentes.len());
+            for linha in &self.diferentes {
+                println!("  {linha}");
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Nome vazio ou com `_` é o endereço da página, não um nome (a página sem tradução mostra o endereço no título);
+/// `/` é endereço que escapou (`/pt/Shroud`); `DNT` ("do not translate") é item fora de uso no jogo.
+fn nome_aceitavel(nome: &str) -> bool {
+    !nome.trim().is_empty()
+        && !nome.contains('_')
+        && !nome.contains('/')
+        && !nome.contains("[DNT")
+        && !nome.starts_with("DNT ")
+}
+
+/// O endereço do link sem a pasta do idioma: o poe2db escreve uns links relativos (`Shroud`) e outros com o caminho
+/// inteiro (`/pt/Shroud`). O script antigo guardava o segundo tipo como `/pt/Shroud`.
+fn sem_idioma(endereco: &str) -> &str {
+    match endereco.strip_prefix('/') {
+        Some(resto) => resto.split_once('/').map_or(resto, |(_, pagina)| pagina),
+        None => endereco,
+    }
+}
+
+/// Classes, bases, únicos e áreas.
+pub fn nomes(pastas: &Pastas, http: &Http) -> Resultado<()> {
+    let mut nomes = Nomes::abrir(pastas)?;
+    let links = Regex::new(
+        r##"<a class="(?:whiteitem|uniqueitem|currencyitem|gemitem|item_currency)[^"]*"[^>]*href="([^"#?]+)"[^>]*>([^<]{2,80})</a>"##,
+    )
+    .expect("padrão fixo");
+    for categoria in CATEGORIAS {
+        let html = http.texto(&format!("{POE2DB_PT}{categoria}"))?;
+        pausa(600);
+        let Some(html) = html else {
+            println!("falhou {categoria}");
+            continue;
+        };
+        if let Some(titulo) = titulo_do_poe2db(&html) {
+            nomes.acrescentar("classes", &nome_do_endereco(categoria), &titulo);
+        }
+        let mut vistos = HashSet::new();
+        for link in links.captures_iter(&html) {
+            let ingles = nome_do_endereco(sem_idioma(&link[1]));
+            // A primeira vez que a base aparece na página é a que vale, como no script antigo.
+            if vistos.insert(ingles.clone()) {
+                nomes.acrescentar("bases", &ingles, &decodificar(&link[2]));
+            }
+        }
+        println!("{categoria}: {} links", vistos.len());
+    }
+
+    let unicos = Regex::new(r##"href="/pt/([^"#?]+)"><span class="uniqueName">([^<]+)</span>"##).expect("padrão fixo");
+    if let Some(html) = http.texto(&format!("{POE2DB_PT}Unique_item"))? {
+        let mut vistos = HashSet::new();
+        for link in unicos.captures_iter(&html) {
+            let ingles = nome_do_endereco(&link[1]);
+            if vistos.insert(ingles.clone()) {
+                nomes.acrescentar("uniques", &ingles, &decodificar(&link[2]));
+            }
+        }
+        println!("únicos: {} links", vistos.len());
+    }
+    pausa(600);
+
+    // Áreas: só as que ainda não têm nome; no poe2db várias têm "The" no começo, e outras não.
+    let areas = ler_json(&pastas.ler("data/areas.json"))?;
+    for area in areas["areas"].as_array().into_iter().flatten() {
+        let Some(nome) = area["name"].as_str() else { continue };
+        if nomes.tem("areas", nome) {
+            continue;
+        }
+        let sem_the = nome.strip_prefix("The ").unwrap_or(nome);
+        for candidato in [nome.to_owned(), format!("The {nome}"), sem_the.to_owned()] {
+            let html = http.texto(&format!("{POE2DB_PT}{}", endereco_do_nome(&candidato)))?;
+            pausa(500);
+            if let Some(titulo) = html.as_deref().and_then(titulo_do_poe2db) {
+                nomes.acrescentar("areas", nome, &titulo);
+                break;
+            }
+        }
+    }
+    nomes.gravar(pastas)
+}
+
+/// `monsters`: os chefes do guia, pelo título da página `/pt/<chefe>` (com o nome inteiro ou o curto).
+pub fn chefes(pastas: &Pastas, http: &Http) -> Resultado<()> {
+    let mut nomes = Nomes::abrir(pastas)?;
+    for chefe in CHEFES {
+        let curto = chefe.split(',').next().unwrap_or(chefe);
+        if nomes.tem("monsters", chefe) || nomes.tem("monsters", curto) {
+            continue;
+        }
+        let sem_the = curto.strip_prefix("The ").unwrap_or(curto);
+        for candidato in [chefe.to_owned(), curto.to_owned(), format!("The {curto}"), sem_the.to_owned()] {
+            let html = http.texto(&format!("{POE2DB_PT}{}", endereco_do_nome(&candidato).replace("%2C", ",")))?;
+            pausa(450);
+            if let Some(titulo) = html.as_deref().and_then(titulo_do_poe2db) {
+                // Achou pelo nome curto: guarda o curto, que é como o guia escreve na maioria das vezes.
+                nomes.acrescentar("monsters", if candidato == chefe { chefe } else { curto }, &titulo);
+                break;
+            }
+        }
+    }
+    nomes.gravar(pastas)
+}
+
+/// "Uncut Skill Gem Level 5" → "Uncut Skill Gem"; "Verisium x30" → "Verisium"; "100 Gold" → "Gold".
+fn item_da_recompensa(parte: &str) -> String {
+    let niveis = Regex::new(r"(?i)\(Level \d+\)|Level \d+|\(Tier \d+\)|x\d+").expect("padrão fixo");
+    let quantidade = Regex::new(r"^\d+\s+").expect("padrão fixo");
+    let colchetes = Regex::new(r"\[.*?\]").expect("padrão fixo");
+    // O script antigo não tirava o espaço antes de olhar a quantidade: ", 100 Gold" saía "100 Gold".
+    let sem_nivel = niveis.replace_all(parte, "");
+    let sem_quantidade = quantidade.replace(sem_nivel.trim(), "");
+    colchetes.replace_all(&sem_quantidade, "").trim().to_owned()
+}
+
+/// `items`: os itens das recompensas de missão (`quests.json`).
+pub fn itens_de_recompensa(pastas: &Pastas, http: &Http) -> Resultado<()> {
+    let mut nomes = Nomes::abrir(pastas)?;
+    let missoes = ler_json(&pastas.ler("data/quests.json"))?;
+    let passiva = Regex::new("(?i)passive").expect("padrão fixo");
+    let mut itens: Vec<String> = Vec::new();
+    for missao in missoes["quests"].as_array().into_iter().flatten() {
+        for parte in missao["reward"].as_str().unwrap_or_default().split(',') {
+            let item = item_da_recompensa(parte);
+            if !item.is_empty() && !passiva.is_match(&item) && !itens.contains(&item) {
+                itens.push(item);
+            }
+        }
+    }
+    for item in &itens {
+        if nomes.tem("items", item) {
+            continue;
+        }
+        let html = http.texto(&format!("{POE2DB_PT}{}", endereco_do_nome(item)))?;
+        pausa(500);
+        if let Some(titulo) = html.as_deref().and_then(titulo_do_poe2db) {
+            nomes.acrescentar("items", item, &titulo);
+        }
+    }
+    // Termos que não são itens com página própria.
+    for (ingles, portugues) in [
+        ("Gold", "Ouro"),
+        ("Passive Skill Points", "pontos de habilidade passiva"),
+        ("Passive Respec Points", "pontos de redistribuição"),
+    ] {
+        nomes.acrescentar("items", ingles, portugues);
+    }
+    nomes.gravar(pastas)
+}
+
+/// `items`: currencies, essências, presságios, runas e núcleos d'alma de `names-pt-extra.txt` (uma linha
+/// `Endereço_em_inglês|Nome em português`, copiadas das páginas `/pt/` do poe2db). Sem rede.
+pub fn nomes_extra(pastas: &Pastas) -> Resultado<()> {
+    let mut nomes = Nomes::abrir(pastas)?;
+    for (ingles, portugues) in ler_extra(include_str!("../names-pt-extra.txt")) {
+        nomes.acrescentar("items", &ingles, &portugues);
+    }
+    nomes.gravar(pastas)
+}
+
+fn ler_extra(texto: &str) -> Vec<(String, String)> {
+    texto
+        .lines()
+        .filter_map(|linha| linha.split_once('|'))
+        .map(|(ingles, portugues)| (ingles_do_endereco(ingles.trim()), portugues.trim().to_owned()))
+        .filter(|(ingles, portugues)| !ingles.is_empty() && !portugues.is_empty())
+        .collect()
+}
+
+/// Os endereços do site perdem os apóstrofos; aqui eles voltam (`Blacksmiths_Whetstone` → `Blacksmith's Whetstone`).
+fn ingles_do_endereco(endereco: &str) -> String {
+    let posse = Regex::new(
+        r"\b(Blacksmith|Arcanist|Armourer|Glassblower|Gemcutter|Jeweller|Artificer|Architect|Hinekora|Yaomac|Kopec|Kamasa|Yugul|Esh|Tul|Xoph|Chayula|Uul-Netol)s\b",
+    )
+    .expect("padrão fixo");
+    let tese = Regex::new(r"^([A-Z][a-z]+)s (Soul Core of|Thesis)").expect("padrão fixo");
+    let com_espacos = endereco.replace('_', " ");
+    let com_posse = posse.replace_all(&com_espacos, "${1}'s");
+    tese.replace(&com_posse, "${1}'s ${2}").into_owned()
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn itens_das_recompensas() {
+        assert_eq!(item_da_recompensa(" Uncut Skill Gem Level 5"), "Uncut Skill Gem");
+        assert_eq!(item_da_recompensa("Uncut Skill Gem (Level 1)"), "Uncut Skill Gem");
+        assert_eq!(item_da_recompensa("Verisium x30"), "Verisium");
+        assert_eq!(item_da_recompensa(" 100 Gold"), "Gold");
+        assert_eq!(item_da_recompensa("Lesser Desert Rune [DNT-UNUSED]"), "Lesser Desert Rune");
+    }
+
+    #[test]
+    fn links_com_e_sem_a_pasta_do_idioma() {
+        assert_eq!(sem_idioma("/pt/Shroud"), "Shroud");
+        assert_eq!(sem_idioma("Shroud"), "Shroud");
+        assert_eq!(sem_idioma("/Shroud"), "Shroud");
+    }
+
+    #[test]
+    fn apostrofos_voltam() {
+        assert_eq!(ingles_do_endereco("Blacksmiths_Whetstone"), "Blacksmith's Whetstone");
+        assert_eq!(ingles_do_endereco("Hinekoras_Lock"), "Hinekora's Lock");
+        assert_eq!(ingles_do_endereco("Atmohuas_Soul_Core_of_Puhuarte"), "Atmohua's Soul Core of Puhuarte");
+        assert_eq!(ingles_do_endereco("Chaos_Orb"), "Chaos Orb");
+    }
+
+    #[test]
+    fn so_acrescenta_e_avisa_o_que_difere() {
+        let mut nomes = Nomes {
+            dados: serde_json::json!({"_source": "x", "items": {"Chaos Orb": "Orbe do Caos"}}),
+            novos: 0,
+            diferentes: Vec::new(),
+        };
+        nomes.acrescentar("items", "Chaos Orb", "Orbe Caótico");
+        nomes.acrescentar("items", "Divine Orb", "Orbe Divino");
+        nomes.acrescentar("items", "Spirit Gems", "Spirit_Gems");
+        nomes.acrescentar("monsters", "Rootdredge", "Dragador de Raízes");
+        nomes.acrescentar("bases", "DNT Greybeards Fuse", "[DNT] Greybeard's Fuse");
+        nomes.acrescentar("bases", "/pt/Shroud", "Mortalha");
+        assert_eq!(nomes.dados["items"]["Chaos Orb"], "Orbe do Caos");
+        assert_eq!(nomes.dados["items"]["Divine Orb"], "Orbe Divino");
+        assert!(nomes.dados["items"].get("Spirit Gems").is_none(), "endereço não é nome");
+        assert_eq!(nomes.dados["monsters"]["Rootdredge"], "Dragador de Raízes");
+        assert_eq!((nomes.novos, nomes.diferentes.len()), (2, 1));
+    }
+
+    /// O `names-pt-extra.txt` já está todo no `names-pt.json`, com o mesmo nome: rodar `nomes-extra` hoje não muda
+    /// nada.
+    #[test]
+    fn o_extra_ja_esta_no_arquivo() {
+        let caminho = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/data/names-pt.json");
+        let dados: Value = serde_json::from_str(&std::fs::read_to_string(caminho).unwrap()).unwrap();
+        let extra = ler_extra(include_str!("../names-pt-extra.txt"));
+        assert!(extra.len() > 300, "{}", extra.len());
+        for (ingles, portugues) in extra {
+            assert_eq!(dados["items"][&ingles], Value::from(portugues.as_str()), "{ingles}");
+        }
+    }
+}

@@ -1,0 +1,21 @@
+[package]
+name = "gde-importar"
+description = "Refaz os dados do jogo em assets/ a partir do poe2db, do poe.ninja, do Exile-UI e do Exiled Exchange 2. Ferramenta de quem mantém o app: não entra no pacote."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "gde-importar"
+path = "src/main.rs"
+
+[dependencies]
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ureq.workspace = true
+
+[lints]
+workspace = true

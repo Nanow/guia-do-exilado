@@ -1249,6 +1249,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "gde-importar"
+version = "0.6.0"
+dependencies = [
+ "regex",
+ "serde",
+ "serde_json",
+ "ureq",
+]
+
+[[package]]
 name = "gde-net"
 version = "0.6.0"
 dependencies = [

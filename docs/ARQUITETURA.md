@@ -28,7 +28,7 @@ saída padrão (`gde-ui/src/overlays/wire.rs`).
 
 ## O workspace
 
-Workspace Cargo com quatro crates (pacotes de código) e o binário `guia-do-exilado`:
+Workspace Cargo com quatro crates (pacotes de código) do app, o binário `guia-do-exilado` e uma ferramenta à parte:
 
 | Crate | O que é | Conhece o sistema? |
 | --- | --- | --- |
@@ -36,6 +36,7 @@ Workspace Cargo com quatro crates (pacotes de código) e o binário `guia-do-exi
 | `gde-platform` | Camada de sistema: pastas, gravação atômica, `debug.log`, instância única, bandeja, foco do jogo, atalhos, envio de tecla, área de transferência, `Client.txt` | Sim — e é o único |
 | `gde-net` | Rede: site de trade da GGG, poe.ninja e o atualizador pelo GitHub Releases | Só a rede |
 | `gde-ui` | Interface em iced: tema, componentes, as abas, os overlays e o laço do app | Pelo `gde-platform` |
+| `gde-importar` | **Fora do app**: refaz os dados do jogo em `assets/` (ver "Dados", abaixo). Não entra no pacote | Lê e grava `assets/`, pede aos sites |
 
 **A regra que paga depois: `gde-core` não conhece iced nem sistema operacional.** O instante, o sorteio e os dados da
 rede entram como parâmetro. Toda regra do jogo se testa com `cargo test -p gde-core`, sem abrir janela.
@@ -141,8 +142,25 @@ Com o jogo fechado há 30 s e nada à vista, o processo dos overlays é dispensa
 | `icones/` · `marca/` | Ícones da interface e do app; o estandarte |
 
 Os nomes do jogo vêm do PoE2DB: `data/names-pt.json` (classes, bases, únicos, áreas, itens), `data/modificadores.tsv`,
-`data/map-mods-nomes.tsv` e `data/textos-do-jogo.tsv`. Os dados do Craft se refazem com
-`scripts/importar-craft-poe2db.py` (pede ao PoE2DB).
+`data/map-mods-nomes.tsv` e `data/textos-do-jogo.tsv`.
+
+**De onde os dados vêm e como se refazem.** Os do Craft, com `scripts/importar-craft-poe2db.py` (pede ao PoE2DB). O resto,
+com o `gde-importar` (`cargo run -p gde-importar -- --help`), porte dos scripts em Node do app antigo:
+
+| Comando | Fonte | Grava |
+| --- | --- | --- |
+| `areas-e-gemas <pasta>` · `mods-de-mapa <pasta>` | Uma cópia do Exile-UI | `data/areas.json`, `data/gems.json` · `data/map-mods.json` |
+| `augments <pasta>` | Uma cópia do Exiled Exchange 2 | `data/augments.json` |
+| `missoes` | poe2db (`/us/Quest` e `/pt/Quest`) | `data/quests.json` |
+| `nomes` · `chefes` · `itens-de-recompensa` | poe2db (`/pt/`) | `data/names-pt.json` |
+| `nomes-extra` | `crates/gde-importar/names-pt-extra.txt` | `data/names-pt.json` |
+| `recompensas-no-guia` | `data/quests.json` | `data/guide.json` |
+| `icones` | poe.ninja | `icons/ninja/`, `icons/misc/`, `data/icons.json` |
+
+Os dados foram corrigidos à mão depois de importados (nomes oficiais de área e de missão, seções novas no
+`names-pt.json`), e o importador respeita isso: os comandos de nomes e de ícones **só acrescentam**, as recompensas
+entram no guia sem mexer no resto do passo, e as áreas levam uma tabela de nomes oficiais. `--saida <pasta>` grava numa
+pasta de teste, para comparar antes de trocar os dados de verdade.
 
 ## Os arquivos do jogador
 
@@ -164,6 +182,7 @@ A planilha das campanhas vai para `Documentos/Guia do Exilado/campanhas-poe2.csv
 cargo test --workspace                       # todos os testes, sem rede e sem janela
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test -p gde-core                       # só as regras do jogo
+cargo test -p gde-importar                   # o importador, contra os dados de hoje (sem rede)
 ```
 
 | Variável | Para quê |

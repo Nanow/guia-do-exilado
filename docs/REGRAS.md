@@ -133,7 +133,8 @@ se atualiza pelas Releases, o que importa é **ler com atenção antes de aceita
 1. **Tamanho e assunto:** o que o PR promete bate com o que ele altera? Alterações enormes ou "limpezas" misturadas com funções
    novas são sinal para pedir que o PR seja dividido.
 2. **Arquivos de risco** (olhar linha por linha): `crates/gde-platform/` (teclado, envio de tecla, área de transferência, foco,
-   arquivos), `crates/gde-net/` (rede e atualizador), `src/main.rs`, `scripts/`, `.github/workflows/`, `empacotamento/`,
+   arquivos), `crates/gde-net/` (rede e atualizador), `src/main.rs`, `scripts/`, `crates/gde-importar/` (grava em
+   `assets/`, que vai embutido no app), `.github/workflows/`, `empacotamento/`,
    `vendor/`, `build.rs`, `Cargo.toml` e `Cargo.lock`.
 3. **Dependências novas:** é realmente necessária? Tem muitos downloads, mantenedor conhecido e licença compatível com a MIT?
    Conferir se o `Cargo.lock` só mudou o que devia. Nada de `[patch]` novo sem motivo escrito em `vendor/LEIA.md`.

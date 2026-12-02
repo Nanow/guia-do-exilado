@@ -1,5 +1,5 @@
-//! Dados do jogo: os arquivos de `assets/data/` (cópia de `public/data/` do app atual) em structs
-//! do serde. Porte de `data.service.ts` e dos tipos de jogo de `models.ts`.
+//! Dados do jogo: os arquivos de `assets/data/` (refeitos pelo `gde-importar`; vieram do `public/data/` do app em
+//! Electron) em structs do serde. Porte de `data.service.ts` e dos tipos de jogo de `models.ts`.
 //!
 //! Os arquivos entram no binário com `include_str!` — `gde-core` não abre arquivo. O JSON é lido
 //! uma vez em [`GameData::load`]; o que depende do idioma fica em [`GameView`], que é só um punhado
@@ -973,7 +973,10 @@ mod testes {
         // 66 do arquivo + as 6 propriedades do waystone.
         assert_eq!(dados.map_mods.len(), 72);
         assert_eq!(dados.bonuses_pt.len(), 32);
-        assert_eq!(dados.names.bases.len(), 2107);
+        assert_eq!(dados.names.bases.len(), 2108);
+        // O script antigo guardava 253 bases com o link inteiro (`/pt/Herald of Blood`), e o app nunca as achava.
+        assert!(dados.names.bases.keys().all(|nome| !nome.starts_with('/')));
+        assert_eq!(dados.names.bases.get("Herald of Blood").map(String::as_str), Some("Arauto Sangrento"));
         assert_eq!(dados.guide_pt.acts.len(), 7);
         let view = dados.view(UiLang::PtBr, GameNames::Pt);
         assert_eq!(view.all_steps().len(), 105);

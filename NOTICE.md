@@ -8,10 +8,10 @@
 O Guia do Exilado reimplementa, em Rust (e antes em Angular + Electron), ideias e funções do
 [Exile-UI](https://github.com/Lailloken/Exile-UI) (Act-Tracker e search-strings).
 Nenhum código AutoHotkey foi copiado. Os arquivos `assets/data/areas.json` e
-`assets/data/gems.json` foram **derivados** dos dados do Exile-UI pelo script
-`scripts/import-exileui-data.mjs`, e os padrões de modificadores de mapa em
-`assets/data/map-mods.json` foram derivados de `map-info 2.txt` pelo script
-`scripts/import-map-mods.mjs`. Por isso, o aviso de copyright e a licença
+`assets/data/gems.json` foram **derivados** dos dados do Exile-UI (comando
+`areas-e-gemas` do `gde-importar`; antes, `scripts/import-exileui-data.mjs`), e os padrões de modificadores de mapa em
+`assets/data/map-mods.json` foram derivados de `map-info 2.txt` (comando `mods-de-mapa`; antes,
+`scripts/import-map-mods.mjs`). Por isso, o aviso de copyright e a licença
 dele são reproduzidos abaixo:
 
 ```
@@ -75,21 +75,23 @@ IMPLIED.
 
 ## Nomes em português
 
-`assets/data/names-pt.json` (classes, bases, itens únicos e áreas) foi gerado por
-`scripts/import-poe2db-names.mjs` a partir das páginas em português do
+`assets/data/names-pt.json` (classes, bases, itens únicos e áreas) foi gerado pelo `scripts/import-poe2db-names.mjs`
+do app em Electron (hoje, o comando `nomes` do `gde-importar`) a partir das páginas em português do
 [poe2db](https://poe2db.tw/pt/), que reproduzem os nomes do cliente oficial em pt-BR.
 
 ## Ícones do jogo
 
-Os ícones de minimapa e de itens (waypoint, portal, checkpoint, NPC de missão,
+Os ícones de minimapa e de itens que o app em Electron usava (waypoint, portal, checkpoint, NPC de missão,
 entrada de área, arena, gemas, anel, runa, frascos...) são arte do **Path of Exile 2 © Grinding Gear Games**,
-usados como referência visual nesta ferramenta de fã gratuita, como no Exile-UI (de onde foram copiados).
+usados como referência visual nesta ferramenta de fã gratuita, como no Exile-UI (de onde foram copiados). O app em Rust
+não os usa, e eles saíram do repositório com a pasta `public/` em 02/12/2026.
 Os demais ícones (ouro, livro, pontos de passiva etc.) foram desenhados para este projeto.
 
 Os ícones de moedas e materiais em `assets/icons/ninja/` (576 imagens: moedas, essências, presságios, runas,
 núcleos d'alma, fragmentos...) e as três ligas em `assets/icons/misc/` também são arte do
 **Path of Exile 2 © Grinding Gear Games**. Os de `ninja/` foram baixados das listas de preço do
-[poe.ninja](https://poe.ninja/poe2) em 30/11/2026, pelo `import-icons.mjs` do app em Electron, e vão embutidos no
+[poe.ninja](https://poe.ninja/poe2) em 30/11/2026, pelo `import-icons.mjs` do app em Electron (hoje, o comando `icones`
+do `gde-importar`), e vão embutidos no
 programa para as abas Economia e Guias aparecerem sem pedir imagem à internet.
 
 As figuras das bases de equipamento em `assets/icons/bases/` (435 imagens, as das 43 classes da bancada de Craft)
@@ -105,8 +107,8 @@ são arte oficial do **Path of Exile 2 © Grinding Gear Games** (as "BaseClassIl
 
 ## Missões e recompensas
 
-`assets/data/quests.json` (missões e recompensas oficiais) foi gerado por
-`scripts/import-poe2db-quests.mjs` a partir da página Quest do
+`assets/data/quests.json` (missões e recompensas oficiais) foi gerado pelo comando `missoes` do `gde-importar`
+(antes, `scripts/import-poe2db-quests.mjs`) a partir da página Quest do
 [poe2db](https://poe2db.tw/us/Quest). 
 
 ## Guia da campanha
@@ -130,7 +132,7 @@ afiliado, endossado nem patrocinado pela Grinding Gear Games. Os nomes de áreas
 aparecem em inglês, como no cliente do jogo, apenas para fins de referência.
 
 
-`assets/data/augments.json` (runas, núcleos d'alma e ídolos por tipo de equipamento) deriva dos dados do Exiled Exchange 2 (MIT, © 2020 Alexander Drozdov, kvan7), via `scripts/import-ee2-augments.mjs`.
+`assets/data/augments.json` (runas, núcleos d'alma e ídolos por tipo de equipamento) deriva dos dados do Exiled Exchange 2 (MIT, © 2020 Alexander Drozdov, kvan7), via o comando `augments` do `gde-importar` (antes, `scripts/import-ee2-augments.mjs`).
 
 
 ## Bibliotecas em Rust

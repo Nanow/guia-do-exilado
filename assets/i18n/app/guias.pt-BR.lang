@@ -1,0 +1,31 @@
+# Chaves do porte em Rust: Guias (4 guias + oficina) e Builds — Fase 5b.
+# Escrito à mão, como o pt-BR.lang/en.lang desta pasta. Uma chave mora num arquivo só (teste nenhuma_chave_do_porte_repetida).
+#
+# Guias. Por cima das geradas: o nome da moeda e a raridade seguem o idioma do JOGO ({orb}, {rarity}, {a}, {b}),
+# e "currency" vira "moeda", o nome oficial em português. Frases sem artigo antes do nome (gênero muda com o idioma).
+guides.ws.currencies = Moedas disponíveis
+guides.ws.hint = Clique numa moeda para usá-la no item.
+guides.ws.used = Moedas usadas
+guides.bars.level = nível {n}
+dt.normal = Item {rarity}
+dt.magic = Item {rarity}
+dt.rare = Item {rarity}
+dt.regal = {orb} ou essência
+dt.foot = Avalie o resultado antes de usar {orb}.
+ws.why.normal = Só funciona em item {rarity}.
+ws.why.magic = Só funciona em item {rarity}.
+ws.why.magicFull = O item já tem os 2 modificadores que cabem nele.
+ws.why.normalOrMagic = Só funciona em item {a} ou {b}.
+ws.why.rare = Só funciona em item {rarity}.
+ws.why.rareFull = O item já tem os 6 modificadores que cabem nele.
+ws.msg.transmute = {orb}: o item virou {rarity}, com 1 modificador.
+ws.msg.augment = {orb}: um novo modificador foi adicionado.
+ws.msg.regal = {orb}: o item virou {rarity}, manteve os modificadores e ganhou 1.
+ws.msg.alchemy = {orb}: o item virou {rarity} com 4 modificadores novos (os antigos se foram).
+ws.msg.exalt = {orb}: um modificador aleatório foi adicionado.
+ws.msg.chaos = {orb}: um modificador saiu e outro entrou.
+ws.msg.annul = {orb}: "{text}" saiu.
+ws.msg.divine = {orb}: os valores dos modificadores foram rerrolados.
+#
+# Builds.
+builds.f.skill = Habilidade principal

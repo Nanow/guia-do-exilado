@@ -1,0 +1,56 @@
+# Chaves do porte em Rust: Ferramentas: macros, Craft BETA, alarmes, notas, Trades e os widgets por cima do jogo — Fase 5c e Fase 4.
+# Escrito à mão, como o pt-BR.lang/en.lang desta pasta. Uma chave mora num arquivo só (teste nenhuma_chave_do_porte_repetida).
+
+# ── Notas: os modelos (no app atual ficavam escritos no código, em `noteTemplates`) ──
+tools.tpl.league = Objetivos da liga
+tools.tpl.league.1 = Completar a campanha
+tools.tpl.league.2 = Comprar uma arma melhor
+tools.tpl.league.3 = Completar os mapas Tier 15
+tools.tpl.league.4 = Juntar 50 × {divine}
+tools.tpl.build = Upgrades da build
+tools.tpl.build.1 = Resistências no máximo
+tools.tpl.build.2 = Mais vida
+tools.tpl.build.3 = Melhorar a arma
+tools.tpl.farm = Estratégia de farm
+tools.tpl.farm.text = Mapa, mecânica e o que vale guardar.
+tools.tpl.craft = Etapas de crafting
+tools.tpl.craft.1 = Comprar a base
+tools.tpl.craft.2 = Primeiro passo
+tools.tpl.craft.3 = Segundo passo
+
+# Unidade do seletor de tempo dos alarmes.
+tools.minShort = min
+
+# ── fim das chaves das Ferramentas; daqui para baixo, só as do Craft ──
+#
+# ── Craft ──
+# O selo da aba e o que mudou na bancada do porte (sem o ícone que seguia o mouse, sem Shift + clique, sem rede).
+craft.beta = BETA
+craft.keep = Manter o material na mão depois de aplicar
+craft.keys.port = Clique no item para aplicar · o × solta o material · a seta desfaz
+craft.cancel = Soltar o material
+craft.noPrices = Sem cotações por enquanto (poe.ninja)
+# Termos do jogo ({game:...}): o original escreve "presságio" e "runa" direto.
+craft.tab.omens = {game:Omen}s
+craft.omenActive = {game:Omen} ativo
+craft.omenClear = Tirar o {game:omen}
+craft.socketEmpty = Soquete vazio: escolha na aba Soquetes e clique no item
+# Chances (expansão de 02/12/2026): o que o material na mão pode dar e a conta dos alvos marcados.
+craft.odds.title = Chances
+craft.odds.exact = Conta exata
+craft.odds.estimate = Estimativa ({n} sorteios)
+craft.odds.best = no T{t}: {p}
+craft.odds.more = e mais {n} modificadores (todos na pool)
+craft.odds.target = Marcar como alvo
+craft.odds.targetHint = Marque com a estrela os modificadores que você quer: a conta mostra a chance de acertar.
+craft.odds.any = Pelo menos um alvo por uso: {p}
+craft.odds.tries = Em média, {n} usos (recomeçando do mesmo item)
+craft.odds.within = em {n} usos: {p}
+craft.odds.never = Nenhum alvo pode sair com este material neste item.
+craft.odds.clear = Limpar alvos
+craft.odds.none = Este material não tira modificador novo da pool: não há chance a mostrar.
+# A aba de moedas da bancada segue o idioma do jogo (02/12/2026, junção).
+craft.tab.currencies = {game:Currencies}
+# O gasto da bancada com as cotações do poe.ninja (expansão do Craft, 02/12/2026).
+craft.unpriced = {n} sem cotação
+craft.pricesFrom = Cotações do poe.ninja

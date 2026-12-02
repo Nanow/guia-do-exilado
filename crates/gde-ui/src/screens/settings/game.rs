@@ -1,0 +1,244 @@
+//! Integração com o jogo: o `Client.txt` que o Guia lê, o personagem acompanhado e o título da janela do jogo.
+//!
+//! No app atual o arquivo se escolhe numa janela do sistema. Aqui a lista traz os `Client.txt` que o Guia achou
+//! (bibliotecas Steam e prefixo Proton, como na detecção automática) e um campo aceita o caminho escrito ou colado:
+//! o porte não tem diálogo de arquivo, e uma dependência nova só para isso não se paga.
+
+use std::path::Path;
+
+use iced::widget::{column, row, Column};
+use iced::{Alignment, Element, Length};
+
+use gde_platform::LogStatus;
+
+use super::{Message, Scene, Section};
+use crate::theme::{self as tk, Fs};
+use crate::widgets::{self, DotState};
+
+/// O fim do caminho, sem a pasta do jogador (como o `shortPath` do app atual): as três últimas partes.
+pub(super) fn short_path(path: &str) -> String {
+    let parts: Vec<&str> = path.split(['/', '\\']).filter(|part| !part.is_empty()).collect();
+    if parts.len() > 3 {
+        format!("…/{}", parts[parts.len() - 3..].join("/"))
+    } else {
+        path.to_owned()
+    }
+}
+
+/// Um caminho escolhido na lista: mostra o fim, grava o caminho inteiro.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct LogChoice {
+    path: String,
+}
+
+impl std::fmt::Display for LogChoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&short_path(&self.path))
+    }
+}
+
+pub(super) fn view<'a>(scene: Scene<'a>) -> Element<'a, Message> {
+    let Scene { theme, dict, pace, config, facts, state } = scene;
+    let say = |content: String, size: Fs, color| super::say(theme, content, size, color);
+
+    // ── o arquivo em uso, com o estado da leitura ──
+    let (dot, status) = match facts.log_status {
+        LogStatus::Ok => (DotState::On, "set.log.ok"),
+        _ => (DotState::Bad, "set.log.bad"),
+    };
+    let in_use = facts.log_file.map(Path::to_string_lossy);
+    let file_line = match &in_use {
+        Some(path) => short_path(path),
+        None => dict.t("set.log.none"),
+    };
+    let current = widgets::setting_row(
+        theme,
+        dict.t("set.log"),
+        Some(file_line),
+        row![
+            widgets::status_dot(theme, pace, dot),
+            say(dict.t(status), Fs::Sm, tk::TEXT_2),
+            widgets::tool(theme, widgets::Icon::Reset, tk::TEXT_2, dict.t("set.log.reload"), Some(Message::ReloadLog)),
+        ]
+        .spacing(theme.px(8.0))
+        .align_y(Alignment::Center),
+    );
+
+    // ── automático ou fixo ──
+    let auto = config.log.file.is_none() && !state.manual_log;
+    let fixed_to = in_use
+        .as_ref()
+        .map(|path| path.to_string())
+        .or_else(|| state.logs.as_ref().and_then(|logs| logs.first()).map(|log| log.file.to_string_lossy().into_owned()));
+    let auto_switch = widgets::switch_row(
+        theme,
+        pace,
+        dict.t("set.log.auto"),
+        Some(dict.t("set.log.auto.d")),
+        auto,
+        move |on| match (on, fixed_to.clone()) {
+            (true, _) => Message::SetLogFile(None),
+            // Desligar fixa o arquivo em uso (ou o mais recente achado), como no app atual.
+            (false, Some(path)) => Message::SetLogFile(Some(path)),
+            (false, None) => Message::ManualLog,
+        },
+    );
+    let mut log = vec![current, auto_switch];
+    if !auto {
+        let chosen = config.log.file.clone().unwrap_or_default();
+        let mut options: Vec<LogChoice> = state
+            .logs
+            .iter()
+            .flatten()
+            .map(|log| LogChoice { path: log.file.to_string_lossy().into_owned() })
+            .collect();
+        if !chosen.is_empty() && !options.iter().any(|option| option.path == chosen) {
+            options.push(LogChoice { path: chosen.clone() });
+        }
+        let selected = options.iter().find(|option| option.path == chosen).cloned();
+        let draft = state.log_path.clone().unwrap_or_else(|| chosen.clone());
+        let changed = state.log_path.as_ref().is_some_and(|path| path.trim() != chosen && !path.trim().is_empty());
+        let mut pick = Column::new().spacing(theme.px(8.0));
+        if !options.is_empty() {
+            pick = pick.push(widgets::select(theme, options, selected, |choice: LogChoice| Message::SetLogFile(Some(choice.path))));
+        }
+        pick = pick.push(
+            row![
+                widgets::field(theme, &dict.t("set.log.path.ph"), &draft, Message::LogDraft)
+                    .on_submit(Message::CommitLog)
+                    .width(Length::Fill),
+                widgets::small_btn_maybe(theme, dict.t("tools.save"), changed.then_some(Message::CommitLog), true),
+            ]
+            .spacing(theme.px(8.0))
+            .align_y(Alignment::Center),
+        );
+        log.push(widgets::setting_row(
+            theme,
+            dict.t("set.log.file"),
+            Some(dict.t("set.log.path.d")),
+            pick.width(Length::Fixed(theme.px(380.0))),
+        ));
+    }
+
+    // ── personagem e título da janela ──
+    let text_row = |label: &str, about: &str, placeholder: &str, saved: &str, draft: Option<&String>, on_input: fn(String) -> Message, commit: Message| {
+        let value = draft.cloned().unwrap_or_else(|| saved.to_owned());
+        let changed = draft.is_some_and(|text| text.trim() != saved);
+        widgets::setting_row(
+            theme,
+            dict.t(label),
+            Some(dict.t(about)),
+            row![
+                widgets::field(theme, &dict.t(placeholder), &value, on_input)
+                    .on_submit(commit.clone())
+                    .width(Length::Fixed(theme.px(240.0))),
+                widgets::small_btn_maybe(theme, dict.t("tools.save"), changed.then_some(commit), true),
+            ]
+            .spacing(theme.px(8.0))
+            .align_y(Alignment::Center),
+        )
+    };
+    let character = text_row(
+        "set.character",
+        "set.character.d",
+        "set.character.ph",
+        &config.log.character,
+        state.character.as_ref(),
+        Message::CharacterDraft,
+        Message::CommitCharacter,
+    );
+    let title = text_row(
+        "set.gameTitle",
+        "set.gameTitle.d",
+        "set.gameTitle.ph",
+        config.window.game_title.as_deref().unwrap_or_default(),
+        state.title.as_ref(),
+        Message::TitleDraft,
+        Message::CommitTitle,
+    );
+
+    let log = super::group(theme, dict.t("set.group.log"), log);
+    let who = super::group(theme, dict.t("set.group.match"), vec![character, title]);
+    let notes = super::note(theme, dict.t("set.game.note"), tk::MUTED);
+    super::sheet(theme, vec![super::head(scene, Section::Game), log.into(), who.into(), column![notes].into()])
+}
+
+#[cfg(test)]
+mod testes {
+    use super::super::testes::config_de_teste;
+    use super::super::{Action, State};
+    use super::*;
+    use gde_core::{Dictionary, UiLang};
+
+    #[test]
+    fn o_caminho_mostra_so_o_fim() {
+        assert_eq!(
+            short_path("/home/alguem/.local/share/Steam/steamapps/common/Path of Exile 2/logs/Client.txt"),
+            "…/Path of Exile 2/logs/Client.txt"
+        );
+        assert_eq!(short_path("logs/Client.txt"), "logs/Client.txt");
+    }
+
+    /// Personagem e título só vão para a config com Enter ou "Salvar": cada letra não regrava o arquivo.
+    #[test]
+    fn os_campos_de_texto_so_gravam_ao_confirmar() {
+        let mut tela = State::default();
+        let mut config = config_de_teste();
+        assert_eq!(tela.update(Message::CharacterDraft("  Exilada ".into()), &mut config), Action::None);
+        assert_eq!(config.log.character, "");
+        assert_eq!(tela.update(Message::CommitCharacter, &mut config), Action::Log);
+        assert_eq!(config.log.character, "Exilada");
+        assert_eq!(tela.update(Message::CommitCharacter, &mut config), Action::None, "nada pendente");
+
+        assert_eq!(tela.update(Message::TitleDraft("GeForce NOW".into()), &mut config), Action::None);
+        assert_eq!(tela.update(Message::CommitTitle, &mut config), Action::GameTitle);
+        assert_eq!(config.window.game_title.as_deref(), Some("GeForce NOW"));
+        // Vazio volta a ser automático, sem a chave no arquivo.
+        tela.update(Message::TitleDraft("   ".into()), &mut config);
+        tela.update(Message::CommitTitle, &mut config);
+        assert_eq!(config.window.game_title, None);
+    }
+
+    #[test]
+    fn o_arquivo_do_log_fixa_e_volta_ao_automatico() {
+        let mut tela = State::default();
+        let mut config = config_de_teste();
+        assert_eq!(tela.update(Message::SetLogFile(Some("/jogo/logs/Client.txt".into())), &mut config), Action::Log);
+        assert_eq!(config.log.file.as_deref(), Some("/jogo/logs/Client.txt"));
+        assert_eq!(tela.update(Message::SetLogFile(None), &mut config), Action::Log);
+        assert_eq!(config.log.file, None);
+
+        // Sem arquivo conhecido, desligar o automático só abre o campo.
+        assert_eq!(tela.update(Message::ManualLog, &mut config), Action::None);
+        assert!(tela.manual_log);
+        assert_eq!(tela.update(Message::CommitLog, &mut config), Action::None, "campo vazio não grava");
+        tela.update(Message::LogDraft(" /outro/Client.txt ".into()), &mut config);
+        assert_eq!(tela.update(Message::CommitLog, &mut config), Action::Log);
+        assert_eq!(config.log.file.as_deref(), Some("/outro/Client.txt"));
+        assert!(!tela.manual_log);
+    }
+
+    #[test]
+    fn reconectar_procura_os_arquivos_de_novo() {
+        let mut tela = State::default();
+        let mut config = config_de_teste();
+        tela.set_logs(Vec::new());
+        assert_eq!(tela.update(Message::ReloadLog, &mut config), Action::ReloadLog);
+        assert_eq!(tela.update(Message::SetSection(Section::Game), &mut config), Action::FindLogs);
+    }
+
+    #[test]
+    fn os_textos_da_integracao_existem_nos_dois_idiomas() {
+        for lang in UiLang::ALL {
+            let dict = Dictionary::new(lang);
+            for chave in [
+                "set.log", "set.log.none", "set.log.ok", "set.log.bad", "set.log.reload", "set.log.auto",
+                "set.log.auto.d", "set.log.file", "set.log.path.ph", "set.log.path.d", "set.character",
+                "set.character.d", "set.character.ph", "set.gameTitle", "set.gameTitle.d", "set.gameTitle.ph",
+                "tools.save", "set.group.log", "set.group.match", "set.game.note",
+            ] {
+                assert!(dict.has(chave), "falta {chave} em {}", lang.tag());
+            }
+        }
+    }
+}

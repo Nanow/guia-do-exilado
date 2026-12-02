@@ -1,0 +1,89 @@
+# Chaves do porte em Rust: Configurações completas e Ajuda — Fase 5c.
+# Escrito à mão, como o pt-BR.lang/en.lang desta pasta. Uma chave mora num arquivo só (teste nenhuma_chave_do_porte_repetida).
+
+# ── sections ──
+set.about.sub = License, safety and the project's sources.
+set.group.window = Guide window
+set.esc.linux = Shows the app over the game. On Linux it only works in the mode that reads the keyboard (Hotkeys).
+
+# ── overlays ──
+set.group.feat = Settings of each feature
+set.feat.campaign = Guide, timer and HUD
+set.feat.campaign.d = Campaign → Settings: league start, optionals, timer pauses, HUD opacity.
+set.feat.maps = {game:Waystone} and item popups
+set.feat.maps.d = Maps → Settings: the summary, neutral modifiers, the omnikey.
+set.feat.regex = Quick regex menu
+set.feat.regex.d = Regex → Settings: favorites only, close after choosing, paste into the vendor search.
+set.overlays.keys = The regex and macro menus open with their hotkeys (Settings → Hotkeys).
+
+# ── game integration ──
+set.group.log = Client.txt
+set.group.match = Character and window
+set.log.path.ph = /path/to/logs/Client.txt
+set.log.path.d = Pick one of the files found or type the path. Enter saves.
+set.game.note = The Guide only reads Client.txt and the name of the focused window. None of it leaves your computer.
+
+# ── hotkeys: the Linux mode ──
+set.hk.mode = How hotkeys reach the Guide
+set.hk.mode.pick = Hotkey mode
+set.hk.mode.compositor = System shortcut
+set.hk.mode.evdev = Read the keyboard
+set.hk.mode.compositor.d = You create a COSMIC shortcut for each action, and the system calls the Guide. The Guide does not read the keyboard.
+set.hk.mode.evdev.d = The Guide reads the keyboard and reacts to the combinations below, only with PoE 2 focused.
+set.hk.mode.restart = The new mode takes effect the next time the Guide opens (Quit from the tray and open it again). Keys take effect right away.
+set.hk.privacy = Reading the keyboard: what it means
+set.hk.privacy.1 = On Linux a regular program cannot register a global hotkey. To hear the keys, the Guide reads /dev/input, which is the whole system keyboard.
+set.hk.privacy.2 = The filter runs on the spot: only the combinations on this screen, and only with PoE 2 focused. No key is kept or written to any file — not even debug.log.
+set.hk.privacy.3 = The key is not consumed: the game gets it too (CapsLock, for example, toggles in the game). Rather the Guide did not read the keyboard? Use the system shortcut.
+set.hk.system = System shortcut
+set.hk.system.1 = Each action is a command, shown under its name: create a COSMIC custom shortcut that runs it. The system consumes the key, as on Windows.
+set.hk.system.2 = The keys on this screen still count for Help and for when the Guide runs in the mode that reads the keyboard.
+set.hk.more = Other actions by hotkey
+set.hk.script.d = The script in the Guide's folder creates the COSMIC shortcuts for you (F6 to F10), and only touches the lines that call the Guide.
+
+# ── hotkeys: warnings ──
+set.hk.noInput = The Guide cannot read the keyboard
+set.hk.noInput.d = The system refused to let it read /dev/input, so no hotkey reaches the Guide in this mode.
+set.hk.fix.input = To fix it: add your user to the input group (sudo usermod -aG input $USER) and log in again. Or use the system shortcut, which does not need it.
+set.hk.noUinput = The Guide cannot send keys to the game
+set.hk.noUinput.d = The system refused /dev/uinput: the omnikey, macros and pasting into the vendor search do not work.
+set.hk.fix.uinput = To fix it: load the module (sudo modprobe uinput) and create a udev rule that gives /dev/uinput to the input group, for example KERNEL=="uinput", GROUP="input", MODE="0660". Then log out and in again.
+set.hk.recheck = Check again
+set.hk.nogame.linux = The Guide did not find the Path of Exile 2 window. If the game is open under another title (GeForce NOW, another client), type part of the title in Game integration → Game window title. With the game closed, this goes away by itself once it opens.
+set.hk.conflict.title = Hotkeys on the same combination
+set.hk.conflict.linux = Only the first of each combination works. Change the key of one of them below.
+set.hk.clash = Same combination as: {names}
+set.hk.rejected = Hotkeys that did not register
+set.hk.press = Press the key…
+set.hk.clear = Clear
+set.hk.needsMod = Letters, numbers, space and arrows alone belong to the game: add Ctrl, Alt or Shift. F1 to F12 work alone.
+set.hk.unsupported = The Guide cannot watch that key. Pick another one.
+hotkey.reject.empty = no key
+hotkey.reject.unsupported = key the Guide does not know
+hotkey.reject.duplicate = repeated combination
+hotkey.reject.nodevice = no keyboard has that key
+hotkey.reject.noaccess = no permission on /dev/input
+hotkey.reject.compositor = the system shortcut does not tell when the key is released
+
+# ── price ──
+set.group.price = Price check
+set.price.league.loading = Fetching the leagues from the trade site…
+set.price.league.fail = Could not fetch the leagues right now.
+set.price.league.reload = Fetch the leagues again
+
+# ── version ──
+set.upd.port = Rust version, in testing.
+
+# ── about ──
+set.about.by = Made by Zahduk
+set.about.license = Open source · MIT license
+set.about.safety.linux = On Linux, reading the keyboard is optional (Settings → Hotkeys) and filters on the spot: only the chosen combinations, only with the game focused, without recording any key.
+set.about.exileui = Exile-UI — Copyright (c) 2022 Lailloken — MIT License.
+
+# ── help ──
+help.compositor = In system shortcut mode, each action is the command next to its name, bound to a key in COSMIC. The keys below are the ones from Settings.
+set.price.core.game = Prices below 1 {divine} are shown in this currency.
+
+# ── the header (!) ──
+alert.access = Heads up: the Guide has no access to the system keyboard. Click to see how to fix it.
+alert.hotkeys.linux = Heads up: some hotkeys conflict or did not register. Click to see which.

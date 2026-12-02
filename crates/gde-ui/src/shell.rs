@@ -1,0 +1,306 @@
+//! O quadro da janela principal: cabeçalho com a marca e as abas, e a barra de estado embaixo.
+//!
+//! Porte de `shell.component.html` / `.scss`, no desenho aprovado em 01/12/2026: cabeçalho de 64
+//! (eram 126), com o estandarte pendurado por cima do conteúdo em vez de empurrá-lo para baixo. A
+//! janela é desenhada pelo app (como no Windows, onde o app atual usa `titleBarStyle: 'hidden'`),
+//! então os botões de minimizar e esconder são nossos — e a área vazia do cabeçalho arrasta a janela,
+//! igual ao `-webkit-app-region: drag` de hoje.
+
+use iced::widget::{button, column, container, mouse_area, row, text, Row, Space};
+use iced::{Background, Border, Color, Element, Length, Padding, Size};
+
+use gde_core::Dictionary;
+use gde_platform::LogStatus;
+
+use crate::app::{Message, Tab};
+use crate::motion::{self, Look, Pace};
+use crate::ornaments;
+use crate::theme::{self as tk, Fs, Theme};
+use crate::widgets::{self, DotState};
+
+/// Altura do cabeçalho, em pixels do desenho.
+const HEADER: f32 = 64.0;
+/// Margem esquerda da página.
+pub const PAGE_LEFT: f32 = 34.0;
+
+/// Recuo de cada lado do nome de uma aba; as 22 entre duas abas são dois destes. Com menos lugar
+/// (escala da interface em 150%, por exemplo) as abas se juntam, porque o que não cabe na linha é
+/// empurrado para fora — e o que está na ponta são os botões da janela.
+fn tab_inset(theme: Theme) -> f32 {
+    theme.px(motion::lerp(4.0, 11.0, roomy(theme)))
+}
+
+/// De 0 (apertado) a 1 (a janela padrão ou maior).
+fn roomy(theme: Theme) -> f32 {
+    ((theme.room() - 0.72) / 0.24).clamp(0.0, 1.0)
+}
+
+/// Cabeçalho: marca, abas, Ajuda, engrenagem e os botões da janela. O estandarte não está aqui: ele fica
+/// por cima de tudo ([`banner_layer`]). `help_open` acende o botão da Ajuda enquanto ela está aberta; `alert` é o texto
+/// do aviso vermelho (!) — atalho que não funciona, jogo não encontrado —, que leva às Configurações → Atalhos.
+pub fn topbar<'a>(
+    theme: Theme,
+    dict: Dictionary,
+    pace: Pace,
+    current: Tab,
+    help_open: bool,
+    alert: Option<String>,
+) -> Element<'a, Message> {
+    let tabs = Tab::NAV
+        .iter()
+        .fold(Row::new(), |nav, tab| nav.push(nav_item(theme, dict.t(tab.label_key()), *tab, *tab == current)));
+    let selected = Tab::NAV.iter().position(|tab| *tab == current);
+    let look = Look::Wire { inset: tab_inset(theme) };
+
+    let line = row![
+        drag(brand(theme, dict)),
+        Space::new().width(theme.px(motion::lerp(6.0, 27.0, roomy(theme)))),
+        motion::marker(pace, look, selected, tabs),
+        drag(Space::new().width(Length::Fill).height(Length::Fill)),
+        window_tools(theme, dict, pace, current, help_open, alert),
+    ]
+    .height(Length::Fixed(theme.px(HEADER)))
+    .align_y(iced::Alignment::Center)
+    .padding(Padding { top: 0.0, right: theme.px(16.0), bottom: 0.0, left: 0.0 });
+
+    column![line, widgets::hairline(tk::LINE)].into()
+}
+
+/// O lugar que o cabeçalho ocupa embaixo da camada dele: a altura e o fio.
+pub fn topbar_space<'a>(theme: Theme) -> Element<'a, Message> {
+    Space::new().height(theme.px(HEADER) + 1.0).into()
+}
+
+/// O que arrasta a janela (o `-webkit-app-region: drag` de hoje).
+fn drag<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+    mouse_area(content).on_press(Message::DragWindow).into()
+}
+
+/// O nome do app em duas linhas, à direita do estandarte.
+fn brand<'a>(theme: Theme, dict: Dictionary) -> Element<'a, Message> {
+    let name = text(dict.t("app.nameWrapped"))
+        .font(tk::body_font())
+        .size(theme.fs(Fs::Lg))
+        .color(tk::BRAND_TEXT)
+        .line_height(1.1);
+    container(name)
+        .height(Length::Fill)
+        .align_y(iced::alignment::Vertical::Center)
+        .padding(Padding { left: theme.px(PAGE_LEFT + 66.0), ..Padding::ZERO })
+        .into()
+}
+
+/// A camada do estandarte: pendurado na borda de cima, por cima do cabeçalho e do conteúdo. O
+/// desenho não captura o mouse, então o que está embaixo dele continua clicável.
+pub fn banner_layer<'a, M: 'a>(theme: Theme, pace: Pace) -> Element<'a, M> {
+    // A caixa do desenho tem 10 de sobra de cada lado, por onde o pano balança.
+    container(ornaments::banner(theme, pace))
+        .padding(Padding { left: theme.px(PAGE_LEFT - 10.0), ..Padding::ZERO })
+        .into()
+}
+
+/// `.nav-item` — aba em versal com letras espaçadas. O fio da aba aberta é da fila inteira: ele
+/// desliza de uma para a outra ([`motion::marker`]).
+fn nav_item<'a>(theme: Theme, label: String, tab: Tab, active: bool) -> Element<'a, Message> {
+    // Sem `.color()` aqui: a cor sai do estilo do botão, lá embaixo. Texto com cor própria não
+    // ouve o estado do mouse, e era por isso que a aba era o único botão que não acendia no hover.
+    let title = text(tk::spaced(&label.to_uppercase()))
+        .font(tk::title_font())
+        .size(theme.fs(Fs::Xs))
+        .height(Length::Fill)
+        .align_y(iced::alignment::Vertical::Center);
+    button(title)
+        .height(Length::Fixed(theme.px(HEADER)))
+        .padding(Padding::from([0.0, tab_inset(theme)]))
+        .on_press(Message::Go(tab))
+        .style(move |_, status| button::Style {
+            background: None,
+            text_color: if active {
+                tk::NAV_ACTIVE
+            } else if widgets::Touch::of(status).lit() {
+                tk::EMBER
+            } else {
+                tk::TEXT_2
+            },
+            ..Default::default()
+        })
+        .into()
+}
+
+/// `.tools` — a Ajuda, a engrenagem das Configurações e os botões da janela.
+fn window_tools<'a>(
+    theme: Theme,
+    dict: Dictionary,
+    pace: Pace,
+    current: Tab,
+    help_open: bool,
+    alert: Option<String>,
+) -> Element<'a, Message> {
+    let in_settings = current == Tab::Settings;
+    let tool = |icon, tooltip: String, message, base, height: f32| {
+        let _ = tooltip; // dica de texto entra com o componente de tooltip, na Fase 5
+        let size = Size::new(theme.px(44.0), theme.px(height));
+        widgets::ghost_btn(theme, icon, theme.px(20.0), size, base, Some(message))
+    };
+    let gear = tool(
+        widgets::Icon::Gear,
+        dict.t("nav.settings"),
+        Message::Go(Tab::Settings),
+        if in_settings { tk::NAV_ACTIVE } else { tk::TEXT_2 },
+        HEADER,
+    );
+    // A Ajuda (Fase 5c): o "?" do app atual, que abre o painel por cima do conteúdo.
+    let help = tool(
+        widgets::Icon::Info,
+        dict.t("help.btn"),
+        Message::Settings(crate::screens::settings::Message::Help(!help_open)),
+        if help_open { tk::NAV_ACTIVE } else { tk::TEXT_2 },
+        HEADER,
+    );
+    let look = Look::Wire { inset: 0.0 };
+    // O (!) do app atual: só existe quando há o que resolver, e o nome dele diz o quê.
+    let alert: Element<'a, Message> = match alert {
+        Some(text) => widgets::tool(
+            theme,
+            widgets::Icon::Danger,
+            tk::WARN,
+            text,
+            Some(Message::Settings(crate::screens::settings::Message::HelpCustomize)),
+        ),
+        None => Space::new().width(0).height(0).into(),
+    };
+    row![
+        alert,
+        help,
+        motion::marker(pace, look, in_settings.then_some(0), row![gear]),
+        tool(widgets::Icon::Minimize, dict.t("win.minimize"), Message::Minimize, tk::TEXT_2, 44.0),
+        tool(widgets::Icon::Hide, dict.t("win.hide"), Message::HideToTray, tk::TEXT_2, 44.0),
+    ]
+    .spacing(theme.px(4.0))
+    .align_y(iced::Alignment::Center)
+    .into()
+}
+
+/// O que a camada de sistema sabe agora. É o que a barra de estado mostra, e vem inteiro do
+/// `gde-platform`: leitura do `Client.txt` e foco do jogo.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SystemStatus<'a> {
+    pub log: LogStatus,
+    pub character: &'a str,
+    pub class_name: &'a str,
+    pub level: Option<i64>,
+    /// `false` = esta máquina não sabe dizer quem está em foco (sem XWayland, por exemplo).
+    pub focus_available: bool,
+    pub poe_focused: bool,
+    /// Janela do jogo aberta, mesmo sem foco. `None` = não deu para consultar.
+    pub game_open: Option<bool>,
+    /// A versão nova que o atualizador achou ("Nova versão 0.7.0" na barra, que leva às Configurações).
+    pub update: Option<&'a str>,
+}
+
+/// `.statusbar` — estado da leitura do log, do jogo, versão e assinatura.
+///
+/// Os três primeiros itens são os mesmos do `shell.component.html`, com as mesmas chaves de
+/// dicionário; o item do jogo é do porte (no Windows o app atual não precisa mostrar isso, porque
+/// a detecção de foco sempre funciona lá).
+pub fn statusbar<'a>(
+    theme: Theme,
+    dict: Dictionary,
+    pace: Pace,
+    version: &str,
+    status: SystemStatus<'_>,
+) -> Element<'a, Message> {
+    let (dot, chave) = match status.log {
+        LogStatus::Ok => (DotState::On, "log.watching"),
+        LogStatus::NotFound => (DotState::Bad, "log.notFound"),
+        LogStatus::Error => (DotState::Bad, "log.error"),
+        // Ainda procurando: o app atual escreve "Client.txt…".
+        LogStatus::Waiting => (DotState::Idle, "log.status"),
+    };
+    let rotulo = match status.log {
+        LogStatus::Waiting => format!("{}…", dict.t(chave)),
+        _ => dict.t(chave),
+    };
+
+    let mut line = Row::new()
+        .spacing(theme.px(22.0))
+        .height(Length::Fill)
+        .align_y(iced::Alignment::Center)
+        .push(dot_item(theme, pace, dot, rotulo));
+    if let Some(level) = status.level {
+        line = line.push(character_item(theme, dict, status.character, status.class_name, level));
+    }
+    let (dot, chave) = game_state(status);
+    line = line.push(dot_item(theme, pace, dot, dict.t(chave))).push(Space::new().width(Length::Fill));
+    // Versão nova: um aviso discreto, que leva às Configurações (onde fica o cartão do atualizador).
+    if let Some(version) = status.update {
+        let update = dict.tp("update.available", &[("v", version)]);
+        line = line.push(
+            button(text(update).font(tk::body_font()).size(theme.fs(Fs::Sm)))
+                .padding(0)
+                .on_press(Message::Go(Tab::Settings))
+                .style(|_, status| button::Style {
+                    background: None,
+                    text_color: if widgets::Touch::of(status).lit() { tk::EMBER } else { tk::COPPER_2 },
+                    ..Default::default()
+                }),
+        );
+    }
+    line = line
+        .push(small(theme, dict.t("app.by"), tk::MUTED))
+        .push(small(theme, format!("v{version}"), tk::MUTED));
+
+    let bar = container(line)
+        .width(Length::Fill)
+        .height(Length::Fixed(theme.px(33.0)))
+        .padding(Padding::from([0.0, theme.px(PAGE_LEFT)]))
+        .style(|_| container::Style {
+            background: Some(Background::Color(tk::BG_2)),
+            border: Border::default(),
+            ..Default::default()
+        });
+    column![widgets::hairline(tk::LINE), bar].into()
+}
+
+/// Um texto da barra de estado.
+fn small<'a>(theme: Theme, content: String, color: Color) -> Element<'a, Message> {
+    text(content).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(color).into()
+}
+
+/// Bolinha e texto.
+fn dot_item<'a>(theme: Theme, pace: Pace, dot: DotState, label: String) -> Element<'a, Message> {
+    row![widgets::status_dot(theme, pace, dot), small(theme, label, tk::TEXT_2)]
+        .spacing(theme.px(7.0))
+        .align_y(iced::Alignment::Center)
+        .into()
+}
+
+/// Personagem, classe e nível, como no `.st-item` do app atual.
+fn character_item<'a>(
+    theme: Theme,
+    dict: Dictionary,
+    character: &str,
+    class_name: &str,
+    level: i64,
+) -> Element<'a, Message> {
+    row![
+        small(theme, character.to_string(), tk::TEXT),
+        small(theme, format!("{class_name} · {} {level}", dict.t("level.char")), tk::MUTED),
+    ]
+    .spacing(theme.px(6.0))
+    .align_y(iced::Alignment::Center)
+    .into()
+}
+
+/// O jogo: em foco, aberto, fechado — ou "não sei dizer" onde não há detecção de foco.
+fn game_state(status: SystemStatus<'_>) -> (DotState, &'static str) {
+    if !status.focus_available {
+        (DotState::Idle, "status.focus.none")
+    } else if status.poe_focused {
+        (DotState::On, "status.game.focused")
+    } else if status.game_open == Some(true) {
+        (DotState::Idle, "status.game.open")
+    } else {
+        (DotState::Idle, "status.game.closed")
+    }
+}

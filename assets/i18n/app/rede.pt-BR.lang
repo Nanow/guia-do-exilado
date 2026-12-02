@@ -1,0 +1,27 @@
+# Chaves do porte em Rust: Rede (trade, poe.ninja), checagem de preço, prévia do anúncio e atualizador — Fase 6 e Fase 4.
+# Escrito à mão, como o pt-BR.lang/en.lang desta pasta. Uma chave mora num arquivo só (teste nenhuma_chave_do_porte_repetida).
+net.err.notReady = A rede ainda não está pronta nesta versão.
+# Os erros da rede (`NetError::key`). `{n}` são os segundos de espera, `{code}` o código HTTP, `{site}` a mensagem do site.
+net.err.offline = Sem conexão com o site. Confira a internet e tente de novo.
+net.err.host = Endereço fora da lista de sites permitidos; o pedido não saiu.
+net.err.wait = Aguarde {n} s para pesquisar de novo.
+net.err.limit = Limite de pesquisas atingido. Aguarde {n} s.
+net.err.forbidden = O site recusou o acesso (403).
+net.err.status = Resposta inesperada do site ({code}).
+net.err.site = O site respondeu: {site}
+net.err.batch = Lote de anúncios inválido.
+net.err.query = Consulta inválida.
+net.err.parse = Não deu para ler a resposta do site.
+net.err.integrity = O arquivo baixado não confere com o publicado (tamanho ou SHA-256); atualização recusada.
+# O atualizador no Linux (o `update.*` gerado fala do EXE do Windows).
+update.kind.appimage = AppImage
+update.kind.package = pacote do sistema
+update.err.noAsset = A versão nova ainda não tem o arquivo AppImage.
+update.err.disk = Não deu para gravar a versão nova ao lado do AppImage (pasta sem permissão ou disco cheio).
+update.err.manual = Esta instalação não se atualiza sozinha.
+update.linux.appimage = O AppImage se atualiza sozinho: baixa a versão nova ao lado, confere o tamanho e o SHA-256 publicados e reabre.
+update.linux.package = Instalado por pacote (.deb ou .rpm): a versão nova chega pelo gerenciador de pacotes do sistema.
+update.linux.loose = Rodando fora de um pacote: o app só verifica se há versão nova.
+update.restart = Reiniciar agora
+update.ready = Versão {v} instalada. Reinicie o Guia para usar.
+update.installError = Não foi possível atualizar: {e}

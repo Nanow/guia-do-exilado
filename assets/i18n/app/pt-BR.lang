@@ -1,0 +1,95 @@
+# Chaves do porte em Rust que o app em Electron não tem no dicionário (lá ficavam no tr() do lang.cjs).
+# Este arquivo é escrito à mão e vence o dicionário gerado — scripts/i18n-do-ts.py não mexe nele.
+tray.open = Abrir o Guia
+tray.quit = Sair
+tray.tip = Guia do Exilado — companheiro do Path of Exile 2
+win.minimize = Minimizar
+win.close = Fechar
+win.hide = Esconder na bandeja
+soon.phase = Esta aba entra na Fase {n} da migração para Rust.
+app.nameWrapped = Guia do\nExilado
+reward.level = nv. {n}
+reward.tier = T{n}
+# Resumo do waystone: no app em Electron estes rótulos estavam fixos em português no código.
+map.sum.quantity = quantidade
+map.sum.rarity = {game:item rarity}
+map.sum.pack = {game:pack size}
+map.sum.monsterRarity = {game:monster rarity}
+map.sum.effectiveness = {game:monster effectiveness}
+map.sum.waystones = {game:waystones}
+map.sum.revives = {game:revives}
+# Barra de estado: o que a camada Linux (Fase 3) consegue dizer sobre o jogo. O app em Electron não
+# mostra o foco no rodapé — estas chaves são do porte.
+status.game.focused = PoE 2 em foco
+status.game.open = PoE 2 aberto
+status.game.closed = PoE 2 fechado
+status.focus.none = sem detecção de foco
+# Visual novo (01/12/2026): grupos e ajuste de animações das Configurações, prévia e o que cada aba traz.
+set.group.lang = Idioma
+set.group.screen = Tela
+set.motion = Animações
+set.motion.d = Param sozinhas com o jogo em foco.
+set.motion.full = Completas
+set.motion.subtle = Discretas
+set.motion.off = Desligadas
+set.preview = Prévia
+soon.tab.campaign = Rota passo a passo, recompensas permanentes e cronômetro.
+soon.tab.regex = Gerador de busca de até 250 caracteres, biblioteca e favoritas.
+soon.tab.maps = {game:Waystones}, modificadores e o que interessa para a sua build.
+soon.tab.guides = Quatro guias ilustrados e a oficina.
+soon.tab.builds = Builds por classe e ascendência, com o guia de cada uma.
+soon.tab.economy = Preços da liga, com gráficos.
+soon.tab.tools = Craft, trades, alarmes e notas.
+hud.noClicks = Em tela cheia o jogo prende o mouse: use os atalhos.
+# Campanha em Rust: o que o app em Electron não escreve na tela.
+camp.stepInAct = etapa {n} de {total}
+camp.resetYes = Recomeçar
+# Popup de item e de waystone.
+item.noClicks = Em tela cheia o jogo prende o mouse: os botões não recebem clique.
+map.st.unread = Não avaliado
+map.st.unreadPt = Ainda não leio os modificadores de um item em português.
+# Configurações → Overlays.
+set.group.ovPlace = Tamanho e posição
+set.group.ovKeys = Atalhos
+set.ovKeys.d = No modo do atalho do sistema (o de fábrica), crie no COSMIC um atalho personalizado para cada comando, e o Guia não lê o teclado. No modo que lê o teclado, as teclas se escolhem em Configurações → Atalhos.
+set.ovKeys.more = Também existem macro1 a macro9 (mandam a macro sem abrir o menu) e itemWiki, itemDb, itemMods e itemCraft (os botões do popup de item), que funcionam mesmo em tela cheia.
+# O original cita o desenho da alça com um caractere que as fontes do app não têm.
+fs.hudPos.d = Arraste pela alça no canto do HUD.
+# Regex.
+regex.copyFail = Não deu para copiar. Tente de novo.
+regex.englishOnly = As buscas só funcionam com o jogo em inglês. No vendedor: Ctrl+F e cole.
+regex.move.min = Velocidade de movimento mínima
+regex.noMatch = Nada encontrado com esse filtro.
+regex.quick.sub = Ordem e tecla no menu {key} do jogo
+# Craft: o original diz "gelo", "raio" e "feitiço"; no jogo é "frio", "elétrico" e "magia" (PoE2DB).
+craft.src.genesis_caster = Árvore Gênese (liga): modificadores de magia que a Árvore pode dar.
+craft.desc.flux.fire = Troca todas as resistências a dano de frio e elétrico do item pela resistência a dano de fogo equivalente.
+craft.desc.flux.cold = Troca todas as resistências a dano de fogo e elétrico do item pela resistência a dano de frio equivalente.
+craft.desc.flux.lightning = Troca todas as resistências a dano de fogo e de frio do item pela resistência a dano elétrico equivalente.
+craft.desc.flux.chaos = Troca todas as resistências a dano de fogo, de frio e elétrico do item pela resistência a dano de caos equivalente.
+# Campanha: Recompensas, Desempenho e Ajustes.
+timer.saveFail = Não deu para salvar o CSV: {error}
+timer.reason.endgame = fora da campanha
+camp.perf.empty = Sem tempos ainda. O cronômetro começa sozinho ao entrar em The Riverbank, ou no botão Iniciar.
+# Mapas.
+mp.q.englishOnly = A busca só funciona com o jogo em inglês.
+
+# Termos do jogo ({game:...}): seguem o idioma do jogo, não o da interface. Ver i18n.rs, GAME_WORDS.
+camp.cat.spirit = {game:Spirit}
+camp.cat.spiritSub = {game:Spirit} +100 permanente
+camp.cat.choiceSub = {game:Charm}, {game:potion}, {game:tattoos}, {game:flask}, {game:lesson} e {game:unique}
+craft.err.omen = Este {game:omen} não serve para esta moeda.
+craft.err.omenLord = este {game:omen} só vale para armas e bijuterias
+craft.err.socketsFull = todos os soquetes estão ocupados (clique no soquete para tirar a {game:rune})
+map.enabled = Mostrar ao copiar {game:waystones}
+map.legacyHint = Mods que não rolam mais em {game:waystones} da versão atual (conferido no poe2db). Ficam fora da busca.
+map.overlay = Overlay de {game:waystone}
+map.preset.currency = Modelo: Currency (raridade, quantidade, {game:pack size})
+map.preset.sustain = Modelo: Sustain (chance de {game:waystones}, {game:pack size})
+map.regex.hint = No stash ou no vendedor: Ctrl+F e cole. O que não bate a busca fica apagado. Confira no jogo na primeira vez.
+map.type.props = Propriedades de {game:waystone}
+set.ov.map = Análise de {game:waystone}
+set.ov.map.d = Caveiras e estrelas ao copiar {game:waystones}.
+camp.cat.passiveSub = {game:Book of Specialisation} e outras fontes: 24 pontos de arma na campanha
+camp.cat.vitals = {game:Life} e {game:mana}
+camp.cat.vitalsSub = Máximos permanentes de {game:life} e {game:mana}

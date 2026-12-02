@@ -1,0 +1,4 @@
+# Nos testes, `.unwrap()` e `.expect()` são a forma certa de falhar: o lint `clippy::unwrap_used`
+# só vale para o código que roda na máquina do jogador.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true

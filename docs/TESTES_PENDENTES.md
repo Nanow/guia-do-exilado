@@ -1,38 +1,60 @@
 # O que o autor ainda precisa testar no jogo
 
-Lista movida do `STATUS.md`. Quando o autor confirmar um item, apagar a linha (o histórico fica no git). Nada foi testado dentro do jogo desde a 0.3.8, exceto o que estiver marcado como confirmado.
+**Nada do app em Rust foi usado dentro do PoE 2 até 02/12/2026.** Tudo foi conferido com testes automáticos, capturas de tela
+e as ferramentas abaixo, sem o jogo. Esta lista é o que só dá para fechar jogando, em ordem de importância.
 
-- **Simulador de Craft (30/11/2026):** em Ferramentas → Craft: escolher moeda → o ícone gruda no mouse → clicar no item aplica (erro vermelho + tremida se não puder); Shift+clique repete; Esc/botão direito cancela; Ctrl+Z desfaz; essências (Lesser/Normal/Greater/Perfect), presságios (aba Presságios, vale só para a próxima moeda), Greater/Perfect (nível mínimo do modificador), Fracturing (4+ mods), Divine, **Profanar** (aba Profanar: osso → modificador roxo → clique → 3 opções), presságios do Abismo as abas de origem da pool (Base é limpa, sem etiquetas; Profanados/Essências/Alloys/Outros mostram a origem), **Alloys**, **Fluxes** (item com resistências), **Soquetes** (campo "Soquetes" no topo, runa → clique no item → clique no soquete tira) e **Altered Collarbone** em anel/amuleto/cinto. Ícones nas abas de material e de origem. Conferir os ícones e os preços (poe.ninja) no app de verdade, as imagens das bases (cdn.poe2db.tw) e o português/inglês. Testado só no navegador de desenvolvimento (sem ícones) e com `npm run test:craft`; **os pesos conferem com o PoE2DB/Craft of Exile (arco: prefixos 44755)**, mas as regras não foram comparadas com o jogo.
-- **Idioma do jogo automático (30/11/2026):** com o cliente do PoE2 em português e "Idioma do jogo" ainda em inglês (nunca mexido), copiar um item no jogo deve trocar sozinho os nomes para português (`idioma do jogo detectado` no `debug.log`). Mudar à mão em Configurações → Idioma desliga a detecção. Cliente em inglês: nada muda. Não testado no jogo.
-- **App em inglês (30/11/2026):** com Configurações → Idioma = English, percorrer Campanha (passos e Recompensas), Guias (os 4 guias), Builds, Ferramentas (modelos de nota, alarmes prontos, exportar CSV do cronômetro), janelas do jogo (item, preço, macros, regex) e a bandeja (Open the Guide / Quit): nada em português. Trocar para português e conferir que voltou. Testado só no navegador de desenvolvimento (rotas da janela principal) e com `npm run check:i18n`; as janelas do jogo e a bandeja não foram vistas em inglês.
-- **Jogo não encontrado (30/11/2026):** com o Guia aberto e o PoE2 **fechado**, ~8 s depois deve aparecer o botão vermelho (!) com "Jogo não encontrado" (clique abre Configurações → Atalhos com a explicação); ao abrir o jogo (mesmo sem focar) o botão some em até ~3 s. Conferir também que **não** aparece com o jogo aberto em janela sem bordas e minimizado/atrás de outra janela, e com o título do jogador (GeForce NOW). Detecção por `FindWindowW("POEWindowClass")` (só procura a janela pela classe). Não testado dentro do jogo.
-- **Jogo como administrador (30/11/2026):** abrir o PoE2 "como administrador" com o Guia normal: o `debug.log` deve registrar `jogo como administrador {"elevado":true}` o botão vermelho (!) à esquerda do ? aparecer no topo (clique abre Configurações → Atalhos com o aviso) e sumir ao abrir os dois do mesmo jeito. Para ver sem o jogo: `GDE_FAKE_ELEVATED=1` ao abrir o app. Testado só com processos comuns/elevados do Windows, fora do jogo.
-- **Review do Haiku (30/11/2026), correções:** com "Título da janela do jogo" preenchido em Configurações e uma aba do navegador com "Path of Exile 2" em foco, o CapsLock não pode agir nela; fechar o jogo que estava como administrador faz o (!) sumir em ~10 s; apertar o atalho de preço/item duas vezes seguidas logo ao focar o jogo abre só um painel.
-- **Detecção do jogo (30/11/2026):** com uma aba do navegador aberta com "Path of Exile 2" no título, o CapsLock não pode disparar nela; e o jogo (inclusive GeForce NOW) continua sendo reconhecido.
-- **Otimização 2026-11-30 (janelas sob demanda):** item info, preço, macros (F3) e regex (F6) abrem na hora ao focar o jogo (sem atraso, mesmo logo depois de entrar no jogo); fechar o jogo por 3 min e voltar; alarme/nota aparecendo no jogo e some ao apagar; prévia do anúncio da checagem de preço; link do OBS mostrando alarmes/notas. Ver [OTIMIZACAO.md](OTIMIZACAO.md).
-- **Auditoria 2026-11-29:** leitura da área de transferência só com o PoE2 em foco; detecção do jogo em cascata (classe+título,
-  título do jogador em Configurações → Jogo, só título, só classe, nome do executável); aviso de atalho recusado em Configurações →
-  Atalhos; menu F6 colando mais rápido (15 + 45 ms, **confirmado pelo autor no jogo em 30/11/2026**: ficou ótimo; `PASTE_WAIT_BEFORE_FIND` e `PASTE_WAIT_BEFORE_PASTE` em `electron/main.cjs`); item em português.
+Ferramentas que ajudam (nenhuma abre a janela do app):
 
-- **Pós-0.5.2:** prévia do anúncio ao passar o mouse (posição ao lado da janela de preço, sem piscar), filtros novos de preço (soquetes, raridade, anunciado, moeda), grip/X dos overlays de alarme e notas no jogo, reabrir alarme, novas telas do Regex.
-- **Checagem de preço:** os dois atalhos (Ctrl+D fecha sozinho, Ctrl+Alt+D fixa), onde a janela abre (ao lado do painel do jogo), segurar Ctrl
-  mantendo aberta, duplo clique nos campos de número (foco volta ao jogo no Enter), se o personagem ainda anda ao usar o atalho, se o
-  "Aguarde N s" sumiu depois da correção dos limites, tamanho dos overlays no novo 100%.
-- Engasgo do HUD ao passar o mouse/arrastar (a causa provável, o `forward` do mouse, foi trocada por teste de posição).
-- "Respawn at checkpoint" não avançar a missão; trocar de personagem (inclusive logo depois de morrer) atualizar o passo.
-- Opcional com área própria (Mud Burrow, Venom Crypts, Azak Bog, Molten Vault) virando o objetivo do HUD e voltando ao sair.
-- Menu rápido de regex (F6) perto do vendedor: lista compacta, submenu de buscas com mais de uma variação, Ctrl+F e Ctrl+V no campo de busca.
-- Menu de macros (F3) no novo visual; hideout rápido (F5).
-- Popup do waystone com caveiras e estrelas; busca de waystones no stash.
-- Link do OBS (espelho das janelas do Guia) — o autor já testou a versão 0.3.5 e funcionou; falta conferir lag com o HUD novo.
-- Campanha nova (progressão, recompensas, desempenho) com um personagem de verdade; recompensas marcadas pelo progresso.
-- **Guia "Regex: o que é e como usar" (novo):** colar no jogo cada exemplo do capítulo "Exemplos prontos" (resistências, vida + movimento, tudo para sobreviver, bestas sem aljavas, waystones sem perigosos) e ver se destaca o esperado. O autor confirmou que o vendedor filtra ao colar, sem Enter (o F6 faz Ctrl+F e Ctrl+V sozinho).
-- **Aba Guias redesenhada:** grade de 2/3/4 colunas em janelas de tamanhos diferentes, favoritos, ler mais tarde e histórico depois de fechar e abrir o app.
-- **Rodapé com Discord:** frases rolando no centro com a live offline (e parando ao vivo), clique no Discord abrindo o convite, janela estreita só com o ícone. Para ver o estado ao vivo sem fazer live: `GDE_FAKE_LIVE=1`.
-- **Guia "Equipamentos na campanha":** colar no vendedor `"shortbow"`, `"recurve"`, `"dualstring|cultist"`, `"artillery"` e a busca de todos; conferir se destacam só essas bases (nome da base em item mágico/raro). Conferir os níveis e o dano das bases no jogo (dados do PoE2DB de 30/11/2026). Variações em "Meus RegEx" aparecendo como submenu no F6.
-- **Guia "Defesas e resistências":** colar no vendedor `"re res|ld res|ng res"`, `"m life|re res|ld res|ng res"`, `"s: ri|s: am" "re res|ld res|ng res|os res|l ele"` e `"os res"`; conferir no jogo o limite de 75%, a queda de 10% por ato e a meta de 30% de resistência na campanha (dados da Maxroll de 18/09/2026, wiki do PoE2 não lida).
-- **Selo da live com o Worker:** depois de publicar o Worker e preencher `WORKER_URL`, fazer uma live e ver o selo acender em até ~3 min, e apagar depois que ela terminar.
-- **Guia "Equipamentos na campanha", capítulo de filtros:** colar os dois blocos no topo de um `.filter` em `Documentos\My Games\Path of Exile 2`, recarregar nas Opções e ver se as bases ficam em laranja com som/brilho (e a opcional só com borda); conferir o nome exato das bases no jogo e o caminho dos menus de Opções.
-- **Aba Builds (nova):** abrir no app, conferir o menu com 8 abas em janela de 1200 px, filtros, favoritas depois de fechar e abrir o app, e os botões YouTube/Twitch (abrem no navegador). Os botões dos guias (Mobalytics e Maxroll, 11 links) abrem as páginas certas no navegador; a aba abre nas Favoritas quando há alguma.
-- **Central de ajuda e engrenagem (novas):** no app instalado/portátil, ver se os botões ? e engrenagem ficam bem posicionados ao lado de minimizar/maximizar/fechar (clique nos botões, não arrastar a janela), se a versão aparece ("Versão 0.5.4"), se os atalhos mostrados batem com os configurados (mude um em Configurações › Atalhos e abra a ajuda), ESC e clique fora fechando, e os links do Discord/GitHub abrindo no navegador.
-- **Revisão 30/11:** conferir no jogo que o item info/preço continuam abrindo (a área de transferência agora só é lida depois de uma cópia no jogo), que o HUD guarda a posição depois de arrastar e mudar qualquer ajuste, e que uma macro de chat com texto de uma linha continua funcionando.
+```bash
+cargo run -p gde-platform --example foco -- 60              # quem está em foco e qual regra reconheceria o jogo
+cargo run -p gde-platform --example atalhos -- 120 --enviar # os atalhos da sua config, e a omnikey de verdade
+cargo run -p gde-platform --example log                     # o Client.txt desta máquina e o que o app entendeu dele
+```
+
+## 1. Checagem de preço
+
+- [ ] `Ctrl+D` / `Ctrl+Alt+D` (ou `--acao priceCheck` / `priceLocked`) num item raro, numa moeda e numa gema. O resultado bate
+      com o da 0.6.0? Apareceu algum 429 (limite do site)? Os limites `X-Rate-Limit-*` de verdade só aparecem aqui.
+- [ ] O mesmo com o cliente do jogo em português.
+- [ ] A janela de preço por cima do jogo: posição ao lado do painel, clique, roda nos números, a prévia do anúncio, fechar ao
+      afastar o mouse, Ctrl segurado mantendo aberta.
+
+## 2. Teclas chegando ao jogo
+
+- [ ] Omnikey, macro de chat e o menu rápido de regex (F6) chegando ao PoE 2 pelo teclado virtual.
+- [ ] O foco reconhecido com o jogo rodando (`steam_app_2694490` + `Path of Exile 2`).
+- [ ] **CapsLock alternando no jogo** com a omnikey no modo evdev (a tecla não é consumida): incomoda? Isso decide se a omnikey
+      padrão continua sendo o CapsLock no Linux.
+
+## 3. Atalhos
+
+- [ ] Modo atalho do sistema: um atalho registrado no COSMIC (`scripts/atalhos-cosmic.py`) chegando ao Guia **aberto**.
+- [ ] Modo evdev (Configurações → Atalhos → leitura do teclado; vale na próxima abertura): omnikey, macros, ESC segurado
+      abrindo o Guia.
+- [ ] A captura de tecla no campo de atalho, com a mão.
+- [ ] Teclado sem fio desligado e religado no meio da sessão.
+
+## 4. Overlays
+
+- [ ] HUD em janela comum: clique, arrasto, posição guardada. Em fullscreen sem bordas, o aviso de que o clique não chega.
+- [ ] Popup de item e de waystone, menu de macros e menu de regex junto ao mouse.
+- [ ] Os widgets de alarme e de nota por cima do jogo, o arrasto, e o **som** do alarme (`pw-play`).
+
+## 5. Telas e configurações
+
+- [ ] Clique e rolagem em Guias, Builds, Economia, Ferramentas, Configurações e Ajuda (só foram vistas em captura).
+- [ ] O caminho do `Client.txt` escrito à mão; o `Client.txt` dentro do prefixo do Proton (nesta máquina só havia o da Steam).
+- [ ] O (!) do cabeçalho clicado (sem acesso ao teclado, atalho em conflito, jogo não encontrado).
+
+## 6. Cliente do jogo em português
+
+- [ ] Um item raro e um waystone copiados (Ctrl+Alt+C) de um cliente em português: o teste usa itens montados com a tabela de
+      rótulos, não copiados.
+- [ ] As linhas de nível e de morte do `Client.txt` em português.
+
+## 7. Pacotes e atualização
+
+- [ ] O `.deb`, o `.rpm`, o AppImage e o `.tar.gz` instalados **nesta** máquina, com o jogo. (Em máquina limpa, sem jogo, os
+      três primeiros abriram e fecharam sem erro.)
+- [ ] O atualizador de ponta a ponta: pede uma Release com AppImage. **Cuidado:** se ela for a "latest" do repositório, o app
+      0.6.0 no Windows anuncia a versão e não consegue baixar. Um repositório de teste evita isso.

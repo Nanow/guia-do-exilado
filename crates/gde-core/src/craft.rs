@@ -1,0 +1,2734 @@
+//! Simulador de craft: as regras do PoE 2 (patch 0.5.x) sobre os dados do poe2db.
+//!
+//! Porte de `craft-types.ts`, `craft-engine.ts` e das consultas de `craft-data.service.ts`. Tudo
+//! aqui é função pura: o sorteio entra como parâmetro (`rnd`), então o teste manda a sequência que
+//! quiser e o resultado é sempre o mesmo.
+//!
+//! Os testes do fim deste arquivo são o porte de `scripts/test-craft-engine.mjs`, com o mesmo
+//! gerador de números e as mesmas conferências.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::LazyLock;
+
+use regex::Regex;
+use serde::Deserialize;
+
+// ─────────────────────────────── tipos ───────────────────────────────
+
+/// Lado do modificador. No arquivo é `gen`: 1 prefixo, 2 sufixo.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum Side {
+    #[default]
+    Prefix,
+    Suffix,
+}
+
+impl Side {
+    /// O outro lado.
+    pub const fn other(self) -> Self {
+        match self {
+            Self::Prefix => Self::Suffix,
+            Self::Suffix => Self::Prefix,
+        }
+    }
+
+    /// Como aparece no arquivo.
+    const fn code(self) -> u8 {
+        match self {
+            Self::Prefix => 1,
+            Self::Suffix => 2,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Side {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Ok(if u8::deserialize(d).unwrap_or(1) == 2 {
+            Self::Suffix
+        } else {
+            Self::Prefix
+        })
+    }
+}
+
+/// Nome em inglês e em português.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Bilingual {
+    pub en: String,
+    pub pt: String,
+}
+
+/// Uma base de item.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CraftBase {
+    pub name: String,
+    /// Nome em português.
+    pub pt: String,
+    pub img: String,
+    pub props: Vec<String>,
+    pub pt_props: Vec<String>,
+    pub req: String,
+    pub lvl: u32,
+    pub implicit: Vec<String>,
+    pub pt_implicit: Vec<String>,
+}
+
+/// Uma linha de modificador: um tier de uma família.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct CraftRow {
+    pub id: String,
+    pub fam: String,
+    pub gen: Side,
+    /// Nível mínimo de item para rolar.
+    pub lvl: u32,
+    /// Peso de geração (0 = só por essência ou profanação).
+    pub w: f64,
+    pub tags: Vec<String>,
+    pub en: String,
+    pub pt: String,
+    pub name: Option<Bilingual>,
+    /// Profanados: lorde do Abismo (`amanamu`, `kurgal`, `ulaman`).
+    pub lord: Option<String>,
+    /// Essências: a essência que dá este modificador.
+    pub essence: Option<Bilingual>,
+    pub perfect: bool,
+    pub alloy: bool,
+    /// Tira um modificador ao ser usado.
+    pub removes: bool,
+    pub req: Option<u32>,
+    pub items: Vec<String>,
+}
+
+/// O que cabe num soquete (runa, núcleo d'alma, ídolo).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct CraftSocket {
+    pub name: Bilingual,
+    pub fam: String,
+    pub en: String,
+    pub pt: String,
+}
+
+/// Outra fonte de modificador (influência, Árvore Gênese, Otherworldly, implícitos).
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct CraftSource {
+    pub id: String,
+    pub title: Bilingual,
+    pub rows: Vec<CraftRow>,
+}
+
+/// Os dados de uma classe de item (`assets/data/craft/Bows.json`).
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CraftClassData {
+    pub slug: String,
+    pub group: String,
+    pub kind: String,
+    pub attr: String,
+    pub code: String,
+    pub title: Bilingual,
+    pub bases: Vec<CraftBase>,
+    pub mods: Vec<CraftRow>,
+    pub essences: Vec<CraftRow>,
+    pub desecrated: Vec<CraftRow>,
+    /// Alloys (Temple): guardam o modificador garantido da classe.
+    pub alloys: Vec<CraftRow>,
+    pub sockets: Vec<CraftSocket>,
+    pub sources: Vec<CraftSource>,
+}
+
+/// Uma classe na lista do índice.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct CraftClassInfo {
+    pub slug: String,
+    pub group: String,
+    pub kind: String,
+    pub attr: String,
+    pub title: Bilingual,
+    pub bases: u32,
+}
+
+/// `craft/index.json`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct CraftIndex {
+    pub source: String,
+    pub generated: String,
+    pub classes: Vec<CraftClassInfo>,
+}
+
+/// Raridade do item em construção.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Rarity {
+    #[default]
+    Normal,
+    Magic,
+    Rare,
+}
+
+/// Quantos modificadores explícitos cabem por lado.
+pub const fn max_per_side(rarity: Rarity) -> usize {
+    match rarity {
+        Rarity::Normal => 0,
+        Rarity::Magic => 1,
+        Rarity::Rare => 3,
+    }
+}
+
+/// De onde o modificador veio.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ModSource {
+    #[default]
+    Explicit,
+    Essence,
+    Desecrated,
+}
+
+/// Um modificador no item, com os valores já rolados.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CraftMod {
+    pub uid: u64,
+    pub row: CraftRow,
+    /// Valores rolados, na ordem das faixas `(a—b)` do texto.
+    pub vals: Vec<f64>,
+    pub src: ModSource,
+    pub fractured: bool,
+    /// Profanado ainda não revelado: ocupa a vaga, e `row.gen` diz o lado.
+    pub unrevealed: bool,
+    /// Profanado com Altered Collarbone: a revelação pode trazer Otherworldly.
+    pub altered: bool,
+    /// Presságio do Abismo usado: uma das opções será deste lorde.
+    pub lord: Option<String>,
+    /// Profanado por revelar: nível mínimo das opções, o do osso usado (Ancient = 40; os outros, 0).
+    pub min_lvl: u32,
+}
+
+/// O item em construção.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CraftItem {
+    pub slug: String,
+    pub base: CraftBase,
+    pub ilvl: u32,
+    pub rarity: Rarity,
+    pub mods: Vec<CraftMod>,
+    pub corrupted: bool,
+    pub sockets: u32,
+    pub socketed: Vec<CraftSocket>,
+}
+
+/// O que o material faz.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    Transmute,
+    Augment,
+    Regal,
+    Alchemy,
+    Chaos,
+    Exalt,
+    Annul,
+    Divine,
+    Fracture,
+    Essence,
+    Desecrate,
+    Flux,
+    Socket,
+}
+
+/// Nível do material: Greater e Perfect só rolam modificadores a partir de certo nível.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MatTier {
+    Lesser,
+    Normal,
+    Greater,
+    Perfect,
+    Corrupted,
+    Alloy,
+}
+
+/// Fluxo: famílias convertidas e a família de destino.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Flux {
+    pub from: Vec<String>,
+    pub to: String,
+}
+
+/// Um material (moeda, essência, osso, fluxo, soquetável).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Material {
+    /// Identificador estável (`exalt:greater`, `essence:Lesser Essence of Abrasion`).
+    pub id: String,
+    pub action: Action,
+    /// Nome em inglês do item do jogo.
+    pub name: String,
+    /// Greater/Perfect: só rola modificadores a partir deste nível.
+    pub min_lvl: u32,
+    pub tier: MatTier,
+    /// Essências e alloys: a linha garantida.
+    pub row: Option<CraftRow>,
+    /// Ossos: nível máximo do item (Gnawed).
+    pub max_ilvl: Option<u32>,
+    /// Altered Collarbone: a revelação também oferece Otherworldly.
+    pub altered: bool,
+    pub flux: Option<Flux>,
+    pub socket: Option<CraftSocket>,
+}
+
+impl Material {
+    fn simple(id: &str, action: Action, name: &str, min_lvl: u32, tier: MatTier) -> Self {
+        Self {
+            id: id.to_string(),
+            action,
+            name: name.to_string(),
+            min_lvl,
+            tier,
+            row: None,
+            max_ilvl: None,
+            altered: false,
+            flux: None,
+            socket: None,
+        }
+    }
+}
+
+/// O que o presságio muda.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Effect {
+    Sinistral,
+    Dextral,
+    Whittling,
+    Greater,
+    Light,
+    Homogenising,
+    Putrefaction,
+    Echoes,
+    Kurgal,
+    Amanamu,
+    Ulaman,
+}
+
+impl Effect {
+    /// Lordes do Abismo.
+    const fn is_lord(self) -> bool {
+        matches!(self, Self::Kurgal | Self::Amanamu | Self::Ulaman)
+    }
+
+    /// Nome do lorde, como vem nos dados.
+    const fn lord_name(self) -> Option<&'static str> {
+        match self {
+            Self::Kurgal => Some("kurgal"),
+            Self::Amanamu => Some("amanamu"),
+            Self::Ulaman => Some("ulaman"),
+            _ => None,
+        }
+    }
+}
+
+/// Em que ação o presságio pode ser usado. `Reveal` é ao revelar profanados.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OmenAction {
+    On(Action),
+    Reveal,
+}
+
+/// Um presságio.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Omen {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub effect: Effect,
+    pub actions: &'static [OmenAction],
+}
+
+/// Por que o material não serve agora.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApplyError {
+    /// Chave do dicionário com a mensagem.
+    pub key: &'static str,
+    /// Valor que entra no lugar de `{n}` na mensagem, quando ela tem um.
+    pub n: Option<u32>,
+}
+
+/// O que aconteceu ao usar o material.
+///
+/// A variante de sucesso é muito maior que a de erro, de propósito: quem usa o material quer o item
+/// resultante, e pôr o item atrás de um `Box` só trocaria o tamanho por uma indireção em todo
+/// acesso.
+#[allow(clippy::large_enum_variant)]
+#[derive(Debug, Clone, PartialEq)]
+pub enum ApplyResult {
+    Ok {
+        item: CraftItem,
+        added: Vec<CraftMod>,
+        removed: Vec<CraftMod>,
+        /// Divine: os valores foram rolados de novo.
+        rerolled: bool,
+    },
+    Err(ApplyError),
+}
+
+impl ApplyResult {
+    pub fn is_ok(&self) -> bool {
+        matches!(self, Self::Ok { .. })
+    }
+
+    /// O item resultante, quando deu certo.
+    pub fn item(&self) -> Option<&CraftItem> {
+        match self {
+            Self::Ok { item, .. } => Some(item),
+            Self::Err(_) => None,
+        }
+    }
+
+    /// A chave da mensagem de erro, quando não deu.
+    pub fn key(&self) -> Option<&'static str> {
+        match self {
+            Self::Ok { .. } => None,
+            Self::Err(erro) => Some(erro.key),
+        }
+    }
+}
+
+fn fail(key: &'static str) -> ApplyResult {
+    ApplyResult::Err(ApplyError { key, n: None })
+}
+
+fn fail_n(key: &'static str, n: u32) -> ApplyResult {
+    ApplyResult::Err(ApplyError { key, n: Some(n) })
+}
+
+// ─────────────────────────────── materiais ───────────────────────────────
+
+/// Uma moeda e, quando existem, as versões Greater e Perfect.
+fn orb(id: &str, action: Action, name: &str, greater: u32, perfect: u32) -> Vec<Material> {
+    let mut lista = vec![Material::simple(id, action, name, 0, MatTier::Normal)];
+    if greater != 0 || perfect != 0 {
+        lista.push(Material::simple(
+            &format!("{id}:greater"),
+            action,
+            &format!("Greater {name}"),
+            greater,
+            MatTier::Greater,
+        ));
+        lista.push(Material::simple(
+            &format!("{id}:perfect"),
+            action,
+            &format!("Perfect {name}"),
+            perfect,
+            MatTier::Perfect,
+        ));
+    }
+    lista
+}
+
+/// As moedas, com as versões Greater e Perfect. Os níveis mínimos são os do poe2db.
+pub static CURRENCIES: LazyLock<Vec<Material>> = LazyLock::new(|| {
+    [
+        orb("transmute", Action::Transmute, "Orb of Transmutation", 44, 70),
+        orb("augment", Action::Augment, "Orb of Augmentation", 44, 70),
+        orb("regal", Action::Regal, "Regal Orb", 35, 50),
+        orb("alchemy", Action::Alchemy, "Orb of Alchemy", 0, 0),
+        orb("chaos", Action::Chaos, "Chaos Orb", 35, 50),
+        orb("exalt", Action::Exalt, "Exalted Orb", 35, 50),
+        orb("annul", Action::Annul, "Orb of Annulment", 0, 0),
+        orb("divine", Action::Divine, "Divine Orb", 0, 0),
+        orb("fracture", Action::Fracture, "Fracturing Orb", 0, 0),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+});
+
+/// Moeda pelo id (`exalt`, `transmute:perfect`).
+pub fn currency(id: &str) -> Option<&'static Material> {
+    CURRENCIES.iter().find(|moeda| moeda.id == id)
+}
+
+/// Os presságios que o simulador entende.
+pub const OMENS: &[Omen] = &[
+    Omen { id: "om-sin-alch", name: "Omen of Sinistral Alchemy", effect: Effect::Sinistral, actions: &[OmenAction::On(Action::Alchemy)] },
+    Omen { id: "om-dex-alch", name: "Omen of Dextral Alchemy", effect: Effect::Dextral, actions: &[OmenAction::On(Action::Alchemy)] },
+    Omen { id: "om-sin-eras", name: "Omen of Sinistral Erasure", effect: Effect::Sinistral, actions: &[OmenAction::On(Action::Chaos)] },
+    Omen { id: "om-dex-eras", name: "Omen of Dextral Erasure", effect: Effect::Dextral, actions: &[OmenAction::On(Action::Chaos)] },
+    Omen { id: "om-whit", name: "Omen of Whittling", effect: Effect::Whittling, actions: &[OmenAction::On(Action::Chaos)] },
+    Omen { id: "om-sin-exal", name: "Omen of Sinistral Exaltation", effect: Effect::Sinistral, actions: &[OmenAction::On(Action::Exalt)] },
+    Omen { id: "om-dex-exal", name: "Omen of Dextral Exaltation", effect: Effect::Dextral, actions: &[OmenAction::On(Action::Exalt)] },
+    Omen { id: "om-gr-exal", name: "Omen of Greater Exaltation", effect: Effect::Greater, actions: &[OmenAction::On(Action::Exalt)] },
+    Omen { id: "om-sin-ann", name: "Omen of Sinistral Annulment", effect: Effect::Sinistral, actions: &[OmenAction::On(Action::Annul)] },
+    Omen { id: "om-dex-ann", name: "Omen of Dextral Annulment", effect: Effect::Dextral, actions: &[OmenAction::On(Action::Annul)] },
+    Omen { id: "om-gr-ann", name: "Omen of Greater Annulment", effect: Effect::Greater, actions: &[OmenAction::On(Action::Annul)] },
+    Omen { id: "om-light", name: "Omen of Light", effect: Effect::Light, actions: &[OmenAction::On(Action::Annul)] },
+    Omen { id: "om-homo", name: "Omen of Homogenising Exaltation", effect: Effect::Homogenising, actions: &[OmenAction::On(Action::Exalt)] },
+    Omen { id: "om-sin-necro", name: "Omen of Sinistral Necromancy", effect: Effect::Sinistral, actions: &[OmenAction::On(Action::Desecrate)] },
+    Omen { id: "om-dex-necro", name: "Omen of Dextral Necromancy", effect: Effect::Dextral, actions: &[OmenAction::On(Action::Desecrate)] },
+    Omen { id: "om-putre", name: "Omen of Putrefaction", effect: Effect::Putrefaction, actions: &[OmenAction::On(Action::Desecrate)] },
+    Omen { id: "om-black", name: "Omen of the Blackblooded", effect: Effect::Kurgal, actions: &[OmenAction::On(Action::Desecrate)] },
+    Omen { id: "om-liege", name: "Omen of the Liege", effect: Effect::Amanamu, actions: &[OmenAction::On(Action::Desecrate)] },
+    Omen { id: "om-sover", name: "Omen of the Sovereign", effect: Effect::Ulaman, actions: &[OmenAction::On(Action::Desecrate)] },
+    Omen { id: "om-echoes", name: "Omen of Abyssal Echoes", effect: Effect::Echoes, actions: &[OmenAction::Reveal] },
+];
+
+/// Presságio pelo id.
+pub fn omen(id: &str) -> Option<&'static Omen> {
+    OMENS.iter().find(|pressagio| pressagio.id == id)
+}
+
+/// Os ossos da profanação. O tipo depende da classe: bijuteria = Collarbone, arma = Jawbone,
+/// armadura = Rib.
+pub fn bone_materials(data: &CraftClassData) -> Vec<Material> {
+    let parte = match data.group.as_str() {
+        "jewellery" => "Collarbone",
+        "weapon" => "Jawbone",
+        _ => "Rib",
+    };
+    let mut out = vec![
+        Material {
+            max_ilvl: Some(64),
+            ..Material::simple(
+                &format!("desecrate:Gnawed {parte}"),
+                Action::Desecrate,
+                &format!("Gnawed {parte}"),
+                0,
+                MatTier::Lesser,
+            )
+        },
+        Material::simple(
+            &format!("desecrate:Preserved {parte}"),
+            Action::Desecrate,
+            &format!("Preserved {parte}"),
+            0,
+            MatTier::Normal,
+        ),
+        Material::simple(
+            &format!("desecrate:Ancient {parte}"),
+            Action::Desecrate,
+            &format!("Ancient {parte}"),
+            40,
+            MatTier::Greater,
+        ),
+    ];
+    // Só bijuteria com fonte Otherworldly tem o Altered Collarbone.
+    if data.group == "jewellery"
+        && data
+            .sources
+            .iter()
+            .any(|fonte| fonte.id == "otherworldly")
+    {
+        out.push(Material {
+            altered: true,
+            ..Material::simple(
+                "desecrate:Altered Collarbone",
+                Action::Desecrate,
+                "Altered Collarbone",
+                0,
+                MatTier::Corrupted,
+            )
+        });
+    }
+    out
+}
+
+/// As essências da classe, uma por linha garantida. Alloys ficam de fora.
+pub fn essence_materials(data: &CraftClassData) -> Vec<Material> {
+    let mut out = Vec::new();
+    let mut vistas = HashSet::new();
+    for linha in &data.essences {
+        let nome = linha
+            .essence
+            .as_ref()
+            .map_or(String::new(), |essencia| essencia.en.clone());
+        let chave = format!("{nome}|{}", linha.gen.code());
+        if nome.is_empty() || linha.alloy || vistas.contains(&chave) {
+            continue;
+        }
+        vistas.insert(chave);
+        // Essências corrompidas (Hysteria, Delirium, Abyss…) agem como as Perfect: tiram um
+        // modificador e garantem o novo.
+        let tier = if nome.starts_with("Lesser ") {
+            MatTier::Lesser
+        } else if nome.starts_with("Greater ") {
+            MatTier::Greater
+        } else if nome.starts_with("Perfect ") || linha.perfect {
+            MatTier::Perfect
+        } else if linha.removes {
+            MatTier::Corrupted
+        } else {
+            MatTier::Normal
+        };
+        let sufixo = if linha.gen == Side::Suffix { ":s" } else { "" };
+        out.push(Material {
+            row: Some(linha.clone()),
+            ..Material::simple(
+                &format!("essence:{nome}{sufixo}"),
+                Action::Essence,
+                &nome,
+                0,
+                tier,
+            )
+        });
+    }
+    out
+}
+
+/// Os alloys (Temple): tiram um modificador e garantem o da classe.
+pub fn alloy_materials(data: &CraftClassData) -> Vec<Material> {
+    let mut out = Vec::new();
+    let mut vistos = HashSet::new();
+    for linha in &data.alloys {
+        let nome = linha
+            .essence
+            .as_ref()
+            .map_or(String::new(), |essencia| essencia.en.clone());
+        let id = format!("alloy:{nome}:{}", linha.gen.code());
+        if nome.is_empty() || vistos.contains(&id) {
+            continue;
+        }
+        vistos.insert(id.clone());
+        out.push(Material {
+            row: Some(linha.clone()),
+            ..Material::simple(&id, Action::Essence, &nome, 0, MatTier::Alloy)
+        });
+    }
+    out
+}
+
+/// Os fluxos, que trocam o tipo das resistências elementais.
+pub static FLUXES: LazyLock<Vec<Material>> = LazyLock::new(|| {
+    let montar = |id: &str, nome: &str, de: &[&str], para: &str| Material {
+        flux: Some(Flux {
+            from: de.iter().map(|fam| (*fam).to_string()).collect(),
+            to: para.to_string(),
+        }),
+        ..Material::simple(id, Action::Flux, nome, 0, MatTier::Normal)
+    };
+    vec![
+        montar("flux:fire", "Blazing Flux", &["ColdResistance", "LightningResistance"], "FireResistance"),
+        montar("flux:cold", "Chilling Flux", &["FireResistance", "LightningResistance"], "ColdResistance"),
+        montar("flux:lightning", "Crackling Flux", &["FireResistance", "ColdResistance"], "LightningResistance"),
+        montar("flux:chaos", "Void Flux", &["FireResistance", "ColdResistance", "LightningResistance"], "ChaosResistance"),
+    ]
+});
+
+/// Fluxo pelo id.
+pub fn flux(id: &str) -> Option<&'static Material> {
+    FLUXES.iter().find(|material| material.id == id)
+}
+
+/// Quantos soquetes a classe tem.
+///
+/// Expansão de 02/12/2026: as classes novas seguem a regra do jogo — armadura de corpo e arma de duas mãos com até
+/// dois, as outras armaduras e armas de uma mão com um —, e só têm soquete as classes em que o PoE2DB lista algum
+/// soquetável (bijuterias e aljavas não têm). **Não conferido dentro do jogo** para cada classe nova.
+pub fn max_sockets(data: &CraftClassData) -> u32 {
+    let por_tipo = match data.kind.as_str() {
+        "body" | "bow" | "crossbow" | "quarterstaff" | "twomace" | "staff" | "talisman" => 2,
+        "shield" | "helmet" | "gloves" | "boots" | "buckler" | "focus" | "onemace" | "spear" | "wand" | "sceptre" => 1,
+        _ => 0,
+    };
+    // As três classes do app em Electron mantêm o número de lá mesmo sem a lista (o arquivo delas é anterior).
+    if data.sockets.is_empty() && !matches!(data.kind.as_str(), "body" | "bow" | "shield") {
+        return 0;
+    }
+    por_tipo
+}
+
+/// O nome oficial da classe em inglês, como no `Item Class:` do jogo (`Body_Armours_str` → `Body Armours`).
+pub fn class_name_en(slug: &str) -> String {
+    let sem_atributo = ["_str_dex", "_str_int", "_dex_int", "_str", "_dex", "_int"]
+        .iter()
+        .find_map(|fim| slug.strip_suffix(fim))
+        .unwrap_or(slug);
+    sem_atributo.replace('_', " ")
+}
+
+/// O rótulo da classe no seletor do craft, no idioma do **jogo** (é nome do jogo): `Gloves (STR/DEX)` ou
+/// `Luvas (FOR/DES)`. `pt` traduz o nome oficial em inglês (`names-pt.json`, pelo `GameView`); sem tradução, fica o
+/// inglês. Os atributos são encurtados das palavras oficiais (Strength/Força, Dexterity/Destreza,
+/// Intelligence/Inteligência).
+pub fn class_label(info: &CraftClassInfo, game_pt: bool, pt: impl Fn(&str) -> Option<String>) -> String {
+    let en = class_name_en(&info.slug);
+    let nome = if game_pt { pt(&en).unwrap_or_else(|| en.clone()) } else { en };
+    if info.attr.is_empty() {
+        return nome;
+    }
+    let atributos: Vec<&str> = info
+        .attr
+        .split('_')
+        .map(|atributo| match (atributo, game_pt) {
+            ("str", false) => "STR",
+            ("dex", false) => "DEX",
+            ("int", false) => "INT",
+            ("str", true) => "FOR",
+            ("dex", true) => "DES",
+            ("int", true) => "INT",
+            _ => "",
+        })
+        .collect();
+    format!("{nome} ({})", atributos.join("/"))
+}
+
+/// Os soquetáveis da classe, um material por efeito.
+pub fn socket_materials(data: &CraftClassData) -> Vec<Material> {
+    data.sockets
+        .iter()
+        .enumerate()
+        .map(|(posicao, soquete)| {
+            let nome = soquete.name.en.as_str();
+            let tier = if nome.starts_with("Lesser ") {
+                MatTier::Lesser
+            } else if nome.starts_with("Greater ") {
+                MatTier::Greater
+            } else if nome.starts_with("Perfect ") {
+                MatTier::Perfect
+            } else {
+                MatTier::Normal
+            };
+            Material {
+                socket: Some(soquete.clone()),
+                ..Material::simple(
+                    &format!("socket:{posicao}"),
+                    Action::Socket,
+                    nome,
+                    0,
+                    tier,
+                )
+            }
+        })
+        .collect()
+}
+
+/// Tipo da essência sem o nível (`Greater Essence of Abrasion` → `Essence of Abrasion`).
+pub fn essence_type(name: &str) -> String {
+    for nivel in ["Lesser ", "Greater ", "Perfect "] {
+        if let Some(resto) = name.strip_prefix(nivel) {
+            return resto.to_string();
+        }
+    }
+    name.to_string()
+}
+
+// ─────────────────────────── valores e textos ───────────────────────────
+
+static FAIXA: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\((-?\d+(?:\.\d+)?)[—–-](-?\d+(?:\.\d+)?)\)").expect("padrão fixo")
+});
+
+/// As faixas `(a—b)` do texto, na ordem.
+pub fn ranges_of(text: &str) -> Vec<(f64, f64)> {
+    FAIXA
+        .captures_iter(text)
+        .map(|achado| {
+            (
+                achado[1].parse().unwrap_or_default(),
+                achado[2].parse().unwrap_or_default(),
+            )
+        })
+        .collect()
+}
+
+/// Arredonda como o `Math.round` do JavaScript: meio para cima, inclusive no negativo.
+fn js_round(valor: f64) -> f64 {
+    (valor + 0.5).floor()
+}
+
+/// Quantas casas decimais o número tem escrito.
+fn decimals(valor: f64) -> u32 {
+    format!("{valor}")
+        .split_once('.')
+        .map_or(0, |(_, casas)| casas.len() as u32)
+}
+
+/// Sorteia um valor dentro da faixa. Faixa inteira sorteia inteiro; com decimal, mantém as casas.
+fn roll(min: f64, max: f64, rnd: &mut dyn FnMut() -> f64) -> f64 {
+    let casas = decimals(min).max(decimals(max));
+    if casas > 0 {
+        let escala = 10f64.powi(casas as i32);
+        js_round((min + rnd() * (max - min)) * escala) / escala
+    } else {
+        (min + rnd() * (max - min + 1.0)).floor()
+    }
+}
+
+/// Sorteia todos os valores de uma linha.
+pub fn roll_values(row: &CraftRow, rnd: &mut dyn FnMut() -> f64) -> Vec<f64> {
+    ranges_of(&row.en)
+        .into_iter()
+        .map(|(min, max)| roll(min, max, rnd))
+        .collect()
+}
+
+/// Idioma do texto do modificador.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModLang {
+    En,
+    Pt,
+}
+
+/// Troca cada faixa do texto pelo valor correspondente.
+fn fill(text: &str, valores: &[Option<String>]) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut fim_anterior = 0;
+    for (posicao, lugar) in FAIXA.find_iter(text).enumerate() {
+        out.push_str(&text[fim_anterior..lugar.start()]);
+        if let Some(Some(valor)) = valores.get(posicao) {
+            out.push_str(valor);
+        }
+        fim_anterior = lugar.end();
+    }
+    out.push_str(&text[fim_anterior..]);
+    out
+}
+
+/// O texto na língua pedida; cai no inglês quando não há português.
+fn text_of(row: &CraftRow, lang: ModLang) -> &str {
+    if lang == ModLang::Pt && !row.pt.is_empty() {
+        &row.pt
+    } else {
+        &row.en
+    }
+}
+
+/// Número como o JavaScript escreve.
+fn number_text(valor: f64) -> String {
+    if valor.fract() == 0.0 && valor.is_finite() {
+        format!("{}", valor as i64)
+    } else {
+        format!("{valor}")
+    }
+}
+
+/// Texto do modificador com os valores rolados no lugar das faixas.
+pub fn mod_text(modificador: &CraftMod, lang: ModLang) -> String {
+    let valores: Vec<Option<String>> = modificador
+        .vals
+        .iter()
+        .map(|valor| Some(number_text(*valor)))
+        .collect();
+    fill(text_of(&modificador.row, lang), &valores)
+}
+
+/// Texto genérico da família: as faixas viram `#`.
+pub fn generic_text(row: &CraftRow, lang: ModLang) -> String {
+    let texto = text_of(row, lang);
+    let quantas = FAIXA.find_iter(texto).count();
+    fill(texto, &vec![Some("#".to_string()); quantas])
+}
+
+// ─────────────────────────────── tiers ───────────────────────────────
+
+/// Tier de cada linha: T1 é o nível mais alto da família, como no jogo.
+pub type TierMap = HashMap<String, u32>;
+
+fn tier_key(row: &CraftRow) -> String {
+    format!("{}|{}|{}", row.fam, row.gen.code(), row.lvl)
+}
+
+/// Monta o mapa de tiers da classe.
+pub fn tier_map(data: &CraftClassData) -> TierMap {
+    let mut por_familia: HashMap<String, Vec<u32>> = HashMap::new();
+    for linha in data
+        .mods
+        .iter()
+        .chain(&data.essences)
+        .chain(&data.desecrated)
+    {
+        let chave = format!("{}|{}", linha.fam, linha.gen.code());
+        let niveis = por_familia.entry(chave).or_default();
+        if !niveis.contains(&linha.lvl) {
+            niveis.push(linha.lvl);
+        }
+    }
+    let mut out = TierMap::new();
+    for (chave, mut niveis) in por_familia {
+        niveis.sort_unstable_by(|a, b| b.cmp(a));
+        for (posicao, nivel) in niveis.into_iter().enumerate() {
+            out.insert(format!("{chave}|{nivel}"), posicao as u32 + 1);
+        }
+    }
+    out
+}
+
+/// Tier de uma linha (1 é o melhor).
+pub fn tier_of(tiers: &TierMap, row: &CraftRow) -> u32 {
+    tiers.get(&tier_key(row)).copied().unwrap_or(1)
+}
+
+// ─────────────────────────────── pool ───────────────────────────────
+
+static UID: AtomicU64 = AtomicU64::new(1);
+
+/// Próximo identificador de modificador.
+pub fn new_uid() -> u64 {
+    UID.fetch_add(1, Ordering::Relaxed)
+}
+
+fn count(item: &CraftItem, gen: Side) -> usize {
+    item.mods
+        .iter()
+        .filter(|modificador| modificador.row.gen == gen)
+        .count()
+}
+
+/// Cabe mais um modificador deste lado, no limite da raridade dada?
+pub fn slot_open(item: &CraftItem, gen: Side, rarity: Rarity) -> bool {
+    count(item, gen) < max_per_side(rarity)
+}
+
+/// O que restringe o sorteio agora.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct PoolOpts {
+    /// Nível mínimo da moeda (Greater/Perfect).
+    pub min_lvl: u32,
+    /// Só prefixo ou só sufixo.
+    pub side: Option<Side>,
+    /// Raridade a considerar; `None` usa a do item.
+    pub rarity: Option<Rarity>,
+}
+
+/// Linhas que podem ser sorteadas agora: nível do item, nível da moeda, família fora do item e lado
+/// com vaga.
+pub fn eligible_rows<'d>(
+    item: &CraftItem,
+    data: &'d CraftClassData,
+    opts: PoolOpts,
+) -> Vec<&'d CraftRow> {
+    let familias: HashSet<&str> = item
+        .mods
+        .iter()
+        .map(|modificador| modificador.row.fam.as_str())
+        .collect();
+    let rarity = opts.rarity.unwrap_or(item.rarity);
+    data.mods
+        .iter()
+        .filter(|linha| {
+            linha.w > 0.0
+                && linha.lvl <= item.ilvl
+                && linha.lvl >= opts.min_lvl
+                && !familias.contains(linha.fam.as_str())
+                && opts.side.is_none_or(|lado| linha.gen == lado)
+                && slot_open(item, linha.gen, rarity)
+        })
+        .collect()
+}
+
+/// Sorteia uma linha pelo peso.
+pub fn pick_weighted<'r>(rows: &[&'r CraftRow], rnd: &mut dyn FnMut() -> f64) -> Option<&'r CraftRow> {
+    let total: f64 = rows.iter().map(|linha| linha.w).sum();
+    if total == 0.0 {
+        return None;
+    }
+    let mut x = rnd() * total;
+    for linha in rows {
+        x -= linha.w;
+        if x < 0.0 {
+            return Some(linha);
+        }
+    }
+    rows.last().copied()
+}
+
+// ─────────────────────────────── aplicar ───────────────────────────────
+
+fn make_mod(row: &CraftRow, rnd: &mut dyn FnMut() -> f64, src: ModSource) -> CraftMod {
+    CraftMod {
+        uid: new_uid(),
+        row: row.clone(),
+        vals: roll_values(row, rnd),
+        src,
+        fractured: false,
+        unrevealed: false,
+        altered: false,
+        lord: None,
+        min_lvl: 0,
+    }
+}
+
+/// Sorteia e põe um modificador no item. `None` quando a pool está vazia.
+fn add_random(
+    item: &mut CraftItem,
+    data: &CraftClassData,
+    rnd: &mut dyn FnMut() -> f64,
+    min_lvl: u32,
+    side: Option<Side>,
+    same_tag: bool,
+) -> Option<CraftMod> {
+    let mut rows = eligible_rows(
+        item,
+        data,
+        PoolOpts {
+            min_lvl,
+            side,
+            rarity: None,
+        },
+    );
+    if same_tag {
+        // Homogenising: só modificadores que dividem alguma etiqueta com os que o item já tem.
+        let etiquetas: HashSet<&str> = item
+            .mods
+            .iter()
+            .flat_map(|modificador| modificador.row.tags.iter().map(String::as_str))
+            .collect();
+        rows.retain(|linha| {
+            linha
+                .tags
+                .iter()
+                .any(|etiqueta| etiquetas.contains(etiqueta.as_str()))
+        });
+    }
+    let row = pick_weighted(&rows, rnd)?.clone();
+    let modificador = make_mod(&row, rnd, ModSource::Explicit);
+    item.mods.push(modificador.clone());
+    Some(modificador)
+}
+
+/// Tira um modificador removível (não fraturado). `None` quando não há nenhum.
+fn remove_one(
+    item: &mut CraftItem,
+    rnd: &mut dyn FnMut() -> f64,
+    side: Option<Side>,
+    lowest: bool,
+    only_desecrated: bool,
+) -> Option<CraftMod> {
+    let candidatos: Vec<usize> = item
+        .mods
+        .iter()
+        .enumerate()
+        .filter(|(_, modificador)| {
+            !modificador.fractured
+                && side.is_none_or(|lado| modificador.row.gen == lado)
+                && (!only_desecrated || modificador.src == ModSource::Desecrated)
+        })
+        .map(|(posicao, _)| posicao)
+        .collect();
+    if candidatos.is_empty() {
+        return None;
+    }
+    let escolhido = if lowest {
+        // Whittling: tira o de nível mais baixo. Empate fica com o primeiro, como no `reduce`.
+        *candidatos
+            .iter()
+            .reduce(|melhor, atual| {
+                if item.mods[*atual].row.lvl < item.mods[*melhor].row.lvl {
+                    atual
+                } else {
+                    melhor
+                }
+            })
+            .expect("a lista não está vazia")
+    } else {
+        candidatos[(rnd() * candidatos.len() as f64).floor() as usize]
+    };
+    Some(item.mods.remove(escolhido))
+}
+
+fn side_of(omen: Option<&Omen>) -> Option<Side> {
+    match omen.map(|pressagio| pressagio.effect) {
+        Some(Effect::Sinistral) => Some(Side::Prefix),
+        Some(Effect::Dextral) => Some(Side::Suffix),
+        _ => None,
+    }
+}
+
+/// Modificador profanado ainda sem revelar: só ocupa a vaga do lado.
+/// `min_lvl` é o piso do osso (Ancient = 40), cobrado na hora de revelar.
+fn unrevealed(item: &mut CraftItem, gen: Side, min_lvl: u32) -> CraftMod {
+    let uid = new_uid();
+    let modificador = CraftMod {
+        uid,
+        row: CraftRow {
+            id: format!("unrevealed-{uid}"),
+            fam: format!("__unrevealed_{uid}"),
+            gen,
+            ..CraftRow::default()
+        },
+        vals: Vec::new(),
+        src: ModSource::Desecrated,
+        fractured: false,
+        unrevealed: true,
+        altered: false,
+        lord: None,
+        min_lvl,
+    };
+    item.mods.push(modificador.clone());
+    modificador
+}
+
+/// Por que o material não serve agora (`None` = serve). Não altera o item.
+pub fn why_not(
+    item: &CraftItem,
+    data: &CraftClassData,
+    mat: &Material,
+    omen: Option<&Omen>,
+) -> Option<ApplyError> {
+    match apply(item, data, mat, omen, &mut || 0.5) {
+        ApplyResult::Ok { .. } => None,
+        ApplyResult::Err(erro) => Some(erro),
+    }
+}
+
+/// Usa o material no item. Devolve uma cópia nova; o original não muda.
+pub fn apply(
+    src: &CraftItem,
+    data: &CraftClassData,
+    mat: &Material,
+    omen: Option<&Omen>,
+    rnd: &mut dyn FnMut() -> f64,
+) -> ApplyResult {
+    if let Some(pressagio) = omen {
+        if !pressagio.actions.contains(&OmenAction::On(mat.action)) {
+            return fail("craft.err.omen");
+        }
+    }
+    if src.corrupted {
+        return fail("craft.err.corrupted");
+    }
+    let mut item = src.clone();
+    let mut added: Vec<CraftMod> = Vec::new();
+    let mut removed: Vec<CraftMod> = Vec::new();
+    let min = mat.min_lvl;
+    let side = side_of(omen);
+    let efeito = omen.map(|pressagio| pressagio.effect);
+
+    match mat.action {
+        Action::Transmute => {
+            if src.rarity != Rarity::Normal {
+                return fail("craft.err.needNormal");
+            }
+            item.rarity = Rarity::Magic;
+            let Some(modificador) = add_random(&mut item, data, rnd, min, None, false) else {
+                return fail("craft.err.noPool");
+            };
+            added.push(modificador);
+        }
+        Action::Augment => {
+            if src.rarity != Rarity::Magic {
+                return fail("craft.err.needMagic");
+            }
+            if item.mods.len() >= 2 {
+                return fail("craft.err.full");
+            }
+            let Some(modificador) = add_random(&mut item, data, rnd, min, None, false) else {
+                return fail("craft.err.noPool");
+            };
+            added.push(modificador);
+        }
+        Action::Regal => {
+            if src.rarity != Rarity::Magic {
+                return fail("craft.err.needMagic");
+            }
+            item.rarity = Rarity::Rare;
+            let Some(modificador) = add_random(&mut item, data, rnd, min, None, false) else {
+                return fail("craft.err.noPool");
+            };
+            added.push(modificador);
+        }
+        Action::Alchemy => {
+            if src.rarity != Rarity::Normal {
+                return fail("craft.err.needNormal");
+            }
+            item.rarity = Rarity::Rare;
+            // Com presságio de lado: 3 do lado escolhido e 1 do outro (o raro aceita 3 por lado).
+            for passo in 0..4 {
+                let so = side.map(|lado| if passo < 3 { lado } else { lado.other() });
+                let Some(modificador) = add_random(&mut item, data, rnd, min, so, false) else {
+                    return fail("craft.err.noPool");
+                };
+                added.push(modificador);
+            }
+        }
+        Action::Exalt => {
+            if src.rarity != Rarity::Rare {
+                return fail("craft.err.needRare");
+            }
+            let quantos = if efeito == Some(Effect::Greater) { 2 } else { 1 };
+            if item.mods.len() + quantos > 6 {
+                return fail("craft.err.full");
+            }
+            for _ in 0..quantos {
+                if let Some(lado) = side {
+                    if !slot_open(&item, lado, item.rarity) {
+                        return fail(if lado == Side::Prefix {
+                            "craft.err.noPrefix"
+                        } else {
+                            "craft.err.noSuffix"
+                        });
+                    }
+                }
+                let Some(modificador) = add_random(
+                    &mut item,
+                    data,
+                    rnd,
+                    min,
+                    side,
+                    efeito == Some(Effect::Homogenising),
+                ) else {
+                    return fail("craft.err.noPool");
+                };
+                added.push(modificador);
+            }
+        }
+        Action::Chaos => {
+            if src.rarity != Rarity::Rare {
+                return fail("craft.err.needRare");
+            }
+            let Some(saiu) = remove_one(
+                &mut item,
+                rnd,
+                side,
+                efeito == Some(Effect::Whittling),
+                false,
+            ) else {
+                return fail(if side.is_some() {
+                    "craft.err.noSideMods"
+                } else {
+                    "craft.err.noRemovable"
+                });
+            };
+            removed.push(saiu);
+            let Some(modificador) = add_random(&mut item, data, rnd, min, None, false) else {
+                return fail("craft.err.noPool");
+            };
+            added.push(modificador);
+        }
+        Action::Annul => {
+            if src.rarity == Rarity::Normal {
+                return fail("craft.err.needMagicOrRare");
+            }
+            let quantos = if efeito == Some(Effect::Greater) { 2 } else { 1 };
+            for _ in 0..quantos {
+                let Some(saiu) = remove_one(
+                    &mut item,
+                    rnd,
+                    side,
+                    false,
+                    efeito == Some(Effect::Light),
+                ) else {
+                    return fail(if efeito == Some(Effect::Light) {
+                        "craft.err.noDesecrated"
+                    } else if side.is_some() {
+                        "craft.err.noSideMods"
+                    } else {
+                        "craft.err.noRemovable"
+                    });
+                };
+                removed.push(saiu);
+            }
+            if item.rarity == Rarity::Magic && item.mods.is_empty() {
+                item.rarity = Rarity::Normal;
+            }
+        }
+        Action::Divine => {
+            if item.mods.is_empty() {
+                return fail("craft.err.noMods");
+            }
+            for modificador in &mut item.mods {
+                modificador.vals = roll_values(&modificador.row, rnd);
+            }
+            return ApplyResult::Ok {
+                item,
+                added,
+                removed,
+                rerolled: true,
+            };
+        }
+        Action::Fracture => {
+            if src.rarity != Rarity::Rare || src.mods.len() < 4 {
+                return fail("craft.err.fractureNeed4");
+            }
+            if src.mods.iter().any(|modificador| modificador.fractured) {
+                return fail("craft.err.alreadyFractured");
+            }
+            let candidatos: Vec<usize> = item
+                .mods
+                .iter()
+                .enumerate()
+                .filter(|(_, modificador)| !modificador.unrevealed)
+                .map(|(posicao, _)| posicao)
+                .collect();
+            if candidatos.is_empty() {
+                return fail("craft.err.noRemovable");
+            }
+            let escolhido = candidatos[(rnd() * candidatos.len() as f64).floor() as usize];
+            item.mods[escolhido].fractured = true;
+            return ApplyResult::Ok {
+                item,
+                added,
+                removed,
+                rerolled: false,
+            };
+        }
+        Action::Desecrate => {
+            if src.rarity != Rarity::Rare {
+                return fail("craft.err.needRare");
+            }
+            if let Some(maximo) = mat.max_ilvl {
+                if src.ilvl > maximo {
+                    return fail_n("craft.err.maxIlvl", maximo);
+                }
+            }
+            if efeito.is_some_and(Effect::is_lord)
+                && !["weapon", "jewellery"].contains(&data.group.as_str())
+            {
+                return fail("craft.err.omenLord");
+            }
+            if efeito == Some(Effect::Putrefaction) {
+                // Troca tudo por até 6 não revelados e corrompe o item.
+                item.mods.clear();
+                for gen in [
+                    Side::Prefix,
+                    Side::Suffix,
+                    Side::Prefix,
+                    Side::Suffix,
+                    Side::Prefix,
+                    Side::Suffix,
+                ] {
+                    added.push(unrevealed(&mut item, gen, min));
+                }
+                item.corrupted = true;
+                return ApplyResult::Ok {
+                    item,
+                    added,
+                    removed,
+                    rerolled: false,
+                };
+            }
+            if src
+                .mods
+                .iter()
+                .any(|modificador| modificador.src == ModSource::Desecrated)
+            {
+                return fail("craft.err.hasDesecrated");
+            }
+            let abertos: Vec<Side> = [Side::Prefix, Side::Suffix]
+                .into_iter()
+                .filter(|lado| {
+                    slot_open(&item, *lado, item.rarity) && side.is_none_or(|so| *lado == so)
+                })
+                .collect();
+            if abertos.is_empty() {
+                return fail(match side {
+                    Some(Side::Prefix) => "craft.err.noPrefix",
+                    Some(Side::Suffix) => "craft.err.noSuffix",
+                    None => "craft.err.full",
+                });
+            }
+            let gen = abertos[(rnd() * abertos.len() as f64).floor() as usize];
+            let mut novo = unrevealed(&mut item, gen, min);
+            if let Some(lorde) = efeito.and_then(Effect::lord_name) {
+                novo.lord = Some(lorde.to_string());
+            }
+            if mat.altered {
+                novo.altered = true;
+            }
+            if let Some(ultimo) = item.mods.last_mut() {
+                ultimo.lord = novo.lord.clone();
+                ultimo.altered = novo.altered;
+            }
+            added.push(novo);
+        }
+        Action::Flux => {
+            if src.rarity == Rarity::Normal {
+                return fail("craft.err.needMagicOrRare");
+            }
+            let Some(fluxo) = &mat.flux else {
+                return fail("craft.err.noPool");
+            };
+            let destinos = rows_of_family(data, &fluxo.to);
+            let alvos: Vec<usize> = item
+                .mods
+                .iter()
+                .enumerate()
+                .filter(|(_, modificador)| {
+                    fluxo.from.contains(&modificador.row.fam) && !modificador.fractured
+                })
+                .map(|(posicao, _)| posicao)
+                .collect();
+            if alvos.is_empty() || destinos.is_empty() {
+                return fail("craft.err.noResist");
+            }
+            if item
+                .mods
+                .iter()
+                .any(|modificador| modificador.row.fam == fluxo.to)
+            {
+                return fail("craft.err.sameFamily");
+            }
+            for posicao in alvos {
+                // O item só pode ter uma resistência desse tipo.
+                if item
+                    .mods
+                    .iter()
+                    .any(|modificador| modificador.row.fam == fluxo.to)
+                {
+                    break;
+                }
+                let antigo = item.mods[posicao].clone();
+                // Mesmo tier da família de origem; o valor mantém a posição dentro da faixa.
+                let origem = rows_of_family(data, &antigo.row.fam);
+                let indice = origem
+                    .iter()
+                    .position(|linha| linha.id == antigo.row.id)
+                    .unwrap_or(0);
+                let destino = destinos[indice.min(destinos.len() - 1)];
+                let fracao = match ranges_of(&antigo.row.en).first() {
+                    Some((baixo, alto)) if *alto > *baixo => {
+                        (antigo.vals.first().copied().unwrap_or(*baixo) - baixo) / (alto - baixo)
+                    }
+                    _ => 0.5,
+                };
+                let vals = match ranges_of(&destino.en).first() {
+                    Some((baixo, alto)) => vec![js_round(baixo + fracao * (alto - baixo))],
+                    None => Vec::new(),
+                };
+                let novo = CraftMod {
+                    uid: new_uid(),
+                    row: destino.clone(),
+                    vals,
+                    src: antigo.src,
+                    fractured: false,
+                    unrevealed: false,
+                    altered: false,
+                    lord: None,
+                    min_lvl: 0,
+                };
+                item.mods[posicao] = novo.clone();
+                removed.push(antigo);
+                added.push(novo);
+            }
+        }
+        Action::Socket => {
+            if src.sockets == 0 {
+                return fail("craft.err.noSockets");
+            }
+            if src.socketed.len() >= src.sockets as usize {
+                return fail("craft.err.socketsFull");
+            }
+            let Some(soquete) = &mat.socket else {
+                return fail("craft.err.noPool");
+            };
+            item.socketed.push(soquete.clone());
+            return ApplyResult::Ok {
+                item,
+                added,
+                removed,
+                rerolled: false,
+            };
+        }
+        Action::Essence => {
+            let Some(row) = &mat.row else {
+                return fail("craft.err.noPool");
+            };
+            // Perfect, corrompida e alloy tiram um modificador em vez de subir a raridade.
+            let perfect = matches!(
+                mat.tier,
+                MatTier::Perfect | MatTier::Corrupted | MatTier::Alloy
+            ) || row.removes;
+            if perfect {
+                if src.rarity != Rarity::Rare {
+                    return fail("craft.err.needRare");
+                }
+            } else if src.rarity != Rarity::Magic {
+                return fail("craft.err.needMagic");
+            }
+            if item
+                .mods
+                .iter()
+                .any(|modificador| modificador.row.fam == row.fam)
+            {
+                return fail("craft.err.sameFamily");
+            }
+            if row.lvl > item.ilvl {
+                return fail_n("craft.err.ilvlLow", row.lvl);
+            }
+            if perfect {
+                // Se o lado do modificador garantido está cheio, a remoção sai desse lado.
+                let de = if slot_open(&item, row.gen, item.rarity) {
+                    None
+                } else {
+                    Some(row.gen)
+                };
+                let Some(saiu) = remove_one(&mut item, rnd, de, false, false) else {
+                    return fail("craft.err.noRemovable");
+                };
+                removed.push(saiu);
+            } else {
+                item.rarity = Rarity::Rare;
+            }
+            if !slot_open(&item, row.gen, item.rarity) {
+                return fail(if row.gen == Side::Prefix {
+                    "craft.err.noPrefix"
+                } else {
+                    "craft.err.noSuffix"
+                });
+            }
+            let modificador = make_mod(row, rnd, ModSource::Essence);
+            item.mods.push(modificador.clone());
+            added.push(modificador);
+        }
+    }
+    ApplyResult::Ok {
+        item,
+        added,
+        removed,
+        rerolled: false,
+    }
+}
+
+/// As linhas de sufixo de uma família, do nível mais alto para o mais baixo.
+fn rows_of_family<'d>(data: &'d CraftClassData, fam: &str) -> Vec<&'d CraftRow> {
+    let mut linhas: Vec<&CraftRow> = data
+        .mods
+        .iter()
+        .filter(|linha| linha.fam == fam && linha.gen == Side::Suffix)
+        .collect();
+    linhas.sort_by_key(|linha| std::cmp::Reverse(linha.lvl));
+    linhas
+}
+
+/// O primeiro profanado por revelar.
+pub fn first_unrevealed(item: &CraftItem) -> Option<&CraftMod> {
+    item.mods.iter().find(|modificador| modificador.unrevealed)
+}
+
+/// As até 3 opções da revelação, do lado do não revelado e de famílias que o item ainda não tem.
+///
+/// Como no jogo, saem dos modificadores **comuns** da classe (os mesmos de um Exalted, pelo nível do item
+/// e acima do piso do osso) e dos **exclusivos** da profanação (Amanamu, Kurgal, Ulaman; só em item de
+/// nível 65 ou mais). Com o Altered Collarbone entram também os Otherworldly. Com presságio de lorde,
+/// pelo menos uma opção é desse lorde. Sem os comuns, item abaixo do 65 e prefixo de armadura (que não
+/// tem exclusivo de prefixo) abriam a revelação vazia.
+pub fn reveal_options<'d>(
+    item: &CraftItem,
+    data: &'d CraftClassData,
+    rnd: &mut dyn FnMut() -> f64,
+) -> Vec<&'d CraftRow> {
+    let Some(posicao) = item.mods.iter().position(|modificador| modificador.unrevealed) else {
+        return Vec::new();
+    };
+    // Sem o não revelado, a vaga dele fica livre para as opções comuns.
+    let mut resto = item.clone();
+    let nao_revelado = resto.mods.remove(posicao);
+    let lado = nao_revelado.row.gen;
+    let comuns = eligible_rows(
+        &resto,
+        data,
+        PoolOpts {
+            min_lvl: nao_revelado.min_lvl,
+            side: Some(lado),
+            rarity: None,
+        },
+    );
+    let familias: HashSet<&str> = resto
+        .mods
+        .iter()
+        .map(|modificador| modificador.row.fam.as_str())
+        .collect();
+    let outros: Vec<&CraftRow> = if nao_revelado.altered {
+        data.sources
+            .iter()
+            .filter(|fonte| fonte.id == "otherworldly")
+            .flat_map(|fonte| fonte.rows.iter())
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let exclusivos = data.desecrated.iter().chain(outros).filter(|linha| {
+        linha.gen == lado
+            && linha.lvl <= item.ilvl
+            && linha.lvl >= nao_revelado.min_lvl
+            && !familias.contains(linha.fam.as_str())
+    });
+    let pool: Vec<&CraftRow> = comuns.into_iter().chain(exclusivos).collect();
+
+    let mut out: Vec<&CraftRow> = Vec::new();
+    let mut pegar = |de: &[&'d CraftRow], out: &mut Vec<&'d CraftRow>| {
+        let sobrando: Vec<&CraftRow> = de
+            .iter()
+            .filter(|linha| !out.iter().any(|escolhida| escolhida.fam == linha.fam))
+            .copied()
+            .collect();
+        if !sobrando.is_empty() {
+            let posicao = (rnd() * sobrando.len() as f64).floor() as usize;
+            out.push(sobrando[posicao.min(sobrando.len() - 1)]);
+        }
+    };
+
+    if let Some(lorde) = &nao_revelado.lord {
+        let do_lorde: Vec<&CraftRow> = pool
+            .iter()
+            .filter(|linha| linha.lord.as_deref() == Some(lorde.as_str()))
+            .copied()
+            .collect();
+        pegar(&do_lorde, &mut out);
+    }
+    let quantas_familias = pool
+        .iter()
+        .map(|linha| linha.fam.as_str())
+        .collect::<HashSet<_>>()
+        .len();
+    while out.len() < 3 && out.len() < quantas_familias {
+        let antes = out.len();
+        pegar(&pool, &mut out);
+        if out.len() == antes {
+            break;
+        }
+    }
+    out
+}
+
+/// Revela: troca o não revelado pela opção escolhida, com valores rolados na hora.
+pub fn reveal(
+    src: &CraftItem,
+    row: &CraftRow,
+    rnd: &mut dyn FnMut() -> f64,
+) -> Option<(CraftItem, CraftMod)> {
+    let mut item = src.clone();
+    let posicao = item
+        .mods
+        .iter()
+        .position(|modificador| modificador.unrevealed)?;
+    if item.mods[posicao].row.gen != row.gen {
+        return None;
+    }
+    let modificador = CraftMod {
+        uid: new_uid(),
+        row: row.clone(),
+        vals: roll_values(row, rnd),
+        src: ModSource::Desecrated,
+        fractured: false,
+        unrevealed: false,
+        altered: false,
+        lord: None,
+        min_lvl: 0,
+    };
+    item.mods[posicao] = modificador.clone();
+    Some((item, modificador))
+}
+
+/// Famílias que também podem vir por essência ou profanação (para as etiquetas da pool).
+pub fn origin_families(data: &CraftClassData) -> (HashSet<String>, HashSet<String>) {
+    let chave = |linha: &CraftRow| format!("{}|{}", linha.fam, linha.gen.code());
+    let essencia = data
+        .essences
+        .iter()
+        .filter(|linha| !linha.alloy)
+        .map(chave)
+        .collect();
+    let profanado = data.desecrated.iter().map(chave).collect();
+    (essencia, profanado)
+}
+
+// ─────────────────────── chances (painel da pool) ───────────────────────
+
+/// Uma família na lista de chances.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PoolGroup {
+    pub fam: String,
+    pub gen: Side,
+    /// As linhas da família, do nível mais alto para o mais baixo, com a chance de cada uma.
+    pub rows: Vec<(CraftRow, f64)>,
+    /// Chance da família (soma dos tiers elegíveis), de 0 a 1.
+    pub chance: f64,
+    /// A família já está no item.
+    pub on_item: bool,
+    /// Peso total da família, elegível ou não.
+    pub total: f64,
+}
+
+/// Chances das famílias para a próxima adição. Sem vaga, a chance é 0 e a lista só mostra o que
+/// existe na pool.
+pub fn pool_groups(
+    item: &CraftItem,
+    data: &CraftClassData,
+    opts: PoolOpts,
+) -> (Vec<PoolGroup>, f64) {
+    let elegiveis = eligible_rows(item, data, opts);
+    let total: f64 = elegiveis.iter().map(|linha| linha.w).sum();
+    let por_id: HashSet<&str> = elegiveis.iter().map(|linha| linha.id.as_str()).collect();
+    let no_item: HashSet<&str> = item
+        .mods
+        .iter()
+        .map(|modificador| modificador.row.fam.as_str())
+        .collect();
+
+    // Mantém a ordem de aparecimento, como o `Map` do app atual.
+    let mut ordem: Vec<String> = Vec::new();
+    let mut por_chave: HashMap<String, PoolGroup> = HashMap::new();
+    for linha in &data.mods {
+        if linha.w <= 0.0 {
+            continue;
+        }
+        let chave = format!("{}|{}", linha.fam, linha.gen.code());
+        let grupo = por_chave.entry(chave.clone()).or_insert_with(|| {
+            ordem.push(chave.clone());
+            PoolGroup {
+                fam: linha.fam.clone(),
+                gen: linha.gen,
+                rows: Vec::new(),
+                chance: 0.0,
+                on_item: no_item.contains(linha.fam.as_str()),
+                total: 0.0,
+            }
+        });
+        let pode = por_id.contains(linha.id.as_str());
+        let chance = if pode && total > 0.0 {
+            linha.w / total
+        } else {
+            0.0
+        };
+        grupo.rows.push((linha.clone(), chance));
+        grupo.chance += chance;
+        grupo.total += linha.w;
+    }
+
+    let mut grupos: Vec<PoolGroup> = ordem
+        .into_iter()
+        .filter_map(|chave| por_chave.remove(&chave))
+        .collect();
+    for grupo in &mut grupos {
+        grupo.rows.sort_by_key(|(linha, _)| std::cmp::Reverse(linha.lvl));
+    }
+    grupos.sort_by(|a, b| {
+        a.gen
+            .code()
+            .cmp(&b.gen.code())
+            .then(
+                b.chance
+                    .partial_cmp(&a.chance)
+                    .unwrap_or(std::cmp::Ordering::Equal),
+            )
+            .then(
+                b.total
+                    .partial_cmp(&a.total)
+                    .unwrap_or(std::cmp::Ordering::Equal),
+            )
+    });
+    (grupos, total)
+}
+
+// ─────────────────────────── dados embutidos ───────────────────────────
+
+const INDEX: &str = include_str!("../../../assets/data/craft/index.json");
+
+/// Os arquivos de classe, um por página do poe2db.
+const CLASSES: &[(&str, &str)] = &[
+    ("Amulets", include_str!("../../../assets/data/craft/Amulets.json")),
+    ("Belts", include_str!("../../../assets/data/craft/Belts.json")),
+    ("Body_Armours_dex", include_str!("../../../assets/data/craft/Body_Armours_dex.json")),
+    ("Body_Armours_dex_int", include_str!("../../../assets/data/craft/Body_Armours_dex_int.json")),
+    ("Body_Armours_int", include_str!("../../../assets/data/craft/Body_Armours_int.json")),
+    ("Body_Armours_str", include_str!("../../../assets/data/craft/Body_Armours_str.json")),
+    ("Body_Armours_str_dex", include_str!("../../../assets/data/craft/Body_Armours_str_dex.json")),
+    ("Body_Armours_str_int", include_str!("../../../assets/data/craft/Body_Armours_str_int.json")),
+    ("Boots_dex", include_str!("../../../assets/data/craft/Boots_dex.json")),
+    ("Boots_dex_int", include_str!("../../../assets/data/craft/Boots_dex_int.json")),
+    ("Boots_int", include_str!("../../../assets/data/craft/Boots_int.json")),
+    ("Boots_str", include_str!("../../../assets/data/craft/Boots_str.json")),
+    ("Boots_str_dex", include_str!("../../../assets/data/craft/Boots_str_dex.json")),
+    ("Boots_str_int", include_str!("../../../assets/data/craft/Boots_str_int.json")),
+    ("Bows", include_str!("../../../assets/data/craft/Bows.json")),
+    ("Bucklers", include_str!("../../../assets/data/craft/Bucklers.json")),
+    ("Crossbows", include_str!("../../../assets/data/craft/Crossbows.json")),
+    ("Foci", include_str!("../../../assets/data/craft/Foci.json")),
+    ("Gloves_dex", include_str!("../../../assets/data/craft/Gloves_dex.json")),
+    ("Gloves_dex_int", include_str!("../../../assets/data/craft/Gloves_dex_int.json")),
+    ("Gloves_int", include_str!("../../../assets/data/craft/Gloves_int.json")),
+    ("Gloves_str", include_str!("../../../assets/data/craft/Gloves_str.json")),
+    ("Gloves_str_dex", include_str!("../../../assets/data/craft/Gloves_str_dex.json")),
+    ("Gloves_str_int", include_str!("../../../assets/data/craft/Gloves_str_int.json")),
+    ("Helmets_dex", include_str!("../../../assets/data/craft/Helmets_dex.json")),
+    ("Helmets_dex_int", include_str!("../../../assets/data/craft/Helmets_dex_int.json")),
+    ("Helmets_int", include_str!("../../../assets/data/craft/Helmets_int.json")),
+    ("Helmets_str", include_str!("../../../assets/data/craft/Helmets_str.json")),
+    ("Helmets_str_dex", include_str!("../../../assets/data/craft/Helmets_str_dex.json")),
+    ("Helmets_str_int", include_str!("../../../assets/data/craft/Helmets_str_int.json")),
+    ("One_Hand_Maces", include_str!("../../../assets/data/craft/One_Hand_Maces.json")),
+    ("Quarterstaves", include_str!("../../../assets/data/craft/Quarterstaves.json")),
+    ("Quivers", include_str!("../../../assets/data/craft/Quivers.json")),
+    ("Rings", include_str!("../../../assets/data/craft/Rings.json")),
+    ("Sceptres", include_str!("../../../assets/data/craft/Sceptres.json")),
+    ("Shields_str", include_str!("../../../assets/data/craft/Shields_str.json")),
+    ("Shields_str_dex", include_str!("../../../assets/data/craft/Shields_str_dex.json")),
+    ("Shields_str_int", include_str!("../../../assets/data/craft/Shields_str_int.json")),
+    ("Spears", include_str!("../../../assets/data/craft/Spears.json")),
+    ("Staves", include_str!("../../../assets/data/craft/Staves.json")),
+    ("Talismans", include_str!("../../../assets/data/craft/Talismans.json")),
+    ("Two_Hand_Maces", include_str!("../../../assets/data/craft/Two_Hand_Maces.json")),
+    ("Wands", include_str!("../../../assets/data/craft/Wands.json")),
+];
+
+/// O índice das classes de craft.
+pub fn index() -> CraftIndex {
+    serde_json::from_str(INDEX).unwrap_or_default()
+}
+
+/// Os dados de uma classe. `None` quando a classe não existe (ou o arquivo está quebrado).
+///
+/// O JSON é lido na hora: são 4,7 MB no total (43 classes desde a expansão de 02/12/2026), e a tela de craft usa
+/// uma classe por vez. Quem chama guarda o resultado.
+pub fn class_data(slug: &str) -> Option<CraftClassData> {
+    let (_, texto) = CLASSES.iter().find(|(nome, _)| *nome == slug)?;
+    serde_json::from_str(texto).ok()
+}
+
+/// Os slugs das classes que entram no binário.
+pub fn class_slugs() -> Vec<&'static str> {
+    CLASSES.iter().map(|(slug, _)| *slug).collect()
+}
+
+// ─────────────────────────────── testes ───────────────────────────────
+//
+// Porte de `scripts/test-craft-engine.mjs`: o mesmo gerador de números (congruência linear com
+// semente 12345), os mesmos dados (`Bows.json` e `Rings.json`) e as mesmas conferências. Cada teste
+// começa com a semente do zero, então o resultado não depende da ordem em que rodam.
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    /// O gerador do teste do app atual: `seed = (seed * 1664525 + 1013904223) % 2^32`.
+    ///
+    /// Em JavaScript a conta cabe no `Number` sem perder precisão (o maior produto é 2^52), então o
+    /// `u64` daqui dá exatamente a mesma sequência.
+    fn lcg() -> impl FnMut() -> f64 {
+        let mut semente: u64 = 12345;
+        move || {
+            semente = (semente * 1_664_525 + 1_013_904_223) % 4_294_967_296;
+            semente as f64 / 4_294_967_296.0
+        }
+    }
+
+    fn arco() -> CraftClassData {
+        class_data("Bows").expect("Bows.json tem de abrir")
+    }
+
+    fn anel() -> CraftClassData {
+        class_data("Rings").expect("Rings.json tem de abrir")
+    }
+
+    /// Um arco novo, nível 82, como o `fresh()` do teste original.
+    fn novo_item(data: &CraftClassData) -> CraftItem {
+        let base = data
+            .bases
+            .iter()
+            .find(|base| base.name == "Fanatic Bow")
+            .or_else(|| data.bases.last())
+            .expect("a classe tem base")
+            .clone();
+        CraftItem {
+            slug: data.slug.clone(),
+            base,
+            ilvl: 82,
+            rarity: Rarity::Normal,
+            mods: Vec::new(),
+            corrupted: false,
+            sockets: 2,
+            socketed: Vec::new(),
+        }
+    }
+
+    fn moeda(id: &str) -> &'static Material {
+        currency(id).expect("a moeda existe")
+    }
+
+    /// Usa o material e devolve o item, exigindo que tenha dado certo.
+    fn usar(
+        item: &CraftItem,
+        data: &CraftClassData,
+        mat: &Material,
+        pressagio: Option<&Omen>,
+        rnd: &mut dyn FnMut() -> f64,
+    ) -> CraftItem {
+        match apply(item, data, mat, pressagio, rnd) {
+            ApplyResult::Ok { item, .. } => item,
+            ApplyResult::Err(erro) => panic!("não devia falhar: {}", erro.key),
+        }
+    }
+
+    fn do_lado(item: &CraftItem, gen: Side) -> usize {
+        item.mods
+            .iter()
+            .filter(|modificador| modificador.row.gen == gen)
+            .count()
+    }
+
+    #[test]
+    fn os_arquivos_de_craft_abrem() {
+        let indice = index();
+        // 13 do app em Electron e 30 da expansão de 02/12/2026 (luvas, botas, elmos, broquéis, focos, aljavas e armas).
+        assert_eq!(indice.classes.len(), 43);
+        assert_eq!(class_slugs().len(), 43);
+        for classe in &indice.classes {
+            let dados = class_data(&classe.slug)
+                .unwrap_or_else(|| panic!("{} tem de abrir", classe.slug));
+            assert_eq!(dados.slug, classe.slug);
+            assert_eq!(dados.bases.len(), classe.bases as usize);
+            assert!(!dados.mods.is_empty());
+        }
+    }
+
+    #[test]
+    fn transmutacao_augmentacao_regal_e_exalted() {
+        let data = arco();
+        let mut rnd = lcg();
+
+        // Transmutação: normal → mágico com 1 mod.
+        let magico = usar(&novo_item(&data), &data, moeda("transmute"), None, &mut rnd);
+        assert_eq!(magico.rarity, Rarity::Magic);
+        assert_eq!(magico.mods.len(), 1);
+        // Não repete em mágico.
+        assert_eq!(
+            apply(&magico, &data, moeda("transmute"), None, &mut rnd).key(),
+            Some("craft.err.needNormal")
+        );
+
+        // Augmentação: o segundo mod é do outro lado.
+        let dois = usar(&magico, &data, moeda("augment"), None, &mut rnd);
+        assert_eq!(dois.mods.len(), 2);
+        assert_eq!(do_lado(&dois, Side::Prefix), 1);
+        assert_eq!(do_lado(&dois, Side::Suffix), 1);
+
+        // Regal: mágico → raro.
+        let raro = usar(&dois, &data, moeda("regal"), None, &mut rnd);
+        assert_eq!(raro.rarity, Rarity::Rare);
+        assert_eq!(raro.mods.len(), 3);
+
+        // Exalted até 6; depois acusa cheio.
+        let mut item = raro;
+        for passo in 0..3 {
+            let resultado = apply(&item, &data, moeda("exalt"), None, &mut rnd);
+            assert!(resultado.is_ok(), "exalted {passo}");
+            item = resultado.item().expect("deu certo").clone();
+        }
+        assert_eq!(item.mods.len(), 6);
+        assert_eq!(
+            apply(&item, &data, moeda("exalt"), None, &mut rnd).key(),
+            Some("craft.err.full")
+        );
+        assert_eq!(do_lado(&item, Side::Prefix), 3);
+        assert_eq!(do_lado(&item, Side::Suffix), 3);
+        // Uma família por modificador.
+        let familias: HashSet<&str> = item
+            .mods
+            .iter()
+            .map(|modificador| modificador.row.fam.as_str())
+            .collect();
+        assert_eq!(familias.len(), 6);
+    }
+
+    #[test]
+    fn chaos_annul_divine_e_fratura() {
+        let data = arco();
+        let mut rnd = lcg();
+        let cheio = {
+            let mut item = usar(&novo_item(&data), &data, moeda("alchemy"), None, &mut rnd);
+            for _ in 0..2 {
+                item = usar(&item, &data, moeda("exalt"), None, &mut rnd);
+            }
+            item
+        };
+        assert_eq!(cheio.mods.len(), 6);
+
+        // Chaos troca um por um.
+        match apply(&cheio, &data, moeda("chaos"), None, &mut rnd) {
+            ApplyResult::Ok {
+                item,
+                added,
+                removed,
+                ..
+            } => {
+                assert_eq!(item.mods.len(), 6);
+                assert_eq!(added.len(), 1);
+                assert_eq!(removed.len(), 1);
+            }
+            ApplyResult::Err(erro) => panic!("chaos falhou: {}", erro.key),
+        }
+
+        // Annulment tira um.
+        let menos_um = usar(&cheio, &data, moeda("annul"), None, &mut rnd);
+        assert_eq!(menos_um.mods.len(), 5);
+
+        // Divine rerrola os valores.
+        match apply(&cheio, &data, moeda("divine"), None, &mut rnd) {
+            ApplyResult::Ok { rerolled, item, .. } => {
+                assert!(rerolled);
+                assert_eq!(item.mods.len(), 6);
+            }
+            ApplyResult::Err(erro) => panic!("divine falhou: {}", erro.key),
+        }
+
+        // Fratura trava um, e um item já fraturado não aceita outra.
+        let fraturado = usar(&cheio, &data, moeda("fracture"), None, &mut rnd);
+        assert_eq!(
+            fraturado
+                .mods
+                .iter()
+                .filter(|modificador| modificador.fractured)
+                .count(),
+            1
+        );
+        assert_eq!(
+            apply(&fraturado, &data, moeda("fracture"), None, &mut rnd).key(),
+            Some("craft.err.alreadyFractured")
+        );
+        // E o fraturado não sai mais.
+        let travado = fraturado
+            .mods
+            .iter()
+            .find(|modificador| modificador.fractured)
+            .expect("tem um fraturado")
+            .uid;
+        for _ in 0..20 {
+            let depois = usar(&fraturado, &data, moeda("annul"), None, &mut rnd);
+            assert!(depois.mods.iter().any(|modificador| modificador.uid == travado));
+        }
+    }
+
+    #[test]
+    fn pressagio_de_lado_no_exalted() {
+        let data = arco();
+        let mut rnd = lcg();
+        let sinistral = omen("om-sin-exal").expect("o presságio existe");
+        let raro = usar(&novo_item(&data), &data, moeda("alchemy"), None, &mut rnd);
+        assert_eq!(raro.mods.len(), 4);
+        if do_lado(&raro, Side::Prefix) < 3 {
+            match apply(&raro, &data, moeda("exalt"), Some(sinistral), &mut rnd) {
+                ApplyResult::Ok { added, .. } => {
+                    assert_eq!(added[0].row.gen, Side::Prefix);
+                }
+                ApplyResult::Err(erro) => panic!("sinistral falhou: {}", erro.key),
+            }
+        }
+        // Presságio na ação errada é recusado.
+        assert_eq!(
+            apply(&raro, &data, moeda("chaos"), Some(sinistral), &mut rnd).key(),
+            Some("craft.err.omen")
+        );
+    }
+
+    #[test]
+    fn greater_e_perfect_respeitam_o_nivel_minimo() {
+        let data = arco();
+        let mut rnd = lcg();
+        for _ in 0..50 {
+            let resultado = apply(
+                &novo_item(&data),
+                &data,
+                moeda("transmute:perfect"),
+                None,
+                &mut rnd,
+            );
+            if let ApplyResult::Ok { item, .. } = resultado {
+                assert!(
+                    item.mods[0].row.lvl >= 70,
+                    "a Perfect só rola mods de nível 70 para cima"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn essencia_em_magico_vira_raro_com_o_mod_garantido() {
+        let data = arco();
+        let mut rnd = lcg();
+        let essencias = essence_materials(&data);
+        assert!(essencias.len() > 5, "o arco tem essências");
+        let escolhida = essencias
+            .iter()
+            .find(|material| {
+                material.tier == MatTier::Normal
+                    && material.row.as_ref().is_some_and(|linha| linha.lvl <= 82)
+            })
+            .expect("tem essência comum que cabe no nível 82")
+            .clone();
+        let garantida = escolhida.row.clone().expect("a essência tem linha");
+
+        let mut magico = usar(&novo_item(&data), &data, moeda("transmute"), None, &mut rnd);
+        // Se o mod sorteado for da mesma família, o item fica sem mods (como no teste original).
+        if magico
+            .mods
+            .iter()
+            .any(|modificador| modificador.row.fam == garantida.fam)
+        {
+            magico.mods.clear();
+        }
+        let raro = usar(&magico, &data, &escolhida, None, &mut rnd);
+        assert_eq!(raro.rarity, Rarity::Rare);
+        assert!(raro
+            .mods
+            .iter()
+            .any(|modificador| modificador.row.fam == garantida.fam));
+        assert!(raro
+            .mods
+            .iter()
+            .any(|modificador| modificador.src == ModSource::Essence));
+        // Em item normal, a essência comum não serve.
+        assert_eq!(
+            apply(&novo_item(&data), &data, &escolhida, None, &mut rnd).key(),
+            Some("craft.err.needMagic")
+        );
+    }
+
+    #[test]
+    fn as_chances_da_proxima_adicao_somam_um() {
+        let data = arco();
+        let mut rnd = lcg();
+        let magico = usar(&novo_item(&data), &data, moeda("transmute"), None, &mut rnd);
+        let (grupos, total) = pool_groups(&magico, &data, PoolOpts::default());
+        let soma: f64 = grupos.iter().map(|grupo| grupo.chance).sum();
+        assert!((soma - 1.0).abs() < 1e-9, "a soma deu {soma}");
+        assert!(total > 0.0);
+        // As famílias vêm agrupadas por lado: primeiro os prefixos.
+        let primeiro_sufixo = grupos
+            .iter()
+            .position(|grupo| grupo.gen == Side::Suffix)
+            .expect("tem sufixos");
+        assert!(grupos[..primeiro_sufixo]
+            .iter()
+            .all(|grupo| grupo.gen == Side::Prefix));
+    }
+
+    #[test]
+    fn profanar_e_revelar() {
+        let data = arco();
+        let mut rnd = lcg();
+        let ossos = bone_materials(&data);
+        assert_eq!(
+            ossos
+                .iter()
+                .map(|osso| osso.name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Gnawed Jawbone", "Preserved Jawbone", "Ancient Jawbone"]
+        );
+
+        let raro = usar(&novo_item(&data), &data, moeda("alchemy"), None, &mut rnd);
+        // O Gnawed só vale até o nível 64.
+        assert_eq!(
+            apply(&raro, &data, &ossos[0], None, &mut rnd).key(),
+            Some("craft.err.maxIlvl")
+        );
+
+        let profanado = usar(&raro, &data, &ossos[1], None, &mut rnd);
+        assert_eq!(profanado.mods.len(), 5);
+        assert_eq!(
+            profanado
+                .mods
+                .iter()
+                .filter(|modificador| modificador.unrevealed)
+                .count(),
+            1
+        );
+        // Um profanado por vez.
+        assert_eq!(
+            apply(&profanado, &data, &ossos[1], None, &mut rnd).key(),
+            Some("craft.err.hasDesecrated")
+        );
+
+        let opcoes = reveal_options(&profanado, &data, &mut rnd);
+        assert!(!opcoes.is_empty() && opcoes.len() <= 3);
+        let familias: HashSet<&str> = opcoes.iter().map(|linha| linha.fam.as_str()).collect();
+        assert_eq!(familias.len(), opcoes.len(), "uma família por opção");
+
+        let escolhida = opcoes[0].clone();
+        let (revelado, posto) = reveal(&profanado, &escolhida, &mut rnd).expect("tem o que revelar");
+        assert!(!revelado
+            .mods
+            .iter()
+            .any(|modificador| modificador.unrevealed));
+        assert_eq!(revelado.mods.len(), 5);
+        assert_eq!(posto.src, ModSource::Desecrated);
+        assert_eq!(posto.row.fam, escolhida.fam);
+    }
+
+    #[test]
+    fn pressagio_do_lorde_garante_uma_opcao_dele() {
+        let data = arco();
+        let mut rnd = lcg();
+        let ossos = bone_materials(&data);
+        let raro = usar(&novo_item(&data), &data, moeda("alchemy"), None, &mut rnd);
+        let blackblooded = omen("om-black").expect("o presságio existe");
+        if let ApplyResult::Ok { item, .. } =
+            apply(&raro, &data, &ossos[1], Some(blackblooded), &mut rnd)
+        {
+            let opcoes = reveal_options(&item, &data, &mut rnd);
+            assert!(opcoes
+                .iter()
+                .any(|linha| linha.lord.as_deref() == Some("kurgal")));
+        }
+    }
+
+    /// Um raro vazio da classe, no nível dado: o profanado cai na vaga que o presságio mandar.
+    fn raro_vazio(data: &CraftClassData, ilvl: u32) -> CraftItem {
+        CraftItem {
+            ilvl,
+            rarity: Rarity::Rare,
+            ..novo_item(data)
+        }
+    }
+
+    /// Profana do lado pedido (com Sinistral/Dextral Necromancy) e devolve o item.
+    fn profanar(
+        data: &CraftClassData,
+        item: &CraftItem,
+        osso: &Material,
+        lado: Side,
+        rnd: &mut dyn FnMut() -> f64,
+    ) -> CraftItem {
+        let pressagio = omen(if lado == Side::Prefix { "om-sin-necro" } else { "om-dex-necro" });
+        usar(item, data, osso, pressagio, rnd)
+    }
+
+    #[test]
+    fn toda_classe_revela_prefixo_e_sufixo() {
+        // O defeito: as opções só vinham dos exclusivos dos lordes. Armadura não tem exclusivo de prefixo
+        // (e o Sceptre não tem nenhum), então a revelação abria vazia e o profanado nunca saía.
+        let mut rnd = lcg();
+        for slug in class_slugs() {
+            let data = class_data(slug).expect("a classe abre");
+            let preserved = bone_materials(&data)
+                .into_iter()
+                .find(|osso| osso.name.starts_with("Preserved"))
+                .expect("todo grupo tem o Preserved");
+            for lado in [Side::Prefix, Side::Suffix] {
+                let profanado = profanar(&data, &raro_vazio(&data, 82), &preserved, lado, &mut rnd);
+                let opcoes = reveal_options(&profanado, &data, &mut rnd);
+                assert_eq!(opcoes.len(), 3, "{slug} {lado:?}: três opções");
+                assert!(opcoes.iter().all(|linha| linha.gen == lado), "{slug}: do lado da vaga");
+                let familias: HashSet<&str> = opcoes.iter().map(|linha| linha.fam.as_str()).collect();
+                assert_eq!(familias.len(), 3, "{slug}: uma família por opção");
+                let (revelado, posto) = reveal(&profanado, opcoes[0], &mut rnd).expect("revela");
+                assert!(!revelado.mods.iter().any(|modificador| modificador.unrevealed), "{slug}");
+                assert_eq!(posto.src, ModSource::Desecrated, "{slug}: continua profanado");
+            }
+        }
+    }
+
+    #[test]
+    fn gnawed_revela_em_item_de_campanha_sem_exclusivo_de_lorde() {
+        // Os exclusivos pedem item 65+; o Gnawed só vai até o 64. Antes a lista ficava vazia.
+        let data = arco();
+        let mut rnd = lcg();
+        let gnawed = &bone_materials(&data)[0];
+        for _ in 0..20 {
+            let profanado = profanar(&data, &raro_vazio(&data, 50), gnawed, Side::Suffix, &mut rnd);
+            let opcoes = reveal_options(&profanado, &data, &mut rnd);
+            assert_eq!(opcoes.len(), 3);
+            assert!(opcoes.iter().all(|linha| linha.lord.is_none() && linha.lvl <= 50));
+        }
+    }
+
+    #[test]
+    fn ancient_so_traz_opcao_de_nivel_40_para_cima() {
+        let mut rnd = lcg();
+        for data in [arco(), anel(), class_data("Body_Armours_str").expect("abre")] {
+            let ancient = bone_materials(&data)
+                .into_iter()
+                .find(|osso| osso.name.starts_with("Ancient"))
+                .expect("tem o Ancient");
+            for lado in [Side::Prefix, Side::Suffix] {
+                for _ in 0..10 {
+                    let profanado = profanar(&data, &raro_vazio(&data, 82), &ancient, lado, &mut rnd);
+                    let opcoes = reveal_options(&profanado, &data, &mut rnd);
+                    assert!(!opcoes.is_empty(), "{}", data.slug);
+                    assert!(opcoes.iter().all(|linha| linha.lvl >= 40), "{}", data.slug);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_revelacao_mistura_comuns_e_exclusivos() {
+        let data = arco();
+        let mut rnd = lcg();
+        let preserved = &bone_materials(&data)[1];
+        let (mut de_lorde, mut comuns) = (0, 0);
+        for _ in 0..60 {
+            let profanado = profanar(&data, &raro_vazio(&data, 82), preserved, Side::Prefix, &mut rnd);
+            for linha in reveal_options(&profanado, &data, &mut rnd) {
+                if linha.lord.is_some() {
+                    de_lorde += 1;
+                } else {
+                    comuns += 1;
+                }
+            }
+        }
+        assert!(de_lorde > 0 && comuns > 0, "lorde {de_lorde}, comuns {comuns}");
+    }
+
+    #[test]
+    fn a_opcao_nao_repete_familia_do_item() {
+        let data = arco();
+        let mut rnd = lcg();
+        let preserved = &bone_materials(&data)[1];
+        for _ in 0..20 {
+            // Raro com 4 modificadores; o profanado ocupa a quinta vaga.
+            let raro = usar(&novo_item(&data), &data, moeda("alchemy"), None, &mut rnd);
+            let profanado = usar(&raro, &data, preserved, None, &mut rnd);
+            let do_item: HashSet<&str> = raro.mods.iter().map(|modificador| modificador.row.fam.as_str()).collect();
+            for linha in reveal_options(&profanado, &data, &mut rnd) {
+                assert!(!do_item.contains(linha.fam.as_str()), "{} já está no item", linha.fam);
+            }
+        }
+    }
+
+    #[test]
+    fn o_presssagio_da_luz_so_tira_profanado() {
+        let data = arco();
+        let mut rnd = lcg();
+        let ossos = bone_materials(&data);
+        let luz = omen("om-light").expect("o presságio existe");
+        let raro = usar(&novo_item(&data), &data, moeda("alchemy"), None, &mut rnd);
+        // Sem profanado, não há o que tirar.
+        assert_eq!(
+            apply(&raro, &data, moeda("annul"), Some(luz), &mut rnd).key(),
+            Some("craft.err.noDesecrated")
+        );
+        // Com um profanado revelado, é ele que sai.
+        let profanado = usar(&raro, &data, &ossos[1], None, &mut rnd);
+        let opcoes = reveal_options(&profanado, &data, &mut rnd);
+        let escolhida = opcoes[0].clone();
+        let (revelado, _) = reveal(&profanado, &escolhida, &mut rnd).expect("revela");
+        match apply(&revelado, &data, moeda("annul"), Some(luz), &mut rnd) {
+            ApplyResult::Ok { removed, .. } => {
+                assert_eq!(removed.len(), 1);
+                assert_eq!(removed[0].src, ModSource::Desecrated);
+            }
+            ApplyResult::Err(erro) => panic!("a luz falhou: {}", erro.key),
+        }
+    }
+
+    #[test]
+    fn putrefaction_corrompe_e_enche_de_nao_revelados() {
+        let data = arco();
+        let mut rnd = lcg();
+        let ossos = bone_materials(&data);
+        let putrefacao = omen("om-putre").expect("o presságio existe");
+        let raro = usar(&novo_item(&data), &data, moeda("alchemy"), None, &mut rnd);
+        let corrompido = usar(&raro, &data, &ossos[1], Some(putrefacao), &mut rnd);
+        assert!(corrompido.corrupted);
+        assert_eq!(corrompido.mods.len(), 6);
+        assert!(corrompido
+            .mods
+            .iter()
+            .all(|modificador| modificador.unrevealed));
+        // Item corrompido não aceita mais moeda.
+        assert_eq!(
+            apply(&corrompido, &data, moeda("exalt"), None, &mut rnd).key(),
+            Some("craft.err.corrupted")
+        );
+    }
+
+    #[test]
+    fn alloys_agem_como_as_essencias_perfect() {
+        let data = arco();
+        let mut rnd = lcg();
+        let alloys = alloy_materials(&data);
+        assert!(alloys.len() >= 3, "o arco tem alloys");
+
+        let raro = usar(&novo_item(&data), &data, moeda("alchemy"), None, &mut rnd);
+        let escolhido = alloys
+            .iter()
+            .find(|material| {
+                material.row.as_ref().is_some_and(|linha| {
+                    linha.lvl <= 82
+                        && !raro
+                            .mods
+                            .iter()
+                            .any(|modificador| modificador.row.fam == linha.fam)
+                })
+            })
+            .expect("tem alloy que serve")
+            .clone();
+        let linha = escolhido.row.clone().expect("o alloy tem linha");
+
+        match apply(&raro, &data, &escolhido, None, &mut rnd) {
+            ApplyResult::Ok { item, removed, .. } => {
+                assert_eq!(removed.len(), 1, "o alloy tira um modificador");
+                assert!(item
+                    .mods
+                    .iter()
+                    .any(|modificador| modificador.row.fam == linha.fam));
+            }
+            ApplyResult::Err(erro) => panic!("alloy falhou: {}", erro.key),
+        }
+        // Em item normal, não serve.
+        assert_eq!(
+            apply(&novo_item(&data), &data, &escolhido, None, &mut rnd).key(),
+            Some("craft.err.needRare")
+        );
+    }
+
+    #[test]
+    fn soquetes_enchem_e_depois_recusam() {
+        let data = arco();
+        let mut rnd = lcg();
+        let soquetaveis = socket_materials(&data);
+        assert!(soquetaveis.len() > 20);
+        assert_eq!(max_sockets(&data), 2);
+
+        let mut item = novo_item(&data);
+        for _ in 0..2 {
+            item = usar(&item, &data, &soquetaveis[0], None, &mut rnd);
+        }
+        assert_eq!(item.socketed.len(), 2);
+        assert_eq!(
+            apply(&item, &data, &soquetaveis[0], None, &mut rnd).key(),
+            Some("craft.err.socketsFull")
+        );
+
+        let sem_soquete = CraftItem {
+            sockets: 0,
+            ..novo_item(&data)
+        };
+        assert_eq!(
+            apply(&sem_soquete, &data, &soquetaveis[0], None, &mut rnd).key(),
+            Some("craft.err.noSockets")
+        );
+    }
+
+    /// Anel com duas resistências: o fluxo converte uma e não duplica a família.
+    #[test]
+    fn fluxos_convertem_resistencia_sem_duplicar() {
+        let data = anel();
+        let mut rnd = lcg();
+
+        let linha_de = |fam: &str, posicao: usize| -> CraftRow {
+            let mut linhas: Vec<&CraftRow> = data
+                .mods
+                .iter()
+                .filter(|linha| linha.fam == fam && linha.gen == Side::Suffix)
+                .collect();
+            linhas.sort_by_key(|linha| std::cmp::Reverse(linha.lvl));
+            linhas[posicao].clone()
+        };
+        let montar = |linha: CraftRow, valor: f64| CraftMod {
+            uid: new_uid(),
+            row: linha,
+            vals: vec![valor],
+            src: ModSource::Explicit,
+            fractured: false,
+            unrevealed: false,
+            altered: false,
+            lord: None,
+            min_lvl: 0,
+        };
+        let item = CraftItem {
+            slug: "Rings".into(),
+            base: data.bases[0].clone(),
+            ilvl: 82,
+            rarity: Rarity::Rare,
+            mods: vec![
+                montar(linha_de("ColdResistance", 0), 40.0),
+                montar(linha_de("LightningResistance", 0), 38.0),
+            ],
+            corrupted: false,
+            sockets: 0,
+            socketed: Vec::new(),
+        };
+
+        let fogo = flux("flux:fire").expect("o fluxo existe");
+        let convertido = usar(&item, &data, fogo, None, &mut rnd);
+        assert_eq!(convertido.mods.len(), 2);
+        assert_eq!(
+            convertido
+                .mods
+                .iter()
+                .filter(|modificador| modificador.row.fam == "FireResistance")
+                .count(),
+            1,
+            "uma conversão só, e a família não duplica"
+        );
+
+        // Sem resistência para converter, não faz nada.
+        let so_fogo = CraftItem {
+            mods: vec![montar(linha_de("FireResistance", 0), 40.0)],
+            ..item.clone()
+        };
+        assert_eq!(
+            apply(&so_fogo, &data, fogo, None, &mut rnd).key(),
+            Some("craft.err.noResist")
+        );
+    }
+
+    #[test]
+    fn altered_collarbone_abre_a_revelacao_otherworldly() {
+        let data = anel();
+        let mut rnd = lcg();
+        let ossos = bone_materials(&data);
+        let alterado = ossos
+            .iter()
+            .find(|osso| osso.altered)
+            .expect("o anel tem Altered Collarbone");
+
+        let raro = CraftItem {
+            slug: "Rings".into(),
+            base: data.bases[0].clone(),
+            ilvl: 82,
+            rarity: Rarity::Rare,
+            mods: Vec::new(),
+            corrupted: false,
+            sockets: 0,
+            socketed: Vec::new(),
+        };
+        let profanado = usar(&raro, &data, alterado, None, &mut rnd);
+        assert!(profanado.mods[0].altered);
+        assert!(!reveal_options(&profanado, &data, &mut rnd).is_empty());
+    }
+
+    #[test]
+    fn pressagio_de_lado_no_alchemy() {
+        let data = arco();
+        let mut rnd = lcg();
+        let sinistral = omen("om-sin-alch").expect("o presságio existe");
+        let dextral = omen("om-dex-alch").expect("o presságio existe");
+
+        let pela_esquerda = usar(
+            &novo_item(&data),
+            &data,
+            moeda("alchemy"),
+            Some(sinistral),
+            &mut rnd,
+        );
+        assert_eq!(pela_esquerda.mods.len(), 4);
+        assert_eq!(do_lado(&pela_esquerda, Side::Prefix), 3);
+        assert_eq!(do_lado(&pela_esquerda, Side::Suffix), 1);
+
+        let pela_direita = usar(
+            &novo_item(&data),
+            &data,
+            moeda("alchemy"),
+            Some(dextral),
+            &mut rnd,
+        );
+        assert_eq!(do_lado(&pela_direita, Side::Suffix), 3);
+        assert_eq!(do_lado(&pela_direita, Side::Prefix), 1);
+    }
+
+    #[test]
+    fn annul_tira_o_ultimo_mod_do_magico_e_volta_a_normal() {
+        let data = arco();
+        let mut rnd = lcg();
+        let magico = usar(&novo_item(&data), &data, moeda("transmute"), None, &mut rnd);
+        let voltou = usar(&magico, &data, moeda("annul"), None, &mut rnd);
+        assert_eq!(voltou.rarity, Rarity::Normal);
+        assert!(voltou.mods.is_empty());
+        // E em item normal não há o que tirar.
+        assert_eq!(
+            apply(&voltou, &data, moeda("annul"), None, &mut rnd).key(),
+            Some("craft.err.needMagicOrRare")
+        );
+    }
+
+    #[test]
+    fn a_fratura_nunca_cai_no_nao_revelado() {
+        let data = arco();
+        let mut rnd = lcg();
+        let ossos = bone_materials(&data);
+        let raro = usar(&novo_item(&data), &data, moeda("alchemy"), None, &mut rnd);
+        let com_profanado = usar(&raro, &data, &ossos[1], None, &mut rnd);
+        assert_eq!(com_profanado.mods.len(), 5);
+
+        for _ in 0..20 {
+            if let ApplyResult::Ok { item, .. } =
+                apply(&com_profanado, &data, moeda("fracture"), None, &mut rnd)
+            {
+                let travado = item
+                    .mods
+                    .iter()
+                    .find(|modificador| modificador.fractured)
+                    .expect("fraturou algo");
+                assert!(!travado.unrevealed, "não dá para fraturar o que não foi revelado");
+            }
+        }
+    }
+
+    // ── contas e textos ──
+
+    #[test]
+    fn as_faixas_do_texto_sao_lidas_em_ordem() {
+        assert_eq!(
+            ranges_of("Adds (4—6) to (7—11) Physical Damage"),
+            vec![(4.0, 6.0), (7.0, 11.0)]
+        );
+        // Com hífen comum e com meia-risca também.
+        assert_eq!(ranges_of("(10-15)% increased"), vec![(10.0, 15.0)]);
+        assert_eq!(ranges_of("(10–15)% increased"), vec![(10.0, 15.0)]);
+        assert_eq!(ranges_of("sem faixa"), Vec::new());
+    }
+
+    #[test]
+    fn o_sorteio_fica_dentro_da_faixa() {
+        let mut rnd = lcg();
+        for _ in 0..200 {
+            let valor = roll(4.0, 6.0, &mut rnd);
+            assert!((4.0..=6.0).contains(&valor), "deu {valor}");
+            assert_eq!(valor.fract(), 0.0, "faixa inteira sorteia inteiro");
+        }
+        // Faixa com decimal mantém a casa.
+        let mut rnd = lcg();
+        for _ in 0..200 {
+            let valor = roll(1.2, 1.8, &mut rnd);
+            assert!((1.2..=1.8).contains(&valor), "deu {valor}");
+            assert_eq!((valor * 10.0).round(), valor * 10.0, "uma casa decimal");
+        }
+    }
+
+    #[test]
+    fn o_texto_do_mod_recebe_os_valores_rolados() {
+        let linha = CraftRow {
+            en: "Adds (4—6) to (7—11) Physical Damage".into(),
+            pt: "Adiciona de (4—6) a (7—11) de dano físico".into(),
+            ..CraftRow::default()
+        };
+        let modificador = CraftMod {
+            uid: 1,
+            row: linha.clone(),
+            vals: vec![5.0, 9.0],
+            src: ModSource::Explicit,
+            fractured: false,
+            unrevealed: false,
+            altered: false,
+            lord: None,
+            min_lvl: 0,
+        };
+        assert_eq!(
+            mod_text(&modificador, ModLang::En),
+            "Adds 5 to 9 Physical Damage"
+        );
+        assert_eq!(
+            mod_text(&modificador, ModLang::Pt),
+            "Adiciona de 5 a 9 de dano físico"
+        );
+        assert_eq!(
+            generic_text(&linha, ModLang::En),
+            "Adds # to # Physical Damage"
+        );
+        // Sem português, cai no inglês.
+        let so_ingles = CraftRow {
+            pt: String::new(),
+            ..linha
+        };
+        assert_eq!(
+            generic_text(&so_ingles, ModLang::Pt),
+            "Adds # to # Physical Damage"
+        );
+    }
+
+    #[test]
+    fn o_tier_1_e_o_nivel_mais_alto_da_familia() {
+        let data = arco();
+        let tiers = tier_map(&data);
+        let mut por_familia: Vec<&CraftRow> = data
+            .mods
+            .iter()
+            .filter(|linha| linha.fam == data.mods[0].fam && linha.gen == data.mods[0].gen)
+            .collect();
+        assert!(por_familia.len() > 1, "a família tem vários tiers");
+        por_familia.sort_by_key(|linha| std::cmp::Reverse(linha.lvl));
+        assert_eq!(tier_of(&tiers, por_familia[0]), 1);
+        assert_eq!(tier_of(&tiers, por_familia[1]), 2);
+        // Linha que não está no mapa vale T1, como no app atual.
+        assert_eq!(tier_of(&tiers, &CraftRow::default()), 1);
+    }
+
+    #[test]
+    fn o_nome_da_essencia_perde_o_nivel() {
+        assert_eq!(
+            essence_type("Greater Essence of Abrasion"),
+            "Essence of Abrasion"
+        );
+        assert_eq!(
+            essence_type("Lesser Essence of Abrasion"),
+            "Essence of Abrasion"
+        );
+        assert_eq!(essence_type("Essence of Abrasion"), "Essence of Abrasion");
+    }
+
+    #[test]
+    fn as_familias_que_vem_de_essencia_ou_profanacao() {
+        let data = arco();
+        let (essencia, profanado) = origin_families(&data);
+        assert!(!essencia.is_empty());
+        assert!(!profanado.is_empty());
+        // Alloy não conta como essência.
+        let alloys = alloy_materials(&data);
+        let do_alloy = alloys[0].row.clone().expect("o alloy tem linha");
+        let chave = format!("{}|{}", do_alloy.fam, do_alloy.gen.code());
+        assert!(!essencia.contains(&chave) || data.essences.iter().any(|linha| !linha.alloy && linha.fam == do_alloy.fam));
+    }
+
+    #[test]
+    fn por_que_o_material_nao_serve() {
+        let data = arco();
+        let novo = novo_item(&data);
+        // Exalted precisa de raro.
+        let erro = why_not(&novo, &data, moeda("exalt"), None).expect("não serve");
+        assert_eq!(erro.key, "craft.err.needRare");
+        // Transmutação serve.
+        assert!(why_not(&novo, &data, moeda("transmute"), None).is_none());
+        // E conferir não muda o item.
+        assert!(novo.mods.is_empty());
+    }
+
+    /// Expansão de 02/12/2026: toda classe do índice abre, tem base e modificador, e o índice é a lista embutida.
+    #[test]
+    fn todas_as_classes_abrem() {
+        let indice = index();
+        let embutidas = class_slugs();
+        let do_indice: Vec<&str> = indice.classes.iter().map(|classe| classe.slug.as_str()).collect();
+        let mut a = do_indice.clone();
+        let mut b = embutidas.clone();
+        a.sort_unstable();
+        b.sort_unstable();
+        assert_eq!(a, b, "index.json e a lista embutida têm de ter as mesmas classes");
+        for info in &indice.classes {
+            let data = class_data(&info.slug).unwrap_or_else(|| panic!("{} não abre", info.slug));
+            assert!(!data.bases.is_empty(), "{} sem base", info.slug);
+            assert!(data.mods.iter().any(|linha| linha.w > 0.0), "{} sem modificador sorteável", info.slug);
+            assert!(data.mods.iter().any(|linha| linha.gen == Side::Prefix), "{} sem prefixo", info.slug);
+            assert!(data.mods.iter().any(|linha| linha.gen == Side::Suffix), "{} sem sufixo", info.slug);
+            assert_eq!(info.bases as usize, data.bases.len(), "{}", info.slug);
+            // Uma transmutação num item novo de nível 82 sempre dá certo.
+            let item = CraftItem {
+                slug: data.slug.clone(),
+                base: data.bases[0].clone(),
+                ilvl: 82,
+                rarity: Rarity::Normal,
+                mods: Vec::new(),
+                corrupted: false,
+                sockets: max_sockets(&data),
+                socketed: Vec::new(),
+            };
+            let mut rnd = lcg();
+            assert!(apply(&item, &data, moeda("transmute"), None, &mut rnd).is_ok(), "{}", info.slug);
+        }
+        assert!(indice.classes.len() >= 13);
+    }
+
+    /// O rótulo da classe usa o nome oficial (`names-pt.json`), no idioma do jogo, com os atributos encurtados.
+    #[test]
+    fn rotulo_da_classe_e_o_nome_do_jogo() {
+        let bruto: serde_json::Value =
+            serde_json::from_str(include_str!("../../../assets/data/names-pt.json")).expect("names-pt.json");
+        let classes = &bruto["classes"];
+        let pt = |en: &str| classes[en].as_str().map(str::to_owned);
+        for info in index().classes {
+            let en = class_name_en(&info.slug);
+            assert!(pt(&en).is_some(), "{en} ({}) sem nome oficial em português", info.slug);
+            let rotulo_pt = class_label(&info, true, pt);
+            let rotulo_en = class_label(&info, false, pt);
+            assert!(rotulo_pt.starts_with(&pt(&en).unwrap_or_default()), "{rotulo_pt}");
+            assert!(rotulo_en.starts_with(&en), "{rotulo_en}");
+        }
+        let info = |slug: &str, attr: &str| CraftClassInfo { slug: slug.into(), attr: attr.into(), ..Default::default() };
+        assert_eq!(class_label(&info("Body_Armours_str_dex", "str_dex"), true, pt), "Peitorais (FOR/DES)");
+        assert_eq!(class_label(&info("Body_Armours_str_dex", "str_dex"), false, pt), "Body Armours (STR/DEX)");
+        assert_eq!(class_label(&info("One_Hand_Maces", ""), true, pt), "Maças de Uma Mão");
+        assert_eq!(class_name_en("Gloves_dex_int"), "Gloves");
+    }
+}

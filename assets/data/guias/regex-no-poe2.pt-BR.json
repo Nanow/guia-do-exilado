@@ -1,0 +1,203 @@
+{
+  "id": "regex-no-poe2",
+  "title": "Regex: o que é e como usar",
+  "category": "campanha",
+  "level": "iniciante",
+  "readMin": 3,
+  "cover": "guias/regex-capa.webp",
+  "desc": "Pare de procurar item no olho: aprenda a achar equipamentos, gemas e {game:waystones} com uma única busca.",
+  "chapters": [
+    {
+      "id": "o-que-e",
+      "title": "O que é uma Regex?",
+      "intro": "Você já perdeu tempo procurando uma arma melhor, botas com velocidade de movimento ou equipamentos com resistência nos vendedores? É justamente para isso que serve uma Regex.",
+      "blocks": [
+        {
+          "t": "p",
+          "text": "Uma **Regex** (expressão regular) deixa você pesquisar vários termos ou modificadores de uma só vez. Resultado: você acha o equipamento certo mais rápido e economiza tempo na campanha e no endgame."
+        },
+        {
+          "t": "p",
+          "text": "No Path of Exile 2, você usa a **barra de pesquisa** (Ctrl+F) nos vendedores e no stash. Ao digitar uma Regex, os itens que você procura ficam **destacados** e os outros ficam **escurecidos**."
+        },
+        {
+          "t": "p",
+          "text": "Por exemplo: em vez de olhar equipamento por equipamento, você faz uma única busca e o jogo destaca tudo o que tem resistência a fogo, frio **ou** elétrico."
+        },
+        {
+          "t": "p",
+          "text": "Também dá para combinar pedidos, procurar um tipo específico de equipamento e até **esconder** o que você não quer."
+        },
+        {
+          "t": "callout",
+          "kind": "good",
+          "text": "**Fique tranquilo:** a busca do jogo tem algumas limitações, mas você não precisa saber programar nem dominar expressões regulares. Neste guia, você aprende a usar de um jeito simples e prático."
+        }
+      ]
+    },
+    {
+      "id": "por-que",
+      "title": "Por que vale a pena?",
+      "intro": "Procurar item no olho cansa e a gente sempre deixa alguma coisa passar. A Regex faz esse trabalho chato por você.",
+      "blocks": [
+        {
+          "t": "stash",
+          "title": "O stash antes e depois da busca",
+          "before": "Sem busca: tudo igual",
+          "after": "Com",
+          "pattern": "\"re res|ld res|ng res\"",
+          "caption": "Só os itens que você quer ficam acesos; o resto escurece."
+        },
+        {
+          "t": "table",
+          "head": [
+            "Na hora de…",
+            "Com Regex você…"
+          ],
+          "rows": [
+            [
+              "Se equipar no vendedor da campanha",
+              "Vê só as peças com vida, resistências e velocidade de movimento"
+            ],
+            [
+              "Arrumar o stash",
+              "Destaca o que serve para a sua build e deixa o resto apagado"
+            ],
+            [
+              "Escolher {game:waystones}",
+              "Mostra o que serve e esconde o que tem modificadores perigosos"
+            ],
+            [
+              "Procurar gemas",
+              "Lista só as gemas que você quer, em buscas de até 250 caracteres"
+            ]
+          ]
+        },
+        {
+          "t": "callout",
+          "kind": "good",
+          "text": "**Na prática:** um vendedor com 40 itens vira uma meia dúzia de candidatos. No endgame, a mesma ideia mostra na hora quais {game:waystones} têm modificadores perigosos."
+        }
+      ]
+    },
+    {
+      "id": "exemplos",
+      "title": "Exemplos prontos",
+      "intro": "Dá para copiar e colar direto no jogo (Ctrl+F, depois Ctrl+V). Todas funcionam com o jogo em inglês.",
+      "blocks": [
+        {
+          "t": "code",
+          "label": "Resistências elementais",
+          "pattern": "\"re res|ld res|ng res\"",
+          "note": "Destaca peças com resistência a fogo, frio ou elétrico."
+        },
+        {
+          "t": "code",
+          "label": "Vida e velocidade de movimento",
+          "pattern": "\"m life\" \"ent sp\"",
+          "note": "Destaca só as peças que têm as duas coisas ao mesmo tempo."
+        },
+        {
+          "t": "code",
+          "label": "Tudo para sobreviver na campanha",
+          "pattern": "\"m life|re res|ld res|ng res|ent sp\"",
+          "note": "Boa para o vendedor: destaca vida, resistências e velocidade de movimento."
+        },
+        {
+          "t": "code",
+          "label": "Procurar bestas sem aljavas",
+          "pattern": "\"!quiver\" \"sbo\"",
+          "note": "Destaca as bestas e esconde as aljavas."
+        },
+        {
+          "t": "code",
+          "label": "{game:Waystones} sem os modificadores perigosos",
+          "pattern": "\"!ele ref|no regen|less recov\"",
+          "note": "Esconde {game:waystones} com reflexão elemental, sem regeneração ou com menos recuperação."
+        },
+        {
+          "t": "callout",
+          "kind": "info",
+          "text": "O jogo muda o texto dos itens de vez em quando. Se uma busca parar de funcionar depois de um patch, é melhor montar de novo pelo Guia do Exilado (próximo capítulo)."
+        }
+      ]
+    },
+    {
+      "id": "no-guia",
+      "title": "Deixe o Guia fazer por você",
+      "intro": "Você nem precisa decorar nada: o Guia do Exilado monta as buscas.",
+      "blocks": [
+        {
+          "t": "p",
+          "text": "Na aba **Regex**, o **Criar** monta a busca enquanto você clica nos equipamentos e modificadores, mostra a Regex pronta e tem o botão **Copiar Regex**. A **Biblioteca** traz buscas prontas para a campanha e **Meus RegEx** guarda as suas."
+        },
+        {
+          "t": "p",
+          "text": "Marque a **estrela** de uma busca e ela aparece no **menu rápido (F6)** dentro do jogo, ao lado do vendedor. Na aba **Mapas**, a busca rápida monta a Regex de {game:waystones} com base nos critérios que você escolheu."
+        },
+        {
+          "t": "callout",
+          "kind": "good",
+          "text": "Com o menu rápido (F6), é só escolher a busca: o Guia abre a barra de pesquisa e cola por você, e o vendedor já filtra na hora, sem apertar Enter. Depois é só clicar nos itens para comprar. Sem o F6, o Guia copia a Regex e você cola com Ctrl+V."
+        }
+      ]
+    },
+    {
+      "id": "dicas",
+      "title": "Se algo der errado",
+      "intro": "Quase sempre é um destes casos.",
+      "blocks": [
+        {
+          "t": "table",
+          "head": [
+            "Problema",
+            "O que fazer"
+          ],
+          "rows": [
+            [
+              "Nada fica destacado",
+              "Confira se o jogo está em inglês e se a busca foi colada inteira"
+            ],
+            [
+              "Destaca coisa demais",
+              "Use uma busca mais específica da Biblioteca ou do Criar"
+            ],
+            [
+              "A busca é cortada",
+              "É grande demais para a barra: o Guia divide em partes e você usa uma de cada vez"
+            ],
+            [
+              "Funcionava e parou",
+              "Um patch mudou o texto: gere a busca de novo pelo Guia"
+            ]
+          ]
+        },
+        {
+          "t": "p",
+          "text": "Fontes consultadas em 30/11/2026: guias da comunidade e testes do próprio app. Alguns detalhes (como o limite de caracteres) variam conforme o patch, então teste no jogo antes de confiar em buscas muito longas."
+        },
+        {
+          "t": "links",
+          "items": [
+            {
+              "label": "Guia de regex (BoostMatch)",
+              "url": "https://boostmatch.gg/blog/poe-2/articles/poe2-regex-search-bar-guide"
+            },
+            {
+              "label": "Regex do PoE2 explicada (VULKK)",
+              "url": "https://vulkk.com/2026/05/29/path-of-exile-2-regex-system-explained/"
+            },
+            {
+              "label": "Guia básico (Mobalytics)",
+              "url": "https://mobalytics.gg/poe-2/profile/lolcohol/guides/poe-2-basic-regex-guide-and-the-search-bar"
+            },
+            {
+              "label": "poe2.re (gerador)",
+              "url": "https://poe2.re"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

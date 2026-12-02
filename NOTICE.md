@@ -1,13 +1,16 @@
+<!-- Porte em Rust: adaptado de guia-do-exilado/NOTICE.md em 02/12/2026 (Fase 7). Vai junto em todo pacote
+     (.deb, .rpm, AppImage, .tar.gz), em /usr/share/doc/guia-do-exilado/. -->
+
 # Avisos de terceiros e créditos
 
 ## Exile-UI
 
-O Guia do Exilado reimplementa, em Angular + Electron, ideias e funções do
+O Guia do Exilado reimplementa, em Rust (e antes em Angular + Electron), ideias e funções do
 [Exile-UI](https://github.com/Lailloken/Exile-UI) (Act-Tracker e search-strings).
-Nenhum código AutoHotkey foi copiado. Os arquivos `public/data/areas.json` e
-`public/data/gems.json` foram **derivados** dos dados do Exile-UI pelo script
+Nenhum código AutoHotkey foi copiado. Os arquivos `assets/data/areas.json` e
+`assets/data/gems.json` foram **derivados** dos dados do Exile-UI pelo script
 `scripts/import-exileui-data.mjs`, e os padrões de modificadores de mapa em
-`public/data/map-mods.json` foram derivados de `map-info 2.txt` pelo script
+`assets/data/map-mods.json` foram derivados de `map-info 2.txt` pelo script
 `scripts/import-map-mods.mjs`. Por isso, o aviso de copyright e a licença
 dele são reproduzidos abaixo:
 
@@ -40,7 +43,7 @@ SOFTWARE.
 A checagem de preço segue o modelo do
 [Exiled Exchange 2](https://github.com/kvan7/Exiled-Exchange-2) (kvan7), fork do
 [Awakened PoE Trade](https://github.com/SnosMe/awakened-poe-trade) (SnosMe). A implementação é própria
-(Angular/Electron); o comportamento de busca, os limites de taxa e os filtros foram estudados no código deles, ambos sob licença MIT:
+(em Rust, como antes em Angular/Electron); o comportamento de busca, os limites de taxa e os filtros foram estudados no código deles, ambos sob licença MIT:
 
 ```
 MIT License
@@ -67,35 +70,48 @@ IMPLIED.
   dados de gemas usados pelo Exile-UI.
 - **[poedb / poe2db](https://poe2db.tw/)**: dados de áreas e níveis usados pelo Exile-UI.
 - Faixas de nível recomendadas por área: Exile-UI.
+- **Simulador de Craft** (`assets/data/craft/`): modificadores, pesos, essências e bases de cada classe de item,
+  gerados das páginas do [poe2db](https://poe2db.tw/) por `scripts/importar-craft-poe2db.py`.
 
 ## Nomes em português
 
-`public/data/names-pt.json` (classes, bases, itens únicos e áreas) foi gerado por
+`assets/data/names-pt.json` (classes, bases, itens únicos e áreas) foi gerado por
 `scripts/import-poe2db-names.mjs` a partir das páginas em português do
 [poe2db](https://poe2db.tw/pt/), que reproduzem os nomes do cliente oficial em pt-BR.
 
 ## Ícones do jogo
 
-Os ícones de minimapa e de itens em `public/icons/game/` (waypoint, portal, checkpoint, NPC de missão,
+Os ícones de minimapa e de itens (waypoint, portal, checkpoint, NPC de missão,
 entrada de área, arena, gemas, anel, runa, frascos...) são arte do **Path of Exile 2 © Grinding Gear Games**,
 usados como referência visual nesta ferramenta de fã gratuita, como no Exile-UI (de onde foram copiados).
 Os demais ícones (ouro, livro, pontos de passiva etc.) foram desenhados para este projeto.
 
+Os ícones de moedas e materiais em `assets/icons/ninja/` (576 imagens: moedas, essências, presságios, runas,
+núcleos d'alma, fragmentos...) e as três ligas em `assets/icons/misc/` também são arte do
+**Path of Exile 2 © Grinding Gear Games**. Os de `ninja/` foram baixados das listas de preço do
+[poe.ninja](https://poe.ninja/poe2) em 30/11/2026, pelo `import-icons.mjs` do app em Electron, e vão embutidos no
+programa para as abas Economia e Guias aparecerem sem pedir imagem à internet.
+
+As figuras das bases de equipamento em `assets/icons/bases/` (435 imagens, as das 43 classes da bancada de Craft)
+também são arte do **Path of Exile 2 © Grinding Gear Games**, baixadas do CDN do [PoE2DB](https://poe2db.tw/) — 172
+pelo `import-poe2db-craft.mjs` do app em Electron (30/11/2026) e 263 em 02/12/2026, para as classes novas — e vão
+embutidas no programa para o cartão do item da bancada.
+
 ## Arte das ascendências (aba Builds)
 
-As ilustrações em `public/builds/` (Deadeye, Gemling Legionnaire, Tactician, Martial Artist, Disciple of Varashta, Lich, Abyssal Lich e Oracle)
+As ilustrações das ascendências (Deadeye, Gemling Legionnaire, Tactician, Martial Artist, Disciple of Varashta, Lich, Abyssal Lich e Oracle)
 são arte oficial do **Path of Exile 2 © Grinding Gear Games** (as "BaseClassIllustrations" das ascendências, baixadas do CDN do PoE2DB em
 30/11/2026), usadas nesta ferramenta de fã gratuita e sem fins comerciais.
 
 ## Missões e recompensas
 
-`public/data/quests.json` (missões e recompensas oficiais) foi gerado por
+`assets/data/quests.json` (missões e recompensas oficiais) foi gerado por
 `scripts/import-poe2db-quests.mjs` a partir da página Quest do
 [poe2db](https://poe2db.tw/us/Quest). 
 
 ## Guia da campanha
 
-`public/data/guide.json` foi **escrito do zero** para este projeto. O guia padrão
+`assets/data/guide.json` foi **escrito do zero** para este projeto. O guia padrão
 do Exile-UI não foi usado: o README dele informa que o guia deriva do
 [exile-leveling](https://github.com/HeartofPhos/exile-leveling), e há indicação de
 que a versão de PoE2 deriva do guia de u/xebtria. Contribuições ao guia precisam ser
@@ -105,7 +121,7 @@ autorais, ou ter permissão explícita do autor original.
 
 - [Cinzel](https://fonts.google.com/specimen/Cinzel) e
   [EB Garamond](https://fonts.google.com/specimen/EB+Garamond), sob a SIL Open Font
-  License 1.1 (distribuídas via Fontsource).
+  License 1.1, embutidas no binário (`assets/fontes/`).
 
 ## Marca
 
@@ -114,4 +130,13 @@ afiliado, endossado nem patrocinado pela Grinding Gear Games. Os nomes de áreas
 aparecem em inglês, como no cliente do jogo, apenas para fins de referência.
 
 
-`public/data/augments.json` (runas, núcleos d'alma e ídolos por tipo de equipamento) deriva dos dados do Exiled Exchange 2 (MIT, © 2020 Alexander Drozdov, kvan7), via `scripts/import-ee2-augments.mjs`.
+`assets/data/augments.json` (runas, núcleos d'alma e ídolos por tipo de equipamento) deriva dos dados do Exiled Exchange 2 (MIT, © 2020 Alexander Drozdov, kvan7), via `scripts/import-ee2-augments.mjs`.
+
+
+## Bibliotecas em Rust
+
+O binário é montado com crates de código aberto sob licenças permissivas (MIT, Apache-2.0, BSD, Zlib, ISC,
+Unicode-3.0), entre elas o [iced](https://github.com/iced-rs/iced) (MIT) para a interface e o
+[iced_layershell](https://github.com/waycrate/exwlshelleventloop) (MIT) para os overlays. A lista completa, com a
+licença de cada uma, sai de `cargo metadata` sobre o `Cargo.lock` do projeto. Nenhuma dependência GPL entra no binário
+(o `cosmic-protocols`, GPL-3.0, ficou de fora de propósito).

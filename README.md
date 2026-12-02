@@ -1,53 +1,117 @@
 # Guia do Exilado
 
-Ferramenta de auxílio para quem joga **Path of Exile 2**, em português do Brasil.
+Ferramenta de auxílio para quem joga **Path of Exile 2**, em português e em inglês. Projeto open source (MIT), inspirado no
+[Exile-UI](https://github.com/Lailloken/Exile-UI) e feito em Rust puro: um executável só, sem navegador embutido e sem
+runtime. *[English below](#english).*
 
-Projeto open source (MIT), inspirado no [Exile-UI](https://github.com/Lailloken/Exile-UI) e feito em Angular + Electron.
-
-- **Download:** [Releases](https://github.com/zahduk/guia-do-exilado/releases/latest)
-- **Como usar:** [Wiki](https://github.com/zahduk/guia-do-exilado/wiki)
 - **Segurança e privacidade:** [SEGURANCA.md](docs/SEGURANCA.md) · [PRIVACIDADE.md](docs/PRIVACIDADE.md)
+- **Limitações conhecidas:** [LIMITACOES.md](docs/LIMITACOES.md)
 - **Créditos:** [NOTICE.md](NOTICE.md)
 
-> No primeiro download o Windows pode avisar "aplicativo não reconhecido" (SmartScreen). Clique em **Mais informações → Executar assim mesmo**. O código-fonte completo está aqui.
+> **Esta versão roda só no Linux.** Quem joga no Windows continua com a versão 0.6.0, em Electron.
 
-## FAQ:
+## O que tem
 
-É pesado? Vai lagar o PC ou o jogo?
-> R: Não, consome aproximadamente 30-50mb de RAM e nada de processador, parece pesado mas é leve.
+- **Campanha:** o guia passo a passo, que avança sozinho lendo o log do jogo, com HUD por cima do jogo, cronômetro por ato,
+  recompensas e desempenho.
+- **Regex:** gerador de buscas para o vendedor e para gemas (até 250 caracteres, em partes), biblioteca e as suas buscas, com
+  um menu rápido dentro do jogo.
+- **Mapas:** leitura do waystone copiado, com notas e perfis de risco.
+- **Guias, Builds e Economia** (preços do poe.ninja).
+- **Ferramentas:** simulador de Craft (BETA), alarmes, notas, macros de chat e diário de trocas.
+- **Checagem de preço** de um item com uma tecla, no site de trade da GGG.
 
-Corro risco de tomar ban?
-> Não, segue todas as normas, regras e padrões da GGG, uma ação por clique, sem OCR (leitura de tela) assim como Exiled Exchange 2, PoE Overlay, ExileUI e etc...
+## Baixar e instalar
 
-É vibe code?
-> Sim e não, sou desenvolvedor pleno há 9 anos (trabalho com ERP) e ninguém programa sem I.A hoje em dia, a não ser que seja maluco. Tem coisas feitas a mão e coisas feita com o Claude, normal.
+Na página de Releases deste repositório:
 
-Vai ter pro PoE1?
-> Sim mas por agora é foco total no PoE2.
+| Arquivo | Para quem | Atualização |
+| --- | --- | --- |
+| `.AppImage` | Qualquer distribuição: um arquivo só, sem instalar | Se atualiza sozinho, conferindo tamanho e SHA-256 |
+| `.deb` | Debian, Ubuntu, Pop!_OS, Mint | O app avisa; quem instala é o gerenciador de pacotes |
+| `.rpm` | Fedora, openSUSE | O app avisa |
+| `.tar.gz` | Quem prefere descompactar e rodar | O app avisa |
 
-## Funcionalidades a caminho:
+Precisa de glibc 2.35 ou mais nova (Ubuntu 22.04, Debian 12, Fedora 36 em diante) e de um desktop Wayland com
+`wlr-layer-shell` para os overlays (COSMIC, KDE, sway, Hyprland; no GNOME o app roda sem overlays). Só foi testado no COSMIC. Detalhes em
+[`empacotamento/linux/LEIA.md`](empacotamento/linux/LEIA.md).
 
-- **Craft simulador**
-- **Profit calculator**
-- **POB/Build planner**
-- **Instill Helper**
-- **Tablet RegEx**
-- **Builds recomendadas**
-- **Estratégias de farm**
-- **ETC**
+**Jogue em janela comum** para clicar no HUD: em fullscreen sem bordas o overlay aparece, mas o jogo prende o mouse (os atalhos
+continuam funcionando).
+
+## Atalhos
+
+O Wayland não deixa um app registrar atalho global, então há dois modos (Configurações → Atalhos):
+
+- **Atalho do sistema** (padrão): você registra cada atalho no próprio desktop, chamando o comando abaixo. O app não lê o
+  teclado. No COSMIC, `scripts/atalhos-cosmic.py` registra todos de uma vez.
+- **Leitura do teclado:** o app lê o teclado e reage só aos atalhos configurados, só com o jogo na frente, sem gravar nada.
+  Exige acesso a `/dev/input` (grupo `input`).
+
+| Comando | O que faz |
+| --- | --- |
+| `guia-do-exilado --acao omnikey` | Copia o item debaixo do mouse e abre o popup |
+| `guia-do-exilado --acao priceCheck` · `priceLocked` | Checagem de preço |
+| `guia-do-exilado --acao macroMenu` | Abre e fecha o menu de macros |
+| `guia-do-exilado --acao regexMenu` | Abre e fecha o menu rápido de regex |
+| `guia-do-exilado --acao macro1` … `macro9` | Manda a macro sem abrir o menu (funciona em tela cheia) |
+| `guia-do-exilado --acao hideout` | Manda `/hideout` |
+| `guia-do-exilado --acao itemWiki` · `itemDb` · `itemMods` · `itemCraft` | Os botões do popup que está à vista |
+| `guia-do-exilado --acao prev` · `next` · `pause` · `toggleHud` | O HUD |
+
+## Perguntas
+
+**É pesado?** Não. Escondido na bandeja, perto de 20 MB de memória; com a janela aberta, perto de 100 MB; os overlays rodam num
+processo à parte, que é dispensado com o jogo fechado. (Medido sem o jogo, em 01/12/2026.)
+
+**Corro risco de tomar ban?** O app segue as regras da GGG: uma tecla do jogador = uma ação, sem ler a memória do jogo, sem
+injetar nada, sem OCR (leitura de tela). Tudo o que ele faz está em [SEGURANCA.md](docs/SEGURANCA.md).
 
 ## Desenvolvimento
 
-Requisitos: Node.js 22+.
+Requisitos: Rust estável (1.88 ou mais novo) e, para compilar, `pkg-config`, `libxkbcommon-dev` e `libwayland-dev`.
 
 ```bash
-npm install
-npm run dev     # Angular + Electron com recarga
-npm run dist    # gera instalador e portátil em release/
+cargo run                                              # abre o app (escondido na bandeja)
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+scripts/empacotar-linux.sh                             # os pacotes em dist/
 ```
 
-Para contribuir, veja [ARQUITETURA.md](docs/ARQUITETURA.md) e [REGRAS.md](docs/REGRAS.md).
+Para contribuir: [ARQUITETURA.md](docs/ARQUITETURA.md) e [REGRAS.md](docs/REGRAS.md). Estado atual: [STATUS.md](docs/STATUS.md).
 
 ## Licença
 
 MIT. Veja [LICENSE](LICENSE). Path of Exile é marca da Grinding Gear Games; este projeto não é afiliado à GGG.
+
+---
+
+## English
+
+A companion tool for **Path of Exile 2**, in Portuguese and English. Open source (MIT), inspired by
+[Exile-UI](https://github.com/Lailloken/Exile-UI), written in pure Rust: a single executable, no embedded browser, no
+runtime.
+
+> **This version runs on Linux only.** Windows players stay on version 0.6.0 (Electron).
+
+**Features:** campaign guide that advances by itself from the game log, with an in-game HUD and act timer · regex builder for
+vendors and gems, with a library and an in-game quick menu · waystone reader · guides, builds and economy (poe.ninja) · tools:
+Craft simulator (BETA), alarms, notes, chat macros, trade log · one-key price check on the GGG trade site.
+
+**Download:** from this repository's Releases page. The AppImage updates itself (size and SHA-256 checked); the `.deb`, `.rpm`
+and `.tar.gz` only tell you there is a new version. Needs glibc 2.35+ and a Wayland desktop with `wlr-layer-shell` for the
+overlays (COSMIC, KDE, sway, Hyprland; on GNOME the app runs without overlays); only tested on COSMIC. **Play in windowed mode** to click the HUD:
+in borderless fullscreen the game grabs the mouse (shortcuts still work).
+
+**Shortcuts:** Wayland does not let an app register global shortcuts, so there are two modes (Settings → Hotkeys): *system
+shortcuts* (default — you bind each one in your desktop to `guia-do-exilado --acao <id>`, and the app never reads the
+keyboard; see the table above) or *keyboard reading* (the app reads `/dev/input`, reacts only to your configured shortcuts,
+only with the game in the foreground, and never records anything).
+
+**Will I get banned?** The app follows GGG's rules: one key press = one action, no memory reading, no injection, no OCR.
+Everything it does is listed in [SEGURANCA.md](docs/SEGURANCA.md); privacy in [PRIVACIDADE.md](docs/PRIVACIDADE.md).
+
+**Development:** stable Rust (1.88+); `cargo run`, `cargo test --workspace`, `cargo clippy --workspace --all-targets`.
+See [ARQUITETURA.md](docs/ARQUITETURA.md).
+
+MIT license. Path of Exile is a trademark of Grinding Gear Games; this project is not affiliated with GGG.

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
+  <!-- Traço de 1,6 numa caixa de 24, igual ao `icon.component.ts` do app atual. A caixa do
+       arquivo é 40 para o desenho nascer centrado e com folga: assim o SVG pode ocupar o botão
+       inteiro e acender junto com ele, sem o ícone encostar nas bordas.
+       A cor abaixo é só marcação: o iced troca o RGB e mantém o alfa (`svg::Style { color }`). -->
+  <g transform="translate(8 8)" fill="none" stroke="#ffffff" stroke-width="1.6"
+     stroke-linecap="round" stroke-linejoin="round">
+    <!-- `gift` do app atual, sem mudança -->
+    <path d="M4 9h16v4H4zM6 13h12v7H6zM12 9v11M12 9S9.5 4.5 7.5 5.5C6 6.3 6.8 9 12 9zM12 9s2.5-4.5 4.5-3.5C18 6.3 17.2 9 12 9z" />
+  </g>
+</svg>

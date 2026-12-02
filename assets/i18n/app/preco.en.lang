@@ -1,0 +1,11 @@
+# Chaves do porte em Rust: checagem de preço (overlay) e prévia do anúncio — Fase 4 e Fase 6.
+# Escrito à mão, como o pt-BR.lang/en.lang desta pasta. Uma chave mora num arquivo só (teste nenhuma_chave_do_porte_repetida).
+pcheck.ago.now = now
+pcheck.ago.min = {n} min. ago
+pcheck.ago.hour = {n} hr. ago
+pcheck.ago.yesterday = yesterday
+pcheck.ago.day = {n} days ago
+pcheck.ago.month = {n} mo. ago
+pcheck.tag.rune = {game:rune}
+pcheck.aug = {game:Rune}: {n} empty socket(s)
+pcheck.augKind.rune = {game:Rune}

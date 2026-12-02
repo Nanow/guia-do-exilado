@@ -1,15 +1,106 @@
 # Privacy policy / Política de privacidade
 
-This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+[English](#english) · [Português](#português)
 
-The only network access the program does on its own is (1) a read of one small public JSON status for the stream badge, from a Cloudflare Worker run by the author (guia-twitch-status.zahduk.workers.dev, which only asks the official Twitch API whether the channel is live), with the public JSON file in this GitHub repository as a fallback (this badge check is always on; it cannot be turned off in the app). The request carries no user data and the app keeps nothing about you; as with any web request, the server sees the IP address. And (2) the update check (enabled by default, can be turned off in Settings → Updates): it reads the latest release information of this repository from the GitHub API and, when the user clicks **Update now**, downloads the new release from GitHub. Links (wiki, poe2db, Craft of Exile) are opened in the user's browser only when the user clicks them.
+## English
 
-Price check also does a warm-up 4 s after start (and when Settings is opened) that downloads the trade site's public data lists and the current prices; no item or personal data is sent. Price check (Settings → Price, can be turned off): when the user presses the price key, the item's search filters (stats, base type, level) are sent to the GGG trade website, and prices are read from poe.ninja. The item text itself, account names, the game log and any personal data are never sent. Item icons are loaded from web.poecdn.com. The Craft simulator (Tools → Craft) uses icons and item pictures bundled with the app (nothing is requested for them) and only reads prices from poe.ninja; the modifier data is bundled too.
+This program will not transfer any information to other networked systems unless specifically requested by the user or
+the person installing or operating it. It has no telemetry, no account, no login and no cookies. Every request carries
+the same `User-Agent`, with only the app's name and version (`GuiaDoExilado/<version>`).
 
-O programa não envia dados a lugar nenhum. O único acesso à rede feito sozinho é a leitura do status da live (selo do rodapé): um endereço público de um Cloudflare Worker do autor, que só pergunta à Twitch se o canal está ao vivo, com um JSON público deste repositório como reserva; o pedido não leva dado nenhum do usuário (como em qualquer acesso web, o servidor enxerga o endereço IP). Essa consulta do selo fica sempre ativa (não dá para desligar no app). O outro acesso é a checagem de atualização no GitHub, que pode ser desligada em Configurações; os links só abrem quando o usuário clica.
-A checagem de preço também faz um "aquecimento" 4 s depois de abrir o app (e ao abrir Configurações): baixa as listas públicas do site de trade e os preços atuais, sem enviar item nem dado pessoal. Checagem de preço (Configurações → Preço, pode ser desligada): ao apertar a tecla de preço, os **filtros de busca do item** (modificadores, base, nível) são enviados ao site de trade da GGG, e os preços são lidos do poe.ninja. O texto do item, nomes de conta, o log do jogo e dados pessoais **não** são enviados. Os ícones vêm de web.poecdn.com. O simulador de Craft (Ferramentas → Craft) usa ícones e imagens de itens que já vão dentro do app (nada é pedido por eles) e só lê os preços do poe.ninja; os dados dos modificadores também vão dentro do app.
+### What happens on its own
 
+Two things, both can be turned off:
 
-## What the program does / O que o programa faz
+1. **Update check** (Settings → Version; on by default): 8 seconds after start and then every 6 hours, the app reads the
+   latest release of this repository from the GitHub API. Nothing is downloaded until you click **Update now**, and only the
+   AppImage updates itself; the `.deb`, `.rpm` and loose binary only tell you there is a new version.
+2. **Price check warm-up** (Settings → Price check; on by default): 4 seconds after start, the app downloads the trade site's
+   public data lists (modifiers, items, currencies), the league list and the current currency prices from poe.ninja, so
+   the first price check is fast. If the game names are in Portuguese, it also downloads the Portuguese lists from
+   `br.pathofexile.com`. The lists are kept for 12 hours in `~/.config/guia-do-exilado/price-data/`. No item and no
+   personal data is sent.
 
-A Path of Exile 2 companion (campaign act tracker, item/map info and search strings). It reads the game's `Client.txt` log, the clipboard and which window is in the foreground. It does not read game memory, inject code or capture the screen. See [SEGURANCA.md](SEGURANCA.md).
+### What happens when you ask
+
+- **Price check** (your key; Settings → Price check): the item's **search filters** (base type, rarity, modifier ids and their
+  ranges, item level, quality) are sent to the GGG trade website, and prices are read from poe.ninja. One search per key
+  press; changing a filter does not search, only the Search button does. The site's rate limits are respected: if the
+  wait would be longer than 1.5 seconds, the app tells you instead of queueing.
+- **Economy tab**: opening it, filtering and the Refresh button read the league list (trade site and poe.ninja) and prices
+  from poe.ninja.
+- **Craft bench** (Tools → Craft): the first time it opens, it reads the league list and current prices from poe.ninja.
+- **Settings → Price check**: opening it reads the league list.
+
+The item text itself, account names, the game log and any personal data are **never** sent by these requests.
+
+### The only hosts the app talks to
+
+`www.pathofexile.com` and `br.pathofexile.com` (trade site), `poe.ninja` (prices), and, for the updater only,
+`api.github.com`, `github.com`, `release-assets.githubusercontent.com` and `objects.githubusercontent.com`. The list is
+closed in the code: any other address is refused, and redirects are not followed (the updater checks each hop against its
+list). Item icons and pictures are bundled with the app; nothing is requested for them.
+
+### Links
+
+Links open in your browser **only when you click them**: the wiki, poe2db, the trade site, poe.ninja, and the links inside
+the guides and builds. **Craft of Exile** receives the copied item's text in the address (that is how the site imports the
+item), so clicking it sends that text to craftofexile.com.
+
+### On your computer
+
+The app reads the game's `Client.txt` log, which window is in the foreground, and the clipboard — only right after you copy
+something with the game in the foreground. In the optional keyboard-reading mode (evdev), it filters keys on the spot,
+reacts only to the shortcuts you configured, only with the game in the foreground, and never writes any key anywhere. It
+does not read game memory, inject code or capture the screen. See [SEGURANCA.md](SEGURANCA.md).
+
+## Português
+
+O programa não envia dados a lugar nenhum, a não ser quando o usuário pede. Não tem telemetria, conta, login nem cookies.
+Todo pedido leva o mesmo `User-Agent`, só com o nome e a versão do app (`GuiaDoExilado/<versão>`).
+
+### O que acontece sozinho
+
+Duas coisas, e as duas podem ser desligadas:
+
+1. **Checagem de atualização** (Configurações → Versão; ligada de fábrica): 8 segundos depois de abrir e depois a cada 6
+   horas, o app lê a última Release deste repositório na API do GitHub. Nada é baixado sem o clique em **Atualizar agora**, e só o
+   AppImage se atualiza sozinho; o `.deb`, o `.rpm` e o binário solto só avisam que há versão nova.
+2. **Aquecimento da checagem de preço** (Configurações → Preço; ligada de fábrica): 4 segundos depois de abrir, o app baixa
+   as listas públicas do site de trade (modificadores, itens, moedas), a lista de ligas e os preços atuais das moedas no
+   poe.ninja, para a primeira checagem ser rápida. Com os nomes do jogo em português, baixa também as listas em português do
+   `br.pathofexile.com`. As listas ficam guardadas por 12 horas em `~/.config/guia-do-exilado/price-data/`. Nenhum item e
+   nenhum dado pessoal é enviado.
+
+### O que acontece quando você pede
+
+- **Checagem de preço** (a sua tecla; Configurações → Preço): os **filtros de busca do item** (base, raridade, ids dos
+  modificadores e seus valores, nível do item, qualidade) vão para o site de trade da GGG, e os preços são lidos do
+  poe.ninja. Uma busca por aperto; mudar um filtro não busca, só o botão Pesquisar. Os limites do site são respeitados: se a
+  espera passar de 1,5 segundo, o app avisa em vez de enfileirar.
+- **Aba Economia**: abrir, filtrar e o botão Atualizar leem a lista de ligas (site de trade e poe.ninja) e os preços do
+  poe.ninja.
+- **Bancada de Craft** (Ferramentas → Craft): na primeira vez que abre, lê a lista de ligas e os preços atuais no poe.ninja.
+- **Configurações → Preço**: abrir a seção lê a lista de ligas.
+
+O texto do item, nomes de conta, o log do jogo e dados pessoais **nunca** são enviados nesses pedidos.
+
+### Os únicos endereços com que o app conversa
+
+`www.pathofexile.com` e `br.pathofexile.com` (site de trade), `poe.ninja` (preços) e, só para o atualizador,
+`api.github.com`, `github.com`, `release-assets.githubusercontent.com` e `objects.githubusercontent.com`. A lista é fechada
+no código: qualquer outro endereço é recusado, e redirecionamento não é seguido (o atualizador confere cada salto na lista
+dele). Os ícones e as imagens dos itens vão dentro do app; nada é pedido por eles.
+
+### Links
+
+Os links abrem no navegador **só quando você clica**: a wiki, o poe2db, o site de trade, o poe.ninja e os links dentro dos
+guias e das builds. O **Craft of Exile** recebe o texto do item copiado no endereço (é assim que o site importa o item),
+então clicar nele envia esse texto ao craftofexile.com.
+
+### No seu computador
+
+O app lê o log do jogo (`Client.txt`), qual janela está na frente e a área de transferência — só logo depois de você copiar
+algo com o jogo na frente. No modo opcional de leitura do teclado (evdev), ele filtra as teclas na hora, reage só aos
+atalhos configurados, só com o jogo na frente, e nunca grava tecla nenhuma. Não lê a memória do jogo, não injeta código e
+não captura a tela. Ver [SEGURANCA.md](SEGURANCA.md).

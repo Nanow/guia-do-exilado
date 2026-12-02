@@ -1,0 +1,56 @@
+# Chaves do porte em Rust: Ferramentas: macros, Craft BETA, alarmes, notas, Trades e os widgets por cima do jogo — Fase 5c e Fase 4.
+# Escrito à mão, como o pt-BR.lang/en.lang desta pasta. Uma chave mora num arquivo só (teste nenhuma_chave_do_porte_repetida).
+
+# ── Notes: the templates (the current app kept them in code, in `noteTemplates`) ──
+tools.tpl.league = League goals
+tools.tpl.league.1 = Finish the campaign
+tools.tpl.league.2 = Buy a better weapon
+tools.tpl.league.3 = Complete Tier 15 maps
+tools.tpl.league.4 = Gather 50 × {divine}
+tools.tpl.build = Build upgrades
+tools.tpl.build.1 = Capped resistances
+tools.tpl.build.2 = More life
+tools.tpl.build.3 = Upgrade the weapon
+tools.tpl.farm = Farm strategy
+tools.tpl.farm.text = Map, mechanic and what is worth keeping.
+tools.tpl.craft = Crafting steps
+tools.tpl.craft.1 = Buy the base
+tools.tpl.craft.2 = First step
+tools.tpl.craft.3 = Second step
+
+# Unidade do seletor de tempo dos alarmes.
+tools.minShort = min
+
+# ── end of the Tools keys; below this line, only the Craft ones ──
+#
+# ── Craft ──
+# The tab badge and what changed on the port's bench (no icon following the mouse, no Shift + click, no network).
+craft.beta = BETA
+craft.keep = Keep the material in hand after applying
+craft.keys.port = Click the item to apply · × puts the material down · the arrow undoes
+craft.cancel = Put the material down
+craft.noPrices = No prices yet (poe.ninja)
+# Game terms ({game:...}): the original writes "omen" and "rune" directly.
+craft.tab.omens = {game:Omen}s
+craft.omenActive = Active {game:omen}
+craft.omenClear = Remove the {game:omen}
+craft.socketEmpty = Empty socket: pick one in the Sockets tab and click the item
+# Odds (02/12/2026 expansion): what the material in hand can roll and the odds of the marked targets.
+craft.odds.title = Odds
+craft.odds.exact = Exact
+craft.odds.estimate = Estimate ({n} draws)
+craft.odds.best = at T{t}: {p}
+craft.odds.more = and {n} more modifiers (all in the pool)
+craft.odds.target = Mark as target
+craft.odds.targetHint = Star the modifiers you want: the odds of hitting one show up here.
+craft.odds.any = At least one target per use: {p}
+craft.odds.tries = On average, {n} uses (starting over from the same item)
+craft.odds.within = in {n} uses: {p}
+craft.odds.never = No target can roll with this material on this item.
+craft.odds.clear = Clear targets
+craft.odds.none = This material doesn't roll a new modifier from the pool: there are no odds to show.
+# The currency tab of the bench follows the game language (02/12/2026, merge).
+craft.tab.currencies = {game:Currencies}
+# The bench spend with poe.ninja prices (Craft expansion, 02/12/2026).
+craft.unpriced = {n} unpriced
+craft.pricesFrom = Prices from poe.ninja

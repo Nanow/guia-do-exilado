@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Metadados do AppStream: é o que lojas e o appimagetool leem. Sem endereço do autor (MIGRACAO_RUST.md §1). -->
+<component type="desktop-application">
+  <id>io.github.zahduk.GuiaDoExilado</id>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Guia do Exilado</name>
+  <summary>Path of Exile 2 companion: campaign, regex, maps and price check</summary>
+  <summary xml:lang="pt-BR">Companheiro do Path of Exile 2: campanha, regex, mapas e checagem de preço</summary>
+  <developer id="io.github.zahduk">
+    <name>Zahduk</name>
+  </developer>
+  <description>
+    <p>
+      A companion app for Path of Exile 2, in Portuguese and English: campaign route with timer, regex
+      generator, waystone checks, guides, builds, economy and price check, with overlays on top of the game.
+      It does not read the game memory, does not use OCR and does not inject anything into the game.
+    </p>
+    <p xml:lang="pt-BR">
+      Um app companheiro do Path of Exile 2, em português e inglês: rota da campanha com cronômetro, gerador
+      de regex, conferência de pedras-guia, guias, builds, economia e checagem de preço, com overlays por cima
+      do jogo. Não lê a memória do jogo, não usa OCR e não injeta nada no jogo.
+    </p>
+  </description>
+  <launchable type="desktop-id">guia-do-exilado.desktop</launchable>
+  <provides>
+    <binary>guia-do-exilado</binary>
+  </provides>
+  <categories>
+    <category>Game</category>
+    <category>Utility</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.6.0" date="2026-12-02"/>
+  </releases>
+</component>

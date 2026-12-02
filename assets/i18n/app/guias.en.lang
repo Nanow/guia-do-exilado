@@ -1,0 +1,29 @@
+# Chaves do porte em Rust: Guias (4 guias + oficina) e Builds — Fase 5b.
+# Escrito à mão, como o pt-BR.lang/en.lang desta pasta. Uma chave mora num arquivo só (teste nenhuma_chave_do_porte_repetida).
+#
+# Guides. Over the generated ones: the currency name and the rarity follow the GAME language ({orb}, {rarity}, {a}, {b}).
+guides.ws.currencies = Available currency
+guides.ws.used = Currency used
+guides.bars.level = level {n}
+dt.normal = {rarity} item
+dt.magic = {rarity} item
+dt.rare = {rarity} item
+dt.regal = {orb} or essence
+dt.foot = Check the result before using {orb}.
+ws.why.normal = Only works on a {rarity} item.
+ws.why.magic = Only works on a {rarity} item.
+ws.why.magicFull = The item already has the 2 modifiers it can hold.
+ws.why.normalOrMagic = Only works on a {a} or {b} item.
+ws.why.rare = Only works on a {rarity} item.
+ws.why.rareFull = The item already has the 6 modifiers it can hold.
+ws.msg.transmute = {orb}: the item became {rarity}, with 1 modifier.
+ws.msg.augment = {orb}: a new modifier was added.
+ws.msg.regal = {orb}: the item became {rarity}, kept its modifiers and gained 1.
+ws.msg.alchemy = {orb}: the item became {rarity} with 4 new modifiers (the old ones are gone).
+ws.msg.exalt = {orb}: a random modifier was added.
+ws.msg.chaos = {orb}: one modifier went out and another came in.
+ws.msg.annul = {orb}: "{text}" was removed.
+ws.msg.divine = {orb}: the modifier values were rerolled.
+#
+# Builds.
+builds.f.skill = Main skill

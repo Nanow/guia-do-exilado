@@ -1,0 +1,493 @@
+//! Chances do craft — a primeira expansão do Craft BETA (02/12/2026).
+//!
+//! Com o item de agora e um material na mão, **qual a chance de cada modificador sair**, sem sortear nada. O app em
+//! Electron só simulava (um clique, um resultado); aqui a tela também mostra a conta, para o jogador saber se vale
+//! gastar a moeda antes de gastar.
+//!
+//! As contas usam as **mesmas regras** de [`craft::apply`] — a mesma pool ([`craft::eligible_rows`]), os mesmos
+//! pesos do PoE2DB, os mesmos presságios —, então o simulador e as chances nunca discordam:
+//!
+//! - **Conta fechada** quando o material põe um modificador só: Transmutation, Augmentation, Regal, Exalted (um
+//!   presságio de lado ou o Homogenising mudam a pool, e a conta acompanha) e Chaos (cada modificador que pode sair
+//!   é uma parcela, com a pool que sobra depois dele).
+//! - **Sorteio repetido** quando ele põe mais de um (Alchemy põe quatro; o Omen of Greater Exaltation, dois): a
+//!   ordem importa e a conta fechada não compensa. O próprio [`craft::apply`] roda [`TRIALS`] vezes com um gerador
+//!   fixo — o resultado é sempre o mesmo para o mesmo item, e o erro fica em torno de 1 ponto percentual.
+//!
+//! Tudo é função pura (sem iced, sem disco): a tela só pede e desenha.
+
+use std::collections::{HashMap, HashSet};
+
+use crate::craft::{
+    self, eligible_rows, tier_map, tier_of, Action, ApplyResult, CraftClassData, CraftItem, CraftRow, Effect,
+    Material, Omen, PoolOpts, Rarity, Side,
+};
+
+/// Quantas vezes o sorteio repetido roda. 4.000 dá erro padrão de ~0,8 ponto numa chance de 50%.
+pub const TRIALS: u32 = 4_000;
+
+/// A chance de uma família aparecer entre os modificadores novos.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FamilyOdds {
+    /// A família (`IncreasedLife`), que é o que o jogador marca como alvo.
+    pub fam: String,
+    pub gen: Side,
+    /// Chance de a família sair (0 a 1).
+    pub chance: f64,
+    /// Chance de sair no melhor tier que a pool permite (T1 se o nível do item deixa).
+    pub top: f64,
+    /// O melhor tier que pode sair.
+    pub best_tier: u32,
+    /// A linha do melhor tier, para a tela escrever o texto do modificador.
+    pub best: CraftRow,
+}
+
+/// As chances de um material no item de agora.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Odds {
+    /// Da mais provável para a menos.
+    pub families: Vec<FamilyOdds>,
+    /// `true` = conta fechada; `false` = sorteio repetido ([`TRIALS`] vezes).
+    pub exact: bool,
+    /// Quantos modificadores o material põe.
+    pub adds: u32,
+}
+
+impl Odds {
+    /// Chance de **pelo menos uma** das famílias marcadas sair. Na conta fechada (um modificador só) é a soma; no
+    /// sorteio, quem soma é o próprio sorteio, então a tela pede por [`odds_for_targets`].
+    pub fn any_of(&self, targets: &HashSet<String>) -> f64 {
+        if !self.exact {
+            // Sem a amostra não dá para somar sem contar duas vezes: o limite de cima é o que dá para dizer.
+            return self
+                .families
+                .iter()
+                .filter(|familia| targets.contains(&familia.fam))
+                .map(|familia| familia.chance)
+                .fold(0.0, f64::max);
+        }
+        self.families
+            .iter()
+            .filter(|familia| targets.contains(&familia.fam))
+            .map(|familia| familia.chance)
+            .sum::<f64>()
+            .min(1.0)
+    }
+}
+
+/// Quantas tentativas, em média, até acertar com chance `p` em cada uma (repetindo do mesmo ponto).
+pub fn expected_tries(p: f64) -> Option<f64> {
+    (p > 0.0).then(|| 1.0 / p)
+}
+
+/// Chance de acertar pelo menos uma vez em `n` tentativas independentes, cada uma com chance `p`.
+pub fn chance_in(p: f64, n: u32) -> f64 {
+    if p <= 0.0 {
+        return 0.0;
+    }
+    if p >= 1.0 {
+        return 1.0;
+    }
+    1.0 - (1.0 - p).powf(f64::from(n))
+}
+
+/// As chances de usar `mat` (com o presságio `omen`) no item. `None` quando o material não serve agora (o motivo
+/// é o de [`craft::why_not`]) ou quando ele não sorteia modificador (Divine, Annulment, essência, profanação…).
+pub fn odds(item: &CraftItem, data: &CraftClassData, mat: &Material, omen: Option<&Omen>) -> Option<Odds> {
+    odds_for_targets(item, data, mat, omen, &HashSet::new()).map(|(odds, _)| odds)
+}
+
+/// Como [`odds`], e também a chance de pelo menos uma das famílias de `targets` sair — no sorteio repetido ela é
+/// contada tentativa por tentativa, sem contar duas vezes.
+pub fn odds_for_targets(
+    item: &CraftItem,
+    data: &CraftClassData,
+    mat: &Material,
+    omen: Option<&Omen>,
+    targets: &HashSet<String>,
+) -> Option<(Odds, f64)> {
+    if craft::why_not(item, data, mat, omen).is_some() {
+        return None;
+    }
+    let efeito = omen.map(|pressagio| pressagio.effect);
+    let lado = match efeito {
+        Some(Effect::Sinistral) => Some(Side::Prefix),
+        Some(Effect::Dextral) => Some(Side::Suffix),
+        _ => None,
+    };
+    let tiers = tier_map(data);
+    let fechada = |item: &CraftItem, opts: PoolOpts, same_tag: bool| {
+        let pool = pool(item, data, opts, same_tag);
+        single_add(&pool, &tiers)
+    };
+    let odds = match mat.action {
+        Action::Transmute => {
+            let mut magico = item.clone();
+            magico.rarity = Rarity::Magic;
+            fechada(&magico, PoolOpts { min_lvl: mat.min_lvl, side: None, rarity: None }, false)
+        }
+        Action::Augment => fechada(item, PoolOpts { min_lvl: mat.min_lvl, side: None, rarity: None }, false),
+        Action::Regal => {
+            let mut raro = item.clone();
+            raro.rarity = Rarity::Rare;
+            fechada(&raro, PoolOpts { min_lvl: mat.min_lvl, side: None, rarity: None }, false)
+        }
+        Action::Exalt if efeito != Some(Effect::Greater) => fechada(
+            item,
+            PoolOpts { min_lvl: mat.min_lvl, side: lado, rarity: None },
+            efeito == Some(Effect::Homogenising),
+        ),
+        Action::Chaos => chaos(item, data, mat, lado, efeito == Some(Effect::Whittling), &tiers),
+        Action::Alchemy | Action::Exalt => {
+            return Some(sampled(item, data, mat, omen, targets, &tiers));
+        }
+        _ => return None,
+    };
+    let hit = odds.any_of(targets);
+    Some((odds, hit))
+}
+
+/// A pool de um sorteio, com o filtro do Homogenising (só quem divide etiqueta com o que o item já tem).
+fn pool<'d>(item: &CraftItem, data: &'d CraftClassData, opts: PoolOpts, same_tag: bool) -> Vec<&'d CraftRow> {
+    let mut rows = eligible_rows(item, data, opts);
+    if same_tag {
+        let etiquetas: HashSet<&str> =
+            item.mods.iter().flat_map(|modificador| modificador.row.tags.iter().map(String::as_str)).collect();
+        rows.retain(|linha| linha.tags.iter().any(|etiqueta| etiquetas.contains(etiqueta.as_str())));
+    }
+    rows
+}
+
+/// Acumula, família por família, a chance e o melhor tier.
+#[derive(Default)]
+struct Tally {
+    by_fam: HashMap<String, FamilyOdds>,
+}
+
+impl Tally {
+    fn add(&mut self, row: &CraftRow, chance: f64, tiers: &craft::TierMap) {
+        let tier = tier_of(tiers, row);
+        let entry = self.by_fam.entry(row.fam.clone()).or_insert_with(|| FamilyOdds {
+            fam: row.fam.clone(),
+            gen: row.gen,
+            chance: 0.0,
+            top: 0.0,
+            best_tier: tier,
+            best: row.clone(),
+        });
+        entry.chance += chance;
+        match tier.cmp(&entry.best_tier) {
+            std::cmp::Ordering::Less => {
+                entry.best_tier = tier;
+                entry.best = row.clone();
+                entry.top = chance;
+            }
+            std::cmp::Ordering::Equal => entry.top += chance,
+            std::cmp::Ordering::Greater => {}
+        }
+    }
+
+    fn finish(self, exact: bool, adds: u32) -> Odds {
+        let mut families: Vec<FamilyOdds> = self.by_fam.into_values().collect();
+        families.sort_by(|a, b| b.chance.total_cmp(&a.chance).then_with(|| a.fam.cmp(&b.fam)));
+        Odds { families, exact, adds }
+    }
+}
+
+/// Um modificador só: a chance de cada linha é o peso dela sobre o peso da pool.
+fn single_add(pool: &[&CraftRow], tiers: &craft::TierMap) -> Odds {
+    let mut tally = Tally::default();
+    let total: f64 = pool.iter().map(|linha| linha.w).sum();
+    if total > 0.0 {
+        for linha in pool {
+            tally.add(linha, linha.w / total, tiers);
+        }
+    }
+    tally.finish(true, 1)
+}
+
+/// Chaos: tira um (sorteado entre os removíveis do lado do presságio, ou o de nível mais baixo com o Whittling) e põe
+/// um da pool que sobra. Cada saída possível é uma parcela.
+fn chaos(
+    item: &CraftItem,
+    data: &CraftClassData,
+    mat: &Material,
+    lado: Option<Side>,
+    whittling: bool,
+    tiers: &craft::TierMap,
+) -> Odds {
+    let candidatos: Vec<usize> = item
+        .mods
+        .iter()
+        .enumerate()
+        .filter(|(_, modificador)| !modificador.fractured && lado.is_none_or(|lado| modificador.row.gen == lado))
+        .map(|(posicao, _)| posicao)
+        .collect();
+    // O Whittling tira sempre o de nível mais baixo (empate: o primeiro), como em `craft::apply`.
+    let saidas: Vec<(usize, f64)> = if whittling {
+        candidatos
+            .iter()
+            .copied()
+            .reduce(|melhor, atual| if item.mods[atual].row.lvl < item.mods[melhor].row.lvl { atual } else { melhor })
+            .map(|posicao| vec![(posicao, 1.0)])
+            .unwrap_or_default()
+    } else {
+        let cada = 1.0 / candidatos.len().max(1) as f64;
+        candidatos.iter().map(|&posicao| (posicao, cada)).collect()
+    };
+    let mut tally = Tally::default();
+    for (posicao, chance_de_sair) in saidas {
+        let mut sem = item.clone();
+        sem.mods.remove(posicao);
+        let pool = pool(&sem, data, PoolOpts { min_lvl: mat.min_lvl, side: None, rarity: None }, false);
+        let total: f64 = pool.iter().map(|linha| linha.w).sum();
+        if total <= 0.0 {
+            continue;
+        }
+        for linha in pool {
+            tally.add(linha, chance_de_sair * linha.w / total, tiers);
+        }
+    }
+    tally.finish(true, 1)
+}
+
+/// Gerador fixo do sorteio repetido (xorshift64*): o mesmo item dá sempre o mesmo resultado, e o teste confere.
+fn generator(seed: u64) -> impl FnMut() -> f64 {
+    let mut estado = seed.max(1);
+    move || {
+        estado ^= estado >> 12;
+        estado ^= estado << 25;
+        estado ^= estado >> 27;
+        let x = estado.wrapping_mul(0x2545_F491_4F6C_DD1D);
+        (x >> 11) as f64 / (1u64 << 53) as f64
+    }
+}
+
+/// Vários modificadores de uma vez: o próprio `craft::apply` roda [`TRIALS`] vezes e conta.
+fn sampled(
+    item: &CraftItem,
+    data: &CraftClassData,
+    mat: &Material,
+    omen: Option<&Omen>,
+    targets: &HashSet<String>,
+    tiers: &craft::TierMap,
+) -> (Odds, f64) {
+    let mut rnd = generator(0x9E37_79B9_7F4A_7C15);
+    let mut tally = Tally::default();
+    let mut acertos = 0u32;
+    let mut validas = 0u32;
+    let mut adds = 0u32;
+    let peso = 1.0 / f64::from(TRIALS);
+    for _ in 0..TRIALS {
+        let ApplyResult::Ok { added, .. } = craft::apply(item, data, mat, omen, &mut rnd) else { continue };
+        validas += 1;
+        adds = adds.max(added.len() as u32);
+        let mut vistas: HashSet<&str> = HashSet::new();
+        for modificador in &added {
+            // A mesma família não sai duas vezes no mesmo item, mas a conta não depende disso.
+            if vistas.insert(modificador.row.fam.as_str()) {
+                tally.add(&modificador.row, peso, tiers);
+            }
+        }
+        if added.iter().any(|modificador| targets.contains(&modificador.row.fam)) {
+            acertos += 1;
+        }
+    }
+    let mut odds = tally.finish(false, adds);
+    // Tentativa que falhou (pool vazia no meio) não conta: as chances são sobre as que deram certo.
+    if validas > 0 && validas < TRIALS {
+        let ajuste = f64::from(TRIALS) / f64::from(validas);
+        for familia in &mut odds.families {
+            familia.chance *= ajuste;
+            familia.top *= ajuste;
+        }
+    }
+    let hit = if validas == 0 { 0.0 } else { f64::from(acertos) / f64::from(validas) };
+    (odds, hit)
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    use crate::craft::{class_data, currency, omen as pressagio, CraftItem, ModSource};
+
+    fn arco() -> CraftClassData {
+        class_data("Bows").expect("Bows.json tem de abrir")
+    }
+
+    fn novo(data: &CraftClassData, ilvl: u32) -> CraftItem {
+        CraftItem {
+            slug: data.slug.clone(),
+            base: data.bases.last().expect("a classe tem base").clone(),
+            ilvl,
+            rarity: Rarity::Normal,
+            mods: Vec::new(),
+            corrupted: false,
+            sockets: 0,
+            socketed: Vec::new(),
+        }
+    }
+
+    fn moeda(id: &str) -> &'static Material {
+        currency(id).expect("a moeda existe")
+    }
+
+    /// Põe no item a linha de menor nível da família, como se tivesse saído do sorteio.
+    fn com(mut item: CraftItem, data: &CraftClassData, fam: &str) -> CraftItem {
+        let linha = data
+            .mods
+            .iter()
+            .filter(|linha| linha.fam == fam && linha.w > 0.0)
+            .min_by_key(|linha| linha.lvl)
+            .expect("a família existe")
+            .clone();
+        item.mods.push(craft::CraftMod {
+            uid: craft::new_uid(),
+            vals: Vec::new(),
+            row: linha,
+            src: ModSource::Explicit,
+            fractured: false,
+            unrevealed: false,
+            altered: false,
+            lord: None,
+            min_lvl: 0,
+        });
+        item
+    }
+
+    fn soma(odds: &Odds) -> f64 {
+        odds.families.iter().map(|familia| familia.chance).sum()
+    }
+
+    /// Um modificador só: as chances somam 1 e batem com a conta à mão (peso sobre peso).
+    #[test]
+    fn transmutation_e_a_conta_dos_pesos() {
+        let data = arco();
+        let item = novo(&data, 82);
+        let odds = odds(&item, &data, moeda("transmute"), None).expect("serve num item normal");
+        assert!(odds.exact);
+        assert!((soma(&odds) - 1.0).abs() < 1e-9, "soma {}", soma(&odds));
+        // À mão: a família mais provável é o peso dela sobre o total da pool de um item mágico.
+        let mut magico = item.clone();
+        magico.rarity = Rarity::Magic;
+        let pool = eligible_rows(&magico, &data, PoolOpts::default());
+        let total: f64 = pool.iter().map(|linha| linha.w).sum();
+        let primeira = &odds.families[0];
+        let dela: f64 = pool.iter().filter(|linha| linha.fam == primeira.fam).map(|linha| linha.w).sum();
+        assert!((primeira.chance - dela / total).abs() < 1e-12);
+        // Ordenado da mais provável para a menos.
+        assert!(odds.families.windows(2).all(|par| par[0].chance >= par[1].chance));
+    }
+
+    /// A moeda Perfect só rola linha de nível alto: a pool encolhe e o melhor tier fica mais provável.
+    #[test]
+    fn perfect_corta_os_tiers_baixos() {
+        let data = arco();
+        let item = novo(&data, 82);
+        let comum = odds(&item, &data, moeda("transmute"), None).expect("serve");
+        let perfeita = odds(&item, &data, moeda("transmute:perfect"), None).expect("serve");
+        assert!(perfeita.families.len() <= comum.families.len());
+        for familia in &perfeita.families {
+            assert!(familia.best.lvl >= moeda("transmute:perfect").min_lvl, "{}", familia.fam);
+        }
+        assert!((soma(&perfeita) - 1.0).abs() < 1e-9);
+    }
+
+    /// Presságio de lado: o Exalted com o Sinistral só põe prefixo.
+    #[test]
+    fn sinistral_so_da_prefixo() {
+        let data = arco();
+        let mut item = novo(&data, 82);
+        item.rarity = Rarity::Rare;
+        let item = com(item, &data, data.mods.iter().find(|linha| linha.gen == Side::Suffix && linha.w > 0.0).expect("há sufixo").fam.as_str());
+        let odds = odds(&item, &data, moeda("exalt"), pressagio("om-sin-exal")).expect("serve");
+        assert!(odds.families.iter().all(|familia| familia.gen == Side::Prefix));
+        assert!((soma(&odds) - 1.0).abs() < 1e-9);
+    }
+
+    /// Família que o item já tem não sai de novo (a pool é a mesma do simulador).
+    #[test]
+    fn familia_presente_nao_sai() {
+        let data = arco();
+        let mut item = novo(&data, 82);
+        item.rarity = Rarity::Magic;
+        let fam = data.mods.iter().find(|linha| linha.w > 0.0).expect("há linha").fam.clone();
+        let item = com(item, &data, &fam);
+        let odds = odds(&item, &data, moeda("augment"), None).expect("serve num mágico com um");
+        assert!(odds.families.iter().all(|familia| familia.fam != fam));
+    }
+
+    /// Chaos: quem sai volta para a pool, então a família que estava no item pode voltar.
+    #[test]
+    fn chaos_soma_um_e_pode_trazer_de_volta() {
+        let data = arco();
+        let mut item = novo(&data, 82);
+        item.rarity = Rarity::Rare;
+        let prefixos: Vec<String> = data
+            .mods
+            .iter()
+            .filter(|linha| linha.gen == Side::Prefix && linha.w > 0.0)
+            .map(|linha| linha.fam.clone())
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .take(2)
+            .collect();
+        for fam in &prefixos {
+            item = com(item, &data, fam);
+        }
+        let odds = odds(&item, &data, moeda("chaos"), None).expect("serve num raro");
+        assert!(odds.exact);
+        assert!((soma(&odds) - 1.0).abs() < 1e-9);
+        assert!(odds.families.iter().any(|familia| prefixos.contains(&familia.fam)), "a que saiu pode voltar");
+    }
+
+    /// O sorteio repetido bate com a conta fechada onde as duas valem, e dá sempre o mesmo resultado.
+    #[test]
+    fn alchemy_e_sorteio_fixo() {
+        let data = arco();
+        let item = novo(&data, 82);
+        let uma = odds(&item, &data, moeda("alchemy"), None).expect("serve");
+        let outra = odds(&item, &data, moeda("alchemy"), None).expect("serve");
+        assert!(!uma.exact);
+        assert_eq!(uma.adds, 4);
+        assert_eq!(uma, outra, "o gerador é fixo");
+        // Quatro modificadores: a soma das chances por família é 4 (cada tentativa põe quatro famílias diferentes).
+        assert!((soma(&uma) - 4.0).abs() < 1e-6, "soma {}", soma(&uma));
+        // Alvo: pelo menos uma de duas famílias. A chance conjunta fica entre a maior e a soma das duas.
+        let alvos: HashSet<String> = uma.families.iter().take(2).map(|familia| familia.fam.clone()).collect();
+        let (_, junta) = odds_for_targets(&item, &data, moeda("alchemy"), None, &alvos).expect("serve");
+        let maior = uma.families[0].chance;
+        let somadas = uma.families[0].chance + uma.families[1].chance;
+        assert!(junta >= maior - 0.02 && junta <= somadas + 0.02, "{maior} ≤ {junta} ≤ {somadas}");
+    }
+
+    /// Com o alvo marcado, a conta fechada soma as famílias marcadas.
+    #[test]
+    fn alvos_na_conta_fechada() {
+        let data = arco();
+        let item = novo(&data, 82);
+        let todas = odds(&item, &data, moeda("transmute"), None).expect("serve");
+        let alvos: HashSet<String> = todas.families.iter().take(3).map(|familia| familia.fam.clone()).collect();
+        let (_, hit) = odds_for_targets(&item, &data, moeda("transmute"), None, &alvos).expect("serve");
+        let esperado: f64 = todas.families.iter().take(3).map(|familia| familia.chance).sum();
+        assert!((hit - esperado).abs() < 1e-12);
+    }
+
+    /// Material que não serve agora, ou que não sorteia, não tem chance para mostrar.
+    #[test]
+    fn sem_conta_quando_nao_serve() {
+        let data = arco();
+        let item = novo(&data, 82);
+        assert!(odds(&item, &data, moeda("augment"), None).is_none(), "augment num item normal");
+        assert!(odds(&item, &data, moeda("divine"), None).is_none(), "divine não sorteia modificador");
+    }
+
+    #[test]
+    fn tentativas_e_chance_em_n() {
+        assert_eq!(expected_tries(0.0), None);
+        assert!((expected_tries(0.25).expect("p > 0") - 4.0).abs() < 1e-12);
+        assert!((chance_in(0.5, 2) - 0.75).abs() < 1e-12);
+        assert_eq!(chance_in(0.0, 10), 0.0);
+        assert_eq!(chance_in(1.0, 1), 1.0);
+    }
+}

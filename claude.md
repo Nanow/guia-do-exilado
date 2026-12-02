@@ -1,39 +1,61 @@
-Projeto: Guia do Exilado (open source, MIT, pt-BR)
-Pasta: E:\Inteligencia Artificial\Guia do Exilado
+Projeto: Guia do Exilado (open source, MIT, pt-BR e inglês)
 
-O que é: app em Angular (standalone) + Electron com as funções de Path of Exile 2 do Exile-UI
-(https://github.com/Lailloken/Exile-UI, AutoHotkey, MIT), reescritas com interface premium. Só PoE2.
-Duas janelas: principal (Campanha, Regex, Mapas, Guias, Builds, Economia, Ferramentas; Configurações e Ajuda ficam em botões ao lado dos controles da janela) e overlay HUD
-transparente, sempre no topo e com clique atravessando. Briefing original: docs/BRIEFING_INICIAL.md.
+O que é: app em **Rust puro** com as funções de Path of Exile 2 do Exile-UI (https://github.com/Lailloken/Exile-UI,
+AutoHotkey, MIT), reescritas com interface própria. Só PoE2. Até a 0.6.0 era Angular + Electron; a reescrita foi decisão do
+autor de 30/11/2026. Hoje roda **só no Linux** (Wayland; medido no COSMIC, Pop!_OS 24.04, com o jogo pelo Proton). O Windows
+ficou para depois: quem joga lá continua na 0.6.0.
+
+Workspace Cargo: `gde-core` (regras do jogo, puro), `gde-platform` (sistema), `gde-net` (rede), `gde-ui` (iced), e o binário
+em `src/main.rs`. Dois processos: o app (janela principal, bandeja, log, atalhos, rede) e o dos overlays
+(`--overlays`, pelo `wlr-layer-shell`: HUD, popup de item/waystone, menus de macros e de regex, janela de preço, widgets).
+Detalhes: docs/ARQUITETURA.md.
 
 Regras que valem sempre (detalhes em docs/REGRAS.md):
-- Nada de ler valores ou barras da tela (sem OCR), nada de ler memória ou injetar. Respeitar a política da GGG
-  (docs/POLITICAS_GGG.md, docs/SEGURANCA.md). Uma tecla do jogador = uma ação; atalhos só com o PoE2 em foco.
-- Autor público: Zahduk. Nunca expor nome real, e-mail ou caminhos pessoais.
-- Manter o aviso de copyright do Exile-UI e creditar as fontes (PoB, poe2db, poe.ninja). Guia da campanha: texto próprio.
-- Design: tema escuro, cobre/laranja, serifada, azul no HUD. Texto só com tokens --fs-* (src/styles.scss);
-  layout da janela principal responsivo, sem largura máxima fixa (REGRAS 4b).
-- **Tudo que for feito sempre em português E em inglês** (decisão de 30/11/2026): texto de interface, guias, campanha, builds, mensagens
-  da bandeja/erros e docs de uso; nada fixo em português no código. Rodar `npm run check:i18n` antes de entregar (REGRAS 4).
-- Interface (pt-BR/English) e idioma do jogo (padrão inglês) são separados; tudo que é do jogo segue o idioma do jogo,
-  com nomes oficiais do PoE2DB (REGRAS 4).
-- Não subir nada ao GitHub e não mudar a versão sem o autor pedir. Depois de mudanças no app, gerar o EXE de teste:
-  `npm run dist:teste` (sai em release-teste/; conferir o log inteiro e a data dos arquivos).
-- Responder em português do Brasil. Dizer claramente o que não foi testado dentro do jogo.
+- **`gde-core` não conhece iced nem sistema operacional.** Toda regra do jogo fica testável com `cargo test`, sem janela.
+- Nada de ler valores ou barras da tela (sem OCR), nada de ler memória, abrir o processo do jogo ou injetar. Respeitar a
+  política da GGG (docs/POLITICAS_GGG.md, docs/SEGURANCA.md). Uma tecla do jogador = uma ação; atalhos só com o PoE2 em foco.
+- Atalho global no Linux pelo **evdev** lê o teclado inteiro: filtrar na hora, só as combinações configuradas, só com o jogo
+  em foco, e **nunca** gravar tecla em arquivo — nem no `debug.log`. O padrão é o atalho do sistema (`--acao <id>`), que não
+  lê o teclado.
+- Autor público: Zahduk. Nunca expor nome real, e-mail ou caminhos pessoais — no código, nos commits **e nos binários**.
+- Manter o aviso de copyright do Exile-UI e creditar as fontes (PoB, poe2db, poe.ninja) em NOTICE.md. Guia da campanha: texto
+  próprio.
+- **Tudo em português E em inglês**: interface, guias, campanha, builds, mensagens de erro e da bandeja. Nada de texto fixo em
+  português no código; todo texto vai em `assets/i18n/` (a mesma chave nos dois idiomas — um teste cobra).
+- Interface e idioma do jogo são separados. **Nome do jogo é sempre o oficial do PoE2DB**, em inglês e em português; rótulo
+  curto só encurta com palavras dele. Termo do jogo dentro de texto da interface segue o idioma do **jogo** e vai marcado no
+  dicionário (`{game:waystones}`), sem frase que dependa de gênero (docs/REGRAS.md, seção 4).
+- Design: tema escuro, cobre/laranja, serifada, azul no HUD. **Nada de cor ou medida escrita à mão — só os tokens do `gde-ui`**
+  (`Theme::px`, `theme.rs`). Movimento só por `motion`/`ornaments`; por cima do jogo, só acontecimento.
+- O `config.json` (`~/.config/guia-do-exilado/`) é o mesmo que a 0.6.0 em Electron lê e grava: chave desconhecida volta intacta,
+  valor estranho cai no padrão, números em `f64`, nada de "consertar" esquisitice que faria os dois divergirem.
+- `unsafe` é proibido no workspace (`unsafe_code = "forbid"`). Dependência nova só com licença compatível com a MIT
+  (o `cosmic-protocols`, GPL-3.0, não entra).
+- Não subir nada ao GitHub e não mudar a versão sem o autor pedir. A Release "latest" é lida também pelo app 0.6.0 no Windows:
+  ver docs/STATUS.md antes de publicar.
+- Responder em português do Brasil, em linguagem simples. Dizer claramente o que não foi testado dentro do jogo.
 
-Decisões já tomadas:
-- Regex = gerador de buscas de gemas (≤250 caracteres, em partes) + biblioteca de strings salvas; tudo copiado para
-  a área de transferência.
-- Omnikey no CapsLock (uma tecla = um Ctrl+Alt+C), atalhos só com o PoE2 em foco.
-- Imagens e ícones da GGG/PoE2 podem ser usados (decisão de 29/11/2026): o app é gratuito e nunca será monetizado.
+Fora do escopo (decisões de 30/11/2026) — não ressuscitar: transmissão de tela no OBS, selo da live, os endereços fixos do autor
+e do projeto (o app não abre nenhum; o nome do repositório só existe dentro do atualizador), links de perfil dos criadores de
+build.
 
-Retomando o trabalho (novo chat): ler docs/STATUS.md (curto: "Para retomar rápido", bugs e próximos passos).
-Ele traz a tabela "Onde está cada coisa". Leia só o que o trabalho pedir:
+Particularidades do Linux já medidas:
+- Foco do jogo pelo XWayland (`x11rb`, classe `steam_app_2694490`). Sem XWayland, o app assume o jogo em foco.
+- Envio de tecla por `/dev/uinput`. Os pacotes não mexem em permissão do sistema.
+- **HUD clicável assume o jogo em janela comum.** Em fullscreen sem bordas o overlay aparece, mas o Wine prende o ponteiro:
+  o app avisa, e toda ação importante também existe como atalho.
+
+Como rodar:
+- `cargo run` (abre escondido na bandeja) · `cargo test --workspace` · `cargo clippy --workspace --all-targets -- -D warnings`
+- `GDE_USER_DATA=<pasta>` para não mexer na config de verdade; `GDE_SNAPSHOT_DIR` + `GDE_TAB` salvam um PNG da tela e fecham;
+  `ICED_BACKEND=tiny-skia` desenha sem placa de vídeo.
+- Pacotes: `scripts/empacotar-linux.sh` (em `dist/`).
+- Várias compilações ao mesmo tempo estouram a memória: `CARGO_PROFILE_DEV_DEBUG=0`, `CARGO_BUILD_JOBS` baixo e um
+  `CARGO_TARGET_DIR` próprio para cada uma.
+
+Retomando o trabalho (novo chat): ler docs/STATUS.md (curto: estado, decisões pendentes, próximos passos e "Onde está cada
+coisa"). Leia só o que o trabalho pedir:
 - mexer em código: docs/ARQUITETURA.md; em regras/estilo: docs/REGRAS.md (seção 8, como trabalhar);
-- criar ou editar um guia da aba Guias: docs/funcionalidades/guias.md (inclui o tom de escrita pedido pelo autor);
-- aba Builds (cadastrar build/criador): docs/funcionalidades/builds.md;
-- checagem de preço: docs/funcionalidades/checagem-preco.md e docs/ESTUDO_PRICE_CHECK.md;
-- guia da campanha / GuideEngine: docs/funcionalidades/guide-engine.md;
-- o que o autor precisa testar: docs/TESTES_PENDENTES.md; limitações: docs/LIMITACOES.md;
-- histórico: docs/CHANGELOG.md e docs/releases/ (o que ainda não saiu: docs/releases/EM_DESENVOLVIMENTO.md).
-Última versão no GitHub: 0.6.0 (a versão atual está no topo do STATUS).
+- o que o autor precisa testar no jogo: docs/TESTES_PENDENTES.md; limitações: docs/LIMITACOES.md;
+- o que o app faz no sistema e na rede: docs/SEGURANCA.md e docs/PRIVACIDADE.md;
+- histórico: docs/CHANGELOG.md e docs/releases/ (até a 0.6.0, do app em Electron).

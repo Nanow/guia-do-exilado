@@ -1,131 +1,194 @@
 # Arquitetura do Guia do Exilado
 
-Visão geral de como o app é organizado, para quem for contribuir. As regras de privacidade e de segurança estão em
-[REGRAS.md](REGRAS.md) e [SEGURANCA.md](SEGURANCA.md); o estado das entregas, em [STATUS.md](STATUS.md).
+Como o app em Rust é organizado, para quem for contribuir. As regras do projeto estão em [REGRAS.md](REGRAS.md); o que o app
+faz no sistema e na rede, em [SEGURANCA.md](SEGURANCA.md) e [PRIVACIDADE.md](PRIVACIDADE.md); o estado das entregas, em
+[STATUS.md](STATUS.md).
+
+O app é Rust puro: sem navegador embutido, sem JavaScript, sem runtime. Um executável só, com fontes, dados, ilustrações e
+ícones dentro. Hoje roda **só no Linux** (ver [LIMITACOES.md](LIMITACOES.md)).
 
 ## Camadas
 
 ```
-Electron (processo principal, electron/*.cjs)
-  ├─ janela principal  → Angular (aba Campanha, Regex, Mapas, Macros, Configurações...)
-  ├─ overlays (janelas transparentes, sempre no topo, gde://<host>/)
-  │     HUD (#/hud) · popup de item e waystone (#/item) · menu de macros (#/macros) · menu rápido de regex (#/regex-quick, só o menu compacto, sempre junto ao mouse)
-  ├─ ícone na bandeja, atalhos globais (só com o PoE 2 em foco), tail do Client.txt
-  └─ servidor local do OBS (127.0.0.1, opcional)
+guia-do-exilado                         (src/main.rs)
+  ├─ sem argumento        → o app: janela principal, bandeja, leitura do Client.txt, atalhos, rede
+  │     └─ abre e vigia → guia-do-exilado --overlays   (processo dos overlays: HUD, popups, menus, preço, widgets)
+  └─ --acao <id>          → entrega uma ação ao app que já está aberto e sai (modo "atalho do sistema")
 ```
 
-O processo principal é o dono do que depende do sistema (arquivos, janelas, teclas, foco do jogo). A janela principal do
-Angular é a dona do **estado do jogo** (guia, cronômetro, nível) e publica um *snapshot* para o HUD.
+**Dois processos, de propósito.** Os overlays desenham por cima do jogo pelo `wlr-layer-shell`, num motor próprio
+(`iced_layershell`); a janela principal usa o motor comum do iced (`winit`). Separados, uma queda do driver de vídeo no
+processo dos overlays não derruba o Guia: o app percebe, registra no `debug.log` e abre outro (até 4 vezes por minuto).
+O app nunca espera pelo processo dos overlays, e quando um menu está com o teclado do jogador, o processo é vigiado:
+travado por mais de 2,5 s, é encerrado e o compositor devolve o foco.
 
-## Processo principal (`electron/`)
+O app é o dono do **estado do jogo** (guia, cronômetro, nível, preço) e manda ao processo dos overlays um retrato pronto
+para desenhar; o processo devolve só o que o jogador clicou. A conversa é uma linha de JSON por recado, pela entrada e pela
+saída padrão (`gde-ui/src/overlays/wire.rs`).
 
-| Arquivo | Papel |
+## O workspace
+
+Workspace Cargo com quatro crates (pacotes de código) e o binário `guia-do-exilado`:
+
+| Crate | O que é | Conhece o sistema? |
+| --- | --- | --- |
+| `gde-core` | Tipos e regras do jogo: guia da campanha, item copiado, preço, craft, regex, mapas, config | **Não.** Nada aqui abre arquivo, olha o relógio, sorteia número ou desenha tela |
+| `gde-platform` | Camada de sistema: pastas, gravação atômica, `debug.log`, instância única, bandeja, foco do jogo, atalhos, envio de tecla, área de transferência, `Client.txt` | Sim — e é o único |
+| `gde-net` | Rede: site de trade da GGG, poe.ninja e o atualizador pelo GitHub Releases | Só a rede |
+| `gde-ui` | Interface em iced: tema, componentes, as abas, os overlays e o laço do app | Pelo `gde-platform` |
+
+**A regra que paga depois: `gde-core` não conhece iced nem sistema operacional.** O instante, o sorteio e os dados da
+rede entram como parâmetro. Toda regra do jogo se testa com `cargo test -p gde-core`, sem abrir janela.
+
+**A camada de sistema é um contrato.** O `trait Platform` e o `trait TrayIcon` (`gde-platform/src/platform.rs`) dizem o
+que o app precisa do sistema, e nada mais. A interface guarda `Option<Box<dyn Platform>>`: peça que falta (sem XWayland,
+sem `/dev/uinput`, sem bandeja) vira linha no `debug.log` e função que recusa, nunca queda. O único lugar da interface que
+sabe em qual sistema está é a função `start_system`, em `gde-ui/src/app.rs`. O Windows entra por ali (ver
+[STATUS.md](STATUS.md)).
+
+**Regras do compilador** (`Cargo.toml` do workspace): `unsafe_code = "forbid"` e `clippy::unwrap_used = "warn"` (o
+`clippy.toml` libera `unwrap` nos testes). Padrão escrito no código usa `.expect("padrão fixo")`.
+
+## `gde-core` — as regras do jogo
+
+| Módulo | O que é |
 | --- | --- |
-| `main.cjs` | Janelas, bandeja, IPC, atalhos, ESC segurado, omnikey, macros, menu rápido de regex, espelho do OBS (posição dos overlays) |
-| `preload.cjs` | Ponte segura (`window.exilado`) entre o Angular e o processo principal |
-| `log-watcher.cjs` | Lê o final do `Client.txt` (área, nível, morte, login) a cada 500 ms |
-| `core/icons.service.ts` | Ícones do jogo guardados no app (`public/icons`, mapa `public/data/icons.json`, gerado por `npm run icons`): usados pelo Craft, Economia e guias; internet só como reserva |
-| `core/craft/` | Simulador de Craft: `craft-engine.ts` (regras puras: moedas, essências, presságios, pool e chances), `craft-types.ts`, `craft-data.service.ts` (dados por classe em `public/data/craft/`, ícones e preços do poe.ninja); tela em `pages/tools/craft/`. Dados gerados por `scripts/import-poe2db-craft.mjs`; teste: `npm run test:craft` |
-| `win32.cjs` | Janela em primeiro plano (somente leitura) e teclas (`keybd_event`) nas poucas ações permitidas. Reconhece o jogo em cascata (`matchGame`: classe+título, título do jogador `window.gameTitle`, só título, só classe; último recurso `matchByExe`, nome do executável com `PROCESS_QUERY_LIMITED_INFORMATION`, em cache) e devolve `via` (qual estratégia valeu) e `gameWindowExists()` (`FindWindowW` pela classe `POEWindowClass`, só para o aviso "jogo não encontrado") e `gameElevated` (jogo como administrador e o Guia não; `OpenProcessToken` + `TokenElevation`, em cache por processo) |
-| `poe-paths.cjs` | Acha o `Client.txt` (Steam, GGG, Epic) |
-| `store.cjs` | Config e estado em JSON no `userData` |
-| `updater.cjs` | Atualização pelo GitHub Releases (confere tamanho e SHA-256) |
-| `channel.cjs` | Selo da live: lê um JSON público do GitHub (ver [TWITCH_STATUS.md](TWITCH_STATUS.md)) |
-| `obs-server.cjs` | Servidor local que serve os overlays e o app aberto, ao vivo, para o OBS (sem imagens) |
-| `trade.cjs` | Checagem de preço: site de trade da GGG e poe.ninja (hosts fechados, limites `X-Rate-Limit-*`, cache). `statsPt()` baixa modificadores, itens e moedas do `br.pathofexile.com` (só dados, cache de 12 h) para traduzir itens de um cliente em português |
+| `config` | `config.json`, no formato que o app em Electron também lê, com as migrações de versão |
+| `state` | `state.json`: onde o jogador parou e o cronômetro |
+| `i18n` | Idioma da interface e os termos do jogo (`{game:...}`, ver [REGRAS.md](REGRAS.md)) |
+| `data` | Os arquivos de `assets/data/` em structs; nomes e termos no idioma do jogo |
+| `guide_engine` | Que passo do guia mostrar e quando avançar sozinho |
+| `timer` · `level` · `rewards` · `campaign` | Cronômetro por ato, indicador de nível, recompensas e as contas de Recompensas e Desempenho |
+| `item` · `item_lang` · `item_card` | Lê o item copiado (Ctrl+C e Ctrl+Alt+C), traduz o copiado em português e monta o popup |
+| `price` · `price_check` · `price_tip` | Do item lido à busca no site de trade, o resultado pronto para a janela e a prévia do anúncio |
+| `craft` · `craft_bench` · `craft_odds` · `craft_prices` | O simulador de craft (patch 0.5.x), a bancada, as chances e o gasto |
+| `regex_tools` · `regex_library` · `regex_saved` | As buscas que o jogador cola no jogo, a biblioteca e Meus RegEx com o menu rápido |
+| `maps` · `map_profiles` | Waystones (leitura, notas, busca) e os perfis de risco e de farm |
+| `economy` · `builds` · `guides` · `tools` | As contas da Economia, o catálogo de builds, a biblioteca de guias e a aba Ferramentas |
+| `macros` · `hotkeys` | O menu de macros e o que vai para o chat; os atalhos, a captura de tecla e os conflitos |
+| `hud` · `overlay` | O retrato do HUD e a geometria dos overlays (tamanho, zoom pela altura da tela, posição) |
 
-Atalhos: `registerHotkeys()` só registra com o jogo em foco; `tryRegister()` guarda em `hotkeyConflicts` as teclas que o Windows recusou (outro programa as usa), enviadas no `env:update` e mostradas em Configurações → Atalhos. O `debug.log` (`userData`) registra recusas e a estratégia de detecção usada. A área de transferência só é lida com o PoE2 em foco (`clipboardTickInner`).
+## `gde-platform` — o sistema
 
-Overlays raros (macros, regex rápido, prévia do preço, widgets) são criados sob demanda (`whenOverlayReady` em `main.cjs`); ver [OTIMIZACAO.md](OTIMIZACAO.md).
-
-A checagem de preço tem duas janelas: `#/price` (filtros e lista) e `#/price-tip` (prévia do item do anúncio sob o mouse). A prévia é uma janela transparente que ignora o mouse (`setIgnoreMouseEvents`), posicionada por `placePriceTip()` ao lado da janela de preço; o renderer envia `price:tip` (item simplificado por `core/price/price-tip.ts` + topo da linha) e `price:tip-size`.
-
-### Overlays e zoom
-
-Cada overlay carrega por uma origem própria (`gde://overlay`, `gde://item`, `gde://regex`): o zoom do Chromium vale por
-origem. A janela principal usa o zoom do ajuste "Tamanho do texto do app"; HUD, macros e regex escalam com a altura da
-tela (base 1080p) e o ajuste do HUD; o popup de item/waystone é 30% menor.
-
-O HUD deixa o clique atravessar a janela transparente. Os retângulos dos botões são enviados pelo renderer (`hud:rects`) e o
-processo principal libera o mouse só quando o cursor está em cima de um deles (sem `forward`, que pesava no jogo).
-
-### Menu rápido de regex (F6)
-
-`regexItems()` monta a lista (favoritas, na ordem de Meus RegEx), o overlay escolhe e `pickRegex()` copia a busca e, se a
-opção estiver ligada, envia Ctrl+F e Ctrl+V. Teclas 1–9, setas e Enter só ficam registradas enquanto o menu está aberto.
-
-### Espelho do OBS
-
-`obs-server.cjs` serve a página do OBS (uma Fonte de Navegador), os arquivos do próprio app (`/app/`, só leitura) e um fluxo de
-eventos (SSE). **Nada é capturado como imagem**: cada overlay (HUD, timer, notas, item, macros, regex) é a mesma rota do Angular
-carregada num `iframe` dentro do OBS, que recebe os mesmos dados da janela real.
-
-- `send()` em `main.cjs` repassa ao OBS (`obs.publish`, evento `ov`) o que as janelas de overlay recebem (`hud:state`, `widgets:state`,
-  `macros:show`, `regex:show`/`regex:key`, `item:show`). O `SHIM` do `obs-server.cjs` simula o `window.exilado` no `iframe`.
-- A cada 200 ms `obsMirrorTick()` manda só posição, tamanho e visibilidade de cada janela (`OBS_OVERLAYS`); durante um arrasto
-  (`obsPushOverlay()`) a posição vai a ~60 vezes por segundo.
-- **App aberto por cima do jogo (ESC):** a janela principal grava o próprio DOM com rrweb (`core/obs-app-view.service.ts`), só sob
-  demanda (`obs:app-view`), e a página do OBS reproduz ao vivo (`electron/vendor/rrweb.min.js`, cópia de `node_modules/rrweb/dist`).
-  O cursor é a posição real do mouse (`obsCursorTick()`, evento `cur`). Abrir o app pela bandeja não vai para o OBS.
-- Links: `/?key=…` (tela inteira) ou `&only=hud|alarm|note|main` (um overlay por fonte, no tamanho dele).
-- Só janelas do próprio app, nunca o jogo. Protegido por chave nos dados e restrito a 127.0.0.1.
-
-## Angular (`src/app/`)
-
-| Pasta | Conteúdo |
+| Módulo | O que é |
 | --- | --- |
-| `core/` | Serviços: `LogWatcherService`, `GuideEngine`, `TimerService`, `LevelService`, `HudSyncService`, `ConfigService`, `DataService`, `MapInfoService`, i18n |
-| `pages/` | `campaign` (Progressão, Recompensas, Desempenho), `regex`, `maps`, `macros`, `settings`, `coming-soon` (Profit e Craft) |
-| `hud/`, `item/`, `macros/`, `quick-regex/`, `price/` | Overlays do jogo (`price/` = checagem de preço; lógica em `core/price/`) |
-| `shared/` | Ícones, texto do guia, recompensas, selo do canal, `overlay-menu.scss` (visual comum dos menus rápidos de regex e macros), `hotkey-field` (campo de atalho) e `feature-settings` (painéis de ajustes de cada aba) |
-| `shell/` | Menu superior e barra de status |
+| `platform` | O contrato (`Platform`, `TrayIcon`) e a tradução da config em atalhos |
+| `linux/focus` | Qual janela está na frente e se é o PoE 2 (XWayland, pelo `x11rb`) |
+| `linux/toplevel` | Reserva do Wayland: "existe janela do jogo aberta?" pelo `ext_foreign_toplevel_list_v1` |
+| `linux/hotkeys` · `keys` · `linux/keymap` | Atalho global pelo evdev; a combinação como está na config; nome de tecla → número do kernel |
+| `linux/keyboard` | Envio de tecla ao jogo, por `/dev/uinput` |
+| `linux/clipboard` | Área de transferência, lida só com o jogo em foco |
+| `linux/layer` | O compositor sabe desenhar overlays (`wlr-layer-shell`)? |
+| `linux/environment` | Na abertura, escolhe o driver de vídeo e recomeça o processo com ele; devolve memória ao fechar a janela |
+| `access` | O Guia pode ler `/dev/input` e gravar em `/dev/uinput`? (o "aviso de administrador" do Linux) |
+| `poe_paths` · `log_watcher` · `log_state` | Onde está o `Client.txt`, a leitura do final dele e o que ela diz do personagem |
+| `instance` | Uma instância só; a segunda abertura e o `--acao` avisam a primeira |
+| `tray` | Ícone na bandeja (StatusNotifierItem) |
+| `store` · `paths` · `log` · `exports` · `local_time` · `sound` · `system` | JSON na pasta de dados, as pastas, o `debug.log`, o CSV das campanhas, a hora local, o som do alarme e leituras do ambiente |
 
-### GuideEngine (`core/guide-engine.service.ts`)
+## `gde-net` — a rede
 
-Avança pelo `areaId` do log: ao entrar na área de destino do passo, vai para o próximo. Regras que evitam desalinhar:
+Tudo **bloqueante** (sem tokio): quem chama roda numa thread (`gde-ui/src/net_task.rs`) e o resultado volta como
+mensagem. A interface conversa com o `trait TradeApi`, não com o cliente concreto, então cada tela se testa com um site de
+mentira e nenhum teste usa a rede.
 
-- entrar de novo na **mesma área** (respawn at checkpoint, recarga) nunca avança;
-- renascer depois de morrer não conta; a tela de seleção de personagem (login) zera isso e libera voltar de ato;
-- personagem em outro ponto da campanha: pula para o ato/passo dele (depois de um login ou ao abrir o app);
-- passos puláveis são resincronizados olhando poucas etapas à frente, ignorando cidades e a área do próprio passo.
-
-Há um teste de simulação (motor real com serviços falsos) descrito em [funcionalidades/guide-engine.md](funcionalidades/guide-engine.md).
-
-### Config (`core/config.service.ts`)
-
-`CONFIG_VERSION` sobe quando um padrão muda; as migrações ficam em `load()`. Versão 7: interesse do Map-info em 3 estrelas.
-
-## Dados (`public/data/`)
-
-| Arquivo | Origem |
+| Módulo | O que é |
 | --- | --- |
-| `guide.json` | Guia da campanha (autoral, em português): passos, `optionals` (com `area` opcional), `rewards`. O inglês fica em `en/guide.json` (título e notas por id do passo) e `en/campaign-bonuses.json` (mesma ordem de `campaign-bonuses.json`); o `DataService` troca pelo idioma da interface |
-| `campaign-bonuses.json` | Bônus permanentes da campanha (autoral, conferido com o poe2db): onde e como pegar; alimenta a aba Recompensas. Gerado por script a partir de `areas.json` |
-| `areas.json`, `gems.json` | Derivados do Exile-UI (MIT; PoB e poedb) |
-| `quests.json`, `names-pt.json` | poedb (recompensas oficiais e nomes em português) |
-| `map-mods.json` | Padrões dos modificadores de waystone (poe2db) |
+| `http` | O transporte (`ureq` 3 com rustls), a **lista fechada de hosts** e o `NoNetwork` dos testes |
+| `gate` | Os limites de cada família de pedidos, lidos dos cabeçalhos `X-Rate-Limit-*` |
+| `trade` | Site de trade e poe.ninja, cache em memória e as listas do site em disco (`price-data/`) |
+| `updater` | A última Release do GitHub e a troca do AppImage no lugar, com tamanho e SHA-256 |
+| `error` | O erro sem texto: a interface escolhe a frase no dicionário (`net.err.*`) |
 
-Scripts de importação em `scripts/` (`node scripts/import-*.mjs`).
+Os hosts, o que vai em cada pedido e quando: [PRIVACIDADE.md](PRIVACIDADE.md).
 
-## Idioma do jogo e escala de texto
+## `gde-ui` — a interface
 
-- **Item copiado em português:** `core/item-lang.ts` (puro, testável) traduz o texto do item para o formato em inglês antes do `item-parser`:
-  rótulos (tabela do cliente, EE2/MIT), modificadores (`buildStatMap`: texto pt → id do trade → texto en, com regex por candidato para
-  números fixos e "-#") e nomes (`buildNameMap`: listas do trade em pt e en alinhadas por Needleman-Wunsch, + `names-pt.json`).
-  `core/item-lang.service.ts` carrega os dicionários na primeira vez (IPC `price:stats-pt`) e é usado por `item-info` e `price-check`.
-  Itens em inglês passam direto. Testes de validação foram feitos fora do repositório (esbuild + dados reais do trade).
-- `ui.gameNames` (`en` | `pt`) é o **idioma do jogo**; `ui.lang` é o idioma da interface. Os dois são independentes.
-- `DataService.gameName(en, kind?)` devolve o nome do jogo no idioma escolhido (dados em `public/data/names-pt.json`);
-  `DataService.term(chave)` devolve raridades, estados e categorias (`core/game-terms.ts`); `MapInfoService.label(id)` devolve o
-  modificador de mapa (inglês oficial ou rótulo pt-BR); `DataService.localize(texto)` troca nomes do jogo dentro de texto livre
-  (guia, guias) quando o idioma do jogo é português.
-- `shared/select.component.ts` (`app-select`) é a caixa de seleção do app (ordem alfabética por padrão, teclado, painel próprio).
-- Escala de texto: tokens `--fs-*` em `src/styles.scss`; na janela principal o `html` tem fonte fluida (`clamp`), então tudo em `rem`
-  acompanha a largura da janela. Overlays marcam `body.hud-mode` e usam px.
+| Onde | O que é |
+| --- | --- |
+| `app.rs` | Junta tudo: estado, mensagens, as janelas (`iced::daemon`), a bandeja e o `start_system` |
+| `shell.rs` | O quadro da janela: cabeçalho com a marca e as abas, barra de estado embaixo |
+| `screens/` | Uma pasta por aba: `campaign`, `regex`, `maps`, `guides`, `builds`, `economy`, `tools` (Craft, alarmes, notas, macros, trocas), `settings`, mais `help` e `coming_soon` |
+| `overlays/` | Os overlays: `hud`, `item` (popup de item e waystone), `macros`, `quick` (menu rápido de regex), `price` (janela de preço e prévia), `widget_alarm` e `widget_note`; `process` (o lado do app), `stage` (o processo dos overlays), `wire` (a conversa), `measure` (onde cada um recebe clique) |
+| `ingame.rs` | O que o jogador faz dentro do jogo: copiar um item, abrir um menu, mandar uma macro, procurar no vendedor |
+| `progress.rs` · `map_log.rs` · `tools_desk.rs` | Os arquivos do jogador: `state.json`, `mapas.json`, `ferramentas.json` |
+| `price.rs` · `updates.rs` | A checagem de preço e o atualizador do lado da interface |
+| `theme.rs` · `widgets.rs` | O design system: cores, escala de texto, fontes e os componentes |
+| `motion.rs` · `ornaments.rs` | O movimento e os enfeites desenhados |
+| `art.rs` · `game_icons.rs` | As ilustrações e os ícones dos itens, embutidos |
 
-## Build e publicação
+**Cada tela é dona das suas mensagens e do seu estado.** A tela declara o próprio `Message`, o próprio `State` e um
+`Action` com o que ela não resolve sozinha (gravar a config, trocar o idioma). A raiz só embrulha
+(`app::Message::Settings(settings::Message)`) e atende o `Action`. Assim a tela se testa sozinha, sem `App` e sem janela.
 
-- `npm run dev`: Angular + Electron com recarga. `npm run dist`: EXEs em `release/`.
-- Releases: ver "Como publicar" em [REGRAS.md](REGRAS.md). `scripts/publish-release.ps1` faz a varredura de privacidade e envia os EXEs.
-- Testes visuais: variáveis `GDE_SNAPSHOT_DIR`, `GDE_SNAPSHOT_ROUTES`, `GDE_SNAPSHOT_ITEM`, `GDE_SNAPSHOT_MACROS`,
-  `GDE_SNAPSHOT_REGEX`, `GDE_USER_DATA` (pasta de dados separada) e `GDE_FAKE_LIVE` capturam as janelas em PNG sem mexer na config real.
+**Medida e movimento saem do `gde-ui`, nunca da tela.** Medida se escreve em pixels do desenho e passa por `Theme::px`
+(o HUD tem régua própria, a `u()` de `overlays/hud.rs`). Movimento é de `motion` e `ornaments`; contínuo só na janela
+principal em foco, e **por cima do jogo só existe acontecimento**, que toca uma vez e para. Ícone só pelo `widgets` (o `svg`
+direto do iced perde linhas do desenho em algumas escalas).
+
+**Memória.** Na bandeja não há janela, ilustração nem placa de vídeo: o que só serve para a tela é solto quando ela fecha.
+Com o jogo fechado há 30 s e nada à vista, o processo dos overlays é dispensado.
+
+## Dados (`assets/`)
+
+| Pasta | O que é |
+| --- | --- |
+| `data/` | Os dados do jogo (guia, áreas, gemas, missões, nomes em português, modificadores, craft, builds, guias), embutidos com `include_str!` |
+| `i18n/` | `pt-BR.lang` e `en.lang` (`chave = valor`), e em `app/` as chaves escritas à mão, um par de arquivos por área. Os dois primeiros nasceram dos dicionários do app em Electron (`scripts/i18n-do-ts.py`); sem o código antigo, eles são a fonte e se editam à mão |
+| `fontes/` | Cinzel e EB Garamond (SIL OFL), embutidas |
+| `arte/` · `guias/` · `builds/` | Ilustrações dos atos, capas dos guias e das builds, em WebP |
+| `icons/` | Ícones dos itens do jogo (6,7 MB), embutidos pelo `build.rs` do `gde-ui` — um ícone novo na pasta entra sem mexer no código |
+| `icones/` · `marca/` | Ícones da interface e do app; o estandarte |
+
+Os nomes do jogo vêm do PoE2DB: `data/names-pt.json` (classes, bases, únicos, áreas, itens), `data/modificadores.tsv`,
+`data/map-mods-nomes.tsv` e `data/textos-do-jogo.tsv`. Os dados do Craft se refazem com
+`scripts/importar-craft-poe2db.py` (pede ao PoE2DB).
+
+## Os arquivos do jogador
+
+Pasta de dados: `~/.config/guia-do-exilado/` (troca com `GDE_USER_DATA`).
+
+| Arquivo | O que guarda |
+| --- | --- |
+| `config.json` | Os ajustes, as notas e os perfis. Mesmo formato do app 0.6.0 em Electron: chave desconhecida volta intacta, valor estranho cai no padrão, números em `f64` |
+| `state.json` | O guia, o cronômetro e as campanhas. Abrir não grava; arquivo ilegível é guardado ao lado (`state.ilegivel.json`) |
+| `mapas.json` · `ferramentas.json` · `widgets.json` · `economia.json` | As passadas pelos mapas, as ferramentas, a posição dos widgets e a Economia |
+| `price-data/` | As listas públicas do site de trade (12 h) |
+| `debug.log` | Diagnóstico. **Nunca** recebe tecla nenhuma (ver [SEGURANCA.md](SEGURANCA.md)) |
+
+A planilha das campanhas vai para `Documentos/Guia do Exilado/campanhas-poe2.csv` (com `GDE_USER_DATA`, para dentro dela).
+
+## Testar sem o jogo
+
+```bash
+cargo test --workspace                       # todos os testes, sem rede e sem janela
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test -p gde-core                       # só as regras do jogo
+```
+
+| Variável | Para quê |
+| --- | --- |
+| `GDE_USER_DATA` | Troca a pasta de dados, para não mexer na config de verdade |
+| `GDE_SNAPSHOT_DIR` + `GDE_TAB` | Modo captura: abre a aba, salva um PNG e fecha. `GDE_SECTION` escolhe a subtela; `GDE_SNAPSHOT_FRAME` e `GDE_SNAPSHOT_STEP`, o quadro |
+| `GDE_MOTION` | `live`, `subtle` ou `off`: força o ritmo das animações, para medir e capturar |
+| `GDE_AMBIENTE=0` | Desliga a escolha do driver de vídeo na abertura |
+| `ICED_BACKEND=tiny-skia` | Do iced: desenha sem placa de vídeo |
+
+Cada parte tem um exemplo que desenha em PNG, sem janela e sem rede (`cargo run -p gde-ui --example <nome> -- <pasta>`):
+`hud`, `popups`, `regex`, `campanha`, `mapas`, `guias`, `economia`, `ferramentas`, `craft`, `configuracoes`, `preco`,
+`atualizador`. A camada de sistema tem três para conferir com o jogo rodando: `cargo run -p gde-platform --example log`,
+`foco -- 60` e `atalhos -- 120`. O `cargo run -p gde-net --example sonda_rede` **faz pedidos de verdade**.
+
+## Pacotes e CI
+
+`scripts/empacotar-linux.sh` gera `.deb`, `.rpm`, AppImage e `.tar.gz` em `dist/`, com `SHA256SUMS`. Ele compila em release
+trocando os caminhos da pasta pessoal por neutros e **recusa** empacotar binário que ainda tenha a pasta pessoal dentro.
+O que cada pacote faz: [`empacotamento/linux/LEIA.md`](../empacotamento/linux/LEIA.md). A CI
+(`.github/workflows/linux.yml`, só à mão, sem publicar) compila em Ubuntu 22.04 (glibc 2.35), roda o clippy, os testes e
+guarda os pacotes como artefato.
+
+## Dependências corrigidas à mão (`vendor/`)
+
+Duas, pelo `[patch.crates-io]` do `Cargo.toml`, com o motivo em [`vendor/LEIA.md`](../vendor/LEIA.md):
+`iced_exdevtools` (não compilava com o `winit-core` em uso) e `clipboard_wayland` (derrubava a conexão com o Wayland ao
+fechar uma janela). Quando sair versão consertada, apaga-se a pasta e o `[patch]`.

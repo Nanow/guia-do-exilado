@@ -1,0 +1,43 @@
+Frases do jogo que o app mostra inteiras: o texto oficial em inglês, o oficial em português e de onde veio (PoE2DB,
+páginas /us/ e /pt/, conferidas em 02/12/2026). Colunas separadas por tabulação; linha sem tabulação é comentário.
+Nos dados, a frase vai marcada assim: {mod:+10% to Cold Resistance}. Com o jogo em português, sai a segunda coluna.
+Conferido por crates/gde-core/src/data.rs (testes): toda frase marcada nos bônus da campanha tem de estar aqui.
++10% to Cold Resistance	+10% de resistência a dano de frio	Head of the Winter Wolf
++10% to Fire Resistance	+10% de resistência a dano de fogo	The Flame Core
++10% to Lightning Resistance	+10% de resistência a dano elétrico	Quest (Sisters of Garukhan)
++30 to Maximum Spirit	+30 de espírito máximo	Gembloom Skull, Gemrot Skull
++40 to Maximum Spirit	+40 de espírito máximo	Gemcrust Skull
++20 to Maximum Life	+20 de vida máxima	Candlemass' Essence
+5% increased Maximum Life	Vida máxima aumentada em 5%	Molten One's Gift
+5% increased maximum Mana	Mana máximo aumentado em 5%	Act 4 (Navali's Rest)
++1 Charm Slots	+1 espaços de patuá	Act 2
+30% increased Charm Charges gained	Cargas de patuá recebidas aumentadas em 30%	Act 2
+30% increased Charm Effect Duration	Duração do efeito de patuá aumentada em 30%	Act 2
+25% increased Stun Threshold	+25% de resistência-limite a atordoamento	Venom Draught of Stone
+30% increased Elemental Ailment Threshold	+30% de resistência-limite a afecções elementais	Venom Draught of the Veil
+25% increased Mana Regeneration Rate	+25% de regeneração de mana	Venom Draught of Clarity
++5 to Dexterity	+5 de Destreza	Dexterity Tattoo of Tawhoa
++5% to Lightning Resistance	+5% de resistência a dano elétrico	Lightning Tattoo of Tawhoa
++5 to Intelligence	+5 de Inteligência	Intelligence Tattoo of Tasalio
++5% to Cold Resistance	+5% de resistência a dano de frio	Cold Tattoo of Tasalio
++5 to Strength	+5 de Força	Strength Tattoo of Ngamahu
++5% to Fire Resistance	+5% de resistência a dano de fogo	Fire Tattoo of Ngamahu
+30% increased Life Recovery from Flasks	Vida recuperada de frascos aumentada em 30%	Act 4 (Goddess of Justice)
+30% increased Mana Recovery from Flasks	Mana recuperado de frascos aumentado em 30%	Act 4 (Goddess of Justice)
+30% increased Global Armour, Evasion and Energy Shield	Armadura, evasão e escudo de energia globais aumentados em 30%	Kaom's Lesson
+15% of Armour also applies to Elemental Damage	15% da armadura também se aplica ao dano elemental	Rakiata's Lesson
+Gain Deflection Rating equal to 12% of Evasion Rating	Ganha deflexão equivalente a 12% da evasão	Rakiata's Lesson
+12% faster start of Energy Shield recharge	Recarga do escudo de energia iniciada 12% mais rápido	Rakiata's Lesson
++5% to all Elemental Resistances	+5% a todas as resistências elementais	Act 6 (Tabana's Pillar)
+3% increased Movement Speed	Velocidade de movimento aumentada em 3%	Act 6 (Orbala's Pillar)
+15% increased Global Armour, Evasion and Energy Shield	Armadura, evasão e escudo de energia globais aumentados em 15%	Act 6 (Ahkeli's Pillar)
+20% increased Presence Area of Effect	Área de efeito de presença aumentada em 20%	Act 6 (Galai's Pillar)
+12% increased Cooldown Recovery Rate	Velocidade de recarga aumentada em 12%	Act 6 (Halani's Pillar)
++5 to all Attributes	+5 a todos os atributos	Act 6 (Kochai's Pillar)
+5% increased Experience gain	Ganho de experiência aumentado em 5%	Act 6 (Alima's Pillar)
+3% reduced Movement Speed	Velocidade de movimento reduzida em 3%	Act 6 (Alima's Pillar)
+5% reduced Attributes	Atributos reduzidos em 5%	Act 6 (Alima's Pillar)
+-5% to all Elemental Resistances	-5% a todas as resistências elementais	Act 6 (Alima's Pillar)
+20% reduced Presence Area of Effect	Área de efeito de presença reduzida em 20%	Act 6 (Alima's Pillar)
+15% reduced Global Armour, Evasion and Energy Shield	Armadura, evasão e escudo de energia globais reduzidos em 15%	Act 6 (Alima's Pillar)
+12% reduced Cooldown Recovery Rate	Velocidade de recarga reduzida em 12%	Act 6 (Alima's Pillar)

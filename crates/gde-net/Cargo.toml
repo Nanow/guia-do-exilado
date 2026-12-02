@@ -1,0 +1,16 @@
+[package]
+name = "gde-net"
+description = "Rede do Guia do Exilado: site de trade da GGG, poe.ninja e o atualizador (GitHub Releases). Sem interface."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+ureq.workspace = true
+sha2.workspace = true
+
+[lints]
+workspace = true

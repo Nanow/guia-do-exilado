@@ -1,0 +1,346 @@
+{
+  "id": "craft-basico",
+  "title": "Basic crafting",
+  "category": "crafting",
+  "level": "iniciante",
+  "readMin": 6,
+  "cover": "guias/craft-basico.webp",
+  "desc": "Learn how to turn a plain base into useful gear and when it is worth investing your currency.",
+  "chapters": [
+    {
+      "id": "raridades",
+      "title": "Rarities and affixes",
+      "intro": "Before spending any currency, understand what the item can have. Rarity defines how many modifiers (affixes) it accepts.",
+      "blocks": [
+        {
+          "t": "image",
+          "src": "guias/craft-basico.webp",
+          "alt": "A normal, a magic and a rare bow, with the crafting orbs below"
+        },
+        {
+          "t": "rarity",
+          "items": [
+            {
+              "cls": "normal",
+              "desc": "No modifiers. It is the \"white\" base, the starting point of crafting."
+            },
+            {
+              "cls": "magic",
+              "desc": "Up to 2 modifiers: 1 prefix and 1 suffix."
+            },
+            {
+              "cls": "rare",
+              "desc": "Up to 6 modifiers: 3 prefixes and 3 suffixes."
+            },
+            {
+              "cls": "unique",
+              "desc": "Its own fixed modifiers. It does not go through regular crafting."
+            }
+          ]
+        },
+        {
+          "t": "p",
+          "text": "**Prefixes and suffixes** are two separate \"drawers\". If a rare already has 3 prefixes, the next orbs can only roll suffixes (and vice versa). That is why the result of each currency depends on the slots left."
+        },
+        {
+          "t": "p",
+          "text": "**Item level (iLvl)** limits the tiers: each modifier has a minimum level, so low-level items cannot roll the best ones (T1 is the best tier). Check the base iLvl before investing. The greater and perfect versions of the orbs (such as {name:Greater Exalted Orb} and {name:Perfect Exalted Orb}) only roll modifiers from a minimum level, which cuts the weak tiers."
+        },
+        {
+          "t": "callout",
+          "kind": "info",
+          "text": "Want to know what a base can roll? Hover the item and press the omnikey: the Guide shows buttons to PoE2DB (modifiers) and to Craft of Exile already loaded with your item."
+        }
+      ]
+    },
+    {
+      "id": "normal-magico",
+      "title": "From normal to magic",
+      "intro": "The first step of almost every craft is turning the normal base into a magic one, just to see what it rolls.",
+      "blocks": [
+        {
+          "t": "flow",
+          "before": {
+            "name": "Plate Gauntlets",
+            "rarity": "normal",
+            "mods": [],
+            "empty": "No modifiers"
+          },
+          "cur": "Orb of Transmutation",
+          "after": {
+            "name": "Plate Gauntlets",
+            "rarity": "magic",
+            "mods": [
+              "+35 to maximum Life"
+            ],
+            "empty": ""
+          },
+          "note": "{name:Orb of Transmutation} turns a **normal** item into a **magic** one, with 1 random modifier."
+        },
+        {
+          "t": "flow",
+          "before": {
+            "name": "Plate Gauntlets",
+            "rarity": "magic",
+            "mods": [
+              "+35 to maximum Life"
+            ],
+            "empty": ""
+          },
+          "cur": "Orb of Augmentation",
+          "after": {
+            "name": "Plate Gauntlets",
+            "rarity": "magic",
+            "mods": [
+              "+35 to maximum Life",
+              "+18% to Fire Resistance"
+            ],
+            "empty": ""
+          },
+          "note": "{name:Orb of Augmentation} adds **1 random modifier** to a magic item that still has room (the maximum is 2)."
+        },
+        {
+          "t": "cur",
+          "items": [
+            {
+              "cur": "Orb of Transmutation",
+              "name": "{name:Orb of Transmutation}",
+              "desc": "Normal → Magic with 1 modifier. There are also {name:Greater Orb of Transmutation} (modifiers from level 44) and {name:Perfect Orb of Transmutation} (from level 70)."
+            },
+            {
+              "cur": "Orb of Augmentation",
+              "name": "{name:Orb of Augmentation}",
+              "desc": "Magic items only: adds 1 random modifier, without removing or rerolling the existing ones."
+            }
+          ]
+        },
+        {
+          "t": "callout",
+          "kind": "good",
+          "text": "Useful modifiers? Keep crafting: the next chapter shows how to reach rare without losing them."
+        },
+        {
+          "t": "callout",
+          "kind": "bad",
+          "text": "Bad modifiers? {name:Orb of Alchemy} rerolls the item as a rare with 4 new modifiers, or switch bases: common bases are usually cheap."
+        }
+      ]
+    },
+    {
+      "id": "magico-raro",
+      "title": "From magic to rare",
+      "intro": "Rare items hold up to 6 modifiers. There are three main paths, and the choice depends on what you want to keep.",
+      "blocks": [
+        {
+          "t": "cur",
+          "items": [
+            {
+              "cur": "Regal Orb",
+              "name": "{name:Regal Orb}",
+              "desc": "Magic → Rare **keeping** the current modifiers and adding 1 new one. {name:Greater Regal Orb} rolls modifiers from level 35."
+            },
+            {
+              "cur": "Orb of Alchemy",
+              "name": "{name:Orb of Alchemy}",
+              "desc": "Normal **or** magic → Rare with 4 random modifiers. The modifiers the item already had are **not** kept."
+            },
+            {
+              "cur": "Lesser Essence of Alacrity",
+              "name": "Essences",
+              "desc": "Magic → Rare with 1 **guaranteed** modifier, set by the essence and the equipment type. They come in several tiers, such as {name:Lesser Essence of Alacrity} and {name:Greater Essence of Alacrity}. Check the description before using."
+            }
+          ]
+        },
+        {
+          "t": "table",
+          "head": [
+            "When to use",
+            "Choice"
+          ],
+          "rows": [
+            [
+              "The magic item has good modifiers and you want to keep them",
+              "{name:Regal Orb}"
+            ],
+            [
+              "The base is clean (or the modifiers are bad) and you want to roll 4 at once",
+              "{name:Orb of Alchemy}"
+            ],
+            [
+              "You want to guarantee a specific modifier",
+              "Matching essence"
+            ]
+          ]
+        },
+        {
+          "t": "flow",
+          "before": {
+            "name": "Plate Gauntlets",
+            "rarity": "magic",
+            "mods": [
+              "+35 to maximum Life",
+              "+18% to Fire Resistance"
+            ],
+            "empty": ""
+          },
+          "cur": "Regal Orb",
+          "after": {
+            "name": "Plate Gauntlets",
+            "rarity": "rare",
+            "mods": [
+              "+35 to maximum Life",
+              "+18% to Fire Resistance",
+              "22% increased Armour"
+            ],
+            "empty": ""
+          },
+          "note": "{name:Regal Orb} keeps both modifiers and adds a third one."
+        },
+        {
+          "t": "callout",
+          "kind": "warn",
+          "text": "A rare item is rarely born finished: the rest of the craft happens in the next chapter."
+        }
+      ]
+    },
+    {
+      "id": "raro",
+      "title": "Improving a rare item",
+      "intro": "With the rare in hand, each orb does one very specific thing. Knowing which to use avoids waste.",
+      "blocks": [
+        {
+          "t": "cur",
+          "items": [
+            {
+              "cur": "Exalted Orb",
+              "name": "{name:Exalted Orb}",
+              "desc": "Adds **1 random modifier** to a rare (the limit is 6). {name:Greater Exalted Orb}: minimum level 35. {name:Perfect Exalted Orb}: minimum level 50."
+            },
+            {
+              "cur": "Chaos Orb",
+              "name": "{name:Chaos Orb}",
+              "desc": "**Removes 1 random modifier and adds 1 new one** on a rare. {name:Perfect Chaos Orb} rolls modifiers from level 50."
+            },
+            {
+              "cur": "Orb of Annulment",
+              "name": "{name:Orb of Annulment}",
+              "desc": "Removes **1 random modifier** from a magic or rare item, adding nothing. Useful to get rid of a bad modifier, but any of them can go."
+            },
+            {
+              "cur": "Divine Orb",
+              "name": "{name:Divine Orb}",
+              "desc": "Rerolls the **numeric values** of the modifiers, without changing which modifiers the item has."
+            }
+          ]
+        },
+        {
+          "t": "p",
+          "text": "Each **{game:omen}** is an item that changes the behavior of the next orb. Examples: **{name:Omen of Whittling}** (with {name:Chaos Orb}, the lowest-level modifier goes), **{name:Omen of Light}** (with {name:Orb of Annulment}, only desecrated modifiers go), **{name:Omen of Greater Exaltation}** ({name:Exalted Orb} adds two modifiers) and pairs such as **{name:Omen of Sinistral Exaltation}** and **{name:Omen of Dextral Exaltation}** (limit the result to prefixes or to suffixes)."
+        },
+        {
+          "t": "tree"
+        },
+        {
+          "t": "callout",
+          "kind": "warn",
+          "text": "Careful: **{name:Fracturing Orb}** locks 1 random modifier on a rare with 4 or more modifiers (it cannot be undone), and **{name:Vaal Orb}** corrupts the item, with an unpredictable result and no further modifications possible. Leave those for the end, and only with the item finished."
+        }
+      ]
+    },
+    {
+      "id": "acabamento",
+      "title": "Finishing: sockets, runes and quality",
+      "intro": "After the main craft, the finishing costs little and pays off a lot.",
+      "blocks": [
+        {
+          "t": "cur",
+          "items": [
+            {
+              "cur": "Artificer's Orb",
+              "name": "{name:Artificer's Orb}",
+              "desc": "Adds an augment socket to compatible equipment. Right-click the orb and click the item."
+            },
+            {
+              "cur": "Greater Rune of Alacrity",
+              "name": "{game:Rune}s",
+              "desc": "Fit into sockets and give extra stats (damage, resistances, life and others). They come in several tiers, such as {name:Greater Rune of Alacrity}, with a level requirement."
+            }
+          ]
+        },
+        {
+          "t": "table",
+          "head": [
+            "Quality currency",
+            "Improves the quality of"
+          ],
+          "rows": [
+            [
+              "{name:Blacksmith's Whetstone}",
+              "Martial weapon"
+            ],
+            [
+              "{name:Armourer's Scrap}",
+              "Armour"
+            ],
+            [
+              "{name:Arcanist's Etcher}",
+              "Wand, staff and sceptre"
+            ],
+            [
+              "{name:Glassblower's Bauble}",
+              "{game:Flask}"
+            ],
+            [
+              "{name:Gemcutter's Prism}",
+              "Skill gem"
+            ]
+          ]
+        },
+        {
+          "t": "p",
+          "text": "The default quality limit is **20%**, with few exceptions. On weapons, each point usually adds physical damage; on armour, defensive stats."
+        }
+      ]
+    },
+    {
+      "id": "oficina",
+      "title": "Crafting simulator",
+      "intro": "Learn by practicing, without spending your in-game currency.",
+      "blocks": [
+        {
+          "t": "workshop"
+        },
+        {
+          "t": "callout",
+          "kind": "info",
+          "text": "The workshop is educational: it uses illustrative modifiers and does not reproduce the real weights, tiers, affix groups or probabilities of the game. For real numbers, use Craft of Exile."
+        },
+        {
+          "t": "p",
+          "text": "Sources consulted on 11/28/2026 (PoE2DB showed the Runes of Aldur league, v0.5). Crafting rules change every patch: check the links before investing a lot."
+        },
+        {
+          "t": "links",
+          "items": [
+            {
+              "label": "PoE2DB: Crafting",
+              "url": "https://poe2db.tw/us/Crafting"
+            },
+            {
+              "label": "PoE2DB: Item Rarity",
+              "url": "https://poe2db.tw/us/Item_Rarity"
+            },
+            {
+              "label": "PoE2DB: Essence",
+              "url": "https://poe2db.tw/us/Essence"
+            },
+            {
+              "label": "Craft of Exile (PoE2)",
+              "url": "https://www.craftofexile.com/?game=poe2"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

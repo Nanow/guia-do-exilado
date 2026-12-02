@@ -1,0 +1,3777 @@
+//! Junta tudo: estado, mensagens e a volta da janela principal.
+//!
+//! O que a Fase 1 resolve aqui: abrir a janela, trocar de aba, trocar o idioma, gravar os ajustes
+//! no mesmo `config.json` do app atual, viver na bandeja e aceitar uma instância só.
+//!
+//! **Cada tela é dona das suas mensagens e do seu estado.** Aqui ficam só as mensagens do app
+//! inteiro — janela, abas, bandeja, pulso — e a raiz embrulha as das telas
+//! (`Message::Settings(settings::Message)`), atendendo o que a tela não pode fazer sozinha
+//! (`settings::Action`). Sem isso, `app.rs` chegaria à Fase 5 com centenas de mensagens numa lista
+//! só, um `update` de milhares de linhas, e toda tela recompilando a cada mexida em qualquer outra.
+//!
+//! **A bandeja e a camada de sistema são guardadas pelo contrato** ([`TrayIcon`], [`Platform`]),
+//! não pela implementação: o único lugar deste arquivo que sabe em qual sistema está rodando é
+//! [`start_system`]. A Fase 8 acrescenta o Windows lá e o resto daqui não muda.
+//!
+//! A Fase 3 acrescentou o **pulso**: a cada 250 ms o app pergunta ao `gde-platform` quem está em
+//! foco e o que o `Client.txt` escreveu, e a barra de estado mostra o resultado. As ações que
+//! dependem disso (HUD, macros, preço) são das fases 4 a 6.
+//!
+//! A Fase 4 trocou o **motor**: o app roda em `iced::daemon`, não em `iced::application`. Lá dentro
+//! a única diferença entre os dois é o que `Program::window()` devolve (`None` no daemon), e dela
+//! saem as três coisas que os overlays precisam: o `view`, o `title` e o **zoom** passam a receber
+//! o id da janela — o zoom do HUD não é o do popup de item —, nenhuma janela nasce sozinha e
+//! fechar a última não encerra o processo. Em troca, **o app nunca termina por conta própria**:
+//! toda saída passa pelo [`App::quit`], e o `iced::exit()` só existe no [`App::leave`] que ele chama.
+//!
+//! Os overlays **não** são janelas deste motor: rodam em outro, em outro processo, e daqui só se vê o
+//! contrato ([`Overlays`]). O app monta o retrato do HUD e manda; o que o jogador clica lá volta como
+//! [`Outside`], pelo mesmo caminho da bandeja.
+
+use std::collections::HashMap;
+use std::sync::mpsc::Receiver;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+use iced::futures::{Stream, StreamExt};
+use iced::widget::{container, stack, Column};
+use iced::{window, Element, Length, Size, Subscription, Task};
+
+use gde_core::config::{self, AppConfig};
+use gde_core::hud::{self, HudCommand, HudGate};
+use gde_core::item_card::{self, ItemCommand, ItemLink};
+use gde_core::{macros, overlay};
+use gde_core::{Dictionary, UiLang};
+use gde_platform::{
+    exports, instance, paths, poe_paths, system, DebugLog, GamePlace, JsonStore, LogState, LogStatus, LogWatcher,
+    Platform, TrayIcon,
+};
+
+use crate::motion::{Conditions, Pace};
+use crate::art;
+use crate::ingame::{Effect, InGame, Scene};
+use crate::map_log::MapLog;
+use crate::overlays::{self, HudFrame, ItemFrame, MenuFrame, Overlays};
+use crate::progress::{now_ms, Progress};
+use crate::screens::{builds, campaign, coming_soon, economy, guides, help, maps, regex, settings, tools};
+use crate::shell;
+use crate::theme::{self as tk, Theme};
+use crate::updates;
+use crate::widgets::Icon;
+
+/// Ritmo do pulso. 250 ms é o mesmo do app atual para o foco (`focusTimer` em `main.cjs`), que é o
+/// que abre e fecha o filtro dos atalhos. O log é lido a cada 2 pulsos (os 500 ms do
+/// `log-watcher.cjs`) e a procura da janela do jogo acontece a cada 4 (1 s, como o `pollEnv`).
+const PULSE: Duration = Duration::from_millis(250);
+
+/// Ritmo do relógio rápido, que só existe com algo em andamento por cima do jogo (uma cópia a caminho, um
+/// popup ou um menu à vista). É o dos 40 ms com que o app atual espera o item.
+const QUICK: Duration = Duration::from_millis(40);
+
+/// Quanto o jogo tem de ficar fechado para o processo dos overlays ser dispensado. Uma janela que some por um
+/// instante (troca de modo de tela, o jogo reiniciando) não pode custar a abertura dele de novo.
+const GAME_GONE: Duration = Duration::from_secs(30);
+
+/// Quanto o "Sair" espera por uma janela que está nascendo.
+const BIRTH: Duration = Duration::from_secs(2);
+
+/// Tamanho da janela principal, igual ao do app atual (`main.cjs:570`).
+const WINDOW_SIZE: Size = Size::new(1320.0, 820.0);
+const MIN_WINDOW_SIZE: Size = Size::new(1200.0, 680.0);
+
+/// Tela assumida quando a camada de sistema não sabe dizer o tamanho do monitor. 1080p é a base das
+/// contas do [`gde_core::overlay`].
+const DEFAULT_SCREEN: overlay::Screen = overlay::Screen::new(1920, 1080);
+
+/// Quantos pulsos o HUD espera para saber em que monitor o jogo está (2 s). O XWayland sobe com o
+/// primeiro cliente X11 e leva um instante para listar os monitores: sem esperar, o HUD nasceria no
+/// tamanho de 1080p e trocaria na frente do jogador.
+const PLACE_GRACE: u64 = 8;
+
+/// O HUD ainda espera pela resposta da camada de sistema? Sem camada, não há o que esperar; e quem não
+/// respondeu até o fim do prazo não vai responder — o HUD aparece com a tela suposta.
+const fn waiting_for_place(has_platform: bool, has_place: bool, pulses: u64) -> bool {
+    has_platform && !has_place && pulses < PLACE_GRACE
+}
+
+/// As abas do cabeçalho, na ordem do app atual (`shell.component.ts`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tab {
+    Campaign,
+    Regex,
+    Maps,
+    Guides,
+    Builds,
+    Economy,
+    Tools,
+    /// Fica na engrenagem, fora da fila de abas.
+    Settings,
+}
+
+impl Tab {
+    /// As abas que aparecem no cabeçalho.
+    pub const NAV: [Self; 7] = [
+        Self::Campaign,
+        Self::Regex,
+        Self::Maps,
+        Self::Guides,
+        Self::Builds,
+        Self::Economy,
+        Self::Tools,
+    ];
+
+    pub fn label_key(self) -> &'static str {
+        match self {
+            Self::Campaign => "nav.campaign",
+            Self::Regex => "nav.regex",
+            Self::Maps => "nav.maps",
+            Self::Guides => "nav.guides",
+            Self::Builds => "nav.builds",
+            Self::Economy => "nav.economy",
+            Self::Tools => "nav.tools",
+            Self::Settings => "nav.settings",
+        }
+    }
+
+    /// Aba pedida por `GDE_TAB` (só serve ao modo captura e à depuração).
+    fn from_env() -> Option<Self> {
+        let name = std::env::var("GDE_TAB").ok()?;
+        [
+            Self::Campaign,
+            Self::Regex,
+            Self::Maps,
+            Self::Guides,
+            Self::Builds,
+            Self::Economy,
+            Self::Tools,
+            Self::Settings,
+        ]
+        .into_iter()
+        .find(|tab| tab.label_key().ends_with(name.as_str()))
+    }
+
+    /// O que a aba vai fazer, enquanto ela não chega. As Configurações já existem e não têm.
+    pub fn about_key(self) -> &'static str {
+        match self {
+            Self::Campaign => "soon.tab.campaign",
+            Self::Regex => "soon.tab.regex",
+            Self::Maps => "soon.tab.maps",
+            Self::Guides => "soon.tab.guides",
+            Self::Builds => "soon.tab.builds",
+            Self::Economy => "soon.tab.economy",
+            Self::Tools => "soon.tab.tools",
+            Self::Settings => "soon.hint",
+        }
+    }
+
+    /// O símbolo da aba, no centro do selo.
+    fn icon(self) -> Icon {
+        match self {
+            Self::Campaign => Icon::Route,
+            Self::Regex => Icon::Search,
+            Self::Maps => Icon::Map,
+            Self::Guides => Icon::Scroll,
+            Self::Builds => Icon::Shield,
+            Self::Economy => Icon::Coins,
+            Self::Tools => Icon::Hammer,
+            Self::Settings => Icon::Gear,
+        }
+    }
+
+    /// Em qual fase da migração o conteúdo desta aba chega.
+    fn phase(self) -> u8 {
+        match self {
+            Self::Campaign | Self::Regex | Self::Maps | Self::Guides | Self::Builds | Self::Tools => 5,
+            Self::Economy => 6,
+            Self::Settings => 1,
+        }
+    }
+}
+
+/// Pedido que chegou de fora da janela: bandeja, uma segunda tentativa de abrir o app, um atalho do
+/// compositor ou um overlay.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Outside {
+    Toggle,
+    Show,
+    Quit,
+    /// Liga e desliga o HUD (o atalho `toggleHud`).
+    ToggleHud,
+    /// Copia o item debaixo do mouse (o atalho `omnikey`).
+    Omnikey,
+    /// Manda `/hideout` (o atalho `hideout`).
+    Hideout,
+    /// Abre ou fecha o menu de macros (o atalho `macroMenu`).
+    MacroMenu,
+    /// Abre ou fecha o menu rápido de regex (o atalho `regexMenu`).
+    RegexMenu,
+    /// Manda a macro desta posição sem abrir o menu (`macro1` a `macro9`). É o que funciona em qualquer modo
+    /// de tela, inclusive quando o jogo prende o mouse.
+    Macro(usize),
+    /// O botão do popup de item que está à vista (`itemWiki`, `itemDb`, `itemMods`, `itemCraft`).
+    Item(ItemLink),
+    /// Checagem de preço que fecha sozinha ao afastar o mouse (o atalho `priceCheck`).
+    PriceCheck,
+    /// Checagem de preço que fica aberta; de novo, fecha (o atalho `priceLocked`).
+    PriceLocked,
+    /// O que um overlay contou: clique num botão, posição nova.
+    Overlay(overlays::Event),
+}
+
+impl Outside {
+    /// Todos os pedidos, para o teste da saída conseguir percorrê-los.
+    pub const ALL: [Self; 29] = [
+        Self::Toggle,
+        Self::Show,
+        Self::Quit,
+        Self::ToggleHud,
+        Self::Omnikey,
+        Self::Hideout,
+        Self::MacroMenu,
+        Self::RegexMenu,
+        Self::Macro(0),
+        Self::Item(ItemLink::Wiki),
+        Self::Item(ItemLink::Db),
+        Self::Item(ItemLink::Mods),
+        Self::Item(ItemLink::Craft),
+        Self::PriceCheck,
+        Self::PriceLocked,
+        Self::Overlay(overlays::Event::Price(overlays::price::PriceCommand::Close)),
+        Self::Overlay(overlays::Event::PricePlaced(overlay::Rect { x: 0, y: 6, width: 518, height: 700 })),
+        Self::Overlay(overlays::Event::Item(ItemCommand::Fold)),
+        Self::Overlay(overlays::Event::ItemPlaced(overlay::Rect { x: 0, y: 0, width: 378, height: 90 })),
+        Self::Overlay(overlays::Event::Macro(0)),
+        Self::Overlay(overlays::Event::Regex { id: String::new(), variant: 0 }),
+        Self::Overlay(overlays::Event::MenuClose),
+        Self::Overlay(overlays::Event::Command(HudCommand::Prev)),
+        Self::Overlay(overlays::Event::Command(HudCommand::Next)),
+        Self::Overlay(overlays::Event::Command(HudCommand::Pause)),
+        Self::Overlay(overlays::Event::Command(HudCommand::OpenRoute)),
+        Self::Overlay(overlays::Event::Command(HudCommand::Close)),
+        Self::Overlay(overlays::Event::Moved(overlay::Rect { x: 10, y: 20, width: 528, height: 360 })),
+        Self::Overlay(overlays::Event::Lost),
+    ];
+
+    /// O pedido de um atalho que o jogador registrou no compositor (`--acao <id>`). `None` = a ação é
+    /// de uma fase que ainda não chegou.
+    pub(crate) fn from_action(id: &str) -> Option<Self> {
+        let command = |command| Some(Self::Overlay(overlays::Event::Command(command)));
+        match id {
+            "prev" => command(HudCommand::Prev),
+            "next" => command(HudCommand::Next),
+            "pause" => command(HudCommand::Pause),
+            "toggleHud" => Some(Self::ToggleHud),
+            "omnikey" => Some(Self::Omnikey),
+            "hideout" => Some(Self::Hideout),
+            "macroMenu" => Some(Self::MacroMenu),
+            "regexMenu" => Some(Self::RegexMenu),
+            "itemWiki" => Some(Self::Item(ItemLink::Wiki)),
+            "itemDb" => Some(Self::Item(ItemLink::Db)),
+            "itemMods" => Some(Self::Item(ItemLink::Mods)),
+            "itemCraft" => Some(Self::Item(ItemLink::Craft)),
+            "priceCheck" => Some(Self::PriceCheck),
+            "priceLocked" => Some(Self::PriceLocked),
+            _ => {
+                let row: usize = id.strip_prefix("macro")?.parse().ok()?;
+                (1..=macros::MAX_ITEMS).contains(&row).then(|| Self::Macro(row - 1))
+            }
+        }
+    }
+
+    /// Este pedido encerra o app?
+    ///
+    /// Com o `daemon` o processo não morre quando a última janela fecha, então quem responde `true`
+    /// aqui **tem** de passar pelo [`App::quit`]. O `match` é fechado de propósito: a saída do
+    /// Windows, que a Fase 8 acrescenta, não compila sem ser classificada aqui.
+    pub const fn quits(&self) -> bool {
+        match self {
+            Self::Quit => true,
+            Self::Toggle
+            | Self::Show
+            | Self::ToggleHud
+            | Self::Omnikey
+            | Self::Hideout
+            | Self::MacroMenu
+            | Self::RegexMenu
+            | Self::Macro(_)
+            | Self::Item(_)
+            | Self::PriceCheck
+            | Self::PriceLocked
+            | Self::Overlay(_) => false,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub enum Message {
+    /// A janela principal existe (ou a abertura terminou sem janela): pode começar a ler o
+    /// `Client.txt`.
+    ///
+    /// Com o `daemon` o id **não** vem por aqui: ele nasce junto com o pedido de abrir
+    /// (`window::open` devolve o id na hora), então o `App` já o conhece antes de a janela abrir.
+    Ready,
+    /// Uma janela terminou de abrir.
+    Opened(window::Id),
+    Resized(Size),
+    /// Uma janela deixou de existir: sai do mapa, para ninguém falar com um id morto.
+    WindowClosed(window::Id),
+    /// Uma janela ganhou ou perdeu o foco. É o que liga e para o movimento contínuo.
+    Focus(window::Id, bool),
+    /// Tab: o próximo campo de texto (com Shift, o anterior).
+    FocusField { back: bool },
+    /// A escala do monitor em que a janela está. Com a do app, diz quanto vale um pixel.
+    Monitor(window::Id, f32),
+    Go(Tab),
+    DragWindow,
+    Minimize,
+    HideToTray,
+    Outside(Outside),
+    /// Mensagem da tela de Configurações. A raiz só embrulha e repassa.
+    Settings(settings::Message),
+    /// Mensagem da tela Regex.
+    Regex(regex::Message),
+    /// Mensagem da tela Mapas.
+    Maps(maps::Message),
+    /// Mensagem da Campanha. Idem: quem anda com o guia é o [`Progress`].
+    Campaign(campaign::Message),
+    /// Mensagem da aba Guias.
+    Guides(guides::Message),
+    /// Mensagem da aba Builds.
+    Builds(builds::Message),
+    /// Mensagem da aba Economia.
+    Economy(economy::Message),
+    /// Mensagem da aba Ferramentas.
+    Tools(tools::Message),
+    /// Resposta da rede para a checagem de preço (ou o clique na janela dela, pelo app).
+    Price(crate::price::Message),
+    /// Mensagem do atualizador (Fase 6).
+    Updates(updates::Message),
+    /// Pulso da camada de sistema: foco do jogo e leitura do `Client.txt`.
+    Pulse,
+    /// O relógio rápido do que está em andamento por cima do jogo.
+    Quick,
+    /// Modo captura (`GDE_SNAPSHOT_DIR`): contagem de quadros até a tela estar pronta.
+    Frame,
+    Captured(window::Screenshot),
+}
+
+/// O que cada janela deste app desenha.
+///
+/// Com o `iced::daemon` o `view`, o `title` e o zoom recebem o id da janela; é este mapa que diz o
+/// que aquele id é. No Linux só a [`Surface::Main`] é criada: os overlays são de outro motor
+/// ([`crate::overlays`]). A [`Surface::Overlay`] é o caminho do Windows (Fase 8), onde eles são janelas
+/// deste motor mesmo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Surface {
+    /// A janela principal: cabeçalho, abas, conteúdo e barra de estado.
+    Main,
+    /// Um dos sete overlays da Fase 4 (HUD, item, macros, regex, preço, alarme, nota).
+    Overlay(overlay::Overlay),
+}
+
+pub struct App {
+    config: AppConfig,
+    dict: Dictionary,
+    theme: Theme,
+    tab: Tab,
+    /// O estado da tela de Configurações, que é dela e não da raiz.
+    settings: settings::State,
+    /// O estado da tela da Campanha: o que é dela, não o guia.
+    campaign: campaign::State,
+    /// O estado da tela Regex: a seleção, os campos e o que está aberto.
+    regex: regex::State,
+    /// O estado da tela Mapas.
+    maps: maps::State,
+    /// O estado da aba Guias.
+    guides: guides::State,
+    /// O estado da aba Builds.
+    builds: builds::State,
+    /// O estado da aba Economia.
+    economy: economy::State,
+    /// O estado da aba Ferramentas.
+    tools: tools::State,
+    /// A rede (Fase 6): site de trade e poe.ninja, pelo contrato. Bloqueante — os pedidos saem por
+    /// [`crate::net_task::blocking`], fora da thread da interface.
+    net: std::sync::Arc<dyn gde_net::TradeApi>,
+    /// O atualizador (Fase 6): a última Release do GitHub e, no AppImage, a troca no lugar.
+    updates: updates::State,
+    /// As passadas pelos mapas e as opções da busca.
+    map_log: MapLog,
+    /// Os alarmes, as notas e as trocas da aba Ferramentas, e os widgets por cima do jogo.
+    desk: crate::tools_desk::Desk,
+    /// Onde a planilha das campanhas é gravada.
+    exports: std::path::PathBuf,
+    /// O guia, o cronômetro e o `state.json`.
+    progress: Progress,
+    /// Que janela desenha o quê — a única lista de janelas do app. Começando escondido ele nasce
+    /// **vazio**, porque o `daemon` não abre janela nenhuma sozinho.
+    windows: HashMap<window::Id, Surface>,
+    /// Tamanho da tela, de onde sai o zoom dos overlays. Ver [`DEFAULT_SCREEN`].
+    screen: overlay::Screen,
+    /// Onde o jogo está, pela última consulta.
+    place: Option<GamePlace>,
+    /// O processo dos overlays, pelo contrato. `None` onde o compositor não tem como mostrá-los.
+    overlays: Option<Box<dyn Overlays>>,
+    /// O último retrato mandado ao HUD: só o que muda atravessa, e HUD parado não redesenha.
+    hud_sent: Option<HudFrame>,
+    /// O popup de item, o menu e as macros: o que está em andamento por cima do jogo.
+    ingame: InGame,
+    item_sent: Option<ItemFrame>,
+    menu_sent: Option<MenuFrame>,
+    /// A checagem de preço (a janela, a liga, as listas do site) e o último retrato mandado.
+    price: crate::price::State,
+    price_sent: Option<overlays::price::PriceFrame>,
+    visible: bool,
+    /// A janela principal está em foco. Fora de foco, nada se mexe sozinho nela.
+    focused: bool,
+    /// O jogador minimizou a janela pelo botão dela.
+    minimized: bool,
+    /// O tamanho em que o jogador deixou a janela: ela é fechada e aberta de novo, e volta igual.
+    size: Option<Size>,
+    /// O sistema deixa o app trazer uma janela para a frente. Ver [`system::can_raise_windows`].
+    can_raise: bool,
+    /// A escala do monitor da janela principal (1 enquanto o sistema não disser).
+    monitor: f32,
+    /// Pedido de saída já dado: o `iced::exit()` está a caminho e nada mais abre janela.
+    quitting: bool,
+    /// A janela que foi pedida e ainda não nasceu, e quando. Enquanto isso não se pode sair ([`App::leave`]).
+    opening: Option<(window::Id, Instant)>,
+    store: JsonStore,
+    log: DebugLog,
+    /// O ícone na bandeja, pelo contrato. `None` onde o ambiente não tem suporte a SNI.
+    tray: Option<Box<dyn TrayIcon>>,
+    /// A camada de sistema (Fase 3), pelo contrato. `None` onde ela não subiu — o app roda sem,
+    /// só sem saber do jogo.
+    platform: Option<Box<dyn Platform>>,
+    /// Leitura do `Client.txt` e o que ela conta sobre o personagem.
+    watcher: LogWatcher,
+    game: LogState,
+    foreground: gde_platform::Foreground,
+    /// Janela do jogo aberta, mesmo sem foco. `None` = não deu para consultar.
+    game_open: Option<bool>,
+    /// Desde quando o jogo está fechado **e** não há nada por cima dele. Ver [`App::rest_overlays`].
+    idle_overlays: Option<Instant>,
+    /// Segundos sem teclado nem mouse, pelo último pulso.
+    idle: f64,
+    /// Pulsos já dados (decide o que é lido em qual volta).
+    pulses: u64,
+    /// Pasta das capturas, quando `GDE_SNAPSHOT_DIR` está definida.
+    snapshot: Option<std::path::PathBuf>,
+    /// Em que quadro a captura acontece (`GDE_SNAPSHOT_FRAME`).
+    snapshot_frame: u32,
+    /// Em que quadro a Campanha avança uma etapa (`GDE_SNAPSHOT_STEP`).
+    snapshot_step: Option<u32>,
+    /// Ritmo forçado por `GDE_MOTION`, para medir e capturar as animações sem depender do foco.
+    forced_pace: Option<Pace>,
+    frames: u32,
+}
+
+impl App {
+    /// Grava a config na mesma pasta e no mesmo formato do app atual.
+    fn save(&self) {
+        if let Err(err) = self.store.write(&self.config) {
+            self.log.line(&format!("não deu para gravar a config: {err}"));
+        }
+    }
+
+    /// O dicionário acompanha o idioma da interface e o do jogo, que decide os termos do jogo nos textos.
+    fn sync_dict(&mut self) {
+        self.dict = Dictionary::new(self.config.ui.lang).with_game(self.config.ui.game_names);
+    }
+
+    fn set_lang(&mut self, lang: UiLang) {
+        if self.config.ui.lang == lang {
+            return;
+        }
+        self.config.ui.lang = lang;
+        // Os nomes que o app criou sozinho acompanham o idioma; o que o jogador renomeou fica.
+        config::translate_defaults(&mut self.config, lang);
+        self.sync_dict();
+        if let Some(tray) = &self.tray {
+            tray.set_lang(lang);
+        }
+        self.log.line(&format!("idioma da interface: {}", lang.tag()));
+        self.save();
+    }
+
+    /// Registra de novo os atalhos da config na camada de sistema e conta às Configurações o que valeu. Chamado na
+    /// abertura e a cada mudança que mexe nos atalhos — como o `registerHotkeys()` do app atual.
+    fn register_hotkeys(&mut self) {
+        let Some(platform) = self.platform.as_mut() else { return };
+        let report = platform.set_hotkeys(&gde_platform::platform::bindings_from_config(&self.config));
+        self.settings.set_hotkey_report(report);
+    }
+
+    /// Atende o que a tela de Configurações não resolve sozinha (Fase 5c).
+    fn settings_action(&mut self, action: settings::Action) -> Task<Message> {
+        match action {
+            settings::Action::None => {}
+            settings::Action::Save => self.save(),
+            settings::Action::Lang(lang) => self.set_lang(lang),
+            // O lugar de fábrica depende do monitor, que é da raiz. Vai gravado, e não apagado: é o que o app em
+            // Electron faz, e os dois leem o mesmo arquivo.
+            settings::Action::ResetHud => self.reset_hud(),
+            settings::Action::Hotkeys => {
+                self.save();
+                self.register_hotkeys();
+            }
+            settings::Action::Log => {
+                self.save();
+                self.start_watching();
+            }
+            settings::Action::ReloadLog => {
+                self.start_watching();
+                self.settings.set_logs(poe_paths::find_client_logs());
+            }
+            settings::Action::FindLogs => self.settings.set_logs(poe_paths::find_client_logs()),
+            settings::Action::GameTitle => {
+                self.save();
+                let title = self.config.window.game_title.clone().unwrap_or_default();
+                if let Some(platform) = self.platform.as_mut() {
+                    platform.set_extra_title(&title);
+                }
+            }
+            settings::Action::CheckAccess => self.settings.set_access(gde_platform::access::probe()),
+            settings::Action::LoadLeagues => {
+                let net = std::sync::Arc::clone(&self.net);
+                return crate::net_task::blocking(
+                    move || net.leagues(),
+                    |answer| Message::Settings(settings::Message::Leagues(answer)),
+                );
+            }
+            settings::Action::Open(feature) => return self.open_feature(feature),
+        }
+        Task::none()
+    }
+
+    /// Abre os Ajustes de outra aba, ou as próprias Configurações (vindo da Ajuda).
+    fn open_feature(&mut self, feature: settings::Feature) -> Task<Message> {
+        let (tab, inside) = match feature {
+            settings::Feature::Campaign => {
+                (Tab::Campaign, Some(Message::Campaign(campaign::Message::Show(campaign::View::Settings))))
+            }
+            settings::Feature::Maps => (Tab::Maps, Some(Message::Maps(maps::Message::Show(maps::View::Options)))),
+            settings::Feature::Regex => (Tab::Regex, Some(Message::Regex(regex::Message::Show(regex::View::Options)))),
+            settings::Feature::Settings => (Tab::Settings, None),
+        };
+        let shown = inside.map_or_else(Task::none, |message| update(self, message));
+        Task::batch([shown, update(self, Message::Go(tab))])
+    }
+
+    /// As cotações do gasto da bancada de Craft: as oito categorias do poe.ninja, na liga da checagem de preço (vazia =
+    /// a sugerida). Roda fora da interface; sem rede, a bancada continua dizendo "sem cotação".
+    fn craft_prices(&self) -> Task<Message> {
+        use gde_core::craft_prices::{CraftPrices, KINDS};
+        let net = std::sync::Arc::clone(&self.net);
+        let league = self.config.price.league.trim().to_owned();
+        crate::net_task::blocking(
+            move || {
+                let league = if league.is_empty() { net.leagues().ok()?.suggested } else { league };
+                let mut prices = CraftPrices::default();
+                for kind in KINDS {
+                    if let Ok(Some(ninja)) = net.ninja(&league, kind) {
+                        let rate = ninja.rates.get("exalted").copied();
+                        prices.add(kind, rate, ninja.lines.values().map(|line| (line.name.clone(), line.value)));
+                    }
+                }
+                Some(prices)
+            },
+            |prices: Option<Option<CraftPrices>>| {
+                Message::Tools(tools::Message::Craft(tools::craft::Message::Prices(prices.flatten().unwrap_or_default())))
+            },
+        )
+    }
+
+    /// Começa a acompanhar o `Client.txt`: o escolhido nas Configurações, ou o mais recente que a
+    /// busca achar (bibliotecas Steam e, como reserva, prefixo Proton).
+    fn start_watching(&mut self) {
+        let escolhido = self.config.log.file.clone();
+        let arquivo = poe_paths::pick_client_log(escolhido.as_deref());
+        match &arquivo {
+            Some(caminho) => self.log.line(&format!("acompanhando o log: {}", caminho.display())),
+            None => self.log.line("nenhum Client.txt encontrado; defina o arquivo nas Configurações"),
+        }
+        self.watcher.set_character(&self.config.log.character);
+        let eventos = self.watcher.start(arquivo);
+        self.apply_log(eventos);
+    }
+
+    /// Repassa os eventos do log para o estado do jogo e para o progresso.
+    ///
+    /// O guia e o cronômetro já agem sobre eles; o contador de mapas e o HUD são das fases 4 a 6.
+    fn apply_log(&mut self, eventos: Vec<gde_platform::LogEvent>) {
+        let personagem = self.config.log.character.clone();
+        let agora = now_ms();
+        for evento in eventos {
+            let Some(sinal) = self.game.handle(&evento, &personagem) else { continue };
+            self.map_log.signal(&sinal, &self.progress.data().atlas_maps, agora);
+            if sinal == gde_platform::Signal::StatusChanged {
+                self.log.line(&format!("leitura do log: {:?}", self.game.status));
+            }
+            if self.progress.signal(&sinal, &self.config, agora) {
+                self.log.line("o log mexeu no progresso (guia ou cronômetro)");
+            }
+            // Virou o ato ou acabou a campanha: a planilha acompanha, como no app atual.
+            if self.progress.take_export() {
+                let _ = self.export_csv();
+            }
+        }
+    }
+
+    /// O que o cronômetro precisa saber: foco, inatividade e onde o personagem está.
+    fn timer_env(&self) -> gde_core::timer::TimerEnv {
+        self.game.timer_env(&self.foreground, self.idle)
+    }
+
+    /// O guia pode ter andado: traz a etapa à vista e abre a ilustração do ato, se for preciso.
+    ///
+    /// Só com a Campanha aberta: rolar uma lista que não está na tela não faz efeito, e ela ficaria
+    /// fora do lugar quando aparecesse. E só com a janela aberta: na bandeja a ilustração seria memória à toa.
+    fn follow(&mut self) -> Task<Message> {
+        if self.tab != Tab::Campaign || self.main_window().is_none() {
+            return Task::none();
+        }
+        let follow = self.campaign.follow(self.theme, &self.progress.pages(&self.config));
+        let mut tasks = Vec::new();
+        if let Some(y) = follow.scroll {
+            let offset = iced::widget::scrollable::AbsoluteOffset { x: 0.0, y };
+            tasks.push(iced::widget::operation::scroll_to(campaign::list_id(), offset));
+        }
+        if let Some(scene) = follow.art {
+            tasks.push(Task::perform(async move { art::decode(scene) }, move |handle| {
+                Message::Campaign(campaign::Message::Art(scene, handle))
+            }));
+        }
+        Task::batch(tasks)
+    }
+
+    /// Quanto a janela principal pode se mexer agora.
+    fn pace(&self) -> Pace {
+        if let Some(forced) = self.forced_pace {
+            return forced;
+        }
+        // A captura tem de sair igual toda vez: os enfeites aparecem parados e nada toca.
+        if self.snapshot.is_some() {
+            return Pace::POSED;
+        }
+        Pace::main(Conditions {
+            choice: self.config.motion(),
+            focused: self.focused,
+            game_focused: self.foreground.available && self.foreground.poe_focused,
+        })
+    }
+
+    /// Uma volta da camada de sistema.
+    fn pulse(&mut self) {
+        if let Some(plataforma) = &mut self.platform {
+            // O foco em todo pulso: é ele que abre e fecha o filtro dos atalhos, e quem registra a
+            // estratégia no `debug.log` (só quando muda) é a própria camada.
+            self.foreground = plataforma.foreground();
+            // Com o menu de macros à vista o teclado é dele: para o sistema, janela nenhuma está em foco. O
+            // jogador continua no jogo, e o HUD e o cronômetro não podem achar que ele saiu.
+            if self.ingame.holds_focus() && !self.foreground.poe_focused {
+                if self.foreground.class.is_empty() {
+                    self.foreground.poe_focused = true;
+                } else {
+                    self.ingame.other_window();
+                }
+            }
+            if self.pulses.is_multiple_of(4) {
+                self.game_open = plataforma.game_window_exists();
+                // Sem resposta do sistema vale 0: o cronômetro nunca pausa por inatividade.
+                self.idle = plataforma.idle_seconds().unwrap_or(0.0);
+            }
+            // Sem resposta, a pergunta se repete em todo pulso: o HUD está esperando por ela.
+            if self.pulses.is_multiple_of(4) || self.place.is_none() {
+                self.place = plataforma.game_place();
+                self.screen = self.place.as_ref().map_or(DEFAULT_SCREEN, |place| place.screen);
+            }
+        }
+
+        if self.pulses.is_multiple_of(2) {
+            let eventos = self.watcher.poll();
+            if !eventos.is_empty() {
+                self.apply_log(eventos);
+            }
+        }
+        if self.pulses.is_multiple_of(4) {
+            let env = self.timer_env();
+            self.progress.pass(&self.config, &env, now_ms());
+        }
+        self.pulses = self.pulses.wrapping_add(1);
+        self.quick();
+        if let Some(overlays) = &mut self.overlays {
+            overlays.watch();
+        }
+        self.rest_overlays(Instant::now());
+    }
+
+    /// Com o jogo fechado há [`GAME_GONE`] e nada por cima dele, o processo dos overlays é dispensado: parado,
+    /// ele segura memória e placa de vídeo à toa. Sem saber se o jogo está aberto, ele fica.
+    fn rest_overlays(&mut self, now: Instant) {
+        let showing = self.hud_sent.is_some()
+            || self.item_sent.is_some()
+            || self.menu_sent.is_some()
+            || self.price_sent.is_some()
+            || self.desk.sent.is_some();
+        if showing || self.game_open != Some(false) {
+            self.idle_overlays = None;
+            return;
+        }
+        let since = *self.idle_overlays.get_or_insert(now);
+        if now.saturating_duration_since(since) >= GAME_GONE {
+            self.idle_overlays = None;
+            if let Some(overlays) = &mut self.overlays {
+                overlays.rest();
+            }
+        }
+    }
+
+    // ── por cima do jogo ──
+
+    /// Faz alguma coisa por cima do jogo, cumpre o que ela pedir e manda o que mudou aos overlays. Sem a
+    /// camada de sistema não há o que fazer.
+    fn play(&mut self, act: impl FnOnce(&mut InGame, &mut dyn Platform, &Scene<'_>)) {
+        // Sem overlays não há onde mostrar, e o app nem olha a área de transferência; as macros, que não
+        // mostram nada, seguem valendo.
+        let Some(platform) = &mut self.platform else { return };
+        let scene = Scene {
+            now: Instant::now(),
+            config: &self.config,
+            view: self.progress.view(&self.config),
+            screen: self.screen,
+            monitor: self.place.as_ref().map_or("", |place| place.monitor.as_str()),
+            fullscreen: self.place.as_ref().is_some_and(|place| place.fullscreen),
+            focused: self.foreground.poe_focused,
+        };
+        act(&mut self.ingame, platform.as_mut(), &scene);
+        for effect in self.ingame.take_effects() {
+            self.carry_out(effect);
+        }
+        self.sync_overlays();
+    }
+
+    /// Uma volta do relógio rápido.
+    fn quick(&mut self) {
+        self.play(|ingame, platform, scene| ingame.tick(platform, scene));
+        self.price_tick();
+        self.sync_overlays();
+    }
+
+    fn carry_out(&mut self, effect: Effect) {
+        match effect {
+            Effect::Open(address) => {
+                if let Err(err) = system::open_url(&address) {
+                    self.log.line(&format!("não deu para abrir a página do item: {err}"));
+                }
+            }
+            // O item copiado é de um cliente em português, e o jogador nunca escolheu o idioma do jogo.
+            Effect::Portuguese => {
+                self.config.ui.game_names = gde_core::config::GameNames::Pt;
+                self.sync_dict();
+                self.log.line("idioma do jogo detectado: português");
+                self.save();
+                // O popup que acabou de abrir já sai com os nomes em português.
+                self.refresh_ingame();
+            }
+            Effect::LastRegex(id) => {
+                self.config.regex.quick.last_id = Some(id);
+                self.save();
+            }
+            Effect::Log(line) => self.log.line(line),
+            Effect::Price { text, locked, spot, blocked } => {
+                let names = self.progress.view(&self.config).data.names_reverse.clone();
+                let ask = crate::price::Ask { text, locked, spot, blocked };
+                let effects = self.price.start(ask, &self.config, &names, Instant::now());
+                self.log.line(if locked { "checagem de preço aberta (sem fechar sozinha)" } else { "checagem de preço aberta" });
+                self.price_effects(effects);
+            }
+        }
+    }
+
+    // ── a checagem de preço ──
+
+    /// O atalho da checagem de preço. O de "sem fechar sozinha" com ela aberta assim fecha; senão, o item
+    /// debaixo do mouse é copiado e a janela abre quando a cópia chegar (`Effect::Price`).
+    fn price_key(&mut self, locked: bool) -> Task<Message> {
+        if !self.config.price.enabled || self.overlays.is_none() {
+            return Task::none();
+        }
+        // A tecla segurada se repete: logo depois de abrir, o atalho não conta.
+        if self.price.just_opened(Instant::now()) {
+            return Task::none();
+        }
+        if locked && self.price.is_locked() {
+            self.price.close();
+            self.sync_overlays();
+            return Task::none();
+        }
+        self.play(|ingame, platform, scene| ingame.price_check(locked, platform, scene));
+        Task::none()
+    }
+
+    /// O que a checagem de preço pediu ao app.
+    fn price_effects(&mut self, effects: Vec<crate::price::Effect>) {
+        for effect in effects {
+            match effect {
+                // O pedido já está guardado no estado; sai pelo `price_jobs`.
+                crate::price::Effect::Run(_) => {}
+                crate::price::Effect::Open(address) => {
+                    if let Err(err) = system::open_url(&address) {
+                        self.log.line(&format!("não deu para abrir o site de trade: {err}"));
+                    }
+                }
+                crate::price::Effect::Log(line) => self.log.line(line),
+            }
+        }
+    }
+
+    /// Os pedidos à rede que a checagem de preço deixou, cada um numa thread. A resposta volta como mensagem.
+    fn price_jobs(&mut self) -> Task<Message> {
+        let jobs = self.price.take_jobs();
+        Task::batch(jobs.into_iter().map(|job| {
+            let api = self.net.clone();
+            let token = crate::price::token_of(&job);
+            crate::net_task::blocking(
+                move || crate::price::run(job, api.as_ref()),
+                move |answer| Message::Price(answer.unwrap_or(crate::price::Message::Lost(token))),
+            )
+        }))
+    }
+
+    /// A janela de preço some sozinha? O mouse longe (no modo comum) ou outra janela na frente do jogo.
+    fn price_tick(&mut self) {
+        if !self.price.is_open() {
+            return;
+        }
+        let cursor = self.platform.as_mut().and_then(|platform| platform.cursor());
+        let focused = !self.foreground.available || self.foreground.poe_focused;
+        // Segurar o modificador do atalho (o Ctrl do Ctrl+D) mantém aberta a que fecha sozinha.
+        let accel = &self.config.hotkeys.price_check;
+        let holding =
+            !self.price.is_locked() && self.platform.as_mut().is_some_and(|platform| platform.holding(accel));
+        if self.price.tick(Instant::now(), cursor, focused, holding) {
+            self.log.line("checagem de preço fechada (mouse longe ou outra janela na frente)");
+        }
+    }
+
+    /// Abre no navegador um endereço que uma tela pediu (o guia de uma build, uma fonte de um guia).
+    fn open_url(&self, url: &str) {
+        if let Err(err) = system::open_url(url) {
+            self.log.line(&format!("não deu para abrir o endereço: {err}"));
+        }
+    }
+
+    /// Põe um texto na área de transferência, a pedido de uma tela, e conta a ela se deu certo.
+    ///
+    /// Quem escreve é a camada de sistema. Sem ela (ou se recusar), sobra a da janela, que não diz se conseguiu.
+    fn copy(&mut self, text: String) -> Task<Message> {
+        let written = self.platform.as_mut().map(|platform| platform.set_clipboard_text(&text));
+        let (done, task) = match written {
+            Some(done) => (done, Task::none()),
+            None => (true, iced::clipboard::write(text)),
+        };
+        match self.tab {
+            Tab::Maps => self.maps.copied(done, self.dict, Instant::now()),
+            Tab::Guides => self.guides.copied(done, self.dict, Instant::now()),
+            Tab::Tools => self.tools.copied(done, self.dict, Instant::now()),
+            _ => self.regex.copied(done, self.dict, Instant::now()),
+        }
+        task
+    }
+
+    /// Um ajuste mudou: o que está à vista por cima do jogo acompanha na hora.
+    fn refresh_ingame(&mut self) {
+        self.play(|ingame, _, scene| ingame.refresh(scene));
+        self.sync_overlays();
+    }
+
+    /// Manda aos overlays o que mudou.
+    fn sync_overlays(&mut self) {
+        self.sync_hud();
+        self.sync_widgets();
+        let Some(overlays) = &mut self.overlays else { return };
+        // Saindo, nada novo aparece. Não entregue fica por mandar: a próxima volta tenta de novo.
+        let item = self.ingame.item_frame().filter(|_| !self.quitting);
+        if item != self.item_sent.as_ref() && overlays.item(item.cloned()) {
+            self.item_sent = item.cloned();
+        }
+        let menu = self.ingame.menu_frame().filter(|_| !self.quitting);
+        if menu != self.menu_sent.as_ref() && overlays.menu(menu.cloned()) {
+            self.menu_sent = menu.cloned();
+        }
+        let price = self.price.frame(&self.config, now_ms()).filter(|_| !self.quitting);
+        if price != self.price_sent && overlays.price(price.clone()) {
+            self.price_sent = price;
+        }
+    }
+
+    /// Manda aos widgets de alarme e de nota o que mudou.
+    fn sync_widgets(&mut self) {
+        let Some(overlays) = &mut self.overlays else { return };
+        // Porte do `evalWidgets`: com o jogo ou o Guia em primeiro plano (sem saber, aparecem).
+        let in_game = !self.foreground.available || self.foreground.poe_focused || self.focused;
+        let monitor = self.place.as_ref().map_or("", |place| place.monitor.as_str());
+        let frame = self
+            .desk
+            .frame(&self.config, monitor, self.screen, in_game, now_ms() as f64)
+            .filter(|_| !self.quitting && !waiting_for_place(self.platform.is_some(), self.place.is_some(), self.pulses));
+        if frame != self.desk.sent && overlays.widgets(frame.clone()) {
+            self.desk.sent = frame;
+        }
+    }
+
+    // ── o HUD ──
+
+    /// O HUD deve estar à vista agora?
+    fn hud_gate(&self) -> HudGate<'_> {
+        HudGate {
+            enabled: self.config.hud.enabled,
+            only_with_game: self.config.hud.only_with_game,
+            hide_outside_campaign: self.config.hud.hide_outside_campaign,
+            // Sem conseguir ler o log o app não sabe onde o personagem está: área velha não vale.
+            area_id: self.game.area_id.as_deref().filter(|_| self.game.status == LogStatus::Ok),
+            at_login: self.game.on_login_screen,
+            focus_available: self.foreground.available,
+            game_focused: self.foreground.poe_focused,
+        }
+    }
+
+    /// O que o HUD deve mostrar. `None` = nada.
+    fn hud_frame(&self) -> Option<HudFrame> {
+        let waiting = waiting_for_place(self.platform.is_some(), self.place.is_some(), self.pulses);
+        if self.quitting || waiting || !self.hud_gate().visible() {
+            return None;
+        }
+        let pages = self.progress.pages(&self.config);
+        let env = self.timer_env();
+        let mut snap = hud::snapshot(hud::HudInput {
+            view: self.progress.view(&self.config),
+            dict: self.dict,
+            cfg: &self.config,
+            pages: &pages,
+            timer: self.progress.timer(),
+            timer_env: &env,
+            level: self.progress.level(&self.game),
+            area_id: self.game.area_id.as_deref(),
+            // Os alarmes da aba Ferramentas: até três, no rodapé.
+            alarms: self.desk.hud_alarms(now_ms() as f64),
+        });
+        snap.clicks_blocked = self.place.as_ref().is_some_and(|place| place.fullscreen);
+        Some(HudFrame {
+            snap,
+            lang: self.config.ui.lang,
+            names: self.config.ui.game_names,
+            motion: self.config.motion(),
+            monitor: self.place.as_ref().map_or_else(String::new, |place| place.monitor.clone()),
+            screen: self.screen,
+            scale: self.config.hud.scale,
+            place: HudFrame::place_for(self.screen, &self.config.hud),
+        })
+    }
+
+    /// Manda o retrato do HUD, se ele mudou.
+    fn sync_hud(&mut self) {
+        if self.overlays.is_none() {
+            return;
+        }
+        let frame = self.hud_frame();
+        if frame == self.hud_sent {
+            return;
+        }
+        // Não entregue (o processo caiu vezes demais) fica por mandar: o próximo pulso tenta de novo.
+        let delivered = self.overlays.as_mut().is_some_and(|overlays| overlays.hud(frame.clone()));
+        if delivered {
+            self.hud_sent = frame;
+        }
+    }
+
+    /// Grava a planilha das campanhas e devolve onde ela ficou.
+    fn export_csv(&self) -> Result<String, String> {
+        let done = exports::save_csv(&self.exports, exports::CAMPAIGNS, &self.progress.csv(&self.config));
+        match done {
+            Ok(file) => Ok(file.display().to_string()),
+            Err(err) => {
+                self.log.line(&format!("não deu para gravar a planilha das campanhas: {err}"));
+                Err(err.to_string())
+            }
+        }
+    }
+
+    /// Devolve o HUD ao lugar de fábrica. O lugar depende do monitor, e vai gravado, e não apagado: é o que o
+    /// app em Electron faz, e os dois leem o mesmo arquivo.
+    fn reset_hud(&mut self) {
+        let size = overlay::hud_size(self.screen, self.config.hud.scale);
+        let home = overlay::default_hud_position(self.screen, self.config.hud.scale);
+        self.place_hud(overlay::Rect { x: home.x, y: home.y, width: size.0, height: size.1 });
+    }
+
+    /// Grava onde o HUD mora.
+    fn place_hud(&mut self, rect: overlay::Rect) {
+        let (pos, height, version) = overlay::hud_saved_position(rect);
+        self.config.hud.pos = Some(pos);
+        self.config.hud.pos_h = Some(height);
+        self.config.hud.pos_v = Some(version);
+        self.save();
+    }
+
+    /// Liga ou desliga o HUD, como a chave das Configurações.
+    fn set_hud(&mut self, on: bool) {
+        self.config.hud.enabled = on;
+        self.log.line(if on { "HUD ligado" } else { "HUD desligado" });
+        self.save();
+    }
+
+    /// O que o jogador pediu num overlay (ou por um atalho, que faz o mesmo que o botão).
+    fn overlay_event(&mut self, event: overlays::Event) -> Task<Message> {
+        let agora = now_ms();
+        let task = match event {
+            overlays::Event::Command(HudCommand::Prev) => {
+                self.progress.prev(&self.config, agora);
+                Task::none()
+            }
+            overlays::Event::Command(HudCommand::Next) => {
+                self.progress.next(&self.config, agora);
+                Task::none()
+            }
+            overlays::Event::Command(HudCommand::Pause) => {
+                let env = self.timer_env();
+                self.progress.toggle_timer(&self.config, &env, agora);
+                Task::none()
+            }
+            overlays::Event::Command(HudCommand::OpenRoute) => {
+                let open = self.show();
+                Task::batch([open, update(self, Message::Go(Tab::Campaign))])
+            }
+            overlays::Event::Command(HudCommand::Close) => {
+                self.set_hud(false);
+                Task::none()
+            }
+            overlays::Event::Moved(rect) => {
+                self.place_hud(rect);
+                Task::none()
+            }
+            overlays::Event::Item(command) => {
+                if let ItemCommand::Rank(id) = &command {
+                    item_card::cycle_rank(&mut self.config, id);
+                    self.save();
+                }
+                self.play(|ingame, _, scene| ingame.item_command(&command, scene));
+                return Task::none();
+            }
+            overlays::Event::ItemPlaced(rect) => {
+                self.ingame.item_placed(rect);
+                return Task::none();
+            }
+            overlays::Event::Macro(row) => {
+                self.play(|ingame, _, scene| ingame.choose(row, scene));
+                return Task::none();
+            }
+            overlays::Event::Regex { id, variant } => {
+                self.play(|ingame, platform, scene| ingame.choose_regex(&id, variant, platform, scene));
+                return Task::none();
+            }
+            overlays::Event::MenuClose => {
+                self.play(|ingame, _, scene| ingame.close_menu(scene.now));
+                return Task::none();
+            }
+            overlays::Event::Price(command) => {
+                return update(self, Message::Price(crate::price::Message::Command(command)));
+            }
+            overlays::Event::PricePlaced(rect) => {
+                self.price.placed(rect);
+                return Task::none();
+            }
+            overlays::Event::Lost => {
+                // Esquecer o que foi mandado faz o próximo pulso abrir o HUD de novo. O popup e o menu não
+                // voltam: eram uma resposta a algo que o jogador fez agora.
+                self.hud_sent = None;
+                self.item_sent = None;
+                self.menu_sent = None;
+                self.price_sent = None;
+                self.price.close();
+                self.desk.sent = None;
+                self.ingame.lost(Instant::now());
+                return Task::none();
+            }
+            overlays::Event::Widget(command) => {
+                self.desk.command(&command, agora as f64);
+                self.sync_overlays();
+                return Task::none();
+            }
+            overlays::Event::WidgetMoved(kind, at) => {
+                self.desk.moved(kind, at);
+                return Task::none();
+            }
+        };
+        self.sync_hud();
+        Task::batch([task, self.follow()])
+    }
+
+    /// A janela principal, se ela existir agora.
+    fn main_window(&self) -> Option<window::Id> {
+        self.windows.iter().find(|(_, surface)| **surface == Surface::Main).map(|(id, _)| *id)
+    }
+
+    /// O que esta janela desenha. Id fora do mapa cai na principal: é melhor desenhar o app do que
+    /// uma janela em branco.
+    fn surface(&self, window: window::Id) -> Surface {
+        self.windows.get(&window).copied().unwrap_or(Surface::Main)
+    }
+
+    /// Abre a janela principal e registra o id no mapa.
+    ///
+    /// O id vem **na hora** — `window::open` devolve `(Id, Task<Id>)` —, então o `App` já sabe qual
+    /// é a janela principal antes de ela existir; o `Task` só avisa quando ela abriu de fato.
+    fn open_main(&mut self) -> Task<window::Id> {
+        let (id, opened) = window::open(main_window_settings(&self.config, self.size));
+        self.windows.insert(id, Surface::Main);
+        self.opening = Some((id, Instant::now()));
+        opened
+    }
+
+    /// Abre uma janela principal nova. Quem a deixa pronta é o [`Message::Opened`].
+    fn open_new(&mut self) -> Task<Message> {
+        // Janela nova, lista nova: ela nasce no topo.
+        self.campaign.reopened();
+        let opened = self.open_main().map(Message::Opened);
+        Task::batch([opened, self.follow()])
+    }
+
+    /// Tira a janela principal do mapa, para ninguém mais falar com ela, e devolve o id para fechar.
+    fn forget_main(&mut self) -> Option<window::Id> {
+        let id = self.main_window()?;
+        self.windows.remove(&id);
+        self.focused = false;
+        self.minimized = false;
+        Some(id)
+    }
+
+    /// A única saída do app.
+    ///
+    /// Com o `daemon` o processo não morre quando a última janela fecha: um caminho de saída que
+    /// esqueça o `exit()` deixa o Guia rodando invisível depois de o jogador fechar tudo.
+    fn quit(&mut self, reason: &str) -> Task<Message> {
+        self.quitting = true;
+        self.visible = false;
+        // Os últimos segundos do cronômetro e da passada aberta ainda podem estar só na memória.
+        self.progress.flush(now_ms());
+        self.map_log.leave(now_ms());
+        // O que era do jogador na área de transferência volta para lá antes de o app acabar.
+        if let Some(platform) = &mut self.platform {
+            self.ingame.finish(platform.as_mut());
+        }
+        // O HUD some antes de o app acabar.
+        if let Some(mut overlays) = self.overlays.take() {
+            overlays.close();
+        }
+        self.log.line(&format!("saindo: {reason}"));
+        self.leave()
+    }
+
+    /// Encerra o laço do iced, quando pode. É o único `iced::exit()` deste arquivo, e só o [`App::quit`] (agora
+    /// ou quando a janela que o segurava nascer) chega aqui.
+    ///
+    /// **Com uma janela nascendo não se sai.** O iced 0.14 cria a janela no meio de uma volta do laço e, se a
+    /// ordem de sair chega nessa mesma volta, ele usa um laço já terminado: o app entraria em pânico em vez de
+    /// encerrar (visto com cliques seguidos na bandeja e o "Sair" logo depois).
+    fn leave(&mut self) -> Task<Message> {
+        if self.opening.is_some_and(|(_, since)| since.elapsed() < BIRTH) {
+            return Task::none();
+        }
+        self.opening = None;
+        // A thread da área de transferência do iced usa a conexão com o Wayland, que fecha com o laço: sem
+        // desligá-la antes, uma saída em cem terminava em falha de segmentação (visto, com o registro do núcleo).
+        #[cfg(target_os = "linux")]
+        clipboard_wayland::shutdown();
+        iced::exit()
+    }
+
+    /// Uma janela nasceu ou deixou de existir. Se era ela que segurava a saída, o app sai agora.
+    fn born(&mut self, id: window::Id) -> Task<Message> {
+        self.opening.take_if(|(opening, _)| *opening == id);
+        if self.quitting { self.leave() } else { Task::none() }
+    }
+
+    fn show(&mut self) -> Task<Message> {
+        // Depois do "Sair" não se abre mais janela: ela nasceria num app que está encerrando.
+        if self.quitting {
+            return Task::none();
+        }
+        self.visible = true;
+        match self.main_window() {
+            // Já está na frente do jogador.
+            Some(_) if self.focused => Task::none(),
+            Some(id) if self.can_raise => {
+                self.minimized = false;
+                Task::batch([window::minimize(id, false), window::gain_focus(id)])
+            }
+            // Minimizada ou atrás do jogo, e o sistema não deixa trazê-la: abre outra e fecha esta. Nessa
+            // ordem, para a conexão gráfica não ser desfeita e refeita no caminho.
+            Some(_) => {
+                let old = self.forget_main();
+                let open = self.open_new();
+                open.chain(old.map_or_else(Task::none, window::close))
+            }
+            // Com o `daemon`, "mostrar" às vezes quer dizer **criar**: escondido não existe janela
+            // nenhuma até o jogador pedir pela bandeja.
+            None => self.open_new(),
+        }
+    }
+
+    /// Fecha a janela e continua em segundo plano, na bandeja — como um programa de torrent.
+    ///
+    /// A janela é **fechada de verdade**, não escondida: no Wayland esconder não existe (a função da
+    /// biblioteca é vazia, e a janela ficava na tela). De quebra, a placa de vídeo fica livre para o jogo.
+    /// Só o "Sair" da bandeja encerra o app ([`App::quit`]).
+    fn hide(&mut self) -> Task<Message> {
+        self.visible = false;
+        match self.forget_main() {
+            Some(id) => {
+                self.campaign.release_art();
+                self.log.line("janela fechada; o Guia segue na bandeja");
+                window::close(id)
+            }
+            None => Task::none(),
+        }
+    }
+
+    /// O X da janela. Sem ícone na bandeja não haveria como voltar nem como sair: aí ele encerra.
+    fn close_window(&mut self) -> Task<Message> {
+        if self.tray.is_none() {
+            return self.quit("janela fechada, e não há bandeja para onde ir");
+        }
+        self.hide()
+    }
+}
+
+/// Pergunta o tamanho e a escala de uma janela que acabou de abrir.
+fn measure(id: window::Id) -> Task<Message> {
+    Task::batch([
+        window::size(id).map(Message::Resized),
+        window::scale_factor(id).map(move |scale| Message::Monitor(id, scale)),
+    ])
+}
+
+fn update(app: &mut App, message: Message) -> Task<Message> {
+    match message {
+        Message::Ready => {
+            // No app atual a leitura do log começa quando a interface avisa que está pronta
+            // (`log:restart`); aqui o aviso é a janela existir — ou, começando escondido, a
+            // abertura ter terminado sem janela nenhuma.
+            app.start_watching();
+            // Os atalhos da config, no modo que a camada de sistema abriu (Configurações → Atalhos), e se o Guia tem
+            // acesso ao teclado (só abre e fecha os dispositivos, sem ler nada).
+            app.register_hotkeys();
+            app.settings.set_access(gde_platform::access::probe());
+            let follow = app.follow();
+            let measured = app.main_window().map_or_else(Task::none, measure);
+            // O atualizador olha a última Release 8 s depois de abrir (e a cada 6 h, pela assinatura).
+            let check = if app.config.updates.auto_check && app.snapshot.is_none() {
+                crate::net_task::blocking(
+                    || std::thread::sleep(updates::FIRST_CHECK),
+                    |_| Message::Updates(updates::Message::Check),
+                )
+            } else {
+                Task::none()
+            };
+            // As listas do site de trade, a liga e as moedas chegam antes da primeira checagem de preço (o `warmUp`
+            // do app em Electron, 4 s depois de abrir). Quem joga em português já leva as listas do site br.
+            let warm = if app.config.price.enabled && app.snapshot.is_none() {
+                let net = std::sync::Arc::clone(&app.net);
+                let league = app.config.price.league.clone();
+                let pt = app.config.ui.game_names == gde_core::config::GameNames::Pt;
+                crate::net_task::blocking(
+                    move || {
+                        std::thread::sleep(Duration::from_secs(4));
+                        net.warm_up(&league, pt);
+                    },
+                    |_| (),
+                )
+                .discard()
+            } else {
+                Task::none()
+            };
+            Task::batch([measured, follow, check, warm])
+        }
+        // Pedir para fechar uma janela que ainda está nascendo não faz nada, e ela apareceria depois, sem
+        // dono: com dois cliques rápidos no ícone sobrava uma na tela. A que nasce indesejada fecha aqui.
+        Message::Opened(id) => {
+            let leave = app.born(id);
+            if app.quitting {
+                leave
+            } else if app.windows.contains_key(&id) {
+                Task::batch([window::gain_focus(id), measure(id)])
+            } else {
+                window::close(id)
+            }
+        }
+        Message::Resized(size) => {
+            // Janela no meio de abrir ou de fechar pode dizer zero: não é um tamanho.
+            if size.width >= 1.0 && size.height >= 1.0 {
+                // A escala de texto acompanha a largura, como o `clamp()` do styles.scss.
+                app.theme = Theme::for_width(size.width);
+                app.size = Some(size);
+            }
+            Task::none()
+        }
+        // Fechada por fora (o compositor a derrubou): sai do mapa, ou a bandeja falaria com um id morto. A
+        // que o próprio app fechou já saiu, e o aviso atrasado dela não mexe na que está à vista.
+        Message::WindowClosed(id) => {
+            if app.windows.remove(&id) == Some(Surface::Main) {
+                app.campaign.release_art();
+                app.visible = false;
+                app.focused = false;
+                app.minimized = false;
+            }
+            app.born(id)
+        }
+        // Só a principal conta: o foco indo para um overlay é justamente o que para os enfeites.
+        Message::Focus(id, focused) => {
+            if app.windows.get(&id) == Some(&Surface::Main) {
+                app.focused = focused;
+                // Em foco, não está minimizada: o jogador a trouxe de volta pela barra do sistema.
+                app.minimized &= !focused;
+            }
+            Task::none()
+        }
+        Message::FocusField { back } => {
+            if back {
+                iced::widget::operation::focus_previous()
+            } else {
+                iced::widget::operation::focus_next()
+            }
+        }
+        Message::Monitor(id, scale) => {
+            if app.windows.get(&id) == Some(&Surface::Main) && scale.is_finite() && scale > 0.0 {
+                app.monitor = scale;
+            }
+            Task::none()
+        }
+        Message::Go(tab) => {
+            if app.tab != tab {
+                app.tab = tab;
+                // A lista da rota nasce de novo, no topo: a etapa de agora volta a ser procurada.
+                app.campaign.reopened();
+            }
+            // As capas dos guias e as imagens das builds abrem fora da interface, na primeira visita; a Economia pede
+            // as ligas e os preços na primeira vez que abre (o `ngOnInit` do app em Electron).
+            let opened = match tab {
+                Tab::Guides => app.guides.load_art().map(Message::Guides),
+                Tab::Builds => app.builds.load_art().map(Message::Builds),
+                Tab::Economy => update(app, Message::Economy(economy::Message::Opened)),
+                _ => Task::none(),
+            };
+            Task::batch([app.follow(), opened])
+        }
+        Message::DragWindow => match app.main_window() {
+            Some(id) => window::drag(id),
+            None => Task::none(),
+        },
+        Message::Minimize => match app.main_window() {
+            Some(id) => {
+                app.minimized = true;
+                window::minimize(id, true)
+            }
+            None => Task::none(),
+        },
+        // Fechar no X fecha a janela e não o app, que segue na bandeja.
+        Message::HideToTray => app.close_window(),
+        // A tela resolve o que é dela e diz o que falta; quem grava e quem fala com a bandeja
+        // é a raiz. É só isto que cada tela nova acrescenta aqui.
+        // O cartão do atualizador nas Configurações é o mesmo atualizador da barra de estado.
+        Message::Settings(settings::Message::Updates(message)) => update(app, Message::Updates(message)),
+        Message::Settings(message) => {
+            let action = app.settings.update(message, &mut app.config);
+            let task = app.settings_action(action);
+            // O idioma do jogo muda os termos do jogo nos textos da própria janela.
+            app.sync_dict();
+            // Idioma, animações, tamanho, ligar e desligar: os overlays seguem o ajuste na hora.
+            app.refresh_ingame();
+            task
+        }
+        Message::Regex(message) => {
+            match app.regex.update(message, &mut app.config, app.dict) {
+                regex::Action::None => {}
+                regex::Action::Save => {
+                    app.save();
+                    // As favoritas aparecem na dica do vendedor do HUD.
+                    app.sync_hud();
+                }
+                regex::Action::Copy(text) => return app.copy(text),
+            }
+            Task::none()
+        }
+        Message::Maps(message) => {
+            match app.maps.update(message, &mut app.config, app.dict, app.map_log.search()) {
+                maps::Action::None => {}
+                maps::Action::Save => {
+                    app.save();
+                    // As notas aparecem no popup do waystone, que pode estar à vista.
+                    app.refresh_ingame();
+                }
+                maps::Action::Copy(text) => return app.copy(text),
+                maps::Action::Search(options) => app.map_log.set_search(options),
+                maps::Action::ClearRuns => app.map_log.clear(),
+            }
+            Task::none()
+        }
+        Message::Guides(message) => {
+            match app.guides.update(message, &mut app.config) {
+                guides::Action::None => {}
+                guides::Action::Copy(text) => return app.copy(text),
+                guides::Action::Open(url) => app.open_url(&url),
+            }
+            Task::none()
+        }
+        Message::Builds(message) => {
+            match app.builds.update(message, &mut app.config) {
+                builds::Action::None => {}
+                builds::Action::Open(url) => app.open_url(&url),
+            }
+            Task::none()
+        }
+        Message::Economy(message) => {
+            match app.economy.update(message, &mut app.config) {
+                economy::Action::None => {}
+                economy::Action::Load(loads) => return economy::load(&app.net, loads).map(Message::Economy),
+                economy::Action::Open(address) => {
+                    if let Err(err) = system::open_url(&address) {
+                        app.log.line(&format!("não deu para abrir a página do poe.ninja: {err}"));
+                    }
+                }
+            }
+            Task::none()
+        }
+        Message::Tools(message) => {
+            let view = app.progress.view(&app.config);
+            let ctx = tools::Ctx {
+                config: &mut app.config,
+                desk: &mut app.desk,
+                view,
+                now: now_ms() as f64,
+                instant: Instant::now(),
+            };
+            match app.tools.update(message, ctx) {
+                tools::Action::None => {}
+                tools::Action::SaveConfig => app.save(),
+                tools::Action::Copy(text) => return app.copy(text),
+                tools::Action::LoadCraftPrices => return app.craft_prices(),
+            }
+            Task::none()
+        }
+        Message::Updates(message) => {
+            if let updates::Message::Checked(result) = &message {
+                let found = match result {
+                    Ok(Some(release)) => format!("versão nova {}", release.version),
+                    Ok(None) => "em dia".to_owned(),
+                    Err(err) => format!("erro ({})", err.key()),
+                };
+                app.log.line(&format!("atualização: v{} — {found}", system::version()));
+            }
+            match app.updates.update(message) {
+                updates::Action::None => Task::none(),
+                updates::Action::Run(task) => task.map(Message::Updates),
+                updates::Action::Quit => app.quit("atualização instalada: o AppImage novo abre em seguida"),
+            }
+        }
+        Message::Campaign(message) => {
+            let agora = now_ms();
+            match app.campaign.update(message) {
+                campaign::Action::None => {}
+                campaign::Action::Next => {
+                    app.progress.next(&app.config, agora);
+                }
+                campaign::Action::Prev => {
+                    app.progress.prev(&app.config, agora);
+                }
+                campaign::Action::Go(id) => {
+                    app.progress.go_to(&id, &app.config, agora);
+                }
+                campaign::Action::Restart => {
+                    app.progress.restart(&app.config, agora);
+                }
+                campaign::Action::Timer => {
+                    let env = app.timer_env();
+                    app.progress.toggle_timer(&app.config, &env, agora);
+                }
+                campaign::Action::OpenRegex => {
+                    app.regex.show_saved();
+                    return update(app, Message::Go(Tab::Regex));
+                }
+                campaign::Action::TimerReset => app.progress.reset_timer(agora),
+                campaign::Action::Export => {
+                    let done = app.export_csv();
+                    app.campaign.exported(done, app.dict, Instant::now());
+                }
+                campaign::Action::OpenFolder => {
+                    if let Err(err) = system::open_folder(&app.exports) {
+                        app.log.line(&format!("não deu para abrir a pasta das planilhas: {err}"));
+                    }
+                }
+                campaign::Action::Setting(message) => {
+                    match campaign::options::update(message, &mut app.config) {
+                        campaign::options::Outcome::Save => app.save(),
+                        campaign::options::Outcome::ResetHud => app.reset_hud(),
+                    }
+                    // Ligar, desligar e mudar o HUD vale na hora.
+                    app.refresh_ingame();
+                }
+            }
+            app.sync_hud();
+            app.follow()
+        }
+        Message::Outside(Outside::Show) => app.show(),
+        Message::Outside(Outside::Toggle) => {
+            // Minimizada conta como escondida: quem clica no ícone quer vê-la.
+            if app.visible && !app.minimized {
+                app.hide()
+            } else {
+                app.show()
+            }
+        }
+        Message::Outside(Outside::Quit) => app.quit("pela bandeja"),
+        Message::Outside(Outside::ToggleHud) => {
+            app.set_hud(!app.config.hud.enabled);
+            app.sync_hud();
+            Task::none()
+        }
+        Message::Outside(Outside::Omnikey) => {
+            app.play(|ingame, platform, scene| ingame.omnikey(platform, scene));
+            Task::none()
+        }
+        Message::Outside(Outside::Hideout) => {
+            app.play(|ingame, platform, scene| ingame.hideout(platform, scene));
+            Task::none()
+        }
+        // Sem quem desenhe o menu, abri-lo só tomaria o foco do jogo.
+        Message::Outside(Outside::MacroMenu) => {
+            if app.overlays.is_some() {
+                app.play(|ingame, platform, scene| ingame.toggle_macros(platform, scene));
+            }
+            Task::none()
+        }
+        Message::Outside(Outside::RegexMenu) => {
+            if app.overlays.is_some() {
+                app.play(|ingame, platform, scene| ingame.toggle_regex(platform, scene));
+            }
+            Task::none()
+        }
+        Message::Outside(Outside::Macro(row)) => {
+            app.play(|ingame, platform, scene| ingame.run_macro(row, platform, scene));
+            Task::none()
+        }
+        Message::Outside(Outside::Item(link)) => {
+            app.play(|ingame, _, _| ingame.open_link(link));
+            Task::none()
+        }
+        Message::Outside(Outside::PriceCheck) => app.price_key(false),
+        Message::Outside(Outside::PriceLocked) => app.price_key(true),
+        Message::Price(message) => {
+            let effects = app.price.update(message, &app.config);
+            app.price_effects(effects);
+            app.sync_overlays();
+            app.price_jobs()
+        }
+        Message::Outside(Outside::Overlay(event)) => app.overlay_event(event),
+        Message::Quick => {
+            app.quick();
+            app.price_jobs()
+        }
+        // Saindo, só falta a janela que está nascendo. Se ela não nascer, o prazo acaba aqui.
+        Message::Pulse if app.quitting => app.leave(),
+        Message::Pulse => {
+            app.pulse();
+            app.regex.tick(Instant::now());
+            app.campaign.tick(Instant::now());
+            app.maps.tick(Instant::now());
+            app.guides.tick(Instant::now());
+            app.tools.tick(Instant::now());
+            app.desk.tick(now_ms() as f64);
+            Task::batch([app.follow(), app.price_jobs()])
+        }
+        // Modo captura: espera a tela assentar (fontes e primeiro desenho) e salva o PNG.
+        Message::Frame => {
+            app.frames += 1;
+            // `GDE_SNAPSHOT_STEP`: em que quadro avançar uma etapa, para capturar a animação no meio.
+            if app.snapshot_step == Some(app.frames) {
+                return update(app, Message::Campaign(campaign::Message::Next));
+            }
+            if app.frames != app.snapshot_frame {
+                return Task::none();
+            }
+            match app.main_window() {
+                Some(id) => window::screenshot(id).map(Message::Captured),
+                None => Task::none(),
+            }
+        }
+        Message::Captured(shot) => {
+            let Some(dir) = app.snapshot.clone() else { return app.quit("captura sem pasta") };
+            let _ = std::fs::create_dir_all(&dir);
+            let file = dir.join(format!("{}.png", app.tab.label_key().replace('.', "-")));
+            let (width, height) = (shot.size.width, shot.size.height);
+            match image::RgbaImage::from_raw(width, height, shot.rgba.to_vec()) {
+                Some(image) => match image.save(&file) {
+                    Ok(()) => app.log.line(&format!("captura salva: {} ({width}x{height})", file.display())),
+                    Err(err) => app.log.line(&format!("captura falhou: {err}")),
+                },
+                None => app.log.line("captura: os bytes não formaram imagem"),
+            }
+            app.quit("captura pronta")
+        }
+    }
+}
+
+fn view(app: &App, window: window::Id) -> Element<'_, Message> {
+    match app.surface(window) {
+        Surface::Main => main_view(app),
+        // No Linux os overlays são de outro motor; aqui eles só existem na Fase 8 (Windows).
+        Surface::Overlay(_) => container(Column::new()).into(),
+    }
+}
+
+/// A janela principal: cabeçalho, aba escolhida e barra de estado — e, por cima de tudo, o
+/// estandarte pendurado na borda.
+fn main_view(app: &App) -> Element<'_, Message> {
+    // Quanto vale um pixel muda sem a janela mudar de tamanho: a escala vem na hora de desenhar.
+    let theme = app.theme.at(app.config.app_scale() as f32 * app.monitor);
+    let (dict, pace) = (app.dict, app.pace());
+    let content: Element<'_, Message> = match app.tab {
+        Tab::Settings => {
+            let facts = settings::Facts {
+                version: system::version(),
+                log_status: app.game.status,
+                log_file: app.watcher.file(),
+                game_open: app.game_open,
+                updates: Some(&app.updates),
+            };
+            app.settings.view(theme, dict, pace, &app.config, facts).map(Message::Settings)
+        }
+        Tab::Regex => {
+            let scene = regex::Scene { theme, dict, pace, config: &app.config };
+            app.regex.view(scene).map(Message::Regex)
+        }
+        Tab::Maps => {
+            let view = app.progress.view(&app.config);
+            let scene = maps::Scene { theme, dict, pace, config: &app.config, view, log: &app.map_log };
+            app.maps.view(scene).map(Message::Maps)
+        }
+        Tab::Campaign => {
+            let env = app.timer_env();
+            let scene = campaign::Scene {
+                theme,
+                dict,
+                pace,
+                config: &app.config,
+                progress: &app.progress,
+                game: &app.game,
+                env: &env,
+            };
+            app.campaign.view(scene).map(Message::Campaign)
+        }
+        Tab::Guides => {
+            let view = app.progress.view(&app.config);
+            let scene = guides::Scene { theme, dict, pace, config: &app.config, view };
+            app.guides.view(scene).map(Message::Guides)
+        }
+        Tab::Builds => {
+            let scene = builds::Scene { theme, dict, pace, config: &app.config };
+            app.builds.view(scene).map(Message::Builds)
+        }
+        Tab::Economy => {
+            let game = app.progress.view(&app.config);
+            let scene = economy::Scene { theme, dict, pace, config: &app.config, game };
+            app.economy.view(scene).map(Message::Economy)
+        }
+        Tab::Tools => {
+            let view = app.progress.view(&app.config);
+            let scene = tools::Scene { theme, dict, pace, config: &app.config, view, desk: &app.desk, now: now_ms() as f64 };
+            app.tools.view(scene).map(Message::Tools)
+        }
+        #[allow(unreachable_patterns)]
+        tab => coming_soon::view(
+            theme,
+            dict,
+            pace,
+            coming_soon::Coming {
+                icon: tab.icon(),
+                title: dict.t(tab.label_key()),
+                about: dict.t(tab.about_key()),
+                phase: dict.tp("soon.phase", &[("n", &tab.phase().to_string())]),
+            },
+        ),
+    };
+
+    // O cabeçalho é uma camada por cima do conteúdo, e não a primeira linha dele: o losango da aba
+    // aberta passa da borda, e o fundo das telas o cobriria pela metade.
+    let layout = Column::new()
+        .push(shell::topbar_space(theme))
+        .push(container(content).height(Length::Fill))
+        .push(shell::statusbar(theme, dict, pace, system::version(), system_status(app)));
+
+    let layers = stack![
+        container(layout).height(Length::Fill),
+        shell::topbar(
+            theme,
+            dict,
+            pace,
+            app.tab,
+            app.settings.help_open(),
+            app.settings.problem(&app.config, app.game_open).map(|key| dict.t(key)),
+        ),
+        shell::banner_layer(theme, pace),
+    ];
+    // A Ajuda (Fase 5c) é um painel por cima de tudo, como o diálogo do app atual.
+    if !app.settings.help_open() {
+        return layers.into();
+    }
+    layers.push(help::view(
+        theme,
+        dict,
+        &app.config,
+        system::version(),
+        Message::Settings(settings::Message::Help(false)),
+        Message::Settings(settings::Message::HelpCustomize),
+    ))
+    .into()
+}
+
+/// O que a barra de estado mostra, montado do que a camada de sistema contou no último pulso.
+fn system_status(app: &App) -> shell::SystemStatus<'_> {
+    shell::SystemStatus {
+        log: app.game.status,
+        character: &app.game.character,
+        class_name: &app.game.class_name,
+        level: app.game.level,
+        focus_available: app.foreground.available,
+        poe_focused: app.foreground.available && app.foreground.poe_focused,
+        game_open: app.game_open,
+        update: app.updates.newer(),
+    }
+}
+
+/// Título da janela (acompanha o idioma). Cada overlay ganha o seu quando a janela dele nascer.
+fn title(app: &App, _window: window::Id) -> String {
+    app.dict.t("app.name")
+}
+
+fn app_theme(_app: &App, _window: window::Id) -> iced::Theme {
+    tk::iced_theme()
+}
+
+fn app_style(_app: &App, _theme: &iced::Theme) -> iced::theme::Style {
+    iced::theme::Style { background_color: tk::BG, text_color: tk::TEXT }
+}
+
+/// O zoom de **cada** janela — o que o `iced::application` não deixava fazer, porque lá o id é
+/// descartado e todas as janelas compartilhariam um número só.
+///
+/// A principal usa a "Escala da interface" que o jogador escolhe (o equivalente do
+/// `setZoomFactor()` do app atual); cada overlay usa a conta da altura da tela do `gde-core`, e o
+/// do HUD não é o do popup de item.
+fn app_scale(app: &App, window: window::Id) -> f32 {
+    match app.surface(window) {
+        Surface::Main => app.config.app_scale() as f32,
+        Surface::Overlay(which) => which.zoom(app.screen, app.config.hud.scale) as f32,
+    }
+}
+
+fn subscription(app: &App) -> Subscription<Message> {
+    let mut subscriptions = vec![
+        // Só existe a janela principal; quando o primeiro overlay nascer, o id do evento passa a
+        // importar (a escala de texto é da principal).
+        window::resize_events().map(|(_, size)| Message::Resized(size)),
+        // Fechar pelo gerenciador de janelas é o mesmo que o X da janela.
+        window::close_requests().map(|_| Message::HideToTray),
+        // E se a janela for fechada mesmo assim, o mapa precisa saber.
+        window::close_events().map(Message::WindowClosed),
+        iced::event::listen_with(window_event),
+        Subscription::run(outside_events),
+        // O pulso da Fase 3: foco do jogo e `Client.txt`.
+        iced::time::every(PULSE).map(|_| Message::Pulse),
+    ];
+    // O atualizador confere de novo a cada 6 h, como o app em Electron.
+    if app.config.updates.auto_check && app.snapshot.is_none() {
+        subscriptions.push(iced::time::every(updates::EVERY).map(|_| Message::Updates(updates::Message::Check)));
+    }
+    if app.ingame.busy() || app.price.is_open() {
+        subscriptions.push(iced::time::every(QUICK).map(|_| Message::Quick));
+    }
+    if app.snapshot.is_some() {
+        subscriptions.push(window::frames().map(|_| Message::Frame));
+    }
+    // Só enquanto um campo de atalho espera a tecla, ou a Ajuda está aberta (o Esc a fecha): fora disso, a tela de
+    // Configurações não recebe tecla nenhuma.
+    if app.settings.help_open() || (app.tab == Tab::Settings && app.settings.capturing()) {
+        subscriptions.push(
+            iced::keyboard::listen().filter_map(|event| settings::key_event(event).map(Message::Settings)),
+        );
+    }
+    Subscription::batch(subscriptions)
+}
+
+/// O foco, a escala do monitor e o Tab, que o iced conta como eventos comuns da janela.
+fn window_event(event: iced::Event, status: iced::event::Status, id: window::Id) -> Option<Message> {
+    use iced::keyboard::{key::Named, Event as Key, Key as Pressed};
+    match event {
+        // O iced não anda de campo em campo sozinho. Quem já usou a tecla (a área de várias linhas) fica com ela.
+        iced::Event::Keyboard(Key::KeyPressed { key: Pressed::Named(Named::Tab), modifiers, .. })
+            if status == iced::event::Status::Ignored && !modifiers.command() && !modifiers.alt() =>
+        {
+            Some(Message::FocusField { back: modifiers.shift() })
+        }
+        // Esc e Ctrl+Z da aba Ferramentas (o Craft), quando nenhum campo usou a tecla.
+        iced::Event::Keyboard(Key::KeyPressed { key: Pressed::Named(Named::Escape), .. })
+            if status == iced::event::Status::Ignored =>
+        {
+            Some(Message::Tools(tools::Message::Key(tools::Key::Escape)))
+        }
+        iced::Event::Keyboard(Key::KeyPressed { key: Pressed::Character(letter), modifiers, .. })
+            if status == iced::event::Status::Ignored && modifiers.command() && letter.eq_ignore_ascii_case("z") =>
+        {
+            Some(Message::Tools(tools::Message::Key(tools::Key::Undo)))
+        }
+        iced::Event::Window(window::Event::Focused) => Some(Message::Focus(id, true)),
+        iced::Event::Window(window::Event::Unfocused) => Some(Message::Focus(id, false)),
+        iced::Event::Window(window::Event::Rescaled(scale)) => Some(Message::Monitor(id, scale)),
+        _ => None,
+    }
+}
+
+// ───────────────── pedidos de fora da janela ─────────────────
+
+/// A ponte entre as threads do sistema (bandeja, instância única) e o laço do iced.
+///
+/// O `Receiver` é criado na abertura, antes de a janela existir, então fica guardado aqui até a
+/// assinatura pegá-lo — uma vez só, porque a assinatura é criada uma vez.
+static OUTSIDE: OnceLock<Mutex<Option<Receiver<Outside>>>> = OnceLock::new();
+
+fn park_outside(receiver: Receiver<Outside>) {
+    let slot = OUTSIDE.get_or_init(|| Mutex::new(None));
+    if let Ok(mut slot) = slot.lock() {
+        *slot = Some(receiver);
+    }
+}
+
+fn take_outside() -> Option<Receiver<Outside>> {
+    OUTSIDE.get()?.lock().ok()?.take()
+}
+
+/// Lê os pedidos em uma thread (o `recv` bloqueia) e entrega ao iced sem travar o laço.
+fn outside_events() -> impl Stream<Item = Message> {
+    let (sender, receiver) = iced::futures::channel::mpsc::unbounded();
+    if let Some(requests) = take_outside() {
+        std::thread::Builder::new()
+            .name("gde-pedidos".into())
+            .spawn(move || {
+                while let Ok(request) = requests.recv() {
+                    if sender.unbounded_send(request).is_err() {
+                        break; // a janela fechou
+                    }
+                }
+            })
+            .ok();
+    }
+    receiver.map(Message::Outside)
+}
+
+// ───────────────────────── abertura ─────────────────────────
+
+/// Abre o app. Devolve `Ok(())` sem abrir janela quando já existe um Guia rodando.
+pub fn run() -> iced::Result {
+    let data_dir = paths::data_dir();
+    let log = DebugLog::new(&data_dir);
+
+    // Uma instância só: a segunda avisa a primeira e sai.
+    let requests = match instance::acquire(&data_dir) {
+        Ok(instance::Outcome::AlreadyRunning) => {
+            log.line("já tinha um Guia aberto: pedi para ele aparecer e saí");
+            return Ok(());
+        }
+        Ok(instance::Outcome::First { guard, requests }) => {
+            // O guard tem de viver enquanto o app viver: o nome do socket é a trava.
+            std::mem::forget(guard);
+            Some(requests)
+        }
+        Err(err) => {
+            log.line(&format!("instância única indisponível ({err}); seguindo sem a trava"));
+            None
+        }
+    };
+
+    let store = JsonStore::new(&data_dir, "config");
+    let stored = store.read();
+    let prepared = config::prepare(stored.as_ref(), system::system_lang());
+    log.line(&format!(
+        "abrindo v{} — config em {}",
+        system::version(),
+        store.path().display()
+    ));
+    for step in &prepared.applied {
+        log.line(&format!("config: {step}"));
+    }
+    #[cfg(target_os = "linux")]
+    log.line(&gde_platform::linux::environment::summary());
+    let config = prepared.config;
+    if prepared.save {
+        if let Err(err) = store.write(&config) {
+            log.line(&format!("não deu para gravar a config: {err}"));
+        }
+    }
+
+    let (outside_sender, outside_receiver) = std::sync::mpsc::channel();
+    if let Some(requests) = requests {
+        let sender = outside_sender.clone();
+        let registro = log.clone();
+        std::thread::Builder::new()
+            .name("gde-instancia-ponte".into())
+            .spawn(move || {
+                while let Ok(request) = requests.recv() {
+                    let outside = match request {
+                        instance::Request::Show => Outside::Show,
+                        // Atalho registrado no compositor (Fase 3). As ações do HUD, do item e das
+                        // macros agem; as outras (preço, regex) são das fases que ainda faltam, e ficam
+                        // só no registro, para o jogador conferir que o atalho do COSMIC chega ao app.
+                        instance::Request::Action(id) => {
+                            registro.line(&format!("ação do compositor: {id}"));
+                            match Outside::from_action(&id) {
+                                Some(outside) => outside,
+                                None => continue,
+                            }
+                        }
+                    };
+                    if sender.send(outside).is_err() {
+                        break;
+                    }
+                }
+            })
+            .ok();
+    }
+
+    // A camada de sistema desta máquina (Fase 3), devolvida pelo contrato.
+    let System { tray, platform, overlays } = start_system(&log, &config, &outside_sender);
+
+    park_outside(outside_receiver);
+
+    // Começar escondido só faz sentido se o ícone da bandeja existe: senão não teria como voltar.
+    let start_hidden = config.window.start_minimized && tray.is_some();
+    if config.window.start_minimized && !start_hidden {
+        log.line("pedido para iniciar escondido ignorado: sem bandeja, a janela ficaria inalcançável");
+    }
+
+    // Modo captura, para comparar tela a tela com o app atual durante a migração.
+    // Também é o que deixa a janela aparecer e fechar sozinha sem ninguém clicando.
+    let snapshot = std::env::var_os("GDE_SNAPSHOT_DIR")
+        .filter(|dir| !dir.is_empty())
+        .map(std::path::PathBuf::from);
+    if let Some(dir) = &snapshot {
+        log.line(&format!("modo captura: salvando em {}", dir.display()));
+    }
+    let start_hidden = start_hidden && snapshot.is_none();
+
+    // A janela nasce em [`main_window_settings`], com o tamanho já dividido pela escala.
+    let scale = config.app_scale() as f32;
+
+    // O iced pede um `Fn` para a abertura, mas só chama uma vez; o estado sai daqui de uma vez só.
+    // Os dados do jogo entram no binário e um teste garante que abrem: aqui não há o que tratar.
+    let data = gde_core::GameData::load().expect("os dados embutidos abrem");
+    let progress = Progress::open(data, JsonStore::new(&data_dir, "state"));
+    let map_log = MapLog::open(JsonStore::new(&data_dir, "mapas"));
+    let desk = crate::tools_desk::Desk::open(&data_dir).with_log(log.clone());
+
+    // Captura é da janela principal: nenhum overlay aparece por cima dela.
+    let overlays = if snapshot.is_some() { None } else { overlays };
+
+    // A rede (Fase 6): as listas do site de trade vão para `price-data/`, a mesma pasta do app em Electron.
+    let net: std::sync::Arc<dyn gde_net::TradeApi> = {
+        let registro = log.clone();
+        std::sync::Arc::new(
+            gde_net::TradeClient::new(&data_dir, system::version()).with_log(move |line| registro.line(line)),
+        )
+    };
+
+    // Os favoritos da Economia, num arquivo próprio (o app em Electron os guardava no `localStorage`).
+    let economy_store = JsonStore::new(&data_dir, "economia");
+
+    let parts = Mutex::new(Some((config, store, log, tray, platform, overlays, progress, map_log, desk)));
+
+    let boot = move || {
+        let mut slot = parts.lock().expect("abertura sem concorrência");
+        let (config, store, log, tray, platform, overlays, progress, map_log, desk) =
+            slot.take().expect("a abertura roda uma vez");
+
+        let mut app = App {
+            dict: Dictionary::new(config.ui.lang).with_game(config.ui.game_names),
+            theme: Theme::for_width(WINDOW_SIZE.width / scale),
+            tab: Tab::from_env().unwrap_or(Tab::Campaign),
+            settings: settings::State::from_env(),
+            campaign: campaign::State::from_env(),
+            regex: regex::State::from_env(&config),
+            maps: maps::State::from_env(),
+            // Favoritos e o que foi lido: arquivos próprios, ao lado do `config.json` (no app atual, `localStorage`).
+            guides: store
+                .path()
+                .parent()
+                .map(|dir| guides::State::open_store(JsonStore::new(dir, "guias")))
+                .unwrap_or_default(),
+            builds: store
+                .path()
+                .parent()
+                .map(|dir| builds::State::open_store(JsonStore::new(dir, "builds-favoritas")))
+                .unwrap_or_default(),
+            economy: economy::State::open(economy_store.clone()),
+            tools: tools::State::from_env(),
+            net: std::sync::Arc::clone(&net),
+            updates: updates::State::new(gde_net::updater::Updater::new(system::version())),
+            map_log,
+            desk,
+            exports: exports::dir(),
+            progress,
+            windows: HashMap::new(),
+            screen: DEFAULT_SCREEN,
+            place: None,
+            overlays,
+            hud_sent: None,
+            ingame: InGame::default(),
+            item_sent: None,
+            menu_sent: None,
+            price: crate::price::State::default(),
+            price_sent: None,
+            visible: !start_hidden,
+            focused: false,
+            minimized: false,
+            size: None,
+            can_raise: system::can_raise_windows(),
+            monitor: 1.0,
+            quitting: false,
+            opening: None,
+            store,
+            log,
+            config,
+            tray,
+            platform,
+            watcher: LogWatcher::new(),
+            game: LogState::new(),
+            foreground: gde_platform::Foreground::default(),
+            game_open: None,
+            idle_overlays: None,
+            idle: 0.0,
+            pulses: 0,
+            snapshot: snapshot.clone(),
+            snapshot_frame: std::env::var("GDE_SNAPSHOT_FRAME")
+                .ok()
+                .and_then(|n| n.parse().ok())
+                .unwrap_or(60),
+            snapshot_step: std::env::var("GDE_SNAPSHOT_STEP").ok().and_then(|n| n.parse().ok()),
+            forced_pace: Pace::from_env(),
+            frames: 0,
+        };
+
+        // Com o `daemon`, "abrir escondido" é **não abrir janela** — sem a piscada de abrir e
+        // esconder que o `iced::application` obrigava. Aí ninguém mandaria `Ready` e o `Client.txt`
+        // nunca começaria a ser lido: o aviso sai daqui mesmo.
+        let partida = if start_hidden {
+            Task::done(Message::Ready)
+        } else {
+            app.open_main().then(|id| {
+                Task::batch([Task::done(Message::Ready), Task::done(Message::Opened(id))])
+            })
+        };
+        (app, partida)
+    };
+
+    iced::daemon(boot, update, view)
+        .title(title)
+        .theme(app_theme)
+        .style(app_style)
+        .scale_factor(app_scale)
+        .subscription(subscription)
+        // Sem isto o desenho livre (estandarte, selo, losangos) sai serrilhado.
+        .antialiasing(true)
+        .font(tk::CINZEL)
+        .font(tk::EB_GARAMOND)
+        .default_font(tk::body_font())
+        .run()
+}
+
+/// Os ajustes da janela principal, montados da config na hora de abrir.
+///
+/// O iced cria a janela em unidades de interface, que a escala do app multiplica para virar pixel
+/// na tela. Dividindo aqui, a janela nasce com os mesmos 1320x820 do app atual, e a área de desenho
+/// fica igual à da janela em Electron com zoom de 110%.
+///
+/// `size` é o tamanho em que o jogador deixou a janela da última vez, já nessas unidades.
+///
+/// `exit_on_close_request: false` porque quem decide o que o X faz é o app ([`App::close_window`]), e não
+/// a biblioteca. Quem encerra é o [`App::quit`].
+fn main_window_settings(config: &AppConfig, size: Option<Size>) -> window::Settings {
+    let scale = config.app_scale() as f32;
+    let min = MIN_WINDOW_SIZE * (1.0 / scale);
+    let size = size.unwrap_or(WINDOW_SIZE * (1.0 / scale));
+    window::Settings {
+        size: Size::new(size.width.max(min.width), size.height.max(min.height)),
+        min_size: Some(min),
+        decorations: false,
+        exit_on_close_request: false,
+        // O id da janela é o nome do `.desktop` dos pacotes (Fase 7): é por ele que o COSMIC acha o ícone e o
+        // nome do app na barra e no alternador de janelas.
+        #[cfg(target_os = "linux")]
+        platform_specific: window::settings::PlatformSpecific {
+            application_id: DESKTOP_ID.to_owned(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+/// O nome do arquivo `.desktop` instalado pelos pacotes (`empacotamento/linux/guia-do-exilado.desktop`).
+#[cfg(target_os = "linux")]
+pub const DESKTOP_ID: &str = "guia-do-exilado";
+
+// ───────────────── a camada de sistema desta máquina ─────────────────
+
+/// O que a camada de sistema desta máquina entrega ao app, sempre **pelo contrato**.
+///
+/// Qualquer um dos dois pode vir `None`: sem bandeja a janela abre à vista, sem plataforma o app
+/// roda sem saber do jogo.
+struct System {
+    tray: Option<Box<dyn TrayIcon>>,
+    platform: Option<Box<dyn Platform>>,
+    /// Sem quem mostre overlays o app roda igual, só sem HUD.
+    overlays: Option<Box<dyn Overlays>>,
+}
+
+/// Sobe o ícone da bandeja e a camada de sistema desta máquina.
+///
+/// É o único lugar do `gde-ui` com `#[cfg(target_os = …)]`: a Fase 8 acrescenta aqui a versão do
+/// Windows (`tray-icon` + `global-hotkey` + o crate `windows`) e nada mais neste arquivo muda.
+#[cfg(target_os = "linux")]
+fn start_system(log: &DebugLog, config: &AppConfig, outside: &std::sync::mpsc::Sender<Outside>) -> System {
+    let tray: Option<Box<dyn TrayIcon>> = match gde_platform::tray::Tray::start(config.ui.lang) {
+        Ok((tray, requests)) => {
+            let sender = outside.clone();
+            std::thread::Builder::new()
+                .name("gde-bandeja-ponte".into())
+                .spawn(move || {
+                    while let Ok(request) = requests.recv() {
+                        let outside = match request {
+                            gde_platform::tray::Request::Toggle => Outside::Toggle,
+                            gde_platform::tray::Request::Show => Outside::Show,
+                            gde_platform::tray::Request::Quit => Outside::Quit,
+                        };
+                        if sender.send(outside).is_err() {
+                            break;
+                        }
+                    }
+                })
+                .ok();
+            log.line("ícone na bandeja no ar");
+            Some(Box::new(tray))
+        }
+        Err(err) => {
+            log.line(&format!("sem ícone na bandeja ({err}); a janela abre à vista"));
+            None
+        }
+    };
+
+    // O modo dos atalhos é escolha do jogador (Configurações → Atalhos, Fase 5c). De fábrica eles ficam **com o
+    // compositor** e o app não lê o teclado; ler o `/dev/input` (evdev) só com a escolha feita. O teclado virtual
+    // (uinput) nasce aqui, porque o compositor leva um instante para enxergar um teclado novo.
+    let modo = match config.hotkeys.linux_mode.unwrap_or_default() {
+        gde_core::config::LinuxHotkeys::Compositor => gde_platform::HotkeyMode::Compositor,
+        gde_core::config::LinuxHotkeys::Evdev => gde_platform::HotkeyMode::Evdev,
+    };
+    let (mut plataforma, atalhos) = gde_platform::linux::LinuxPlatform::start(log.clone(), modo);
+    if let Some(titulo) = config.window.game_title.as_deref() {
+        plataforma.set_extra_title(titulo);
+    }
+    if modo == gde_platform::HotkeyMode::Evdev {
+        log.line("atalhos: o jogador escolheu o modo que lê o teclado (evdev)");
+        bridge_hotkeys(atalhos, outside.clone(), log.clone());
+    } else {
+        // Nenhum atalho chega por este canal neste modo: o que chega vem pelo socket da instância única
+        // (`--acao <id>`).
+        drop(atalhos);
+    }
+
+    System { tray, platform: Some(Box::new(plataforma)), overlays: start_overlays(log, outside) }
+}
+
+/// Quanto o ESC tem de ficar apertado para abrir o Guia (o `escHoldMs` padrão do app atual).
+const ESC_HOLD: Duration = Duration::from_millis(250);
+
+/// Leva os atalhos lidos do teclado (modo evdev) ao laço do app, pelo mesmo caminho da bandeja.
+///
+/// Cada atalho vira o pedido do `--acao` de mesmo nome. O ESC é o único que olha a soltura: segurado por
+/// [`ESC_HOLD`] ele abre o Guia; tocado, não faz nada — o evdev não consome a tecla, então o jogo já a recebeu e não há
+/// o que devolver (no Windows o app atual precisava mandar o ESC de volta). Nenhuma tecla é registrada: no
+/// `debug.log` só aparece o nome da ação que ainda não tem quem a atenda.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn bridge_hotkeys(
+    fired: Receiver<gde_platform::HotkeyFired>,
+    outside: std::sync::mpsc::Sender<Outside>,
+    log: DebugLog,
+) {
+    use gde_platform::platform::Phase;
+    use std::sync::mpsc::RecvTimeoutError;
+    std::thread::Builder::new()
+        .name("gde-atalhos-ponte".into())
+        .spawn(move || {
+            let mut esc_down: Option<Instant> = None;
+            loop {
+                let wait = esc_down.map_or(Duration::from_secs(3600), |since| ESC_HOLD.saturating_sub(since.elapsed()));
+                let request = match fired.recv_timeout(wait) {
+                    Ok(gde_platform::HotkeyFired { id, phase }) if id == gde_core::hotkeys::ESC_MENU => {
+                        esc_down = (phase == Phase::Press).then(Instant::now);
+                        continue;
+                    }
+                    Ok(gde_platform::HotkeyFired { phase: Phase::Release, .. }) => continue,
+                    Ok(gde_platform::HotkeyFired { id, .. }) => match Outside::from_action(&id) {
+                        Some(request) => request,
+                        None => {
+                            log.line(&format!("atalho sem ação nesta versão: {id}"));
+                            continue;
+                        }
+                    },
+                    Err(RecvTimeoutError::Timeout) => match esc_down.take() {
+                        Some(_) => Outside::Show,
+                        None => continue,
+                    },
+                    Err(RecvTimeoutError::Disconnected) => break,
+                };
+                if outside.send(request).is_err() {
+                    break;
+                }
+            }
+        })
+        .ok();
+}
+
+/// Prepara o processo dos overlays, onde o compositor sabe mostrá-los. Ele só nasce com o primeiro HUD.
+#[cfg(target_os = "linux")]
+fn start_overlays(log: &DebugLog, outside: &std::sync::mpsc::Sender<Outside>) -> Option<Box<dyn Overlays>> {
+    if !gde_platform::linux::layer::available() {
+        log.line("compositor sem wlr-layer-shell: o HUD não tem como aparecer por cima do jogo");
+        return None;
+    }
+    let sender = outside.clone();
+    let tell = move |event| {
+        let _ = sender.send(Outside::Overlay(event));
+    };
+    Some(Box::new(overlays::process::Process::new(log.clone(), tell)))
+}
+
+#[cfg(not(target_os = "linux"))]
+fn start_system(log: &DebugLog, _config: &AppConfig, _outside: &std::sync::mpsc::Sender<Outside>) -> System {
+    log.line("sem camada de sistema neste sistema: bandeja, foco do jogo e atalhos entram na Fase 8");
+    System { tray: None, platform: None, overlays: None }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use gde_core::config::GameNames;
+
+    /// Manda uma mensagem da tela de Configurações pelo caminho de verdade: embrulhada pela raiz.
+    fn ajuste(app: &mut App, message: settings::Message) {
+        let _ = update(app, Message::Settings(message));
+    }
+
+    /// Um app montado à mão, com a config em uma pasta de teste (sem janela e sem bandeja).
+    fn app_de_teste(name: &str) -> (App, std::path::PathBuf) {
+        let dir = std::env::temp_dir().join(format!("gde-teste-ui-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = JsonStore::new(&dir, "config");
+        let prepared = config::prepare(None, UiLang::PtBr);
+        store.write(&prepared.config).unwrap();
+        let app = App {
+            dict: Dictionary::new(prepared.config.ui.lang),
+            theme: Theme::default(),
+            tab: Tab::Settings,
+            settings: settings::State::default(),
+            campaign: campaign::State::default(),
+            regex: regex::State::default(),
+            maps: maps::State::default(),
+            guides: guides::State::default(),
+            builds: builds::State::default(),
+            economy: economy::State::default(),
+            tools: tools::State::default(),
+            // Nenhum pedido de verdade sai do `cargo test`.
+            net: std::sync::Arc::new(gde_net::TradeClient::offline()),
+            updates: updates::State::new(gde_net::updater::Updater::offline(system::version())),
+            map_log: MapLog::open(JsonStore::new(&dir, "mapas")),
+            desk: crate::tools_desk::Desk::open(&dir),
+            exports: dir.join("planilhas"),
+            progress: Progress::open(gde_core::GameData::load().unwrap(), JsonStore::new(&dir, "state")),
+            // Sem janela nenhuma, como o app começando escondido na bandeja.
+            windows: HashMap::new(),
+            screen: DEFAULT_SCREEN,
+            place: None,
+            // Nenhuma superfície nasce dentro do `cargo test`. Quem quiser olhar põe um `Palco`.
+            overlays: None,
+            hud_sent: None,
+            ingame: InGame::default(),
+            item_sent: None,
+            menu_sent: None,
+            price: crate::price::State::default(),
+            price_sent: None,
+            visible: true,
+            focused: false,
+            minimized: false,
+            size: None,
+            // Como no Wayland, que é onde o app roda hoje.
+            can_raise: false,
+            monitor: 1.0,
+            quitting: false,
+            opening: None,
+            store,
+            log: DebugLog::new(&dir),
+            config: prepared.config,
+            tray: None,
+            // Sem camada de sistema nos testes: nada de abrir X11, teclado virtual ou `/dev/input`
+            // dentro do `cargo test`.
+            platform: None,
+            watcher: LogWatcher::new(),
+            game: LogState::new(),
+            foreground: gde_platform::Foreground::default(),
+            game_open: None,
+            idle_overlays: None,
+            idle: 0.0,
+            pulses: 0,
+            snapshot: None,
+            snapshot_frame: 60,
+            snapshot_step: None,
+            forced_pace: None,
+            frames: 0,
+        };
+        (app, dir)
+    }
+
+    /// Um processo de overlays de mentira: guarda o que o app mandou mostrar.
+    #[derive(Clone, Default)]
+    struct Palco {
+        hud: std::sync::Arc<Mutex<Vec<Option<HudFrame>>>>,
+        item: std::sync::Arc<Mutex<Vec<Option<ItemFrame>>>>,
+        menu: std::sync::Arc<Mutex<Vec<Option<MenuFrame>>>>,
+        /// Quantas vezes o processo foi dispensado.
+        descansos: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    /// Um que nunca consegue entregar, e conta as tentativas.
+    struct Castigo(std::sync::Arc<std::sync::atomic::AtomicUsize>);
+
+    impl Overlays for Castigo {
+        fn hud(&mut self, _: Option<HudFrame>) -> bool {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            false
+        }
+
+        fn item(&mut self, _: Option<ItemFrame>) -> bool {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            false
+        }
+
+        fn menu(&mut self, _: Option<MenuFrame>) -> bool {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            false
+        }
+
+        fn watch(&mut self) {}
+
+        fn rest(&mut self) {}
+
+        fn close(&mut self) {}
+    }
+
+    impl Palco {
+        fn mandados(&self) -> Vec<Option<HudFrame>> {
+            self.hud.lock().unwrap().clone()
+        }
+
+        /// O que está à vista agora.
+        fn visto(&self) -> Option<HudFrame> {
+            self.mandados().last().cloned().flatten()
+        }
+    }
+
+    impl Overlays for Palco {
+        fn hud(&mut self, frame: Option<HudFrame>) -> bool {
+            self.hud.lock().unwrap().push(frame);
+            true
+        }
+
+        fn item(&mut self, frame: Option<ItemFrame>) -> bool {
+            self.item.lock().unwrap().push(frame);
+            true
+        }
+
+        fn menu(&mut self, frame: Option<MenuFrame>) -> bool {
+            self.menu.lock().unwrap().push(frame);
+            true
+        }
+
+        fn watch(&mut self) {}
+
+        fn rest(&mut self) {
+            self.descansos.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+
+        fn close(&mut self) {
+            self.hud.lock().unwrap().push(None);
+        }
+    }
+
+    /// O app com o personagem na campanha e o jogo em foco, num monitor 1440p.
+    fn app_jogando(name: &str) -> (App, Palco, std::path::PathBuf) {
+        let (mut app, dir) = app_de_teste(name);
+        let palco = Palco::default();
+        app.overlays = Some(Box::new(palco.clone()));
+        app.game.status = LogStatus::Ok;
+        app.game.area_id = Some("g1_1".into());
+        app.foreground = gde_platform::Foreground {
+            available: true,
+            poe_focused: true,
+            ..Default::default()
+        };
+        app.screen = overlay::Screen::new(2560, 1440);
+        app.place = Some(GamePlace { monitor: "DP-1".into(), screen: app.screen, fullscreen: false });
+        app.sync_hud();
+        (app, palco, dir)
+    }
+
+    fn pelo_hud(app: &mut App, command: HudCommand) {
+        let _ = update(app, Message::Outside(Outside::Overlay(overlays::Event::Command(command))));
+    }
+
+    /// O jogo fechado há tempo bastante dispensa o processo dos overlays, e só com nada à vista.
+    #[test]
+    fn com_o_jogo_fechado_o_processo_dos_overlays_e_dispensado() {
+        let (mut app, palco, dir) = app_jogando("descanso");
+        let vezes = || palco.descansos.load(std::sync::atomic::Ordering::Relaxed);
+        let inicio = Instant::now();
+        let em = |segundos| inicio + Duration::from_secs(segundos);
+
+        // O HUD está à vista: nem o jogo parecendo fechado o derruba.
+        app.game_open = Some(false);
+        app.rest_overlays(em(0));
+        app.rest_overlays(em(600));
+        assert_eq!(vezes(), 0);
+
+        // O jogo saiu da frente e o HUD sumiu, mas o jogo segue aberto.
+        app.foreground.poe_focused = false;
+        app.sync_hud();
+        assert!(palco.visto().is_none());
+        app.game_open = Some(true);
+        app.rest_overlays(em(601));
+        app.rest_overlays(em(1200));
+        assert_eq!(vezes(), 0);
+
+        // Sem saber se o jogo está aberto, ele fica.
+        app.game_open = None;
+        app.rest_overlays(em(1201));
+        app.rest_overlays(em(1800));
+        assert_eq!(vezes(), 0);
+
+        // Uma ausência curta não conta, e a conta recomeça.
+        app.game_open = Some(false);
+        app.rest_overlays(em(2000));
+        app.rest_overlays(em(2029));
+        app.game_open = Some(true);
+        app.rest_overlays(em(2030));
+        app.game_open = Some(false);
+        app.rest_overlays(em(2031));
+        app.rest_overlays(em(2060));
+        assert_eq!(vezes(), 0);
+        app.rest_overlays(em(2061));
+        assert_eq!(vezes(), 1, "fechado há 30 s");
+        app.rest_overlays(em(2062));
+        assert_eq!(vezes(), 1, "uma vez só, e não a cada pulso");
+
+        // O jogo voltou: o HUD é mandado de novo, e é isso que abre outro processo.
+        app.game_open = Some(true);
+        app.foreground.poe_focused = true;
+        app.sync_hud();
+        assert!(palco.visto().is_some());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn do_log(kind: gde_platform::LogEventKind) -> gde_platform::LogEvent {
+        gde_platform::LogEvent { kind, time: None, initial: false }
+    }
+
+    fn entrou(area: &str, semente: &str) -> gde_platform::LogEvent {
+        do_log(gde_platform::LogEventKind::Area {
+            area_id: area.into(),
+            area_level: 79,
+            seed: Some(semente.into()),
+        })
+    }
+
+    /// Virou o ato: a planilha é gravada sozinha, como no app atual. Começar a campanha e andar dentro do ato,
+    /// não.
+    #[test]
+    fn virar_o_ato_grava_a_planilha() {
+        let (mut app, dir) = app_de_teste("planilha");
+        let planilha = dir.join("planilhas").join(exports::CAMPAIGNS);
+        app.apply_log(vec![entrou("g1_1", "1"), entrou("g1_2", "2")]);
+        assert!(!planilha.exists());
+        app.apply_log(vec![entrou("g2_1", "3")]);
+        let texto = std::fs::read_to_string(&planilha).expect("a planilha do ato 1");
+        assert!(texto.contains("\"Interlúdio 1\""), "{texto}");
+        assert_eq!(texto.trim_end().lines().count(), 2, "o cabeçalho e a campanha de agora");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// O botão grava na hora, e a tela conta onde.
+    #[test]
+    fn exportar_pela_tela_conta_onde_ficou() {
+        let (mut app, dir) = app_de_teste("planilha-botao");
+        let _ = update(&mut app, Message::Campaign(campaign::Message::Export));
+        assert!(dir.join("planilhas").join(exports::CAMPAIGNS).exists());
+        // Sem onde gravar, o erro aparece, e o app segue.
+        app.exports = "/proc/nao/da".into();
+        let _ = update(&mut app, Message::Campaign(campaign::Message::Export));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Os Ajustes da Campanha mexem na mesma config das Configurações, e o HUD acompanha na hora.
+    #[test]
+    fn os_ajustes_da_campanha_valem_na_hora() {
+        let (mut app, palco, dir) = app_jogando("ajustes-campanha");
+        let manda = |app: &mut App, message| {
+            let _ = update(app, Message::Campaign(campaign::Message::Setting(message)));
+        };
+        manda(&mut app, campaign::options::Message::Opacity(0.5));
+        assert_eq!(palco.visto().unwrap().snap.opacity, 0.5);
+        manda(&mut app, campaign::options::Message::Hud(false));
+        assert!(palco.visto().is_none());
+        assert_eq!(app.store.read().unwrap()["hud"]["enabled"], false);
+        manda(&mut app, campaign::options::Message::Hud(true));
+        manda(&mut app, campaign::options::Message::ResetHud);
+        assert!(app.store.read().unwrap()["hud"]["pos"].is_object());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// O caso que aconteceu de verdade (01/12/2026): uma campanha no Ato 1 e um mapa com outro personagem.
+    #[test]
+    fn o_mapa_de_outro_personagem_nao_conta_na_campanha() {
+        let (mut app, dir) = app_de_teste("outro-personagem");
+        app.foreground =
+            gde_platform::Foreground { available: true, poe_focused: true, ..Default::default() };
+        app.apply_log(vec![entrou("g1_1", "1")]);
+        let conta = |app: &mut App, inicio: i64| {
+            let env = app.timer_env();
+            for segundo in 0..10 {
+                app.progress.pass(&app.config, &env, inicio + segundo * 1000);
+            }
+            app.progress.timer().total_seconds()
+        };
+        let campanha = conta(&mut app, 1_000_000);
+        assert!(campanha > 8.0, "{campanha}");
+        for (area, inicio) in [("HideoutCanal", 2_000_000), ("MapAugury", 3_000_000), ("G_Endgame_Town", 4_000_000)] {
+            app.apply_log(vec![entrou(area, area)]);
+            // O primeiro pulso depois de um salto de tempo soma no máximo 2 s, e nem esses podem entrar.
+            assert_eq!(conta(&mut app, inicio), campanha, "{area}");
+        }
+        assert!(!app.progress.timer().run.as_ref().unwrap().finished, "nem encerra a campanha");
+        app.apply_log(vec![entrou("g1_2", "2")]);
+        assert!(conta(&mut app, 5_000_000) > campanha + 8.0, "de volta à campanha, retoma sozinho");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn zerar_o_cronometro_guarda_as_campanhas_concluidas() {
+        let (mut app, dir) = app_de_teste("zerar");
+        app.apply_log(vec![entrou("g1_1", "1"), entrou("p3_1", "2"), entrou("G_Endgame_Town", "3")]);
+        assert_eq!(app.progress.timer().history.len(), 1, "a campanha terminou no endgame");
+        let _ = update(&mut app, Message::Campaign(campaign::Message::TimerReset));
+        assert!(app.progress.timer().run.is_none());
+        assert_eq!(app.progress.timer().history.len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Do `Client.txt` até o arquivo: a passada pelo mapa, com a morte, e o fim dela ao sair do app.
+    #[test]
+    fn a_passada_pelo_mapa_vem_do_log() {
+        let (mut app, dir) = app_de_teste("passada");
+        let mapa = app.progress.data().atlas_maps[0].id.clone();
+        app.apply_log(vec![entrou(&format!("Map{mapa}"), "1")]);
+        assert_eq!(app.map_log.tracker().current.as_ref().unwrap().id, mapa);
+        let morte = gde_platform::LogEventKind::Death { character: String::new() };
+        app.apply_log(vec![do_log(morte)]);
+        let _ = update(&mut app, Message::Outside(Outside::Quit));
+        let runs = JsonStore::new(&dir, "mapas").read().unwrap()["runs"].clone();
+        assert_eq!((&runs[0]["mapId"], &runs[0]["level"]), (&mapa.into(), &79.into()));
+        assert_eq!(runs.as_array().unwrap().len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// As notas vão para o `config.json`, que é dividido; a busca, para o `mapas.json`, que é só daqui.
+    #[test]
+    fn as_notas_dos_mapas_gravam_e_a_busca_fica_no_arquivo_dela() {
+        let (mut app, dir) = app_de_teste("mapas");
+        app.tab = Tab::Maps;
+        let manda = |app: &mut App, message| {
+            let _ = update(app, Message::Maps(message));
+        };
+        let switch = maps::Message::Switch(gde_core::map_profiles::Kind::Farm, "Outro".into());
+        manda(&mut app, switch);
+        assert_eq!(app.store.read().unwrap()["mapInfo"]["farmProfile"], "Outro");
+        let mut busca = app.map_log.search();
+        busca.avoid_skulls = 1;
+        app.map_log.set_search(busca);
+        assert_eq!(JsonStore::new(&dir, "mapas").read().unwrap()["search"]["avoidSkulls"], 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Na bandeja a ilustração do ato (6 MB) não é aberta nem guardada; a janela que volta pede de novo.
+    #[test]
+    fn na_bandeja_nao_ha_ilustracao() {
+        let (mut app, _, dir) = app_com_janela("sem-ilustracao");
+        app.tab = Tab::Campaign;
+        let pede = |app: &mut App| {
+            let Some(current) = app.progress.pages(&app.config).current().map(|step| step.act) else { panic!() };
+            let pages = app.progress.pages(&app.config);
+            app.campaign.follow(app.theme, &pages).art == Some(art::scene(current))
+        };
+        assert!(pede(&mut app), "a janela aberta pede a do ato");
+        assert!(!pede(&mut app), "e uma vez só");
+
+        let _ = update(&mut app, Message::HideToTray);
+        assert_eq!(app.follow().units(), 0, "sem janela não há o que pedir");
+        assert!(pede(&mut app), "fechar soltou a que estava guardada");
+
+        // Fechada por fora (o compositor a derrubou), o mesmo.
+        let _ = update(&mut app, Message::Outside(Outside::Show));
+        let janela = app.main_window().unwrap();
+        assert!(!pede(&mut app), "reabrir já pediu");
+        let _ = update(&mut app, Message::WindowClosed(janela));
+        assert!(pede(&mut app));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn o_hud_recebe_o_passo_o_monitor_e_o_lugar() {
+        let (app, palco, dir) = app_jogando("hud-retrato");
+        let visto = palco.visto().expect("jogando a campanha, o HUD aparece");
+        assert_eq!(visto.monitor, "DP-1");
+        assert_eq!(visto.place, HudFrame::place_for(app.screen, &app.config.hud));
+        assert!(!visto.snap.step_title.is_empty());
+        assert!(!visto.snap.clicks_blocked);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn o_hud_espera_saber_o_monitor_mas_nao_para_sempre() {
+        assert!(waiting_for_place(true, false, 0));
+        assert!(!waiting_for_place(true, true, 0), "já se sabe");
+        assert!(!waiting_for_place(false, false, 0), "ninguém vai responder");
+        assert!(!waiting_for_place(true, false, PLACE_GRACE), "o prazo acabou");
+    }
+
+    /// Só o que muda atravessa: HUD parado não redesenha por cima do jogo.
+    #[test]
+    fn retrato_igual_nao_e_mandado_de_novo() {
+        let (mut app, palco, dir) = app_jogando("hud-parado");
+        for _ in 0..8 {
+            app.sync_hud();
+        }
+        assert_eq!(palco.mandados().len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn o_hud_some_quando_o_jogo_sai_da_frente_e_volta_com_ele() {
+        let (mut app, palco, dir) = app_jogando("hud-foco");
+        app.foreground.poe_focused = false;
+        app.sync_hud();
+        assert!(palco.visto().is_none());
+        app.foreground.poe_focused = true;
+        app.sync_hud();
+        assert!(palco.visto().is_some());
+        // Sem conseguir ler o log o app não sabe onde o personagem está.
+        app.game.status = LogStatus::Error;
+        app.sync_hud();
+        assert!(palco.visto().is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn os_botoes_do_hud_andam_no_guia_e_o_hud_mostra_o_passo_novo() {
+        let (mut app, palco, dir) = app_jogando("hud-botoes");
+        let primeiro = palco.visto().unwrap().snap.step_title;
+        pelo_hud(&mut app, HudCommand::Next);
+        let segundo = palco.visto().unwrap().snap;
+        assert_ne!(segundo.step_title, primeiro);
+        assert!(segundo.has_prev);
+        pelo_hud(&mut app, HudCommand::Prev);
+        assert_eq!(palco.visto().unwrap().snap.step_title, primeiro);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn fechar_o_hud_desliga_a_chave_e_o_atalho_liga_de_novo() {
+        let (mut app, palco, dir) = app_jogando("hud-fecha");
+        pelo_hud(&mut app, HudCommand::Close);
+        assert!(palco.visto().is_none());
+        assert!(!gravado(&app).hud.enabled, "a escolha vai para o arquivo");
+        let _ = update(&mut app, Message::Outside(Outside::ToggleHud));
+        assert!(palco.visto().is_some());
+        assert!(gravado(&app).hud.enabled);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ver_a_rota_abre_a_janela_na_campanha() {
+        let (mut app, _, dir) = app_jogando("hud-rota");
+        app.visible = false;
+        assert_eq!(app.tab, Tab::Settings);
+        pelo_hud(&mut app, HudCommand::OpenRoute);
+        assert_eq!(app.tab, Tab::Campaign);
+        assert!(app.visible);
+        assert!(app.main_window().is_some());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// As chaves que vão para o arquivo são as que o app em Electron lê (`pos`, `posH`, `posV`).
+    #[test]
+    fn a_posicao_arrastada_vai_para_o_arquivo_e_o_retrato_a_devolve() {
+        let (mut app, palco, dir) = app_jogando("hud-posicao");
+        let (width, height) = overlay::hud_size(app.screen, 1.0);
+        let lugar = overlay::Rect { x: 100, y: 300, width, height };
+        let _ = update(&mut app, Message::Outside(Outside::Overlay(overlays::Event::Moved(lugar))));
+        let hud = &app.store.read().unwrap()["hud"];
+        assert_eq!(hud["pos"]["x"], 100);
+        assert_eq!(hud["pos"]["y"], 300);
+        assert_eq!(hud["posH"], height);
+        assert_eq!(hud["posV"], 3);
+        assert_eq!(palco.visto().unwrap().place, lugar, "é a confirmação que o processo espera");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn o_hud_perdido_abre_de_novo_no_proximo_pulso() {
+        let (mut app, palco, dir) = app_jogando("hud-perdido");
+        let _ = update(&mut app, Message::Outside(Outside::Overlay(overlays::Event::Lost)));
+        assert_eq!(palco.mandados().len(), 1, "não na hora: sem monitor, viraria um laço sem freio");
+        app.sync_hud();
+        assert_eq!(palco.mandados().len(), 2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// O retrato que não chegou é mandado de novo: o HUD volta sozinho quando o castigo acaba.
+    #[test]
+    fn o_que_nao_foi_entregue_e_tentado_no_proximo_pulso() {
+        let (mut app, _, dir) = app_jogando("hud-castigo");
+        let tentativas = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        app.overlays = Some(Box::new(Castigo(tentativas.clone())));
+        app.hud_sent = None;
+        for _ in 0..3 {
+            app.sync_hud();
+        }
+        assert_eq!(tentativas.load(std::sync::atomic::Ordering::Relaxed), 3);
+        assert!(app.hud_sent.is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn em_tela_cheia_o_hud_avisa_que_o_clique_nao_chega() {
+        let (mut app, palco, dir) = app_jogando("hud-cheia");
+        app.place = Some(GamePlace { monitor: "DP-1".into(), screen: app.screen, fullscreen: true });
+        app.sync_hud();
+        assert!(palco.visto().unwrap().snap.clicks_blocked);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn o_idioma_novo_chega_ao_hud_na_hora() {
+        let (mut app, palco, dir) = app_jogando("hud-idioma");
+        let antes = palco.visto().unwrap().snap.progress;
+        ajuste(&mut app, settings::Message::SetLang(UiLang::En));
+        assert_ne!(palco.visto().unwrap().snap.progress, antes);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sair_fecha_os_overlays_e_nada_mais_aparece() {
+        let (mut app, palco, dir) = app_jogando("hud-sair");
+        let _ = update(&mut app, Message::Outside(Outside::Quit));
+        assert!(palco.visto().is_none());
+        assert!(app.overlays.is_none());
+        assert!(app.hud_frame().is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Toda ação importante do HUD existe também como atalho: em tela cheia é o único jeito.
+    #[test]
+    fn os_atalhos_do_compositor_fazem_o_que_os_botoes_fazem() {
+        use overlays::Event::Command;
+        for (id, esperado) in [
+            ("prev", Outside::Overlay(Command(HudCommand::Prev))),
+            ("next", Outside::Overlay(Command(HudCommand::Next))),
+            ("pause", Outside::Overlay(Command(HudCommand::Pause))),
+            ("toggleHud", Outside::ToggleHud),
+            ("omnikey", Outside::Omnikey),
+            ("hideout", Outside::Hideout),
+            ("macroMenu", Outside::MacroMenu),
+            ("regexMenu", Outside::RegexMenu),
+            ("macro1", Outside::Macro(0)),
+            ("macro9", Outside::Macro(8)),
+            ("itemWiki", Outside::Item(ItemLink::Wiki)),
+            ("itemDb", Outside::Item(ItemLink::Db)),
+            ("itemMods", Outside::Item(ItemLink::Mods)),
+            ("itemCraft", Outside::Item(ItemLink::Craft)),
+            ("priceCheck", Outside::PriceCheck),
+            ("priceLocked", Outside::PriceLocked),
+        ] {
+            assert_eq!(Outside::from_action(id), Some(esperado), "{id}");
+        }
+        // Um nome estranho não faz nada.
+        for id in ["", "quit", "show", "macro", "macro0", "macro10", "macro-1", "macrox"] {
+            assert_eq!(Outside::from_action(id), None, "{id}");
+        }
+    }
+
+    fn gravado(app: &App) -> AppConfig {
+        serde_json::from_value(app.store.read().expect("config gravada")).expect("config válida")
+    }
+
+    #[test]
+    fn trocar_o_idioma_grava_e_traduz_os_nomes_prontos() {
+        let (mut app, dir) = app_de_teste("idioma");
+        assert_eq!(app.dict.t("nav.campaign"), "Campanha");
+
+        ajuste(&mut app, settings::Message::SetLang(UiLang::En));
+
+        assert_eq!(app.config.ui.lang, UiLang::En);
+        assert_eq!(app.dict.t("nav.campaign"), "Campaign");
+        let em_disco = gravado(&app);
+        assert_eq!(em_disco.ui.lang, UiLang::En, "o idioma tem de ir para o arquivo");
+        let labels: Vec<_> = em_disco.macros.items.iter().map(|m| m.label.as_str()).collect();
+        assert!(labels.contains(&"Exit to character select"), "{labels:?}");
+        assert!(em_disco.regex.saved.iter().all(|s| s.category == "Vendor"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn os_ajustes_da_fase_1_vao_para_o_arquivo() {
+        let (mut app, dir) = app_de_teste("ajustes");
+
+        ajuste(&mut app, settings::Message::SetAppScale(1.25));
+        ajuste(&mut app, settings::Message::SetStartMinimized(false));
+        ajuste(&mut app, settings::Message::SetEscMenu(false));
+        ajuste(&mut app, settings::Message::SetGameNames(GameNames::Pt));
+
+        let em_disco = gravado(&app);
+        assert_eq!(em_disco.ui.app_scale, Some(1.25));
+        assert!(!em_disco.window.start_minimized);
+        assert!(!em_disco.window.esc_menu);
+        assert_eq!(em_disco.ui.game_names, GameNames::Pt);
+        // Escolher o idioma do jogo à mão desliga a detecção automática, como no app atual.
+        assert_eq!(em_disco.ui.game_names_manual, Some(true));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Fase 5c: as Configurações levam aos Ajustes de cada aba, a Ajuda leva aos atalhos, e a tecla capturada e o
+    /// modo dos atalhos vão para o arquivo.
+    #[test]
+    fn as_configuracoes_levam_aos_ajustes_e_gravam_os_atalhos() {
+        let (mut app, dir) = app_de_teste("configuracoes-5c");
+        ajuste(&mut app, settings::Message::Open(settings::Feature::Maps));
+        assert_eq!(app.tab, Tab::Maps);
+        ajuste(&mut app, settings::Message::Open(settings::Feature::Campaign));
+        assert_eq!(app.tab, Tab::Campaign);
+        ajuste(&mut app, settings::Message::Open(settings::Feature::Regex));
+        assert_eq!(app.tab, Tab::Regex);
+
+        ajuste(&mut app, settings::Message::Help(true));
+        assert!(app.settings.help_open());
+        ajuste(&mut app, settings::Message::HelpCustomize);
+        assert_eq!((app.tab, app.settings.section()), (Tab::Settings, settings::Section::Hotkeys));
+        assert!(!app.settings.help_open());
+
+        ajuste(&mut app, settings::Message::Arm("hideout"));
+        let f9 = settings::KeyPress { key: "F9".into(), ctrl: false, alt: false, shift: false };
+        ajuste(&mut app, settings::Message::Key(f9));
+        ajuste(&mut app, settings::Message::SetHotkeyMode(gde_core::config::LinuxHotkeys::Evdev));
+        let em_disco = gravado(&app);
+        assert_eq!(em_disco.hotkeys.hideout, "F9");
+        assert_eq!(em_disco.hotkeys.linux_mode, Some(gde_core::config::LinuxHotkeys::Evdev));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A ponte do modo evdev: cada atalho vira o pedido de mesmo nome; o ESC tocado não faz nada (o jogo já o
+    /// recebeu) e segurado abre o Guia.
+    #[test]
+    fn a_ponte_do_evdev_manda_as_acoes_e_o_esc_segurado_abre_o_guia() {
+        use gde_platform::platform::Phase;
+        let dir = std::env::temp_dir().join(format!("gde-teste-ponte-{}", std::process::id()));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (saida, pedidos) = std::sync::mpsc::channel();
+        bridge_hotkeys(rx, saida, DebugLog::new(&dir));
+        let atalho = |id: &str, phase| gde_platform::HotkeyFired { id: id.into(), phase };
+        let espera = Duration::from_secs(2);
+
+        tx.send(atalho("hideout", Phase::Press)).unwrap();
+        assert_eq!(pedidos.recv_timeout(espera).unwrap(), Outside::Hideout);
+        tx.send(atalho("macro3", Phase::Press)).unwrap();
+        assert_eq!(pedidos.recv_timeout(espera).unwrap(), Outside::Macro(2));
+
+        tx.send(atalho(gde_core::hotkeys::ESC_MENU, Phase::Press)).unwrap();
+        tx.send(atalho(gde_core::hotkeys::ESC_MENU, Phase::Release)).unwrap();
+        assert!(pedidos.recv_timeout(ESC_HOLD * 3).is_err(), "toque rápido no ESC não abre nada");
+
+        tx.send(atalho(gde_core::hotkeys::ESC_MENU, Phase::Press)).unwrap();
+        assert_eq!(pedidos.recv_timeout(espera).unwrap(), Outside::Show);
+
+        tx.send(atalho("acaoQueNaoExiste", Phase::Press)).unwrap();
+        tx.send(atalho("hideout", Phase::Release)).unwrap();
+        assert!(pedidos.recv_timeout(Duration::from_millis(150)).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Um ícone de bandeja que só existe.
+    struct Bandeja;
+
+    impl TrayIcon for Bandeja {
+        fn set_lang(&self, _: UiLang) {}
+    }
+
+    /// O app com a janela principal à vista e o ícone na bandeja.
+    fn app_com_janela(name: &str) -> (App, window::Id, std::path::PathBuf) {
+        let (mut app, dir) = app_de_teste(name);
+        app.tray = Some(Box::new(Bandeja));
+        let janela = window::Id::unique();
+        app.windows.insert(janela, Surface::Main);
+        let _ = update(&mut app, Message::Focus(janela, true));
+        (app, janela, dir)
+    }
+
+    /// O pedido do autor: o X fecha a janela e o Guia continua em segundo plano. Só o "Sair" encerra.
+    #[test]
+    fn o_x_fecha_a_janela_e_o_guia_continua() {
+        let (mut app, _, dir) = app_com_janela("x");
+        let tarefa = update(&mut app, Message::HideToTray);
+        assert_eq!(tarefa.units(), 1, "fechar a janela é um pedido de verdade");
+        assert!(app.windows.is_empty(), "não sobra janela");
+        assert!(!app.visible && !app.focused);
+        assert!(!app.quitting, "e o app não encerra");
+
+        // Em segundo plano ele segue vivo: lê o log, conta o tempo e mostra o HUD.
+        let _ = update(&mut app, Message::Pulse);
+        assert!(!app.quitting);
+
+        let _ = update(&mut app, Message::Outside(Outside::Quit));
+        assert!(app.quitting, "quem encerra é o Sair da bandeja");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// O HUD é de outro processo: fechar a janela não mexe nele.
+    #[test]
+    fn o_hud_continua_com_a_janela_fechada() {
+        let (mut app, palco, dir) = app_jogando("x-hud");
+        app.tray = Some(Box::new(Bandeja));
+        app.windows.insert(window::Id::unique(), Surface::Main);
+        let _ = update(&mut app, Message::HideToTray);
+        app.sync_hud();
+        assert!(palco.visto().is_some(), "fechar a janela não fecha o HUD");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Sem ícone na bandeja não haveria como voltar nem como sair.
+    #[test]
+    fn sem_bandeja_o_x_encerra() {
+        let (mut app, _, dir) = app_com_janela("x-sem-bandeja");
+        app.tray = None;
+        let _ = update(&mut app, Message::HideToTray);
+        assert!(app.quitting);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_janela_volta_do_tamanho_que_estava() {
+        let (mut app, primeira, dir) = app_com_janela("x-tamanho");
+        let deixou = Size::new(1500.0, 900.0);
+        let _ = update(&mut app, Message::Resized(deixou));
+        // Uma janela se fechando pode avisar tamanho zero.
+        let _ = update(&mut app, Message::Resized(Size::ZERO));
+        let _ = update(&mut app, Message::HideToTray);
+        let _ = update(&mut app, Message::Outside(Outside::Show));
+        assert_ne!(app.main_window().unwrap(), primeira, "é outra janela");
+        assert_eq!(main_window_settings(&app.config, app.size).size, deixou);
+        // Nunca menor que o mínimo, e de fábrica o tamanho de sempre.
+        let min = main_window_settings(&app.config, Some(Size::new(10.0, 10.0)));
+        assert_eq!(Some(min.size), min.min_size);
+        assert_eq!(main_window_settings(&app.config, None).size, WINDOW_SIZE * (1.0 / 1.1));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// O aviso de que a janela velha fechou chega depois: não pode mexer na nova.
+    #[test]
+    fn o_aviso_atrasado_da_janela_velha_nao_mexe_na_nova() {
+        let (mut app, primeira, dir) = app_com_janela("x-atrasado");
+        let _ = update(&mut app, Message::HideToTray);
+        let _ = update(&mut app, Message::Outside(Outside::Show));
+        let segunda = app.main_window().unwrap();
+        let _ = update(&mut app, Message::WindowClosed(primeira));
+        let _ = update(&mut app, Message::Focus(primeira, true));
+        assert_eq!(app.main_window(), Some(segunda));
+        assert!(app.visible);
+        assert!(!app.focused, "o foco da janela velha não é o da nova");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Fechada antes de terminar de nascer, a janela não pode aparecer depois sem dono (dois cliques
+    /// rápidos no ícone deixavam uma na tela).
+    #[test]
+    fn a_janela_que_nasce_indesejada_e_fechada() {
+        let (mut app, _, dir) = app_com_janela("x-nascendo");
+        let _ = update(&mut app, Message::HideToTray);
+        let _ = update(&mut app, Message::Outside(Outside::Toggle));
+        let nascendo = app.main_window().unwrap();
+        let _ = update(&mut app, Message::Outside(Outside::Toggle));
+        assert!(app.windows.is_empty());
+
+        // Só agora ela termina de abrir: um pedido sai, e é o de fechá-la.
+        assert_eq!(update(&mut app, Message::Opened(nascendo)).units(), 1);
+        assert!(app.windows.is_empty() && !app.visible);
+
+        // A desejada é posta em foco e medida.
+        let _ = update(&mut app, Message::Outside(Outside::Toggle));
+        let desejada = app.main_window().unwrap();
+        assert_eq!(update(&mut app, Message::Opened(desejada)).units(), 3);
+        assert_eq!(app.main_window(), Some(desejada));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// No Wayland não dá para trazer uma janela para a frente: abre-se outra.
+    #[test]
+    fn abrir_o_guia_traz_a_janela_que_esta_atras_do_jogo() {
+        let (mut app, primeira, dir) = app_com_janela("x-atras");
+        let _ = update(&mut app, Message::Focus(primeira, false));
+        let _ = update(&mut app, Message::Outside(Outside::Show));
+        assert_ne!(app.main_window().unwrap(), primeira);
+        assert_eq!(app.windows.len(), 1, "a velha saiu do mapa");
+
+        // Já na frente, não há o que fazer.
+        let segunda = app.main_window().unwrap();
+        let _ = update(&mut app, Message::Focus(segunda, true));
+        let _ = update(&mut app, Message::Outside(Outside::Show));
+        assert_eq!(app.main_window(), Some(segunda));
+
+        // Onde o sistema deixa, a mesma janela vem para a frente.
+        app.can_raise = true;
+        let _ = update(&mut app, Message::Focus(segunda, false));
+        let _ = update(&mut app, Message::Outside(Outside::Show));
+        assert_eq!(app.main_window(), Some(segunda));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Quem minimizou e clica no ícone quer ver a janela, não escondê-la.
+    #[test]
+    fn clicar_no_icone_com_a_janela_minimizada_mostra() {
+        let (mut app, primeira, dir) = app_com_janela("x-minimizada");
+        let _ = update(&mut app, Message::Minimize);
+        let _ = update(&mut app, Message::Focus(primeira, false));
+        let _ = update(&mut app, Message::Outside(Outside::Toggle));
+        assert!(app.visible);
+        assert_ne!(app.main_window().expect("uma janela à vista"), primeira);
+        assert!(!app.minimized);
+
+        // Trazida de volta pela barra do sistema, o clique volta a esconder.
+        let atual = app.main_window().unwrap();
+        let _ = update(&mut app, Message::Minimize);
+        let _ = update(&mut app, Message::Focus(atual, true));
+        let _ = update(&mut app, Message::Outside(Outside::Toggle));
+        assert!(!app.visible);
+        assert!(app.windows.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_bandeja_mostra_e_esconde_a_janela() {
+        let (mut app, _, dir) = app_com_janela("bandeja");
+        assert!(app.visible);
+        let _ = update(&mut app, Message::Outside(Outside::Toggle));
+        assert!(!app.visible, "clicar no ícone com a janela à vista esconde");
+        let _ = update(&mut app, Message::Outside(Outside::Toggle));
+        assert!(app.visible, "clicar de novo mostra");
+        let _ = update(&mut app, Message::HideToTray);
+        assert!(!app.visible, "fechar no X fecha só a janela");
+        let _ = update(&mut app, Message::Outside(Outside::Show));
+        assert!(app.visible, "a 2ª abertura do app manda mostrar");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Com o `daemon` o app **nunca** termina sozinho: fechar a última janela não encerra o
+    /// processo. Então toda saída tem de passar pelo [`App::quit`], e é isto que este teste cobra,
+    /// percorrendo todos os pedidos de fora: o que diz encerrar encerra (devolve o `iced::exit()`,
+    /// que é uma unidade de trabalho, e marca o app como saindo), e o que não diz deixa o app vivo.
+    ///
+    /// A Fase 8 acrescenta a saída do Windows: o `match` de [`Outside::quits`] não compila sem
+    /// classificá-la, e aí ela cai aqui.
+    #[test]
+    fn toda_saida_passa_pelo_exit() {
+        for pedido in Outside::ALL {
+            let (mut app, dir) = app_de_teste(&format!("saida-{pedido:?}"));
+            let tarefa = update(&mut app, Message::Outside(pedido.clone()));
+
+            assert_eq!(app.quitting, pedido.quits(), "{pedido:?}: classificação e efeito divergem");
+            if pedido.quits() {
+                assert_eq!(tarefa.units(), 1, "{pedido:?}: a saída tem de devolver o iced::exit()");
+                assert!(!app.visible, "quem está saindo não fica 'à vista'");
+                // E, depois do pedido de saída, mostrar não abre janela nenhuma.
+                let _ = update(&mut app, Message::Outside(Outside::Show));
+                assert!(app.windows.is_empty(), "nada de abrir janela depois do Sair");
+            }
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    /// O "Sair" no instante em que uma janela está nascendo espera ela nascer: antes disso o iced entra em pânico.
+    #[test]
+    fn com_uma_janela_nascendo_o_sair_espera() {
+        let (mut app, dir) = app_de_teste("sair-nascendo");
+        let _ = update(&mut app, Message::Outside(Outside::Show));
+        let (id, _) = app.opening.expect("a janela está nascendo");
+        let tarefa = update(&mut app, Message::Outside(Outside::Quit));
+        assert!(app.quitting);
+        assert_eq!(tarefa.units(), 0, "ainda não sai");
+        assert_eq!(update(&mut app, Message::Pulse).units(), 0, "nem no pulso");
+        let outra = window::Id::unique();
+        assert_eq!(update(&mut app, Message::Opened(outra)).units(), 0, "não era esta");
+        assert_eq!(update(&mut app, Message::Opened(id)).units(), 1, "nasceu: sai");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A janela que não nasce (o compositor a recusou, ou demorou demais) não prende o app para sempre.
+    #[test]
+    fn a_janela_que_nao_nasce_nao_prende_a_saida() {
+        let (mut app, dir) = app_de_teste("sair-sem-nascer");
+        let id = window::Id::unique();
+        app.opening = Some((id, Instant::now()));
+        assert_eq!(update(&mut app, Message::Outside(Outside::Quit)).units(), 0);
+        assert_eq!(update(&mut app, Message::WindowClosed(id)).units(), 1, "fechou antes de nascer");
+
+        let (mut app, outro) = app_de_teste("sair-prazo");
+        app.opening = Some((id, Instant::now().checked_sub(BIRTH).unwrap()));
+        assert_eq!(update(&mut app, Message::Outside(Outside::Quit)).units(), 1, "o prazo já passou");
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&outro);
+    }
+
+    /// O `iced::exit()` mora em um lugar só: o [`App::leave`]. Um caminho de saída novo que chame o
+    /// `exit()` por fora dele escapa do teste de cima, e aí a saída volta a ser combinada em vários
+    /// lugares — que é exatamente o que não pode com o `daemon`.
+    ///
+    /// Conta só as linhas que **são** a chamada, então comentário e doc não entram.
+    #[test]
+    fn o_iced_exit_mora_em_um_lugar_so() {
+        let fonte = include_str!("app.rs");
+        let chamadas = fonte.lines().filter(|linha| linha.trim() == "iced::exit()").count();
+        assert_eq!(chamadas, 1, "o iced::exit() só pode estar no App::leave");
+    }
+
+    /// O zoom é **por janela** — o que o `iced::application` não deixava fazer, porque lá o id da
+    /// janela é descartado e as sete superfícies compartilhariam um número só.
+    #[test]
+    fn cada_janela_tem_o_seu_zoom() {
+        let (mut app, dir) = app_de_teste("zoom");
+        app.config.ui.app_scale = Some(1.25);
+
+        let principal = window::Id::unique();
+        let hud = window::Id::unique();
+        let item = window::Id::unique();
+        app.windows.insert(principal, Surface::Main);
+        app.windows.insert(hud, Surface::Overlay(overlay::Overlay::Hud));
+        app.windows.insert(item, Surface::Overlay(overlay::Overlay::Item));
+
+        // A principal segue a "Escala da interface" do jogador.
+        assert_eq!(app_scale(&app, principal), 1.25);
+        // Cada overlay segue a conta da altura da tela do `gde-core`.
+        let esperado = overlay::Overlay::Hud.zoom(app.screen, app.config.hud.scale) as f32;
+        assert_eq!(app_scale(&app, hud), esperado);
+        // E o do HUD não é o do popup de item, que é 30% menor.
+        assert!(app_scale(&app, item) < app_scale(&app, hud));
+        // Id que não está no mapa desenha o app, não uma janela em branco.
+        assert_eq!(app.surface(window::Id::unique()), Surface::Main);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// O app em Rust desenha sempre com a placa de vídeo (decisão de 01/12/2026): o ajuste do app em
+    /// Electron não existe aqui. Mas a escolha do jogador lá é dele — a chave volta intacta.
+    #[test]
+    fn o_ajuste_de_placa_de_video_do_outro_app_volta_intacto() {
+        let (mut app, dir) = app_de_teste("placa");
+        app.config.window.disable_gpu = Some(true);
+        ajuste(&mut app, settings::Message::SetEscMenu(false));
+        assert_eq!(gravado(&app).window.disable_gpu, Some(true));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Só o foco da janela principal move os enfeites: o de um overlay, não.
+    #[test]
+    fn o_movimento_continuo_segue_o_foco_da_janela_principal() {
+        use crate::motion::Ambient;
+        let (mut app, dir) = app_de_teste("foco");
+        let principal = window::Id::unique();
+        let hud = window::Id::unique();
+        app.windows.insert(principal, Surface::Main);
+        app.windows.insert(hud, Surface::Overlay(overlay::Overlay::Hud));
+        assert_eq!(app.pace().ambient, Ambient::Frozen, "sem foco ainda");
+
+        let _ = update(&mut app, Message::Focus(hud, true));
+        assert_eq!(app.pace().ambient, Ambient::Frozen, "o foco do HUD não mexe a principal");
+        let _ = update(&mut app, Message::Focus(principal, true));
+        assert_eq!(app.pace().ambient, Ambient::Live);
+
+        // O jogo em foco para tudo, mesmo que o compositor não tenha avisado a perda de foco.
+        app.foreground = gde_platform::Foreground { available: true, poe_focused: true, ..Default::default() };
+        assert_eq!(app.pace().ambient, Ambient::Frozen);
+        app.foreground = gde_platform::Foreground::default();
+
+        // E janela fechada não fica "em foco" para sempre.
+        let _ = update(&mut app, Message::WindowClosed(principal));
+        assert!(!app.focused);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn o_ajuste_de_animacoes_vai_para_o_arquivo() {
+        use gde_core::config::Motion;
+        let (mut app, dir) = app_de_teste("animacoes");
+        ajuste(&mut app, settings::Message::SetMotion(Motion::Off));
+        assert_eq!(gravado(&app).motion(), Motion::Off);
+        assert_eq!(app.pace(), Pace::STILL);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A captura sai igual toda vez: enfeites à vista e parados, qualquer que seja o ajuste.
+    #[test]
+    fn no_modo_captura_nada_se_mexe() {
+        let (mut app, dir) = app_de_teste("captura");
+        app.snapshot = Some(dir.clone());
+        app.focused = true;
+        assert_eq!(app.pace(), Pace::POSED);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn toda_aba_que_nao_chegou_diz_o_que_vai_fazer_nos_dois_idiomas() {
+        for lang in UiLang::ALL {
+            let dict = Dictionary::new(lang);
+            for tab in Tab::NAV {
+                assert!(dict.has(tab.about_key()), "falta {} em {}", tab.about_key(), lang.tag());
+            }
+        }
+    }
+
+    /// Janela fechada sai do mapa, e mostrar depois **abre outra**. Sem isto o id morto ficaria no
+    /// mapa e a bandeja não teria mais como trazer o app de volta: o `set_mode` iria para uma
+    /// janela que não existe, e o jogador ficaria com um Guia rodando sem nenhuma forma de abrir.
+    #[test]
+    fn fechar_a_janela_tira_ela_do_mapa_e_a_bandeja_abre_outra() {
+        let (mut app, dir) = app_de_teste("fechada");
+        let primeira = window::Id::unique();
+        app.windows.insert(primeira, Surface::Main);
+        assert_eq!(app.main_window(), Some(primeira));
+
+        let _ = update(&mut app, Message::WindowClosed(primeira));
+        assert!(app.windows.is_empty(), "a janela fechada sai do mapa");
+        assert!(!app.visible);
+
+        let _ = update(&mut app, Message::Outside(Outside::Show));
+        let segunda = app.main_window().expect("a bandeja abre outra janela");
+        assert_ne!(segunda, primeira, "é uma janela nova, não o id morto");
+        assert!(app.visible);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_escala_de_texto_acompanha_a_largura_da_janela() {
+        let (mut app, dir) = app_de_teste("largura");
+        let estreita = app.theme;
+        let _ = update(&mut app, Message::Resized(Size::new(2400.0, 900.0)));
+        assert!(app.theme != estreita, "janela mais larga, texto maior");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_barra_de_estado_mostra_o_que_o_log_contou() {
+        let (mut app, dir) = app_de_teste("log");
+        // Um `Client.txt` de mentira, no formato que o jogo escreve (CRLF).
+        let arquivo = dir.join("Client.txt");
+        let linhas = [
+            "2026/11/30 21:00:00 1 a [INFO Client 316] : Exilado (Infernalist) is now level 42\r\n",
+            "2026/11/30 21:00:01 1 a [DEBUG Client 316] Generating level 12 area \"g1_2\" with seed 7\r\n",
+        ];
+        std::fs::write(&arquivo, linhas.concat()).unwrap();
+        app.config.log.file = Some(arquivo.to_string_lossy().into_owned());
+
+        app.start_watching();
+
+        assert_eq!(app.game.status, gde_platform::LogStatus::Ok);
+        assert_eq!(app.game.character, "Exilado");
+        assert_eq!(app.game.level, Some(42));
+        assert_eq!(app.game.area_id.as_deref(), Some("g1_2"));
+
+        let status = system_status(&app);
+        assert_eq!(status.log, gde_platform::LogStatus::Ok);
+        assert_eq!(status.level, Some(42));
+        assert_eq!(status.class_name, "Infernalist");
+        // Sem camada de sistema no teste: a barra diz "sem detecção de foco", não "jogo fechado".
+        assert!(!status.focus_available);
+        assert!(!status.poe_focused);
+
+        // O pulso tem de ser inofensivo sem plataforma, e ler o que o jogo acrescentar.
+        let mut texto = std::fs::read_to_string(&arquivo).unwrap();
+        texto.push_str("2026/11/30 21:00:02 1 a [INFO Client 316] : Exilado (Infernalist) is now level 43\r\n");
+        std::fs::write(&arquivo, texto).unwrap();
+        app.pulse();
+        assert_eq!(app.game.level, Some(43), "o pulso leu o que foi acrescentado");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sem_client_txt_a_barra_avisa_que_nao_achou() {
+        let (mut app, dir) = app_de_teste("semlog");
+        // Um caminho que não existe **e** nenhuma busca possível: a barra fica em "não encontrado"
+        // ou no arquivo de verdade desta máquina, se houver um.
+        app.config.log.file = Some(dir.join("nao-existe.txt").to_string_lossy().into_owned());
+        app.start_watching();
+        assert_ne!(app.game.status, gde_platform::LogStatus::Waiting);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn os_estados_da_barra_tem_texto_nos_dois_idiomas() {
+        for lang in UiLang::ALL {
+            let dict = Dictionary::new(lang);
+            for key in [
+                "log.status",
+                "log.watching",
+                "log.notFound",
+                "log.error",
+                "level.char",
+                "status.game.focused",
+                "status.game.open",
+                "status.game.closed",
+                "status.focus.none",
+            ] {
+                assert!(dict.has(key), "falta {key} em {}", lang.tag());
+            }
+        }
+    }
+
+    #[test]
+    fn toda_aba_tem_nome_nos_dois_idiomas() {
+        for lang in UiLang::ALL {
+            let dict = Dictionary::new(lang);
+            for tab in Tab::NAV.iter().chain([Tab::Settings].iter()) {
+                let key = tab.label_key();
+                assert!(dict.has(key), "falta {key} em {}", lang.tag());
+            }
+        }
+    }
+
+    // ── por cima do jogo ──
+
+    const ARMADURA: &str = include_str!("../../gde-core/tests/itens/armadura-rara-pain-guardian.txt");
+    const WAYSTONE: &str = include_str!("../../gde-core/tests/itens/waystone-t15-barren-frontier.txt");
+
+    /// O app com o jogo em foco e um sistema de mentira no lugar do X11, do teclado e da área de
+    /// transferência.
+    fn app_no_jogo(name: &str) -> (App, Palco, crate::ingame::testes::Mentira, std::path::PathBuf) {
+        let (mut app, palco, dir) = app_jogando(name);
+        let sistema = crate::ingame::testes::Mentira::default();
+        sistema.com(|e| {
+            e.focado = true;
+            e.copias = Some(gde_platform::Copies { all: 1, game_side: 1 });
+            e.cursor = Some(overlay::Point { x: 1000, y: 700 });
+        });
+        app.platform = Some(Box::new(sistema.clone()));
+        let _ = update(&mut app, Message::Quick);
+        (app, palco, sistema, dir)
+    }
+
+    fn visto<T: Clone>(mandados: &std::sync::Arc<Mutex<Vec<Option<T>>>>) -> Option<T> {
+        mandados.lock().unwrap().last().cloned().flatten()
+    }
+
+    fn espera(app: &mut App, ms: u64) {
+        let fim = Instant::now() + Duration::from_millis(ms);
+        while Instant::now() < fim {
+            std::thread::sleep(Duration::from_millis(20));
+            let _ = update(app, Message::Quick);
+        }
+    }
+
+    fn evento(app: &mut App, evento: overlays::Event) {
+        let _ = update(app, Message::Outside(Outside::Overlay(evento)));
+    }
+
+    #[test]
+    fn copiar_um_item_mostra_o_popup_e_afastar_o_mouse_esconde() {
+        let (mut app, palco, sistema, dir) = app_no_jogo("popup");
+        assert!(visto(&palco.item).is_none());
+        sistema.copia(ARMADURA);
+        espera(&mut app, 200);
+        let frame = visto(&palco.item).expect("o popup abre");
+        assert_eq!(frame.spot.screen, overlay::Screen::new(2560, 1440));
+        let mandados = palco.item.lock().unwrap().len();
+        espera(&mut app, 120);
+        assert_eq!(palco.item.lock().unwrap().len(), mandados, "parado, nada atravessa");
+
+        sistema.com(|e| e.cursor = Some(overlay::Point { x: 10, y: 10 }));
+        espera(&mut app, 60);
+        assert!(visto(&palco.item).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A nota mudada no popup vai para o arquivo, nas chaves que o app em Electron também lê.
+    #[test]
+    fn a_nota_mudada_no_popup_vai_para_o_arquivo() {
+        let (mut app, palco, sistema, dir) = app_no_jogo("nota");
+        sistema.copia(WAYSTONE);
+        espera(&mut app, 200);
+        evento(&mut app, overlays::Event::Item(ItemCommand::Rank("030".into())));
+        assert_eq!(gravado(&app).map_info.ranks.get("030"), Some(&1));
+        evento(&mut app, overlays::Event::Item(ItemCommand::Fold));
+        let item_card::ItemCard::Waystone(card) = visto(&palco.item).unwrap().card else { panic!("waystone") };
+        assert!(card.expanded, "o popup à vista acompanha");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// O item em português liga os nomes em português, e só se o jogador nunca escolheu.
+    #[test]
+    fn o_item_em_portugues_muda_o_idioma_do_jogo_uma_vez() {
+        let (mut app, _palco, sistema, dir) = app_no_jogo("portugues");
+        let item = "Classe do Item: Pedras-guia\nRaridade: Raro\nX\nPedra-guia (Nível 15)\n--------\n";
+        app.config.ui.game_names = GameNames::En;
+        app.config.ui.game_names_manual = None;
+        sistema.copia(item);
+        espera(&mut app, 200);
+        assert_eq!(gravado(&app).ui.game_names, GameNames::Pt);
+
+        app.config.ui.game_names = GameNames::En;
+        app.config.ui.game_names_manual = Some(true);
+        sistema.copia(item);
+        espera(&mut app, 400);
+        assert_eq!(app.config.ui.game_names, GameNames::En);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// O menu com o teclado na mão não pode fazer o HUD sumir nem o cronômetro pausar.
+    #[test]
+    fn com_o_menu_a_vista_o_hud_continua() {
+        let (mut app, palco, sistema, dir) = app_no_jogo("menu-hud");
+        app.pulses = PLACE_GRACE;
+        app.place = None;
+        let _ = update(&mut app, Message::Pulse);
+        assert!(palco.visto().is_some(), "o HUD está à vista");
+        let _ = update(&mut app, Message::Outside(Outside::MacroMenu));
+        assert!(visto(&palco.menu).is_some());
+        // O teclado é do menu: para o sistema, o jogo perdeu o foco.
+        sistema.com(|e| e.focado = false);
+        let _ = update(&mut app, Message::Pulse);
+        assert!(palco.visto().is_some(), "o HUD não pisca a cada menu");
+        assert!(app.foreground.poe_focused);
+
+        evento(&mut app, overlays::Event::MenuClose);
+        assert!(visto(&palco.menu).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Escolher manda a mensagem, e o que estava copiado volta.
+    #[test]
+    fn escolher_no_menu_manda_a_macro() {
+        let (mut app, palco, sistema, dir) = app_no_jogo("escolha");
+        sistema.com(|e| e.area = Some("do jogador".into()));
+        let _ = update(&mut app, Message::Outside(Outside::MacroMenu));
+        evento(&mut app, overlays::Event::Macro(1));
+        assert!(visto(&palco.menu).is_none(), "o menu fecha na hora");
+        espera(&mut app, 1000);
+        assert_eq!(sistema.feito(), ["leu", "pôs /exit", "cola /exit", "pôs do jogador"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// O menu de regex: abre com as favoritas, cola no vendedor e lembra a escolha no arquivo.
+    #[test]
+    fn escolher_no_menu_de_regex_cola_e_lembra() {
+        let (mut app, palco, sistema, dir) = app_no_jogo("regex");
+        app.config.regex.saved[2].fav = Some(true);
+        let _ = update(&mut app, Message::Outside(Outside::RegexMenu));
+        let Some(MenuFrame::Regex(frame)) = visto(&palco.menu) else { panic!("abre") };
+        assert_eq!(frame.items.len(), 1);
+        let id = frame.items[0].id.clone();
+        evento(&mut app, overlays::Event::Regex { id: id.clone(), variant: 0 });
+        assert!(visto(&palco.menu).is_none());
+        assert_eq!(gravado(&app).regex.quick.last_id, Some(id));
+        espera(&mut app, 600);
+        assert_eq!(sistema.feito(), ["pôs \"to maximum life\"", "procura \"to maximum life\""]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Sem quem desenhe o menu (GNOME), o atalho dele não faz nada; o direto da macro continua valendo.
+    #[test]
+    fn sem_overlays_o_menu_nao_abre_mas_a_macro_direta_vale() {
+        let (mut app, _palco, sistema, dir) = app_no_jogo("sem-overlays");
+        app.overlays = None;
+        let _ = update(&mut app, Message::Outside(Outside::MacroMenu));
+        assert!(!app.ingame.holds_focus());
+        let _ = update(&mut app, Message::Outside(Outside::Macro(0)));
+        espera(&mut app, 400);
+        assert!(sistema.feito().contains(&"cola /hideout".to_owned()), "{:?}", sistema.feito());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A queda do processo fecha o que estava à vista, e não deixa o app achando que ainda está.
+    #[test]
+    fn a_queda_do_processo_fecha_o_popup_e_o_menu() {
+        let (mut app, palco, sistema, dir) = app_no_jogo("queda");
+        sistema.copia(ARMADURA);
+        espera(&mut app, 200);
+        let _ = update(&mut app, Message::Outside(Outside::MacroMenu));
+        evento(&mut app, overlays::Event::Lost);
+        assert!(app.ingame.item_frame().is_none() && app.ingame.macro_frame().is_none());
+        espera(&mut app, 60);
+        // E o próximo item abre de novo.
+        sistema.copia(WAYSTONE);
+        espera(&mut app, 200);
+        assert!(visto(&palco.item).is_some());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Sem conseguir entregar, o app tenta de novo na volta seguinte, e não a perde de vista.
+    #[test]
+    fn popup_nao_entregue_fica_por_mandar() {
+        let (mut app, _palco, sistema, dir) = app_no_jogo("castigo-popup");
+        let conta = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        app.overlays = Some(Box::new(Castigo(conta.clone())));
+        sistema.copia(ARMADURA);
+        espera(&mut app, 200);
+        let antes = conta.load(std::sync::atomic::Ordering::Relaxed);
+        espera(&mut app, 100);
+        assert!(conta.load(std::sync::atomic::Ordering::Relaxed) > antes);
+        assert!(app.item_sent.is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Sair no meio de uma macro devolve o que o jogador tinha copiado.
+    #[test]
+    fn sair_no_meio_de_uma_macro_devolve_a_area_de_transferencia() {
+        let (mut app, _palco, sistema, dir) = app_no_jogo("sair-macro");
+        sistema.com(|e| e.area = Some("do jogador".into()));
+        let _ = update(&mut app, Message::Outside(Outside::Hideout));
+        let _ = update(&mut app, Message::Outside(Outside::Quit));
+        assert_eq!(sistema.feito().last().map(String::as_str), Some("pôs do jogador"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// O relógio rápido só existe com algo em andamento.
+    #[test]
+    fn parado_o_relogio_rapido_nao_existe() {
+        let (mut app, _palco, sistema, dir) = app_no_jogo("relogio");
+        assert!(!app.ingame.busy());
+        sistema.copia(ARMADURA);
+        let _ = update(&mut app, Message::Pulse);
+        assert!(app.ingame.busy(), "o pulso acorda o relógio");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // ── os ajustes dos overlays ──
+
+    #[test]
+    fn restaurar_a_posicao_do_hud_volta_para_o_lugar_de_fabrica() {
+        let (mut app, palco, dir) = app_jogando("posicao");
+        app.config.hud.pos = Some(config::Position { x: 3, y: 5 });
+        app.config.hud.pos_h = Some(360);
+        app.config.hud.pos_v = Some(overlay::HUD_POS_VERSION);
+        app.sync_hud();
+        let arrastado = palco.visto().unwrap().place;
+        assert_eq!((arrastado.x, arrastado.y), (3, 5));
+
+        ajuste(&mut app, settings::Message::ResetHudPosition);
+        let fabrica = overlay::default_hud_position(app.screen, 1.0);
+        let agora = palco.visto().unwrap().place;
+        assert_eq!((agora.x, agora.y), (fabrica.x, fabrica.y), "muda na hora");
+        let salvo = gravado(&app).hud;
+        assert_eq!(salvo.pos, Some(fabrica), "e vai para o arquivo, como no app em Electron");
+        assert_eq!(salvo.pos_v, Some(overlay::HUD_POS_VERSION));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn o_tamanho_dos_overlays_muda_o_hud_na_hora() {
+        let (mut app, palco, dir) = app_jogando("tamanho");
+        app.sync_hud();
+        let antes = palco.visto().unwrap().place;
+        ajuste(&mut app, settings::Message::SetOverlayScale(1.5));
+        let depois = palco.visto().unwrap().place;
+        assert_eq!(depois.width, antes.width * 3 / 2);
+        assert!((gravado(&app).hud.scale - 1.5).abs() < 1e-9);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// O idioma do jogo troca, nos Ajustes, os termos do jogo dos textos da janela na hora.
+    #[test]
+    fn o_idioma_do_jogo_troca_os_termos_na_janela() {
+        let (mut app, dir) = app_de_teste("termos");
+        ajuste(&mut app, settings::Message::SetGameNames(GameNames::En));
+        assert_eq!(app.dict.t("map.sum.pack"), "pack size");
+        ajuste(&mut app, settings::Message::SetGameNames(GameNames::Pt));
+        assert_eq!(app.dict.t("map.sum.pack"), "tamanho do grupo");
+        assert_eq!(app.dict.t("map.type.props"), app.dict.tp("map.type.props", &[]));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Todo texto que o porte mostra marca o termo do jogo com `{game:...}` em vez de escrevê-lo direto, para seguir
+    /// o idioma do jogo. Procura no código as chaves usadas (inteiras ou montadas, como `camp.cat.{id}`).
+    #[test]
+    fn os_textos_usados_marcam_os_termos_do_jogo() {
+        // Os termos marcados, como aparecem escritos direto: em inglês e no português oficial.
+        const DIRETOS: &[&str] = &[
+            "waystone", "waystones", "pack size", "spirit", "omen", "omens", "rune", "runes", "charm", "charms", "flask",
+            "flasks", "pedra-guia", "pedras-guia", "tamanho do grupo", "espírito", "presságio", "presságios", "patuá",
+            "patuás", "frasco", "frascos", "book of specialisation", "livro de especialização",
+        ];
+        let raiz = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut fontes = String::new();
+        let mut pastas = vec![raiz.join("gde-ui/src"), raiz.join("gde-core/src")];
+        while let Some(pasta) = pastas.pop() {
+            for entrada in std::fs::read_dir(&pasta).expect("a pasta do código").flatten() {
+                let caminho = entrada.path();
+                if caminho.is_dir() {
+                    pastas.push(caminho);
+                } else if caminho.extension().is_some_and(|ext| ext == "rs") {
+                    fontes.push_str(&std::fs::read_to_string(&caminho).expect("o arquivo"));
+                }
+            }
+        }
+        let pt = Dictionary::new(UiLang::PtBr);
+        let mut usadas: std::collections::HashSet<&str> = std::collections::HashSet::new();
+        // Todo trecho entre aspas, sem contar par e ímpar: uma aspa como caractere (`'"'`) desalinharia a conta.
+        let todas: Vec<&str> = fontes.split('"').collect();
+        for literal in &todas {
+            if pt.has(literal) {
+                usadas.insert(literal);
+            }
+        }
+        // Chave montada: o pedaço antes do primeiro `{` (`camp.cat.{id}Sub` → `camp.cat.`).
+        let prefixos: Vec<&str> = todas
+            .iter()
+            .filter_map(|literal| literal.split_once('{').map(|(antes, _)| antes))
+            .filter(|antes| antes.contains('.') && antes.ends_with('.'))
+            .collect();
+        let mut fora = Vec::new();
+        for lang in UiLang::ALL {
+            let (ingles, portugues) = (Dictionary::new(lang), Dictionary::new(lang).with_game(GameNames::Pt));
+            for chave in gde_core::i18n::keys(lang) {
+                if !usadas.contains(&chave) && !prefixos.iter().any(|p| chave.starts_with(p)) {
+                    continue;
+                }
+                // Escrito direto, o termo sai igual nos dois idiomas do jogo; marcado, muda.
+                let (a, b) = (ingles.t(chave).to_lowercase(), portugues.t(chave).to_lowercase());
+                for termo in DIRETOS {
+                    let tem = |texto: &str| {
+                        texto.match_indices(termo).any(|(i, _)| {
+                            let antes = texto[..i].chars().next_back().is_none_or(|c| !c.is_alphanumeric());
+                            let depois = texto[i + termo.len()..].chars().next().is_none_or(|c| !c.is_alphanumeric());
+                            antes && depois
+                        })
+                    };
+                    if tem(&a) && tem(&b) {
+                        fora.push(format!("{} {chave}: \"{termo}\" em \"{}\"", lang.tag(), ingles.t(chave)));
+                    }
+                }
+            }
+        }
+        assert!(usadas.len() > 400, "achou poucas chaves no código: {}", usadas.len());
+        assert!(fora.is_empty(), "termo do jogo escrito direto:\n{}", fora.join("\n"));
+    }
+
+    // ── rede (Fase 6) ──
+
+    /// A Economia pede as ligas na primeira vez que a aba abre, e só nela.
+    #[test]
+    fn abrir_a_economia_pede_as_ligas_uma_vez() {
+        let (mut app, dir) = app_de_teste("economia");
+        let _ = update(&mut app, Message::Go(Tab::Economy));
+        assert_eq!(app.tab, Tab::Economy);
+        assert!(
+            matches!(app.economy.update(economy::Message::Opened, &mut app.config), economy::Action::None),
+            "já tinha aberto: não pede de novo"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Versão nova achada: a barra de estado mostra o aviso.
+    #[test]
+    fn versao_nova_aparece_na_barra_de_estado() {
+        let (mut app, dir) = app_de_teste("atualizacao");
+        assert_eq!(system_status(&app).update, None);
+        let release = gde_net::updater::Release { version: "9.9.9".into(), notes: String::new(), assets: vec![] };
+        let _ = update(&mut app, Message::Updates(updates::Message::Checked(Ok(Some(release)))));
+        assert_eq!(system_status(&app).update, Some("9.9.9"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // ── Ferramentas: os alarmes no HUD e os widgets (Fase 5c) ──
+
+    #[test]
+    fn o_alarme_chega_ao_hud_e_ao_widget_e_o_botao_do_widget_volta() {
+        use gde_core::tools::{AlarmState, WidgetCommand, WidgetKind};
+        use tools::alarms::Message as Alarme;
+        let (mut app, palco, dir) = app_jogando("alarme-hud");
+        let _ = update(&mut app, Message::Tools(tools::Message::Alarms(Alarme::Quick(1))));
+        let _ = update(&mut app, Message::Tools(tools::Message::Alarms(Alarme::Start)));
+        app.sync_overlays();
+        let visto = palco.visto().expect("o HUD continua");
+        assert_eq!(visto.snap.alarms.len(), 1, "o alarme aparece no rodapé do HUD");
+        assert!(visto.snap.alarms[0].time.ends_with(":00") || visto.snap.alarms[0].time.starts_with("00:5"));
+        let frame = app.desk.sent.clone().expect("o widget do alarme aparece com o jogo em foco");
+        assert!(frame.alarm && !frame.note);
+        assert_eq!(frame.monitor, "DP-1");
+
+        let id = app.desk.tools.alarms[0].id.clone();
+        evento(&mut app, overlays::Event::Widget(WidgetCommand::AlarmPause(id)));
+        assert_eq!(app.desk.tools.alarms[0].state, AlarmState::Paused);
+        assert_eq!(app.desk.sent.as_ref().unwrap().snap.alarms[0].state, AlarmState::Paused, "o widget vê na hora");
+
+        evento(&mut app, overlays::Event::WidgetMoved(WidgetKind::Alarm, overlay::Point { x: 10, y: 20 }));
+        app.sync_overlays();
+        assert_eq!(app.desk.sent.as_ref().unwrap().alarm_at, Some(overlay::Point { x: 10, y: 20 }));
+        let gravado = std::fs::read_to_string(dir.join("widgets.json")).unwrap();
+        assert!(gravado.contains("\"alarm\""), "{gravado}");
+
+        // Fora do jogo o widget some; o X o fecha até o próximo alarme.
+        app.foreground.poe_focused = false;
+        app.sync_overlays();
+        assert!(app.desk.sent.is_none());
+        app.foreground.poe_focused = true;
+        evento(&mut app, overlays::Event::Widget(WidgetCommand::AlarmClose));
+        assert!(app.desk.sent.is_none(), "fechado no X");
+        let _ = update(&mut app, Message::Tools(tools::Message::Alarms(Alarme::Start)));
+        app.sync_overlays();
+        assert!(app.desk.sent.is_some(), "o alarme novo traz o widget de volta");
+        // A queda do processo faz o retrato atravessar de novo.
+        evento(&mut app, overlays::Event::Lost);
+        assert!(app.desk.sent.is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn mexer_nas_macros_pela_aba_grava_a_config() {
+        let (mut app, dir) = app_de_teste("macros-aba");
+        let _ = update(&mut app, Message::Tools(tools::Message::Macros(tools::macros::Message::Move(0, false))));
+        assert_eq!(gravado(&app).macros.items[1].id, "m-hideout");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

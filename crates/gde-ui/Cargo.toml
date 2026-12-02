@@ -1,0 +1,24 @@
+[package]
+name = "gde-ui"
+description = "Interface do Guia do Exilado em iced: tema, componentes e telas"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gde-core.workspace = true
+gde-platform.workspace = true
+gde-net.workspace = true
+iced.workspace = true
+image.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+iced_layershell.workspace = true
+clipboard_wayland.workspace = true
+
+[lints]
+workspace = true

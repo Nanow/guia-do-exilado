@@ -1,0 +1,46 @@
+//! Abertura do Guia do Exilado.
+//!
+//! Sem argumento, abre o app. Com `--acao <id>`, só entrega a ação ao Guia que já está rodando e
+//! sai: é o **modo em que os atalhos são do compositor** (Fase 3), em que o jogador registra a
+//! tecla no COSMIC e o app não lê o teclado. `<id>` é o nome do ajuste em `config.hotkeys`
+//! (`omnikey`, `hideout`, `macroMenu`, `regexMenu`, `priceCheck`, `priceLocked`, `prev`, `next`,
+//! `pause`, `toggleHud`).
+//!
+//! Com `--overlays` (interno: quem passa é o próprio app) este processo só desenha o HUD por cima do
+//! jogo. É separado para uma queda do driver de vídeo lá não derrubar o Guia.
+
+fn main() -> iced::Result {
+    if let Some(id) = acao_pedida() {
+        let dir = gde_platform::data_dir();
+        let log = gde_platform::DebugLog::new(&dir);
+        match gde_platform::instance::notify_action(&dir, &id) {
+            Ok(true) => log.line(&format!("ação entregue pelo compositor: {id}")),
+            Ok(false) => log.line(&format!("ação '{id}' sem app aberto para receber")),
+            Err(err) => log.line(&format!("ação '{id}' não foi entregue: {err}")),
+        }
+        return Ok(());
+    }
+    // Daqui em diante há placa de vídeo. Antes de qualquer thread: pode recomeçar o processo.
+    #[cfg(target_os = "linux")]
+    {
+        gde_platform::linux::environment::ensure();
+        if std::env::args().nth(1).as_deref() == Some(gde_ui::overlays::ARGUMENT) {
+            std::process::exit(gde_ui::overlays::stage::child());
+        }
+    }
+    gde_ui::run()
+}
+
+/// Lê `--acao <id>` (ou `--acao=<id>`) da linha de comando.
+fn acao_pedida() -> Option<String> {
+    let mut argumentos = std::env::args().skip(1);
+    while let Some(argumento) = argumentos.next() {
+        if let Some(id) = argumento.strip_prefix("--acao=") {
+            return Some(id.to_string());
+        }
+        if argumento == "--acao" {
+            return argumentos.next();
+        }
+    }
+    None
+}

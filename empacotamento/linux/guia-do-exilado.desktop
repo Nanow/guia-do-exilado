@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Version=1.4
+Name=Guia do Exilado
+GenericName=Path of Exile 2 companion
+GenericName[pt_BR]=Companheiro do Path of Exile 2
+GenericName[pt]=Companheiro do Path of Exile 2
+Comment=Campaign guide, regex, maps, price check and in-game overlays for Path of Exile 2
+Comment[pt_BR]=Guia da campanha, regex, mapas, checagem de preço e overlays por cima do Path of Exile 2
+Comment[pt]=Guia da campanha, regex, mapas, checagem de preço e overlays por cima do Path of Exile 2
+Exec=guia-do-exilado
+Icon=guia-do-exilado
+Terminal=false
+Categories=Game;
+Keywords=poe2;path of exile;exile;regex;campaign;campanha;trade;
+StartupNotify=false
+StartupWMClass=guia-do-exilado

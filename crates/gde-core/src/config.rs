@@ -1,0 +1,1474 @@
+//! Config do jogador, no **mesmo formato do app atual** (`config.json`).
+//!
+//! Os nomes dos campos são os de hoje (`leagueStart`, `showOptionals`…): `rename_all = "camelCase"`
+//! faz a ponte, então o arquivo gravado aqui é lido pelo app em Electron e vice-versa — os dois
+//! convivem até a Fase 7 fechar.
+//!
+//! O que não está descrito aqui (seções de versões futuras, e a seção `obs` que saiu do escopo)
+//! fica guardado em `extra` e volta para o arquivo intacto, para o app atual não perder ajustes.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+pub use crate::i18n::UiLang;
+
+/// Versão do formato da config; sobe quando um padrão muda e precisa de migração.
+pub const CONFIG_VERSION: u32 = 8;
+
+// ─────────────────────────────── seções ───────────────────────────────
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Log {
+    pub file: Option<String>,
+    pub character: String,
+    /// Chaves que este app não conhece: voltam para o arquivo como estavam.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Guide {
+    pub league_start: bool,
+    pub show_optionals: bool,
+    pub auto_advance: bool,
+    /// Chaves que este app não conhece: voltam para o arquivo como estavam.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Default for Guide {
+    fn default() -> Self {
+        Self { league_start: true, show_optionals: true, auto_advance: true, extra: Map::new() }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Timer {
+    pub enabled: bool,
+    pub auto_start: bool,
+    pub pause_on_focus_loss: bool,
+    pub pause_afk: bool,
+    pub afk_seconds: u32,
+    pub pause_in_hideout: bool,
+    /// Chaves que este app não conhece: voltam para o arquivo como estavam.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Default for Timer {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            auto_start: true,
+            pause_on_focus_loss: true,
+            pause_afk: true,
+            afk_seconds: 10,
+            pause_in_hideout: true,
+            extra: Map::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Position {
+    pub x: i32,
+    pub y: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Hud {
+    pub enabled: bool,
+    pub locked: bool,
+    pub only_with_game: bool,
+    pub opacity: f64,
+    pub show_timers: bool,
+    pub hide_outside_campaign: bool,
+    /// Ajuste do tamanho dos overlays (1 = automático pela resolução).
+    pub scale: f64,
+    /// Onde o jogador deixou o HUD. **A chave é `pos`**, a mesma que o app em Electron grava
+    /// (`main.cjs` → `saveHudPosition`): os dois apps dividem o `config.json`, então o nome do
+    /// campo não é escolha nossa.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pos: Option<Position>,
+    /// Altura do HUD quando a posição foi guardada. Se a altura mudou desde então (outra
+    /// resolução, outro tamanho), a borda **de baixo** fica onde estava.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pos_h: Option<i32>,
+    /// Versão do formato da posição. Só `3` é aproveitada; posição guardada com o HUD antigo é
+    /// descartada, como no app atual.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pos_v: Option<u32>,
+    /// Chaves desta seção que este app não conhece — voltam para o arquivo como estavam.
+    ///
+    /// O `AppConfig` já fazia isso com as seções inteiras, mas **dentro** de uma seção as chaves
+    /// desconhecidas eram apagadas em silêncio: `hud.pos`, `hud.posH` e `hud.posV`, que o app em
+    /// Electron grava, sumiam na primeira vez que a versão em Rust regravasse o arquivo. Ver a
+    /// mesma pendência nas outras seções em `MIGRACAO_RUST.md` §11.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Default for Hud {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            locked: true,
+            only_with_game: true,
+            opacity: 0.94,
+            show_timers: true,
+            hide_outside_campaign: true,
+            scale: 1.0,
+            pos: None,
+            pos_h: None,
+            pos_v: None,
+            extra: Map::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Hotkeys {
+    pub prev: String,
+    pub next: String,
+    pub pause: String,
+    pub toggle_hud: String,
+    pub omnikey: String,
+    pub hideout: String,
+    pub macro_menu: String,
+    pub regex_menu: String,
+    pub price_check: String,
+    pub price_locked: String,
+    /// Como o porte recebe os atalhos no Linux (Configurações → Atalhos). Chave só do porte: ausente vale o
+    /// atalho do sistema, e só vai para o arquivo quando o jogador escolhe.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub linux_mode: Option<LinuxHotkeys>,
+    /// Chaves que este app não conhece: voltam para o arquivo como estavam.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Default for Hotkeys {
+    fn default() -> Self {
+        Self {
+            prev: String::new(),
+            next: String::new(),
+            pause: String::new(),
+            toggle_hud: String::new(),
+            omnikey: "Capslock".into(),
+            hideout: "F5".into(),
+            macro_menu: "F3".into(),
+            regex_menu: "F6".into(),
+            price_check: "Ctrl+D".into(),
+            price_locked: "Ctrl+Alt+D".into(),
+            linux_mode: None,
+            extra: Map::new(),
+        }
+    }
+}
+
+/// Como os atalhos chegam ao porte no Linux, onde o Wayland não deixa um app registrar atalho global (§6 do plano).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LinuxHotkeys {
+    /// O jogador registra o atalho no próprio sistema (COSMIC), que chama `guia-do-exilado --acao <id>`. O Guia
+    /// não lê o teclado. É o padrão: ler o teclado inteiro é escolha do jogador, nunca de fábrica.
+    #[default]
+    Compositor,
+    /// O Guia lê `/dev/input` (evdev), com o filtro do §6: só as combinações configuradas, só com o jogo em foco.
+    Evdev,
+}
+
+lenient_enum!(LinuxHotkeys, [("compositor", LinuxHotkeys::Compositor), ("evdev", LinuxHotkeys::Evdev)]);
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Listing {
+    #[default]
+    Securable,
+    Available,
+    Online,
+    Any,
+}
+
+lenient_enum!(Listing, [
+    ("securable", Listing::Securable),
+    ("available", Listing::Available),
+    ("online", Listing::Online),
+    ("any", Listing::Any),
+]);
+
+impl Listing {
+    /// Como o site de trade chama a opção (campo `status` da busca).
+    pub const fn option(self) -> &'static str {
+        match self {
+            Self::Securable => "securable",
+            Self::Available => "available",
+            Self::Online => "online",
+            Self::Any => "any",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CoreCurrency {
+    #[default]
+    Exalted,
+    Chaos,
+}
+
+lenient_enum!(CoreCurrency, [("exalted", CoreCurrency::Exalted), ("chaos", CoreCurrency::Chaos)]);
+
+/// Checagem de preço (modelo do Exiled Exchange 2).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Price {
+    pub enabled: bool,
+    pub league: String,
+    pub stat_range: u32,
+    pub listing: Listing,
+    pub core_currency: CoreCurrency,
+    pub show_seller: bool,
+    /// Chaves que este app não conhece: voltam para o arquivo como estavam.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Default for Price {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            league: String::new(),
+            stat_range: 10,
+            listing: Listing::Securable,
+            core_currency: CoreCurrency::Exalted,
+            show_seller: false,
+            extra: Map::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ChatMacro {
+    pub id: String,
+    pub label: String,
+    pub command: String,
+    /// Descrição curta (aparece na lista da aba Macros).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub desc: Option<String>,
+    /// Ícone escolhido; sem ele, o app adivinha pelo comando.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    /// Chaves que este app não conhece: voltam para o arquivo como estavam.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl ChatMacro {
+    fn new(id: &str, label: &str, command: &str) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            command: command.into(),
+            desc: None,
+            icon: None,
+            extra: Map::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Macros {
+    pub items: Vec<ChatMacro>,
+    /// Chaves que este app não conhece: voltam para o arquivo como estavam.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Default for Macros {
+    fn default() -> Self {
+        Self {
+            items: vec![
+                ChatMacro::new("m-hideout", "Hideout", "/hideout"),
+                ChatMacro::new("m-exit", "Sair para a seleção", "/exit"),
+                ChatMacro::new("m-dnd", "Não perturbe", "/dnd"),
+                ChatMacro::new("m-afk", "AFK", "/afk"),
+                ChatMacro::new("m-played", "Tempo jogado", "/played"),
+                ChatMacro::new("m-deaths", "Mortes", "/deaths"),
+            ],
+            extra: Map::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Updates {
+    pub auto_check: bool,
+    /// Chaves que este app não conhece: voltam para o arquivo como estavam.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Default for Updates {
+    fn default() -> Self {
+        Self { auto_check: true, extra: Map::new() }
+    }
+}
+
+/// Idioma dos nomes do jogo (itens, mods): como no cliente do jogador.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum GameNames {
+    #[default]
+    En,
+    Pt,
+}
+
+lenient_enum!(GameNames, [("en", GameNames::En), ("pt", GameNames::Pt)]);
+
+/// Quanto a interface se mexe (Configurações → Aparência). Chave só do porte: o app em Electron não
+/// a lê, e o `merge` dele devolve a chave intacta ao regravar.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Motion {
+    /// Tudo: o movimento contínuo da janela e o que responde a um acontecimento.
+    #[default]
+    Full,
+    /// Só o que responde a um acontecimento (troca de aba, etapa nova, alarme).
+    Subtle,
+    /// Nada se mexe.
+    Off,
+}
+
+lenient_enum!(Motion, [("full", Motion::Full), ("subtle", Motion::Subtle), ("off", Motion::Off)]);
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Ui {
+    pub lang: UiLang,
+    pub game_names: GameNames,
+    /// O jogador escolheu o idioma do jogo à mão: a detecção automática não mexe mais.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub game_names_manual: Option<bool>,
+    /// Tamanho do texto do app principal (1 = original; padrão 1,1).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub app_scale: Option<f64>,
+    /// Quanto a interface se mexe. Ausente = completo; só vai para o arquivo quando o jogador escolhe.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub motion: Option<Motion>,
+    /// Chaves que este app não conhece: voltam para o arquivo como estavam.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Default for Ui {
+    fn default() -> Self {
+        Self {
+            lang: UiLang::PtBr,
+            game_names: GameNames::En,
+            game_names_manual: None,
+            app_scale: Some(1.1),
+            motion: None,
+            extra: Map::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Window {
+    pub esc_menu: bool,
+    pub start_minimized: bool,
+    /// Só o app em Electron usa: aqui o desenho é sempre da placa de vídeo. Fica para voltar ao
+    /// arquivo como estava, porque os dois apps o dividem.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub disable_gpu: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub game_title: Option<String>,
+    /// Chaves que este app não conhece: voltam para o arquivo como estavam.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Default for Window {
+    fn default() -> Self {
+        Self {
+            esc_menu: true,
+            start_minimized: true,
+            disable_gpu: Some(false),
+            game_title: None,
+            extra: Map::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ItemInfo {
+    pub enabled: bool,
+    pub omnikey: bool,
+    /// Chaves que este app não conhece: voltam para o arquivo como estavam.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Default for ItemInfo {
+    fn default() -> Self {
+        Self { enabled: true, omnikey: true, extra: Map::new() }
+    }
+}
+
+/// Notas por build: um perfil guarda as notas e o que está escondido.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MapProfile {
+    pub ranks: BTreeMap<String, i64>,
+    pub hidden: BTreeMap<String, bool>,
+    /// Chaves que este app não conhece: voltam para o arquivo como estavam.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// Perfil de farm: interesse por propriedade e os mínimos.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FarmProfile {
+    pub interest: BTreeMap<String, i64>,
+    pub mins: BTreeMap<String, i64>,
+    /// Chaves que este app não conhece: voltam para o arquivo como estavam.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MapInfo {
+    pub enabled: bool,
+    pub ranks: BTreeMap<String, i64>,
+    pub hidden: BTreeMap<String, bool>,
+    /// Overlay começa só com o resumo (o resto em "Ver outros").
+    pub compact: bool,
+    /// Esconde os modificadores neutros (nota 0) na lista completa.
+    pub hide_neutral: bool,
+    pub profile: String,
+    pub profiles: BTreeMap<String, MapProfile>,
+    /// Interesse para o farm: 1 a 3 estrelas (ausente = sem interesse).
+    pub interest: BTreeMap<String, i64>,
+    /// Valores mínimos das propriedades do waystone. 0/ausente = sem mínimo.
+    pub mins: BTreeMap<String, i64>,
+    pub farm_profile: String,
+    pub farm_profiles: BTreeMap<String, FarmProfile>,
+    /// Chaves que este app não conhece: voltam para o arquivo como estavam.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Default for MapInfo {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            ranks: BTreeMap::new(),
+            hidden: BTreeMap::new(),
+            compact: true,
+            hide_neutral: false,
+            profile: "Padrão".into(),
+            profiles: BTreeMap::new(),
+            interest: BTreeMap::from([
+                ("p-quantity".to_owned(), 3),
+                ("p-rarity".to_owned(), 2),
+                ("p-monsterRarity".to_owned(), 2),
+            ]),
+            mins: BTreeMap::new(),
+            farm_profile: "Currency".into(),
+            farm_profiles: BTreeMap::new(),
+            extra: Map::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GemList {
+    pub id: String,
+    pub name: String,
+    pub gems: Vec<String>,
+    /// Chaves que este app não conhece: voltam para o arquivo como estavam.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SavedString {
+    pub id: String,
+    pub name: String,
+    pub category: String,
+    pub variants: Vec<String>,
+    /// Favorita: aparece primeiro e na sugestão do vendedor na Campanha.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fav: Option<bool>,
+    /// Chaves que este app não conhece: voltam para o arquivo como estavam.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// Seleção rápida (tecla no jogo): escolhe a busca sem abrir o app.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct QuickRegex {
+    pub only_favorites: bool,
+    pub close_after: bool,
+    pub remember: bool,
+    pub auto_paste: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_id: Option<String>,
+    /// Chaves que este app não conhece: voltam para o arquivo como estavam.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Default for QuickRegex {
+    fn default() -> Self {
+        Self {
+            only_favorites: true,
+            close_after: true,
+            remember: true,
+            auto_paste: true,
+            last_id: None,
+            extra: Map::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Regex {
+    pub gem_lists: Vec<GemList>,
+    pub saved: Vec<SavedString>,
+    pub exact_gem_names: bool,
+    pub seeded: bool,
+    pub quick: QuickRegex,
+    /// Chaves que este app não conhece: voltam para o arquivo como estavam.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+// ─────────────────────────────── config ───────────────────────────────
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AppConfig {
+    pub version: u32,
+    pub log: Log,
+    pub guide: Guide,
+    pub timer: Timer,
+    pub hud: Hud,
+    pub hotkeys: Hotkeys,
+    pub price: Price,
+    pub macros: Macros,
+    pub updates: Updates,
+    pub ui: Ui,
+    pub window: Window,
+    pub item_info: ItemInfo,
+    pub map_info: MapInfo,
+    pub regex: Regex,
+    /// Chaves que este app não conhece (seções de versões futuras, `obs` do app atual).
+    /// Voltam para o arquivo como estavam.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Default for AppConfig {
+    fn default() -> Self {
+        Self {
+            // Igual ao app atual: config sem `version` é tratada como a versão atual, porque o
+            // `merge` sobre os padrões já traz este número. Não é a 1ª versão.
+            version: CONFIG_VERSION,
+            log: Log::default(),
+            guide: Guide::default(),
+            timer: Timer::default(),
+            hud: Hud::default(),
+            hotkeys: Hotkeys::default(),
+            price: Price::default(),
+            macros: Macros::default(),
+            updates: Updates::default(),
+            ui: Ui::default(),
+            window: Window::default(),
+            item_info: ItemInfo::default(),
+            map_info: MapInfo::default(),
+            regex: Regex { exact_gem_names: true, ..Regex::default() },
+            extra: Map::new(),
+        }
+    }
+}
+
+impl AppConfig {
+    /// Idioma da interface.
+    pub fn lang(&self) -> UiLang {
+        self.ui.lang
+    }
+
+    /// Quanto a interface se mexe. Ausente vira completo.
+    pub fn motion(&self) -> Motion {
+        self.ui.motion.unwrap_or_default()
+    }
+
+    /// Tamanho do texto do app. Porte do `appZoom()` do app atual: ausente ou 0 vira 1,1.
+    pub fn app_scale(&self) -> f64 {
+        self.ui
+            .app_scale
+            .filter(|value| value.is_finite() && *value != 0.0)
+            .unwrap_or(1.1)
+            .clamp(0.8, 1.6)
+    }
+}
+
+// ───────────────────────── nomes que o app cria ─────────────────────────
+
+/// Nomes dos itens que o app cria sozinho. Ficam gravados na config do jogador, então ao trocar o
+/// idioma só os que ainda estão com o nome original são traduzidos (o que o jogador renomeou fica).
+struct Pair {
+    pt: &'static str,
+    en: &'static str,
+}
+
+impl Pair {
+    const fn get(&self, lang: UiLang) -> &'static str {
+        match lang {
+            UiLang::PtBr => self.pt,
+            UiLang::En => self.en,
+        }
+    }
+}
+
+const MACRO_NAMES: &[(&str, Pair)] = &[
+    ("m-exit", Pair { pt: "Sair para a seleção", en: "Exit to character select" }),
+    ("m-dnd", Pair { pt: "Não perturbe", en: "Do not disturb" }),
+    ("m-played", Pair { pt: "Tempo jogado", en: "Time played" }),
+    ("m-deaths", Pair { pt: "Mortes", en: "Deaths" }),
+];
+
+const SEED_NAMES: &[(&str, Pair)] = &[
+    ("seed-ms", Pair { pt: "Botas com velocidade de movimento", en: "Boots with movement speed" }),
+    ("seed-res", Pair { pt: "Resistências elementais", en: "Elemental resistances" }),
+    ("seed-life", Pair { pt: "Vida máxima", en: "Maximum life" }),
+    ("seed-lvl", Pair { pt: "+ nível de gemas", en: "+ level of gems" }),
+];
+
+const VENDOR_CATEGORY: Pair = Pair { pt: "Vendedor", en: "Vendor" };
+
+const ALARM_PRESETS: &[(&str, Pair)] = &[
+    ("p1", Pair { pt: "Pausa rápida", en: "Quick break" }),
+    ("p2", Pair { pt: "Verificar trade", en: "Check trade" }),
+    ("p3", Pair { pt: "Sessão de farm", en: "Farm session" }),
+    ("p4", Pair { pt: "Hora de descansar", en: "Time to rest" }),
+];
+
+fn pair_of(table: &'static [(&'static str, Pair)], id: &str) -> Option<&'static Pair> {
+    table.iter().find(|(k, _)| *k == id).map(|(_, p)| p)
+}
+
+/// Nome de um alarme pronto no idioma pedido (usado pela aba Ferramentas).
+pub fn alarm_preset_name(id: &str, lang: UiLang) -> Option<&'static str> {
+    pair_of(ALARM_PRESETS, id).map(|p| p.get(lang))
+}
+
+/// Traduz o texto se ele ainda é o nome original (em qualquer idioma) do item pronto.
+fn swap_name(text: &str, pair: Option<&Pair>, to: UiLang) -> String {
+    match pair {
+        Some(p) if text == p.pt || text == p.en => p.get(to).to_owned(),
+        _ => text.to_owned(),
+    }
+}
+
+/// Deixa os nomes prontos (macros, buscas iniciais) no idioma `to`.
+pub fn translate_defaults(config: &mut AppConfig, to: UiLang) {
+    for item in &mut config.macros.items {
+        item.label = swap_name(&item.label, pair_of(MACRO_NAMES, &item.id), to);
+    }
+    for saved in &mut config.regex.saved {
+        if let Some(pair) = pair_of(SEED_NAMES, &saved.id) {
+            saved.name = swap_name(&saved.name, Some(pair), to);
+            saved.category = swap_name(&saved.category, Some(&VENDOR_CATEGORY), to);
+        }
+    }
+}
+
+/// Buscas iniciais do vendedor, no idioma pedido.
+fn seed_strings(lang: UiLang) -> Vec<SavedString> {
+    let variants: &[(&str, &[&str])] = &[
+        ("seed-ms", &[r#""movement speed""#]),
+        ("seed-res", &[r#""to (fire|cold|lightning) res""#, r#""all elemental res""#]),
+        ("seed-life", &[r#""to maximum life""#]),
+        ("seed-lvl", &[r#""level of all""#]),
+    ];
+    variants
+        .iter()
+        .map(|(id, vars)| SavedString {
+            id: (*id).to_owned(),
+            name: pair_of(SEED_NAMES, id).map(|p| p.get(lang)).unwrap_or(id).to_owned(),
+            category: VENDOR_CATEGORY.get(lang).to_owned(),
+            variants: vars.iter().map(|v| (*v).to_owned()).collect(),
+            ..SavedString::default()
+        })
+        .collect()
+}
+
+// ─────────────────────────────── migrações ───────────────────────────────
+
+/// Resultado de abrir a config: o que usar e se o arquivo precisa ser regravado.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Prepared {
+    pub config: AppConfig,
+    pub save: bool,
+    /// Migrações e ajustes aplicados, em ordem — vão para o `debug.log`.
+    pub applied: Vec<String>,
+}
+
+/// Abre a config gravada (ou `None` na 1ª vez), aplica os padrões, o idioma e as migrações.
+///
+/// Porte de `ConfigService.load()` do app atual, na mesma ordem: idioma → v2…v8 → buscas iniciais.
+pub fn prepare(stored: Option<&Value>, system_lang: UiLang) -> Prepared {
+    let mut applied = Vec::new();
+    let empty = Map::new();
+    let stored_obj = stored.and_then(Value::as_object);
+
+    // Padrões + o que estava gravado, campo por campo: porte literal do `merge()` do app atual.
+    // Seção ausente no arquivo mantém o padrão inteiro — e é disso que as migrações dependem.
+    let defaults = serde_json::to_value(AppConfig::default()).expect("padrões viram JSON");
+    let mut config: AppConfig = match stored {
+        Some(value) => serde_json::from_value(merge(&defaults, value)).unwrap_or_else(|err| {
+            applied.push(format!("config ilegível, usando os padrões ({err})"));
+            AppConfig::default()
+        }),
+        None => AppConfig::default(),
+    };
+
+    let stored_lang = stored_obj
+        .unwrap_or(&empty)
+        .get("ui")
+        .and_then(Value::as_object)
+        .and_then(|ui| ui.get("lang"))
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty());
+
+    if stored_lang.is_none() {
+        // 1ª abertura (ou config antiga sem idioma): segue o idioma do sistema; quem já usava o app
+        // em português continua em português.
+        let first = stored_obj.map(Map::is_empty).unwrap_or(true);
+        let lang = if first { system_lang } else { UiLang::PtBr };
+        config.ui.lang = lang;
+        translate_defaults(&mut config, lang);
+        applied.push(format!(
+            "idioma definido: {} ({})",
+            lang.tag(),
+            if first { "1ª abertura" } else { "config sem idioma" }
+        ));
+    }
+
+    if config.version < 2 {
+        // v2: omnikey passa a vir ligada, no CapsLock (padrão do Exile-UI).
+        config.version = 2;
+        if config.hotkeys.omnikey.is_empty() {
+            config.hotkeys.omnikey = "Capslock".into();
+        }
+        config.item_info.omnikey = true;
+        applied.push("v2: omnikey ligada no CapsLock".into());
+    }
+
+    if config.version < 3 {
+        // v3: a opção "inglês + português" saiu; vira só inglês (como no cliente do jogo).
+        config.version = 3;
+        if config.ui.game_names != GameNames::Pt {
+            config.ui.game_names = GameNames::En;
+        }
+        applied.push("v3: nomes do jogo em en ou pt".into());
+    }
+
+    if config.version < 4 {
+        // v4: atalhos padrão F5 (hideout) e F3 (menu de macros), sem apagar o que o jogador escolheu.
+        config.version = 4;
+        if config.hotkeys.hideout.is_empty() {
+            config.hotkeys.hideout = "F5".into();
+        }
+        if config.hotkeys.macro_menu.is_empty() {
+            config.hotkeys.macro_menu = "F3".into();
+        }
+        applied.push("v4: atalhos F5 e F3".into());
+    }
+
+    if config.version < 5 {
+        // v5: interesse de farm por mod; começa com o modelo "Currency".
+        config.version = 5;
+        config.map_info.interest = BTreeMap::from([
+            ("001".to_owned(), 2),
+            ("002".to_owned(), 2),
+            ("005".to_owned(), 2),
+        ]);
+        config.map_info.farm_profile = "Currency".into();
+        applied.push("v5: perfil de farm Currency".into());
+    }
+
+    if config.version < 6 {
+        // v6: raridade, quantidade, pack size e waystones são propriedades do waystone, não mods.
+        // As estrelas dos mods antigos passam para as propriedades; mínimo sem estrela ganha 1.
+        config.version = 6;
+        config.map_info.interest = move_to_properties(&config.map_info.interest, &config.map_info.mins);
+        for profile in config.map_info.farm_profiles.values_mut() {
+            profile.interest = move_to_properties(&profile.interest, &profile.mins);
+        }
+        applied.push("v6: estrelas dos mods viram propriedades do waystone".into());
+    }
+
+    if config.version < 7 {
+        // v7: interesse passa a ter 3 estrelas (antes: 1 = desejável, 2 = prioritário) → 2 e 3.
+        config.version = 7;
+        config.map_info.interest = bump_stars(&config.map_info.interest);
+        for profile in config.map_info.farm_profiles.values_mut() {
+            profile.interest = bump_stars(&profile.interest);
+        }
+        applied.push("v7: escala de interesse vai a 3 estrelas".into());
+    }
+
+    if config.version < 8 {
+        // v8: o tamanho dos overlays 100% passa a ser o que era 80% (o visual continua igual).
+        //
+        // O 0,8 aqui é histórico: converte o que as versões antigas do app em Electron
+        // gravaram, quando 100% valia 0,8. Ele **não** acompanha o `overlay::BASE_SCALE` da
+        // migração (0,90); mexer aqui mudaria o número guardado no `config.json`, que é o
+        // mesmo arquivo do app publicado.
+        config.version = 8;
+        config.hud.scale = ((config.hud.scale / 0.8) * 20.0).round() / 20.0;
+        config.hud.scale = config.hud.scale.clamp(0.6, 1.6);
+        applied.push(format!("v8: tamanho dos overlays recalculado para {}", config.hud.scale));
+    }
+
+    if !config.regex.seeded {
+        let mut seeds = seed_strings(config.ui.lang);
+        seeds.append(&mut config.regex.saved);
+        config.regex.saved = seeds;
+        config.regex.seeded = true;
+        applied.push("buscas iniciais do vendedor adicionadas".into());
+    }
+
+    // Grava os padrões novos (ex.: macros) para o resto do app enxergá-los.
+    let save = match stored {
+        Some(value) => serde_json::to_value(&config).ok().as_ref() != Some(value),
+        None => true,
+    };
+
+    Prepared { config, save, applied }
+}
+
+/// Funde `over` sobre `base`, descendo nos objetos — porte do `merge()` do `config.service.ts`.
+///
+/// Objeto desce; lista e valor simples substituem; `null` não apaga o padrão.
+fn merge(base: &Value, over: &Value) -> Value {
+    match over {
+        Value::Null => base.clone(),
+        Value::Object(fields) => {
+            let Some(base_fields) = base.as_object() else {
+                return over.clone();
+            };
+            let mut out = base_fields.clone();
+            for (key, value) in fields {
+                let merged = match out.get(key) {
+                    Some(current) if current.is_object() => merge(current, value),
+                    _ => value.clone(),
+                };
+                out.insert(key.clone(), merged);
+            }
+            Value::Object(out)
+        }
+        _ => over.clone(),
+    }
+}
+
+/// v6: move a estrela do mod antigo para a propriedade do waystone; mínimo sem estrela ganha 1.
+fn move_to_properties(
+    interest: &BTreeMap<String, i64>,
+    mins: &BTreeMap<String, i64>,
+) -> BTreeMap<String, i64> {
+    const MOVE: &[(&str, &str)] = &[
+        ("002", "p-rarity"),
+        ("001", "p-quantity"),
+        ("005", "p-pack"),
+        ("202", "p-waystones"),
+    ];
+    let mut out = interest.clone();
+    for (from, to) in MOVE {
+        let value = out.get(*from).copied().unwrap_or(0);
+        if value != 0 && out.get(*to).copied().unwrap_or(0) == 0 {
+            out.insert((*to).to_owned(), value);
+        }
+    }
+    for (key, value) in mins {
+        let property = format!("p-{key}");
+        if *value > 0 && out.get(&property).copied().unwrap_or(0) == 0 {
+            out.insert(property, 1);
+        }
+    }
+    out
+}
+
+/// v7: 1 estrela vira 2, 2 vira 3; o resto fica.
+fn bump_stars(interest: &BTreeMap<String, i64>) -> BTreeMap<String, i64> {
+    interest
+        .iter()
+        .map(|(k, v)| (k.clone(), if *v > 0 { (*v + 1).min(3) } else { *v }))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn primeira_abertura_segue_o_idioma_do_sistema() {
+        let em_ingles = prepare(None, UiLang::En);
+        assert_eq!(em_ingles.config.ui.lang, UiLang::En);
+        assert!(em_ingles.save, "a 1ª abertura precisa gravar o arquivo");
+        // Os nomes prontos vêm traduzidos; o que não é nome pronto (Hideout, AFK) fica.
+        let labels: Vec<_> = em_ingles.config.macros.items.iter().map(|m| m.label.as_str()).collect();
+        assert!(labels.contains(&"Exit to character select"), "{labels:?}");
+        assert!(labels.contains(&"Hideout"), "{labels:?}");
+        let seeds: Vec<_> = em_ingles.config.regex.saved.iter().map(|s| s.name.as_str()).collect();
+        assert!(seeds.contains(&"Boots with movement speed"), "{seeds:?}");
+        assert!(em_ingles.config.regex.saved.iter().all(|s| s.category == "Vendor"));
+
+        let em_portugues = prepare(None, UiLang::PtBr);
+        assert_eq!(em_portugues.config.ui.lang, UiLang::PtBr);
+        assert_eq!(em_portugues.config.regex.saved[0].name, "Botas com velocidade de movimento");
+    }
+
+    #[test]
+    fn config_antiga_sem_idioma_fica_em_portugues() {
+        let stored = json!({ "hud": { "scale": 0.8 } });
+        let out = prepare(Some(&stored), UiLang::En);
+        assert_eq!(out.config.ui.lang, UiLang::PtBr, "quem já usava o app continua em português");
+    }
+
+    #[test]
+    fn nome_renomeado_pelo_jogador_nao_e_traduzido() {
+        let stored = json!({ "macros": { "items": [{ "id": "m-exit", "label": "Voltar", "command": "/exit" }] } });
+        let out = prepare(Some(&stored), UiLang::En);
+        assert_eq!(out.config.macros.items[0].label, "Voltar");
+    }
+
+    #[test]
+    fn migra_v1_ate_v8() {
+        let stored = json!({
+            "version": 1,
+            "ui": { "lang": "pt-BR", "gameNames": "ptBR" },
+            "hotkeys": { "omnikey": "", "hideout": "", "macroMenu": "" },
+            "hud": { "scale": 0.8 },
+            "mapInfo": { "mins": { "rarity": 50 } },
+        });
+        let out = prepare(Some(&stored), UiLang::PtBr);
+        let c = &out.config;
+        assert_eq!(c.version, CONFIG_VERSION);
+        // v2
+        assert_eq!(c.hotkeys.omnikey, "Capslock");
+        assert!(c.item_info.omnikey);
+        // v3: `ptBR` não é `pt`, então vira `en`
+        assert_eq!(c.ui.game_names, GameNames::En);
+        // v4
+        assert_eq!(c.hotkeys.hideout, "F5");
+        assert_eq!(c.hotkeys.macro_menu, "F3");
+        // v5 põe 001/002/005 = 2; v6 move para as propriedades; v7 soma 1 → 3
+        assert_eq!(c.map_info.interest.get("p-quantity"), Some(&3));
+        assert_eq!(c.map_info.interest.get("p-rarity"), Some(&3));
+        assert_eq!(c.map_info.interest.get("p-pack"), Some(&3));
+        assert_eq!(c.map_info.farm_profile, "Currency");
+        // v8: 0,8 ÷ 0,8 = 1
+        assert!((c.hud.scale - 1.0).abs() < 1e-9, "scale = {}", c.hud.scale);
+        assert!(out.applied.len() >= 7, "migrações aplicadas: {:?}", out.applied);
+    }
+
+    #[test]
+    fn v8_arredonda_de_vinte_em_vinte_e_respeita_os_limites() {
+        for (antes, depois) in [(0.8, 1.0), (1.0, 1.25), (0.4, 0.6), (1.6, 1.6), (0.6, 0.75)] {
+            let stored = json!({ "version": 7, "ui": { "lang": "en" }, "hud": { "scale": antes } });
+            let out = prepare(Some(&stored), UiLang::PtBr);
+            assert!(
+                (out.config.hud.scale - depois).abs() < 1e-9,
+                "{antes} deveria virar {depois}, virou {}",
+                out.config.hud.scale
+            );
+        }
+    }
+
+    #[test]
+    fn v6_move_estrela_do_mod_sem_pisar_na_propriedade_existente() {
+        let stored = json!({
+            "version": 5,
+            "ui": { "lang": "en" },
+            "mapInfo": { "interest": { "002": 1, "p-rarity": 2 }, "mins": { "pack": 10 } },
+        });
+        let out = prepare(Some(&stored), UiLang::PtBr);
+        let interest = &out.config.map_info.interest;
+        // p-rarity já valia 2 e não é sobrescrito; v7 sobe para 3.
+        assert_eq!(interest.get("p-rarity"), Some(&3));
+        // mínimo de pack sem estrela ganha 1 na v6 e vira 2 na v7.
+        assert_eq!(interest.get("p-pack"), Some(&2));
+    }
+
+    #[test]
+    fn config_sem_version_nao_migra() {
+        // Mesmo comportamento do app atual: o `merge` sobre os padrões já traz a versão atual.
+        let stored = json!({ "ui": { "lang": "en" }, "hud": { "scale": 0.8 }, "regex": { "seeded": true } });
+        let out = prepare(Some(&stored), UiLang::PtBr);
+        assert_eq!(out.config.version, CONFIG_VERSION);
+        assert!((out.config.hud.scale - 0.8).abs() < 1e-9, "scale não deve ser recalculado");
+        assert!(out.applied.is_empty(), "nada a aplicar: {:?}", out.applied);
+    }
+
+    /// O app em Electron grava a posição do HUD em `hud.pos`, com `posH` e `posV` ao lado
+    /// (`main.cjs` → `saveHudPosition`). Antes de a seção `hud` ganhar o `extra`, as três sumiam
+    /// na primeira vez que a versão em Rust regravasse o arquivo — e o jogador perdia a posição.
+    #[test]
+    fn a_posicao_do_hud_sobrevive_a_regravacao() {
+        let primeira = prepare(None, UiLang::PtBr);
+        let mut stored = serde_json::to_value(&primeira.config).unwrap();
+        stored["hud"]["pos"] = json!({ "x": 100, "y": 900 });
+        stored["hud"]["posH"] = json!(134);
+        stored["hud"]["posV"] = json!(3);
+
+        let out = prepare(Some(&stored), UiLang::PtBr);
+        assert_eq!(out.config.hud.pos, Some(Position { x: 100, y: 900 }));
+        assert_eq!(out.config.hud.pos_h, Some(134));
+        assert_eq!(out.config.hud.pos_v, Some(3));
+
+        let gravado = serde_json::to_value(&out.config).unwrap();
+        assert_eq!(gravado["hud"]["pos"], json!({ "x": 100, "y": 900 }));
+        assert_eq!(gravado["hud"]["posH"], json!(134));
+        assert_eq!(gravado["hud"]["posV"], json!(3));
+    }
+
+    /// Chave que nenhum dos dois apps conhece, **dentro** de `hud`: também volta intacta.
+    #[test]
+    fn chave_desconhecida_dentro_do_hud_volta_intacta() {
+        let primeira = prepare(None, UiLang::PtBr);
+        let mut stored = serde_json::to_value(&primeira.config).unwrap();
+        stored["hud"]["algoDoFuturo"] = json!({ "a": 1 });
+        let out = prepare(Some(&stored), UiLang::PtBr);
+        let gravado = serde_json::to_value(&out.config).unwrap();
+        assert_eq!(gravado["hud"]["algoDoFuturo"], json!({ "a": 1 }));
+    }
+
+    #[test]
+    fn secoes_desconhecidas_voltam_intactas() {
+        // `obs` saiu do escopo da migração, mas o app atual ainda lê essa chave.
+        let primeira = prepare(None, UiLang::PtBr);
+        let mut stored = serde_json::to_value(&primeira.config).unwrap();
+        let obj = stored.as_object_mut().unwrap();
+        obj.insert("obs".into(), json!({ "enabled": true, "port": 47631, "key": "abc" }));
+        obj.insert("secaoDoFuturo".into(), json!({ "x": 1 }));
+
+        let out = prepare(Some(&stored), UiLang::PtBr);
+        let gravado = serde_json::to_value(&out.config).unwrap();
+        assert_eq!(gravado.get("obs"), stored.get("obs"));
+        assert_eq!(gravado.get("secaoDoFuturo"), stored.get("secaoDoFuturo"));
+        assert!(!out.save, "nada mudou: não precisa regravar");
+        assert!(out.applied.is_empty(), "nada a aplicar: {:?}", out.applied);
+    }
+
+    #[test]
+    fn abrir_duas_vezes_nao_muda_mais_nada() {
+        let primeira = prepare(None, UiLang::En);
+        let gravado = serde_json::to_value(&primeira.config).unwrap();
+        let segunda = prepare(Some(&gravado), UiLang::En);
+        assert_eq!(segunda.config, primeira.config);
+        assert!(!segunda.save, "a 2ª abertura não deve regravar");
+        assert_eq!(
+            segunda.config.regex.saved.len(),
+            4,
+            "as buscas iniciais não podem ser adicionadas duas vezes"
+        );
+    }
+
+    #[test]
+    fn numero_nao_perde_precisao_na_ida_e_volta() {
+        // 0,94 e 1,1 em f32 viram 0,9399999976 no arquivo; por isso a config usa f64.
+        let padrao = AppConfig::default();
+        let texto = serde_json::to_string_pretty(&padrao).unwrap();
+        assert!(texto.contains("\"opacity\": 0.94"), "{texto}");
+        assert!(texto.contains("\"appScale\": 1.1"), "{texto}");
+        let volta: AppConfig = serde_json::from_str(&texto).unwrap();
+        assert_eq!(volta, padrao);
+    }
+
+    #[test]
+    fn padroes_batem_com_o_app_atual() {
+        let c = AppConfig::default();
+        assert_eq!(c.version, 8);
+        assert_eq!(c.price.stat_range, 10);
+        assert_eq!(c.price.listing, Listing::Securable);
+        assert_eq!(c.price.core_currency, CoreCurrency::Exalted);
+        assert_eq!(c.timer.afk_seconds, 10);
+        assert_eq!(c.hotkeys.regex_menu, "F6");
+        assert_eq!(c.hotkeys.price_locked, "Ctrl+Alt+D");
+        assert_eq!(c.map_info.profile, "Padrão");
+        assert_eq!(c.map_info.interest.get("p-quantity"), Some(&3));
+        assert_eq!(c.macros.items.len(), 6);
+        assert!(c.regex.exact_gem_names);
+        assert!(!c.regex.seeded);
+        assert_eq!(c.window.disable_gpu, Some(false));
+        assert_eq!(c.ui.app_scale, Some(1.1));
+        assert!((c.app_scale() - 1.1).abs() < 1e-9);
+        let mut sem = c.clone();
+        sem.ui.app_scale = None;
+        assert!((sem.app_scale() - 1.1).abs() < 1e-9, "sem valor, vale 1,1");
+        sem.ui.app_scale = Some(9.0);
+        assert!((sem.app_scale() - 1.6).abs() < 1e-9, "acima do limite, prende em 1,6");
+    }
+
+    #[test]
+    fn valor_estranho_em_campo_fechado_cai_no_padrao() {
+        let stored = json!({
+            "version": 8,
+            "ui": { "lang": "klingon" },
+            "regex": { "seeded": true },
+            "price": { "listing": "qualquer-coisa", "coreCurrency": 42, "league": "Rise of the Abyssal" },
+        });
+        let out = prepare(Some(&stored), UiLang::En);
+        assert_eq!(out.config.ui.lang, UiLang::PtBr);
+        assert_eq!(out.config.price.listing, Listing::Securable);
+        assert_eq!(out.config.price.core_currency, CoreCurrency::Exalted);
+        // O resto do arquivo tem de sobreviver: um campo estranho não pode zerar a config inteira.
+        assert_eq!(out.config.price.league, "Rise of the Abyssal");
+        assert!(
+            !out.applied.iter().any(|passo| passo.contains("ilegível")),
+            "nada de recusar o arquivo: {:?}",
+            out.applied
+        );
+    }
+
+    /// O ajuste de animações é chave só do porte: sem escolha ele não aparece no arquivo que os dois
+    /// apps dividem, valor estranho cai no padrão e a escolha do jogador volta igual.
+    #[test]
+    fn as_animacoes_so_vao_para_o_arquivo_quando_o_jogador_escolhe() {
+        let limpa = AppConfig::default();
+        assert_eq!(limpa.motion(), Motion::Full);
+        let gravada = serde_json::to_value(&limpa).unwrap();
+        assert!(gravada["ui"].get("motion").is_none(), "sem escolha, nada de chave nova");
+
+        let com = |valor: serde_json::Value| {
+            let stored = json!({
+                "version": 8, "ui": { "lang": "pt-BR", "motion": valor }, "regex": { "seeded": true },
+            });
+            prepare(Some(&stored), UiLang::PtBr).config
+        };
+        assert_eq!(com(json!("subtle")).motion(), Motion::Subtle);
+        assert_eq!(com(json!("off")).motion(), Motion::Off);
+        assert_eq!(com(json!("turbo")).motion(), Motion::Full, "valor estranho cai no padrão");
+        assert_eq!(com(json!(7)).motion(), Motion::Full);
+        assert_eq!(com(json!(null)).motion(), Motion::Full);
+        let volta = serde_json::to_value(com(json!("off"))).unwrap();
+        assert_eq!(volta["ui"]["motion"], json!("off"));
+    }
+
+    #[test]
+    fn secao_pela_metade_mantem_o_resto_do_padrao() {
+        // É disso que as migrações dependem: `mapInfo` só com `mins` não apaga o `interest` padrão.
+        let stored = json!({ "version": 8, "ui": { "lang": "pt-BR" }, "regex": { "seeded": true }, "mapInfo": { "mins": { "rarity": 50 } } });
+        let out = prepare(Some(&stored), UiLang::PtBr);
+        assert_eq!(out.config.map_info.interest.get("p-quantity"), Some(&3));
+        assert_eq!(out.config.map_info.mins.get("rarity"), Some(&50));
+        assert_eq!(out.config.map_info.profile, "Padrão");
+    }
+
+    #[test]
+    fn null_no_arquivo_nao_apaga_o_padrao() {
+        let stored = json!({ "version": 8, "ui": { "lang": "pt-BR" }, "regex": { "seeded": true }, "hotkeys": null });
+        let out = prepare(Some(&stored), UiLang::PtBr);
+        assert_eq!(out.config.hotkeys.omnikey, "Capslock");
+    }
+
+    #[test]
+    fn lista_no_arquivo_substitui_a_lista_padrao() {
+        let stored = json!({
+            "version": 8,
+            "ui": { "lang": "pt-BR" },
+            "regex": { "seeded": true },
+            "macros": { "items": [{ "id": "meu", "label": "Meu", "command": "/x" }] },
+        });
+        let out = prepare(Some(&stored), UiLang::PtBr);
+        assert_eq!(out.config.macros.items.len(), 1, "lista é substituída, não misturada");
+    }
+
+    #[test]
+    fn alarmes_prontos_traduzem() {
+        assert_eq!(alarm_preset_name("p1", UiLang::PtBr), Some("Pausa rápida"));
+        assert_eq!(alarm_preset_name("p1", UiLang::En), Some("Quick break"));
+        assert_eq!(alarm_preset_name("inexistente", UiLang::En), None);
+    }
+
+    #[test]
+    fn trocar_idioma_traduz_os_nomes_prontos_nos_dois_sentidos() {
+        let mut c = AppConfig::default();
+        c.regex.saved = seed_strings(UiLang::PtBr);
+        translate_defaults(&mut c, UiLang::En);
+        assert_eq!(c.regex.saved[0].name, "Boots with movement speed");
+        translate_defaults(&mut c, UiLang::PtBr);
+        assert_eq!(c.regex.saved[0].name, "Botas com velocidade de movimento");
+    }
+
+    /// Os Ajustes da Campanha e a aba Mapas regravam estas seções: o mesmo cuidado (risco 9).
+    #[test]
+    fn chave_desconhecida_nas_secoes_da_campanha_e_dos_mapas_volta_intacta() {
+        let stored = json!({
+            "version": 8, "ui": { "lang": "pt-BR" },
+            "guide": { "leagueStart": false, "futuro": 1 },
+            "timer": { "afkSeconds": 30, "futuro": 2 },
+            "itemInfo": { "enabled": true, "futuro": 3 },
+            "mapInfo": {
+                "futuro": 4,
+                "profiles": { "B": { "ranks": { "010": 2 }, "futuro": 5 } },
+                "farmProfiles": { "F": { "interest": {}, "futuro": 6 } },
+            }
+        });
+        let gravado = serde_json::to_value(prepare(Some(&stored), UiLang::PtBr).config).unwrap();
+        assert_eq!(gravado["guide"]["futuro"], 1);
+        assert_eq!(gravado["timer"]["futuro"], 2);
+        assert_eq!(gravado["itemInfo"]["futuro"], 3);
+        assert_eq!(gravado["mapInfo"]["futuro"], 4);
+        assert_eq!(gravado["mapInfo"]["profiles"]["B"]["futuro"], 5);
+        assert_eq!(gravado["mapInfo"]["farmProfiles"]["F"]["futuro"], 6);
+        // E o que o app conhece continua lido.
+        assert_eq!((&gravado["guide"]["leagueStart"], &gravado["timer"]["afkSeconds"]), (&json!(false), &json!(30)));
+    }
+
+    /// A tela Regex regrava esta seção a cada clique: o que este app não conhece **dentro** dela não pode
+    /// sumir do arquivo que o app em Electron também lê (risco 9 do plano, fechado nesta seção).
+    #[test]
+    fn chave_desconhecida_dentro_de_regex_volta_intacta() {
+        let stored = json!({
+            "version": 8, "ui": { "lang": "pt-BR" },
+            "regex": {
+                "seeded": true, "futuro": [1, 2],
+                "quick": { "style": "radial", "lastId": "a" },
+                "saved": [{ "id": "a", "name": "n", "category": "c", "variants": ["v"], "cor": "azul" }],
+                "gemLists": [{ "id": "g", "name": "n", "gems": ["x"], "nota": 1 }],
+            }
+        });
+        let gravado = serde_json::to_value(prepare(Some(&stored), UiLang::PtBr).config).unwrap();
+        let regex = &gravado["regex"];
+        assert_eq!(regex["futuro"], json!([1, 2]));
+        assert_eq!(regex["quick"]["style"], "radial");
+        assert_eq!(regex["quick"]["lastId"], "a");
+        assert_eq!(regex["saved"][0]["cor"], "azul");
+        assert_eq!(regex["gemLists"][0]["nota"], 1);
+        assert!(regex["saved"][0].get("fav").is_none(), "o que não estava não aparece");
+    }
+
+    /// O modo dos atalhos no Linux é chave só do porte: sem escolha não vai para o arquivo, valor estranho cai no
+    /// atalho do sistema (que não lê o teclado) e a escolha do jogador volta igual.
+    #[test]
+    fn o_modo_dos_atalhos_so_vai_para_o_arquivo_quando_o_jogador_escolhe() {
+        let limpa = AppConfig::default();
+        assert_eq!(limpa.hotkeys.linux_mode, None);
+        assert!(serde_json::to_value(&limpa).unwrap()["hotkeys"].get("linuxMode").is_none());
+        let com = |valor: serde_json::Value| {
+            let stored = json!({ "version": 8, "ui": { "lang": "en" }, "regex": { "seeded": true }, "hotkeys": { "linuxMode": valor } });
+            prepare(Some(&stored), UiLang::En).config.hotkeys.linux_mode.unwrap_or_default()
+        };
+        assert_eq!(com(json!("evdev")), LinuxHotkeys::Evdev);
+        assert_eq!(com(json!("compositor")), LinuxHotkeys::Compositor);
+        assert_eq!(com(json!("keylogger")), LinuxHotkeys::Compositor, "na dúvida, não lê o teclado");
+        let mut escolhida = AppConfig::default();
+        escolhida.hotkeys.linux_mode = Some(LinuxHotkeys::Evdev);
+        assert_eq!(serde_json::to_value(&escolhida).unwrap()["hotkeys"]["linuxMode"], "evdev");
+    }
+
+    /// Risco 9 do plano, fechado nas sete seções que faltavam: o que este app não conhece **dentro** de `log`,
+    /// `hotkeys`, `price`, `macros` (e de cada macro), `updates`, `ui` e `window` volta para o arquivo intacto.
+    #[test]
+    fn chave_desconhecida_nas_outras_secoes_volta_intacta() {
+        let stored = json!({
+            "version": 8, "ui": { "lang": "en", "futuro": "u" }, "regex": { "seeded": true },
+            "log": { "character": "Zé", "futuro": "l" },
+            "hotkeys": { "omnikey": "F8", "futuro": { "tecla": "F12" } },
+            "price": { "league": "Standard", "futuro": [1, 2] },
+            "macros": { "futuro": true, "items": [{ "id": "a", "label": "A", "command": "/a", "cor": "azul" }] },
+            "updates": { "autoCheck": false, "futuro": 7 },
+            "window": { "escMenu": false, "futuro": null },
+        });
+        let out = prepare(Some(&stored), UiLang::PtBr);
+        let gravado = serde_json::to_value(&out.config).unwrap();
+        assert_eq!(gravado["ui"]["futuro"], "u");
+        assert_eq!(gravado["log"]["futuro"], "l");
+        assert_eq!(gravado["hotkeys"]["futuro"], json!({ "tecla": "F12" }));
+        assert_eq!(gravado["price"]["futuro"], json!([1, 2]));
+        assert_eq!(gravado["macros"]["futuro"], true);
+        assert_eq!(gravado["macros"]["items"][0]["cor"], "azul");
+        assert_eq!(gravado["updates"]["futuro"], 7);
+        // `null` também é valor: o app em Electron o leria como estava.
+        assert!(gravado["window"].as_object().unwrap().contains_key("futuro"));
+        // E o que o app conhece continua lido.
+        assert_eq!(out.config.ui.lang, UiLang::En);
+        assert_eq!(out.config.log.character, "Zé");
+        assert_eq!(out.config.hotkeys.omnikey, "F8");
+        assert_eq!(out.config.price.league, "Standard");
+        assert!(!out.config.updates.auto_check);
+        assert!(!out.config.window.esc_menu);
+        // Abrir de novo o que foi gravado não muda mais nada.
+        let de_novo = prepare(Some(&gravado), UiLang::PtBr);
+        assert!(!de_novo.save, "a segunda abertura não regrava");
+    }
+
+    /// Um `config.json` como o app em Electron 0.6.0 grava (`DEFAULT_CONFIG` de `config.service.ts`, já com o
+    /// jogador mexendo em quase tudo, mais o que o `main.cjs` acrescenta: `hud.pos`, `hud.posH`, `hud.posV` e a
+    /// seção `obs`, que saiu do escopo). Os dois apps dividem o arquivo: regravado pela versão em Rust, ele tem de
+    /// voltar **inteiro**.
+    fn config_do_electron_0_6_0() -> serde_json::Value {
+        json!({
+            "version": 8,
+            "log": { "file": "/home/jogador/Steam/steamapps/common/Path of Exile 2/logs/Client.txt", "character": "Exilada" },
+            "guide": { "leagueStart": false, "showOptionals": true, "autoAdvance": true },
+            "timer": {
+                "enabled": true, "autoStart": false, "pauseOnFocusLoss": true, "pauseAfk": true,
+                "afkSeconds": 25, "pauseInHideout": false
+            },
+            "hud": {
+                "enabled": true, "locked": false, "onlyWithGame": true, "opacity": 0.86, "showTimers": true,
+                "hideOutsideCampaign": false, "scale": 1.15, "pos": { "x": 40, "y": 812 }, "posH": 134, "posV": 3
+            },
+            "hotkeys": {
+                "prev": "Ctrl+Left", "next": "Ctrl+Right", "pause": "", "toggleHud": "F10", "omnikey": "Capslock",
+                "hideout": "F5", "macroMenu": "F3", "regexMenu": "F6", "priceCheck": "Ctrl+D", "priceLocked": "Ctrl+Alt+D"
+            },
+            "price": {
+                "enabled": true, "league": "Rise of the Abyssal", "statRange": 15, "listing": "online",
+                "coreCurrency": "chaos", "showSeller": true
+            },
+            "macros": {
+                "items": [
+                    { "id": "m-hideout", "label": "Hideout", "command": "/hideout" },
+                    { "id": "m-exit", "label": "Sair para a seleção", "command": "/exit" },
+                    { "id": "m-dnd", "label": "Não perturbe", "command": "/dnd" },
+                    { "id": "m-afk", "label": "AFK", "command": "/afk" },
+                    { "id": "m-played", "label": "Tempo jogado", "command": "/played" },
+                    { "id": "m-deaths", "label": "Mortes", "command": "/deaths" },
+                    { "id": "m-123", "label": "Obrigado", "command": "@last ty!", "desc": "agradece", "icon": "heart" }
+                ]
+            },
+            "itemInfo": { "enabled": true, "omnikey": true },
+            "updates": { "autoCheck": false },
+            "ui": { "lang": "pt-BR", "gameNames": "pt", "gameNamesManual": true, "appScale": 1.25 },
+            "window": { "escMenu": true, "startMinimized": false, "disableGpu": true, "gameTitle": "Path of Exile 2" },
+            "obs": { "enabled": false, "port": 47631, "key": "abc123" },
+            "mapInfo": {
+                "enabled": true, "ranks": { "010": 2, "123": -1 }, "hidden": { "045": true }, "compact": false,
+                "hideNeutral": true, "profile": "Minha build",
+                "profiles": { "Minha build": { "ranks": { "010": 2 }, "hidden": {} } },
+                "interest": { "p-quantity": 3, "p-rarity": 2, "p-monsterRarity": 2 }, "mins": { "rarity": 40 },
+                "farmProfile": "Currency",
+                "farmProfiles": { "Currency": { "interest": { "p-quantity": 3 }, "mins": {} } }
+            },
+            "regex": {
+                "gemLists": [{ "id": "g1", "name": "Minhas gemas", "gems": ["Spark", "Arc"] }],
+                "saved": [
+                    { "id": "seed-ms", "name": "Botas com velocidade de movimento", "category": "Vendedor", "variants": ["\"movement speed\""] },
+                    { "id": "s-1", "name": "Anel", "category": "Minhas", "variants": ["\"ring\""], "fav": true }
+                ],
+                "exactGemNames": true, "seeded": true,
+                "quick": { "onlyFavorites": false, "closeAfter": true, "remember": true, "autoPaste": true, "lastId": "s-1" }
+            }
+        })
+    }
+
+    /// Igualdade de JSON em que número vale pelo valor: o JavaScript grava `1` onde o Rust grava `1.0`, e os dois
+    /// apps leem o mesmo número.
+    fn mesmo_json(a: &serde_json::Value, b: &serde_json::Value, caminho: &str) -> Result<(), String> {
+        use serde_json::Value as V;
+        match (a, b) {
+            (V::Number(x), V::Number(y)) => {
+                let (x, y) = (x.as_f64().unwrap_or(f64::NAN), y.as_f64().unwrap_or(f64::NAN));
+                if (x - y).abs() < 1e-12 { Ok(()) } else { Err(format!("{caminho}: {x} × {y}")) }
+            }
+            (V::Object(x), V::Object(y)) => {
+                let mut chaves: Vec<_> = x.keys().chain(y.keys()).collect();
+                chaves.sort();
+                chaves.dedup();
+                for chave in chaves {
+                    match (x.get(chave), y.get(chave)) {
+                        (Some(vx), Some(vy)) => mesmo_json(vx, vy, &format!("{caminho}.{chave}"))?,
+                        (vx, vy) => return Err(format!("{caminho}.{chave}: {vx:?} × {vy:?}")),
+                    }
+                }
+                Ok(())
+            }
+            (V::Array(x), V::Array(y)) if x.len() == y.len() => {
+                x.iter().zip(y).enumerate().try_for_each(|(i, (vx, vy))| mesmo_json(vx, vy, &format!("{caminho}[{i}]")))
+            }
+            _ if a == b => Ok(()),
+            _ => Err(format!("{caminho}: {a} × {b}")),
+        }
+    }
+
+    #[test]
+    fn o_config_do_electron_0_6_0_sobrevive_inteiro_a_uma_regravacao() {
+        let original = config_do_electron_0_6_0();
+        let out = prepare(Some(&original), UiLang::En);
+        assert!(out.applied.is_empty(), "nada a migrar: {:?}", out.applied);
+        let gravado = serde_json::to_value(&out.config).unwrap();
+        if let Err(diferenca) = mesmo_json(&original, &gravado, "config") {
+            panic!("o arquivo mudou ao ser regravado: {diferenca}");
+        }
+        // O que o app lê, ele lê certo (amostra de cada seção).
+        let c = &out.config;
+        assert_eq!(c.hud.pos, Some(Position { x: 40, y: 812 }));
+        assert_eq!(c.hotkeys.toggle_hud, "F10");
+        assert_eq!((c.price.listing, c.price.core_currency, c.price.stat_range), (Listing::Online, CoreCurrency::Chaos, 15));
+        assert_eq!(c.macros.items[6].icon.as_deref(), Some("heart"));
+        assert_eq!((c.ui.game_names, c.ui.game_names_manual), (GameNames::Pt, Some(true)));
+        assert_eq!(c.window.disable_gpu, Some(true), "chave só do Electron, intacta");
+        assert_eq!(c.window.game_title.as_deref(), Some("Path of Exile 2"));
+        assert_eq!(c.extra["obs"]["key"], "abc123");
+
+        // E uma segunda volta (o que a versão em Rust gravou, aberto de novo) não mexe em mais nada.
+        let de_novo = prepare(Some(&gravado), UiLang::En);
+        assert!(!de_novo.save, "a segunda abertura não regrava");
+        assert_eq!(de_novo.config, out.config);
+    }
+
+    /// O mesmo arquivo, com uma chave estranha em **cada** seção e em cada item de lista que o app conhece: todas
+    /// voltam. Cobre de uma vez as 14 seções, para a próxima seção nova não esquecer o `extra`.
+    #[test]
+    fn uma_chave_estranha_em_cada_secao_volta_intacta() {
+        let mut original = config_do_electron_0_6_0();
+        let secoes: Vec<String> = original.as_object().unwrap().keys().cloned().collect();
+        for secao in &secoes {
+            if let Some(campos) = original[secao].as_object_mut() {
+                campos.insert("chaveDoFuturo".into(), json!({ "de": secao }));
+            }
+        }
+        original["macros"]["items"][0]["chaveDoFuturo"] = json!(1);
+        original["regex"]["saved"][0]["chaveDoFuturo"] = json!(2);
+        original["regex"]["gemLists"][0]["chaveDoFuturo"] = json!(3);
+        original["regex"]["quick"]["chaveDoFuturo"] = json!(4);
+        original["mapInfo"]["profiles"]["Minha build"]["chaveDoFuturo"] = json!(5);
+        original["mapInfo"]["farmProfiles"]["Currency"]["chaveDoFuturo"] = json!(6);
+        original["hud"]["pos"]["chaveDoFuturo"] = json!(7);
+
+        let gravado = serde_json::to_value(prepare(Some(&original), UiLang::En).config).unwrap();
+        // `hud.pos` é a única estrutura fechada (x e y, gravada só pelo `main.cjs`): ali a chave estranha não volta.
+        original["hud"]["pos"].as_object_mut().unwrap().remove("chaveDoFuturo");
+        if let Err(diferenca) = mesmo_json(&original, &gravado, "config") {
+            panic!("chave estranha perdida: {diferenca}");
+        }
+    }
+}

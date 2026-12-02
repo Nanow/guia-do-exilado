@@ -1,0 +1,510 @@
+{
+ "_source": "Missões e recompensas de poe2db.tw (/us/Quest). Nomes em português: poe2db.tw (/pt/Quest), pareados pelo endereço de cada missão (01/12/2026).",
+ "quests": [
+  {
+   "name": "Reaching Clearfell",
+   "namePt": "Chegando em Clearfell",
+   "act": "Act 1",
+   "optional": false,
+   "reward": "Uncut Skill Gem (Level 1)"
+  },
+  {
+   "name": "Treacherous Ground",
+   "namePt": "Chão Perigoso",
+   "act": "Act 1",
+   "optional": true,
+   "reward": "100 Gold, Uncut Support Gem"
+  },
+  {
+   "name": "Secrets in the Dark",
+   "namePt": "Segredos nas Trevas",
+   "act": "Act 1",
+   "optional": false,
+   "reward": "Runed Spikes"
+  },
+  {
+   "name": "Secrets in the Dark",
+   "namePt": "Segredos nas Trevas",
+   "act": "Act 1",
+   "optional": false
+  },
+  {
+   "name": "The Mysterious Shade",
+   "namePt": "A Penumbra Misteriosa",
+   "act": "Act 1",
+   "optional": false
+  },
+  {
+   "name": "Finding the Forge",
+   "namePt": "Busca pela Forja",
+   "act": "Act 1",
+   "optional": true
+  },
+  {
+   "name": "The Lost Lute",
+   "namePt": "O Alaúde Perdido",
+   "act": "Act 1",
+   "optional": true,
+   "reward": "Book of Specialisation, 2 Passive Skill Points, 2 Passive Respec Points"
+  },
+  {
+   "name": "Sorrow Among Stones",
+   "namePt": "Pesar entre Pedras",
+   "act": "Act 1",
+   "optional": false,
+   "reward": "Uncut Support Gem"
+  },
+  {
+   "name": "Ominous Altars",
+   "namePt": "Altares Sinistros",
+   "act": "Act 1",
+   "optional": true,
+   "reward": "Ruby Charm"
+  },
+  {
+   "name": "The Trail of Corruption",
+   "namePt": "A Trilha da Corrupção",
+   "act": "Act 1",
+   "optional": false,
+   "reward": "Uncut Skill Gem Level 5"
+  },
+  {
+   "name": "The Mad Wolf of Ogham",
+   "namePt": "O Lobo Louco de Ogham",
+   "act": "Act 1",
+   "optional": false,
+   "reward": "Uncut Support Gem"
+  },
+  {
+   "name": "The Hunt Begins",
+   "namePt": "A Caçada Começa",
+   "act": "Act 1",
+   "optional": true
+  },
+  {
+   "name": "Blank Runes",
+   "namePt": "Runas em Branco",
+   "act": "Act 1",
+   "optional": true,
+   "reward": "Lesser Desert Rune"
+  },
+  {
+   "name": "Cracks in the Earth",
+   "namePt": "Rachaduras no Chão",
+   "act": "Act 1",
+   "optional": false,
+   "reward": "100 Gold, Uncut Support Gem"
+  },
+  {
+   "name": "Ancient Beacons",
+   "namePt": "Sinalizadores Antigos",
+   "act": "Act 1",
+   "optional": false
+  },
+  {
+   "name": "The Runeseeker",
+   "namePt": "O Caça-runas",
+   "act": "Act 1",
+   "optional": false,
+   "reward": "Verisium x30"
+  },
+  {
+   "name": "Grim Portents",
+   "namePt": "Presságios Sombrios",
+   "act": "Act 1",
+   "optional": true
+  },
+  {
+   "name": "Grave Tidings",
+   "namePt": "Notícias Funestas",
+   "act": "Act 1",
+   "optional": true
+  },
+  {
+   "name": "Earning Passage",
+   "namePt": "Conquistando a Passagem",
+   "act": "Act 2",
+   "optional": false,
+   "reward": "200 Gold, Uncut Skill Gem Level 5"
+  },
+  {
+   "name": "The Trail of Corruption",
+   "namePt": "A Trilha da Corrupção",
+   "act": "Act 2",
+   "optional": false,
+   "reward": "Uncut Skill Gem Level 7, The Horn of the Vastiri"
+  },
+  {
+   "name": "The City of Seven Waters",
+   "namePt": "A Cidade das Sete Águas",
+   "act": "Act 2",
+   "optional": false,
+   "reward": "400 Gold, Uncut Support Gem"
+  },
+  {
+   "name": "A Theft of Ivory",
+   "namePt": "O Roubo do Marfim",
+   "act": "Act 2",
+   "optional": false,
+   "reward": "400 Gold, Uncut Support Gem"
+  },
+  {
+   "name": "A Crown of Stone",
+   "namePt": "Uma Coroa de Pedra",
+   "act": "Act 2",
+   "optional": false,
+   "reward": "400 Gold, Uncut Support Gem"
+  },
+  {
+   "name": "The Forgotten Prisoner",
+   "namePt": "A Prisioneira Esquecida",
+   "act": "Act 2",
+   "optional": false
+  },
+  {
+   "name": "Back in the Bottle",
+   "namePt": "De Volta à Garrafa",
+   "act": "Act 2",
+   "optional": false
+  },
+  {
+   "name": "Tradition's Toll",
+   "namePt": "O Preço da Tradição",
+   "act": "Act 2",
+   "optional": true,
+   "reward": "Book of Specialisation, 2 Passive Skill Points, 2 Passive Respec Points"
+  },
+  {
+   "name": "Ancient Vows",
+   "namePt": "Votos Antigos",
+   "act": "Act 2",
+   "optional": true
+  },
+  {
+   "name": "The Well of Souls",
+   "namePt": "O Poço das Almas",
+   "act": "Act 2",
+   "optional": true
+  },
+  {
+   "name": "Ancient Beacons",
+   "namePt": "Sinalizadores Antigos",
+   "act": "Act 2",
+   "optional": false
+  },
+  {
+   "name": "The Runeseeker",
+   "namePt": "O Caça-runas",
+   "act": "Act 2",
+   "optional": false
+  },
+  {
+   "name": "Desert Omens",
+   "namePt": "Presságios do Deserto",
+   "act": "Act 2",
+   "optional": true
+  },
+  {
+   "name": "Ash and Bone",
+   "namePt": "Cinzas e Ossos",
+   "act": "Act 2",
+   "optional": true
+  },
+  {
+   "name": "Legacy of the Vaal",
+   "namePt": "Legado dos Vaal",
+   "act": "Act 3",
+   "optional": false,
+   "reward": "Waystone (Tier 1)"
+  },
+  {
+   "name": "The Slithering Dead",
+   "namePt": "Os Mortos Rastejantes",
+   "act": "Act 3",
+   "optional": true,
+   "reward": "Venom Draught of Stone, Artificer's Orb"
+  },
+  {
+   "name": "Treasures of Utzaal",
+   "namePt": "Tesouros de Utzaal",
+   "act": "Act 3",
+   "optional": true,
+   "reward": "1000 Gold, Uncut Skill Gem Level 11, Artificer's Orb"
+  },
+  {
+   "name": "Tribal Vengeance",
+   "namePt": "Vingança Tribal",
+   "act": "Act 3",
+   "optional": true,
+   "reward": "Thawing Charm"
+  },
+  {
+   "name": "Ancient Beacons",
+   "namePt": "Sinalizadores Antigos",
+   "act": "Act 3",
+   "optional": false
+  },
+  {
+   "name": "The Runeseeker",
+   "namePt": "O Caça-runas",
+   "act": "Act 3",
+   "optional": false
+  },
+  {
+   "name": "Savage Wilds",
+   "namePt": "Ermos Selvagens",
+   "act": "Act 3",
+   "optional": true
+  },
+  {
+   "name": "Blood Offerings",
+   "namePt": "Oferendas Sanguíneas",
+   "act": "Act 3",
+   "optional": true
+  },
+  {
+   "name": "The Search",
+   "namePt": "A Busca",
+   "act": "Act 4",
+   "optional": false,
+   "reward": "Boat Charter"
+  },
+  {
+   "name": "The Blind Beast",
+   "namePt": "A Fera Cega",
+   "act": "Act 4",
+   "optional": true,
+   "reward": "Sulphite Potion, Uncut Skill Gem Level 12"
+  },
+  {
+   "name": "Shrike Island",
+   "namePt": "Ilha dos Peneireiros",
+   "act": "Act 4",
+   "optional": false,
+   "reward": "Ruby Ring, Uncut Skill Gem Level 12"
+  },
+  {
+   "name": "Land of the Kin",
+   "namePt": "Terra do Clã da Família",
+   "act": "Act 4",
+   "optional": false
+  },
+  {
+   "name": "Utopia",
+   "act": "Act 4",
+   "optional": false
+  },
+  {
+   "name": "Whakapanu Island",
+   "namePt": "Ilha Whakapanu",
+   "act": "Act 4",
+   "optional": true,
+   "reward": "Uncut Skill Gem Level 12"
+  },
+  {
+   "name": "Abandoned Prison",
+   "namePt": "Prisão Abandonada",
+   "act": "Act 4",
+   "optional": true,
+   "reward": "Amber Amulet, Uncut Skill Gem Level 12"
+  },
+  {
+   "name": "Tribal Medicine",
+   "namePt": "Remédio Tribal",
+   "act": "Act 4",
+   "optional": true,
+   "reward": "Kaom's Lesson"
+  },
+  {
+   "name": "Dark Mists",
+   "namePt": "Brumas Sombrias",
+   "act": "Act 4",
+   "optional": false,
+   "reward": "Verisium Spikes"
+  },
+  {
+   "name": "Dark Mists",
+   "namePt": "Brumas Sombrias",
+   "act": "Act 4",
+   "optional": false,
+   "reward": "Mist-shrouded Tome, 7500 Gold, Uncut Skill Gem Level 13"
+  },
+  {
+   "name": "The Runeseeker",
+   "namePt": "O Caça-runas",
+   "act": "Act 4",
+   "optional": true,
+   "reward": "Verisium x300"
+  },
+  {
+   "name": "Trial of the Ancestors",
+   "namePt": "Provação dos Ancestrais",
+   "act": "Act 4",
+   "optional": true,
+   "reward": "Tattoo of Hinekora"
+  },
+  {
+   "name": "Greater Blank Runes",
+   "namePt": "Runas em Branco Maiores",
+   "act": "Act 4",
+   "optional": true,
+   "reward": "Greater Desert Rune"
+  },
+  {
+   "name": "Tawhoa's Test",
+   "namePt": "Teste de Tawhoa",
+   "act": "Act 4",
+   "optional": true,
+   "reward": "Dexterity Tattoo of Tawhoa"
+  },
+  {
+   "name": "Tasalio's Test",
+   "namePt": "Teste de Tasalio",
+   "act": "Act 4",
+   "optional": true,
+   "reward": "Intelligence Tattoo of Tasalio"
+  },
+  {
+   "name": "Ngamahu's Test",
+   "namePt": "Teste de Ngamahu",
+   "act": "Act 4",
+   "optional": true,
+   "reward": "Strength Tattoo of Ngamahu"
+  },
+  {
+   "name": "Siren Pearl",
+   "namePt": "Pérola da Sereia",
+   "act": "Act 4",
+   "optional": true,
+   "reward": "Pearlescent Amulet"
+  },
+  {
+   "name": "Siege of Oriath",
+   "namePt": "Cerco de Oriath",
+   "act": "Act 4",
+   "optional": false,
+   "reward": "Book of Specialisation"
+  },
+  {
+   "name": "Hostile Takeover",
+   "namePt": "Tomada Violenta",
+   "act": "Act 4",
+   "optional": true
+  },
+  {
+   "name": "Fate of the Vaal",
+   "namePt": "Destino dos Vaal",
+   "act": "Act 4",
+   "optional": false
+  },
+  {
+   "name": "Blood in the Water",
+   "namePt": "Sangue na Água",
+   "act": "Act 4",
+   "optional": true
+  },
+  {
+   "name": "Tidal Omens",
+   "act": "Act 4",
+   "optional": true,
+   "namePt": "Presságios das Mares"
+  },
+  {
+   "name": "The Siege of Oriath",
+   "act": "Act 5",
+   "optional": false,
+   "namePt": "O Cerco de Oriath"
+  },
+  {
+   "name": "Infiltrating Oriath",
+   "act": "Act 5",
+   "optional": false,
+   "namePt": "Infiltrando-se em Oriath"
+  },
+  {
+   "name": "Plumbing the Depths",
+   "act": "Act 5",
+   "optional": true,
+   "reward": "Scroll of Wisdom",
+   "namePt": "Encarando as Profundezas"
+  },
+  {
+   "name": "Trarthan Gladiator",
+   "act": "Act 5",
+   "optional": true,
+   "reward": "Detailed Mitts",
+   "namePt": "Gladiador Trarthano"
+  },
+  {
+   "name": "Pinned Down",
+   "act": "Act 5",
+   "optional": false,
+   "reward": "Reefsteel Greaves",
+   "namePt": "Aprisionado"
+  },
+  {
+   "name": "Pleasure and Pain",
+   "act": "Act 5",
+   "optional": false,
+   "reward": "Rogue's Marker x5",
+   "namePt": "Prazer e Pesar"
+  },
+  {
+   "name": "No Rest for the Blighted",
+   "act": "Act 5",
+   "optional": false,
+   "reward": "[DNT-UNUSED] Blighted Core Bomb",
+   "namePt": "Infestados e sem Descanso"
+  },
+  {
+   "name": "Recruit the Ezomytes",
+   "act": "Act 6",
+   "optional": false,
+   "namePt": "Recrute os ezomytas"
+  },
+  {
+   "name": "Recruit the Maraketh",
+   "act": "Act 6",
+   "optional": false,
+   "namePt": "Recrute os maraketh"
+  },
+  {
+   "name": "Recruit the Vaal",
+   "act": "Act 6",
+   "optional": false,
+   "namePt": "Recrute os vaal"
+  },
+  {
+   "name": "Clearing the Way",
+   "act": "Act 6",
+   "optional": true,
+   "reward": "Book of Specialisation",
+   "namePt": "Liberando o Caminho"
+  },
+  {
+   "name": "Howling Winds",
+   "act": "Act 6",
+   "optional": true,
+   "reward": "Book of Specialisation",
+   "namePt": "Ventos Uivantes"
+  },
+  {
+   "name": "Shadow Over Ogham",
+   "act": "Act 6",
+   "optional": true,
+   "namePt": "Sombras Sobre Ogham"
+  },
+  {
+   "name": "Sands of Ruin",
+   "act": "Act 6",
+   "optional": true,
+   "namePt": "Areias de Ruína"
+  },
+  {
+   "name": "Death in the Ranges",
+   "act": "Act 6",
+   "optional": true,
+   "namePt": "Morte nas Cordilheiras"
+  }
+ ]
+}

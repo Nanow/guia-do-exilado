@@ -1,0 +1,346 @@
+{
+  "id": "craft-basico",
+  "title": "Craft básico",
+  "category": "crafting",
+  "level": "iniciante",
+  "readMin": 6,
+  "cover": "guias/craft-basico.webp",
+  "desc": "Aprenda a transformar uma base comum em um equipamento útil e saiba quando vale a pena investir suas moedas.",
+  "chapters": [
+    {
+      "id": "raridades",
+      "title": "Raridades e afixos",
+      "intro": "Antes de gastar qualquer moeda, entenda o que o item pode ter. A raridade define quantos modificadores (afixos) ele aceita.",
+      "blocks": [
+        {
+          "t": "image",
+          "src": "guias/craft-basico.webp",
+          "alt": "Um arco normal, mágico e raro, com os orbes de craft abaixo"
+        },
+        {
+          "t": "rarity",
+          "items": [
+            {
+              "cls": "normal",
+              "desc": "Nenhum modificador. É a base \"branca\", o ponto de partida do craft."
+            },
+            {
+              "cls": "magic",
+              "desc": "Até 2 modificadores: 1 prefixo e 1 sufixo."
+            },
+            {
+              "cls": "rare",
+              "desc": "Até 6 modificadores: 3 prefixos e 3 sufixos."
+            },
+            {
+              "cls": "unique",
+              "desc": "Modificadores próprios e fixos. Não passa pelo craft comum."
+            }
+          ]
+        },
+        {
+          "t": "p",
+          "text": "**Prefixos e sufixos** são duas \"gavetas\" separadas. Se um raro já tem 3 prefixos, os próximos orbes só conseguem rolar sufixos (e vice-versa). Por isso o resultado de cada moeda depende dos espaços que sobraram."
+        },
+        {
+          "t": "p",
+          "text": "**Nível do item (iLvl)** limita os tiers: cada modificador tem um nível mínimo, então itens de nível baixo não rolam os melhores (T1 é o melhor tier). Confira o iLvl da base antes de investir. As versões maiores e perfeitas dos orbes (como {name:Greater Exalted Orb} e {name:Perfect Exalted Orb}) só rolam modificadores a partir de um nível mínimo, o que corta os tiers fracos."
+        },
+        {
+          "t": "callout",
+          "kind": "info",
+          "text": "Quer saber o que uma base pode rolar? Segure o mouse sobre o item e aperte a omnikey: o Guia mostra botões para o PoE2DB (modificadores) e para o Craft of Exile já com o seu item."
+        }
+      ]
+    },
+    {
+      "id": "normal-magico",
+      "title": "Do normal ao mágico",
+      "intro": "O primeiro passo de quase todo craft é transformar a base normal em mágica, só para ver o que ela rola.",
+      "blocks": [
+        {
+          "t": "flow",
+          "before": {
+            "name": "Plate Gauntlets",
+            "rarity": "normal",
+            "mods": [],
+            "empty": "Sem modificadores"
+          },
+          "cur": "Orb of Transmutation",
+          "after": {
+            "name": "Plate Gauntlets",
+            "rarity": "magic",
+            "mods": [
+              "+35 to maximum Life"
+            ],
+            "empty": ""
+          },
+          "note": "{name:Orb of Transmutation}: transforma um item **normal** em **mágico**, com 1 modificador aleatório."
+        },
+        {
+          "t": "flow",
+          "before": {
+            "name": "Plate Gauntlets",
+            "rarity": "magic",
+            "mods": [
+              "+35 to maximum Life"
+            ],
+            "empty": ""
+          },
+          "cur": "Orb of Augmentation",
+          "after": {
+            "name": "Plate Gauntlets",
+            "rarity": "magic",
+            "mods": [
+              "+35 to maximum Life",
+              "+18% to Fire Resistance"
+            ],
+            "empty": ""
+          },
+          "note": "{name:Orb of Augmentation}: adiciona **1 modificador aleatório** a um item mágico que ainda tenha espaço (o máximo é 2)."
+        },
+        {
+          "t": "cur",
+          "items": [
+            {
+              "cur": "Orb of Transmutation",
+              "name": "{name:Orb of Transmutation}",
+              "desc": "Normal → Mágico com 1 modificador. Existem também {name:Greater Orb of Transmutation} (modificadores a partir do nível 44) e {name:Perfect Orb of Transmutation} (a partir do nível 70)."
+            },
+            {
+              "cur": "Orb of Augmentation",
+              "name": "{name:Orb of Augmentation}",
+              "desc": "Só em itens mágicos: adiciona 1 modificador aleatório, sem remover nem rerrolar os que já existem."
+            }
+          ]
+        },
+        {
+          "t": "callout",
+          "kind": "good",
+          "text": "Modificadores úteis? Continue o craft: o próximo capítulo mostra como chegar ao raro sem perdê-los."
+        },
+        {
+          "t": "callout",
+          "kind": "bad",
+          "text": "Modificadores ruins? {name:Orb of Alchemy} rerrola o item como raro com 4 modificadores novos; ou troque de base: bases comuns costumam ser baratas."
+        }
+      ]
+    },
+    {
+      "id": "magico-raro",
+      "title": "Do mágico ao raro",
+      "intro": "Itens raros comportam até 6 modificadores. Há três caminhos principais, e a escolha depende do que você quer manter.",
+      "blocks": [
+        {
+          "t": "cur",
+          "items": [
+            {
+              "cur": "Regal Orb",
+              "name": "{name:Regal Orb}",
+              "desc": "Mágico → Raro **mantendo** os modificadores atuais e adicionando 1 novo. A versão {name:Greater Regal Orb} rola modificadores a partir do nível 35."
+            },
+            {
+              "cur": "Orb of Alchemy",
+              "name": "{name:Orb of Alchemy}",
+              "desc": "Normal **ou** mágico → Raro com 4 modificadores aleatórios. Os modificadores que o item já tinha **não** são mantidos."
+            },
+            {
+              "cur": "Lesser Essence of Alacrity",
+              "name": "Essências",
+              "desc": "Mágico → Raro com 1 modificador **garantido**, definido pela essência e pelo tipo de equipamento. Existem em vários níveis, como {name:Lesser Essence of Alacrity} e {name:Greater Essence of Alacrity}. Confira a descrição antes de usar."
+            }
+          ]
+        },
+        {
+          "t": "table",
+          "head": [
+            "Quando usar",
+            "Escolha"
+          ],
+          "rows": [
+            [
+              "O mágico tem modificadores bons e você quer ficar com eles",
+              "{name:Regal Orb}"
+            ],
+            [
+              "A base está limpa (ou os modificadores são ruins) e você quer rolar 4 de uma vez",
+              "{name:Orb of Alchemy}"
+            ],
+            [
+              "Você quer garantir um modificador específico",
+              "Essência compatível"
+            ]
+          ]
+        },
+        {
+          "t": "flow",
+          "before": {
+            "name": "Plate Gauntlets",
+            "rarity": "magic",
+            "mods": [
+              "+35 to maximum Life",
+              "+18% to Fire Resistance"
+            ],
+            "empty": ""
+          },
+          "cur": "Regal Orb",
+          "after": {
+            "name": "Plate Gauntlets",
+            "rarity": "rare",
+            "mods": [
+              "+35 to maximum Life",
+              "+18% to Fire Resistance",
+              "22% increased Armour"
+            ],
+            "empty": ""
+          },
+          "note": "{name:Regal Orb}: mantém os dois modificadores e acrescenta um terceiro."
+        },
+        {
+          "t": "callout",
+          "kind": "warn",
+          "text": "O item raro raramente nasce pronto: o resto do craft acontece no capítulo seguinte."
+        }
+      ]
+    },
+    {
+      "id": "raro",
+      "title": "Melhorando um item raro",
+      "intro": "Com o raro em mãos, cada orbe faz uma coisa bem específica. Saber qual usar evita desperdício.",
+      "blocks": [
+        {
+          "t": "cur",
+          "items": [
+            {
+              "cur": "Exalted Orb",
+              "name": "{name:Exalted Orb}",
+              "desc": "Adiciona **1 modificador aleatório** a um raro (o limite é 6). {name:Greater Exalted Orb}: nível mínimo 35. {name:Perfect Exalted Orb}: nível mínimo 50."
+            },
+            {
+              "cur": "Chaos Orb",
+              "name": "{name:Chaos Orb}",
+              "desc": "**Remove 1 modificador aleatório e adiciona 1 novo** em um raro. A versão {name:Perfect Chaos Orb} rola modificadores a partir do nível 50."
+            },
+            {
+              "cur": "Orb of Annulment",
+              "name": "{name:Orb of Annulment}",
+              "desc": "Remove **1 modificador aleatório** de um mágico ou raro, sem adicionar nada. Útil para tirar um modificador ruim, mas qualquer um pode sair."
+            },
+            {
+              "cur": "Divine Orb",
+              "name": "{name:Divine Orb}",
+              "desc": "Rerrola os **valores numéricos** dos modificadores, sem trocar quais modificadores o item tem."
+            }
+          ]
+        },
+        {
+          "t": "p",
+          "text": "Cada **{game:omen}** é um item que muda o comportamento do próximo orbe. Exemplos: **{name:Omen of Whittling}** (com {name:Chaos Orb}, sai o modificador de menor nível), **{name:Omen of Light}** (com {name:Orb of Annulment}, saem só modificadores profanados), **{name:Omen of Greater Exaltation}** ({name:Exalted Orb} adiciona dois modificadores) e os pares como **{name:Omen of Sinistral Exaltation}** e **{name:Omen of Dextral Exaltation}** (limitam o resultado a prefixos ou a sufixos)."
+        },
+        {
+          "t": "tree"
+        },
+        {
+          "t": "callout",
+          "kind": "warn",
+          "text": "Cuidado: **{name:Fracturing Orb}** trava 1 modificador aleatório de um raro com 4 ou mais modificadores (não dá para desfazer), e **{name:Vaal Orb}** corrompe o item, com resultado imprevisível e sem possibilidade de novas modificações. Deixe esses para o final, e só com o item pronto."
+        }
+      ]
+    },
+    {
+      "id": "acabamento",
+      "title": "Acabamento: soquetes, runas e qualidade",
+      "intro": "Depois do craft principal, o acabamento custa pouco e rende bastante.",
+      "blocks": [
+        {
+          "t": "cur",
+          "items": [
+            {
+              "cur": "Artificer's Orb",
+              "name": "{name:Artificer's Orb}",
+              "desc": "Adiciona um soquete de aumento (augment socket) a um equipamento compatível. Aplique com o botão direito no orbe e clique no item."
+            },
+            {
+              "cur": "Greater Rune of Alacrity",
+              "name": "{game:Rune}s",
+              "desc": "Encaixam nos soquetes e dão atributos extras (dano, resistências, vida e outros). Existem em vários níveis, como {name:Greater Rune of Alacrity}, com requisito de nível."
+            }
+          ]
+        },
+        {
+          "t": "table",
+          "head": [
+            "Moeda de qualidade",
+            "Melhora a qualidade de"
+          ],
+          "rows": [
+            [
+              "{name:Blacksmith's Whetstone}",
+              "Arma marcial"
+            ],
+            [
+              "{name:Armourer's Scrap}",
+              "Armadura"
+            ],
+            [
+              "{name:Arcanist's Etcher}",
+              "Varinha, cajado e cetro"
+            ],
+            [
+              "{name:Glassblower's Bauble}",
+              "{game:Flask}"
+            ],
+            [
+              "{name:Gemcutter's Prism}",
+              "Gema de habilidade"
+            ]
+          ]
+        },
+        {
+          "t": "p",
+          "text": "O limite padrão de qualidade é **20%**, com poucas exceções. Em armas, cada ponto costuma somar dano físico; em armaduras, atributos defensivos."
+        }
+      ]
+    },
+    {
+      "id": "oficina",
+      "title": "Simulador de craft",
+      "intro": "Aprenda praticando, sem gastar suas moedas no jogo.",
+      "blocks": [
+        {
+          "t": "workshop"
+        },
+        {
+          "t": "callout",
+          "kind": "info",
+          "text": "A oficina é didática: usa modificadores ilustrativos e não reproduz os pesos, tiers, grupos de afixos nem as probabilidades reais do jogo. Para números de verdade, use o Craft of Exile."
+        },
+        {
+          "t": "p",
+          "text": "Fontes consultadas em 28/11/2026 (PoE2DB mostrava a liga Runes of Aldur, v0.5). As regras de craft mudam a cada patch: confira os links antes de investir muito."
+        },
+        {
+          "t": "links",
+          "items": [
+            {
+              "label": "PoE2DB: Crafting",
+              "url": "https://poe2db.tw/us/Crafting"
+            },
+            {
+              "label": "PoE2DB: Item Rarity",
+              "url": "https://poe2db.tw/us/Item_Rarity"
+            },
+            {
+              "label": "PoE2DB: Essence",
+              "url": "https://poe2db.tw/us/Essence"
+            },
+            {
+              "label": "Craft of Exile (PoE2)",
+              "url": "https://www.craftofexile.com/?game=poe2"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

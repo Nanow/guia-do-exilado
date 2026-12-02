@@ -1,0 +1,6 @@
+#!/bin/sh
+# Entrada do AppImage. O próprio runtime do AppImage define $APPIMAGE (o arquivo .AppImage) e $APPDIR (onde ele
+# foi montado); o atualizador usa o $APPIMAGE para se trocar no lugar. Nada mais é preciso: o binário não tem
+# dependência além da glibc, e o que ele carrega em tempo de execução (Wayland, xkbcommon, Vulkan/EGL) vem do sistema.
+HERE="$(dirname "$(readlink -f "$0")")"
+exec "$HERE/usr/bin/guia-do-exilado" "$@"

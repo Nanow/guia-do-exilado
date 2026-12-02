@@ -1,0 +1,89 @@
+# Chaves do porte em Rust: Configurações completas e Ajuda — Fase 5c.
+# Escrito à mão, como o pt-BR.lang/en.lang desta pasta. Uma chave mora num arquivo só (teste nenhuma_chave_do_porte_repetida).
+
+# ── seções ──
+set.about.sub = Licença, segurança e as fontes do projeto.
+set.group.window = Janela do Guia
+set.esc.linux = Mostra o app por cima do jogo. No Linux só funciona no modo que lê o teclado (Atalhos).
+
+# ── overlays ──
+set.group.feat = Ajustes de cada função
+set.feat.campaign = Guia, cronômetro e HUD
+set.feat.campaign.d = Campanha → Ajustes: início de liga, opcionais, pausas do cronômetro, opacidade do HUD.
+set.feat.maps = Popups de {game:waystone} e de item
+set.feat.maps.d = Mapas → Ajustes: o resumo, os modificadores neutros, a omnikey.
+set.feat.regex = Menu rápido de regex
+set.feat.regex.d = Regex → Ajustes: só favoritas, fechar depois de escolher, colar na busca do vendedor.
+set.overlays.keys = Os menus de regex e de macros abrem pelo atalho (Configurações → Atalhos).
+
+# ── integração com o jogo ──
+set.group.log = Client.txt
+set.group.match = Personagem e janela
+set.log.path.ph = /caminho/até/logs/Client.txt
+set.log.path.d = Escolha um dos arquivos achados ou escreva o caminho. Enter salva.
+set.game.note = O Guia só lê o Client.txt e o nome da janela em foco. Nada disso sai do seu computador.
+
+# ── atalhos: o modo no Linux ──
+set.hk.mode = Como os atalhos chegam ao Guia
+set.hk.mode.pick = Modo dos atalhos
+set.hk.mode.compositor = Atalho do sistema
+set.hk.mode.evdev = Ler o teclado
+set.hk.mode.compositor.d = Você cria no COSMIC um atalho para cada ação, e o sistema chama o Guia. O Guia não lê o teclado.
+set.hk.mode.evdev.d = O Guia lê o teclado e reage às combinações daqui de baixo, só com o PoE 2 em foco.
+set.hk.mode.restart = O modo novo vale na próxima vez que o Guia abrir (Sair pela bandeja e abrir de novo). As teclas valem na hora.
+set.hk.privacy = Ler o teclado: o que isso quer dizer
+set.hk.privacy.1 = No Linux um programa comum não pode registrar atalho global. Para ouvir as teclas, o Guia lê /dev/input, que é o teclado inteiro do sistema.
+set.hk.privacy.2 = O filtro é no mesmo instante: só as combinações desta tela, e só com o PoE 2 em foco. Nenhuma tecla é guardada nem gravada em arquivo — nem no debug.log.
+set.hk.privacy.3 = A tecla não é consumida: o jogo também a recebe (o CapsLock, por exemplo, alterna no jogo). Prefere que o Guia não leia o teclado? Use o atalho do sistema.
+set.hk.system = Atalho do sistema
+set.hk.system.1 = Cada ação é um comando, mostrado embaixo do nome: crie nos atalhos personalizados do COSMIC um atalho que rode esse comando. O sistema consome a tecla, como no Windows.
+set.hk.system.2 = As teclas desta tela continuam valendo para a Ajuda e para quem abrir o Guia no modo que lê o teclado.
+set.hk.more = Outras ações por atalho
+set.hk.script.d = O script da pasta do Guia cria os atalhos do COSMIC sozinho (F6 a F10), e só mexe nas linhas que chamam o Guia.
+
+# ── atalhos: avisos ──
+set.hk.noInput = O Guia não consegue ler o teclado
+set.hk.noInput.d = O sistema recusou a leitura de /dev/input, então nenhum atalho deste modo chega ao Guia.
+set.hk.fix.input = Para corrigir: adicione seu usuário ao grupo input (sudo usermod -aG input $USER) e entre de novo na sessão. Ou use o atalho do sistema, que não precisa disso.
+set.hk.noUinput = O Guia não consegue mandar teclas ao jogo
+set.hk.noUinput.d = O sistema recusou o /dev/uinput: a omnikey, as macros e o colar na busca do vendedor não funcionam.
+set.hk.fix.uinput = Para corrigir: carregue o módulo (sudo modprobe uinput) e crie uma regra do udev que dê o /dev/uinput ao grupo input, por exemplo KERNEL=="uinput", GROUP="input", MODE="0660". Depois, saia e entre de novo na sessão.
+set.hk.recheck = Verificar de novo
+set.hk.nogame.linux = O Guia não achou a janela do Path of Exile 2. Se o jogo está aberto e usa outro título (GeForce NOW, outro cliente), escreva um trecho do título em Integração com o jogo → Título da janela do jogo. Com o jogo fechado, o aviso some sozinho quando ele abrir.
+set.hk.conflict.title = Atalhos na mesma combinação
+set.hk.conflict.linux = Só o primeiro de cada combinação vale. Troque a tecla de um deles aqui embaixo.
+set.hk.clash = Mesma combinação de: {names}
+set.hk.rejected = Atalhos que não entraram
+set.hk.press = Aperte a tecla…
+set.hk.clear = Limpar
+set.hk.needsMod = Letras, números, espaço e setas sozinhos são do jogo: junte Ctrl, Alt ou Shift. F1 a F12 valem sozinhas.
+set.hk.unsupported = Essa tecla o Guia não consegue vigiar. Escolha outra.
+hotkey.reject.empty = sem tecla
+hotkey.reject.unsupported = tecla que o Guia não conhece
+hotkey.reject.duplicate = combinação repetida
+hotkey.reject.nodevice = nenhum teclado tem essa tecla
+hotkey.reject.noaccess = sem permissão em /dev/input
+hotkey.reject.compositor = o atalho do sistema não avisa quando a tecla é solta
+
+# ── preço ──
+set.group.price = Checagem de preço
+set.price.league.loading = Buscando as ligas no site de trade…
+set.price.league.fail = Não deu para buscar as ligas agora.
+set.price.league.reload = Buscar as ligas de novo
+
+# ── versão ──
+set.upd.port = Versão em Rust, em teste.
+
+# ── sobre ──
+set.about.by = Desenvolvido por Zahduk
+set.about.license = Código aberto · licença MIT
+set.about.safety.linux = No Linux, ler o teclado é opcional (Configurações → Atalhos) e filtra na hora: só as combinações escolhidas, só com o jogo em foco, sem gravar tecla nenhuma.
+set.about.exileui = Exile-UI — Copyright (c) 2022 Lailloken — MIT License.
+
+# ── ajuda ──
+help.compositor = No modo do atalho do sistema, cada ação é o comando ao lado do nome, ligado a uma tecla no COSMIC. As teclas abaixo são as das Configurações.
+set.price.core.game = Preços menores que 1 {divine} aparecem nesta moeda.
+
+# ── o (!) do cabeçalho ──
+alert.access = Atenção: o Guia não tem acesso ao teclado do sistema. Clique para ver como resolver.
+alert.hotkeys.linux = Atenção: há atalhos em conflito ou que não entraram. Clique para ver quais.

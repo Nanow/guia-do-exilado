@@ -1,0 +1,81 @@
+//! Desenha as seções das Configurações e a Ajuda em PNG, **sem abrir janela**, do tamanho que têm na janela do app.
+//!
+//! ```bash
+//! cargo run -p gde-ui --example configuracoes -- /tmp/configuracoes
+//! ```
+//!
+//! Os atalhos saem com os avisos ligados (acesso negado, um conflito, um atalho recusado), para conferir o desenho de
+//! cada um; a Ajuda sai nos dois modos dos atalhos.
+
+use std::path::PathBuf;
+
+use iced::Size;
+
+use gde_core::config::{GameNames, LinuxHotkeys};
+use gde_core::{Dictionary, UiLang};
+use gde_platform::access::{Access, Door};
+use gde_platform::platform::{RejectReason, Rejected};
+use gde_platform::{HotkeyMode, HotkeyReport, LogStatus};
+use gde_ui::motion::Pace;
+use gde_ui::overlays::headless;
+use gde_ui::screens::{help, settings};
+use gde_ui::theme::{self as tk, Theme};
+
+fn main() {
+    let dir = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "/tmp/configuracoes".into()));
+    std::fs::create_dir_all(&dir).expect("a pasta das capturas");
+    // Alta o bastante para a seção inteira caber sem rolar (a janela padrão tem 723 de conteúdo).
+    let (width, height) = (1320.0_f32, 1700.0_f32);
+    for lang in UiLang::ALL {
+        let mut config = gde_core::config::prepare(None, lang).config;
+        config.ui.game_names = if lang == UiLang::PtBr { GameNames::Pt } else { GameNames::En };
+        let scale = config.app_scale() as f32;
+        let units = Size::new(width / scale, height / scale);
+        let theme = Theme::for_width(units.width).at(scale);
+        let dict = Dictionary::new(lang).with_game(config.ui.game_names);
+        let facts = settings::Facts {
+            version: "0.6.0",
+            log_status: LogStatus::Ok,
+            log_file: Some(std::path::Path::new(
+                "/home/jogador/.local/share/Steam/steamapps/common/Path of Exile 2/logs/Client.txt",
+            )),
+            game_open: Some(false),
+            updates: None,
+        };
+        for (name, mode) in [("sistema", None), ("evdev", Some(LinuxHotkeys::Evdev))] {
+            config.hotkeys.linux_mode = mode;
+            config.hotkeys.next = "Ctrl+D".into();
+            for section in settings::Section::READY {
+                let mut state = settings::State::default();
+                let _ = state.update(settings::Message::SetSection(section), &mut config);
+                state.set_logs(Vec::new());
+                state.set_access(Access { input: Door::Denied, uinput: Door::Open });
+                state.set_hotkey_report(HotkeyReport {
+                    mode: HotkeyMode::Evdev,
+                    accepted: vec![],
+                    rejected: vec![Rejected { id: "omnikey".into(), accel: "Capslock".into(), reason: RejectReason::NoAccess }],
+                });
+                if section == settings::Section::Hotkeys {
+                    let _ = state.update(settings::Message::Arm("prev"), &mut config);
+                }
+                let view = state.view(theme, dict, Pace::POSED, &config, facts);
+                let (w, h, pixels) = headless::picture(view, units, scale, tk::BG);
+                let key = section.label_key().trim_start_matches("set.nav.");
+                let file = dir.join(format!("{key}-{name}-{}.png", lang.tag()));
+                image::RgbaImage::from_raw(w, h, pixels).expect("a imagem").save(&file).expect("o PNG");
+            }
+            let panel = help::view(
+                theme,
+                dict,
+                &config,
+                "0.6.0",
+                settings::Message::Help(false),
+                settings::Message::HelpCustomize,
+            );
+            let (w, h, pixels) = headless::picture(panel, units, scale, tk::BG);
+            let file = dir.join(format!("ajuda-{name}-{}.png", lang.tag()));
+            image::RgbaImage::from_raw(w, h, pixels).expect("a imagem").save(&file).expect("o PNG");
+        }
+    }
+    println!("capturas em {}", dir.display());
+}

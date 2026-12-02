@@ -1,0 +1,110 @@
+//! Progresso guardado em `state.json`, no **mesmo formato do app atual** (`PersistedState` de
+//! `models.ts` e os padrões de `state.service.ts`).
+//!
+//! Os dois apps leem o mesmo arquivo até a Fase 7 fechar, então os nomes dos campos são os de hoje.
+
+use serde::{Deserialize, Serialize};
+
+/// Onde o jogador parou no guia.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GuideState {
+    pub step_id: Option<String>,
+}
+
+/// Uma campanha cronometrada: um tempo por ato.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TimerRun {
+    pub id: String,
+    /// Quando começou, em ISO-8601 (`toISOString()` no app atual).
+    pub started_at: String,
+    /// Segundos de cada ato, sempre com [`crate::timer::TIMER_ACTS`] posições.
+    pub acts: Vec<f64>,
+    pub finished: bool,
+}
+
+/// Estado do cronômetro.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TimerState {
+    pub run: Option<TimerRun>,
+    pub current_act: u32,
+    pub manual_pause: bool,
+}
+
+impl Default for TimerState {
+    fn default() -> Self {
+        Self {
+            run: None,
+            // Começa no Ato 1, como o `EMPTY` do app atual.
+            current_act: 1,
+            manual_pause: false,
+        }
+    }
+}
+
+/// O `state.json` inteiro.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PersistedState {
+    pub guide: GuideState,
+    pub timer: TimerState,
+    /// Campanhas anteriores, da mais nova para a mais velha.
+    pub history: Vec<TimerRun>,
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn arquivo_vazio_comeca_no_ato_1() {
+        let estado: PersistedState = serde_json::from_str("{}").unwrap();
+        assert_eq!(estado.timer.current_act, 1);
+        assert_eq!(estado.timer.run, None);
+        assert!(!estado.timer.manual_pause);
+        assert_eq!(estado.guide.step_id, None);
+        assert!(estado.history.is_empty());
+    }
+
+    #[test]
+    fn grava_com_os_nomes_de_hoje() {
+        let estado = PersistedState {
+            guide: GuideState {
+                step_id: Some("a1-02".into()),
+            },
+            timer: TimerState {
+                run: Some(TimerRun {
+                    id: "x".into(),
+                    started_at: "2026-11-30T12:00:00.000Z".into(),
+                    acts: vec![1.5, 0.0],
+                    finished: false,
+                }),
+                current_act: 2,
+                manual_pause: true,
+            },
+            history: Vec::new(),
+        };
+        let texto = serde_json::to_string(&estado).unwrap();
+        assert!(texto.contains("\"stepId\":\"a1-02\""), "{texto}");
+        assert!(texto.contains("\"startedAt\""), "{texto}");
+        assert!(texto.contains("\"currentAct\":2"), "{texto}");
+        assert!(texto.contains("\"manualPause\":true"), "{texto}");
+        // Ida e volta sem perder nada.
+        assert_eq!(
+            serde_json::from_str::<PersistedState>(&texto).unwrap(),
+            estado
+        );
+    }
+
+    /// O app atual junta o guardado com o padrão num nível só (`{...EMPTY.timer, ...s.timer}`), então
+    /// uma seção pela metade não apaga o resto.
+    #[test]
+    fn secao_pela_metade_mantem_o_padrao() {
+        let estado: PersistedState =
+            serde_json::from_str(r#"{"timer":{"manualPause":true}}"#).unwrap();
+        assert!(estado.timer.manual_pause);
+        assert_eq!(estado.timer.current_act, 1);
+    }
+}

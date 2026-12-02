@@ -1,0 +1,459 @@
+//! Contrato da camada de sistema: o que o app precisa do sistema operacional, e nada mais.
+//!
+//! O app atual tem esse contrato espalhado em `electron/win32.cjs` (foco, teclas, área de
+//! transferência) e no `globalShortcut` do Electron (atalhos). Aqui ele vira um trait, para a
+//! Fase 8 trazer o Windows pelo mesmo caminho sem mexer nas telas.
+//!
+//! Correspondência com o app atual, para o porte continuar mecânico:
+//!
+//! | App atual | Porte |
+//! | --- | --- |
+//! | `win32.cjs` → `foregroundInfo`, `matchGame`, `gameWindowExists` | [`linux::focus`](crate::linux::focus) |
+//! | `win32.cjs` → `sendAdvancedCopy`, `copyItemForPrice`, `sendChatPaste`, `sendKeyTap`, `sendCtrlTap` | [`linux::keyboard`](crate::linux::keyboard) |
+//! | `globalShortcut` do Electron (`registerHotkeys` em `main.cjs`) | [`keys`](crate::keys) + [`linux::hotkeys`](crate::linux::hotkeys) |
+//! | `clipboard` do Electron | [`linux::clipboard`](crate::linux::clipboard) |
+//! | `electron/poe-paths.cjs` | [`poe_paths`](crate::poe_paths) |
+//! | `electron/log-watcher.cjs` | [`log_watcher`](crate::log_watcher) |
+//! | `src/app/core/log-watcher.service.ts` | [`log_state`](crate::log_state) |
+
+use gde_core::overlay::{Point, Screen};
+use gde_core::UiLang;
+
+use crate::keys::Chord;
+
+/// Contrato do ícone na bandeja.
+///
+/// Existe pelo mesmo motivo do [`Platform`]: a janela principal guarda o ícone **pelo contrato**,
+/// não pela implementação, então `gde-ui` não precisa de um `#[cfg(target_os = …)]` por uso. No
+/// Linux quem cumpre é [`crate::tray::Tray`] (StatusNotifierItem); o Windows entra na Fase 8 por
+/// aqui. Onde não houver bandeja, não há implementação nenhuma e o app roda sem ícone.
+pub trait TrayIcon: Send {
+    /// Troca o idioma do menu (Configurações → Idioma).
+    fn set_lang(&self, lang: UiLang);
+}
+
+/// Qual regra reconheceu a janela do jogo — o campo `via` do app atual.
+///
+/// Vai para o `debug.log` com o mesmo rótulo de hoje, para os relatos de problema continuarem
+/// comparáveis entre as duas versões. Não é texto de interface.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Strategy {
+    /// Nenhuma regra reconheceu: a janela em foco não é o jogo.
+    #[default]
+    None,
+    /// Classe e título combinam (no Linux: `steam_app_2694490` + `Path of Exile 2`).
+    ClassAndTitle,
+    /// Classe do Steam com título diferente do esperado (cliente traduzido, título vazio).
+    SteamClass,
+    /// Texto que o jogador escolheu nas Configurações (`window.gameTitle`).
+    PlayerTitle,
+    /// Só o título: outro cliente, streaming, janela sem classe conhecida.
+    TitleOnly,
+    /// Só a classe: cliente da GGG sob Wine, por exemplo.
+    ClassOnly,
+    /// Último recurso: o nome do processo dono da janela.
+    Executable,
+}
+
+impl Strategy {
+    /// Rótulo do `debug.log`, igual ao do app atual.
+    pub fn log_label(self) -> &'static str {
+        match self {
+            Self::None => "",
+            Self::ClassAndTitle => "classe+título",
+            Self::SteamClass => "classe do Steam",
+            Self::PlayerTitle => "título do jogador",
+            Self::TitleOnly => "só título",
+            Self::ClassOnly => "só classe",
+            Self::Executable => "executável",
+        }
+    }
+
+    /// Reconheceu o jogo?
+    pub fn matched(self) -> bool {
+        self != Self::None
+    }
+}
+
+/// Qual camada do sistema respondeu quem está em foco. O Linux tenta na ordem medida em §6 do
+/// plano: XWayland primeiro, porque é o que o jogo usa sob Proton.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum FocusSource {
+    /// Ninguém respondeu: o app segue sem detecção de foco (como o Windows sem o `user32`).
+    #[default]
+    None,
+    /// `x11rb` lendo `_NET_ACTIVE_WINDOW` do XWayland.
+    X11,
+    /// `zwlr_foreign_toplevel_manager_v1` (sway, Hyprland). Tem estado de foco.
+    WlrToplevel,
+    /// `ext_foreign_toplevel_list_v1` (COSMIC). **Lista** janelas, não diz qual está em foco.
+    ExtToplevelList,
+}
+
+impl FocusSource {
+    pub fn log_label(self) -> &'static str {
+        match self {
+            Self::None => "nenhuma",
+            Self::X11 => "x11",
+            Self::WlrToplevel => "wlr-toplevel",
+            Self::ExtToplevelList => "ext-toplevel-list",
+        }
+    }
+}
+
+/// Quem está em primeiro plano. Porte do `foregroundInfo()` do `win32.cjs`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Foreground {
+    /// Deu para consultar o sistema. `false` = o app não sabe, e aí **assume o jogo em foco**,
+    /// como o app atual faz quando o `user32` não carrega: melhor agir do que travar tudo.
+    pub available: bool,
+    pub poe_focused: bool,
+    pub via: Strategy,
+    pub source: FocusSource,
+    pub title: String,
+    pub class: String,
+}
+
+impl Default for Foreground {
+    fn default() -> Self {
+        Self {
+            available: false,
+            poe_focused: true,
+            via: Strategy::None,
+            source: FocusSource::None,
+            title: String::new(),
+            class: String::new(),
+        }
+    }
+}
+
+impl Foreground {
+    /// Consulta que funcionou e disse "não é o jogo".
+    pub fn other_window(source: FocusSource, class: String, title: String) -> Self {
+        Self { available: true, poe_focused: false, via: Strategy::None, source, class, title }
+    }
+}
+
+/// Onde o jogo está na área de trabalho. É o que os overlays precisam para nascer no monitor certo e
+/// no tamanho certo.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GamePlace {
+    /// O nome do monitor, como o sistema o chama (`DP-1`). Vazio quando não dá para saber.
+    pub monitor: String,
+    /// O retângulo do monitor, em pixels da área de trabalho.
+    pub screen: Screen,
+    /// O jogo cobre o monitor inteiro. No Linux é quando o clique **não chega** aos overlays: o Wine
+    /// prende o ponteiro (medido, §2 do plano).
+    pub fullscreen: bool,
+}
+
+/// Quantas cópias já houve nesta sessão. Só conta: o que foi copiado não vem junto.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Copies {
+    /// Todas. Serve para saber que o texto que o app pôs já chegou ao lado do jogo.
+    pub all: u64,
+    /// As que podem ser do jogo. No Linux, as feitas do lado X11, que é onde ele está: o que um programa do
+    /// Wayland copia (navegador, gerenciador de senhas) chega lá pelas mãos do compositor, e não entra aqui.
+    pub game_side: u64,
+}
+
+/// Como o app recebe os atalhos globais.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum HotkeyMode {
+    /// Lendo `/dev/input` com evdev. Único caminho que funciona no Wayland hoje (o portal
+    /// `GlobalShortcuts` não existe no COSMIC) e vem com as regras de privacidade de §6.
+    #[default]
+    Evdev,
+    /// O jogador registra o atalho no próprio compositor, que chama `guia-do-exilado --acao <id>`.
+    /// O app **não** lê o teclado neste modo.
+    Compositor,
+}
+
+/// Um atalho que o app quer ouvir. O `id` é o nome do campo em `config.hotkeys`
+/// (`omnikey`, `hideout`, `macroMenu`…), para o porte não inventar nomes novos.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Binding {
+    pub id: String,
+    /// Como está no `config.json`: `"Ctrl+Alt+D"`, `"F6"`, `"Capslock"`.
+    pub accel: String,
+    /// Só vale com o PoE 2 em foco. Vem ligado: é a regra de §6, e desligar é exceção
+    /// (o Guia tem ações que valem com a janela dele na frente).
+    pub only_with_game: bool,
+    /// Também avisar quando o jogador soltar a tecla (o ESC de hoje precisa saber se foi toque
+    /// rápido ou segurada). Sem isso, nem a soltura é olhada.
+    pub watch_release: bool,
+}
+
+impl Binding {
+    /// Atalho que só age dentro do jogo — o caso comum.
+    pub fn in_game(id: &str, accel: &str) -> Self {
+        Self { id: id.into(), accel: accel.into(), only_with_game: true, watch_release: false }
+    }
+
+    /// Atalho que vale mesmo fora do jogo (ex.: mostrar/esconder o HUD).
+    pub fn anywhere(id: &str, accel: &str) -> Self {
+        Self { id: id.into(), accel: accel.into(), only_with_game: false, watch_release: false }
+    }
+
+    pub fn watching_release(mut self) -> Self {
+        self.watch_release = true;
+        self
+    }
+}
+
+/// Por que um atalho não entrou. Vira o aviso de "atalho em conflito" das Configurações —
+/// o `hotkeyConflicts` de hoje, agora com o motivo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RejectReason {
+    /// Campo vazio: o jogador não escolheu tecla (não é erro).
+    Empty,
+    /// Texto que o app não sabe ler ("Ctrl+" ou uma tecla fora da lista).
+    Unsupported,
+    /// Dois atalhos na mesma combinação: só o primeiro vale, como hoje.
+    Duplicate,
+    /// Nenhum teclado legível tem essa tecla.
+    NoDevice,
+    /// Sem permissão em `/dev/input` (o jogador não está no grupo `input`).
+    NoAccess,
+    /// O app está no modo em que o compositor cuida dos atalhos.
+    CompositorMode,
+}
+
+impl RejectReason {
+    /// Chave do dicionário, para as Configurações explicarem o motivo nos dois idiomas.
+    pub fn i18n_key(self) -> &'static str {
+        match self {
+            Self::Empty => "hotkey.reject.empty",
+            Self::Unsupported => "hotkey.reject.unsupported",
+            Self::Duplicate => "hotkey.reject.duplicate",
+            Self::NoDevice => "hotkey.reject.nodevice",
+            Self::NoAccess => "hotkey.reject.noaccess",
+            Self::CompositorMode => "hotkey.reject.compositor",
+        }
+    }
+}
+
+/// Atalho recusado, com o motivo.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rejected {
+    pub id: String,
+    pub accel: String,
+    pub reason: RejectReason,
+}
+
+/// O que valeu e o que não valeu ao registrar os atalhos.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct HotkeyReport {
+    pub mode: HotkeyMode,
+    /// `id` dos atalhos que estão no ar.
+    pub accepted: Vec<String>,
+    pub rejected: Vec<Rejected>,
+}
+
+impl HotkeyReport {
+    /// Combinações recusadas, como o `hotkeyConflicts` de hoje espera (sem as vazias, que não
+    /// são conflito).
+    pub fn conflicts(&self) -> Vec<&str> {
+        self.rejected
+            .iter()
+            .filter(|r| r.reason != RejectReason::Empty)
+            .map(|r| r.accel.as_str())
+            .collect()
+    }
+}
+
+/// Aperto ou soltura de um atalho configurado.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phase {
+    Press,
+    Release,
+}
+
+/// Um atalho do jogador chegou. **Uma tecla do jogador = uma ação.**
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HotkeyFired {
+    pub id: String,
+    pub phase: Phase,
+}
+
+/// A lista de atalhos que o app registra, montada da config — porte do `registerHotkeys()` do
+/// `main.cjs`, inclusive quais atalhos só valem dentro do jogo.
+///
+/// Os `id` são os nomes dos campos em `config.hotkeys` (mais `escMenu`, que no app atual é um
+/// `Escape` fixo). Quem **age** sobre cada um são as fases 4 a 6; a Fase 3 só entrega.
+pub fn bindings_from_config(config: &gde_core::AppConfig) -> Vec<Binding> {
+    let hk = &config.hotkeys;
+    let mut lista = Vec::new();
+
+    // Macro de chat e menus: o app atual confere o foco dentro do próprio tratador.
+    lista.push(Binding::in_game("hideout", &hk.hideout));
+    if config.window.esc_menu {
+        // O ESC precisa das duas pontas: toque rápido devolve a tecla ao jogo, segurar abre o Guia.
+        lista.push(Binding::in_game("escMenu", "Escape").watching_release());
+    }
+    lista.push(Binding::in_game("macroMenu", &hk.macro_menu));
+    lista.push(Binding::in_game("regexMenu", &hk.regex_menu));
+
+    if config.price.enabled {
+        lista.push(Binding::in_game("priceLocked", &hk.price_locked));
+        lista.push(Binding::in_game("priceCheck", &hk.price_check));
+    }
+
+    // Andar no guia e pausar o cronômetro valem com a janela do Guia na frente também.
+    lista.push(Binding::anywhere("prev", &hk.prev));
+    lista.push(Binding::anywhere("next", &hk.next));
+    lista.push(Binding::anywhere("pause", &hk.pause));
+    lista.push(Binding::anywhere("toggleHud", &hk.toggle_hud));
+
+    if config.item_info.omnikey {
+        lista.push(Binding::in_game("omnikey", &hk.omnikey));
+    }
+
+    // Campo vazio não é atalho: sai daqui para não virar "recusado" sem motivo.
+    lista.retain(|binding| !binding.accel.trim().is_empty());
+    lista
+}
+
+/// O que o app precisa do sistema. Object-safe de propósito: a interface guarda um
+/// `Box<dyn Platform>` e não sabe em qual sistema está rodando.
+pub trait Platform: Send {
+    /// Nome da implementação, para o `debug.log` ("linux", "windows").
+    fn name(&self) -> &'static str;
+
+    /// Quem está em primeiro plano agora, e por qual regra o jogo foi reconhecido.
+    fn foreground(&mut self) -> Foreground;
+
+    /// Existe janela do jogo aberta (mesmo sem foco)? `None` = não deu para consultar.
+    /// Serve ao aviso "jogo não encontrado".
+    fn game_window_exists(&mut self) -> Option<bool>;
+
+    /// Em que monitor o jogo está. Sem o jogo aberto, responde com o monitor principal. `None` = não
+    /// deu para consultar.
+    fn game_place(&mut self) -> Option<GamePlace>;
+
+    /// Onde o mouse está, em pixels da área de trabalho. `None` = não deu para saber.
+    ///
+    /// No Linux só vale com o mouse em cima do jogo (ou de outra janela X11): fora, é a última posição
+    /// vista. Serve para abrir um overlay ao lado dele e para notar que ele se afastou.
+    fn cursor(&mut self) -> Option<Point>;
+
+    /// Quantas cópias já houve, **sem ler nenhuma** — o `GetClipboardSequenceNumber` do Windows. `None` =
+    /// esta máquina não sabe dizer.
+    ///
+    /// É o que deixa o app ler a área de transferência só quando o jogador acabou de copiar algo dentro do
+    /// jogo: o que ele copiou antes, no navegador ou no gerenciador de senhas, nunca é lido.
+    fn copies(&mut self) -> Option<Copies>;
+
+    /// Texto extra que conta como o jogo (`window.gameTitle` das Configurações).
+    fn set_extra_title(&mut self, title: &str);
+
+    /// Registra os atalhos. Chamada de novo a cada mudança nas Configurações, como hoje.
+    fn set_hotkeys(&mut self, bindings: &[Binding]) -> HotkeyReport;
+
+    /// Copia o item sob o cursor (`Ctrl+Alt+C`): a omnikey. Só com o jogo em foco.
+    fn copy_item(&mut self) -> bool;
+
+    /// Copia o item para a checagem de preço, soltando antes as teclas do atalho que o jogador
+    /// usou. `keep` mantém os modificadores que ele continua segurando.
+    fn copy_item_for_price(&mut self, accel: &str, keep: bool) -> bool;
+
+    /// O jogador segura agora algum modificador deste atalho (Ctrl, Alt, Shift, Super)? É o que mantém a
+    /// janela de preço aberta no modo que fecha sozinho, como no app atual (`holdMods`). Só o estado dos
+    /// modificadores, nunca uma tecla, e nada é guardado. `false` = não segura, ou não dá para saber.
+    fn holding(&mut self, accel: &str) -> bool {
+        let _ = accel;
+        false
+    }
+
+    /// Abre o chat, cola o comando e envia (`Enter`, `Ctrl+V`, `Enter`).
+    fn chat_paste(&mut self) -> bool;
+
+    /// Foca o campo de busca do vendedor e cola nele (`Ctrl+F`, `Ctrl+V`).
+    fn search_paste(&mut self) -> bool;
+
+    /// Devolve ao jogo **uma** tecla que o próprio jogador apertou (o ESC de hoje).
+    fn key_tap(&mut self, key: &Chord) -> bool;
+
+    /// `Ctrl` + uma tecla (o `Ctrl+F`/`Ctrl+V` da busca do vendedor).
+    fn ctrl_tap(&mut self, key: &Chord) -> bool;
+
+    /// Lê a área de transferência. **Só responde com o jogo em foco** (ou quando não há detecção
+    /// de foco nesta máquina): é o que amarra a leitura a uma ação do jogador dentro do jogo.
+    fn clipboard_text(&mut self) -> Option<String>;
+
+    /// Põe texto na área de transferência (o comando de chat antes do `Ctrl+V`).
+    fn set_clipboard_text(&mut self, text: &str) -> bool;
+
+    /// Segundos sem atividade do jogador, para o cronômetro pausar por inatividade. `None` quando
+    /// esta máquina não sabe dizer — e aí o cronômetro não pausa, que é o lado seguro.
+    fn idle_seconds(&mut self) -> Option<f64>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sem_deteccao_de_foco_o_app_assume_o_jogo_em_foco() {
+        // É o que o app atual faz quando o user32 não carrega: `{available:false, poeFocused:true}`.
+        let f = Foreground::default();
+        assert!(!f.available);
+        assert!(f.poe_focused);
+        assert!(!f.via.matched());
+    }
+
+    #[test]
+    fn os_rotulos_do_via_sao_os_mesmos_do_app_atual() {
+        assert_eq!(Strategy::ClassAndTitle.log_label(), "classe+título");
+        assert_eq!(Strategy::PlayerTitle.log_label(), "título do jogador");
+        assert_eq!(Strategy::TitleOnly.log_label(), "só título");
+        assert_eq!(Strategy::ClassOnly.log_label(), "só classe");
+        assert_eq!(Strategy::Executable.log_label(), "executável");
+        assert_eq!(Strategy::None.log_label(), "");
+    }
+
+    #[test]
+    fn a_lista_de_atalhos_sai_da_config_como_no_app_atual() {
+        let mut config = gde_core::AppConfig::default();
+        let lista = bindings_from_config(&config);
+        let ids: Vec<&str> = lista.iter().map(|b| b.id.as_str()).collect();
+        // Os padrões de hoje: omnikey, hideout, macroMenu, regexMenu e os dois de preço, mais o ESC.
+        assert_eq!(
+            ids,
+            vec![
+                "hideout", "escMenu", "macroMenu", "regexMenu", "priceLocked", "priceCheck",
+                "omnikey"
+            ],
+            "prev/next/pause/toggleHud vêm vazios de fábrica e não entram"
+        );
+        let omnikey = lista.iter().find(|b| b.id == "omnikey").unwrap();
+        assert_eq!(omnikey.accel, "Capslock");
+        assert!(omnikey.only_with_game, "a regra de §6");
+        assert!(lista.iter().find(|b| b.id == "escMenu").unwrap().watch_release);
+
+        // Desligar a omnikey e a checagem de preço tira os atalhos, como nas Configurações.
+        config.item_info.omnikey = false;
+        config.price.enabled = false;
+        let lista = bindings_from_config(&config);
+        assert!(lista.iter().all(|b| b.id != "omnikey" && b.id != "priceCheck"));
+
+        // Atalho escolhido pelo jogador entra como "vale em qualquer lugar".
+        config.hotkeys.toggle_hud = "F8".into();
+        let lista = bindings_from_config(&config);
+        let hud = lista.iter().find(|b| b.id == "toggleHud").unwrap();
+        assert!(!hud.only_with_game);
+    }
+
+    #[test]
+    fn conflito_nao_inclui_atalho_vazio() {
+        let report = HotkeyReport {
+            mode: HotkeyMode::Evdev,
+            accepted: vec!["omnikey".into()],
+            rejected: vec![
+                Rejected { id: "prev".into(), accel: String::new(), reason: RejectReason::Empty },
+                Rejected { id: "next".into(), accel: "Ctrl+Q".into(), reason: RejectReason::NoDevice },
+            ],
+        };
+        assert_eq!(report.conflicts(), vec!["Ctrl+Q"]);
+    }
+}

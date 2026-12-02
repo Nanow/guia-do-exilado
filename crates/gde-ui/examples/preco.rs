@@ -1,0 +1,217 @@
+//! Desenha a janela de checagem de preço e a prévia do anúncio em PNG, **sem abrir janela e sem rede**: o estado
+//! de verdade (`gde_ui::price`), alimentado por um site de mentira, e o desenho de verdade, em software.
+//!
+//! ```bash
+//! cargo run -p gde-ui --example preco -- /tmp/preco
+//! ```
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Instant;
+
+use iced::{Element, Size};
+use serde_json::{json, Value};
+
+use gde_core::config::AppConfig;
+use gde_core::data::ReverseNames;
+use gde_core::overlay::{Overlay, Point, Screen};
+use gde_core::UiLang;
+use gde_net::{ExchangeResult, Leagues, NetError, NetErrorKind, NinjaLine, NinjaPrices, SearchResult, TradeApi, TradeData};
+use gde_ui::motion::Pace;
+use gde_ui::overlays::price::{self, Dropdown, PriceCommand, PriceFrame};
+use gde_ui::overlays::{headless, PopupFrame, Spot};
+use gde_ui::price::{run, Ask, Message, State};
+use gde_ui::theme::{self as tk, Theme};
+
+const ARMADURA: &str = include_str!("../../gde-core/tests/itens/armadura-rara-pain-guardian.txt");
+const MOEDA: &str = include_str!("../../gde-core/tests/itens/moeda-swift-alloy.txt");
+const GEMA: &str = include_str!("../../gde-core/tests/itens/gema-herald-of-ice.txt");
+const ELMO: &str = include_str!("../../gde-core/tests/itens/elmo-unico-ironride.txt");
+
+/// O site de mentira.
+struct Site {
+    limite: bool,
+}
+
+impl TradeApi for Site {
+    fn leagues(&self) -> Result<Leagues, NetError> {
+        Ok(Leagues { list: Vec::new(), suggested: "Fate of the Vaal".into() })
+    }
+    fn data(&self) -> Result<Arc<TradeData>, NetError> {
+        Ok(Arc::new(TradeData {
+            stats: json!([{ "id": "explicit", "entries": [
+                { "id": "explicit.life", "text": "+# to maximum Life", "type": "explicit" },
+                { "id": "explicit.es", "text": "+# to maximum Energy Shield", "type": "explicit" },
+                { "id": "explicit.esinc", "text": "#% increased Energy Shield", "type": "explicit" },
+                { "id": "explicit.lifeinc", "text": "#% increased maximum Life", "type": "explicit" }
+            ]}, { "id": "implicit", "entries": [
+                { "id": "implicit.rech", "text": "#% increased Energy Shield Recharge Rate", "type": "implicit" }
+            ]}]),
+            items: json!([]),
+            statics: json!([{ "id": "Currency", "entries": [
+                { "id": "exalted", "text": "Exalted Orb" },
+                { "id": "divine", "text": "Divine Orb" },
+                { "id": "chaos", "text": "Chaos Orb" },
+                { "id": "swift-alloy", "text": "Swift Alloy" }
+            ]}]),
+        }))
+    }
+    fn stats_pt(&self) -> Result<Arc<TradeData>, NetError> {
+        self.data()
+    }
+    fn search(&self, _: &str, _: &Value) -> Result<SearchResult, NetError> {
+        if self.limite {
+            return Err(NetError::retry_in(NetErrorKind::RateLimited, 42));
+        }
+        Ok(SearchResult { id: "Q1w2e3".into(), result: (0..14).map(|i| format!("id{i}")).collect(), total: 87, inexact: false })
+    }
+    fn fetch_listings(&self, ids: &[String], _: &str) -> Result<Vec<Value>, NetError> {
+        Ok(ids
+            .iter()
+            .enumerate()
+            .map(|(i, id)| {
+                let (valor, moeda) = if i < 6 { (40 + i * 15, "exalted") } else { (1 + i / 4, "divine") };
+                json!({
+                    "id": id,
+                    "listing": {
+                        "indexed": format!("2026-12-0{}T{:02}:00:00Z", 1 + i % 2, 3 + i),
+                        "price": { "amount": valor, "currency": moeda },
+                        "fee": if i % 3 == 0 { json!(5) } else { Value::Null },
+                        "account": { "name": format!("Exilado{i}"), "lastCharacterName": format!("Bruxa_{i}"),
+                                     "online": if i % 4 == 3 { Value::Null } else if i % 5 == 0 { json!({ "status": "afk" }) } else { json!({}) } }
+                    },
+                    "item": {
+                        "name": "Pain Guardian", "typeLine": "Sacramental Robe", "frameType": 2, "ilvl": 79 + (i % 4),
+                        "corrupted": i == 4,
+                        "properties": [{ "name": "Energy Shield", "values": [["612", 1]], "displayMode": 0 }],
+                        "requirements": [{ "name": "Level", "values": [["75", 0]] }, { "name": "[Intelligence|Int]", "values": [["84", 1]] }],
+                        "implicitMods": ["20% increased Energy Shield Recharge Rate"],
+                        "explicitMods": [
+                            { "description": "+77 to maximum Energy Shield", "mods": [{ "tier": "P3" }] },
+                            { "description": "+46 to maximum Life", "mods": [{ "tier": "P1" }] },
+                            { "description": "+38% to [Resistances|Cold Resistance]", "mods": [{ "tier": "S2" }] }
+                        ]
+                    }
+                })
+            })
+            .collect())
+    }
+    fn exchange(&self, _: &str, _: &Value) -> Result<ExchangeResult, NetError> {
+        let oferta = |moeda: &str, paga: f64, leva: f64, estoque: u32| {
+            json!({ "listing": {
+                "indexed": "2026-12-02T10:00:00Z",
+                "account": { "name": "Vendedor", "online": {} },
+                "offers": [{ "exchange": { "currency": moeda, "amount": paga }, "item": { "amount": leva, "stock": estoque } }]
+            }})
+        };
+        Ok(ExchangeResult {
+            id: "Ex9".into(),
+            total: 4,
+            result: vec![oferta("exalted", 3.0, 1.0, 40), oferta("chaos", 1.0, 1.0, 12), oferta("divine", 1.0, 30.0, 300), oferta("exalted", 5.0, 2.0, 8)],
+        })
+    }
+    fn ninja(&self, _: &str, _: &str) -> Result<Option<NinjaPrices>, NetError> {
+        let linha = |nome: &str, valor: f64, variacao: f64| NinjaLine {
+            name: nome.into(),
+            value: valor,
+            change: Some(variacao),
+            details_id: nome.to_lowercase().replace(' ', "-"),
+            spark: vec![Some(0.0), Some(2.0), Some(-1.0), Some(4.0), Some(5.5), Some(3.0), Some(variacao)],
+            ..Default::default()
+        };
+        let mut lines = std::collections::BTreeMap::new();
+        lines.insert("exalted".to_owned(), linha("Exalted Orb", 0.008, 1.0));
+        lines.insert("chaos".to_owned(), linha("Chaos Orb", 0.04, -2.0));
+        lines.insert("swift-alloy".to_owned(), linha("Swift Alloy", 0.03, 7.5));
+        lines.insert("regal".to_owned(), linha("Regal Orb", 0.02, 0.0));
+        lines.insert("vaal".to_owned(), linha("Vaal Orb", 0.05, 0.0));
+        let mut rates = std::collections::BTreeMap::new();
+        rates.insert("exalted".to_owned(), 125.0);
+        rates.insert("chaos".to_owned(), 25.0);
+        Ok(Some(NinjaPrices { rates, primary: "divine".into(), lines }))
+    }
+}
+
+fn roda(state: &mut State, site: &Site, cfg: &AppConfig) {
+    loop {
+        let jobs = state.take_jobs();
+        if jobs.is_empty() {
+            return;
+        }
+        for job in jobs {
+            let answer = run(job, site);
+            state.update(answer, cfg);
+        }
+    }
+}
+
+fn main() {
+    let dir = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "/tmp/preco".into()));
+    std::fs::create_dir_all(&dir).expect("a pasta das capturas");
+    let agora = gde_core::price_check::iso_ms("2026-12-02T12:00:00Z").unwrap_or_default();
+    for screen in [Screen::new(1920, 1080), Screen::new(2560, 1440)] {
+        for lang in UiLang::ALL {
+            let cfg = gde_core::config::prepare(None, lang).config;
+            let spot = Spot { monitor: String::new(), screen, scale: 1.0, cursor: Point { x: screen.width - 300, y: 500 } };
+            let shot = |name: &str, texto: &str, locked: bool, limite: bool, mexe: &[PriceCommand], cfg: &AppConfig| {
+                let site = Site { limite };
+                let mut state = State::default();
+                let ask = Ask { text: texto.into(), locked, spot: spot.clone(), blocked: false };
+                state.start(ask, cfg, &ReverseNames::default(), Instant::now());
+                roda(&mut state, &site, cfg);
+                for comando in mexe {
+                    state.update(Message::Command(comando.clone()), cfg);
+                }
+                let frame = state.frame(cfg, agora).expect("à vista");
+                save(&dir, name, &frame, |theme| price::view(theme, frame.dict(), Pace::STILL, &frame).map(|_| ()));
+                frame
+            };
+            let frame = shot("raro", ARMADURA, false, false, &[], &cfg);
+            let mut vendedor = cfg.clone();
+            vendedor.price.show_seller = true;
+            shot("raro-vendedor-travada", ARMADURA, true, false, &[PriceCommand::Drop(Dropdown::Listed)], &vendedor);
+            shot("raro-mexido", ARMADURA, false, false, &[PriceCommand::ShowHidden, PriceCommand::ToggleStat(0), PriceCommand::Rarity], &cfg);
+            shot("limite", ARMADURA, false, true, &[], &cfg);
+            shot("cambio", MOEDA, false, false, &[], &cfg);
+            shot("gema", GEMA, false, false, &[PriceCommand::Collapse], &cfg);
+            shot("runas", ELMO, false, false, &[PriceCommand::AugToggle, PriceCommand::AugPick(2)], &cfg);
+            // A prévia do primeiro anúncio.
+            if let Some(item) = frame.view.result.rows.first().and_then(|r| r.tip.as_ref()) {
+                let zoom = frame.zoom() as f32;
+                let width = (price::TIP_WIDTH as f32 * zoom).round() / zoom;
+                let theme = Theme::for_width(width).at(zoom);
+                let draw = || price::tip::<()>(theme, item);
+                let height = headless::measured(draw(), width).pixels(f64::from(zoom)) as f32 / zoom;
+                let (w, h, pixels) = headless::picture(draw(), Size::new(width, height), zoom, tk::BG);
+                let file = dir.join(format!("previa-{}-{}p.png", lang.tag(), screen.height));
+                if let Some(image) = image::RgbaImage::from_raw(w, h, pixels) {
+                    image.save(&file).expect("o PNG");
+                }
+                println!("previa {} {}p: {w}x{h}", lang.tag(), screen.height);
+            }
+        }
+    }
+    // Carregando: sem rodar nada.
+    let cfg = gde_core::config::prepare(None, UiLang::PtBr).config;
+    let spot = Spot { monitor: String::new(), screen: Screen::new(1920, 1080), scale: 1.0, cursor: Point { x: 300, y: 500 } };
+    let mut state = State::default();
+    state.start(Ask { text: ARMADURA.into(), locked: false, spot, blocked: false }, &cfg, &ReverseNames::default(), Instant::now());
+    let frame = state.frame(&cfg, agora).expect("à vista");
+    save(&dir, "carregando", &frame, |theme| price::view(theme, frame.dict(), Pace::STILL, &frame).map(|_| ()));
+    println!("capturas em {}", dir.display());
+}
+
+fn save<'f>(dir: &Path, name: &str, frame: &PriceFrame, draw: impl Fn(Theme) -> Element<'f, ()>) {
+    let zoom = frame.zoom() as f32;
+    let screen = frame.spot.screen;
+    let width = Overlay::Price.width(screen, frame.spot.scale) as f32 / zoom;
+    let theme = Theme::for_width(width).at(zoom);
+    let height = headless::measured(draw(theme), width).pixels(frame.zoom()) as f32 / zoom;
+    let (w, h, pixels) = headless::picture(draw(theme), Size::new(width, height), zoom, tk::BG);
+    let file = dir.join(format!("{name}-{}-{}p.png", frame.lang.tag(), screen.height));
+    match image::RgbaImage::from_raw(w, h, pixels) {
+        Some(image) => image.save(&file).expect("o PNG"),
+        None => println!("{name}: os bytes não formaram imagem"),
+    }
+    println!("{name} {} {}p: {w}x{h}", frame.lang.tag(), screen.height);
+}

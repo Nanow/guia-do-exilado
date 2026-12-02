@@ -1,0 +1,9 @@
+# O compilador deste projeto.
+#
+# Decisão da Fase 7 (02/12/2026): fica em `stable` aqui e a CI fixa a versão exata (`RUSTUP_TOOLCHAIN: "1.100.1"` em
+# `.github/workflows/linux.yml`). Fixar aqui obrigaria o rustup da máquina do autor a baixar um toolchain só para isto
+# — o `stable` instalado já é o 1.100.1 —, e a máquina pararia de compilar sem rede. A CI, que sempre baixa, é quem
+# garante a versão; o `rust-version = "1.88"` do Cargo.toml continua sendo o mínimo.
+[toolchain]
+channel = "stable"
+components = ["clippy", "rustfmt"]

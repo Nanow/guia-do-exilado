@@ -1,59 +1,105 @@
 # Segurança, anti-cheat e política da GGG
 
-O objetivo é que o Guia do Exilado seja tão "passivo" quanto um navegador
-aberto ao lado do jogo. Toda função nova precisa seguir as regras abaixo.
+O objetivo é que o Guia do Exilado seja tão "passivo" quanto um navegador aberto ao lado do jogo. Toda função nova precisa
+seguir as regras abaixo. Este documento descreve o app em Rust, que hoje roda **só no Linux**; a rede está em
+[PRIVACIDADE.md](PRIVACIDADE.md) e as regras da GGG, em [POLITICAS_GGG.md](POLITICAS_GGG.md).
 
 ## O que o app faz
 
 | Ação | Como | Por que é seguro |
 | --- | --- | --- |
-| Lê o log do jogo | Lê `logs/Client.txt` ou `LatestClient.txt` do disco, por *polling* a cada 500 ms | É um arquivo de texto que o próprio jogo grava; ferramentas da comunidade fazem isso há anos |
-| Sabe se o jogo está em foco | `GetForegroundWindow` + `GetClassNameW` + `GetWindowTextW` (user32), via `koffi` | Só consulta qual janela está na frente (classe `POEWindowClass`). Reconhece o jogo por várias estratégias em ordem: classe+título, título do jogador (`window.gameTitle`), só título, só classe e, por último, o nome do executável (`PathOfExile*.exe`, como o PoE Overlay). Esse último recurso abre o processo **uma vez por janela, só com `PROCESS_QUERY_LIMITED_INFORMATION`** (mesmo direito do Gerenciador de Tarefas: sem ler nem escrever memória), fecha na hora e guarda em cache. **Aviso de administrador (30/11/2026):** com o mesmo handle limitado, abre o *token* do processo do jogo só com `TOKEN_QUERY` e lê um único bit (`TokenElevation`), uma vez por processo, para avisar "o jogo roda como administrador e o Guia não" (nesse caso o Windows não entrega atalhos globais). Não lê memória nem envia nada |
-| Detecta AFK | `powerMonitor.getSystemIdleTime()` do Electron | É a inatividade do Windows inteiro, não do jogo |
-| Overlays de alarme e notas fixas | Janelinhas sem borda, sempre no topo e sem tirar o foco do jogo; mostram só o que o jogador criou no Guia (nome e tempo do alarme, texto das notas). Arrastam pela alça e fecham no X | Não leem nada do jogo e não enviam teclas. Aparecem só com o PoE2 (ou o Guia) em primeiro plano; alarme tocando aparece sempre |
-| Overlay (HUD) | Janela transparente, sempre no topo, `focusable: false`, clique atravessando | É uma janela comum do Windows; não desenha dentro do jogo nem injeta nada |
-| Regex/strings | Copia o texto para a área de transferência | Quem cola no jogo (Ctrl+F, Ctrl+V) é o jogador |
-| Atalhos do item | Lê a área de transferência quando o jogador copia um item (Ctrl+Alt+C) e mostra 4 botões (Wiki, PoE2DB, modificadores, Craft of Exile) | Só lê texto que o próprio jogador copiou **com o PoE2 em primeiro plano** (cópias feitas em outros programas nunca são lidas; auditoria de 2026-11-29). Ao clicar em Craft of Exile, o texto do item vai na URL (`eimport`) para o site, no navegador do jogador; nada é enviado sem o clique |
-| Omnikey (padrão **CapsLock**; pode ser trocada ou desligada) | Uma tecla escolhida pelo jogador gera **um** Ctrl+Alt+C (`keybd_event`), só com o PoE2 em primeiro plano | Copiar o item é uma ação local do cliente, não uma ação no servidor; uma tecla = uma cópia. É o mesmo que o Exile-UI e o Awakened PoE Trade fazem. Quem prefere zero automação desliga a omnikey e usa Ctrl+Alt+C à mão. As teclas são enviadas com scancode, a soltura é atrasada (Alt primeiro, depois Ctrl), a tecla segurada não repete a cópia e há uma soltura de segurança se Ctrl/Alt não estiverem fisicamente apertados (evita o Alt "preso" que fixava a descrição avançada do item no jogo) |
-| Checagem de preço (teclas do jogador, padrão **Ctrl+Alt+D** e **Ctrl+D**; só com o PoE2 em foco; pode ser desligada em Configurações → Preço) | Cada aperto gera **um** Ctrl+Alt+C (como a omnikey) para copiar o item; o app então faz **uma busca** no site de trade da GGG (`/api/trade2`) e consulta o poe.ninja | A busca vai ao **site**, não ao servidor do jogo; uma busca por aperto, respeitando os limites `X-Rate-Limit-*` que o site informa (se a espera passar de 1,5 s, o app avisa em vez de enfileirar). Mesmo modelo do Exiled Exchange 2 e do Awakened PoE Trade. Sem busca automática ao passar o mouse |
-| Digitar nos campos da janela de preço | Ao clicar num campo de número, a janela de preço pega o teclado e, ao terminar (Enter), o app devolve o foco ao jogo (`SetForegroundWindow` na janela que já estava na frente) | É só trocar a janela em foco, como um Alt+Tab; não envia teclas nem mexe no jogo |
-| Chat macros (teclas F3 e F5, editáveis na aba Macros) | Cada escolha do jogador envia **uma** mensagem: Enter, Ctrl+V, Enter (`keybd_event`) com o PoE2 em primeiro plano; a área de transferência é restaurada depois | Uma tecla = uma mensagem no chat, como no Exile-UI. Sem tecla definida, nada é enviado |
-| Menu rápido de regex (tecla do jogador, padrão F6; só com o PoE2 em foco) | Cada escolha do jogador copia a busca e, se a opção estiver ligada (Regex → Ajustes), envia **Ctrl+F e Ctrl+V** (`keybd_event`) para colar no campo de busca do vendedor | São teclas de interface do cliente (focar e colar a busca), não ações no servidor; uma escolha = esse par de teclas, sem repetição. Dá para desligar e só copiar |
-| Atalhos (omnikey e opcionais) | `globalShortcut` (RegisterHotKey), registrados só enquanto o PoE2 está em primeiro plano | Fora do jogo as teclas voltam ao normal; os atalhos de navegação só controlam o próprio app |
-| Dados do trade em português (só com item em português, ou na abertura se os nomes do jogo estão em português) | Baixa de `br.pathofexile.com/api/trade2/data/{stats,items,static}` as listas públicas de textos, com cache de 12 h | Só dados públicos para traduzir o item; nada do jogador é enviado. Mesmos limites e User-Agent do trade |
-| Dados do trade na abertura (checagem de preço ligada) | 4 s depois de abrir, baixa ligas, modificadores, itens e moedas (e câmbio do poe.ninja) | Dados públicos, sem tecla do jogador mas sem ação no jogo; cache de 12 h; decidido pelo autor em 2026-11-29 |
-| Atualizador | Consulta `api.github.com` (só a Release pública deste repositório) e baixa o EXE de `github.com`, conferindo tamanho e SHA-256 (sem o SHA-256 informado pelo GitHub, a atualização é recusada) | Não envia dados do jogador; só o pedido público da Release. Pode ser desligado em Configurações |
-| Segurar ESC abre o Guia (pode ser desligado) | Com o PoE2 em foco, o ESC é registrado como atalho global (como o Exile-UI faz). Enquanto a tecla está apertada, `GetAsyncKeyState` lê o estado dela; se for solto antes de 0,5 s, o app devolve **um** ESC ao jogo (`keybd_event`); se for segurado, abre o Guia e o jogo não recebe nada | Assim o jogo não pausa ao abrir o Guia. Um toque = um ESC repassado, sem repetição nem automação. Fora do jogo o atalho não existe |
-| Localizar o Client.txt | Procura nas pastas padrão da Steam, GGG e Epic | Não consulta o processo do jogo para achar o caminho |
+| Lê o log do jogo | Procura o `Client.txt` (ou `LatestClient.txt`) nas bibliotecas da Steam (nativa, Flatpak, Snap e as do `libraryfolders.vdf`), no prefixo do Proton (AppID 2694490), no `WINEPREFIX` e em `~/.wine`; o jogador também pode escolher o arquivo. Ao abrir, lê os últimos 3 MiB; depois, só o que foi acrescentado, a cada 500 ms | É um arquivo de texto que o próprio jogo grava; só leitura |
+| Sabe se o jogo está em foco | Pelo XWayland (`x11rb`), a cada 250 ms: lê, da janela ativa, a classe, o título e o PID. Reconhece o jogo em cascata: classe do Steam (`steam_app_2694490`) + título, só a classe do Steam, o título escolhido pelo jogador, título que começa com "Path of Exile 2" (até 60 caracteres, nunca de navegador) e a classe do cliente da GGG. Último recurso: o **nome do executável**, lido de `/proc/<pid>/cmdline` (ou `comm`) | Só consulta qual janela está na frente. `/proc/<pid>/cmdline` é o mesmo que o `ps` mostra: o app **não abre o processo do jogo e não lê a memória dele** |
+| Sabe se o jogo está aberto | A lista de janelas do X11 e, sem ela, o protocolo `ext_foreign_toplevel_list_v1` do compositor (nome e título das janelas) | Só lista janelas; serve para o aviso "jogo não encontrado" e para dispensar os overlays com o jogo fechado |
+| Overlays (HUD, popup de item, menus, preço, widgets) | Num processo separado, pelo `wlr-layer-shell` do compositor, na camada mais alta. A região que recebe clique é só a dos botões; fora dela o clique atravessa para o jogo. Sem teclado, exceto nos menus rápidos, que pegam o teclado enquanto estão abertos e só entendem dígitos, setas, Enter e Esc | São janelas próprias do app desenhadas pelo compositor; não desenham dentro do jogo nem injetam nada. Um menu travado por mais de 2,5 s é encerrado e o teclado volta |
+| Posição do mouse | `QueryPointer` do X11, para abrir o popup e os menus junto ao mouse | Só a posição, e o X11 só a vê em cima do jogo |
+| Regex e buscas | Copia o texto para a área de transferência | Quem cola no jogo (Ctrl+F, Ctrl+V) é o jogador — ou o menu rápido, ver abaixo |
+| Lê a área de transferência | Com o jogo em foco e só depois de uma cópia nova **do lado do jogo**: o app conta as trocas de dono pelo XFixes, sem ler o conteúdo, e só então lê. Sem XFixes, a omnikey lê 220 ms depois de copiar | Só lê texto que o próprio jogador copiou com o PoE 2 na frente; cópias feitas em outros programas não são lidas |
+| Omnikey (padrão **CapsLock**; pode ser trocada ou desligada) | Uma tecla do jogador gera **um** Ctrl+Alt+C pelo teclado virtual (`/dev/uinput`), só com o PoE 2 em foco. Uma trava impede a segunda cópia enquanto a primeira não terminou, e a soltura de Ctrl e Alt é repetida por segurança | Copiar o item é uma ação local do cliente; uma tecla = uma cópia. Mesmo modelo do Exile-UI e do Awakened PoE Trade |
+| Checagem de preço (padrão **Ctrl+D** e **Ctrl+Alt+D**; pode ser desligada em Configurações → Preço) | Cada aperto solta as teclas do atalho e gera **um** Ctrl+Alt+C; depois o app faz **uma busca** no site de trade da GGG e lê o poe.ninja. Um segundo aperto durante a primeira é ignorado | A busca vai ao **site**, não ao servidor do jogo, respeitando os limites que o site informa (ver [PRIVACIDADE.md](PRIVACIDADE.md)). Sem busca ao passar o mouse; mudar um filtro não busca, só o botão Pesquisar |
+| Macros de chat | Cada escolha do jogador envia **uma** mensagem: Enter, Ctrl+V, Enter (5 ms entre eles), com o PoE 2 em foco. O texto anterior da área de transferência volta 500 ms depois | Uma tecla = uma mensagem no chat, como no Exile-UI. Uma macro por vez |
+| Menu rápido de regex | Cada escolha copia a busca e, se a opção estiver ligada (Regex → Ajustes), envia **Ctrl+F e Ctrl+V** (com esperas de 15 e 45 ms) para colar no campo de busca. A busca fica na área de transferência | São teclas de interface do cliente (focar e colar), não ações no servidor; uma escolha = esse par, sem repetição. Dá para desligar e só copiar |
+| Atalhos — modo **atalho do sistema** (o padrão) | O jogador registra cada atalho no próprio desktop, chamando `guia-do-exilado --acao <id>`; o comando entrega a ação ao app aberto e sai | **O app não lê o teclado.** O `<id>` só passa se for letra e número, até 48 caracteres |
+| Atalhos — modo **leitura do teclado** (evdev; escolha do jogador, com aviso) | O app lê `/dev/input/event*`. Ver a seção "O evdev e o teclado", abaixo | Filtrado na hora, só as combinações configuradas, só com o jogo em foco, e nada é gravado |
+| Segurar ESC abre o Guia (só no modo evdev; pode ser desligado) | Segurado por 250 ms, abre o Guia. Tocado, não faz nada | O evdev não consome a tecla: o jogo já recebeu o ESC, então não há o que devolver e nenhuma tecla é enviada |
+| Acesso ao teclado | Para o aviso das Configurações, o app abre e fecha `/dev/input/event*` e `/dev/uinput` só para saber se tem permissão | É o equivalente Linux do "aviso de administrador" do app no Windows. Nada é lido nem enviado nessa conferência |
+| Uma instância só | Um socket Unix no namespace abstrato; a segunda abertura e o `--acao` mandam um recado de até 64 bytes (`show` ou `acao <id>`) | Ver "Pontos conhecidos" |
+| Bandeja | StatusNotifierItem, com Abrir e Sair | — |
+| Som do alarme | Grava o aviso num WAV temporário e toca com `pw-play`, `paplay` ou `aplay` | Ver "Pontos conhecidos" |
+| Links e pastas | `xdg-open`, só para endereço `https` validado ou pasta absoluta, e sempre com clique | O navegador abre com o ambiente limpo, sem herdar os ajustes de vídeo do Guia |
+| Driver de vídeo | Na abertura, lê `/sys/class/drm` e as listas do Vulkan, escolhe só o driver da placa e recomeça o próprio processo (o mesmo PID) com essas variáveis. `GDE_AMBIENTE=0` desliga | Só o ambiente do próprio Guia; na dúvida (placa desconhecida, máquina virtual, variável já definida) nada muda |
+| Atualizador | Ver [PRIVACIDADE.md](PRIVACIDADE.md). Só o AppImage se troca sozinho, e só depois de conferir tamanho e SHA-256 e de o jogador clicar | `.deb`, `.rpm` e binário solto só avisam |
 
 ## O que o app NUNCA faz
 
-- Ler ou escrever a memória do jogo.
-- Injetar DLL, código ou *hooks* no processo do jogo.
+- Ler ou escrever a memória do jogo, ou abrir o processo do jogo (nem para consulta).
+- Injetar código, biblioteca ou *hook* no processo do jogo.
 - Capturar a tela, fazer OCR ou ler pixels (nada de barra de EXP).
-- Enviar teclas, cliques ou macros ao jogo — exceto a omnikey (um Ctrl+Alt+C por tecla apertada), os chat macros (uma mensagem por escolha) e o ESC repassado (um toque curto = um ESC), descritos acima.
+- Enviar teclas ou cliques ao jogo — exceto a omnikey e a checagem de preço (um Ctrl+Alt+C por aperto), as macros de chat (uma
+  mensagem por escolha) e o menu rápido de regex (um Ctrl+F e um Ctrl+V por escolha), descritos acima.
 - Enviar mais de uma ação por tecla apertada, ou qualquer ação sem o jogador apertar uma tecla.
-- Abrir *handle* do processo do jogo com direito de leitura/escrita de memória. A única exceção é a consulta do nome do executável (`OpenProcess` com `PROCESS_QUERY_LIMITED_INFORMATION` apenas, mais `OpenProcessToken(TOKEN_QUERY)` só para o bit de elevação, decidida em 2026-11-29 seguindo o PoE Overlay, usada só como último recurso de detecção).
-- Automatizar qualquer ação do jogo (a regra da GGG é: uma ação no servidor por tecla apertada pelo jogador).
-- Interceptar tráfego de rede do jogo.
+- Automatizar qualquer ação do jogo (a regra da GGG: uma ação no servidor por tecla apertada pelo jogador).
+- Interceptar o tráfego de rede do jogo.
+- Usar `EVIOCGRAB` (tomar o teclado inteiro para si).
+- Instalar regra de udev ou mudar permissão do sistema: os pacotes não mexem em nada disso.
 
-## Link para o OBS (opcional, desligado por padrão)
+## O evdev e o teclado
 
-Em Configurações → Transmissão (OBS) o app abre um servidor HTTP **só em 127.0.0.1** (não aparece na rede) para uma Fonte de
-Navegador do OBS. Ele mostra os **overlays do próprio Guia** (HUD, timer, notas, menus) e o **app aberto com ESC**, desenhados ao
-vivo pelo OBS a partir dos mesmos dados do app. Não há captura de tela nem de imagem.
-- O servidor entrega os arquivos do app (código aberto, só leitura) e, com uma **chave secreta** (gerada no computador do jogador,
-  regenerável), os dados dos overlays; a página confere o cabeçalho Host (anti DNS rebinding).
-- O app aberto é gravado (estrutura da página, estilos e mudanças) **só enquanto o OBS está conectado e o app está aberto por cima
-  do jogo**; campos de texto são mascarados. Aparecem na live os textos que estiverem na tela do app.
-- Só leitura: o OBS não manda comando nenhum ao app. Não toca no jogo e não envia nada à internet.
+No Wayland, um app comum não tem como registrar atalho global. Por isso existem os dois modos, e **o padrão é o atalho do
+sistema, que não lê o teclado**. O modo evdev é escolha do jogador, com aviso nas Configurações, e vale na próxima abertura.
+
+Ler `/dev/input` é ler **todo o teclado do sistema**, não só as teclas do jogo. Isso tem forma de keylogger e é tratado como tal:
+
+- **só são abertos os dispositivos que têm alguma tecla configurada**, e nunca o teclado virtual do próprio Guia (sem isso, as
+  teclas que o Guia manda ao jogo voltariam como atalho); a lista é refeita a cada 2 s, para teclado sem fio que troca de nó;
+- o filtro é o **primeiro passo** de cada evento: só eventos de tecla, só as combinações configuradas (modificadores
+  comparados de forma exata), a repetição automática é descartada, e só com o PoE 2 em foco;
+- de uma tecla que não é atalho, o único efeito é guardar **o instante** do último aperto (para o cronômetro saber de
+  inatividade) — nunca a tecla;
+- **nenhuma tecla vai para arquivo nenhum, nem para o `debug.log`.** O log recebe só quantos atalhos estão no ar e em que
+  modo, o atalho recusado (o texto da config, não o que foi apertado) e o nome do dispositivo aberto;
+- **a tecla não é consumida**: o jogo também a recebe. Quem usa CapsLock como omnikey vê o CapsLock alternar no jogo. No modo
+  atalho do sistema, a tecla é do desktop e não chega ao jogo.
+
+O código que garante isso está em `crates/gde-platform/src/linux/hotkeys.rs` (o filtro) e `crates/gde-platform/src/log.rs`
+(a regra do log). Se o portal `GlobalShortcuts` chegar ao COSMIC, ele passa a ser o caminho padrão e o evdev vira reserva.
+
+## O que vai para o `debug.log`
+
+`~/.config/guia-do-exilado/debug.log`, girado em 512 KiB. Serve para investigar relato de jogador:
+
+- mudança de foco: se é o jogo, por qual regra, a **classe** da janela da frente (por exemplo `firefox`) e a fonte da leitura;
+- o **título** da janela só quando é o jogo reconhecido por uma regra alternativa (para saber qual regra valeu);
+- o caminho do `Client.txt`, as recusas (atalho, envio de tecla sem teclado virtual, log sem permissão), o caminho de cada
+  pedido de rede (sem a busca) com o tempo e o código de resposta, e os eventos dos overlays.
+
+Nunca: tecla, conteúdo da área de transferência, texto do item, título de janela que não seja o jogo.
+
+## Pontos conhecidos
+
+- **Sem XWayland, o app assume o jogo em foco.** Num compositor sem XWayland não há como ler a janela da frente, e o app faz o
+  mesmo que o app do Windows fazia quando o `user32` não carregava: considera o jogo em foco. Nesse caso os atalhos do modo
+  evdev valem fora do jogo também. No COSMIC, sway, Hyprland e KDE, com o jogo pelo Proton, o XWayland existe.
+- **O socket da instância única aceita recado de qualquer processo da máquina.** Ele fica no namespace abstrato, que é
+  compartilhado entre os usuários, e o app não confere quem conectou. Numa máquina com mais de um usuário, outro usuário
+  poderia mandar `show` ou `acao <id>` — e uma ação que envia tecla ainda exige o jogo em foco. O `<id>` recebido vai para o
+  `debug.log` antes de ser conferido. Correção possível: conferir o usuário de quem conecta, ou passar o socket para
+  `$XDG_RUNTIME_DIR`, que só o dono lê. **Não corrigido.**
+- **O WAV do alarme vai para `/tmp` com nome previsível** (`guia-do-exilado-aviso-<pid>.wav`) e não é apagado. Na maioria das
+  distribuições o `fs.protected_symlinks` impede que outro usuário use esse nome para fazer o app sobrescrever um arquivo.
+  Correção possível: gravar na pasta de dados ou em `$XDG_RUNTIME_DIR`. **Não corrigido.**
+- **O `unsafe` é proibido no workspace** (`unsafe_code = "forbid"`). A exceção é a cópia corrigida do `clipboard_wayland` em
+  `vendor/`, que fica fora do workspace e tem dois blocos `unsafe` herdados do original (ver `vendor/LEIA.md`).
 
 ## Notas
 
-- O HUD funciona com o jogo em **janela** ou **tela cheia sem bordas** (*windowed fullscreen*).
-  Em tela cheia exclusiva, nenhum overlay comum aparece.
+- **O HUD clicável pede o jogo em janela comum.** Em fullscreen sem bordas o overlay aparece, mas o Wine prende o ponteiro e o
+  clique não chega a ele; em tela cheia exclusiva nenhum overlay aparece. O app avisa, e toda ação importante também existe
+  como atalho, que funciona em qualquer modo (ver [LIMITACOES.md](LIMITACOES.md)).
+- Para mandar teclas, o app precisa gravar em `/dev/uinput`. Na maioria das distribuições com Steam ele já é gravável pelo
+  usuário da sessão; se não for, o app avisa e a correção é do jogador (o `LEIA.md` dos pacotes explica).
+- O executável não leva caminho pessoal de quem compilou: o script de pacotes troca esses caminhos e recusa empacotar se
+  sobrar algum.
 - A política oficial de ferramentas de terceiros está na página de
-  [Developer Docs](https://www.pathofexile.com/developer/docs) e nos Termos de Uso
-  da GGG. Em caso de dúvida sobre um recurso novo, ele não entra.
-- O executável não é assinado digitalmente. O Windows SmartScreen pode avisar na
-  primeira execução; isso não tem relação com o anti-cheat.
+  [Developer Docs](https://www.pathofexile.com/developer/docs) e nos Termos de Uso da GGG. Em caso de dúvida sobre um recurso
+  novo, ele não entra.

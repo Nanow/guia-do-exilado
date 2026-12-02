@@ -1,0 +1,89 @@
+# Keys the Electron app keeps in lang.cjs's tr() instead of the dictionary.
+# Hand-written: it wins over the generated dictionary, and scripts/i18n-do-ts.py never touches it.
+tray.open = Open the Guide
+tray.quit = Quit
+tray.tip = Guia do Exilado — a Path of Exile 2 companion
+win.minimize = Minimize
+win.close = Close
+win.hide = Hide in the tray
+soon.phase = This tab arrives in phase {n} of the Rust migration.
+app.nameWrapped = Guia do\nExilado
+reward.level = lv. {n}
+reward.tier = T{n}
+# Waystone summary: the Electron app had these labels hard-coded in Portuguese.
+map.sum.quantity = quantity
+map.sum.rarity = {game:item rarity}
+map.sum.pack = {game:pack size}
+map.sum.monsterRarity = {game:monster rarity}
+map.sum.effectiveness = {game:monster effectiveness}
+map.sum.waystones = {game:waystones}
+map.sum.revives = {game:revives}
+# Status bar: what the Linux layer (phase 3) can tell about the game. The Electron app does not show
+# focus in the footer — these keys belong to the port.
+status.game.focused = PoE 2 focused
+status.game.open = PoE 2 open
+status.game.closed = PoE 2 closed
+status.focus.none = no focus detection
+# New look (2026-12-01): settings groups, the animation setting, the preview and what each tab brings.
+set.group.lang = Language
+set.group.screen = Display
+set.motion = Animations
+set.motion.d = They pause by themselves while the game is focused.
+set.motion.full = Full
+set.motion.subtle = Subtle
+set.motion.off = Off
+set.preview = Preview
+soon.tab.campaign = Step-by-step route, permanent rewards and a timer.
+soon.tab.regex = Search generator up to 250 characters, library and favorites.
+soon.tab.maps = {game:Waystones}, modifiers and what matters for your build.
+soon.tab.guides = Four illustrated guides and the workshop.
+soon.tab.builds = Builds by class and ascendancy, each with its guide.
+soon.tab.economy = League prices, with charts.
+soon.tab.tools = Crafting, trades, alarms and notes.
+hud.noClicks = In fullscreen the game captures the mouse: use the hotkeys.
+# Campaign in Rust: what the Electron app does not write on screen.
+camp.stepInAct = step {n} of {total}
+camp.resetYes = Restart
+# Popup de item e de waystone.
+item.noClicks = In fullscreen the game captures the mouse: the buttons cannot be clicked.
+map.st.unread = Not rated
+map.st.unreadPt = I cannot read the modifiers of an item in Portuguese yet.
+# Configurações → Overlays.
+set.group.ovPlace = Size and position
+set.group.ovKeys = Hotkeys
+set.ovKeys.d = In system shortcut mode (the default), create a COSMIC custom shortcut for each command, and the Guide does not read the keyboard. In the mode that reads the keyboard, keys are chosen in Settings → Hotkeys.
+set.ovKeys.more = There are also macro1 to macro9 (send the macro without opening the menu) and itemWiki, itemDb, itemMods and itemCraft (the item popup buttons), which work even in fullscreen.
+# O original cita o desenho da alça com um caractere que as fontes do app não têm.
+fs.hudPos.d = Drag it by the handle in the HUD corner.
+# Regex.
+regex.copyFail = Could not copy. Try again.
+regex.englishOnly = The searches only work with the game in English. At the vendor: Ctrl+F and paste.
+regex.move.min = Minimum movement speed
+regex.noMatch = Nothing matches that filter.
+regex.quick.sub = Order and key in the in-game {key} menu
+# Campaign: Rewards, Performance and Settings.
+timer.saveFail = Could not save the CSV: {error}
+timer.reason.endgame = outside the campaign
+camp.perf.empty = No times yet. The timer starts by itself when you enter The Riverbank, or with the Start button.
+# Maps.
+mp.q.englishOnly = The search only works with the game in English.
+
+# Game terms ({game:...}): they follow the game language, not the interface language. See i18n.rs, GAME_WORDS.
+camp.cat.spirit = {game:Spirit}
+camp.cat.spiritSub = +100 permanent {game:Spirit}
+camp.cat.choiceSub = {game:Charm}, {game:potion}, {game:tattoos}, {game:flask}, {game:lesson} and {game:unique}
+craft.err.omen = This {game:omen} doesn't work with this currency.
+craft.err.omenLord = this {game:omen} only works on weapons and jewellery
+craft.err.socketsFull = all sockets are full (click a socket to remove the {game:rune})
+map.enabled = Show when copying {game:waystones}
+map.legacyHint = Mods that no longer roll on current {game:waystones} (checked on poe2db). Left out of the search.
+map.overlay = {game:Waystone} overlay
+map.preset.currency = Template: Currency (rarity, quantity, {game:pack size})
+map.preset.sustain = Template: Sustain ({game:waystone} chance, {game:pack size})
+map.regex.hint = In the stash or vendor: Ctrl+F and paste. Whatever does not match gets dimmed. Double-check in game the first time.
+map.type.props = {game:Waystone} properties
+set.ov.map = {game:Waystone} check
+set.ov.map.d = Skulls and stars when you copy {game:waystones}.
+camp.cat.passiveSub = {game:Book of Specialisation} and other sources: 24 weapon-set points in the campaign
+camp.cat.vitals = {game:Life} and {game:mana}
+camp.cat.vitalsSub = Permanent maximum {game:Life} and {game:Mana}

@@ -1,0 +1,9 @@
+# Chaves do porte em Rust: Economia (poe.ninja, gráficos) — Fase 5b.
+# Escrito à mão, como o pt-BR.lang/en.lang desta pasta. Uma chave mora num arquivo só (teste nenhuma_chave_do_porte_repetida).
+# Short month names and the day label of the 7-day chart (the Electron app's `toLocaleDateString`).
+eco.months = Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec
+eco.dayMonth = {m} {d}
+
+# A aba de moedas da Economia, no idioma do jogo. Sobrescreve a do en.lang importado: em português o app em Electron
+# escreve "Currencys" (erro de digitação de lá, 02/12/2026).
+eco.tab.currency = {game:Currencies}

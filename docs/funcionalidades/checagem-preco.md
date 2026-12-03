@@ -47,7 +47,7 @@ O que acontece a cada aperto:
   nova.
 - Com uma janela "sem fechar sozinho" aberta, o `Ctrl+Alt+D` de novo a fecha.
 - O popup de item, se estiver aberto, sai da frente.
-- Sem overlays (compositor sem `wlr-layer-shell`, como o GNOME), o atalho não faz nada.
+- Sem `wlr-layer-shell` (o GNOME), a janela abre como janela comum pelo X11; nunca foi testado assim.
 
 ## Como o item chega
 

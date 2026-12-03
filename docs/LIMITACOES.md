@@ -9,9 +9,10 @@ O que o app em Rust não faz, ou faz pela metade, e por quê. O que ainda precis
   Windows continua com a versão 0.6.0, em Electron. Compilado para outro sistema, o app abriria só a janela, sem bandeja,
   foco do jogo, atalhos nem overlays — e nem isso foi conferido.
 - **Pacotes só para x86_64**, com glibc 2.35 ou mais nova (Ubuntu 22.04, Debian 12, Fedora 36 em diante).
-- **Sem overlays em compositor sem `wlr-layer-shell`** — o GNOME é o caso conhecido. O app detecta, registra no `debug.log` e
-  segue sem HUD, popups, menus, janela de preço e widgets; o resto funciona. A reserva (janela comum sempre no topo) não
-  existe ainda.
+- **Overlays em janela comum onde não há `wlr-layer-shell`** — o GNOME é o caso conhecido. O app detecta, registra no
+  `debug.log` e abre os overlays como janelas comuns sempre por cima, pelo X11 (o XWayland, onde o jogo também roda). Sem a
+  região de clique: com um botão à vista, a janela inteira recebe o clique. **Nunca foi testado no GNOME**; sem X11, não
+  há overlays.
 - **Sem bandeja no GNOME sem extensão** (AppIndicator). Sem bandeja, a janela abre à vista em vez de escondida, e o motivo
   vai para o `debug.log`.
 - **Sem XWayland, o app não sabe qual janela está na frente** e assume o jogo em foco (como o app no Windows fazia quando a

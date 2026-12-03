@@ -16,8 +16,10 @@ guia-do-exilado                         (src/main.rs)
   └─ --acao <id>          → entrega uma ação ao app que já está aberto e sai (modo "atalho do sistema")
 ```
 
-**Dois processos, de propósito.** Os overlays desenham por cima do jogo pelo `wlr-layer-shell`, num motor próprio
-(`iced_layershell`); a janela principal usa o motor comum do iced (`winit`). Separados, uma queda do driver de vídeo no
+**Dois processos, de propósito.** Os overlays desenham por cima do jogo num motor próprio, que abre as janelas por um de
+dois caminhos: o `wlr-layer-shell` do Wayland (`iced_layershell`) ou a janela comum do iced (`winit`), sem borda e sempre
+por cima, que é a do Windows e a do X11 (no Linux, onde o compositor não tem o layer-shell, como o GNOME). A janela
+principal usa o motor comum do iced (`winit`). Separados, uma queda do driver de vídeo no
 processo dos overlays não derruba o Guia: o app percebe, registra no `debug.log` e abre outro (até 4 vezes por minuto).
 O app nunca espera pelo processo dos overlays, e quando um menu está com o teclado do jogador, o processo é vigiado:
 travado por mais de 2,5 s, é encerrado e o compositor devolve o foco.
@@ -75,9 +77,11 @@ por ali (ver "Para o Windows", no fim).
 
 **Uma pasta por sistema, com as mesmas funções.** Os arquivos de cima são a regra, sem sistema operacional; o que fala
 com o sistema mora em `linux/` (e, na Fase 4 do plano, em `windows/`). As funções que todo sistema oferece com os mesmos nomes
-(`prepare_process`, `can_raise_windows` e os módulos `instance`, `programs` e `access`) são chamadas por `os`, e o
+(`prepare_process`, `can_raise_windows` e os módulos `programs`, `access` e `setup`) são chamadas por `os`, e o
 `lib.rs` é o único lugar do crate que escolhe o sistema. Onde ainda não há porte, `os` é o `unported.rs`, que recusa sem
-derrubar o app. Fora do `linux/`, nenhum arquivo do crate tem `#[cfg(target_os = …)]` (só um teste do `vk`).
+derrubar o app. Fora do `linux/`, nenhum arquivo do crate tem `#[cfg(target_os = …)]` (só um teste do `vk`). Onde um crate
+pronto já sabe os dois sistemas, o código é um só, sem `os`: o fuso (`jiff`), a instância única (`interprocess`) e o abrir
+pasta e link (`open`, chamado pelo `programs` de cada sistema).
 
 | Módulo | O que é |
 | --- | --- |
@@ -94,11 +98,11 @@ derrubar o app. Fora do `linux/`, nenhum arquivo do crate tem `#[cfg(target_os =
 | `access` · `linux/access` | O Guia pode ler `/dev/input` e gravar em `/dev/uinput`? (o "aviso de administrador" do Linux) |
 | `hotkey_setup` · `linux/setup` | Como os atalhos chegam ao Guia, descrito para as telas: modos, quadros, avisos de acesso e dicas, em chaves do dicionário |
 | `poe_paths` · `log_watcher` · `log_state` | Onde está o `Client.txt`, a leitura do final dele e o que ela diz do personagem |
-| `instance` · `linux/instance` | Uma instância só; a segunda abertura e o `--acao` avisam a primeira. A regra de um lado, o socket do outro |
+| `instance` | Uma instância só; a segunda abertura e o `--acao` avisam a primeira. O canal é o `local_socket` do `interprocess`: socket do namespace abstrato no Linux, named pipe no Windows |
 | `linux/tray` | Ícone na bandeja (StatusNotifierItem) |
-| `store` · `paths` · `log` · `exports` · `local_time` · `sound` · `system` | JSON na pasta de dados, as pastas, o `debug.log`, o CSV das campanhas, a hora local, o som do alarme e leituras do ambiente |
-| `linux/programs` | Os programas do sistema que o Guia chama: o `xdg-open` (endereço e pasta) e o de som |
-| `unported` | O `os` de onde ainda não há porte (o Windows até a Fase 4 do plano): as mesmas funções, que recusam sem derrubar o app |
+| `store` · `paths` · `log` · `exports` · `local_time` · `sound` · `system` | JSON na pasta de dados, as pastas (no Windows, também a da 0.6.0, se for a que existe), o `debug.log`, o CSV das campanhas, a hora local (pelo `jiff`), o som do alarme e leituras do ambiente |
+| `linux/programs` | Os programas do sistema que o Guia chama: o que abre endereço e pasta (os comandos do crate `open`: `xdg-open` e os parecidos) e o de som |
+| `unported` | O `os` de onde ainda não há porte (o Windows até a Fase 4 do plano): as mesmas funções, que recusam sem derrubar o app (menos abrir pasta e link, que o `open` já faz) |
 
 ## `gde-net` — a rede
 
@@ -124,7 +128,7 @@ Os hosts, o que vai em cada pedido e quando: [PRIVACIDADE.md](PRIVACIDADE.md).
 | `machine.rs` | A camada de sistema desta máquina: bandeja, plataforma, overlays, instância única e o que só um sistema tem |
 | `shell.rs` | O quadro da janela: cabeçalho com a marca e as abas, barra de estado embaixo |
 | `screens/` | Uma pasta por aba: `campaign`, `regex`, `maps`, `guides`, `builds`, `craft` (a bancada, aba própria desde 02/12/2026), `economy`, `tools` (alarmes, notas, macros, trocas), `settings`, mais `help` e `coming_soon` |
-| `overlays/` | Os overlays: `hud`, `item` (popup de item e waystone), `macros`, `quick` (menu rápido de regex), `price` (janela de preço e prévia), `widget_alarm` e `widget_note`; `process` (o lado do app), `stage` (o processo dos overlays), `wire` (a conversa), `measure` (onde cada um recebe clique) |
+| `overlays/` | Os overlays: `hud`, `item` (popup de item e waystone), `macros`, `quick` (menu rápido de regex), `price` (janela de preço e prévia), `widget_alarm` e `widget_note`; `process` (o lado do app), `stage` (o motor do processo dos overlays), `layer` e `windowed` (os dois caminhos das janelas), `wire` (a conversa), `measure` (onde cada um recebe clique) |
 | `ingame.rs` | O que o jogador faz dentro do jogo: copiar um item, abrir um menu, mandar uma macro, procurar no vendedor |
 | `progress.rs` · `map_log.rs` · `tools_desk.rs` | Os arquivos do jogador: `state.json`, `mapas.json`, `ferramentas.json` |
 | `price.rs` · `updates.rs` | A checagem de preço e o atualizador do lado da interface |
@@ -211,13 +215,17 @@ cargo test -p gde-importar                   # o importador, contra os dados de 
 
 Cada parte tem um exemplo que desenha em PNG, sem janela e sem rede (`cargo run -p gde-ui --example <nome> -- <pasta>`):
 `hud`, `popups`, `regex`, `campanha`, `mapas`, `guias`, `economia`, `ferramentas`, `craft`, `configuracoes`, `preco`,
-`atualizador`. A camada de sistema tem três para conferir com o jogo rodando: `cargo run -p gde-platform --example log`,
+`atualizador`. O `overlays` abre o processo dos overlays de verdade, com um HUD de exemplo, pelo caminho do sistema ou pela
+janela comum (`-- janela`). A camada de sistema tem três para conferir com o jogo rodando: `cargo run -p gde-platform --example log`,
 `foco -- 60` e `atalhos -- 120`. O `cargo run -p gde-net --example sonda_rede` **faz pedidos de verdade**.
 
 ## Pacotes e CI
 
-`scripts/empacotar-linux.sh` gera `.deb`, `.rpm`, AppImage e `.tar.gz` em `dist/`, com `SHA256SUMS`. Ele compila em release
-trocando os caminhos da pasta pessoal por neutros e **recusa** empacotar binário que ainda tenha a pasta pessoal dentro.
+`cargo xtask pacotes` (a ferramenta em Rust de `xtask/`, sem bash) gera em `dist/`, com `SHA256SUMS`: no Linux, `.deb`,
+`.rpm`, AppImage e `.tar.gz`; com `--sistema windows`, o `.exe` portátil e o instalador (NSIS,
+`empacotamento/windows/instalador.nsi`), também daqui do Linux. Ela compila em release trocando os caminhos da pasta
+pessoal por neutros e **recusa** empacotar binário que ainda tenha a pasta pessoal dentro. O formato cuja ferramenta falta
+(`dpkg-deb`, `rpmbuild`, `appimagetool`, `makensis`) é pulado com aviso.
 O que cada pacote faz: [`empacotamento/linux/LEIA.md`](../empacotamento/linux/LEIA.md). A CI
 (`.github/workflows/linux.yml`, à mão, sem publicar) compila em Ubuntu 22.04 (glibc 2.35), roda o clippy, os testes e
 guarda os pacotes como artefato. O `.github/workflows/release.yml` roda essa mesma CI quando chega uma tag `vX.Y.Z` e cria a
@@ -225,9 +233,10 @@ Release como **rascunho**, que o mantenedor publica à mão (passo a passo em [R
 
 O `.github/workflows/windows.yml` (à mão, sem pacote) roda o clippy e os testes num Windows de verdade. O app ainda não tem
 camada de sistema lá: o job existe para o código de Windows, quando entrar, ser conferido por um Windows, e para achar o
-que só quebra lá. Nesta máquina a conferência é cruzada e não roda os testes:
+que só quebra lá. Nesta máquina a conferência é cruzada:
 `cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu -- -D warnings`, com o alvo instalado pelo `rustup`
-e o `gcc-mingw-w64-x86-64` (o `ring` da conexão segura tem código em C).
+e o `gcc-mingw-w64-x86-64` (o `ring` da conexão segura tem código em C), e os testes compilados para Windows rodam no Wine
+(ver [REGRAS.md](REGRAS.md), "Como testar").
 
 ## Dependências corrigidas à mão (`vendor/`)
 
@@ -237,39 +246,52 @@ fechar uma janela). Quando sair versão consertada, apaga-se a pasta e o `[patch
 
 ## Para o Windows: o que muda na arquitetura
 
-Revisão de 03/12/2026, a pedido, olhando onde o Linux ficou fora da camada de sistema. São **propostas**, não decisões,
-menos a 4, que já foi feita. A ordem sugerida é 4, 1, 2, 6, 5, 3 e 7; os pequenos do item 8 cabem em qualquer momento.
+Revisão de 03/12/2026, a pedido, olhando onde o Linux ficou fora da camada de sistema. As oito propostas foram feitas no
+mesmo dia (as 4, 1 e 2 em PRs próprios; as 6, 5, 3, 7 e 8 num PR só). O que elas deixam para a camada do Windows (Fase 4 do
+plano) está no fim de cada uma.
 
-1. ✅ **Uma pasta por sistema no `gde-platform`, com as mesmas funções** (03/12/2026). `instance`, `sound`, `system` e
-   `access` traziam a versão do Linux e um substituto vazio lado a lado; agora a parte do Linux está em `linux/`
-   (`instance`, `programs`, `access`, e a bandeja em `linux/tray`), os substitutos estão juntos no `unported.rs`, e o
-   `lib.rs` escolhe um dos dois. A Fase 4 do plano cria `windows/` com as mesmas funções.
-2. ✅ **As Configurações e a Ajuda não falam de `/dev/input`** (03/12/2026). A aba Atalhos, a Ajuda e os Ajustes das abas
-   desenham a descrição que o sistema entrega (`gde-platform/src/hotkey_setup.rs`): os modos (a escolha só aparece com
-   mais de um), o quadro de cada modo, os avisos de acesso com a correção, a linha do jogo não encontrado e a do
-   conflito, a dica da Ajuda e as ações fora dos campos (o script do COSMIC). O Linux a monta em `linux/setup.rs`, com os
-   mesmos textos de antes; o `unported.rs` diz que os atalhos ainda não chegam ao Guia (`set.hk.unported`, novo, nos dois
-   idiomas). No Windows, a descrição terá um modo só e o aviso de "jogo como administrador".
-3. **O motor dos overlays com uma tradução por sistema.** As contas (`HudWindow`, `Popup`, os widgets, a prévia do
-   anúncio) já devolvem passos (`Step`) testados sem Wayland; só o `stage.rs` fala com o layer-shell. A proposta é tirar os
-   passos e as contas da parte que só compila no Linux e ter duas traduções: layer-shell e janela comum (`winit`). A
-   segunda serve também de reserva no GNOME. No Windows não há região clicável (a janela inteira deixa o clique passar ou
-   não), e não roubar o foco do jogo deve pedir ajustes da janela pelo `gde-win32`. Os dois processos continuam.
-4. ✅ **A ligação com o sistema saiu do `app.rs`** (03/12/2026) para o `machine.rs`. O `main.rs` também ficou sem
-   `#[cfg]`: chama `gde_platform::prepare_process()` e `overlays::child()`, que não fazem nada onde não há o que fazer.
-5. **O atualizador conhece o Windows.** Hoje só conhece AppImage, `.deb` e `.rpm`. Falta o tipo de instalação do
-   Windows (portátil, instalado), o arquivo da Release escolhido pelo sistema e a troca do executável em uso (no Windows,
-   renomear antes de gravar). Os nomes dos arquivos na Release valem ser decididos antes.
-6. **Crate pronto onde o Windows dobraria o código:** o fuso (`local_time`, que lê um arquivo que o Windows não tem; o
-   `jiff` cobre os dois), a instância única (o `interprocess`: socket no Linux, named pipe no Windows) e abrir pasta e link
-   (o `open`). Cada um passa pela lista de dependências das [REGRAS.md](REGRAS.md).
-7. **Empacotar sem bash:** o `empacotar-linux.sh` vira uma ferramenta em Rust (`cargo xtask`) que gera os pacotes dos
-   dois sistemas.
-8. **Pequenos:** o `.gitattributes` (o fim de linha ao clonar no Windows), o `.exe` sem a janela de console
-   (`windows_subsystem`), os testes com `/tmp` escrito direto e **conferir onde a 0.6.0 guarda a config no Windows**. O
-   empacotador do app antigo tem `productName: "Guia do Exilado"`; se ele foi parar no app, a pasta é
-   `%APPDATA%\Guia do Exilado`, não `guia-do-exilado`, e os dois apps deixariam de dividir o `config.json`. Só dá para
-   saber numa máquina com a 0.6.0 instalada.
+1. ✅ **Uma pasta por sistema no `gde-platform`, com as mesmas funções.** `instance`, `sound`, `system` e `access` traziam a
+   versão do Linux e um substituto vazio lado a lado; agora a parte do Linux está em `linux/` (`programs`, `access`,
+   `setup`, e a bandeja em `linux/tray`), os substitutos estão juntos no `unported.rs`, e o `lib.rs` escolhe um dos dois.
+   A Fase 4 do plano cria `windows/` com as mesmas funções.
+2. ✅ **As Configurações e a Ajuda não falam de `/dev/input`.** A aba Atalhos, a Ajuda e os Ajustes das abas desenham a
+   descrição que o sistema entrega (`gde-platform/src/hotkey_setup.rs`): os modos (a escolha só aparece com mais de um), o
+   quadro de cada modo, os avisos de acesso com a correção, a linha do jogo não encontrado e a do conflito, a dica da Ajuda
+   e as ações fora dos campos (o script do COSMIC). O Linux a monta em `linux/setup.rs`; o `unported.rs` diz que os atalhos
+   ainda não chegam ao Guia (`set.hk.unported`). No Windows, a descrição terá um modo só e o aviso de "jogo como
+   administrador".
+3. ✅ **O motor dos overlays com uma tradução por sistema.** As contas (`HudWindow`, `Popup`, os widgets, a prévia do
+   anúncio), a conversa com o app, o `update`, o `view` e as assinaturas (`overlays/stage.rs`) compilam em qualquer
+   sistema e devolvem passos (`Step`). Quem os traduz é um de dois caminhos (`overlays::Engine`), escolhido pelo app ao
+   abrir o processo (`--overlays layer|janela`): o `overlays/layer.rs` (o `wlr-layer-shell`, só no Linux) e o
+   `overlays/windowed.rs` (janela do iced sem borda, transparente, sempre por cima, posicionada pelo canto de cima, que o
+   motor sabe: `Stage::rect`). Na janela comum não há região de clique: a janela inteira recebe o clique ou nenhuma parte;
+   no X11 a janela sem teclado fica fora do gerenciador (`override_redirect`) e nunca recebe o foco. No Linux, o app usa
+   o layer-shell onde há e, onde não há (o GNOME), a janela comum pelo X11; `GDE_OVERLAYS=janela` força a janela comum.
+   Os dois processos continuam. **Fica para a Fase 4:** não roubar o foco do jogo no Windows (`WS_EX_NOACTIVATE`, pelo
+   `gde-win32`), a escala de tela acima de 100% e mais de um monitor, e abrir o processo dos overlays no `start_system`
+   do Windows.
+4. ✅ **A ligação com o sistema saiu do `app.rs`** para o `machine.rs`. O `main.rs` também ficou sem `#[cfg]`: chama
+   `gde_platform::prepare_process()` e `overlays::child()`, que não fazem nada onde não há o que fazer.
+5. ✅ **O atualizador conhece o Windows.** Dois tipos de instalação novos: o **portátil** (o `.exe` avulso) e o
+   **instalado** (com o `desinstalar.exe` do instalador ao lado). Os dois baixam o `-portatil.exe` da Release (é o mesmo
+   programa) e o trocam no lugar: o Windows não deixa gravar por cima do `.exe` em uso, mas deixa renomeá-lo, então o atual
+   vira `.old`, o novo toma o nome, e o `.old` é apagado na abertura seguinte. O app novo reabre com
+   `--depois-de-atualizar` e espera o antigo soltar a instância única. **Os nomes dos arquivos na Release** ficam
+   decididos no `gde-net/src/updater.rs`: os do Linux como sempre, e `Guia-do-Exilado-<versão>-portatil.exe` e
+   `-instalador.exe`, que terminam como os da 0.6.0. A versão em "Aplicativos instalados" fica a da instalação.
+6. ✅ **Crate pronto onde o Windows dobraria o código:** o fuso (`jiff`, no lugar da leitura do TZif à mão; no Windows ele
+   leva a base de fusos dentro), a instância única (`interprocess`: o mesmo socket abstrato no Linux, named pipe no Windows)
+   e abrir pasta e link (`open`, que no Windows chama o `ShellExecuteW`). Licenças: Unlicense ou MIT, 0BSD ou Apache-2.0,
+   e MIT. A instância única pergunta antes de criar o nome: o Wine aceita dois named pipes com o mesmo nome.
+7. ✅ **Empacotar sem bash:** o `empacotar-linux.sh` virou o `cargo xtask pacotes` (`xtask/`), que gera os pacotes dos
+   dois sistemas (ver "Pacotes e CI").
+8. ✅ **Pequenos:** o `.gitattributes` (LF ao clonar no Windows), o `.exe` de release sem a janela de console
+   (`windows_subsystem`; o de depuração mantém o console), os exemplos com a pasta temporária do sistema no lugar de
+   `/tmp`, os testes que só rodam no Unix marcados, e **a pasta da 0.6.0 no Windows**: o empacotador antigo tinha
+   `productName: "Guia do Exilado"` (no `build`, não no topo do `package.json`), e sem uma máquina com a 0.6.0 não se sabe
+   se a pasta é `%APPDATA%\guia-do-exilado` ou `%APPDATA%\Guia do Exilado`. O app aceita as duas: usa a de sempre, e a
+   outra só quando a de sempre não existe e ela tem um `config.json` (`gde-platform/src/paths.rs`).
 
 Fica de fora, de propósito: quebrar o `gde-ui` em mais crates, juntar os dois processos no Windows e mover para o
 `gde-core` as leituras que não dependem de sistema (como a do `Client.txt`).

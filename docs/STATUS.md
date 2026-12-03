@@ -31,7 +31,8 @@ próprio, listado em "Onde está cada coisa".
 
 - O socket da instância única aceita recado de qualquer usuário da máquina, e o WAV do alarme vai para `/tmp` com nome
   previsível (ver [SEGURANCA.md](SEGURANCA.md), "Pontos conhecidos").
-- No GNOME (sem `wlr-layer-shell`) não há overlays; a reserva de janela comum sempre no topo não existe.
+- No GNOME (sem `wlr-layer-shell`) os overlays vão em janela comum sempre por cima, pelo X11, sem a região de clique: só
+  conferido aqui, forçando o caminho (`GDE_OVERLAYS=janela`), nunca no GNOME.
 - O app regrava o `config.json` uma vez na abertura (o Electron grava `1` onde o Rust grava `1.0`): inofensivo.
 - O `scripts/atalhos-cosmic.py` registra o `Ctrl+D` e o `Ctrl+Alt+D` da checagem de preço no desktop (decisão do mantenedor,
   02/12/2026). Eles valem fora do jogo também: o terminal e o navegador deixam de receber essas teclas. Para tirar:
@@ -85,9 +86,12 @@ vez da "(Local)". Hoje 856 de 858 linhas acham; as duas que sobram o site não t
   jogo (`gde-platform/src/game_window.rs`, com a cascata da 0.6.0 para o Windows) e a tabela de teclas do Windows (`vk.rs`)
   saíram do `linux/` e são testadas aqui. No Linux, "Path of Exile 2023…" deixou de contar como o jogo, como na 0.6.0.
   **Revisão de arquitetura para o Windows (03/12/2026):** oito propostas, na [ARQUITETURA.md](ARQUITETURA.md), "Para o
-  Windows". Feitas a 4 (a ligação com o sistema saiu do `app.rs` para o `gde-ui/src/machine.rs`), a 1 (o `gde-platform`
-  com uma pasta por sistema e um lugar só que escolhe o sistema) e a 2 (as telas de atalho desenham a descrição que o
-  sistema entrega, sem falar de `/dev/input`).
+  Windows", **todas feitas**: a ligação com o sistema fora do `app.rs`, uma pasta por sistema no `gde-platform`, as telas
+  de atalho sem `/dev/input`, crates prontos para o fuso, a instância única e abrir pasta e link (`jiff`, `interprocess`,
+  `open`), o atualizador com o portátil e o instalado do Windows, o motor dos overlays com dois caminhos (o layer-shell e a
+  janela comum, que também é a reserva do GNOME), o `cargo xtask pacotes` no lugar do script bash (com o `.exe` portátil e
+  o instalador NSIS), e os pequenos (`.gitattributes`, `.exe` sem console, a pasta da 0.6.0 no Windows com os dois nomes).
+  A bateria inteira compilada para Windows passa no Wine (1.311 testes); nada disso foi aberto num Windows de verdade.
 - Profit Calculator (hoje "em breve" em Ferramentas), o resto do Craft e as próximas fases da checagem de preço.
 
 ## Onde está cada coisa

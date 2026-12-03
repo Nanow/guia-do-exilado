@@ -36,11 +36,12 @@ abaixo são de `crates/`, e as linhas são as de 02/12/2026.
 `unsafe_code = "forbid"`). A única leitura em `/proc` de outro processo é a do item 5.
 
 **2. Injeção e o processo do jogo: nada.** Nenhum `LD_PRELOAD`, `dlopen`, `pidfd` ou sinal mandado ao jogo. Os programas que
-o app abre são só estes: ele mesmo, para os overlays (`gde-ui/src/overlays/process.rs:284`) e para recomeçar com o driver de
-vídeo certo (`gde-platform/src/linux/environment.rs:53`); o `xdg-open`, com clique do jogador (`gde-platform/src/system.rs:50`);
-o tocador do som do alarme (`gde-platform/src/sound.rs:31`); e, no atualizador do AppImage, um `sh` que espera o **próprio**
-app sair para abrir o novo (`gde-net/src/updater.rs:280`). O `kill` só aparece para o processo dos overlays do próprio app
-(`process.rs:192` e `:264`) e, nesse `sh`, como `kill -0` no número do próprio app, só para saber se ele já saiu. O
+o app abre são só estes: ele mesmo, para os overlays (`gde-ui/src/overlays/process.rs`, função `spawn`) e para recomeçar com
+o driver de vídeo certo (`gde-platform/src/linux/environment.rs`); o que abre endereço e pasta (o `xdg-open` ou, sem ele, os
+parecidos que o crate `open` conhece), com clique do jogador (`gde-platform/src/linux/programs.rs`); o tocador do som do
+alarme (`gde-platform/src/sound.rs`); e, no atualizador, o **próprio** app novo, que espera o antigo sair antes de abrir
+(`gde-net/src/updater.rs`, função `relaunch`). O `kill` só aparece para o processo dos overlays do próprio app
+(`process.rs`). O
 `Client.txt` é aberto só para leitura (`gde-platform/src/log_watcher.rs:232` e `:333`), e nada é gravado na pasta do jogo.
 
 **3. Tela: sem captura e sem OCR.** Nenhum `GetImage` do X11, `screencopy` do Wayland, portal de captura (`Screenshot`,

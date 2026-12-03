@@ -34,7 +34,8 @@ Na página de Releases deste repositório:
 | `.tar.gz` | Quem prefere descompactar e rodar | O app avisa |
 
 Precisa de glibc 2.35 ou mais nova (Ubuntu 22.04, Debian 12, Fedora 36 em diante) e de um desktop Wayland com
-`wlr-layer-shell` para os overlays (COSMIC, KDE, sway, Hyprland; no GNOME o app roda sem overlays). Só foi testado no COSMIC. Detalhes em
+`wlr-layer-shell` para os overlays (COSMIC, KDE, sway, Hyprland; no GNOME eles vão em janela comum pelo X11, sem a região de
+clique, e isso nunca foi testado). Só foi testado no COSMIC. Detalhes em
 [`empacotamento/linux/LEIA.md`](empacotamento/linux/LEIA.md).
 
 **Jogue em janela comum** para clicar no HUD: em fullscreen sem bordas o overlay aparece, mas o jogo prende o mouse (os atalhos
@@ -76,7 +77,7 @@ Requisitos: Rust estável (1.88 ou mais novo) e, para compilar, `pkg-config`, `l
 cargo run                                              # abre o app (escondido na bandeja)
 cargo test --workspace --tests
 cargo clippy --workspace --all-targets -- -D warnings
-scripts/empacotar-linux.sh                             # os pacotes em dist/
+cargo xtask pacotes                                    # os pacotes em dist/ (--help para os formatos)
 ```
 
 Para contribuir: [ARQUITETURA.md](docs/ARQUITETURA.md) e [REGRAS.md](docs/REGRAS.md). Estado atual: [STATUS.md](docs/STATUS.md).
@@ -101,7 +102,7 @@ simulator with odds, pool and cost · tools: alarms, notes, chat macros, trade l
 
 **Download:** from this repository's Releases page. The AppImage updates itself (size and SHA-256 checked); the `.deb`, `.rpm`
 and `.tar.gz` only tell you there is a new version. Needs glibc 2.35+ and a Wayland desktop with `wlr-layer-shell` for the
-overlays (COSMIC, KDE, sway, Hyprland; on GNOME the app runs without overlays); only tested on COSMIC. **Play in windowed mode** to click the HUD:
+overlays (COSMIC, KDE, sway, Hyprland; on GNOME they open as plain always-on-top windows through X11, never tested); only tested on COSMIC. **Play in windowed mode** to click the HUD:
 in borderless fullscreen the game grabs the mouse (shortcuts still work).
 
 **Shortcuts:** Wayland does not let an app register global shortcuts, so there are two modes (Settings → Hotkeys): *system

@@ -121,7 +121,9 @@ impl Default for Hud {
             enabled: true,
             locked: true,
             only_with_game: true,
-            opacity: 0.94,
+            // O mínimo da faixa: o fundo bem transparente, a pedido do autor (03/12/2026; era 0,94). Só vale para a
+            // config nova e para o "voltar ao padrão": quem já tem o arquivo fica com o número que está nele.
+            opacity: 0.4,
             show_timers: true,
             hide_outside_campaign: true,
             scale: 1.0,
@@ -130,6 +132,25 @@ impl Default for Hud {
             pos_v: None,
             extra: Map::new(),
         }
+    }
+}
+
+impl Hud {
+    /// A faixa da opacidade do fundo do HUD (o texto fica sempre inteiro). É a mesma nas duas telas que a mudam:
+    /// Campanha → Ajustes e Configurações → Overlays.
+    pub const OPACITY: std::ops::RangeInclusive<f64> = 0.4..=1.0;
+
+    /// Grava a opacidade de dois em dois pontos e dentro da faixa. Número que não é número fica como estava.
+    pub fn set_opacity(&mut self, value: f64) {
+        if value.is_finite() {
+            let rounded = (value * 50.0).round() / 50.0;
+            self.opacity = rounded.clamp(*Self::OPACITY.start(), *Self::OPACITY.end());
+        }
+    }
+
+    /// A opacidade que a tela mostra: valor estranho no arquivo desenha opaco, como o HUD faz.
+    pub fn shown_opacity(&self) -> f64 {
+        if self.opacity > 0.0 { self.opacity.min(1.0) } else { 1.0 }
     }
 }
 
@@ -1099,12 +1120,26 @@ mod tests {
         );
     }
 
+    /// As duas telas que mexem na opacidade do HUD gravam o mesmo número, dentro da faixa.
+    #[test]
+    fn a_opacidade_do_hud_fica_na_faixa() {
+        let mut hud = Hud::default();
+        for (pedido, fica) in [(0.0, 0.4), (0.94, 0.94), (0.731, 0.74), (2.0, 1.0), (f64::NAN, 1.0)] {
+            hud.set_opacity(pedido);
+            assert!((hud.opacity - fica).abs() < 1e-9, "{pedido} virou {}", hud.opacity);
+        }
+        for (no_arquivo, mostra) in [(0.6, 0.6), (0.0, 1.0), (-3.0, 1.0), (7.0, 1.0), (f64::NAN, 1.0)] {
+            hud.opacity = no_arquivo;
+            assert!((hud.shown_opacity() - mostra).abs() < 1e-9, "{no_arquivo} mostrou {}", hud.shown_opacity());
+        }
+    }
+
     #[test]
     fn numero_nao_perde_precisao_na_ida_e_volta() {
-        // 0,94 e 1,1 em f32 viram 0,9399999976 no arquivo; por isso a config usa f64.
+        // 0,4 e 1,1 em f32 viram 0,4000000060 e 1,1000000238 no arquivo; por isso a config usa f64.
         let padrao = AppConfig::default();
         let texto = serde_json::to_string_pretty(&padrao).unwrap();
-        assert!(texto.contains("\"opacity\": 0.94"), "{texto}");
+        assert!(texto.contains("\"opacity\": 0.4,"), "{texto}");
         assert!(texto.contains("\"appScale\": 1.1"), "{texto}");
         let volta: AppConfig = serde_json::from_str(&texto).unwrap();
         assert_eq!(volta, padrao);

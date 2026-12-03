@@ -9,11 +9,13 @@ set.esc.linux = Shows the app over the game. On Linux it only works in the mode 
 # ── overlays ──
 set.group.feat = Settings of each feature
 set.feat.campaign = Guide, timer and HUD
-set.feat.campaign.d = Campaign → Settings: league start, optionals, timer pauses, HUD opacity.
+set.feat.campaign.d = Campaign → Settings: league start, optionals, timer pauses, what the HUD shows.
 set.feat.maps = {game:Waystone} and item popups
 set.feat.maps.d = Maps → Settings: the summary, neutral modifiers, the omnikey.
 set.feat.regex = Quick regex menu
 set.feat.regex.d = Regex → Settings: favorites only, close after choosing, paste into the vendor search.
+set.hudOpacity = HUD opacity
+set.hudOpacity.d = Lower makes the background more see-through. The text stays the same.
 set.overlays.keys = The regex and macro menus open with their hotkeys (Settings → Hotkeys).
 
 # ── game integration ──

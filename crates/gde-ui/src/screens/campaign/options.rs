@@ -43,7 +43,6 @@ pub enum Outcome {
 /// De quanto em quanto tempo sem mexer o cronômetro pode ser mandado parar, em segundos.
 const AFK: std::ops::RangeInclusive<u32> = 5..=600;
 const AFK_STEP: u32 = 5;
-const OPACITY: std::ops::RangeInclusive<f64> = 0.4..=1.0;
 
 pub fn update(message: Message, config: &mut AppConfig) -> Outcome {
     let (guide, timer, hud) = (&mut config.guide, &mut config.timer, &mut config.hud);
@@ -61,10 +60,7 @@ pub fn update(message: Message, config: &mut AppConfig) -> Outcome {
         Message::OnlyWithGame(on) => hud.only_with_game = on,
         Message::CampaignOnly(on) => hud.hide_outside_campaign = on,
         Message::ShowTimers(on) => hud.show_timers = on,
-        Message::Opacity(value) => {
-            let rounded = (value * 50.0).round() / 50.0;
-            hud.opacity = rounded.clamp(*OPACITY.start(), *OPACITY.end());
-        }
+        Message::Opacity(value) => hud.set_opacity(value),
         Message::ResetHud => return Outcome::ResetHud,
     }
     Outcome::Save
@@ -163,10 +159,9 @@ pub(super) fn view<'a>(scene: Scene<'_>) -> Element<'a, Message> {
                 widgets::percent_stepper(
                     theme,
                     pace,
-                    OPACITY,
+                    Hud::OPACITY,
                     0.05,
-                    // Valor estranho no arquivo desenha opaco; é o que se mostra.
-                    if hud.opacity > 0.0 { hud.opacity.min(1.0) } else { 1.0 },
+                    hud.shown_opacity(),
                     Message::Opacity,
                     Message::Opacity(Hud::default().opacity),
                 ),

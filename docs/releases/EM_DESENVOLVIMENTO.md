@@ -39,6 +39,10 @@ novo, o mesmo jeito da janela de preço:
   destino em cobre claro; os alarmes numa faixa própria, separada da etapa; o cronômetro com relógio e, parado, o motivo
   ("jogo fora de foco"); a diferença de nível numa pílula colorida. Em tela cheia, o aviso fica no topo e diz quais teclas
   voltam e avançam a etapa (configure em Configurações → Atalhos; elas vêm vazias).
+- **Opacidade do HUD também em Configurações → Overlays** (antes só em Campanha → Ajustes): quanto menor, mais transparente
+  fica o fundo do HUD; o texto não muda. As duas telas mexem no mesmo ajuste. A faixa do aviso de tela cheia agora também
+  fica transparente junto. O padrão passou a ser **40%** (era 94%): vale para quem instala agora e para o botão de voltar ao
+  padrão. Quem já tem o app fica com o número que está na própria config (94%, se nunca mexeu).
 - **Waystone:** o risco aparece primeiro, numa faixa da cor dele; os modificadores perigosos ficam um por linha, com o valor
   e a nota em número; plural de verdade ("3 modificadores perigosos", "2 critérios de farm atendidos"); "Corrompido" vira
   pílula. A lista aberta tem todos os modificadores, inclusive os perigosos, que agora também mudam de nota com um clique, e

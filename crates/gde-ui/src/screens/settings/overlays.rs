@@ -1,13 +1,13 @@
-//! Overlays: o que aparece por cima do jogo, o tamanho de todos eles e o lugar do HUD.
+//! Overlays: o que aparece por cima do jogo, o tamanho de todos eles, a opacidade e o lugar do HUD.
 //!
 //! Os ajustes finos de cada função ficam na aba dela, como no app atual (o "Ajustes" ao lado de cada chave): o guia,
-//! o cronômetro e o HUD na Campanha; o popup do waystone e o do item nos Mapas; o menu rápido na Regex. Daqui se chega
+//! o cronômetro e o HUD na Campanha (a opacidade do HUD também está aqui, onde se procura); o popup do waystone e o do item nos Mapas; o menu rápido na Regex. Daqui se chega
 //! a cada um com um clique.
 
 use iced::widget::{column, container, text, Column};
 use iced::{Element, Padding};
 
-use gde_core::config::AppConfig;
+use gde_core::config::{AppConfig, Hud};
 
 use super::{Action, Feature, Message, Scene, Section};
 use crate::theme::{self as tk, Fs};
@@ -80,6 +80,21 @@ pub(super) fn view<'a>(scene: super::Scene<'a>) -> Element<'a, Message> {
         widgets::hairline(tk::LINE),
         widgets::setting_row(
             theme,
+            dict.t("set.hudOpacity"),
+            Some(dict.t("set.hudOpacity.d")),
+            widgets::percent_stepper(
+                theme,
+                pace,
+                Hud::OPACITY,
+                0.05,
+                config.hud.shown_opacity(),
+                Message::SetHudOpacity,
+                Message::SetHudOpacity(Hud::default().opacity),
+            ),
+        ),
+        widgets::hairline(tk::LINE),
+        widgets::setting_row(
+            theme,
             dict.t("fs.hudPos"),
             Some(dict.t("fs.hudPos.d")),
             widgets::btn(theme, dict.t("fs.hudPos.btn"), Message::ResetHudPosition, false),
@@ -122,6 +137,22 @@ mod testes {
         }
     }
 
+    /// A opacidade daqui é a mesma da Campanha → Ajustes: a mesma chave e a mesma faixa.
+    #[test]
+    fn a_opacidade_do_hud_e_a_mesma_da_campanha() {
+        let mut tela = State::default();
+        let mut config = config_de_teste();
+        let mut pela_campanha = config.clone();
+        for pedido in [0.1, 0.5, 0.731, 0.94, 3.0] {
+            assert_eq!(tela.update(Message::SetHudOpacity(pedido), &mut config), Action::Save);
+            crate::screens::campaign::options::update(
+                crate::screens::campaign::options::Message::Opacity(pedido),
+                &mut pela_campanha,
+            );
+            assert_eq!(config, pela_campanha, "{pedido}");
+        }
+    }
+
     /// O "Ajustes" de cada linha é pedido para a raiz, que troca de aba.
     #[test]
     fn os_ajustes_de_cada_aba_sao_pedidos_para_a_raiz() {
@@ -138,7 +169,7 @@ mod testes {
             let dict = Dictionary::new(lang);
             let mut chaves = vec![
                 "set.ov.hud", "set.ov.hud.d", "set.ov.item", "set.ov.item.d", "set.ov.map", "set.ov.map.d",
-                "set.ovScale", "set.ovScale.d", "fs.hudPos", "fs.hudPos.d", "fs.hudPos.btn", "set.group.ovPlace",
+                "set.ovScale", "set.ovScale.d", "set.hudOpacity", "set.hudOpacity.d", "fs.hudPos", "fs.hudPos.d", "fs.hudPos.btn", "set.group.ovPlace",
                 "set.group.feat", "set.more", "set.overlays.keys",
             ];
             for (label, about, _) in FEATURES {

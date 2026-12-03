@@ -2600,6 +2600,16 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// A opacidade do HUD também se muda em Configurações → Overlays: grava e o HUD acompanha na hora.
+    #[test]
+    fn a_opacidade_pelas_configuracoes_vale_na_hora() {
+        let (mut app, palco, dir) = app_jogando("opacidade-config");
+        let _ = update(&mut app, Message::Settings(settings::Message::SetHudOpacity(0.6)));
+        assert_eq!(palco.visto().unwrap().snap.opacity, 0.6);
+        assert_eq!(app.store.read().unwrap()["hud"]["opacity"], 0.6);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// O caso que aconteceu de verdade (01/12/2026): uma campanha no Ato 1 e um mapa com outro personagem.
     #[test]
     fn o_mapa_de_outro_personagem_nao_conta_na_campanha() {

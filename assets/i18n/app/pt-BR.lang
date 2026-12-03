@@ -64,7 +64,7 @@ map.groupFarm = Do seu farm
 map.groupMods = Modificadores
 map.rankLegend = Nota:
 # Configurações → Overlays.
-set.group.ovPlace = Tamanho e posição
+set.group.ovPlace = Tamanho, opacidade e posição
 set.group.ovKeys = Atalhos
 set.ovKeys.d = No modo do atalho do sistema (o de fábrica), crie no COSMIC um atalho personalizado para cada comando, e o Guia não lê o teclado. No modo que lê o teclado, as teclas se escolhem em Configurações → Atalhos.
 set.ovKeys.more = Também existem macro1 a macro9 (mandam a macro sem abrir o menu) e itemWiki, itemDb, itemMods e itemCraft (os botões do popup de item), que funcionam mesmo em tela cheia.

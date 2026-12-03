@@ -157,6 +157,8 @@ pub enum Message {
     SetHud(bool),
     /// O tamanho de todos os overlays (`hud.scale`).
     SetOverlayScale(f64),
+    /// A opacidade do fundo do HUD da campanha (`hud.opacity`), a mesma de Campanha → Ajustes.
+    SetHudOpacity(f64),
     /// Devolver o HUD ao lugar de fábrica.
     ResetHudPosition,
     SetItemInfo(bool),
@@ -436,6 +438,10 @@ impl State {
                 Action::Save
             }
             Message::SetOverlayScale(scale) => overlays::set_scale(config, scale),
+            Message::SetHudOpacity(value) => {
+                config.hud.set_opacity(value);
+                Action::Save
+            }
             Message::ResetHudPosition => Action::ResetHud,
             Message::SetItemInfo(on) => {
                 config.item_info.enabled = on;

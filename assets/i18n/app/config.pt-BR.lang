@@ -9,11 +9,13 @@ set.esc.linux = Mostra o app por cima do jogo. No Linux só funciona no modo que
 # ── overlays ──
 set.group.feat = Ajustes de cada função
 set.feat.campaign = Guia, cronômetro e HUD
-set.feat.campaign.d = Campanha → Ajustes: início de liga, opcionais, pausas do cronômetro, opacidade do HUD.
+set.feat.campaign.d = Campanha → Ajustes: início de liga, opcionais, pausas do cronômetro, o que o HUD mostra.
 set.feat.maps = Popups de {game:waystone} e de item
 set.feat.maps.d = Mapas → Ajustes: o resumo, os modificadores neutros, a omnikey.
 set.feat.regex = Menu rápido de regex
 set.feat.regex.d = Regex → Ajustes: só favoritas, fechar depois de escolher, colar na busca do vendedor.
+set.hudOpacity = Opacidade do HUD
+set.hudOpacity.d = Quanto menor, mais transparente fica o fundo. O texto não muda.
 set.overlays.keys = Os menus de regex e de macros abrem pelo atalho (Configurações → Atalhos).
 
 # ── integração com o jogo ──

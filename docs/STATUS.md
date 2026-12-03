@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Última atualização: 02/12/2026 · app em **Rust**, só Linux · número no `Cargo.toml`: **0.6.0** (herdado; nenhuma Release do app em
+Última atualização: 03/12/2026 · app em **Rust**, só Linux · número no `Cargo.toml`: **0.6.0** (herdado; nenhuma Release do app em
 Rust foi publicada).
 
 Ponto de partida para retomar o trabalho, inclusive num chat novo. **Mantenha-o curto**: o que não for estado atual tem lugar
@@ -14,10 +14,11 @@ próprio, listado em "Onde está cada coisa".
    Builds estão ocultas** desde 02/12/2026, a pedido: fora do cabeçalho, com o código e os dados no lugar (`Tab::HIDDEN`).
 2. **Só Linux.** O Windows foi adiado em 02/12/2026; quem joga no Windows continua na 0.6.0 em Electron. O caminho para ele
    entrar está pronto: o `trait Platform` e a função `start_system` (ver [ARQUITETURA.md](ARQUITETURA.md)).
-3. **Quase nada foi usado dentro do jogo:** só o HUD, em 01/12/2026 (aparecer por cima do jogo, as setas, fechar e religar,
-   arrastar, o foco indo e voltando). O que falta conferir: [TESTES_PENDENTES.md](TESTES_PENDENTES.md).
-4. **Testes:** `cargo test --workspace` com 1.319 testes passando (28 do `gde-importar`), e `cargo clippy --workspace --all-targets -- -D warnings`
-   limpo (02/12/2026).
+3. **Pouco foi usado dentro do jogo:** o HUD, em 01/12/2026 (aparecer por cima do jogo, as setas, fechar e religar,
+   arrastar, o foco indo e voltando), e em 03/12/2026 duas checagens de preço, o menu de regex e os atalhos do sistema
+   chegando ao Guia. O que falta conferir: [TESTES_PENDENTES.md](TESTES_PENDENTES.md).
+4. **Testes:** `cargo test --workspace` com 1.324 testes passando (28 do `gde-importar`), e `cargo clippy --workspace --all-targets -- -D warnings`
+   limpo (03/12/2026).
 5. **Mantido por Nanow desde 02/12/2026**, em `github.com/Nanow/guia-do-exilado`. O atualizador lê as Releases daqui, e não
    as do app 0.6.0 em Electron: publicar aqui não afeta quem usa aquele app no Windows. Subir só quando o mantenedor mandar.
 
@@ -36,6 +37,14 @@ próprio, listado em "Onde está cada coisa".
 - O `scripts/atalhos-cosmic.py` registra o `Ctrl+D` e o `Ctrl+Alt+D` da checagem de preço no desktop (decisão do mantenedor,
   02/12/2026). Eles valem fora do jogo também: o terminal e o navegador deixam de receber essas teclas. Para tirar:
   `python3 -I scripts/atalhos-cosmic.py priceCheck= priceLocked=`.
+
+## Medido antes da 1.0 (noite de 02 para 03/12/2026, sem o jogo)
+
+Todas as baterias passaram (testes, clippy, as 32 telas na bateria de captura, os comportamentos da abertura e dos overlays,
+os pacotes `.deb` e `.tar.gz`). Tempos iguais aos de 01/12/2026. Uma otimização entrou: **as listas do site de trade não
+ficam mais na memória** quando estão gravadas no disco. Com a checagem de preço ligada, a bandeja caiu de 50–69 para 28–39
+MB e a janela aberta, ~25 MB; a primeira checagem da sessão leva +4 ms por lista. Números, o que não foi explicado e o que
+ficou para depois (as capas de Guias e Builds, se as abas voltarem): [OTIMIZACAO.md](OTIMIZACAO.md).
 
 ## Corrigido em 02/12/2026, sem teste no jogo
 

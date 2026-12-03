@@ -1,6 +1,6 @@
 # Otimização (memória, processador, placa de vídeo e tamanho)
 
-Última revisão: 02/12/2026, sobre o app em Rust (só Linux). Objetivo: o Guia ser leve em PC fraco, sem perder função nem
+Última revisão: 03/12/2026, sobre o app em Rust (só Linux). Objetivo: o Guia ser leve em PC fraco, sem perder função nem
 fluidez. Regra: **antes de criar um relógio, um overlay, uma imagem guardada ou um movimento contínuo, ler "Regras para não
 voltar a pesar"**, no fim deste arquivo. Como o código é organizado: [ARQUITETURA.md](ARQUITETURA.md).
 
@@ -51,6 +51,45 @@ processo dispensado até ele voltar`, `janela fechada; o Guia segue na bandeja` 
 
 ## Números medidos
 
+### Noite de 02 para 03/12/2026, antes da 1.0, sem o jogo
+
+A mesma máquina e o mesmo roteiro de 01/12/2026, agora com todas as abas, a checagem de preço e o Craft. Os scripts estão
+em `poc-rust/medidas/`, fora do repositório (com um `LEIA.md` de como montar a cópia instrumentada). "Rede" é a primeira
+abertura do dia, quando o app baixa as listas do site de trade; "disco", o app reaberto em menos de 12 h, com as listas já
+gravadas. "Antes" e "depois" da única mudança desta rodada (ver "A checagem de preço", em "O que mantém o app leve").
+
+| Medida | 01/12 | 02/12, antes | 03/12, depois |
+| --- | --- | --- | --- |
+| Na bandeja, nunca aberto (2 s, antes do aquecimento) | 19 MB | 24 MB | 25 MB |
+| Na bandeja, depois do aquecimento da checagem de preço | — | 50 MB (inglês) · 64 a 69 (português, rede) · 60 (português, disco) | **35** (inglês) · **37 a 39** (português, rede) · **28** (português, disco) |
+| Janela aberta | 106 MB | 159 a 161 (inglês) · 171 a 180 (português) | **145** (inglês) · **148 a 150** (português, rede) · **139** (português, disco) |
+| Fechada depois de aberta (1ª / 2ª vez) | 39 / 44 MB | 70 / 73 (inglês) · 80 a 88 / 84 a 92 (português) | **54 / 58** (inglês) · **57 / 61** (português, rede) · **48 / 52** (português, disco) |
+| Com a checagem de preço desligada: bandeja, janela, fechada | — | 26 · 135 · 45 / 49 MB | igual |
+| Janela: até o 1º quadro (8 aberturas, mediana) | 242 ms | 249 ms | igual (nada mudou na abertura) |
+| Janela: reabrir pela bandeja | — | 258 a 270 ms | igual |
+| Processador: com animações · sem · escondido | 4,5% · 0,8% · 0,2% | 4,7 a 5,0% · 0,8 a 0,9% · 0,1 a 0,2% | igual |
+| Processo dos overlays sozinho, com o HUD · escondido | 70 · 62 MB | 95 a 97 · 87 a 89 MB | igual |
+| Guia e overlays juntos (código e driver divididos entre os dois) | — | overlays 90 MB, Guia 19 MB | igual |
+| HUD, popup de item e menus: 1ª vez · seguintes | 265 a 285 · ~30/~55 ms | 260 a 291 · 29 (HUD), 47 a 62 ms (popups e menus) | igual |
+
+**Cada aba**, com a janela aberta e as animações ligadas, 3 s em cada uma, na ordem: o quanto a memória sobe ao entrar
+pela primeira vez. Campanha +0,7 MB · Regex +1,2 · Mapas +0,2 · Craft +10,2 (quase tudo é o executável: as figuras das
+bases) · Economia +0,2 · Ferramentas +0,1 · Configurações +2,4 · **Guias +37,6 · Builds +78,0** (ocultas; ver "Conhecido e
+não mexido"). Montar a tela leva de 0,13 a 0,36 ms (as Configurações, 1,1 ms); desenhar e apresentar um quadro, até 1,3 ms;
+com as animações, 32 a 36 quadros por segundo.
+
+**As baterias, todas passando:** 1.324 testes (`cargo test --workspace`; eram 1.321 antes desta rodada), clippy com
+`-D warnings` limpo; a bateria de captura abriu as 32 telas (todas as abas e seções, em português e inglês) e cada uma saiu
+limpa, com o PNG; o processo dos overlays foi dispensado 30,3 s depois de o HUD sumir e voltou ao religar; a escolha do
+driver, o `GDE_AMBIENTE=0`, a escolha do jogador (`WGPU_BACKEND=gl`), o `--acao` (3 ms), a segunda abertura (5 ms) e o
+Vulkan quebrado (o app sobe em software, sem cair) se comportaram como em 01/12/2026. Os formatos `.rpm` e AppImage não
+foram gerados (sem `rpmbuild` e `appimagetool` nesta máquina).
+
+**Não explicado:** sem a checagem de preço, a janela aberta pesa 135 MB contra 106 em 01/12/2026, e o processo dos overlays,
+95 contra 70. O driver da NVIDIA é o mesmo desde 04/11/2026. Nos overlays, a parte do próprio app é só ~16 MB: o resto é o
+driver (37 MB), a memória de vídeo mapeada (20 a 28 MB) e as páginas do executável (18 MB), que crescem com o código. Não
+há binário de 01/12/2026 para comparar (a cópia de segurança não guardou o `target/`).
+
 ### 01/12/2026, sem o jogo
 
 Máquina: Ryzen 7 5700X, RTX 3070, Pop!_OS 24.04 com COSMIC (Wayland), monitor 1440p a 60 Hz. Em release, memória
@@ -78,7 +117,7 @@ O que já estava bom e não mudou:
   fechando: 70,8 MB desde o primeiro minuto.
 
 **Atenção:** estes números são de antes das abas Guias, Builds, Economia e Ferramentas (com o Craft), das Configurações
-completas e dos ícones dos itens dentro do executável (02/12/2026). **Não foram refeitos.**
+completas, da checagem de preço e dos ícones dos itens dentro do executável. Refeitos na noite de 02 para 03/12/2026 (acima).
 
 ### 01/12/2026, com o jogo (o primeiro teste dentro do jogo, lido no `debug.log`)
 
@@ -98,6 +137,10 @@ Na noite de 02/12/2026 os 576 ícones do poe.ninja passaram de PNG para **WebP s
 os arquivos foram de 5,98 MB para 4,73 MB, com os mesmos pixels (conferido com o decodificador do app, arquivo por
 arquivo), e o executável de release caiu 1.105.920 bytes (de 51.168.856 para 50.062.936). A queda no executável é
 menor que a dos arquivos porque 53 ícones são cópias idênticas de outros, e o ligador guarda cada conteúdo uma vez só.
+
+Refeitos na madrugada de 03/12/2026, do zero (3 min 14 s): `.deb` **22,9 MB** e `.tar.gz` **26,5 MB**; o executável, 50,1 MB
+(22,5 MB de código e 20,1 MB de dados, quase todos imagens e fontes). Nenhum caminho pessoal dentro, e ele só se liga à
+glibc. O `.rpm` e o AppImage não foram gerados (faltam as ferramentas nesta máquina).
 
 ## O que mantém o app leve (conferido no código em 02/12/2026)
 
@@ -173,6 +216,21 @@ menor que a dos arquivos porque 53 ícones são cópias idênticas de outros, e 
 - Cada ícone de item ganha um só `Handle`, criado uma vez (`crates/gde-ui/src/game_icons.rs:23`): um novo a cada quadro
   faria o iced decodificar a imagem de novo toda vez.
 
+### A checagem de preço (desde 03/12/2026)
+
+- **As listas do site de trade não ficam na memória quando estão no disco** (`load_lists` e `ensure_lists`,
+  `crates/gde-net/src/trade.rs`). O aquecimento, 4 s depois de abrir, só confere se o arquivo de 12 h está em dia e, se não
+  está, baixa e grava; nem o abre. A primeira checagem de preço da sessão lê do disco e monta os índices, que ela guarda.
+  Antes, as listas cruas ficavam no cache do cliente de rede para sempre: 7 MB vivos (14 MB com o jogo em português), mais o
+  que o alocador retinha das cópias. O custo: **+4 ms por lista** na primeira checagem, numa thread de fundo (montar os
+  índices já levava 13 ms). Sem pasta de dados, ficam na memória, como antes.
+- **Sem cópia inteira das listas:** o `result` sai da resposta com `Value::take`, e o arquivo é escrito direto delas
+  (`write_lists`), sem montar um terceiro JSON. O pico ao baixar caiu de ~3 cópias para uma.
+- **As listas em inglês são lidas uma vez** quando a primeira checagem monta os índices e os dicionários do português juntos
+  (`Job::Prepare`, `crates/gde-ui/src/price.rs`).
+- Testado e **descartado**: limitar as arenas do alocador (`glibc.malloc.arena_max=1`). Antes desta mudança tirava ~8 MB; depois
+  dela, nada no caso comum e 7 MB a mais na bandeja quando as listas vêm da rede.
+
 ## Conhecido e não mexido
 
 Anotado em 01/12/2026 e não refeito:
@@ -185,9 +243,29 @@ Anotado em 01/12/2026 e não refeito:
 - Com a NVIDIA, a cada fecha e abre da janela o driver deixa dois descritores abertos (`/dev/dri/renderD128` e
   `/dev/nvidiactl`). Não é do app (em software não cresce), e o limite daquela máquina era de 1.048.576.
 
+Anotado na noite de 02 para 03/12/2026:
+
+- **As capas de Guias e Builds são abertas por inteiro.** As 8 das Builds têm 1500×1500 (8,6 MB cada, abertas, mais o
+  recorte) para um cartão de 150 px de altura; as 4 das Guias, ~6 MB cada. Entrar nas duas abas soma 116 MB, que só saem
+  quando a janela fecha. Como as duas estão ocultas, o jogador não paga isso hoje. **Antes de elas voltarem ao cabeçalho:**
+  abrir só o recorte, já no tamanho do cartão, e a imagem inteira só na página da build, soltando-a ao sair dela.
+- **Na bandeja, o app acorda ~73 vezes por segundo** somando as threads (0,1 a 0,2% de um núcleo). É o pulso de 250 ms: a
+  thread do relógio (`async-io`) troca de vez ~42 vezes por segundo esperando trava, e a principal, ~17. Mexer nisso é
+  reestruturar o pulso; não vale antes da 1.0.
+- O pulso continua redesenhando a janela sem mudança: com a janela aberta e as animações desligadas, 0,8 a 0,9% de um
+  núcleo (o mesmo de 01/12/2026). O iced redesenha toda janela depois de qualquer mensagem
+  (`iced_winit` 0.14.1, `lib.rs:1215`).
+
 ## O que não foi conferido
 
-- **Nada foi medido depois de 01/12/2026**: as abas novas, o Craft e os ícones dentro do executável entraram depois.
+- **A rodada de 02 para 03/12/2026 foi sem o jogo.** A primeira checagem de preço lendo as listas do disco foi medida só pela
+  leitura em si (4 ms por lista) e pelos testes com um site de mentira; nenhuma checagem foi feita com um item do jogo. Na
+  manhã de 03/12/2026, com o jogo aberto no esconderijo (fora da campanha, então sem HUD): o Guia na bandeja com 30 MB e
+  0,15% de um núcleo, enquanto o jogo usava 144% e 7,4 GB; com as listas já no disco, o aquecimento não baixou nem abriu
+  nenhuma (só a liga e as moedas). A janela aberta e os overlays por cima do jogo não foram medidos. Logo depois, a
+  primeira checagem de preço de verdade da sessão: a janela abriu 124 ms depois do `Ctrl+D`, e a busca saiu 48 ms depois
+  disso, já contando ler as listas do disco e montar os índices.
+- Por que a janela e o processo dos overlays pesam ~25 a 30 MB a mais que em 01/12/2026 (ver "Não explicado", acima).
 - **Com o jogo, só o teste de 01/12/2026.** Não conferidos: o HUD voltando quando o jogo abre de novo, depois de o processo
   dos overlays ser dispensado; os menus e o popup por cima do jogo; o efeito nos quadros do jogo; placas AMD e Intel e
   notebook com duas placas (só a regra da escolha de driver foi testada, com os arquivos delas). Ver

@@ -4,6 +4,13 @@
 do jogo, as setas, fechar no X e religar, arrastar pela alça, o foco indo e voltando e o log avançando o guia). O resto foi
 conferido com testes automáticos, capturas de tela e as ferramentas abaixo, sem o jogo. Esta lista é o que só dá para fechar jogando, em ordem de importância.
 
+**Na manhã de 03/12/2026**, pelo `debug.log`, com o Guia no modo atalho do sistema: duas checagens de preço, o menu de regex
+duas vezes e o HUD por cima do jogo. Os itens abaixo dizem o que isso fechou e o que ficou aberto.
+
+> Para testar no jogo, abra o Guia **sem** `GDE_USER_DATA`. Com a pasta de teste, os atalhos do COSMIC chamam
+> `guia-do-exilado --acao ...` sem a variável, procuram o Guia da pasta de verdade e são descartados ("sem app aberto para
+> receber"). Foi o que aconteceu na primeira tentativa desse dia.
+
 Ferramentas que ajudam (nenhuma abre a janela do app):
 
 ```bash
@@ -16,11 +23,16 @@ cargo run -p gde-platform --example log                     # o Client.txt desta
 
 - [ ] `Ctrl+D` / `Ctrl+Alt+D` (ou `--acao priceCheck` / `priceLocked`) num item raro, numa moeda e numa gema. O resultado bate
       com o da 0.6.0? Apareceu algum 429 (limite do site)? Os limites `X-Rate-Limit-*` de verdade só aparecem aqui.
+      **Em parte, 03/12/2026:** os dois atalhos abriram a janela por cima do jogo (a primeira da sessão, 124 ms depois da
+      tecla; a busca saiu 48 ms depois disso, já contando ler as listas do disco e montar os índices); três buscas e seis pedidos de anúncios, todos com 200, de 228 a
+      334 ms; nenhum 429. Um `Ctrl+D` apertado com o menu de regex aberto foi ignorado, como o código manda. Falta: que item
+      era, a comparação com a 0.6.0, a moeda e a gema.
 - [ ] O mesmo com o cliente do jogo em português. Desde 02/12/2026 a janela mostra os nomes do jogo em português (moeda,
       item, base, classe, modificadores, propriedades): algum ficou em inglês ou diferente do que o jogo escreve? O ícone da
       moeda aparece ao lado do preço?
 - [ ] A janela de preço por cima do jogo: posição ao lado do painel, clique, roda nos números, a prévia do anúncio, fechar ao
-      afastar o mouse, Ctrl segurado mantendo aberta.
+      afastar o mouse, Ctrl segurado mantendo aberta. **Em parte, 03/12/2026:** a do `Ctrl+D` fechou ao afastar o mouse; a do
+      `Ctrl+Alt+D` ficou aberta e fez duas buscas novas (filtro mexido e Pesquisar). Posição, roda e prévia não conferidas.
 - [ ] Modo atalho do sistema com **outra** tecla no desktop (F11, por exemplo) e com o `Ctrl+D` apertado e solto depressa: a
       cópia sai? Desde 02/12/2026 o Guia pergunta ao XWayland se o Ctrl ainda está segurado, em vez de supor.
 - [ ] Os filtros novos de 02/12/2026 (ver [funcionalidades/checagem-preco.md](funcionalidades/checagem-preco.md), "Do texto
@@ -30,14 +42,17 @@ cargo run -p gde-platform --example log                     # o Client.txt desta
 
 ## 2. Teclas chegando ao jogo
 
-- [ ] Omnikey, macro de chat e o menu rápido de regex (F6) chegando ao PoE 2 pelo teclado virtual.
-- [ ] O foco reconhecido com o jogo rodando (`steam_app_2694490` + `Path of Exile 2`).
+- [ ] Omnikey, macro de chat e o menu rápido de regex (F6) chegando ao PoE 2 pelo teclado virtual. **Em parte, 03/12/2026:**
+      o F6 abriu o menu duas vezes e o registro diz "busca enviada ao campo do vendedor" nas duas; se o texto apareceu no
+      campo do jogo não foi conferido. Omnikey e macro, não usados.
+- [x] O foco reconhecido com o jogo rodando (`steam_app_2694490` + `Path of Exile 2`): `via=classe+título`, 03/12/2026.
 - [ ] **CapsLock alternando no jogo** com a omnikey no modo evdev (a tecla não é consumida): incomoda? Isso decide se a omnikey
       padrão continua sendo o CapsLock no Linux.
 
 ## 3. Atalhos
 
-- [ ] Modo atalho do sistema: um atalho registrado no COSMIC (`scripts/atalhos-cosmic.py`) chegando ao Guia **aberto**.
+- [x] Modo atalho do sistema: um atalho registrado no COSMIC (`scripts/atalhos-cosmic.py`) chegando ao Guia **aberto**
+      (03/12/2026: `F6`, `Ctrl+D` e `Ctrl+Alt+D`, "ação entregue pelo compositor"). `F7` a `F10` não foram apertados.
 - [ ] Modo evdev (Configurações → Atalhos → leitura do teclado; vale na próxima abertura): omnikey, macros, ESC segurado
       abrindo o Guia.
 - [ ] A captura de tecla no campo de atalho, com a mão.
@@ -46,7 +61,8 @@ cargo run -p gde-platform --example log                     # o Client.txt desta
 ## 4. Overlays
 
 - [ ] HUD em janela comum: clique, arrasto, posição guardada. Em fullscreen sem bordas, o aviso de que o clique não chega.
-- [ ] Popup de item e de waystone, menu de macros e menu de regex junto ao mouse.
+- [ ] Popup de item e de waystone, menu de macros e menu de regex junto ao mouse. (03/12/2026: o menu de regex apareceu; se
+      junto ao mouse, não conferido. O HUD apareceu em 206 ms, e o processo dos overlays saiu 30,6 s depois de o jogo fechar.)
 - [ ] Os widgets de alarme e de nota por cima do jogo, o arrasto, e o **som** do alarme (`pw-play`).
 
 ## 5. Telas e configurações

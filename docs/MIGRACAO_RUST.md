@@ -365,9 +365,12 @@ linha no `debug.log`.
 7. [ ] **A arquitetura pronta para o Windows** (revisão de 03/12/2026, a pedido): oito propostas, na `ARQUITETURA.md`,
    "Para o Windows". Feitas em 03/12/2026:
    - **a 4:** a ligação com o sistema saiu do `app.rs` para o `gde-ui/src/machine.rs`;
-   - **a 1:** o `gde-platform` ficou com uma pasta por sistema.
+   - **a 1:** o `gde-platform` ficou com uma pasta por sistema;
+   - **a 2:** as Configurações, a Ajuda e os Ajustes das abas desenham a descrição que o sistema entrega
+     (`gde-platform/src/hotkey_setup.rs`; a do Linux em `linux/setup.rs`), sem falar de `/dev/input`. A camada do Windows
+     entra com uma descrição dela: um modo só, e o aviso de "jogo como administrador".
 
-   Faltam, nesta ordem: a 2 (as Configurações e a Ajuda descrevem o que o sistema oferece, sem falar de `/dev/input`), a 6
+   Faltam, nesta ordem: a 6
    (crate pronto para o fuso, a instância única e abrir pasta e link), a 5 (o atualizador), a 3 (o motor dos overlays com uma
    tradução por sistema) e a 7 (empacotar sem bash). A 8 são peças pequenas, e uma delas é **conferir onde a 0.6.0 guarda a
    config no Windows**: o `productName` "Guia do Exilado" do empacotador antigo pode ter levado a pasta para

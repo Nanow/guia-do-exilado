@@ -60,3 +60,33 @@ pub mod access {
         Access::default()
     }
 }
+
+pub mod setup {
+    use gde_core::config::AppConfig;
+
+    use crate::access::Access;
+    use crate::hotkey_setup::{HotkeySetup, Notice, Tone};
+    use crate::platform::HotkeyMode;
+
+    /// Sem modo nenhum: a tela não oferece escolha e explica por quê.
+    pub fn describe(_config: &AppConfig) -> HotkeySetup {
+        HotkeySetup {
+            routes: Vec::new(),
+            chosen: None,
+            unavailable: Some(Notice { tone: Tone::Info, title: "set.hk.unported", lines: vec!["set.hk.unported.d"] }),
+            nogame_hint: "set.hk.nogame.d",
+            conflict_hint: "set.hk.conflict.linux",
+        }
+    }
+
+    pub fn chosen_mode(_config: &AppConfig) -> Option<HotkeyMode> {
+        None
+    }
+
+    /// Não há modo a gravar: a config fica como está.
+    pub fn store_mode(_config: &mut AppConfig, _mode: HotkeyMode) {}
+
+    pub fn access_warnings(_mode: Option<HotkeyMode>, _access: &Access) -> Vec<Notice> {
+        Vec::new()
+    }
+}

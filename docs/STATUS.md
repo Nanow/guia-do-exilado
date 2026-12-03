@@ -85,8 +85,9 @@ vez da "(Local)". Hoje 856 de 858 linhas acham; as duas que sobram o site não t
   jogo (`gde-platform/src/game_window.rs`, com a cascata da 0.6.0 para o Windows) e a tabela de teclas do Windows (`vk.rs`)
   saíram do `linux/` e são testadas aqui. No Linux, "Path of Exile 2023…" deixou de contar como o jogo, como na 0.6.0.
   **Revisão de arquitetura para o Windows (03/12/2026):** oito propostas, na [ARQUITETURA.md](ARQUITETURA.md), "Para o
-  Windows". Feitas a 4 (a ligação com o sistema saiu do `app.rs` para o `gde-ui/src/machine.rs`) e a 1 (o `gde-platform`
-  com uma pasta por sistema e um lugar só que escolhe o sistema).
+  Windows". Feitas a 4 (a ligação com o sistema saiu do `app.rs` para o `gde-ui/src/machine.rs`), a 1 (o `gde-platform`
+  com uma pasta por sistema e um lugar só que escolhe o sistema) e a 2 (as telas de atalho desenham a descrição que o
+  sistema entrega, sem falar de `/dev/input`).
 - Profit Calculator (hoje "em breve" em Ferramentas), o resto do Craft e as próximas fases da checagem de preço.
 
 ## Onde está cada coisa

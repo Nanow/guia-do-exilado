@@ -68,10 +68,7 @@ pub(crate) fn start_system(log: &DebugLog, config: &AppConfig, outside: &Sender<
     // O modo dos atalhos é escolha do jogador (Configurações → Atalhos, Fase 5c). De fábrica eles ficam **com o
     // compositor** e o app não lê o teclado; ler o `/dev/input` (evdev) só com a escolha feita. O teclado virtual
     // (uinput) nasce aqui, porque o compositor leva um instante para enxergar um teclado novo.
-    let modo = match config.hotkeys.linux_mode.unwrap_or_default() {
-        gde_core::config::LinuxHotkeys::Compositor => gde_platform::HotkeyMode::Compositor,
-        gde_core::config::LinuxHotkeys::Evdev => gde_platform::HotkeyMode::Evdev,
-    };
+    let modo = gde_platform::hotkey_setup::chosen_mode(config).unwrap_or_default();
     let (mut plataforma, atalhos) = gde_platform::linux::LinuxPlatform::start(log.clone(), modo);
     if let Some(titulo) = config.window.game_title.as_deref() {
         plataforma.set_extra_title(titulo);

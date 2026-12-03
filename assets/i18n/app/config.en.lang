@@ -51,6 +51,8 @@ set.hk.noUinput = The Guide cannot send keys to the game
 set.hk.noUinput.d = The system refused /dev/uinput: the omnikey, macros and pasting into the vendor search do not work.
 set.hk.fix.uinput = To fix it: load the module (sudo modprobe uinput) and create a udev rule that gives /dev/uinput to the input group, for example KERNEL=="uinput", GROUP="input", MODE="0660". Then log out and in again.
 set.hk.recheck = Check again
+set.hk.unported = Hotkeys don't reach the Guide on this system yet
+set.hk.unported.d = For now the Guide only receives hotkeys on Linux. The keys on this screen stay in the config and start working once this system is supported.
 set.hk.nogame.linux = The Guide did not find the Path of Exile 2 window. If the game is open under another title (GeForce NOW, another client), type part of the title in Game integration → Game window title. With the game closed, this goes away by itself once it opens.
 set.hk.conflict.title = Hotkeys on the same combination
 set.hk.conflict.linux = Only the first of each combination works. Change the key of one of them below.

@@ -1,0 +1,5 @@
+// Os recursos gravados no guia-do-exilado.exe pelo build.rs da raiz.
+//
+// O ícone: o primeiro do arquivo é o que o Explorer, os atalhos e a barra de tarefas mostram para o .exe. O app.ico sai
+// de assets/icones/app/ (comando icone-do-app do gde-importar), pasta que o build.rs passa como pasta de inclusão.
+1 ICON "app.ico"

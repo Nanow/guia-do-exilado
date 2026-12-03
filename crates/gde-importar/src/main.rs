@@ -11,6 +11,7 @@
 mod augments;
 mod base;
 mod exileui;
+mod icone_do_app;
 mod icones;
 mod missoes;
 mod nomes;
@@ -43,6 +44,7 @@ Comando que pede ao poe.ninja:
 Comandos sem rede:
   nomes-extra             data/names-pt.json: os nomes de names-pt-extra.txt que faltam
   recompensas-no-guia     data/guide.json: as recompensas de quests.json em cada passo
+  icone-do-app            icones/app/*.png e app.ico, desenhados de icones/app/app.svg e pequeno.svg
 
 Os comandos de names-pt.json só acrescentam: nome que já existe não é trocado (o que o site escreve
 diferente aparece no resumo). Ordem sugerida depois de uma liga nova: missoes, recompensas-no-guia,
@@ -104,6 +106,7 @@ fn executar(argumentos: Vec<String>) -> Resultado<()> {
         "icones" => sem_parametros().and_then(|()| icones::importar(&pastas, &Http::new())),
         "nomes-extra" => sem_parametros().and_then(|()| nomes::nomes_extra(&pastas)),
         "recompensas-no-guia" => sem_parametros().and_then(|()| missoes::recompensas_no_guia(&pastas)),
+        "icone-do-app" => sem_parametros().and_then(|()| icone_do_app::gerar(&pastas)),
         outro => Err(format!("comando desconhecido: {outro} (veja --help)").into()),
     }
 }

@@ -14,6 +14,8 @@ path = "src/main.rs"
 [dependencies]
 image.workspace = true
 regex.workspace = true
+# O mesmo resvg que o iced já usa, sem as fontes do sistema: o ícone do app não tem texto.
+resvg = { version = "0.45", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
 ureq.workspace = true

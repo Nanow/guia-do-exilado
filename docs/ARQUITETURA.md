@@ -153,7 +153,7 @@ Com o jogo fechado há 30 s e nada à vista, o processo dos overlays é dispensa
 | `fontes/` | Cinzel e EB Garamond (SIL OFL), embutidas |
 | `arte/` · `guias/` · `builds/` | Ilustrações dos atos, capas dos guias e das builds, em WebP |
 | `icons/` | Ícones dos itens do jogo (WebP sem perda, 4,7 MB), embutidos pelo `build.rs` do `gde-ui` — um ícone novo na pasta entra sem mexer no código |
-| `icones/` · `marca/` | Ícones da interface e do app; o estandarte |
+| `icones/` · `marca/` | Ícones da interface (`icones/ui/`) e do app (`icones/app/`: os dois desenhos, os PNG de cada lado e o `.ico` gravado no `.exe`); o estandarte |
 
 Os nomes do jogo vêm do PoE2DB: `data/names-pt.json` (classes, bases, únicos, áreas, itens), `data/modificadores.tsv`,
 `data/map-mods-nomes.tsv` e `data/textos-do-jogo.tsv`.
@@ -170,6 +170,7 @@ com o `gde-importar` (`cargo run -p gde-importar -- --help`), porte dos scripts 
 | `nomes-extra` | `crates/gde-importar/names-pt-extra.txt` | `data/names-pt.json` |
 | `recompensas-no-guia` | `data/quests.json` | `data/guide.json` |
 | `icones` | poe.ninja | `icons/ninja/`, `icons/misc/`, `data/icons.json` |
+| `icone-do-app` | `icones/app/app.svg` e `pequeno.svg` (até 32 px) | `icones/app/*.png`, `icones/app/app.ico` |
 
 Os dados foram corrigidos à mão depois de importados (nomes oficiais de área e de missão, seções novas no
 `names-pt.json`), e o importador respeita isso: os comandos de nomes e de ícones **só acrescentam**, as recompensas

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- O ícone de 16 a 32 px (bandeja, barra de tarefas, lista de janelas): o mesmo estandarte de app.svg sem os
+       detalhes que somem nesse tamanho (os pinos da haste, as franjas, os círculos e as diagonais da rosa-dos-ventos).
+       Desenhado na grade de 32: as bordas caem em número par, inteiras também em 16 px. -->
+  <defs>
+    <linearGradient id="borda" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e39a5b" />
+      <stop offset="1" stop-color="#a8683a" />
+    </linearGradient>
+    <linearGradient id="tecido" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8a241c" />
+      <stop offset="1" stop-color="#4c1212" />
+    </linearGradient>
+  </defs>
+
+  <!-- o quadrado: a borda de cobre é um quadrado cheio, e o fundo escuro vai por cima -->
+  <rect x="0" y="0" width="32" height="32" rx="7" fill="url(#borda)" />
+  <rect x="2" y="2" width="28" height="28" rx="5" fill="#1a120d" />
+
+  <!-- haste e ponta -->
+  <path d="M16 3 L18 6 H14 Z" fill="#e3a46e" />
+  <rect x="8" y="6" width="16" height="2" fill="#d39b67" />
+  <!-- tecido, com três pontas embaixo -->
+  <path d="M10 8 H22 V25 L19 22 L16 28 L13 22 L10 25 Z" fill="url(#tecido)" />
+  <!-- rosa-dos-ventos: só as quatro pontas -->
+  <path d="M16 10 L17.4 13.6 L21 15 L17.4 16.4 L16 20 L14.6 16.4 L11 15 L14.6 13.6 Z" fill="#f2c592" />
+</svg>

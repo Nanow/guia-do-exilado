@@ -2122,9 +2122,19 @@ fn main_window_settings(config: &AppConfig, size: Option<Size>) -> window::Setti
         min_size: Some(min),
         decorations: false,
         exit_on_close_request: false,
+        icon: window_icon(),
         platform_specific: machine::window_specific(),
         ..Default::default()
     }
+}
+
+/// O ícone da janela: o que a barra de tarefas do Windows e os painéis do X11 mostram. No Wayland o painel ignora
+/// este e acha o ícone pelo `.desktop` instalado, cujo nome é o `application_id` da janela (`machine::DESKTOP_ID`).
+fn window_icon() -> Option<window::Icon> {
+    const PNG: &[u8] = include_bytes!("../../../assets/icones/app/256.png");
+    let rgba = image::load_from_memory_with_format(PNG, image::ImageFormat::Png).ok()?.to_rgba8();
+    let (width, height) = rgba.dimensions();
+    window::icon::from_rgba(rgba.into_raw(), width, height).ok()
 }
 
 #[cfg(test)]
@@ -2132,6 +2142,11 @@ mod tests {
     use super::*;
 
     use gde_core::config::GameNames;
+
+    #[test]
+    fn a_janela_tem_o_icone_do_app() {
+        assert!(window_icon().is_some(), "o PNG de 256 do app tem de decodificar");
+    }
 
     /// Manda uma mensagem da tela de Configurações pelo caminho de verdade: embrulhada pela raiz.
     fn ajuste(app: &mut App, message: settings::Message) {

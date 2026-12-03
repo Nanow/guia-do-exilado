@@ -63,6 +63,20 @@ use gde_core::{Dictionary, UiLang};
 /// O argumento que faz este executável ser o processo dos overlays. Interno: quem o passa é o app.
 pub const ARGUMENT: &str = "--overlays";
 
+/// Este processo é o dos overlays? (O app o abre com [`ARGUMENT`].)
+pub fn is_child() -> bool {
+    std::env::args().nth(1).as_deref() == Some(ARGUMENT)
+}
+
+/// Roda o processo dos overlays e devolve o código de saída. Só o Linux tem motor de overlays por enquanto:
+/// nos outros sistemas o app nunca abre este processo, e quem o abrir à mão recebe a saída 1.
+pub fn child() -> i32 {
+    #[cfg(target_os = "linux")]
+    return stage::child();
+    #[cfg(not(target_os = "linux"))]
+    1
+}
+
 /// Tudo o que o processo dos overlays precisa para mostrar o HUD.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HudFrame {

@@ -21,12 +21,9 @@ fn main() -> iced::Result {
         return Ok(());
     }
     // Daqui em diante há placa de vídeo. Antes de qualquer thread: pode recomeçar o processo.
-    #[cfg(target_os = "linux")]
-    {
-        gde_platform::linux::environment::ensure();
-        if std::env::args().nth(1).as_deref() == Some(gde_ui::overlays::ARGUMENT) {
-            std::process::exit(gde_ui::overlays::stage::child());
-        }
+    gde_platform::prepare_process();
+    if gde_ui::overlays::is_child() {
+        std::process::exit(gde_ui::overlays::child());
     }
     gde_ui::run()
 }

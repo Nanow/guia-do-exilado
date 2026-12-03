@@ -13,20 +13,44 @@
 //! | Copiaram algo? | XFixes: conta as cópias sem ler nenhuma | nenhuma: só a omnikey lê |
 //! | Receber atalho | evdev, com o filtro de §6 | o jogador registra no compositor (`--acao <id>`) |
 
+//!
+//! Este módulo também é o [`crate::os`] do Linux: as funções que todo sistema oferece com os mesmos nomes
+//! ([`prepare_process`], [`can_raise_windows`], `instance`, `programs`, `access`) estão aqui, e o resto do crate as chama
+//! sem saber em qual sistema está.
+
+pub mod access;
 pub mod clipboard;
 pub mod environment;
 pub mod focus;
 pub mod hotkeys;
+pub mod instance;
 pub mod keyboard;
 pub mod keymap;
 pub mod layer;
+pub mod programs;
 pub mod toplevel;
+pub mod tray;
+
+/// Antes de qualquer thread e de a placa de vídeo ser aberta: escolhe o driver de vídeo e pode recomeçar o processo com
+/// ele ([`environment::ensure`]).
+pub fn prepare_process() {
+    environment::ensure();
+}
+
+/// O app consegue desminimizar uma janela dele e trazê-la para a frente? No Wayland, não: o protocolo não tem o pedido,
+/// e as funções da biblioteca de janelas são vazias. A pergunta é a mesma que a biblioteca faz para escolher entre
+/// Wayland e X11.
+pub fn can_raise_windows() -> bool {
+    let set = |name| std::env::var_os(name).is_some_and(|value| !value.is_empty());
+    !(set("WAYLAND_DISPLAY") || set("WAYLAND_SOCKET"))
+}
 
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
 use gde_core::overlay::Point;
 
+use crate::game_window::{GameMatcher, Host};
 use crate::keys::Chord;
 use crate::log::DebugLog;
 use crate::platform::{
@@ -34,7 +58,7 @@ use crate::platform::{
 };
 
 use clipboard::Clipboard;
-use focus::{GameMatcher, X11Focus};
+use focus::X11Focus;
 use hotkeys::Listener;
 use keyboard::Keyboard;
 use toplevel::Toplevels;
@@ -83,7 +107,7 @@ impl LinuxPlatform {
         }
         let (hotkeys, atalhos) = Listener::start(log.clone(), mode);
         let plataforma = Self {
-            matcher: GameMatcher::default(),
+            matcher: GameMatcher::new(Host::Linux),
             x11,
             x11_retry_em: Instant::now(),
             toplevels: None,

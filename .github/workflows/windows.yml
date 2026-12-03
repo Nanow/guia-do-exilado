@@ -1,0 +1,57 @@
+# Conferência do Windows (preparo da Fase 8): o workspace inteiro compila, passa no clippy e roda os testes no Windows.
+#
+# Roda só à mão (Run workflow) e não gera pacote nem publica nada: o app ainda não tem camada de sistema no Windows
+# (sem bandeja, foco do jogo, atalhos e overlays — ver o `start_system` de `crates/gde-ui/src/app.rs`). Serve para o
+# código de Windows, quando entrar, ser conferido por um Windows de verdade, e para achar o que só quebra lá.
+#
+# Nesta máquina a mesma conferência roda de forma cruzada, sem Windows, mas não roda os testes:
+#   cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu -- -D warnings
+# (pede `rustup target add x86_64-pc-windows-gnu` e o `gcc-mingw-w64-x86-64`, porque o `ring` da conexão segura tem C).
+#
+# Aqui o alvo é o `x86_64-pc-windows-msvc`, o padrão do Windows. Nunca rodou no GitHub.
+
+name: Windows
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # A mesma versão do linux.yml (ver o comentário de lá e o rust-toolchain.toml).
+  RUSTUP_TOOLCHAIN: "1.100.1"
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      # O Git do Windows troca o fim de linha para CRLF ao fazer o checkout. Os dados embutidos no executável
+      # (`include_str!`) mudariam, e parte deles é lida com `split('\n')`: o `\r` sobraria no fim de cada linha.
+      - name: Fim de linha como no repositório
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      - name: Rust ${{ env.RUSTUP_TOOLCHAIN }}
+        run: |
+          rustup toolchain install "$env:RUSTUP_TOOLCHAIN" --profile minimal --component clippy
+          rustc --version
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: windows-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('Cargo.lock') }}
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      # Os testes foram escritos no Linux. Os que dependem de caminho do Linux (`/tmp/...`, o `/etc/localtime`) ou do
+      # socket da instância única são o que este passo existe para achar.
+      - name: Testes
+        run: cargo test --workspace --locked

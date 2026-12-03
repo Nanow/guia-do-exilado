@@ -8,7 +8,8 @@
 //!
 //! | App atual | Porte |
 //! | --- | --- |
-//! | `win32.cjs` → `foregroundInfo`, `matchGame`, `gameWindowExists` | [`linux::focus`](crate::linux::focus) |
+//! | `win32.cjs` → `matchGame`, `matchByExe` (a regra, sem sistema) | [`game_window`](crate::game_window) |
+//! | `win32.cjs` → `foregroundInfo`, `gameWindowExists` | [`linux::focus`](crate::linux::focus) |
 //! | `win32.cjs` → `sendAdvancedCopy`, `copyItemForPrice`, `sendChatPaste`, `sendKeyTap`, `sendCtrlTap` | [`linux::keyboard`](crate::linux::keyboard) |
 //! | `globalShortcut` do Electron (`registerHotkeys` em `main.cjs`) | [`keys`](crate::keys) + [`linux::hotkeys`](crate::linux::hotkeys) |
 //! | `clipboard` do Electron | [`linux::clipboard`](crate::linux::clipboard) |
@@ -23,7 +24,7 @@ use gde_core::UiLang;
 ///
 /// Existe pelo mesmo motivo do [`Platform`]: a janela principal guarda o ícone **pelo contrato**,
 /// não pela implementação, então `gde-ui` não precisa de um `#[cfg(target_os = …)]` por uso. No
-/// Linux quem cumpre é [`crate::tray::Tray`] (StatusNotifierItem); o Windows entra na Fase 8 por
+/// Linux quem cumpre é [`crate::linux::tray::Tray`] (StatusNotifierItem); o Windows entra na Fase 8 por
 /// aqui. Onde não houver bandeja, não há implementação nenhuma e o app roda sem ícone.
 pub trait TrayIcon: Send {
     /// Troca o idioma do menu (Configurações → Idioma).
@@ -39,7 +40,8 @@ pub enum Strategy {
     /// Nenhuma regra reconheceu: a janela em foco não é o jogo.
     #[default]
     None,
-    /// Classe e título combinam (no Linux: `steam_app_2694490` + `Path of Exile 2`).
+    /// Classe e título combinam (no Linux: `steam_app_2694490` + `Path of Exile 2`; no Windows: `POEWindowClass` e um
+    /// título com `Path of Exile 2`).
     ClassAndTitle,
     /// Classe do Steam com título diferente do esperado (cliente traduzido, título vazio).
     SteamClass,
@@ -47,7 +49,7 @@ pub enum Strategy {
     PlayerTitle,
     /// Só o título: outro cliente, streaming, janela sem classe conhecida.
     TitleOnly,
-    /// Só a classe: cliente da GGG sob Wine, por exemplo.
+    /// Só a classe, com título traduzido ou vazio: `POEWindowClass` no Windows, o cliente da GGG sob Wine no Linux.
     ClassOnly,
     /// Último recurso: o nome do processo dono da janela.
     Executable,

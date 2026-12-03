@@ -95,6 +95,16 @@ Detalhes em [SEGURANCA.md](SEGURANCA.md) e [POLITICAS_GGG.md](POLITICAS_GGG.md).
 
 ## 6. Como testar
 
+No dia a dia, **só os testes e o clippy do que mudou**: o crate e, quando der, o filtro do módulo.
+
+```bash
+cargo test -p gde-platform instance
+cargo clippy -p gde-platform --all-targets -- -D warnings
+```
+
+A bateria inteira (~1.330 testes, e o clippy de todos os crates) roda **só antes de abrir um PR ou de commitar e enviar ao
+`main`** (decisão do mantenedor, 03/12/2026):
+
 ```bash
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
@@ -150,7 +160,8 @@ se atualiza pelas Releases, o que importa é **ler com atenção antes de aceita
    `vendor/`, `build.rs`, `Cargo.toml` e `Cargo.lock`.
 3. **Dependências novas:** é realmente necessária? Tem muitos downloads, mantenedor conhecido e licença compatível com a MIT?
    Conferir se o `Cargo.lock` só mudou o que devia. Nada de `[patch]` novo sem motivo escrito em `vendor/LEIA.md`.
-4. **`unsafe`:** o workspace proíbe. PR que mexa no `unsafe_code = "forbid"` não entra.
+4. **`unsafe`:** o workspace proíbe. PR que mexa no `unsafe_code = "forbid"` não entra. A única exceção decidida é o crate
+   pequeno, só do Windows, da Fase 4 do plano (ainda não existe): o `unsafe` fica restrito a ele, e o resto continua com `forbid`.
 5. **Rede e dados:** o PR cria algum acesso à rede, envio de dados ou endereço novo na lista de hosts? Só entra se for claro,
    necessário e declarado em [PRIVACIDADE.md](PRIVACIDADE.md) e [SEGURANCA.md](SEGURANCA.md). Nada de telemetria, contas,
    chaves ou segredos no código.

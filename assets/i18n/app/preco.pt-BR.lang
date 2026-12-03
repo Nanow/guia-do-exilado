@@ -6,6 +6,14 @@ pcheck.ago.hour = há {n} h
 pcheck.ago.yesterday = ontem
 pcheck.ago.day = há {n} dias
 pcheck.ago.month = há {n} meses
-pcheck.tag.rune = {game:rune}
+pcheck.tag.rune = aprimoramento
 pcheck.aug = {game:Rune}: {n} soquete(s) vazio(s)
 pcheck.augKind.rune = {game:Rune}
+# A estimativa velha, depois que um filtro mudou e antes da nova busca.
+price.stale = Filtros alterados
+# Os textos da janela de preço seguem os do site de trade em português (br.pathofexile.com/api/trade2/data).
+price.corruptedYes = Corrompido: Sim
+price.mirroredAny = Espelhado: Qualquer
+price.sanctifiedAny = Santificado: Qualquer
+price.th.level = Nível
+price.th.quality = Qualidade

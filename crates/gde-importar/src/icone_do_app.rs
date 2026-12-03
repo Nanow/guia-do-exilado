@@ -4,7 +4,7 @@
 //! tamanho pequeno. Até [`LIMITE_DO_PEQUENO`] sai o pequeno; acima, o completo.
 //!
 //! Quem usa cada arquivo:
-//! - os PNG vão para `/usr/share/icons/hicolor/<lado>x<lado>/apps/` (`scripts/empacotar-linux.sh`), e o `app.svg`
+//! - os PNG vão para `/usr/share/icons/hicolor/<lado>x<lado>/apps/` (`cargo xtask pacotes`, em `xtask/src/linux.rs`), e o `app.svg`
 //!   para `scalable/`: é por eles que o menu de aplicativos e o dock acham o ícone, pelo `Icon=` do `.desktop`;
 //! - de 16 a 64 vão embutidos na bandeja, e o painel escolhe o lado que lhe serve;
 //! - o de 256 é o ícone da janela (o que a barra de tarefas do Windows e o X11 mostram);

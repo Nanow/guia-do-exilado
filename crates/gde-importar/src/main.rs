@@ -1,5 +1,5 @@
 //! `gde-importar`: refaz os dados do jogo em `assets/` a partir das fontes. É a ferramenta de quem mantém o app; não
-//! entra no pacote (`scripts/empacotar-linux.sh` só compila o `guia-do-exilado`).
+//! entra no pacote (`cargo xtask pacotes` só compila o `guia-do-exilado`).
 //!
 //! Porte (02/12/2026) dos `scripts/import-*.mjs` do app em Electron, que gravavam em `public/`, a pasta do Angular.
 //! Os dados do Craft continuam em `scripts/importar-craft-poe2db.py`, que já era o porte do importador de Craft.

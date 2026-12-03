@@ -1,0 +1,126 @@
+# Rascunho de Release a partir de uma tag `vX.Y.Z` enviada ao GitHub.
+#
+# Confere a tag, roda a CI do Linux inteira (linux.yml: clippy, testes e os quatro pacotes) e cria a Release como
+# **rascunho**, com os pacotes, o SHA256SUMS e as notas de docs/releases/vX.Y.Z.md. Rascunho não aparece para ninguém
+# nem para o atualizador: só vira Release quando o mantenedor confere e clica em "Publish release" no GitHub.
+#
+# Antes da tag (o passo a passo está em docs/REGRAS.md, seção 1.1):
+#   - `version` no [workspace.package] do Cargo.toml igual à tag sem o "v", e o Cargo.lock atualizado com ela;
+#   - as notas em docs/releases/vX.Y.Z.md (o atualizador mostra o começo delas na tela);
+#   - o commit da tag já no `main`.
+# Se alguma dessas falhar, nada é compilado: apagar a tag, corrigir e enviar a tag de novo.
+#
+# Nunca rodou no GitHub: os passos de conferência foram rodados à mão nesta máquina (03/12/2026).
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  conferir:
+    name: Tag, versão e notas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # O histórico inteiro, para saber se o commit da tag está no main.
+          fetch-depth: 0
+
+      - name: Conferir a tag
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          versao="$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version = "\(.*\)"/\1/p}' Cargo.toml | head -n1)"
+
+          # O atualizador compara a tag com a versão do binário: se diferirem, o app anunciaria "nova versão" para sempre.
+          if [ "$tag" != "v$versao" ]; then
+            echo "::error::A tag é $tag, mas o Cargo.toml diz $versao. Suba a versão no Cargo.toml (ou use a tag v$versao)."
+            exit 1
+          fi
+          # A CI compila com --locked: com o Cargo.lock na versão antiga, ela pararia só depois de baixar tudo.
+          if ! awk -v v="$versao" '/^name = "guia-do-exilado"$/ { getline; if ($0 == "version = \"" v "\"") ok = 1 } END { exit !ok }' Cargo.lock; then
+            echo "::error::O Cargo.lock ainda não está na versão $versao. Rode 'cargo update --workspace' e faça commit dele."
+            exit 1
+          fi
+          if [ ! -s "docs/releases/$tag.md" ]; then
+            echo "::error::Faltam as notas da versão em docs/releases/$tag.md."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::O commit da tag $tag não está no main. Release só sai do main."
+            exit 1
+          fi
+          echo "Tag $tag: versão, Cargo.lock, notas e main conferidos."
+
+  linux:
+    name: Linux
+    needs: conferir
+    uses: ./.github/workflows/linux.yml
+    permissions:
+      contents: read
+
+  rascunho:
+    name: Rascunho da Release
+    needs: linux
+    runs-on: ubuntu-latest
+    permissions:
+      # Só este passo escreve no repositório: criar a Release e enviar os arquivos.
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: guia-do-exilado-linux
+          path: dist
+
+      # O atualizador só se troca sozinho se achar um AppImage com a arquitetura no nome (pick_appimage, em updater.rs).
+      - name: Conferir os pacotes
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum -c SHA256SUMS
+          versao="${TAG#v}"
+          for arquivo in \
+            "guia-do-exilado_${versao}_amd64.deb" \
+            "guia-do-exilado-${versao}-1.x86_64.rpm" \
+            "Guia_do_Exilado-${versao}-x86_64.AppImage" \
+            "guia-do-exilado-${versao}-linux-x86_64.tar.gz"; do
+            if [ ! -s "$arquivo" ]; then
+              echo "::error::Falta $arquivo nos pacotes."
+              exit 1
+            fi
+          done
+          ls -l
+
+      - name: Criar o rascunho
+        run: |
+          set -euo pipefail
+          titulo="Guia do Exilado $TAG"
+          notas="docs/releases/$TAG.md"
+          if rascunho="$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)"; then
+            # Já existe: uma rodada repetida (Re-run) só refaz um rascunho; Release publicada não é tocada.
+            if [ "$rascunho" != "true" ]; then
+              echo "::error::A Release $TAG já foi publicada. Para uma versão nova, suba o número e crie outra tag."
+              exit 1
+            fi
+            gh release upload "$TAG" dist/* --clobber
+            gh release edit "$TAG" --title "$titulo" --notes-file "$notas"
+          else
+            gh release create "$TAG" dist/* --draft --verify-tag --title "$titulo" --notes-file "$notas"
+          fi
+          echo "Rascunho pronto: confira em Releases e clique em \"Publish release\"." >> "$GITHUB_STEP_SUMMARY"

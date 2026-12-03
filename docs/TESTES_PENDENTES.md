@@ -92,3 +92,5 @@ cargo run -p gde-platform --example log                     # o Client.txt desta
 - [ ] O `.deb`, o `.rpm`, o AppImage e o `.tar.gz` instalados **nesta** máquina, com o jogo. (Em máquina limpa, sem jogo, os
       três primeiros abriram e fecharam sem erro.)
 - [ ] O atualizador de ponta a ponta: pede uma Release com AppImage neste repositório (`Nanow/guia-do-exilado`).
+- [ ] A CI no GitHub: o `linux.yml` (à mão) e o `release.yml` (com uma tag) nunca rodaram lá. Os passos de conferência do
+      `release.yml` só foram rodados nesta máquina, com um `gh` de mentira.

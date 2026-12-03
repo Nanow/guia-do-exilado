@@ -94,3 +94,5 @@ cargo run -p gde-platform --example log                     # o Client.txt desta
 - [ ] O atualizador de ponta a ponta: pede uma Release com AppImage neste repositório (`Nanow/guia-do-exilado`).
 - [ ] A CI no GitHub: o `linux.yml` (à mão) e o `release.yml` (com uma tag) nunca rodaram lá. Os passos de conferência do
       `release.yml` só foram rodados nesta máquina, com um `gh` de mentira.
+- [ ] O `windows.yml` (à mão) nunca rodou. Os testes nunca rodaram no Windows: só o clippy, de forma cruzada, nesta máquina
+      (03/12/2026). Os testes que usam caminho do Linux (`/tmp/...`, o `/etc/localtime`) podem falhar lá.

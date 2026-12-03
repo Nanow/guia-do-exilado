@@ -39,16 +39,9 @@ pub struct Access {
     pub uinput: Door,
 }
 
-/// Pergunta ao sistema, agora.
+/// Pergunta ao sistema, agora. Onde as portas não existem, as duas ficam [`Door::Unknown`].
 pub fn probe() -> Access {
-    #[cfg(target_os = "linux")]
-    {
-        Access { input: input_door(), uinput: uinput_door() }
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        Access::default()
-    }
+    crate::os::access::probe()
 }
 
 /// O resultado de tentar abrir **todos** os nós: basta um abrir para o evdev ter o que ler.
@@ -72,34 +65,6 @@ pub fn classify(result: Result<(), std::io::ErrorKind>) -> Door {
         Err(std::io::ErrorKind::PermissionDenied) => Door::Denied,
         Err(_) => Door::Denied,
     }
-}
-
-#[cfg(target_os = "linux")]
-fn input_door() -> Door {
-    let Ok(entries) = std::fs::read_dir("/dev/input") else { return Door::Missing };
-    let nodes: Vec<std::path::PathBuf> = entries
-        .flatten()
-        .filter(|entry| entry.file_name().to_string_lossy().starts_with("event"))
-        .map(|entry| entry.path())
-        .collect();
-    if nodes.is_empty() {
-        return Door::Missing;
-    }
-    let mut failures = Vec::new();
-    for node in &nodes {
-        // Abrir e soltar na hora: nenhum evento é lido.
-        match std::fs::File::open(node) {
-            Ok(_) => return Door::Open,
-            Err(err) => failures.push(err.kind()),
-        }
-    }
-    classify_nodes(&failures)
-}
-
-#[cfg(target_os = "linux")]
-fn uinput_door() -> Door {
-    let opened = std::fs::OpenOptions::new().write(true).open("/dev/uinput");
-    classify(opened.map(drop).map_err(|err| err.kind()))
 }
 
 #[cfg(test)]

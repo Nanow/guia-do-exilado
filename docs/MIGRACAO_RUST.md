@@ -190,7 +190,8 @@ O que ficou dos passos 6 e 7 da antiga Fase 9, e duas arrumações da mesma natu
       marcá-lo como histórico.
 - [ ] **"Fase N" da numeração antiga** nos comentários do código e nos documentos (~115 menções; 24 são "Fase 8", o
       Windows). Trocar pelo nome ("quando o Windows entrar", "a camada Linux"), que não muda quando as fases mudam.
-      Esperar o trabalho do Windows entrar no `main`, porque ele mexe nos mesmos arquivos.
+      Esperar o trabalho do Windows entrar no `main`, porque ele mexe nos mesmos arquivos. Os arquivos novos desse trabalho
+      (`machine.rs`, `unported.rs`, `game_window.rs`, `vk.rs`) e as linhas escritas nele já usam o nome.
 - [ ] **Actions do GitHub:** `checkout`, `cache`, `upload-artifact` e `download-artifact` na `@v4` usam o Node 20, que o
       GitHub já força para o Node 24 (aviso visto na execução da `v0.7.0`). Subir as versões.
 
@@ -301,12 +302,18 @@ os dois públicos não se cruzam: o atualizador do Guia em Rust lê as Releases 
 do repositório de antes. Os passos 1 e 2 abaixo foram feitos em 03/12/2026, num trabalho à parte que entra no `main` pelo PR
 dele.
 
-**O que já existe para ela entrar sem mexer no resto:** o `trait Platform` e o `trait TrayIcon`
-(`gde-platform/src/platform.rs`); o `start_system` de `gde-ui/src/app.rs`, o único lugar da interface que sabe em qual
-sistema está; o `Outside::quits`, que não compila sem classificar uma saída nova; e o contrato dos overlays
-(`gde-ui/src/overlays/mod.rs`), em que o `process.rs` e o `wire.rs` não têm nada de Linux (só o `stage` depende do
-layer-shell). Hoje, fora do Linux, o `start_system` devolve o app sem bandeja, foco do jogo, atalhos e overlays, com uma linha
-no `debug.log`.
+**O que já existe para ela entrar sem mexer no resto:**
+- o `trait Platform` e o `trait TrayIcon` (`gde-platform/src/platform.rs`);
+- o `gde-ui/src/machine.rs`, o único arquivo da interface, fora dos overlays, que sabe em qual sistema está (o `app.rs` e o
+  `main.rs` não têm `#[cfg]`);
+- no `gde-platform`, uma pasta por sistema: o `lib.rs` escolhe entre `linux/` e o `unported.rs`, e a camada do Windows
+  entra como `windows/`, com as mesmas funções (`prepare_process`, `can_raise_windows`, `instance`, `programs`, `access`);
+- o `Outside::quits`, que não compila sem classificar uma saída nova;
+- o contrato dos overlays (`gde-ui/src/overlays/mod.rs`), em que o `process.rs` e o `wire.rs` não têm nada de Linux (só o
+  `stage` depende do layer-shell).
+
+Hoje, fora do Linux, o `start_system` do `machine.rs` devolve o app sem bandeja, foco do jogo, atalhos e overlays, com uma
+linha no `debug.log`.
 
 **O que a fase faz:**
 
@@ -355,6 +362,16 @@ no `debug.log`.
    (`PlaySound`), bandeja, ícone e versão gravados no `.exe`, textos novos em português e inglês (jogo como administrador,
    atalho já usado por outro programa).
 6. [ ] **Pacotes**, como acima.
+7. [ ] **A arquitetura pronta para o Windows** (revisão de 03/12/2026, a pedido): oito propostas, na `ARQUITETURA.md`,
+   "Para o Windows". Feitas em 03/12/2026:
+   - **a 4:** a ligação com o sistema saiu do `app.rs` para o `gde-ui/src/machine.rs`;
+   - **a 1:** o `gde-platform` ficou com uma pasta por sistema.
+
+   Faltam, nesta ordem: a 2 (as Configurações e a Ajuda descrevem o que o sistema oferece, sem falar de `/dev/input`), a 6
+   (crate pronto para o fuso, a instância única e abrir pasta e link), a 5 (o atualizador), a 3 (o motor dos overlays com uma
+   tradução por sistema) e a 7 (empacotar sem bash). A 8 são peças pequenas, e uma delas é **conferir onde a 0.6.0 guarda a
+   config no Windows**: o `productName` "Guia do Exilado" do empacotador antigo pode ter levado a pasta para
+   `%APPDATA%\Guia do Exilado`, e aí os dois apps deixariam de dividir o `config.json`.
 
 **Só no Windows:** o foco real do jogo, a tecla chegando ao jogo, os atalhos globais com o ESC devolvido, o jogo como
 administrador, a escala de tela com mais de um monitor, o overlay sem roubar o foco, o instalador, e os testes rodando lá

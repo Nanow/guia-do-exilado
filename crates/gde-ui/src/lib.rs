@@ -10,6 +10,7 @@ mod art;
 mod game_icons;
 mod icon_mark;
 mod ingame;
+mod machine;
 pub mod map_log;
 pub mod motion;
 pub mod net_task;

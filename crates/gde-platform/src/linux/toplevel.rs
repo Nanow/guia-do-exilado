@@ -24,7 +24,7 @@ use wayland_protocols::ext::foreign_toplevel_list::v1::client::ext_foreign_tople
     self as list, ExtForeignToplevelListV1,
 };
 
-use crate::linux::focus::GameMatcher;
+use crate::game_window::GameMatcher;
 
 /// Uma janela que o compositor conhece.
 #[derive(Debug, Clone, Default)]
@@ -159,7 +159,7 @@ mod tests {
         let janelas = toplevels.windows();
         // Numa sessão gráfica aberta sempre há alguma janela; o que importa é não travar nem
         // explodir, e a resposta ser coerente com o casamento do jogo.
-        let matcher = GameMatcher::default();
+        let matcher = GameMatcher::new(crate::game_window::Host::Linux);
         let tem_jogo = toplevels.game_window_exists(&matcher);
         assert_eq!(
             tem_jogo,

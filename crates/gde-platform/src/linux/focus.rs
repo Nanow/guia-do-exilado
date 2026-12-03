@@ -1,6 +1,7 @@
 //! Qual janela está em primeiro plano, e se ela é o Path of Exile 2.
 //!
-//! Porte de `foregroundInfo()`, `matchGame()` e `gameWindowExists()` do `electron/win32.cjs`.
+//! Porte de `foregroundInfo()` e `gameWindowExists()` do `electron/win32.cjs`. A regra que decide se a janela é o
+//! jogo (o `matchGame()`) fica em [`crate::game_window`], sem sistema operacional, para o Windows usar a mesma.
 //!
 //! **Caminho medido (§2 do plano):** com o jogo aberto pelo Steam/Proton, a janela é um cliente
 //! **XWayland** e o X11 clássico responde tudo — `WM_CLASS` = `steam_app_2694490`, `_NET_WM_NAME`
@@ -12,10 +13,9 @@
 //!
 //! Só lê propriedade de janela. Nunca abre o processo do jogo, nunca lê memória.
 
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
 
 use gde_core::overlay::{Point, Screen};
-use regex::Regex;
 use x11rb::connection::Connection;
 use x11rb::protocol::randr::ConnectionExt as _;
 use x11rb::protocol::xfixes::{ConnectionExt as _, SelectionEventMask};
@@ -23,101 +23,8 @@ use x11rb::protocol::xproto::{AtomEnum, ConnectionExt, Window};
 use x11rb::protocol::Event;
 use x11rb::rust_connection::RustConnection;
 
-use crate::platform::{Copies, FocusSource, Foreground, GamePlace, Strategy};
-
-/// Classe X11 da janela do jogo sob Proton: `steam_app_<appid>`, medido com o jogo rodando.
-const STEAM_CLASS: &str = "steam_app_2694490";
-
-/// Título da janela do jogo.
-const GAME_TITLE: &str = "path of exile 2";
-
-/// Título do PoE 1, que **não** é o jogo deste app.
-const POE1_TITLE: &str = "path of exile";
-
-/// Aba de navegador ou vídeo com o nome do jogo no título não é o jogo. Mesma lista do app atual.
-fn re_browser() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        Regex::new(
-            r"(?i)(google chrome|microsoft.{0,2}edge|mozilla firefox|brave|opera|vivaldi|chromium|\barc\b|youtube|twitch|discord|reddit|\bpáginas?\b|\bpages?\b)",
-        )
-        .expect("padrão fixo")
-    })
-}
-
-/// Nomes de executável do cliente (mesma lista do app atual, que é a do PoE Overlay).
-fn re_poe_exe() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"(?i)^pathofexile(_x64)?(steam|egs)?(_kg)?\.exe$").expect("padrão fixo"))
-}
-
-/// Reconhece a janela do jogo, da regra mais exata para a mais tolerante.
-///
-/// A cascata é a do `matchGame()` de hoje com uma variante Linux na frente: aqui a classe é
-/// `steam_app_<appid>`, não `POEWindowClass`, e o nome do processo (`Main`, sob Proton) não serve
-/// para nada — vale classe + título.
-#[derive(Debug, Clone, Default)]
-pub struct GameMatcher {
-    /// Texto que o jogador escolheu nas Configurações (`window.gameTitle`), em minúsculas.
-    extra_title: String,
-}
-
-impl GameMatcher {
-    pub fn set_extra_title(&mut self, text: &str) {
-        self.extra_title = text.trim().to_lowercase();
-    }
-
-    /// Qual regra reconheceu o jogo nesta janela.
-    pub fn match_game(&self, class: &str, title: &str) -> Strategy {
-        let classe = class.to_lowercase();
-        let titulo_cru = title.trim();
-        let titulo = titulo_cru.to_lowercase();
-        let navegador = re_browser().is_match(titulo_cru);
-        let classe_steam = classe.contains(STEAM_CLASS);
-
-        if classe_steam && titulo == GAME_TITLE {
-            return Strategy::ClassAndTitle;
-        }
-        // Classe do Steam com título traduzido ou vazio: ainda é a janela do jogo.
-        if classe_steam {
-            return Strategy::SteamClass;
-        }
-        if !self.extra_title.is_empty() && titulo.contains(&self.extra_title) && !navegador {
-            return Strategy::PlayerTitle;
-        }
-        // Título do PoE 2 em outra classe (cliente da GGG sob Wine, streaming). O título do jogo é
-        // curto e não tem marca de navegador.
-        if titulo.starts_with(GAME_TITLE) && titulo_cru.chars().count() <= 60 && !navegador {
-            return Strategy::TitleOnly;
-        }
-        // Classe do cliente com título diferente do esperado. O PoE 1 se chama só "Path of Exile".
-        if (classe.contains("pathofexile") || classe.contains("poewindowclass")) && titulo != POE1_TITLE {
-            return Strategy::ClassOnly;
-        }
-        Strategy::None
-    }
-
-    /// Os testes: a mesma regra, lendo o `/proc` na hora.
-    #[cfg(test)]
-    fn match_by_exe(&self, pid: u32, title: &str) -> Strategy {
-        self.match_exe_name(process_exe_name(pid).as_deref(), title)
-    }
-
-    /// Último recurso: o nome do executável dono da janela, lido do `/proc` (o [`ExeCache`] evita ler a cada pulso).
-    ///
-    /// O conteúdo lido do `/proc` serve só para esta comparação e **não** vai para o `debug.log`:
-    /// a linha de comando de um processo pode ter caminho pessoal dentro.
-    fn match_exe_name(&self, nome: Option<&str>, title: &str) -> Strategy {
-        let Some(nome) = nome else { return Strategy::None };
-        if !re_poe_exe().is_match(nome) {
-            return Strategy::None;
-        }
-        if title.trim().eq_ignore_ascii_case(POE1_TITLE) {
-            return Strategy::None;
-        }
-        Strategy::Executable
-    }
-}
+use crate::game_window::GameMatcher;
+use crate::platform::{Copies, FocusSource, Foreground, GamePlace};
 
 /// O nome do executável da última janela que estava na frente. Enquanto a mesma janela, do mesmo processo, fica na
 /// frente, o `/proc` não é lido de novo: antes era lido a cada pulso (250 ms), como o app em Electron, que guardava
@@ -262,7 +169,9 @@ impl X11Focus {
         if !via.matched() {
             let pid = self.pid_of(ativa);
             let nome = self.exe_cache.name(ativa, pid, process_exe_name);
-            via = matcher.match_exe_name(nome.as_deref(), &titulo);
+            // O nome lido do `/proc` serve só para esta comparação e **não** vai para o `debug.log`: a linha de
+            // comando de um processo pode ter caminho pessoal dentro.
+            via = matcher.match_exe(nome.as_deref(), &titulo);
         }
         Some(Foreground {
             available: true,
@@ -463,6 +372,9 @@ fn atom(conn: &RustConnection, nome: &str) -> u32 {
 mod tests {
     use super::*;
 
+    use crate::game_window::Host;
+    use crate::platform::Strategy;
+
     fn monitor(name: &str, primary: bool, x: i32, width: i32, height: i32) -> Monitor {
         Monitor { name: name.into(), primary, screen: Screen { x, y: 0, width, height } }
     }
@@ -492,80 +404,13 @@ mod tests {
         assert!(!covers(Screen::new(1920, 1080), tela));
     }
 
+    /// O nome do executável sai do `/proc`; a regra que o julga é a de [`crate::game_window`].
     #[test]
-    fn reconhece_o_jogo_como_ele_aparece_nesta_maquina() {
-        // Valores medidos com o PoE 2 aberto pelo Steam/Proton (§2 do plano).
-        let matcher = GameMatcher::default();
-        assert_eq!(
-            matcher.match_game("steam_app_2694490 steam_app_2694490", "Path of Exile 2"),
-            Strategy::ClassAndTitle
-        );
-    }
-
-    #[test]
-    fn classe_do_steam_com_titulo_estranho_ainda_e_o_jogo() {
-        let matcher = GameMatcher::default();
-        assert_eq!(matcher.match_game("steam_app_2694490", ""), Strategy::SteamClass);
-        assert_eq!(matcher.match_game("steam_app_2694490", "Caminho do Exílio 2"), Strategy::SteamClass);
-    }
-
-    #[test]
-    fn cliente_da_ggg_sob_wine_entra_pelo_titulo_ou_pela_classe() {
-        let matcher = GameMatcher::default();
-        assert_eq!(matcher.match_game("pathofexile.exe", "Path of Exile 2"), Strategy::TitleOnly);
-        assert_eq!(matcher.match_game("pathofexile.exe", "qualquer coisa"), Strategy::ClassOnly);
-        // PoE 1 não é este app.
-        assert_eq!(matcher.match_game("pathofexile.exe", "Path of Exile"), Strategy::None);
-    }
-
-    #[test]
-    fn aba_de_navegador_com_o_nome_do_jogo_nao_e_o_jogo() {
-        let matcher = GameMatcher::default();
-        for titulo in [
-            "Path of Exile 2 1.0: tudo sobre - YouTube - Mozilla Firefox",
-            "Path of Exile 2 build guide - Google Chrome",
-            "Path of Exile 2 - Twitch",
-        ] {
-            assert_eq!(matcher.match_game("firefox", titulo), Strategy::None, "{titulo}");
-        }
-    }
-
-    #[test]
-    fn titulo_longo_nao_passa_pela_regra_do_titulo() {
-        let matcher = GameMatcher::default();
-        let longo = format!("Path of Exile 2 {}", "x".repeat(60));
-        assert_eq!(matcher.match_game("sei-la", &longo), Strategy::None);
-    }
-
-    #[test]
-    fn o_titulo_escolhido_pelo_jogador_vale_em_qualquer_classe() {
-        let mut matcher = GameMatcher::default();
-        matcher.set_extra_title("  GeForce NOW  ");
-        assert_eq!(matcher.match_game("nvidia", "Jogando GeForce NOW"), Strategy::PlayerTitle);
-        // Mas não numa aba de navegador.
-        assert_eq!(matcher.match_game("firefox", "GeForce NOW - Google Chrome"), Strategy::None);
-    }
-
-    #[test]
-    fn janela_qualquer_nao_e_o_jogo() {
-        let matcher = GameMatcher::default();
-        assert_eq!(matcher.match_game("code-oss", "projeto — Code"), Strategy::None);
-        assert_eq!(matcher.match_game("", ""), Strategy::None);
-    }
-
-    #[test]
-    fn o_nome_do_executavel_e_o_ultimo_recurso() {
-        let matcher = GameMatcher::default();
-        // O processo deste teste não é o jogo.
-        assert_eq!(matcher.match_by_exe(std::process::id(), ""), Strategy::None);
-        assert_eq!(matcher.match_by_exe(0, ""), Strategy::None);
-        // A lista de nomes é a mesma do app atual.
-        for nome in ["PathOfExile.exe", "PathOfExileSteam.exe", "pathofexile_x64egs.exe"] {
-            assert!(re_poe_exe().is_match(nome), "{nome}");
-        }
-        for nome in ["Main", "steam.exe", "pathofexile"] {
-            assert!(!re_poe_exe().is_match(nome), "{nome}");
-        }
+    fn o_processo_deste_teste_nao_e_o_jogo() {
+        let matcher = GameMatcher::new(Host::Linux);
+        let nome = process_exe_name(std::process::id());
+        assert_eq!(matcher.match_exe(nome.as_deref(), ""), Strategy::None);
+        assert_eq!(process_exe_name(0), None);
     }
 
     /// A mesma janela do mesmo processo não lê o `/proc` de novo; outra janela, ou outro processo na mesma janela, lê.
@@ -584,9 +429,6 @@ mod tests {
         cache.name(0x80_0002, 42, ler);
         cache.name(0x80_0002, 43, ler);
         assert_eq!(leituras.get(), 3);
-        let matcher = GameMatcher::default();
-        assert_eq!(matcher.match_exe_name(Some("PathOfExileSteam.exe"), "Path of Exile 2"), Strategy::Executable);
-        assert_eq!(matcher.match_exe_name(None, ""), Strategy::None);
     }
 
     #[test]

@@ -23,8 +23,7 @@ pub fn system_lang() -> UiLang {
 /// precisa mostrar uma janela que está minimizada ou atrás de outra tem de fechá-la e abrir uma nova. A
 /// pergunta é a mesma que a biblioteca faz para escolher entre Wayland e X11.
 pub fn can_raise_windows() -> bool {
-    let set = |name| std::env::var_os(name).is_some_and(|value| !value.is_empty());
-    !cfg!(target_os = "linux") || !(set("WAYLAND_DISPLAY") || set("WAYLAND_SOCKET"))
+    crate::os::can_raise_windows()
 }
 
 /// Abre um endereço no navegador padrão. Só `https`: nada que venha de fora vira comando, arquivo ou outro
@@ -33,38 +32,14 @@ pub fn open_url(url: &str) -> std::io::Result<()> {
     if !is_web_address(url) {
         return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "só endereço https"));
     }
-    launch(url.as_ref())
+    crate::os::programs::launch(url.as_ref())
 }
 
 /// Abre uma pasta no gerenciador de arquivos, criando-a se faltar.
 pub fn open_folder(dir: &std::path::Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
     // Caminho inteiro: um que começasse com `-` viraria opção do programa.
-    launch(std::path::absolute(dir)?.as_os_str())
-}
-
-/// Entrega um endereço ou um caminho ao programa que o sistema escolher.
-#[cfg(target_os = "linux")]
-fn launch(target: &std::ffi::OsStr) -> std::io::Result<()> {
-    use std::process::{Command, Stdio};
-    let mut command = Command::new("xdg-open");
-    command.arg(target).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    // Os ajustes de vídeo e de memória são do Guia, e não do programa que abre.
-    crate::linux::environment::scrub(&mut command);
-    let mut child = command.spawn()?;
-    // O `xdg-open` volta quando o programa recebeu o pedido. Alguém tem de recolhê-lo, ou sobraria um
-    // processo zumbi por clique; e ninguém pode esperar por ele.
-    std::thread::Builder::new()
-        .name("gde-navegador".into())
-        .spawn(move || {
-            let _ = child.wait();
-        })?;
-    Ok(())
-}
-
-#[cfg(not(target_os = "linux"))]
-fn launch(_: &std::ffi::OsStr) -> std::io::Result<()> {
-    Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "entra na Fase 8"))
+    crate::os::programs::launch(std::path::absolute(dir)?.as_os_str())
 }
 
 /// É um endereço que pode ir para o navegador? Só `https` com domínio, e sem nada que precise de escape.

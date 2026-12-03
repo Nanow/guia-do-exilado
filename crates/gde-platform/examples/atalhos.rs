@@ -11,13 +11,26 @@
 //! Rodar:  cargo run -p gde-platform --example atalhos -- 120
 //!         cargo run -p gde-platform --example atalhos -- 120 --enviar
 
+#[cfg(target_os = "linux")]
 use std::time::{Duration, Instant};
 
+#[cfg(target_os = "linux")]
 use gde_core::config;
+#[cfg(target_os = "linux")]
 use gde_platform::linux::LinuxPlatform;
+#[cfg(target_os = "linux")]
 use gde_platform::platform::{bindings_from_config, HotkeyMode, Platform};
+#[cfg(target_os = "linux")]
 use gde_platform::{DebugLog, JsonStore};
 
+/// Fora do Linux ainda não há camada de sistema: o exemplo só avisa e sai. Assim o workspace inteiro
+/// compila para Windows (`cargo check --target x86_64-pc-windows-gnu --all-targets`).
+#[cfg(not(target_os = "linux"))]
+fn main() {
+    eprintln!("este exemplo usa a camada do Linux e ainda não tem versão para este sistema");
+}
+
+#[cfg(target_os = "linux")]
 fn main() {
     let segundos: u64 = std::env::args().nth(1).and_then(|a| a.parse().ok()).unwrap_or(60);
     let enviar = std::env::args().any(|a| a == "--enviar");

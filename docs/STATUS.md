@@ -13,7 +13,7 @@ próprio, listado em "Onde está cada coisa".
    a transmissão no OBS, o selo da live e os endereços fixos do autor (Twitch, YouTube, Discord, GitHub, docs). **Guias e
    Builds estão ocultas** desde 02/12/2026, a pedido: fora do cabeçalho, com o código e os dados no lugar (`Tab::HIDDEN`).
 2. **Só Linux.** O Windows foi adiado em 02/12/2026; quem joga no Windows continua na 0.6.0 em Electron. O caminho para ele
-   entrar está pronto: o `trait Platform` e a função `start_system` (ver [ARQUITETURA.md](ARQUITETURA.md)).
+   entrar está pronto: o `trait Platform` e o `gde-ui/src/machine.rs` (ver [ARQUITETURA.md](ARQUITETURA.md)).
 3. **Pouco foi usado dentro do jogo:** o HUD, em 01/12/2026 (aparecer por cima do jogo, as setas, fechar e religar,
    arrastar, o foco indo e voltando), e em 03/12/2026 duas checagens de preço, o menu de regex e os atalhos do sistema
    chegando ao Guia. O que falta conferir: [TESTES_PENDENTES.md](TESTES_PENDENTES.md).
@@ -77,8 +77,16 @@ vez da "(Local)". Hoje 856 de 858 linhas acham; as duas que sobram o site não t
 
 - **Windows**, se o autor quiser: foco do jogo, envio de tecla e área de transferência pelo crate `windows`, overlays pelo
   `winit`, instalador e um `.exe` portátil de verdade. O `unsafe` dessas chamadas fica num crate próprio, só do Windows; o
-  resto segue com `forbid` (decisão de 03/12/2026). O que dá para adiantar no Linux e a decisão estão no plano da migração,
-  na Fase 8 e no §12, item 10.
+  resto segue com `forbid` (decisão de 03/12/2026). O que dá para adiantar no Linux e a decisão estão na Fase 4 do
+  [plano da migração](MIGRACAO_RUST.md). **Primeiro passo feito (03/12/2026):** o workspace compila para Windows e passa no clippy, de
+  forma cruzada, nesta máquina (ver [ARQUITETURA.md](ARQUITETURA.md), "Pacotes e CI"). O `.github/workflows/windows.yml`
+  roda o clippy e os testes num Windows de verdade, mas nunca rodou; os testes nunca rodaram no Windows. O `.exe` já é
+  gerado aqui com o `mingw`, mas nunca foi aberto. **Segundo passo feito (03/12/2026):** a regra que reconhece a janela do
+  jogo (`gde-platform/src/game_window.rs`, com a cascata da 0.6.0 para o Windows) e a tabela de teclas do Windows (`vk.rs`)
+  saíram do `linux/` e são testadas aqui. No Linux, "Path of Exile 2023…" deixou de contar como o jogo, como na 0.6.0.
+  **Revisão de arquitetura para o Windows (03/12/2026):** oito propostas, na [ARQUITETURA.md](ARQUITETURA.md), "Para o
+  Windows". Feitas a 4 (a ligação com o sistema saiu do `app.rs` para o `gde-ui/src/machine.rs`) e a 1 (o `gde-platform`
+  com uma pasta por sistema e um lugar só que escolhe o sistema).
 - Profit Calculator (hoje "em breve" em Ferramentas), o resto do Craft e as próximas fases da checagem de preço.
 
 ## Onde está cada coisa

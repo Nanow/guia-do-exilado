@@ -43,9 +43,11 @@ rede entram como parâmetro. Toda regra do jogo se testa com `cargo test -p gde-
 
 **A camada de sistema é um contrato.** O `trait Platform` e o `trait TrayIcon` (`gde-platform/src/platform.rs`) dizem o
 que o app precisa do sistema, e nada mais. A interface guarda `Option<Box<dyn Platform>>`: peça que falta (sem XWayland,
-sem `/dev/uinput`, sem bandeja) vira linha no `debug.log` e função que recusa, nunca queda. O único lugar da interface que
-sabe em qual sistema está é a função `start_system`, em `gde-ui/src/app.rs`. O Windows entra por ali (ver
-[STATUS.md](STATUS.md)).
+sem `/dev/uinput`, sem bandeja) vira linha no `debug.log` e função que recusa, nunca queda. Fora dos overlays, o único
+arquivo da interface que sabe em qual sistema está é o `gde-ui/src/machine.rs`: sobe a bandeja, a plataforma e os
+overlays (`start_system`), cuida da instância única e guarda o que só um sistema tem (o que fazer antes de sair, a linha
+do ambiente no `debug.log`, os ajustes da janela). O `app.rs` não tem nenhum `#[cfg(target_os = …)]`. O Windows entra
+por ali (ver "Para o Windows", no fim).
 
 **Regras do compilador** (`Cargo.toml` do workspace): `unsafe_code = "forbid"` e `clippy::unwrap_used = "warn"` (o
 `clippy.toml` libera `unwrap` nos testes). Padrão escrito no código usa `.expect("padrão fixo")`.
@@ -71,21 +73,31 @@ sabe em qual sistema está é a função `start_system`, em `gde-ui/src/app.rs`.
 
 ## `gde-platform` — o sistema
 
+**Uma pasta por sistema, com as mesmas funções.** Os arquivos de cima são a regra, sem sistema operacional; o que fala
+com o sistema mora em `linux/` (e, na Fase 4 do plano, em `windows/`). As funções que todo sistema oferece com os mesmos nomes
+(`prepare_process`, `can_raise_windows` e os módulos `instance`, `programs` e `access`) são chamadas por `os`, e o
+`lib.rs` é o único lugar do crate que escolhe o sistema. Onde ainda não há porte, `os` é o `unported.rs`, que recusa sem
+derrubar o app. Fora do `linux/`, nenhum arquivo do crate tem `#[cfg(target_os = …)]` (só um teste do `vk`).
+
 | Módulo | O que é |
 | --- | --- |
 | `platform` | O contrato (`Platform`, `TrayIcon`) e a tradução da config em atalhos |
-| `linux/focus` | Qual janela está na frente e se é o PoE 2 (XWayland, pelo `x11rb`) |
+| `game_window` | A regra que diz se uma janela é o PoE 2, sem sistema: a cascata da 0.6.0 para o Windows e as regras do Linux |
+| `linux/focus` | Qual janela está na frente (XWayland, pelo `x11rb`); quem decide se é o jogo é o `game_window` |
 | `linux/toplevel` | Reserva do Wayland: "existe janela do jogo aberta?" pelo `ext_foreign_toplevel_list_v1` |
 | `linux/hotkeys` · `keys` · `linux/keymap` | Atalho global pelo evdev; a combinação como está na config; nome de tecla → número do kernel |
+| `vk` | Nome de tecla → código virtual do Windows (para a Fase 4 do plano), com as mesmas teclas da tabela do Linux |
 | `linux/keyboard` | Envio de tecla ao jogo, por `/dev/uinput` |
 | `linux/clipboard` | Área de transferência, lida só com o jogo em foco |
 | `linux/layer` | O compositor sabe desenhar overlays (`wlr-layer-shell`)? |
 | `linux/environment` | Na abertura, escolhe o driver de vídeo e recomeça o processo com ele; devolve memória ao fechar a janela |
-| `access` | O Guia pode ler `/dev/input` e gravar em `/dev/uinput`? (o "aviso de administrador" do Linux) |
+| `access` · `linux/access` | O Guia pode ler `/dev/input` e gravar em `/dev/uinput`? (o "aviso de administrador" do Linux) |
 | `poe_paths` · `log_watcher` · `log_state` | Onde está o `Client.txt`, a leitura do final dele e o que ela diz do personagem |
-| `instance` | Uma instância só; a segunda abertura e o `--acao` avisam a primeira |
-| `tray` | Ícone na bandeja (StatusNotifierItem) |
+| `instance` · `linux/instance` | Uma instância só; a segunda abertura e o `--acao` avisam a primeira. A regra de um lado, o socket do outro |
+| `linux/tray` | Ícone na bandeja (StatusNotifierItem) |
 | `store` · `paths` · `log` · `exports` · `local_time` · `sound` · `system` | JSON na pasta de dados, as pastas, o `debug.log`, o CSV das campanhas, a hora local, o som do alarme e leituras do ambiente |
+| `linux/programs` | Os programas do sistema que o Guia chama: o `xdg-open` (endereço e pasta) e o de som |
+| `unported` | O `os` de onde ainda não há porte (o Windows até a Fase 4 do plano): as mesmas funções, que recusam sem derrubar o app |
 
 ## `gde-net` — a rede
 
@@ -107,7 +119,8 @@ Os hosts, o que vai em cada pedido e quando: [PRIVACIDADE.md](PRIVACIDADE.md).
 
 | Onde | O que é |
 | --- | --- |
-| `app.rs` | Junta tudo: estado, mensagens, as janelas (`iced::daemon`), a bandeja e o `start_system` |
+| `app.rs` | Junta tudo: estado, mensagens, as janelas (`iced::daemon`) e a abertura. Não sabe em qual sistema está |
+| `machine.rs` | A camada de sistema desta máquina: bandeja, plataforma, overlays, instância única e o que só um sistema tem |
 | `shell.rs` | O quadro da janela: cabeçalho com a marca e as abas, barra de estado embaixo |
 | `screens/` | Uma pasta por aba: `campaign`, `regex`, `maps`, `guides`, `builds`, `craft` (a bancada, aba própria desde 02/12/2026), `economy`, `tools` (alarmes, notas, macros, trocas), `settings`, mais `help` e `coming_soon` |
 | `overlays/` | Os overlays: `hud`, `item` (popup de item e waystone), `macros`, `quick` (menu rápido de regex), `price` (janela de preço e prévia), `widget_alarm` e `widget_note`; `process` (o lado do app), `stage` (o processo dos overlays), `wire` (a conversa), `measure` (onde cada um recebe clique) |
@@ -208,8 +221,51 @@ O que cada pacote faz: [`empacotamento/linux/LEIA.md`](../empacotamento/linux/LE
 guarda os pacotes como artefato. O `.github/workflows/release.yml` roda essa mesma CI quando chega uma tag `vX.Y.Z` e cria a
 Release como **rascunho**, que o mantenedor publica à mão (passo a passo em [REGRAS.md](REGRAS.md), seção 1.1).
 
+O `.github/workflows/windows.yml` (à mão, sem pacote) roda o clippy e os testes num Windows de verdade. O app ainda não tem
+camada de sistema lá: o job existe para o código de Windows, quando entrar, ser conferido por um Windows, e para achar o
+que só quebra lá. Nesta máquina a conferência é cruzada e não roda os testes:
+`cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu -- -D warnings`, com o alvo instalado pelo `rustup`
+e o `gcc-mingw-w64-x86-64` (o `ring` da conexão segura tem código em C).
+
 ## Dependências corrigidas à mão (`vendor/`)
 
 Duas, pelo `[patch.crates-io]` do `Cargo.toml`, com o motivo em [`vendor/LEIA.md`](../vendor/LEIA.md):
 `iced_exdevtools` (não compilava com o `winit-core` em uso) e `clipboard_wayland` (derrubava a conexão com o Wayland ao
 fechar uma janela). Quando sair versão consertada, apaga-se a pasta e o `[patch]`.
+
+## Para o Windows: o que muda na arquitetura
+
+Revisão de 03/12/2026, a pedido, olhando onde o Linux ficou fora da camada de sistema. São **propostas**, não decisões,
+menos a 4, que já foi feita. A ordem sugerida é 4, 1, 2, 6, 5, 3 e 7; os pequenos do item 8 cabem em qualquer momento.
+
+1. ✅ **Uma pasta por sistema no `gde-platform`, com as mesmas funções** (03/12/2026). `instance`, `sound`, `system` e
+   `access` traziam a versão do Linux e um substituto vazio lado a lado; agora a parte do Linux está em `linux/`
+   (`instance`, `programs`, `access`, e a bandeja em `linux/tray`), os substitutos estão juntos no `unported.rs`, e o
+   `lib.rs` escolhe um dos dois. A Fase 4 do plano cria `windows/` com as mesmas funções.
+2. **As Configurações e a Ajuda não falam de `/dev/input`.** A aba Atalhos e a Ajuda conhecem o modo do compositor e o do
+   evdev, as permissões do `/dev/input` e do `/dev/uinput` e o `atalhos-cosmic.py`. No Windows não há escolha de modo, e o
+   aviso é "o jogo roda como administrador". A proposta é o sistema descrever o que oferece (modos de atalho e avisos, com
+   a chave do texto e a correção) e a tela só mostrar.
+3. **O motor dos overlays com uma tradução por sistema.** As contas (`HudWindow`, `Popup`, os widgets, a prévia do
+   anúncio) já devolvem passos (`Step`) testados sem Wayland; só o `stage.rs` fala com o layer-shell. A proposta é tirar os
+   passos e as contas da parte que só compila no Linux e ter duas traduções: layer-shell e janela comum (`winit`). A
+   segunda serve também de reserva no GNOME. No Windows não há região clicável (a janela inteira deixa o clique passar ou
+   não), e não roubar o foco do jogo deve pedir ajustes da janela pelo `gde-win32`. Os dois processos continuam.
+4. ✅ **A ligação com o sistema saiu do `app.rs`** (03/12/2026) para o `machine.rs`. O `main.rs` também ficou sem
+   `#[cfg]`: chama `gde_platform::prepare_process()` e `overlays::child()`, que não fazem nada onde não há o que fazer.
+5. **O atualizador conhece o Windows.** Hoje só conhece AppImage, `.deb` e `.rpm`. Falta o tipo de instalação do
+   Windows (portátil, instalado), o arquivo da Release escolhido pelo sistema e a troca do executável em uso (no Windows,
+   renomear antes de gravar). Os nomes dos arquivos na Release valem ser decididos antes.
+6. **Crate pronto onde o Windows dobraria o código:** o fuso (`local_time`, que lê um arquivo que o Windows não tem; o
+   `jiff` cobre os dois), a instância única (o `interprocess`: socket no Linux, named pipe no Windows) e abrir pasta e link
+   (o `open`). Cada um passa pela lista de dependências das [REGRAS.md](REGRAS.md).
+7. **Empacotar sem bash:** o `empacotar-linux.sh` vira uma ferramenta em Rust (`cargo xtask`) que gera os pacotes dos
+   dois sistemas.
+8. **Pequenos:** o `.gitattributes` (o fim de linha ao clonar no Windows), o `.exe` sem a janela de console
+   (`windows_subsystem`), os testes com `/tmp` escrito direto e **conferir onde a 0.6.0 guarda a config no Windows**. O
+   empacotador do app antigo tem `productName: "Guia do Exilado"`; se ele foi parar no app, a pasta é
+   `%APPDATA%\Guia do Exilado`, não `guia-do-exilado`, e os dois apps deixariam de dividir o `config.json`. Só dá para
+   saber numa máquina com a 0.6.0 instalada.
+
+Fica de fora, de propósito: quebrar o `gde-ui` em mais crates, juntar os dois processos no Windows e mover para o
+`gde-core` as leituras que não dependem de sistema (como a do `Client.txt`).

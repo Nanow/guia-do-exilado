@@ -10,8 +10,8 @@
 //! só, um `update` de milhares de linhas, e toda tela recompilando a cada mexida em qualquer outra.
 //!
 //! **A bandeja e a camada de sistema são guardadas pelo contrato** ([`TrayIcon`], [`Platform`]),
-//! não pela implementação: o único lugar deste arquivo que sabe em qual sistema está rodando é
-//! [`start_system`]. A Fase 8 acrescenta o Windows lá e o resto daqui não muda.
+//! não pela implementação. Este arquivo não sabe em qual sistema está rodando: quem sabe é o [`crate::machine`], e o
+//! Windows entra lá sem mexer aqui.
 //!
 //! A Fase 3 acrescentou o **pulso**: a cada 250 ms o app pergunta ao `gde-platform` quem está em
 //! foco e o que o `Client.txt` escreveu, e a barra de estado mostra o resultado. As ações que
@@ -43,13 +43,14 @@ use gde_core::item_card::{self, ItemCommand, ItemLink};
 use gde_core::{macros, overlay};
 use gde_core::{Dictionary, UiLang};
 use gde_platform::{
-    exports, instance, paths, poe_paths, system, DebugLog, GamePlace, JsonStore, LogState, LogStatus, LogWatcher,
+    exports, paths, poe_paths, system, DebugLog, GamePlace, JsonStore, LogState, LogStatus, LogWatcher,
     Platform, TrayIcon,
 };
 
 use crate::motion::{Conditions, Pace};
 use crate::art;
 use crate::ingame::{Effect, InGame, Scene};
+use crate::machine;
 use crate::map_log::MapLog;
 use crate::overlays::{self, HudFrame, ItemFrame, MenuFrame, Overlays};
 use crate::progress::{now_ms, Progress};
@@ -1204,10 +1205,7 @@ impl App {
             return Task::none();
         }
         self.opening = None;
-        // A thread da área de transferência do iced usa a conexão com o Wayland, que fecha com o laço: sem
-        // desligá-la antes, uma saída em cem terminava em falha de segmentação (visto, com o registro do núcleo).
-        #[cfg(target_os = "linux")]
-        clipboard_wayland::shutdown();
+        machine::before_exit();
         iced::exit()
     }
 
@@ -1928,20 +1926,8 @@ pub fn run() -> iced::Result {
     let log = DebugLog::new(&data_dir);
 
     // Uma instância só: a segunda avisa a primeira e sai.
-    let requests = match instance::acquire(&data_dir) {
-        Ok(instance::Outcome::AlreadyRunning) => {
-            log.line("já tinha um Guia aberto: pedi para ele aparecer e saí");
-            return Ok(());
-        }
-        Ok(instance::Outcome::First { guard, requests }) => {
-            // O guard tem de viver enquanto o app viver: o nome do socket é a trava.
-            std::mem::forget(guard);
-            Some(requests)
-        }
-        Err(err) => {
-            log.line(&format!("instância única indisponível ({err}); seguindo sem a trava"));
-            None
-        }
+    let Ok(requests) = machine::claim_instance(&data_dir, &log) else {
+        return Ok(());
     };
 
     let store = JsonStore::new(&data_dir, "config");
@@ -1955,8 +1941,9 @@ pub fn run() -> iced::Result {
     for step in &prepared.applied {
         log.line(&format!("config: {step}"));
     }
-    #[cfg(target_os = "linux")]
-    log.line(&gde_platform::linux::environment::summary());
+    if let Some(ambiente) = machine::startup_summary() {
+        log.line(&ambiente);
+    }
     let config = prepared.config;
     if prepared.save {
         if let Err(err) = store.write(&config) {
@@ -1966,35 +1953,11 @@ pub fn run() -> iced::Result {
 
     let (outside_sender, outside_receiver) = std::sync::mpsc::channel();
     if let Some(requests) = requests {
-        let sender = outside_sender.clone();
-        let registro = log.clone();
-        std::thread::Builder::new()
-            .name("gde-instancia-ponte".into())
-            .spawn(move || {
-                while let Ok(request) = requests.recv() {
-                    let outside = match request {
-                        instance::Request::Show => Outside::Show,
-                        // Atalho registrado no compositor (Fase 3). As ações do HUD, do item e das
-                        // macros agem; as outras (preço, regex) são das fases que ainda faltam, e ficam
-                        // só no registro, para o jogador conferir que o atalho do COSMIC chega ao app.
-                        instance::Request::Action(id) => {
-                            registro.line(&format!("ação do compositor: {id}"));
-                            match Outside::from_action(&id) {
-                                Some(outside) => outside,
-                                None => continue,
-                            }
-                        }
-                    };
-                    if sender.send(outside).is_err() {
-                        break;
-                    }
-                }
-            })
-            .ok();
+        machine::bridge_instance(requests, outside_sender.clone(), log.clone());
     }
 
     // A camada de sistema desta máquina (Fase 3), devolvida pelo contrato.
-    let System { tray, platform, overlays } = start_system(&log, &config, &outside_sender);
+    let machine::System { tray, platform, overlays } = machine::start_system(&log, &config, &outside_sender);
 
     park_outside(outside_receiver);
 
@@ -2159,158 +2122,9 @@ fn main_window_settings(config: &AppConfig, size: Option<Size>) -> window::Setti
         min_size: Some(min),
         decorations: false,
         exit_on_close_request: false,
-        // O id da janela é o nome do `.desktop` dos pacotes (Fase 7): é por ele que o COSMIC acha o ícone e o
-        // nome do app na barra e no alternador de janelas.
-        #[cfg(target_os = "linux")]
-        platform_specific: window::settings::PlatformSpecific {
-            application_id: DESKTOP_ID.to_owned(),
-            ..Default::default()
-        },
+        platform_specific: machine::window_specific(),
         ..Default::default()
     }
-}
-
-/// O nome do arquivo `.desktop` instalado pelos pacotes (`empacotamento/linux/guia-do-exilado.desktop`).
-#[cfg(target_os = "linux")]
-pub const DESKTOP_ID: &str = "guia-do-exilado";
-
-// ───────────────── a camada de sistema desta máquina ─────────────────
-
-/// O que a camada de sistema desta máquina entrega ao app, sempre **pelo contrato**.
-///
-/// Qualquer um dos dois pode vir `None`: sem bandeja a janela abre à vista, sem plataforma o app
-/// roda sem saber do jogo.
-struct System {
-    tray: Option<Box<dyn TrayIcon>>,
-    platform: Option<Box<dyn Platform>>,
-    /// Sem quem mostre overlays o app roda igual, só sem HUD.
-    overlays: Option<Box<dyn Overlays>>,
-}
-
-/// Sobe o ícone da bandeja e a camada de sistema desta máquina.
-///
-/// É o único lugar do `gde-ui` com `#[cfg(target_os = …)]`: a Fase 8 acrescenta aqui a versão do
-/// Windows (`tray-icon` + `global-hotkey` + o crate `windows`) e nada mais neste arquivo muda.
-#[cfg(target_os = "linux")]
-fn start_system(log: &DebugLog, config: &AppConfig, outside: &std::sync::mpsc::Sender<Outside>) -> System {
-    let tray: Option<Box<dyn TrayIcon>> = match gde_platform::tray::Tray::start(config.ui.lang) {
-        Ok((tray, requests)) => {
-            let sender = outside.clone();
-            std::thread::Builder::new()
-                .name("gde-bandeja-ponte".into())
-                .spawn(move || {
-                    while let Ok(request) = requests.recv() {
-                        let outside = match request {
-                            gde_platform::tray::Request::Toggle => Outside::Toggle,
-                            gde_platform::tray::Request::Show => Outside::Show,
-                            gde_platform::tray::Request::Quit => Outside::Quit,
-                        };
-                        if sender.send(outside).is_err() {
-                            break;
-                        }
-                    }
-                })
-                .ok();
-            log.line("ícone na bandeja no ar");
-            Some(Box::new(tray))
-        }
-        Err(err) => {
-            log.line(&format!("sem ícone na bandeja ({err}); a janela abre à vista"));
-            None
-        }
-    };
-
-    // O modo dos atalhos é escolha do jogador (Configurações → Atalhos, Fase 5c). De fábrica eles ficam **com o
-    // compositor** e o app não lê o teclado; ler o `/dev/input` (evdev) só com a escolha feita. O teclado virtual
-    // (uinput) nasce aqui, porque o compositor leva um instante para enxergar um teclado novo.
-    let modo = match config.hotkeys.linux_mode.unwrap_or_default() {
-        gde_core::config::LinuxHotkeys::Compositor => gde_platform::HotkeyMode::Compositor,
-        gde_core::config::LinuxHotkeys::Evdev => gde_platform::HotkeyMode::Evdev,
-    };
-    let (mut plataforma, atalhos) = gde_platform::linux::LinuxPlatform::start(log.clone(), modo);
-    if let Some(titulo) = config.window.game_title.as_deref() {
-        plataforma.set_extra_title(titulo);
-    }
-    if modo == gde_platform::HotkeyMode::Evdev {
-        log.line("atalhos: o jogador escolheu o modo que lê o teclado (evdev)");
-        bridge_hotkeys(atalhos, outside.clone(), log.clone());
-    } else {
-        // Nenhum atalho chega por este canal neste modo: o que chega vem pelo socket da instância única
-        // (`--acao <id>`).
-        drop(atalhos);
-    }
-
-    System { tray, platform: Some(Box::new(plataforma)), overlays: start_overlays(log, outside) }
-}
-
-/// Quanto o ESC tem de ficar apertado para abrir o Guia (o `escHoldMs` padrão do app atual).
-const ESC_HOLD: Duration = Duration::from_millis(250);
-
-/// Leva os atalhos lidos do teclado (modo evdev) ao laço do app, pelo mesmo caminho da bandeja.
-///
-/// Cada atalho vira o pedido do `--acao` de mesmo nome. O ESC é o único que olha a soltura: segurado por
-/// [`ESC_HOLD`] ele abre o Guia; tocado, não faz nada — o evdev não consome a tecla, então o jogo já a recebeu e não há
-/// o que devolver (no Windows o app atual precisava mandar o ESC de volta). Nenhuma tecla é registrada: no
-/// `debug.log` só aparece o nome da ação que ainda não tem quem a atenda.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn bridge_hotkeys(
-    fired: Receiver<gde_platform::HotkeyFired>,
-    outside: std::sync::mpsc::Sender<Outside>,
-    log: DebugLog,
-) {
-    use gde_platform::platform::Phase;
-    use std::sync::mpsc::RecvTimeoutError;
-    std::thread::Builder::new()
-        .name("gde-atalhos-ponte".into())
-        .spawn(move || {
-            let mut esc_down: Option<Instant> = None;
-            loop {
-                let wait = esc_down.map_or(Duration::from_secs(3600), |since| ESC_HOLD.saturating_sub(since.elapsed()));
-                let request = match fired.recv_timeout(wait) {
-                    Ok(gde_platform::HotkeyFired { id, phase }) if id == gde_core::hotkeys::ESC_MENU => {
-                        esc_down = (phase == Phase::Press).then(Instant::now);
-                        continue;
-                    }
-                    Ok(gde_platform::HotkeyFired { phase: Phase::Release, .. }) => continue,
-                    Ok(gde_platform::HotkeyFired { id, .. }) => match Outside::from_action(&id) {
-                        Some(request) => request,
-                        None => {
-                            log.line(&format!("atalho sem ação nesta versão: {id}"));
-                            continue;
-                        }
-                    },
-                    Err(RecvTimeoutError::Timeout) => match esc_down.take() {
-                        Some(_) => Outside::Show,
-                        None => continue,
-                    },
-                    Err(RecvTimeoutError::Disconnected) => break,
-                };
-                if outside.send(request).is_err() {
-                    break;
-                }
-            }
-        })
-        .ok();
-}
-
-/// Prepara o processo dos overlays, onde o compositor sabe mostrá-los. Ele só nasce com o primeiro HUD.
-#[cfg(target_os = "linux")]
-fn start_overlays(log: &DebugLog, outside: &std::sync::mpsc::Sender<Outside>) -> Option<Box<dyn Overlays>> {
-    if !gde_platform::linux::layer::available() {
-        log.line("compositor sem wlr-layer-shell: o HUD não tem como aparecer por cima do jogo");
-        return None;
-    }
-    let sender = outside.clone();
-    let tell = move |event| {
-        let _ = sender.send(Outside::Overlay(event));
-    };
-    Some(Box::new(overlays::process::Process::new(log.clone(), tell)))
-}
-
-#[cfg(not(target_os = "linux"))]
-fn start_system(log: &DebugLog, _config: &AppConfig, _outside: &std::sync::mpsc::Sender<Outside>) -> System {
-    log.line("sem camada de sistema neste sistema: bandeja, foco do jogo e atalhos entram na Fase 8");
-    System { tray: None, platform: None, overlays: None }
 }
 
 #[cfg(test)]
@@ -3012,36 +2826,6 @@ mod tests {
         assert_eq!(em_disco.hotkeys.hideout, "F9");
         assert_eq!(em_disco.hotkeys.linux_mode, Some(gde_core::config::LinuxHotkeys::Evdev));
 
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// A ponte do modo evdev: cada atalho vira o pedido de mesmo nome; o ESC tocado não faz nada (o jogo já o
-    /// recebeu) e segurado abre o Guia.
-    #[test]
-    fn a_ponte_do_evdev_manda_as_acoes_e_o_esc_segurado_abre_o_guia() {
-        use gde_platform::platform::Phase;
-        let dir = std::env::temp_dir().join(format!("gde-teste-ponte-{}", std::process::id()));
-        let (tx, rx) = std::sync::mpsc::channel();
-        let (saida, pedidos) = std::sync::mpsc::channel();
-        bridge_hotkeys(rx, saida, DebugLog::new(&dir));
-        let atalho = |id: &str, phase| gde_platform::HotkeyFired { id: id.into(), phase };
-        let espera = Duration::from_secs(2);
-
-        tx.send(atalho("hideout", Phase::Press)).unwrap();
-        assert_eq!(pedidos.recv_timeout(espera).unwrap(), Outside::Hideout);
-        tx.send(atalho("macro3", Phase::Press)).unwrap();
-        assert_eq!(pedidos.recv_timeout(espera).unwrap(), Outside::Macro(2));
-
-        tx.send(atalho(gde_core::hotkeys::ESC_MENU, Phase::Press)).unwrap();
-        tx.send(atalho(gde_core::hotkeys::ESC_MENU, Phase::Release)).unwrap();
-        assert!(pedidos.recv_timeout(ESC_HOLD * 3).is_err(), "toque rápido no ESC não abre nada");
-
-        tx.send(atalho(gde_core::hotkeys::ESC_MENU, Phase::Press)).unwrap();
-        assert_eq!(pedidos.recv_timeout(espera).unwrap(), Outside::Show);
-
-        tx.send(atalho("acaoQueNaoExiste", Phase::Press)).unwrap();
-        tx.send(atalho("hideout", Phase::Release)).unwrap();
-        assert!(pedidos.recv_timeout(Duration::from_millis(150)).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

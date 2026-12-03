@@ -8,12 +8,24 @@
 //! Rodar:  cargo run -p gde-platform --example foco           (uma leitura)
 //!         cargo run -p gde-platform --example foco -- 60      (acompanha por 60 s)
 
+#[cfg(target_os = "linux")]
 use std::time::{Duration, Instant};
 
+#[cfg(target_os = "linux")]
 use gde_platform::linux::LinuxPlatform;
+#[cfg(target_os = "linux")]
 use gde_platform::platform::{HotkeyMode, Platform};
+#[cfg(target_os = "linux")]
 use gde_platform::DebugLog;
 
+/// Fora do Linux ainda não há camada de sistema: o exemplo só avisa e sai. Assim o workspace inteiro
+/// compila para Windows (`cargo check --target x86_64-pc-windows-gnu --all-targets`).
+#[cfg(not(target_os = "linux"))]
+fn main() {
+    eprintln!("este exemplo usa a camada do Linux e ainda não tem versão para este sistema");
+}
+
+#[cfg(target_os = "linux")]
 fn main() {
     let segundos: u64 = std::env::args().nth(1).and_then(|a| a.parse().ok()).unwrap_or(0);
     let log = DebugLog::new(std::env::temp_dir().join("gde-exemplo-foco"));
@@ -42,6 +54,7 @@ fn main() {
     println!("fim.");
 }
 
+#[cfg(target_os = "linux")]
 fn mostrar(plataforma: &mut LinuxPlatform) {
     let foco = plataforma.foreground();
     println!("detecção de foco: {}", if foco.available { "no ar" } else { "indisponível" });

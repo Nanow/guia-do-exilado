@@ -26,7 +26,7 @@ pub enum Request {
 
 /// Ícone do app, já em ARGB32 (o formato que o SNI pede), decodificado do PNG embutido.
 fn icon() -> Vec<ksni::Icon> {
-    const PNG: &[u8] = include_bytes!("../../../assets/icones/app.png");
+    const PNG: &[u8] = include_bytes!("../../../../assets/icones/app.png");
     let Ok(image) = image::load_from_memory_with_format(PNG, image::ImageFormat::Png) else {
         return Vec::new();
     };

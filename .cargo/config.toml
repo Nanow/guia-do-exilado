@@ -1,0 +1,3 @@
+# `cargo xtask <tarefa>` roda a ferramenta do repositório (`xtask/`): hoje, os pacotes (`cargo xtask pacotes --help`).
+[alias]
+xtask = "run --quiet --package xtask --"

@@ -1,6 +1,6 @@
 # See https://docs.github.com/get-started/getting-started-with-git/ignoring-files for more about ignoring files.
 
-# Compilação e pacotes (cargo e scripts/empacotar-linux.sh)
+# Compilação e pacotes (cargo e cargo xtask pacotes)
 /target
 /dist
 /tmp

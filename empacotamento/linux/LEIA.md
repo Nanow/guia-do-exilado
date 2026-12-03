@@ -1,7 +1,7 @@
 # Guia do Exilado no Linux — pacotes
 
 Este arquivo vai junto em todo pacote (`/usr/share/doc/guia-do-exilado/LEIA.md`) e explica como cada formato se
-comporta. Para gerar os pacotes: `scripts/empacotar-linux.sh` (ver o começo do script).
+comporta. Para gerar os pacotes: `cargo xtask pacotes` (`cargo xtask pacotes --help` lista os formatos).
 
 | Formato | Para quem | Atualização |
 | --- | --- | --- |

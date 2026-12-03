@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/gde-core", "crates/gde-platform", "crates/gde-net", "crates/gde-ui", "crates/gde-importar"]
+members = ["crates/gde-core", "crates/gde-platform", "crates/gde-net", "crates/gde-ui", "crates/gde-importar", "xtask"]
 # Os pacotes corrigidos à mão não são nossos: ficam fora dos lints do workspace (ver `vendor/LEIA.md`).
 exclude = ["vendor"]
 resolver = "2"

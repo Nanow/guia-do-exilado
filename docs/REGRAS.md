@@ -21,6 +21,18 @@ Valem para qualquer pessoa (ou IA) que contribua com o Guia do Exilado.
   atualizador exige o SHA-256 que o GitHub publica para cada arquivo da Release, e só o AppImage se troca sozinho.
 - O atualizador lê a última Release **deste** repositório (o `REPO` de `crates/gde-net/src/updater.rs`). Trocar o
   repositório de lugar exige trocar essa linha.
+- **Publicar uma versão** passa pelo `.github/workflows/release.yml`, que cria a Release só como **rascunho**:
+  1. Subir `version` no `[workspace.package]` do `Cargo.toml` e rodar `cargo update --workspace` (o `Cargo.lock` acompanha).
+  2. Passar as notas de `docs/releases/EM_DESENVOLVIMENTO.md` para `docs/releases/vX.Y.Z.md` e esvaziar o primeiro. O
+     atualizador mostra o começo delas na tela.
+  3. Commit no `main` e push.
+  4. `git tag vX.Y.Z` e `git push origin vX.Y.Z`. O workflow confere a tag (versão igual à do `Cargo.toml`, `Cargo.lock`
+     atualizado, notas existindo, commit no `main`), roda a CI do Linux inteira e cria o rascunho com os quatro pacotes e
+     o `SHA256SUMS`.
+  5. Conferir o rascunho em Releases e clicar em **Publish release**. Só então o atualizador enxerga a versão.
+
+  Se a conferência da tag falhar, nada foi compilado: apagar a tag (`git push origin :refs/tags/vX.Y.Z` e
+  `git tag -d vX.Y.Z`), corrigir e repetir o passo 4. Release já publicada o workflow não toca.
 
 ## 2. Anti-cheat e política da GGG
 

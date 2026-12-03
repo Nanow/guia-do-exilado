@@ -24,7 +24,8 @@ próprio, listado em "Onde está cada coisa".
 
 ## Decisões que esperam o mantenedor
 
-- **A primeira Release com AppImage**, para o atualizador rodar de ponta a ponta.
+- **A primeira Release com AppImage**, para o atualizador rodar de ponta a ponta. O caminho existe desde 03/12/2026: uma
+  tag `vX.Y.Z` vira rascunho de Release pelo `release.yml` ([REGRAS.md](REGRAS.md), seção 1.1). Nunca rodou no GitHub.
 - **Suporte:** sem o Discord, a Ajuda não aponta para lugar nenhum. Outro destino, um texto, ou nada?
 - **`malloc_trim` ao fechar a janela** levaria a bandeja de ~40 para ~30 MB, mas exige `unsafe`, que o workspace proíbe.
 
@@ -77,7 +78,9 @@ vez da "(Local)". Hoje 856 de 858 linhas acham; as duas que sobram o site não t
 ## Próximos passos
 
 - **Windows**, se o autor quiser: foco do jogo, envio de tecla e área de transferência pelo crate `windows`, overlays pelo
-  `winit`, instalador e um `.exe` portátil de verdade.
+  `winit`, instalador e um `.exe` portátil de verdade. O `unsafe` dessas chamadas fica num crate próprio, só do Windows; o
+  resto segue com `forbid` (decisão de 03/12/2026). O que dá para adiantar no Linux e a decisão estão no plano da migração,
+  na Fase 8 e no §12, item 10.
 - Profit Calculator (hoje "em breve" em Ferramentas), o resto do Craft e as próximas fases da checagem de preço.
 
 ## Onde está cada coisa

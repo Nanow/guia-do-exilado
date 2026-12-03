@@ -1,8 +1,9 @@
 # Build de conferência do Linux (Fase 7): lint, testes e os pacotes (.deb, .rpm, AppImage, .tar.gz).
 #
-# Só roda à mão (Run workflow) e só guarda os pacotes como artefato da execução — não publica Release nenhuma,
-# como o release.yml do app em Electron. Compila no Ubuntu 22.04 de propósito: o binário fica exigindo a glibc 2.35,
-# e roda do Ubuntu 22.04 / Debian 12 / Fedora 36 em diante.
+# Roda à mão (Run workflow) e só guarda os pacotes como artefato da execução — não publica nada. O release.yml a chama
+# (workflow_call) quando chega uma tag vX.Y.Z, e é ele quem cria o rascunho da Release com estes mesmos pacotes.
+# Compila no Ubuntu 22.04 de propósito: o binário fica exigindo a glibc 2.35, e roda do Ubuntu 22.04 / Debian 12 /
+# Fedora 36 em diante.
 #
 # Nunca rodou no GitHub: foi conferido executando os mesmos passos num contêiner ubuntu:22.04 (Fase 7 da migração).
 
@@ -10,6 +11,7 @@ name: Linux
 
 on:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read

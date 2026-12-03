@@ -204,8 +204,9 @@ Cada parte tem um exemplo que desenha em PNG, sem janela e sem rede (`cargo run 
 `scripts/empacotar-linux.sh` gera `.deb`, `.rpm`, AppImage e `.tar.gz` em `dist/`, com `SHA256SUMS`. Ele compila em release
 trocando os caminhos da pasta pessoal por neutros e **recusa** empacotar binário que ainda tenha a pasta pessoal dentro.
 O que cada pacote faz: [`empacotamento/linux/LEIA.md`](../empacotamento/linux/LEIA.md). A CI
-(`.github/workflows/linux.yml`, só à mão, sem publicar) compila em Ubuntu 22.04 (glibc 2.35), roda o clippy, os testes e
-guarda os pacotes como artefato.
+(`.github/workflows/linux.yml`, à mão, sem publicar) compila em Ubuntu 22.04 (glibc 2.35), roda o clippy, os testes e
+guarda os pacotes como artefato. O `.github/workflows/release.yml` roda essa mesma CI quando chega uma tag `vX.Y.Z` e cria a
+Release como **rascunho**, que o mantenedor publica à mão (passo a passo em [REGRAS.md](REGRAS.md), seção 1.1).
 
 ## Dependências corrigidas à mão (`vendor/`)
 

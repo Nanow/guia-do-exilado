@@ -12,6 +12,7 @@ name = "gde-importar"
 path = "src/main.rs"
 
 [dependencies]
+image.workspace = true
 regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -870,9 +870,9 @@ mod testes {
     #[test]
     fn o_icone_e_o_primeiro_nome_que_tem_e_a_liga_cai_para_a_sovereign() {
         let icons = icones();
-        assert_eq!(icon_path(&icons, ["Chaos Orb"]), Some("icons/ninja/currency-chaos.png"));
-        assert_eq!(icon_path(&icons, ["chaos orb"]), Some("icons/ninja/currency-chaos.png"), "sem diferença de maiúscula");
-        assert_eq!(icon_path(&icons, ["Mirror of Nowhere", "Chaos Orb"]), Some("icons/ninja/currency-chaos.png"));
+        assert_eq!(icon_path(&icons, ["Chaos Orb"]), Some("icons/ninja/currency-chaos.webp"));
+        assert_eq!(icon_path(&icons, ["chaos orb"]), Some("icons/ninja/currency-chaos.webp"), "sem diferença de maiúscula");
+        assert_eq!(icon_path(&icons, ["Mirror of Nowhere", "Chaos Orb"]), Some("icons/ninja/currency-chaos.webp"));
         assert_eq!(icon_path(&icons, ["Mirror of Nowhere"]), None);
         assert_eq!(icon_path(&icons, ["Sovereign Alloy"]), Some("icons/misc/Alloy1.webp"));
         assert_eq!(icon_path(&icons, ["Expansive Alloy"]), Some("icons/misc/StandardVerisium.webp"), "a liga com ícone próprio");

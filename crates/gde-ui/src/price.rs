@@ -1409,7 +1409,7 @@ mod testes {
         // O câmbio chegou: 1 exalted = 0,01 div = 1 ex (moeda núcleo), e a estimativa dos raros aparece.
         let r = &v.result.rows[0];
         assert_eq!((r.price.as_str(), r.currency.as_str(), r.ago.as_str()), ("1", "Exalted Orb", "há 1 h"));
-        assert_eq!(r.icon.as_deref(), Some("icons/ninja/currency-exalted.png"), "o ícone da moeda vai junto");
+        assert_eq!(r.icon.as_deref(), Some("icons/ninja/currency-exalted.webp"), "o ícone da moeda vai junto");
         assert!(r.tip.is_some());
         let estimativa = v.result.estimate.as_ref().unwrap();
         assert_eq!((estimativa.low.as_str(), estimativa.mid.as_str()), ("1 ex", "6 ex"));
@@ -1548,14 +1548,14 @@ mod testes {
         assert_eq!(v.result.bulk[0].norm.as_deref(), Some("2 ex"));
         // Cada moeda leva o ícone embutido; a Swift Alloy não tem o dela no app, e fica só com o nome.
         let icones: Vec<Option<&str>> = v.result.bulk.iter().map(|b| b.icon.as_deref()).collect();
-        assert_eq!(icones, [Some("icons/ninja/currency-exalted.png"), Some("icons/ninja/currency-chaos.png")]);
+        assert_eq!(icones, [Some("icons/ninja/currency-exalted.webp"), Some("icons/ninja/currency-chaos.webp")]);
         assert_eq!(plano.icon, None);
         let referencia = plano.reference.as_ref().unwrap();
         let vizinhas: Vec<(&str, Option<&str>)> =
             referencia.related.iter().map(|(nome, _, icone)| (nome.as_str(), icone.as_deref())).collect();
         assert_eq!(
             vizinhas,
-            [("Exalted Orb", Some("icons/ninja/currency-exalted.png")), ("Chaos Orb", Some("icons/ninja/currency-chaos.png"))]
+            [("Exalted Orb", Some("icons/ninja/currency-exalted.webp")), ("Chaos Orb", Some("icons/ninja/currency-chaos.webp"))]
         );
         // Com o jogo em português, o nome escrito é o oficial do PoE2DB; o ícone continua achado pelo inglês.
         let mut em_portugues = cfg.clone();
@@ -1566,7 +1566,7 @@ mod testes {
             v.result.bulk.iter().map(|b| (b.currency.as_str(), b.icon.as_deref())).collect();
         assert_eq!(
             moedas,
-            [("Orbe Exaltado", Some("icons/ninja/currency-exalted.png")), ("Orbe do Caos", Some("icons/ninja/currency-chaos.png"))]
+            [("Orbe Exaltado", Some("icons/ninja/currency-exalted.webp")), ("Orbe do Caos", Some("icons/ninja/currency-chaos.webp"))]
         );
         let vizinhas: Vec<&str> =
             v.plan.as_ref().unwrap().reference.as_ref().unwrap().related.iter().map(|(nome, ..)| nome.as_str()).collect();

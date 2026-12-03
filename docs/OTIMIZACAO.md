@@ -92,7 +92,12 @@ o processo dos overlays saiu 30,3 s depois de o HUD sumir, em 154 ms. No fim, na
 Os pacotes refeitos na manhã de 02/12/2026, já com os ícones dos itens e as figuras das bases dentro: `.deb` 23 MB, `.rpm`
 27 MB, AppImage 27 MB e `.tar.gz` 27 MB (antes dos ícones: 13, 17, 16 e 17 MB). Tudo vai dentro do executável: fontes,
 dados, ilustrações e ícones (só os ícones dos itens são 6,7 MB, e as figuras das bases, 6,1 MB). Em troca, nenhum pedido
-de rede por imagem. O tamanho não foi medido de novo desde então.
+de rede por imagem. O tamanho dos pacotes não foi medido de novo desde então.
+
+Na noite de 02/12/2026 os 576 ícones do poe.ninja passaram de PNG para **WebP sem perda** (`libwebp`, esforço máximo):
+os arquivos foram de 5,98 MB para 4,73 MB, com os mesmos pixels (conferido com o decodificador do app, arquivo por
+arquivo), e o executável de release caiu 1.105.920 bytes (de 51.168.856 para 50.062.936). A queda no executável é
+menor que a dos arquivos porque 53 ícones são cópias idênticas de outros, e o ligador guarda cada conteúdo uma vez só.
 
 ## O que mantém o app leve (conferido no código em 02/12/2026)
 

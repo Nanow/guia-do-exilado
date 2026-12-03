@@ -1557,7 +1557,7 @@ mod testes {
         let linha = RowView {
             price: "40".into(),
             currency: "Exalted Orb".into(),
-            icon: Some("icons/ninja/currency-exalted.png".into()),
+            icon: Some("icons/ninja/currency-exalted.webp".into()),
             presence: Presence::Online,
             instant: true,
             count: 1,

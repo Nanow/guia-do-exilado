@@ -17,7 +17,7 @@ use gde_ui::screens::{builds, guides};
 use gde_ui::theme::{self as tk, Theme};
 
 fn main() {
-    let dir = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "/tmp/guias".into()));
+    let dir = std::env::args().nth(1).map_or_else(|| std::env::temp_dir().join("guias"), PathBuf::from);
     std::fs::create_dir_all(&dir).expect("a pasta das capturas");
     let data = GameData::load().expect("os dados");
     // O que capturar: (nome, guia, capítulo). Sem guia, a biblioteca.

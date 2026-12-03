@@ -1,12 +1,13 @@
 # Conferência do Windows (preparo da Fase 8): o workspace inteiro compila, passa no clippy e roda os testes no Windows.
 #
 # Roda só à mão (Run workflow) e não gera pacote nem publica nada: o app ainda não tem camada de sistema no Windows
-# (sem bandeja, foco do jogo, atalhos e overlays — ver o `start_system` de `crates/gde-ui/src/app.rs`). Serve para o
-# código de Windows, quando entrar, ser conferido por um Windows de verdade, e para achar o que só quebra lá.
+# (sem bandeja, foco do jogo, atalhos e overlays — ver o `start_system` de `crates/gde-ui/src/machine.rs`). Serve para
+# o código de Windows, quando entrar, ser conferido por um Windows de verdade, e para achar o que só quebra lá.
 #
-# Nesta máquina a mesma conferência roda de forma cruzada, sem Windows, mas não roda os testes:
+# Nesta máquina a mesma conferência roda de forma cruzada, sem Windows:
 #   cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu -- -D warnings
-# (pede `rustup target add x86_64-pc-windows-gnu` e o `gcc-mingw-w64-x86-64`, porque o `ring` da conexão segura tem C).
+# (pede `rustup target add x86_64-pc-windows-gnu` e o `gcc-mingw-w64-x86-64`, porque o `ring` da conexão segura tem C),
+# e os testes compilados para Windows rodam no Wine (ver `docs/REGRAS.md`, "Como testar").
 #
 # Aqui o alvo é o `x86_64-pc-windows-msvc`, o padrão do Windows. Nunca rodou no GitHub.
 
@@ -27,11 +28,7 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      # O Git do Windows troca o fim de linha para CRLF ao fazer o checkout. Os dados embutidos no executável
-      # (`include_str!`) mudariam, e parte deles é lida com `split('\n')`: o `\r` sobraria no fim de cada linha.
-      - name: Fim de linha como no repositório
-        run: git config --global core.autocrlf false
-
+      # O fim de linha fica LF no checkout pelo `.gitattributes` da raiz, sem configurar o Git daqui.
       - uses: actions/checkout@v4
 
       - name: Rust ${{ env.RUSTUP_TOOLCHAIN }}
@@ -51,7 +48,7 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
-      # Os testes foram escritos no Linux. Os que dependem de caminho do Linux (`/tmp/...`, o `/etc/localtime`) ou do
-      # socket da instância única são o que este passo existe para achar.
+      # Os testes foram escritos no Linux e já passam no Wine; o que só um Windows de verdade mostra é o que este passo
+      # existe para achar.
       - name: Testes
         run: cargo test --workspace --tests --locked

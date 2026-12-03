@@ -18,7 +18,7 @@ use gde_ui::theme::{self as tk, Theme};
 use gde_ui::updates::{self, Message};
 
 fn main() {
-    let dir = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "/tmp/atualizador".into()));
+    let dir = std::env::args().nth(1).map_or_else(|| std::env::temp_dir().join("atualizador"), PathBuf::from);
     std::fs::create_dir_all(&dir).expect("a pasta das capturas");
     let release = Release {
         version: "0.7.0".into(),

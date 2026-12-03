@@ -22,7 +22,7 @@ use gde_ui::screens::{help, settings};
 use gde_ui::theme::{self as tk, Theme};
 
 fn main() {
-    let dir = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "/tmp/configuracoes".into()));
+    let dir = std::env::args().nth(1).map_or_else(|| std::env::temp_dir().join("configuracoes"), PathBuf::from);
     std::fs::create_dir_all(&dir).expect("a pasta das capturas");
     // Alta o bastante para a seção inteira caber sem rolar (a janela padrão tem 723 de conteúdo).
     let (width, height) = (1320.0_f32, 1700.0_f32);

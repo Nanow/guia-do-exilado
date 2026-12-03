@@ -19,7 +19,7 @@ use gde_ui::screens::regex;
 use gde_ui::theme::{self as tk, Theme};
 
 fn main() {
-    let dir = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "/tmp/regex".into()));
+    let dir = std::env::args().nth(1).map_or_else(|| std::env::temp_dir().join("regex"), PathBuf::from);
     std::fs::create_dir_all(&dir).expect("a pasta das capturas");
     // A janela padrão e a menor (1200x680), na escala de fábrica, sem o cabeçalho e a barra de estado.
     for (size, width, height) in [("padrao", 1320.0_f32, 723.0_f32), ("menor", 1200.0, 583.0)] {

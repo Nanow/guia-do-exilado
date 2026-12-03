@@ -1,0 +1,14 @@
+# O fim de linha é LF em qualquer sistema, também ao clonar no Windows (onde o Git troca para CRLF por padrão). Os
+# dados embutidos no executável (`include_str!`, parte lida com `split('\n')`), os dicionários, os scripts e o `.rc`
+# do ícone têm de chegar iguais: um `\r` no fim de cada linha mudaria o que o app lê.
+* text=auto eol=lf
+
+# O que não é texto, por garantia: a detecção automática já acerta, mas um arquivo destes nunca pode ser convertido.
+*.png binary
+*.webp binary
+*.ico binary
+*.wav binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.exe binary

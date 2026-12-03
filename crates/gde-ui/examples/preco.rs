@@ -146,7 +146,7 @@ fn roda(state: &mut State, site: &Site, cfg: &AppConfig) {
 }
 
 fn main() {
-    let dir = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "/tmp/preco".into()));
+    let dir = std::env::args().nth(1).map_or_else(|| std::env::temp_dir().join("preco"), PathBuf::from);
     std::fs::create_dir_all(&dir).expect("a pasta das capturas");
     let agora = gde_core::price_check::iso_ms("2026-12-02T12:00:00Z").unwrap_or_default();
     let dados = gde_core::GameData::load().expect("os dados embutidos abrem");

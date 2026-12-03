@@ -34,7 +34,7 @@ const CURRENCY: &str = r#"{"core":{"rates":{"exalted":461.0,"chaos":7.66},"prima
   {"id":"annul","name":"Orb of Annulment","detailsId":"orb-of-annulment"}]}"#;
 
 fn main() {
-    let dir = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "/tmp/economia".into()));
+    let dir = std::env::args().nth(1).map_or_else(|| std::env::temp_dir().join("economia"), PathBuf::from);
     std::fs::create_dir_all(&dir).expect("a pasta das capturas");
     let data = GameData::load().expect("os dados");
     let prices = gde_net::trade::parse_ninja(&serde_json::from_str(CURRENCY).expect("o JSON de exemplo"));

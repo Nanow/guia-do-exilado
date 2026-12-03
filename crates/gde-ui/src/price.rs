@@ -87,9 +87,9 @@ fn price_data(raw: &gde_net::TradeData) -> Result<PriceData, NetError> {
     Ok(PriceData::new(&stats, &items, &statics))
 }
 
-/// Os dicionários que traduzem o item copiado do cliente em português.
-fn pt_dicts(api: &dyn TradeApi, names: &ReverseNames) -> Result<PtDicts, NetError> {
-    let (en, pt) = (api.data()?, api.stats_pt()?);
+/// Os dicionários que traduzem o item copiado do cliente em português. `en` são as listas em inglês, já lidas.
+fn pt_dicts(api: &dyn TradeApi, en: &gde_net::TradeData, names: &ReverseNames) -> Result<PtDicts, NetError> {
+    let pt = api.stats_pt()?;
     let falha = |_| NetError::new(NetErrorKind::Parse);
     let stats = |v: &Value| Vec::<StatGroup>::deserialize(v).map_err(falha);
     let nomes = |v: &Value| Vec::<NameGroup>::deserialize(v).map_err(falha);
@@ -106,15 +106,22 @@ pub fn run(job: Job, api: &dyn TradeApi) -> Message {
         Job::Prepare { token, data, league, pt } => {
             let result = (|| {
                 let mut out = Prepared::default();
+                // As listas em inglês servem aos índices e aos dicionários: lidas uma vez só (vêm do disco).
+                let mut en = None;
                 if data {
                     let raw = api.data()?;
                     out.data = Some(Arc::new(price_data(&raw)?));
+                    en = Some(raw);
                 }
                 if league {
                     out.league = Some(api.leagues()?.suggested);
                 }
                 if let Some(names) = pt {
-                    out.pt = Some(Arc::new(pt_dicts(api, &names)?));
+                    let en = match en {
+                        Some(en) => en,
+                        None => api.data()?,
+                    };
+                    out.pt = Some(Arc::new(pt_dicts(api, &en, &names)?));
                 }
                 Ok(out)
             })();
@@ -1680,6 +1687,23 @@ mod testes {
         // Com o jogo em inglês, tudo como o plano guarda.
         cfg.ui.game_names = GameNames::En;
         assert_eq!(linhas(&state, &cfg), ["+46 total maximum Life", "+46 to maximum Life"]);
+    }
+
+    /// A primeira checagem com um item em português monta os índices e os dicionários de uma vez: as listas em
+    /// inglês (que agora vêm do disco, e não da memória) são pedidas uma vez só.
+    #[test]
+    fn a_primeira_checagem_em_portugues_le_as_listas_em_ingles_uma_vez() {
+        let site = Site::com(1);
+        let mut cfg = config();
+        cfg.ui.game_names = GameNames::Pt;
+        let anel = "Classe do Item: Anéis\nRaridade: Raro\nPresságio Fatal\nAnel de Ouro\n--------\nNível do Item: 20\n--------\n+46(42-49) de vida máxima\n";
+        let mut state = State::default();
+        let ask = Ask { text: anel.into(), locked: false, spot: lugar(), blocked: false };
+        let first = state.start(ask, &cfg, &dados().names_reverse, Instant::now());
+        roda(&mut state, &site, &cfg, first);
+        let pedidos = site.pedidos();
+        assert_eq!(pedidos.iter().filter(|p| *p == "listas").count(), 1, "{pedidos:?}");
+        assert_eq!(pedidos.iter().filter(|p| *p == "listas-pt").count(), 1, "{pedidos:?}");
     }
 
     /// Mexer num filtro não busca: só acende o botão. A busca sai no clique, já com o filtro.

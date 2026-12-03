@@ -482,7 +482,8 @@ impl Bench {
             Rarity::Normal => "Normal",
         };
         let mut lines = vec![
-            format!("Item Class: {}", self.data.title.en),
+            // O nome da classe no jogo (`Body Armours`), não o do arquivo de dados (`Body_Armours_str`).
+            format!("Item Class: {}", craft::class_name_en(&self.data.slug)),
             format!("Rarity: {rarity}"),
             view.name,
             item.base.name.clone(),
@@ -649,12 +650,8 @@ pub fn ranges(text: &str) -> String {
     RANGE_DASH.replace_all(text, "$1–$2").into_owned()
 }
 
-/// A chave de uma família na pool.
-pub fn group_key(fam: &str, gen: Side) -> String {
-    format!("{fam}|{}", if gen == Side::Prefix { 1 } else { 2 })
-}
-
-/// As famílias da pool que passam pelo filtro de lado e pela busca (no idioma do jogo ou em inglês).
+/// Os tipos da pool que passam pelo filtro de lado e pela busca (no idioma do jogo ou em inglês). A busca olha todos
+/// os tiers do tipo: em português o texto pode mudar de um tier para outro (singular e plural).
 pub fn pool_shown<'g>(groups: &'g [PoolGroup], side: SideFilter, query: &str, lang: ModLang) -> Vec<&'g PoolGroup> {
     let query = query.trim().to_lowercase();
     groups
@@ -662,7 +659,7 @@ pub fn pool_shown<'g>(groups: &'g [PoolGroup], side: SideFilter, query: &str, la
         .filter(|group| side.lets(group.gen))
         .filter(|group| {
             query.is_empty()
-                || group.rows.first().is_some_and(|(row, _)| {
+                || group.rows.iter().any(|(row, _)| {
                     craft::generic_text(row, lang).to_lowercase().contains(&query)
                         || craft::generic_text(row, ModLang::En).to_lowercase().contains(&query)
                 })
@@ -670,7 +667,7 @@ pub fn pool_shown<'g>(groups: &'g [PoolGroup], side: SideFilter, query: &str, la
         .collect()
 }
 
-/// Uma família de uma lista de origem.
+/// Um tipo de modificador ([`craft::mod_type`]) de uma lista de origem.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OriginRow {
     pub key: String,
@@ -683,12 +680,12 @@ fn sort_origin(rows: &mut [OriginRow]) {
     rows.sort_by_key(|row| (row.gen != Side::Prefix, row.text.clone()));
 }
 
-/// "Profanados": as famílias que só saem por profanação, com os lordes.
+/// "Profanados": os modificadores que só saem por profanação, um por tipo, com os lordes.
 pub fn desecrated_list(data: &CraftClassData, side: SideFilter, query: &str, lang: ModLang) -> Vec<OriginRow> {
     let query = query.trim().to_lowercase();
     let mut out: Vec<OriginRow> = Vec::new();
     for row in &data.desecrated {
-        let key = group_key(&row.fam, row.gen);
+        let key = craft::mod_type(row).into_owned();
         let index = match out.iter().position(|o| o.key == key) {
             Some(index) => index,
             None => {
@@ -749,7 +746,7 @@ pub fn other_list(data: &CraftClassData, query: &str, lang: ModLang) -> Vec<Othe
         .map(|source| {
             let mut rows: Vec<OriginRow> = Vec::new();
             for row in &source.rows {
-                let key = group_key(&row.fam, row.gen);
+                let key = craft::mod_type(row).into_owned();
                 if !rows.iter().any(|o| o.key == key) {
                     rows.push(OriginRow { key, gen: row.gen, text: craft::generic_text(row, lang), lords: Vec::new() });
                 }
@@ -842,6 +839,28 @@ mod testes {
 
     fn arco() -> Bench {
         Bench::open("Bows", 82).expect("Bows.json abre")
+    }
+
+    /// A busca acha qualquer tipo da família, e as listas de origem também separam os tipos.
+    #[test]
+    fn a_busca_e_as_listas_de_origem_separam_os_tipos() {
+        let bench = Bench::open("Wands", 82).expect("Wands.json abre");
+        let (grupos, _) = bench.pool(None, &[]);
+        for (busca, esperado) in [("cold damage", "Cold"), ("chaos damage", "Chaos"), ("spell physical", "Spell Physical")] {
+            let achados = pool_shown(&grupos, SideFilter::Prefix, busca, ModLang::En);
+            assert!(
+                achados.iter().any(|grupo| craft::generic_text(&grupo.rows[0].0, ModLang::En).contains(esperado)),
+                "a busca \"{busca}\" acha o {esperado}"
+            );
+        }
+
+        // Profanados do amuleto: "+# to Strength and Dexterity" e "...and Intelligence" dividem a família.
+        let amuleto = craft::class_data("Amulets").expect("Amulets.json abre");
+        let textos: Vec<String> = desecrated_list(&amuleto, SideFilter::Suffix, "to strength and", ModLang::En)
+            .into_iter()
+            .map(|linha| linha.text)
+            .collect();
+        assert_eq!(textos.len(), 2, "{textos:?}");
     }
 
     fn icones() -> HashMap<String, String> {
@@ -1151,6 +1170,31 @@ mod testes {
         assert_eq!(pt.base, if bench.item.base.pt.is_empty() { bench.item.base.name.clone() } else { bench.item.base.pt.clone() });
     }
 
+    /// O "Copiar item" escreve a classe como o jogo escreve, em todas as classes: sem o atributo e sem `_`. Os dados
+    /// guardam o slug (`Body_Armours_str`) no título, e era ele que saía.
+    #[test]
+    fn o_texto_copiado_usa_o_nome_da_classe_do_jogo() {
+        let esperado = [
+            ("Body_Armours_str", "Body Armours"),
+            ("Gloves_dex_int", "Gloves"),
+            ("One_Hand_Maces", "One Hand Maces"),
+            ("Bucklers", "Bucklers"),
+        ];
+        for (slug, classe) in esperado {
+            let bench = Bench::open(slug, 82).expect(slug);
+            assert_eq!(bench.copy_text().lines().next(), Some(format!("Item Class: {classe}").as_str()), "{slug}");
+        }
+        for info in &craft::index().classes {
+            let bench = Bench::open(&info.slug, 82).expect(&info.slug);
+            let texto = bench.copy_text();
+            let classe = texto.lines().next().unwrap_or_default();
+            assert!(!classe.contains('_'), "{}: {classe}", info.slug);
+            // O leitor de itens do app aceita o texto de volta.
+            let lido = crate::item::parse_item(&texto).expect(&info.slug);
+            assert_eq!(lido.item_class, classe.trim_start_matches("Item Class: "), "{}", info.slug);
+        }
+    }
+
     #[test]
     fn a_conta_dos_alvos() {
         let alvo = target_odds(0.25);
@@ -1174,7 +1218,7 @@ mod testes {
         let (odds, nenhum) = bench.odds(transmute, &[], &HashSet::new()).unwrap();
         assert!(odds.exact && !odds.families.is_empty());
         assert_eq!(nenhum, 0.0, "sem alvo, nada a acertar");
-        let alvo: HashSet<String> = [odds.families[0].fam.clone()].into();
+        let alvo: HashSet<String> = [odds.families[0].key.clone()].into();
         let (_, um) = bench.odds(transmute, &[], &alvo).unwrap();
         assert!((um - odds.families[0].chance).abs() < 1e-9);
         assert!(bench.odds(craft::currency("divine").unwrap(), &[], &HashSet::new()).is_none(), "Divine não sorteia");

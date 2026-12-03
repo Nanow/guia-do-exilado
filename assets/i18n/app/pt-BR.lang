@@ -64,10 +64,10 @@ regex.noMatch = Nada encontrado com esse filtro.
 regex.quick.sub = Ordem e tecla no menu {key} do jogo
 # Craft: o original diz "gelo", "raio" e "feitiço"; no jogo é "frio", "elétrico" e "magia" (PoE2DB).
 craft.src.genesis_caster = Árvore Gênese (liga): modificadores de magia que a Árvore pode dar.
-craft.desc.flux.fire = Troca todas as resistências a dano de frio e elétrico do item pela resistência a dano de fogo equivalente.
-craft.desc.flux.cold = Troca todas as resistências a dano de fogo e elétrico do item pela resistência a dano de frio equivalente.
-craft.desc.flux.lightning = Troca todas as resistências a dano de fogo e de frio do item pela resistência a dano elétrico equivalente.
-craft.desc.flux.chaos = Troca todas as resistências a dano de fogo, de frio e elétrico do item pela resistência a dano de caos equivalente.
+craft.desc.flux.fire = Transforma todos os modificadores de resistência a dano de frio e elétrico de um item em modificadores de resistência a dano de fogo equivalentes
+craft.desc.flux.cold = Transforma todos os modificadores de resistência a dano de fogo e elétrico de um item em modificadores de resistência a dano de frio equivalentes
+craft.desc.flux.lightning = Transforma todos os modificadores de resistência a dano de fogo e frio de um item em modificadores de resistência a dano elétrico equivalentes
+craft.desc.flux.chaos = Transforma todos os modificadores de resistência a dano de fogo, frio e elétrico de um item em modificadores de resistência a dano de caos equivalentes
 # Campanha: Recompensas, Desempenho e Ajustes.
 timer.saveFail = Não deu para salvar o CSV: {error}
 timer.reason.endgame = fora da campanha

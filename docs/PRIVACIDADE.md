@@ -29,7 +29,8 @@ Two things, both can be turned off:
   wait would be longer than 1.5 seconds, the app tells you instead of queueing.
 - **Economy tab**: opening it, filtering and the Refresh button read the league list (trade site and poe.ninja) and prices
   from poe.ninja.
-- **Craft bench** (Tools → Craft): the first time it opens, it reads the league list and current prices from poe.ninja.
+- **Craft bench** (Tools → Craft): the first time it opens, it reads current prices from poe.ninja and, if no league was
+  chosen in Settings → Price, the league list (trade site and poe.ninja).
 - **Settings → Price check**: opening it reads the league list.
 
 The item text itself, account names, the game log and any personal data are **never** sent by these requests.
@@ -80,7 +81,8 @@ Duas coisas, e as duas podem ser desligadas:
   espera passar de 1,5 segundo, o app avisa em vez de enfileirar.
 - **Aba Economia**: abrir, filtrar e o botão Atualizar leem a lista de ligas (site de trade e poe.ninja) e os preços do
   poe.ninja.
-- **Bancada de Craft** (Ferramentas → Craft): na primeira vez que abre, lê a lista de ligas e os preços atuais no poe.ninja.
+- **Bancada de Craft** (Ferramentas → Craft): na primeira vez que abre, lê os preços atuais no poe.ninja e, se nenhuma liga
+  foi escolhida em Configurações → Preço, a lista de ligas (site de trade e poe.ninja).
 - **Configurações → Preço**: abrir a seção lê a lista de ligas.
 
 O texto do item, nomes de conta, o log do jogo e dados pessoais **nunca** são enviados nesses pedidos.

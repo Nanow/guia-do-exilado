@@ -1,7 +1,8 @@
 //! Desenha a bancada de craft (a aba Craft) em PNG, **sem abrir janela**, do tamanho que ela tem na janela do app
 //! (a janela padrão sem o cabeçalho e a barra de estado), em alguns estados: o arco novo, um raro com o material
 //! na mão e alvos marcados, a pool aberta, a revelação de um profanado, as essências, os presságios, as runas nos
-//! soquetes e o histórico. A cena `estreita` usa a janela mínima (1200 × 680).
+//! soquetes e o histórico. A cena `estreita` usa a janela mínima (1200 × 680). A cena `varinha` mostra a pool de uma
+//! varinha com os cinco tipos da família `WeaponDamageTypePrefix` em linhas separadas e o Cold aberto.
 //!
 //! ```bash
 //! cargo run -p gde-ui --example craft -- /tmp/craft
@@ -20,11 +21,24 @@ use gde_ui::overlays::headless;
 use gde_ui::screens::craft;
 use gde_ui::theme::{self as tk, Theme};
 
+/// A chave do tipo de modificador (`craft::mod_type`) que a tela usa na estrela e ao abrir um tipo da pool: o da
+/// primeira linha da família, naquele lado, cujo texto em inglês tem `texto`.
+fn tipo(slug: &str, fam: &str, prefixo: bool, texto: &str) -> String {
+    let data = gde_core::craft::class_data(slug).expect("a classe abre");
+    let lado = if prefixo { gde_core::craft::Side::Prefix } else { gde_core::craft::Side::Suffix };
+    let linha = data
+        .mods
+        .iter()
+        .find(|linha| linha.fam == fam && linha.gen == lado && linha.en.contains(texto))
+        .unwrap_or_else(|| panic!("{fam} ({texto}) em {slug}"));
+    gde_core::craft::mod_type(linha).into_owned()
+}
+
 fn main() {
     let dir = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "/tmp/craft".into()));
     std::fs::create_dir_all(&dir).expect("a pasta das capturas");
     let data = GameData::load().expect("os dados embutidos");
-    let scenes: [(&str, Vec<craft::Message>); 13] = [
+    let scenes: [(&str, Vec<craft::Message>); 14] = [
         (
             "chances",
             vec![
@@ -33,8 +47,8 @@ fn main() {
                 craft::Message::Pick("annul".into()),
                 craft::Message::Apply,
                 craft::Message::Pick("exalt".into()),
-                craft::Message::Target("IncreasedAccuracy".into()),
-                craft::Message::Target("LocalIncreasedPhysicalDamagePercent".into()),
+                craft::Message::Target(tipo("Bows", "IncreasedAccuracy", true, "Accuracy")),
+                craft::Message::Target(tipo("Bows", "LocalPhysicalDamagePercent", true, "Physical")),
             ],
         ),
         ("alquimia", vec![craft::Message::Pick("alchemy".into())]),
@@ -49,7 +63,20 @@ fn main() {
                 craft::Message::Apply,
                 craft::Message::Pick("exalt".into()),
                 craft::Message::Pane(craft::Pane::Pool),
-                craft::Message::Toggle("IncreasedAccuracy|1".into()),
+                craft::Message::Toggle(tipo("Bows", "IncreasedAccuracy", true, "Accuracy")),
+            ],
+        ),
+        (
+            "varinha",
+            vec![
+                craft::Message::Class("Wands".into()),
+                craft::Message::Pick("transmute".into()),
+                craft::Message::Pane(craft::Pane::Pool),
+                craft::Message::Side(gde_core::craft_bench::SideFilter::Prefix),
+                // A busca acha em inglês nos dois idiomas do jogo.
+                craft::Message::Query("% increased".into()),
+                craft::Message::Toggle(tipo("Wands", "WeaponDamageTypePrefix", true, "Cold Damage")),
+                craft::Message::Target(tipo("Wands", "WeaponDamageTypePrefix", true, "Fire Damage")),
             ],
         ),
         (
@@ -116,7 +143,7 @@ fn main() {
                 craft::Message::Pick("alchemy".into()),
                 craft::Message::Apply,
                 craft::Message::Pick("exalt".into()),
-                craft::Message::Target("IncreasedAccuracy".into()),
+                craft::Message::Target(tipo("Bows", "IncreasedAccuracy", true, "Accuracy")),
             ],
         ),
     ];

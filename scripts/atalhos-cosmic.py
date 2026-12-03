@@ -29,14 +29,18 @@ PROJETO = Path(__file__).resolve().parent.parent
 PROGRAMA = "guia-do-exilado"
 PASTA_COSMIC = "cosmic/com.system76.CosmicSettings.Shortcuts"
 
-# As teclas de fábrica deste script. F1 a F12 sozinhas o COSMIC aceita; Caps Lock e letras, não.
-PADRAO = {"regexMenu": "F6", "macroMenu": "F7", "omnikey": "F8", "hideout": "F9", "toggleHud": "F10"}
+# As teclas de fábrica deste script. F1 a F12 sozinhas o COSMIC aceita; Caps Lock e letras, não. A checagem de preço leva
+# as mesmas combinações de fábrica das Configurações do Guia (decisão do mantenedor, 02/12/2026). No desktop elas valem fora
+# do jogo também: o terminal e o navegador deixam de receber o Ctrl+D. Para tirá-las: priceCheck= priceLocked=
+PADRAO = {
+    "regexMenu": "F6", "macroMenu": "F7", "omnikey": "F8", "hideout": "F9", "toggleHud": "F10",
+    "priceCheck": "Ctrl+D", "priceLocked": "Ctrl+Alt+D",
+}
 
 # Tudo o que o Guia entende hoje (`Outside::from_action`, em crates/gde-ui/src/app.rs).
 ACOES = (
     *PADRAO, "prev", "next", "pause",
     "itemWiki", "itemDb", "itemMods", "itemCraft",
-    "priceCheck", "priceLocked",
     *(f"macro{n}" for n in range(1, 10)),
 )
 

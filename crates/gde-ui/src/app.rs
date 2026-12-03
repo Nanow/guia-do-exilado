@@ -111,17 +111,13 @@ pub enum Tab {
 }
 
 impl Tab {
-    /// As abas que aparecem no cabeçalho.
-    pub const NAV: [Self; 8] = [
-        Self::Campaign,
-        Self::Regex,
-        Self::Maps,
-        Self::Guides,
-        Self::Builds,
-        Self::Craft,
-        Self::Economy,
-        Self::Tools,
-    ];
+    /// As abas que aparecem no cabeçalho. Guias e Builds estão em [`Tab::HIDDEN`].
+    pub const NAV: [Self; 6] = [Self::Campaign, Self::Regex, Self::Maps, Self::Craft, Self::Economy, Self::Tools];
+
+    /// Abas ocultas a pedido do autor (02/12/2026): saem do cabeçalho, mas o código, os dados e o que o jogador
+    /// guardou (favoritos, guias lidos) ficam. Voltar = devolver a aba ao [`Tab::NAV`], na posição de antes
+    /// (Guias e Builds vinham depois de Mapas). O `GDE_TAB` ainda as abre, para captura e depuração.
+    pub const HIDDEN: [Self; 2] = [Self::Guides, Self::Builds];
 
     pub fn label_key(self) -> &'static str {
         match self {
@@ -913,7 +909,7 @@ impl App {
         if menu != self.menu_sent.as_ref() && overlays.menu(menu.cloned()) {
             self.menu_sent = menu.cloned();
         }
-        let price = self.price.frame(&self.config, now_ms()).filter(|_| !self.quitting);
+        let price = self.price.frame(&self.config, self.progress.data(), now_ms()).filter(|_| !self.quitting);
         if price != self.price_sent && overlays.price(price.clone()) {
             self.price_sent = price;
         }
@@ -1148,7 +1144,22 @@ impl App {
         // Janela nova, lista nova: ela nasce no topo.
         self.campaign.reopened();
         let opened = self.open_main().map(Message::Opened);
-        Task::batch([opened, self.follow()])
+        // As capas soltas ao fechar voltam, se a janela reabrir na aba delas.
+        let art = match self.tab {
+            Tab::Guides => self.guides.load_art().map(Message::Guides),
+            Tab::Builds => self.builds.load_art().map(Message::Builds),
+            _ => Task::none(),
+        };
+        Task::batch([opened, self.follow(), art])
+    }
+
+    /// A janela principal fechou: o que só serve para a tela sai da memória (a ilustração do ato, as capas dos
+    /// Guias e das Builds, a prévia das Configurações). Tudo volta a ser aberto quando a tela aparecer de novo.
+    fn release_art(&mut self) {
+        self.campaign.release_art();
+        self.guides.release_art();
+        self.builds.release_art();
+        self.settings.release_art();
     }
 
     /// Tira a janela principal do mapa, para ninguém mais falar com ela, e devolve o id para fechar.
@@ -1241,7 +1252,7 @@ impl App {
         self.visible = false;
         match self.forget_main() {
             Some(id) => {
-                self.campaign.release_art();
+                self.release_art();
                 self.log.line("janela fechada; o Guia segue na bandeja");
                 window::close(id)
             }
@@ -1332,7 +1343,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         // que o próprio app fechou já saiu, e o aviso atrasado dela não mexe na que está à vista.
         Message::WindowClosed(id) => {
             if app.windows.remove(&id) == Some(Surface::Main) {
-                app.campaign.release_art();
+                app.release_art();
                 app.visible = false;
                 app.focused = false;
                 app.minimized = false;
@@ -1672,6 +1683,7 @@ fn main_view(app: &App) -> Element<'_, Message> {
                 log_file: app.watcher.file(),
                 game_open: app.game_open,
                 updates: Some(&app.updates),
+                data: Some(app.progress.data()),
             };
             app.settings.view(theme, dict, pace, &app.config, facts).map(Message::Settings)
         }
@@ -2910,13 +2922,37 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// A bancada de Craft virou aba própria em 02/12/2026: vem depois de Builds, saiu das Ferramentas, pede as cotações
-    /// do gasto só na primeira abertura, e o Esc e o Ctrl+Z só valem com ela aberta.
+    /// Guias e Builds saíram do cabeçalho em 02/12/2026, sem sumir do app: abrem por dentro e guardam o que guardavam.
+    #[test]
+    fn guias_e_builds_ficam_fora_do_cabecalho() {
+        assert_eq!(
+            Tab::NAV,
+            [Tab::Campaign, Tab::Regex, Tab::Maps, Tab::Craft, Tab::Economy, Tab::Tools],
+            "o Craft fica onde estava, depois de Mapas"
+        );
+        assert!(Tab::HIDDEN.iter().all(|tab| !Tab::NAV.contains(tab)));
+        for lang in UiLang::ALL {
+            let dict = Dictionary::new(lang);
+            for tab in Tab::HIDDEN {
+                assert!(dict.has(tab.label_key()), "a aba oculta guarda o nome para quando voltar");
+            }
+        }
+
+        let (mut app, dir) = app_de_teste("abas-ocultas");
+        for tab in Tab::HIDDEN {
+            let _ = update(&mut app, Message::Go(tab));
+            assert_eq!(app.tab, tab, "por dentro, a aba ainda abre");
+            let _ = main_view(&app);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A bancada de Craft virou aba própria em 02/12/2026: saiu das Ferramentas, pede as cotações do gasto só na
+    /// primeira abertura, e o Esc e o Ctrl+Z só valem com ela aberta.
     #[test]
     fn o_craft_e_uma_aba_propria() {
         let (mut app, dir) = app_de_teste("craft-aba");
-        let builds = Tab::NAV.iter().position(|tab| *tab == Tab::Builds).unwrap();
-        assert_eq!(Tab::NAV[builds + 1], Tab::Craft);
+        assert!(Tab::NAV.contains(&Tab::Craft));
         assert!(tools::Tab::ALL.iter().all(|tab| !tab.label_key().contains("craft")), "saiu das Ferramentas");
         for lang in UiLang::ALL {
             assert_eq!(Dictionary::new(lang).t("nav.craft"), "Craft");

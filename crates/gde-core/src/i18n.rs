@@ -179,6 +179,11 @@ const GAME_WORDS: &[(&str, &str, &str)] = &[
     // As ligas do Templo (Sovereign Alloy = Liga Soberana, Protective Alloy = Liga Protetora: `names-pt.json`, itens).
     ("alloy", "alloy", "liga"),
     ("alloys", "alloys", "ligas"),
+    // As moedas do filtro de preço, encurtadas do nome oficial (Exalted Orb = Orbe Exaltado, Chaos Orb = Orbe do
+    // Caos, Divine Orb = Orbe Divino: `names-pt.json`, itens).
+    ("exalted", "exalted", "exaltado"),
+    ("chaos", "chaos", "caos"),
+    ("divine", "divine", "divino"),
     // Propriedades do waystone (tabela de textos do cliente em pt-BR, a mesma do `item_lang.rs`).
     ("item rarity", "item rarity", "raridade de itens"),
     ("monster rarity", "monster rarity", "raridade de monstros"),
@@ -354,6 +359,8 @@ mod tests {
         }
         assert_eq!(game_words("{game:Waystones} e {game:omen}".into(), GameNames::Pt), "Pedras-guia e presságio");
         assert_eq!(game_words("{game:unique}".into(), GameNames::Pt), "único");
+        assert_eq!(game_words("{game:Exalted}".into(), GameNames::Pt), "Exaltado");
+        assert_eq!(game_words("{game:Exalted}".into(), GameNames::En), "Exalted");
         // Desconhecido ou sem fechar: fica como está, para aparecer.
         assert_eq!(game_words("a {game:nada} b".into(), GameNames::Pt), "a {game:nada} b");
         assert_eq!(game_words("a {game:waystone".into(), GameNames::Pt), "a {game:waystone");

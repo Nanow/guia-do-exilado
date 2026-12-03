@@ -176,11 +176,22 @@ pub enum StepTag {
     Twink,
 }
 
-lenient_enum!(StepTag, [
-    ("optional", StepTag::Optional),
-    ("leaguestart", StepTag::LeagueStart),
-    ("twink", StepTag::Twink),
-]);
+/// As etiquetas de um passo. Maiúscula ou minúscula tanto faz (`leagueStart` vale), e a etiqueta desconhecida é
+/// ignorada: antes ela virava `optional` e escondia o passo junto com os opcionais. Lista estranha vira lista vazia,
+/// sem recusar o guia.
+fn step_tags<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<StepTag>, D::Error> {
+    let textos = Vec::<Value>::deserialize(d).unwrap_or_default();
+    Ok(textos
+        .iter()
+        .filter_map(Value::as_str)
+        .filter_map(|texto| match texto.to_ascii_lowercase().as_str() {
+            "optional" => Some(StepTag::Optional),
+            "leaguestart" => Some(StepTag::LeagueStart),
+            "twink" => Some(StepTag::Twink),
+            _ => None,
+        })
+        .collect())
+}
 
 /// Recompensa de missão: itens em inglês como no jogo (`"100 Gold, Uncut Support Gem"`).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -253,6 +264,7 @@ pub struct GuideStep {
     pub optionals: Vec<GuideOptional>,
     /// Recompensas oficiais recebidas neste passo (dados do poe2db).
     pub rewards: Vec<QuestReward>,
+    #[serde(deserialize_with = "step_tags")]
     pub tags: Vec<StepTag>,
 }
 
@@ -1269,6 +1281,20 @@ mod testes {
         assert_eq!(completo.text, "a");
         assert_eq!(completo.en.as_deref(), Some("b"));
         assert_eq!(completo.area.as_deref(), Some("g1_3"));
+    }
+
+    /// Etiqueta escrita diferente vale; desconhecida some, em vez de virar `optional` e esconder o passo.
+    #[test]
+    fn a_etiqueta_desconhecida_do_passo_e_ignorada() {
+        let passo: GuideStep = serde_json::from_str(
+            r#"{"id":"x","area":"g1_1","title":"t","tags":["leagueStart","Twink","dancar",3,"optional"]}"#,
+        )
+        .unwrap();
+        assert_eq!(passo.tags, [StepTag::LeagueStart, StepTag::Twink, StepTag::Optional]);
+        let estranho: GuideStep = serde_json::from_str(r#"{"id":"x","tags":"optional"}"#).unwrap();
+        assert!(estranho.tags.is_empty());
+        let sem: GuideStep = serde_json::from_str(r#"{"id":"x"}"#).unwrap();
+        assert!(sem.tags.is_empty());
     }
 
     #[test]

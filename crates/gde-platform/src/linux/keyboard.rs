@@ -241,34 +241,6 @@ impl Keyboard {
         passos.extend(ctrl_com(KeyCode::KEY_V));
         self.send(passos)
     }
-
-    /// Devolve ao jogo **uma** tecla que o próprio jogador apertou (o ESC de hoje: toque rápido
-    /// passa para o jogo, segurar abre o Guia). Não cria ação nova no jogo.
-    pub fn key_tap(&self, chord: &Chord) -> bool {
-        let Some(tecla) = keymap::code_of_chord(chord) else {
-            self.log.line(&format!("tecla sem equivalente no kernel: {}", chord.label()));
-            return false;
-        };
-        self.send(vec![Step::Press(tecla), Step::Release(tecla)])
-    }
-
-    /// `Ctrl` + uma tecla (o `Ctrl+F`/`Ctrl+V` da busca do vendedor), com as esperas do menu
-    /// rápido de regex.
-    pub fn ctrl_tap(&self, chord: &Chord) -> bool {
-        let Some(tecla) = keymap::code_of_chord(chord) else {
-            self.log.line(&format!("tecla sem equivalente no kernel: {}", chord.label()));
-            return false;
-        };
-        let ctrl = keymap::CTRL.0;
-        self.send(vec![
-            Step::Press(ctrl),
-            Step::Wait(Duration::from_millis(5)),
-            Step::Press(tecla),
-            Step::Release(tecla),
-            Step::Wait(Duration::from_millis(5)),
-            Step::Release(ctrl),
-        ])
-    }
 }
 
 #[cfg(test)]
@@ -282,11 +254,11 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("gde-teste-kb-{}", std::process::id()));
         let log = DebugLog::new(&dir);
         match Keyboard::start(log) {
-            Ok(teclado) => {
+            Ok(_teclado) => {
                 // **Nenhuma tecla é enviada neste teste**: `cargo test` roda na sessão do jogador,
                 // e injetar tecla aqui mexeria na janela que estiver na frente. Só se confere que
-                // uma tecla fora da tabela é recusada (esse caminho não emite nada).
-                assert!(!teclado.key_tap(&Chord { key: "mouse3".into(), ..Chord::default() }));
+                // uma tecla fora da tabela não tem código no kernel (nada é emitido).
+                assert!(keymap::code_of_chord(&Chord { key: "mouse3".into(), ..Chord::default() }).is_none());
             }
             Err(err) => {
                 assert!(

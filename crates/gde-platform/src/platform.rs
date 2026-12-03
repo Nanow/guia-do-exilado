@@ -19,8 +19,6 @@
 use gde_core::overlay::{Point, Screen};
 use gde_core::UiLang;
 
-use crate::keys::Chord;
-
 /// Contrato do ícone na bandeja.
 ///
 /// Existe pelo mesmo motivo do [`Platform`]: a janela principal guarda o ícone **pelo contrato**,
@@ -370,12 +368,6 @@ pub trait Platform: Send {
 
     /// Foca o campo de busca do vendedor e cola nele (`Ctrl+F`, `Ctrl+V`).
     fn search_paste(&mut self) -> bool;
-
-    /// Devolve ao jogo **uma** tecla que o próprio jogador apertou (o ESC de hoje).
-    fn key_tap(&mut self, key: &Chord) -> bool;
-
-    /// `Ctrl` + uma tecla (o `Ctrl+F`/`Ctrl+V` da busca do vendedor).
-    fn ctrl_tap(&mut self, key: &Chord) -> bool;
 
     /// Lê a área de transferência. **Só responde com o jogo em foco** (ou quando não há detecção
     /// de foco nesta máquina): é o que amarra a leitura a uma ação do jogador dentro do jogo.

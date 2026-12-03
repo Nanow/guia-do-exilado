@@ -30,8 +30,8 @@ mod overlays;
 mod price;
 mod version;
 
+use std::cell::OnceCell;
 use std::path::Path;
-use std::sync::OnceLock;
 
 use iced::widget::{container, row, scrollable, text, Column, Space};
 use iced::{Color, Element, Length, Padding};
@@ -248,11 +248,14 @@ pub struct Facts<'a> {
     pub game_open: Option<bool>,
     /// O atualizador (Fase 6), para o cartão da seção Versão. `None` nos testes e exemplos sem atualizador.
     pub updates: Option<&'a crate::updates::State>,
+    /// Os dados do jogo que o app já tem abertos: os nomes oficiais no idioma do jogo (prévia, moedas do preço).
+    /// Antes a tela abria uma segunda cópia, que ficava até o app sair. `None` = os nomes saem em inglês.
+    pub data: Option<&'a GameData>,
 }
 
 impl Default for Facts<'_> {
     fn default() -> Self {
-        Self { version: "", log_status: LogStatus::Waiting, log_file: None, game_open: None, updates: None }
+        Self { version: "", log_status: LogStatus::Waiting, log_file: None, game_open: None, updates: None, data: None }
     }
 }
 
@@ -298,9 +301,21 @@ pub struct State {
     leagues: LeagueList,
     /// A Ajuda está aberta por cima do conteúdo.
     help: bool,
+    /// A arte da prévia (2,3 MB aberta), aberta no primeiro desenho e solta quando a janela fecha.
+    preview: OnceCell<Option<iced::widget::image::Handle>>,
 }
 
 impl State {
+    /// A janela fechou: solta a arte da prévia, que volta a ser aberta quando a seção aparecer de novo.
+    pub fn release_art(&mut self) {
+        self.preview = OnceCell::new();
+    }
+
+    /// A arte da prévia, aberta no primeiro pedido.
+    fn preview_art(&self) -> Option<iced::widget::image::Handle> {
+        self.preview.get_or_init(appearance::open_preview_art).clone()
+    }
+
     /// O estado de partida. `GDE_SECTION=hotkeys` abre direto nos Atalhos e `GDE_HELP=1` abre a Ajuda — só servem
     /// ao modo captura, como a `GDE_TAB`.
     pub fn from_env() -> Self {
@@ -771,12 +786,6 @@ fn callout<'a>(theme: Theme, icon: Icon, title: String, lines: Vec<String>, tone
 /// A coluna de uma seção, na largura de leitura.
 fn sheet<'a>(theme: Theme, parts: Vec<Element<'a, Message>>) -> Element<'a, Message> {
     Column::with_children(parts).spacing(theme.px(36.0)).max_width(theme.px(720.0)).into()
-}
-
-/// Os dados do jogo, abertos uma vez: os nomes oficiais no idioma do jogo (prévia, moedas do preço).
-fn game_data() -> Option<&'static GameData> {
-    static DATA: OnceLock<Option<GameData>> = OnceLock::new();
-    DATA.get_or_init(|| GameData::load().ok()).as_ref()
 }
 
 /// O modo dos atalhos que vale nesta abertura do app, pelo que a raiz registrou.

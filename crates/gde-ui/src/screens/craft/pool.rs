@@ -1,4 +1,4 @@
-//! A aba "Pool" da coluna da direita: a chance de cada família na próxima adição, com o material escolhido, e as
+//! A aba "Pool" da coluna da direita: a chance de cada tipo de modificador na próxima adição, com o material escolhido, e as
 //! listas de origem (o que só sai por profanação, por essência, por liga, e as outras fontes da classe).
 
 use iced::border::Radius;
@@ -147,10 +147,10 @@ fn tile<'a>(theme: Theme, content: impl Into<Element<'a, Message>>) -> Element<'
         .into()
 }
 
-/// Uma família da pool: o texto genérico e a chance; aberta, cada tier com nível, peso e chance.
+/// Um tipo de modificador da pool: o texto genérico e a chance; aberto, cada tier com nível, peso e chance.
 fn pool_group<'a>(state: &'a State, bench: &Bench, theme: Theme, dict: Dictionary, view: GameView<'_>, group: &PoolGroup) -> Element<'a, Message> {
     let lang = mod_lang(view);
-    let key = craft_bench::group_key(&group.fam, group.gen);
+    let key = group.key.clone();
     let open = state.open.contains(&key);
     let first = group.rows.first().map(|(row, _)| craft::generic_text(row, lang)).unwrap_or_default();
     let chance = if group.on_item {
@@ -185,7 +185,7 @@ fn pool_group<'a>(state: &'a State, bench: &Bench, theme: Theme, dict: Dictionar
         border: Border { radius: Radius::new(tk::RADIUS_SM), ..Default::default() },
         ..Default::default()
     });
-    let star = super::odds::star(theme, dict, &group.fam, state.targets.contains(&group.fam));
+    let star = super::odds::star(theme, dict, &group.key, state.targets.contains(&group.key));
     let head: Element<'a, Message> = row![star, head].spacing(theme.px(2.0)).align_y(iced::Alignment::Center).into();
     if !open {
         return head;

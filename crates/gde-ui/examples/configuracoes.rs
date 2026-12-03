@@ -33,6 +33,7 @@ fn main() {
         let units = Size::new(width / scale, height / scale);
         let theme = Theme::for_width(units.width).at(scale);
         let dict = Dictionary::new(lang).with_game(config.ui.game_names);
+        let dados = gde_core::GameData::load().expect("os dados embutidos abrem");
         let facts = settings::Facts {
             version: "0.6.0",
             log_status: LogStatus::Ok,
@@ -41,6 +42,7 @@ fn main() {
             )),
             game_open: Some(false),
             updates: None,
+            data: Some(&dados),
         };
         for (name, mode) in [("sistema", None), ("evdev", Some(LinuxHotkeys::Evdev))] {
             config.hotkeys.linux_mode = mode;

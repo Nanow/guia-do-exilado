@@ -1,6 +1,6 @@
 //! A aba "Chances" da coluna da direita: com um material na mão (e o presságio), a conta dos alvos que o jogador
-//! marcou com a estrela, em destaque, e as famílias que podem sair, da mais provável para a menos, com a chance no
-//! melhor tier.
+//! marcou com a estrela, em destaque, e os tipos de modificador que podem sair (`craft::mod_type`), do mais provável
+//! para o menos, com a chance no melhor tier.
 //!
 //! A conta é do `gde_core::craft_odds` (a mesma regra do simulador) e é feita quando a escolha muda, não a cada
 //! desenho: a Alquimia roda 4.000 sorteios.
@@ -18,13 +18,13 @@ use super::{badge, line_text, mod_lang, note, shown, Message, State};
 use crate::theme::{self as tk, Fs, Theme};
 use crate::widgets::{self, Icon};
 
-/// Quantas famílias a aba mostra. As outras continuam na pool, com a estrela.
+/// Quantos tipos a aba mostra. Os outros continuam na pool, com a estrela.
 const SHOWN: usize = 12;
 
-/// A estrela que marca (ou desmarca) uma família como alvo.
-pub(super) fn star<'a>(theme: Theme, dict: Dictionary, fam: &str, on: bool) -> Element<'a, Message> {
+/// A estrela que marca (ou desmarca) um tipo de modificador como alvo.
+pub(super) fn star<'a>(theme: Theme, dict: Dictionary, key: &str, on: bool) -> Element<'a, Message> {
     let (icon, tint) = if on { (Icon::StarFull, tk::EMBER) } else { (Icon::Star, tk::MUTED) };
-    widgets::tool(theme, icon, tint, dict.t("craft.odds.target"), Some(Message::Target(fam.to_owned())))
+    widgets::tool(theme, icon, tint, dict.t("craft.odds.target"), Some(Message::Target(key.to_owned())))
 }
 
 pub(super) fn view<'a>(state: &'a State, bench: &Bench, theme: Theme, dict: Dictionary, view: GameView<'_>) -> Element<'a, Message> {
@@ -154,7 +154,7 @@ fn targets<'a>(state: &State, theme: Theme, dict: Dictionary, lang: gde_core::Ui
 
 fn family_row<'a>(state: &State, theme: Theme, dict: Dictionary, view: GameView<'_>, family: &FamilyOdds, top: f64) -> Element<'a, Message> {
     let lang = mod_lang(view);
-    let on = state.targets.contains(&family.fam);
+    let on = state.targets.contains(&family.key);
     let side = dict.t(if family.gen == Side::Prefix { "craft.prefixes" } else { "craft.suffixes" });
     let best = dict.tp("craft.odds.best", &[("t", &family.best_tier.to_string()), ("p", &craft_bench::pct(family.top, view.lang))]);
     let share = if top > 0.0 { (family.chance / top * 100.0).round().clamp(0.0, 100.0) as u16 } else { 0 };
@@ -167,7 +167,7 @@ fn family_row<'a>(state: &State, theme: Theme, dict: Dictionary, view: GameView<
     .width(Length::Fill);
     let pct = text(craft_bench::pct(family.chance, view.lang)).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(if on { tk::COPPER_2 } else { tk::TEXT_2 });
     column![
-        row![star(theme, dict, &family.fam, on), words, pct].spacing(theme.px(8.0)).align_y(iced::Alignment::Center),
+        row![star(theme, dict, &family.key, on), words, pct].spacing(theme.px(8.0)).align_y(iced::Alignment::Center),
         widgets::hairline(tk::LINE),
     ]
     .spacing(theme.px(6.0))

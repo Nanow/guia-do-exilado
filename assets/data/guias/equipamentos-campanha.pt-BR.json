@@ -268,7 +268,7 @@
             ],
             [
               "2. Colocar na pasta",
-              "Salve o arquivo .filter em Documentos, My Games, Path of Exile 2"
+              "Salve o arquivo .filter em Documentos, My Games, Path of Exile 2. No Linux, pelo Proton, essa pasta fica dentro do prefixo do jogo (com a biblioteca padrão da Steam): ~/.local/share/Steam/steamapps/compatdata/2694490/pfx/drive_c/users/steamuser/Documents/My Games/Path of Exile 2"
             ],
             [
               "3. Ativar no jogo",

@@ -1,8 +1,9 @@
 //! Craft — a bancada de craft, porte de `pages/tools/craft`.
 //!
 //! Até 02/12/2026 morava nas Ferramentas como "Craft (BETA)". A pedido do autor virou **aba própria do
-//! cabeçalho** (depois de Builds), sem o selo de beta, com o desenho aprovado no canvas "Craft — tela exclusiva":
-//! o título e o item na faixa de cima, três colunas e a faixa do gasto embaixo.
+//! cabeçalho** (depois de Mapas, desde que Guias e Builds saíram dele), sem o selo de beta, com o desenho
+//! aprovado no canvas "Craft — tela exclusiva": o título e o item na faixa de cima, três colunas e a faixa do
+//! gasto embaixo.
 //!
 //! As regras são do `gde_core::craft` (porte do `craft-engine.ts`) e as contas da tela, do
 //! `gde_core::craft_bench`; aqui fica só o que se vê e o que se clica.
@@ -12,7 +13,7 @@
 //! | [`materials`] | a coluna dos materiais: os tipos na trilha da esquerda, um material por linha, com o preço e o motivo de não servir |
 //! | [`item_card`] | a coluna do item: o cartão, as vagas livres, a revelação do profanado e a faixa "na mão" |
 //! | [`odds`] | a aba Chances da coluna da direita: a chance de cada modificador e a conta dos alvos |
-//! | [`pool`] | a aba Pool: a pool com a chance de cada família e as listas de origem |
+//! | [`pool`] | a aba Pool: a pool com a chance de cada tipo de modificador e as listas de origem |
 //! | [`history`] | a aba Histórico: o que cada passo fez no item |
 //!
 //! O ícone que seguia o mouse no app em Electron virou a faixa "na mão" embaixo do item; o Shift + clique virou a
@@ -142,11 +143,11 @@ pub enum Message {
     Pane(Pane),
     Side(SideFilter),
     Query(String),
-    /// Abre ou fecha uma família da pool.
+    /// Abre ou fecha um tipo de modificador da pool (a chave de `craft::mod_type`).
     Toggle(String),
     Origin(Origin),
     Copy,
-    /// Marca (ou desmarca) uma família como alvo, pela família (`IncreasedLife`).
+    /// Marca (ou desmarca) um tipo de modificador como alvo, pela chave de `craft::mod_type`.
     Target(String),
     ClearTargets,
     /// As cotações do poe.ninja chegaram (vazias = sem rede: a próxima abertura pede de novo).
@@ -1273,7 +1274,7 @@ mod testes {
         let (odds, cada) = state.odds.clone().unwrap();
         assert!(odds.exact);
         assert_eq!(cada, 0.0, "sem alvo");
-        let fam = odds.families[0].fam.clone();
+        let fam = odds.families[0].key.clone();
         manda(&mut state, Message::Target(fam.clone()));
         let (_, cada) = state.odds.clone().unwrap();
         assert!((cada - odds.families[0].chance).abs() < 1e-9);

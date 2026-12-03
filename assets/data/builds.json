@@ -119,6 +119,7 @@
         {
           "type": "video",
           "label": "leveling",
+          "labelEn": "leveling",
           "url": "https://www.youtube.com/watch?v=LcsZgSnv3a8"
         }
       ],
@@ -282,6 +283,7 @@
         {
           "type": "video",
           "label": "por J_Macc",
+          "labelEn": "by J_Macc",
           "url": "https://www.youtube.com/watch?v=bZeb3oyoZ0s"
         }
       ],

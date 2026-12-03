@@ -171,6 +171,7 @@ Pasta de dados: `~/.config/guia-do-exilado/` (troca com `GDE_USER_DATA`).
 | `config.json` | Os ajustes, as notas e os perfis. Mesmo formato do app 0.6.0 em Electron: chave desconhecida volta intacta, valor estranho cai no padrão, números em `f64` |
 | `state.json` | O guia, o cronômetro e as campanhas. Abrir não grava; arquivo ilegível é guardado ao lado (`state.ilegivel.json`) |
 | `mapas.json` · `ferramentas.json` · `widgets.json` · `economia.json` | As passadas pelos mapas, as ferramentas, a posição dos widgets e a Economia |
+| `guias.json` · `builds-favoritas.json` | A estante dos guias (favoritos, ler depois, lidos e onde parou) e as builds favoritas |
 | `price-data/` | As listas públicas do site de trade (12 h) |
 | `debug.log` | Diagnóstico. **Nunca** recebe tecla nenhuma (ver [SEGURANCA.md](SEGURANCA.md)) |
 

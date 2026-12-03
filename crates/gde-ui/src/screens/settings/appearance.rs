@@ -1,14 +1,12 @@
 //! Aparência e idioma: o idioma da interface, o do jogo, o tamanho do texto e as animações — com a prévia ao lado.
 
-use std::sync::OnceLock;
-
 use iced::widget::{column, container, image, row, stack, text, Space};
 use iced::{Element, Length};
 
 use gde_core::config::{AppConfig, GameNames, Motion};
-use gde_core::{Dictionary, GameView, UiLang};
+use gde_core::{Dictionary, GameData, GameView, UiLang};
 
-use super::{game_data, Message, Scene, Section};
+use super::{Message, Scene, Section};
 use crate::motion::{self, Pace};
 use crate::ornaments;
 use crate::theme::{self as tk, Fs, Theme};
@@ -32,8 +30,9 @@ pub(super) fn choices<'a, T: Copy + PartialEq>(
 }
 
 pub(super) fn view<'a>(scene: Scene<'a>) -> Element<'a, Message> {
-    let Scene { theme, dict, pace, config, .. } = scene;
+    let Scene { theme, dict, pace, config, facts, state } = scene;
     let head = super::head(scene, Section::Appearance);
+    let shown = Shown { step: preview_step(facts.data, config), art: state.preview_art() };
     let language = column![
         widgets::group_head(theme, &dict.t("set.group.lang")),
         widgets::setting_row(
@@ -104,30 +103,34 @@ pub(super) fn view<'a>(scene: Scene<'a>) -> Element<'a, Message> {
     let settings = column![head, language, screen].spacing(theme.px(36.0)).max_width(theme.px(620.0));
     // Sem lugar para os dois, a prévia desce: a coluna dos ajustes é a que não pode apertar.
     if theme.room() < SIDE_BY_SIDE {
-        let below = container(preview(theme, dict, pace, config)).max_width(theme.px(620.0));
+        let below = container(preview(theme, dict, pace, shown.clone())).max_width(theme.px(620.0));
         return column![settings, below].spacing(theme.px(36.0)).into();
     }
     row![
         container(settings).width(Length::Fill),
-        container(preview(theme, dict, pace, config)).width(Length::Fixed(theme.px(320.0))),
+        container(preview(theme, dict, pace, shown.clone())).width(Length::Fixed(theme.px(320.0))),
     ]
     .spacing(theme.px(48.0))
     .into()
 }
 
-/// A arte da prévia (um recorte da ilustração do Ato 1), aberta uma vez só.
-pub(super) fn preview_art() -> Option<image::Handle> {
-    static ART: OnceLock<Option<image::Handle>> = OnceLock::new();
-    ART.get_or_init(|| {
-        const BYTES: &[u8] = include_bytes!("../../../../../assets/arte/previa.webp");
-        crate::art::from_bytes(BYTES)
-    })
-    .clone()
+/// O que a prévia mostra: a área e o destino do primeiro passo, e a arte.
+#[derive(Clone)]
+struct Shown {
+    step: (String, String),
+    art: Option<image::Handle>,
+}
+
+/// Abre a arte da prévia (um recorte da ilustração do Ato 1). Quem guarda é o estado da tela, que a solta quando a
+/// janela fecha.
+pub(super) fn open_preview_art() -> Option<image::Handle> {
+    const BYTES: &[u8] = include_bytes!("../../../../../assets/arte/previa.webp");
+    crate::art::from_bytes(BYTES)
 }
 
 /// O primeiro passo da campanha, com os nomes no idioma do jogo: área e destino.
-pub(super) fn preview_step(config: &AppConfig) -> (String, String) {
-    let Some(data) = game_data() else {
+pub(super) fn preview_step(data: Option<&GameData>, config: &AppConfig) -> (String, String) {
+    let Some(data) = data else {
         return Default::default();
     };
     let view = GameView { data, lang: config.ui.lang, names: config.ui.game_names };
@@ -142,12 +145,12 @@ pub(super) fn preview_step(config: &AppConfig) -> (String, String) {
 
 /// A prévia: um pedaço da Campanha com o idioma, os nomes do jogo, o tamanho e o movimento que estão valendo. É o
 /// efeito do ajuste à vista, do lado do ajuste.
-fn preview<'a>(theme: Theme, dict: Dictionary, pace: Pace, config: &AppConfig) -> Element<'a, Message> {
+fn preview<'a>(theme: Theme, dict: Dictionary, pace: Pace, shown: Shown) -> Element<'a, Message> {
     let radius = iced::border::Radius::new(tk::RADIUS);
-    let (area, target) = preview_step(config);
+    let (area, target) = shown.step;
     let named = motion::key((&area, dict.t("camp.currentGoal")));
 
-    let art: Element<'a, Message> = match preview_art() {
+    let art: Element<'a, Message> = match shown.art {
         Some(handle) => image(handle)
             .width(Length::Fill)
             .height(Length::Fill)
@@ -203,15 +206,22 @@ mod testes {
     #[test]
     fn a_previa_usa_os_nomes_oficiais_no_idioma_do_jogo() {
         let mut config = config_de_teste();
+        let dados = GameData::load().unwrap();
         config.ui.game_names = GameNames::En;
-        assert_eq!(preview_step(&config), ("The Riverbank".into(), "Clearfell Encampment".into()));
+        assert_eq!(preview_step(Some(&dados), &config), ("The Riverbank".into(), "Clearfell Encampment".into()));
         config.ui.game_names = GameNames::Pt;
-        assert_eq!(preview_step(&config), ("Margem do Rio".into(), "Acampamento Clearfell".into()));
+        assert_eq!(preview_step(Some(&dados), &config), ("Margem do Rio".into(), "Acampamento Clearfell".into()));
     }
 
+    /// A arte abre no primeiro pedido e sai da memória quando a janela fecha.
     #[test]
-    fn a_arte_da_previa_abre() {
-        assert!(preview_art().is_some(), "o WebP embutido tem de decodificar");
+    fn a_arte_da_previa_abre_e_e_solta() {
+        assert!(open_preview_art().is_some(), "o WebP embutido tem de decodificar");
+        let mut tela = super::super::State::default();
+        assert!(tela.preview_art().is_some());
+        assert!(tela.preview.get().is_some());
+        tela.release_art();
+        assert!(tela.preview.get().is_none());
     }
 
     #[test]

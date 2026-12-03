@@ -28,13 +28,16 @@ use crate::craft::{
 /// Quantas vezes o sorteio repetido roda. 4.000 dá erro padrão de ~0,8 ponto numa chance de 50%.
 pub const TRIALS: u32 = 4_000;
 
-/// A chance de uma família aparecer entre os modificadores novos.
+/// A chance de um tipo de modificador ([`craft::mod_type`]) aparecer entre os modificadores novos.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FamilyOdds {
-    /// A família (`IncreasedLife`), que é o que o jogador marca como alvo.
+    /// O tipo do modificador, que é o que o jogador marca como alvo. Por família, marcar o Fire Damage de uma varinha
+    /// marcava também o Cold, o Lightning, o Chaos e o Spell Physical, e a chance saía somada.
+    pub key: String,
+    /// A família (`IncreasedLife`).
     pub fam: String,
     pub gen: Side,
-    /// Chance de a família sair (0 a 1).
+    /// Chance de o tipo sair (0 a 1).
     pub chance: f64,
     /// Chance de sair no melhor tier que a pool permite (T1 se o nível do item deixa).
     pub top: f64,
@@ -56,7 +59,7 @@ pub struct Odds {
 }
 
 impl Odds {
-    /// Chance de **pelo menos uma** das famílias marcadas sair. Na conta fechada (um modificador só) é a soma; no
+    /// Chance de **pelo menos um** dos tipos marcados sair. Na conta fechada (um modificador só) é a soma; no
     /// sorteio, quem soma é o próprio sorteio, então a tela pede por [`odds_for_targets`].
     pub fn any_of(&self, targets: &HashSet<String>) -> f64 {
         if !self.exact {
@@ -64,13 +67,13 @@ impl Odds {
             return self
                 .families
                 .iter()
-                .filter(|familia| targets.contains(&familia.fam))
+                .filter(|familia| targets.contains(&familia.key))
                 .map(|familia| familia.chance)
                 .fold(0.0, f64::max);
         }
         self.families
             .iter()
-            .filter(|familia| targets.contains(&familia.fam))
+            .filter(|familia| targets.contains(&familia.key))
             .map(|familia| familia.chance)
             .sum::<f64>()
             .min(1.0)
@@ -99,8 +102,8 @@ pub fn odds(item: &CraftItem, data: &CraftClassData, mat: &Material, omens: &[&O
     odds_for_targets(item, data, mat, omens, &HashSet::new()).map(|(odds, _)| odds)
 }
 
-/// Como [`odds`], e também a chance de pelo menos uma das famílias de `targets` sair — no sorteio repetido ela é
-/// contada tentativa por tentativa, sem contar duas vezes.
+/// Como [`odds`], e também a chance de pelo menos um dos tipos de `targets` ([`craft::mod_type`]) sair — no sorteio
+/// repetido ela é contada tentativa por tentativa, sem contar duas vezes.
 pub fn odds_for_targets(
     item: &CraftItem,
     data: &CraftClassData,
@@ -160,16 +163,18 @@ fn pool<'d>(item: &CraftItem, data: &'d CraftClassData, opts: PoolOpts, same_tag
     rows
 }
 
-/// Acumula, família por família, a chance e o melhor tier.
+/// Acumula, tipo por tipo, a chance e o melhor tier.
 #[derive(Default)]
 struct Tally {
-    by_fam: HashMap<String, FamilyOdds>,
+    by_type: HashMap<String, FamilyOdds>,
 }
 
 impl Tally {
     fn add(&mut self, row: &CraftRow, chance: f64, tiers: &craft::TierMap) {
         let tier = tier_of(tiers, row);
-        let entry = self.by_fam.entry(row.fam.clone()).or_insert_with(|| FamilyOdds {
+        let key = craft::mod_type(row);
+        let entry = self.by_type.entry(key.to_string()).or_insert_with(|| FamilyOdds {
+            key: key.into_owned(),
             fam: row.fam.clone(),
             gen: row.gen,
             chance: 0.0,
@@ -190,8 +195,8 @@ impl Tally {
     }
 
     fn finish(self, exact: bool, adds: u32) -> Odds {
-        let mut families: Vec<FamilyOdds> = self.by_fam.into_values().collect();
-        families.sort_by(|a, b| b.chance.total_cmp(&a.chance).then_with(|| a.fam.cmp(&b.fam)));
+        let mut families: Vec<FamilyOdds> = self.by_type.into_values().collect();
+        families.sort_by(|a, b| b.chance.total_cmp(&a.chance).then_with(|| a.key.cmp(&b.key)));
         Odds { families, exact, adds }
     }
 }
@@ -279,14 +284,14 @@ fn sampled(
         let ApplyResult::Ok { added, .. } = craft::apply(item, data, mat, omens, &mut rnd) else { continue };
         validas += 1;
         adds = adds.max(added.len() as u32);
-        let mut vistas: HashSet<&str> = HashSet::new();
+        let mut vistos: HashSet<std::borrow::Cow<'_, str>> = HashSet::new();
         for modificador in &added {
-            // A mesma família não sai duas vezes no mesmo item, mas a conta não depende disso.
-            if vistas.insert(modificador.row.fam.as_str()) {
+            // A mesma família (e então o mesmo tipo) não sai duas vezes no mesmo item, mas a conta não depende disso.
+            if vistos.insert(craft::mod_type(&modificador.row)) {
                 tally.add(&modificador.row, peso, tiers);
             }
         }
-        if added.iter().any(|modificador| targets.contains(&modificador.row.fam)) {
+        if added.iter().any(|modificador| targets.contains(craft::mod_type(&modificador.row).as_ref())) {
             acertos += 1;
         }
     }
@@ -490,23 +495,46 @@ mod testes {
         assert!(!uma.exact);
         assert_eq!(uma.adds, 4);
         assert_eq!(uma, outra, "o gerador é fixo");
-        // Quatro modificadores: a soma das chances por família é 4 (cada tentativa põe quatro famílias diferentes).
+        // Quatro modificadores: a soma das chances por tipo é 4 (cada tentativa põe quatro famílias diferentes).
         assert!((soma(&uma) - 4.0).abs() < 1e-6, "soma {}", soma(&uma));
-        // Alvo: pelo menos uma de duas famílias. A chance conjunta fica entre a maior e a soma das duas.
-        let alvos: HashSet<String> = uma.families.iter().take(2).map(|familia| familia.fam.clone()).collect();
+        // Alvo: pelo menos um de dois tipos. A chance conjunta fica entre a maior e a soma das duas.
+        let alvos: HashSet<String> = uma.families.iter().take(2).map(|familia| familia.key.clone()).collect();
         let (_, junta) = odds_for_targets(&item, &data, moeda("alchemy"), &[], &alvos).expect("serve");
         let maior = uma.families[0].chance;
         let somadas = uma.families[0].chance + uma.families[1].chance;
         assert!(junta >= maior - 0.02 && junta <= somadas + 0.02, "{maior} ≤ {junta} ≤ {somadas}");
     }
 
-    /// Com o alvo marcado, a conta fechada soma as famílias marcadas.
+    /// Marcar o Fire Damage da varinha conta só o Fire, não os outros quatro tipos da família.
+    #[test]
+    fn o_alvo_e_o_tipo_e_nao_a_familia() {
+        let data = class_data("Wands").expect("Wands.json tem de abrir");
+        let item = novo(&data, 82);
+        let todas = odds(&item, &data, moeda("transmute"), &[]).expect("serve");
+        let da_familia: Vec<&FamilyOdds> =
+            todas.families.iter().filter(|tipo| tipo.fam == "WeaponDamageTypePrefix").collect();
+        assert_eq!(da_familia.len(), 5, "uma linha por tipo");
+        let fogo = da_familia
+            .iter()
+            .find(|tipo| craft::generic_text(&tipo.best, craft::ModLang::En).contains("Fire"))
+            .expect("o Fire Damage está nas chances");
+        let alvo: HashSet<String> = [fogo.key.clone()].into();
+        let (_, so_fogo) = odds_for_targets(&item, &data, moeda("transmute"), &[], &alvo).expect("serve");
+        assert!((so_fogo - fogo.chance).abs() < 1e-12);
+        let familia: f64 = da_familia.iter().map(|tipo| tipo.chance).sum();
+        assert!(so_fogo < familia / 4.0, "{so_fogo} é só o Fire, de {familia}");
+        // No sorteio repetido (Alchemy), o alvo também é só o tipo.
+        let (_, sorteio) = odds_for_targets(&item, &data, moeda("alchemy"), &[], &alvo).expect("serve");
+        assert!(sorteio > 0.0 && sorteio < 1.0);
+    }
+
+    /// Com o alvo marcado, a conta fechada soma os tipos marcados.
     #[test]
     fn alvos_na_conta_fechada() {
         let data = arco();
         let item = novo(&data, 82);
         let todas = odds(&item, &data, moeda("transmute"), &[]).expect("serve");
-        let alvos: HashSet<String> = todas.families.iter().take(3).map(|familia| familia.fam.clone()).collect();
+        let alvos: HashSet<String> = todas.families.iter().take(3).map(|familia| familia.key.clone()).collect();
         let (_, hit) = odds_for_targets(&item, &data, moeda("transmute"), &[], &alvos).expect("serve");
         let esperado: f64 = todas.families.iter().take(3).map(|familia| familia.chance).sum();
         assert!((hit - esperado).abs() < 1e-12);

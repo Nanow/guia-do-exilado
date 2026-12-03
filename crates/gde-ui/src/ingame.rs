@@ -403,7 +403,11 @@ impl InGame {
         self.look(platform, scene);
         let hotkeys = &scene.config.hotkeys;
         let accel = if locked { &hotkeys.price_locked } else { &hotkeys.price_check };
-        if platform.copy_item_for_price(accel, !locked) {
+        // No "fecha sozinho" o Ctrl que o jogador segura não é apertado de novo. Mas só se ele segura mesmo: no
+        // modo atalho do sistema a tecla registrada no desktop pode ser outra (F11, por exemplo), ou o jogador já
+        // soltou; aí o app aperta o Ctrl+Alt inteiro, senão o jogo receberia só Alt+C e não copiaria.
+        let keep = !locked && platform.holding(accel);
+        if platform.copy_item_for_price(accel, keep) {
             self.price = Some((locked, scene.now + EXPECT));
             // Como no app atual: o popup de item sai da frente.
             self.item = None;
@@ -704,7 +708,7 @@ pub(crate) mod testes {
 
     use gde_core::{GameData, UiLang};
     use gde_platform::platform::{Binding, HotkeyReport};
-    use gde_platform::{keys::Chord, Copies, Foreground, GamePlace};
+    use gde_platform::{Copies, Foreground, GamePlace};
 
     const ARMADURA: &str = include_str!("../../gde-core/tests/itens/armadura-rara-pain-guardian.txt");
     const T15: &str = include_str!("../../gde-core/tests/itens/waystone-t15-barren-frontier.txt");
@@ -722,6 +726,8 @@ pub(crate) mod testes {
         pub recusa: bool,
         /// O que o jogo copia quando recebe o `Ctrl+Alt+C`.
         pub debaixo_do_mouse: Option<String>,
+        /// O jogador segura os modificadores do atalho (o `holding`).
+        pub segura: bool,
     }
 
     #[derive(Clone, Default)]
@@ -796,6 +802,10 @@ pub(crate) mod testes {
             focado
         }
 
+        fn holding(&mut self, _: &str) -> bool {
+            self.0.lock().unwrap().segura
+        }
+
         fn copy_item_for_price(&mut self, accel: &str, keep: bool) -> bool {
             let (focado, texto) = {
                 let mut e = self.0.lock().unwrap();
@@ -826,14 +836,6 @@ pub(crate) mod testes {
             let colado = format!("procura {}", e.area.clone().unwrap_or_default());
             e.feito.push(colado);
             true
-        }
-
-        fn key_tap(&mut self, _: &Chord) -> bool {
-            false
-        }
-
-        fn ctrl_tap(&mut self, _: &Chord) -> bool {
-            false
         }
 
         fn clipboard_text(&mut self) -> Option<String> {
@@ -1721,7 +1723,10 @@ pub(crate) mod testes {
     #[test]
     fn a_checagem_de_preco_copia_e_entrega_o_item() {
         let mut mesa = Mesa::nova();
-        mesa.sistema.com(|e| e.debaixo_do_mouse = Some(ARMADURA.into()));
+        mesa.sistema.com(|e| {
+            e.debaixo_do_mouse = Some(ARMADURA.into());
+            e.segura = true;
+        });
         preco(&mut mesa, false);
         assert!(mesa.jogo.busy(), "o relógio rápido espera a cópia");
         mesa.anda(300);
@@ -1740,6 +1745,18 @@ pub(crate) mod testes {
         mesa.anda(300);
         assert!(mesa.jogo.item_frame().is_some());
         assert!(pedidos_de_preco(&mut mesa).is_empty());
+    }
+
+    /// Modo atalho do sistema com outra tecla no desktop (ou o Ctrl já solto): o "fecha sozinho" não supõe o Ctrl
+    /// segurado e manda o `Ctrl+Alt+C` inteiro. Antes, o jogo recebia só `Alt+C`.
+    #[test]
+    fn a_checagem_de_preco_sem_o_ctrl_segurado_aperta_tudo() {
+        let mut mesa = Mesa::nova();
+        mesa.sistema.com(|e| e.debaixo_do_mouse = Some(ARMADURA.into()));
+        preco(&mut mesa, false);
+        mesa.anda(300);
+        assert_eq!(pedidos_de_preco(&mut mesa), [(ARMADURA.to_owned(), false)]);
+        assert!(mesa.sistema.feito().contains(&"preço Ctrl+D soltando".to_owned()), "{:?}", mesa.sistema.feito());
     }
 
     /// Mouse em lugar vazio: o jogo não copia item, e nada abre — nem o que estava na área de transferência.

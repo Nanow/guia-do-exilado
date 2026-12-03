@@ -1,13 +1,18 @@
 # Estudo: simulador de Craft (Craft of Exile 2)
 
+> **Nota (02/12/2026):** este estudo é de 30/11/2026, anterior ao porte do app para Rust, e descreve o Craft of Exile 2
+> daquela data. A bancada que nasceu dele está no app (Ferramentas → Craft, BETA). O que ela faz hoje, de onde vêm os dados
+> e o que falta: [funcionalidades/craft.md](funcionalidades/craft.md).
+
 > **Decisões do autor (30/11/2026):** primeira fase só com o **emulador**; itens: corpo, arco, anel, amuleto, cinto, escudo; mostrar o **gasto em preço do poe.ninja** e contar as moedas; fica em **Ferramentas → Craft**; PoE2DB como fonte dos pesos, com cache, **sem aviso de "estimativa"**. O visual **não** deve parecer o do Craft of Exile: três colunas (Materiais · Item atual · Pool), **ícone da moeda grudado no mouse** e clique no item para aplicar (erro visível se não der). Implementação e o que falta: [funcionalidades/craft.md](funcionalidades/craft.md).
 
 Estudo feito em 30/11/2026 sobre o **Craft of Exile 2** (`beta.craftofexile.com/?game=poe2`, versão "Beta 0.6", dados do patch 0.5.5.5),
-para planejar o simulador de craft do Guia do Exilado. **Nada foi implementado ainda.** Este arquivo é a base do que vem depois;
-leia junto com [funcionalidades/guias.md](funcionalidades/guias.md) (o guia "Craft básico" e a oficina didática atual).
+para planejar o simulador de craft do Guia do Exilado. Na data do estudo, nada estava implementado; a fase 1 (o emulador) entrou
+na 0.6.0 e foi portada para o app em Rust em 02/12/2026. Leia junto com [funcionalidades/guias.md](funcionalidades/guias.md) (o guia
+"Craft básico" e a oficina didática).
 
 > Regra de ouro do projeto: tudo que o simulador mostrar tem que existir **em português e em inglês** (REGRAS 4) e os nomes do jogo seguem o
-> idioma do jogo (PoE2DB). O Craft substitui o "em breve" da aba **Ferramentas → Craft** (`app-coming-soon feature="craft"`).
+> idioma do jogo (PoE2DB). Na época, a aba **Ferramentas → Craft** era um "em breve"; hoje é a bancada de Craft (BETA).
 
 ## 1. O que é e como o site se organiza
 
@@ -138,31 +143,37 @@ Fluxograma de **passos** (arrastados do painel esquerdo). Cada passo: *ação* (
 ## 9. De onde vêm os dados (e o que podemos usar)
 
 - O Craft of Exile **não tem API** ("no plans") e diz **não ser afiliado à GGG**. Os pesos do PoE2 vêm de **Krakenbul + Prohibited Library (Discord)** e a extração dos dados do jogo, de **pathofexile-dat (SnowsMe)**; preços do **poe.ninja**.
-- **Não copiar dados nem código do Craft of Exile** (são trabalho do autor deles). Integração oficial que eles oferecem: `https://beta.craftofexile.com?game=poe2&eimport=<texto do item>` (o Guia já abre o Craft of Exile a partir do item copiado).
+- **Não copiar dados nem código do Craft of Exile** (são trabalho do autor deles). Integração oficial que eles oferecem: `https://beta.craftofexile.com?game=poe2&eimport=<texto do item>` (o popup de item do Guia abre o Craft of Exile com o item copiado, pelo endereço `https://www.craftofexile.com/?game=poe2&eimport=`).
 - **PoE2DB** (já creditado e usado no app) traz a mesma informação por classe: página `poe2db.tw/us/<Classe>` (ex.: `Body_Armours_str`) com as seções **Base Prefix/Suffix, Desecrated, Essence, Perfect Essence/Alloy, Augment, Bonded, Corrupted, Orb of Sacrifice, Vaal Orb Corrupted Enchantment**, e a coluna *Crafting Tag / Tiers / iLvl / Weights* (ex.: "+# to maximum Life: 13 tiers, iLvl 80, peso 13000", idêntico ao Craft of Exile). Também há `/pt/` para os nomes em português.
-- **Plano de dados**: um script `scripts/import-poe2db-craft.mjs` (como `import-poe2db-names.mjs`) lê as páginas de classe e gera `public/data/craft/<classe>.json` (carregado **sob demanda**, por classe). Tier a tier (valores) exige as páginas de modificador do PoE2DB. Conferir antes: termos de uso do PoE2DB e se há limite de acesso (usar pausa entre pedidos e cache).
-- **Ícones**: já temos a rota via **poe.ninja** (`GuideIconsService`, categorias Currency/Essences/Runes) e a decisão de poder usar imagens da GGG (29/11/2026). Para Fragments, SoulCores, Idols, Abyss (ossos) e presságios, usar as mesmas categorias do poe.ninja (`KINDS` da Economia). O que o poe.ninja não tiver, usar o ícone do `web.poecdn.com` pelo nome do PoE2DB.
+- **Plano de dados**: um script lê as páginas de classe do PoE2DB e gera um arquivo por classe, carregado **sob demanda**. Foi feito assim. Hoje é o `scripts/importar-craft-poe2db.py` (porte do script em Node do app antigo): lê `/us/` e `/pt/`, com pausa de 1,5 s entre pedidos e as páginas guardadas numa pasta de cache fora do projeto, e grava `assets/data/craft/<Slug>.json`, que vão embutidos no executável (só a classe aberta é lida). Os valores de cada tier vêm na própria página de classe (o JSON `ModsView`), sem as páginas de modificador. A conferência dos termos de uso do PoE2DB não ficou registrada.
+- **Ícones**: a decisão de poder usar imagens da GGG é de 29/11/2026. Hoje os ícones dos materiais vêm do **poe.ninja** (13 categorias, entre elas Currency, Essences, Runes, SoulCores, Idols, Abyss = ossos e Ritual = presságios), baixados pelo `cargo run -p gde-importar -- icones` para `assets/icons/ninja/`, com o mapa nome → arquivo em `assets/data/icons.json`; as três alloys que o poe.ninja não lista vêm do PoE2DB (`assets/icons/misc/`). Tudo vai embutido no executável. O que não tem ícone aparece só com o nome: o app em Rust **não** busca a imagem no `web.poecdn.com`.
 
 ## 10. Proposta para o Guia do Exilado
 
-**Onde fica:** aba **Ferramentas → Craft** (hoje "em breve"). Layout responsivo (REGRAS 4b), tema escuro/cobre, tokens `--fs-*`.
+**Onde fica:** aba **Ferramentas → Craft** (na época, "em breve"). Layout responsivo (REGRAS 4b), tema escuro/cobre, só os tokens do `gde-ui`.
 
 **Fases:**
 
 1. **Emulador** (mínimo útil): escolher grupo/classe/base/iLvl, abas Moedas + Essências + Profanar + Gerar, cartão do item, desfazer, contador/gasto (preço do poe.ninja), lista de modificadores com peso/chance. Começar por **armadura (corpo/elmo/luva/bota), escudo, arcos/armas principais, anel/amuleto/cinto**.
 2. **Calculadora**: requisitos E/OU/NÃO, chance por tentativa, custo esperado, confiança.
 3. **Simulador** (fluxograma): só depois que as fases 1–2 estiverem boas.
-4. **Importar o item do jogo** (Ctrl+Alt+C → já temos o `item-parser`) para começar o craft com o item de verdade; **salvar** itens (inventário local).
+4. **Importar o item do jogo** (Ctrl+Alt+C; o leitor do item copiado já existe, em `crates/gde-core/src/item.rs`) para começar o craft com o item de verdade; **salvar** itens (inventário local).
 
 **Diferenciais do Guia:** funciona **em português e em inglês** (nomes e textos dos modificadores), integra o **item copiado** e o **preço** do próprio app, e conversa com o guia "Craft básico".
 
 **Cuidados:**
-- É uma **estimativa**: os pesos vêm de dados extraídos e de levantamentos da comunidade; avisar na tela e creditar as fontes (PoE2DB, poe.ninja; citar o Craft of Exile como referência de estudo, sem copiar dados).
-- Regras mudam a cada patch: guardar a versão do patch nos dados e mostrar na tela.
+- É uma **estimativa**: os pesos vêm de dados extraídos e de levantamentos da comunidade; avisar na tela e creditar as fontes (PoE2DB, poe.ninja; citar o Craft of Exile como referência de estudo, sem copiar dados). O autor decidiu **não** pôr o aviso de estimativa (ver o topo).
+- Regras mudam a cada patch: guardar a versão do patch nos dados e mostrar na tela. Não foi feito: os dados guardam só a data da importação (no `index.json`), e a tela não mostra o patch.
 - Sem ler tela/memória e sem automação: o simulador é 100% local e não toca no jogo (nada de teclas).
-- Performance: carregar a pool **só da classe aberta**; cálculo pesado (permutações, simulações de milhares de execuções) em **Web Worker** para não travar a janela.
+- Performance: carregar a pool **só da classe aberta**; cálculo pesado (permutações, simulações de milhares de execuções) em **Web Worker** para não travar a janela. No app em Rust não há Web Worker: as classes vêm embutidas e só a aberta é lida, e a única conta pesada (os 4.000 sorteios do painel de chances) roda só quando a escolha muda.
+
+**Onde chegou (02/12/2026):** a fase 1 está feita, com 43 classes, mas sem a aba Gerar. Da fase 2 existe o painel de chances
+(chance por uso, usos em média, chance em 5, 10 e 20 usos), sem requisitos E/OU/NÃO, custo esperado nem confiança. As fases 3 e 4
+não existem. Detalhes: [funcionalidades/craft.md](funcionalidades/craft.md).
 
 ## 11. Perguntas para o autor (antes de implementar)
+
+Respondidas pelo autor em 30/11/2026: ver as decisões no topo.
 
 1. Começar só pelo **emulador** (fase 1) e entregar, ou já planejar a calculadora junto?
 2. Quais **itens** primeiro (sugestão: corpo, arco, anel, amuleto, cinto, escudo)?

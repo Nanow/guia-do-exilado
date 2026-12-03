@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use serde_json::{json, Value};
+use serde_json::Value;
 
 use crate::error::{NetError, NetErrorKind};
 use crate::gate::RateGate;
@@ -145,6 +145,18 @@ pub trait TradeApi: Send + Sync {
     /// Preços do poe.ninja de um tipo de [`NINJA_TYPES`]; `Ok(None)` para tipo fora da lista. Cache de 30 min.
     fn ninja(&self, league: &str, kind: &str) -> Result<Option<NinjaPrices>, NetError>;
 
+    /// Deixa as listas (em português, com `pt`) prontas para o primeiro uso, sem precisar segurá-las: o cliente de
+    /// verdade só confere o disco e, se ele não está em dia, baixa e grava. Por padrão, carrega e solta.
+    ///
+    /// Acrescentado ao contrato com corpo (02/12/2026): quem implementa o [`TradeApi`] não precisa escrevê-lo.
+    fn ready_lists(&self, pt: bool) -> Result<(), NetError> {
+        if pt {
+            self.stats_pt().map(drop)
+        } else {
+            self.data().map(drop)
+        }
+    }
+
     /// Carrega as listas, a liga e os preços de câmbio antes do primeiro uso — o `warmUp` do app em Electron.
     /// Falha aqui não importa: o primeiro uso de verdade tenta de novo. `league` vazia é a sugerida; `pt` também
     /// prepara as listas em português (quem joga em português; o primeiro pedido ao site br leva alguns segundos).
@@ -154,10 +166,10 @@ pub trait TradeApi: Send + Sync {
         std::thread::scope(|scope| {
             if pt {
                 scope.spawn(|| {
-                    let _ = self.stats_pt();
+                    let _ = self.ready_lists(true);
                 });
             }
-            let _ = self.data();
+            let _ = self.ready_lists(false);
             let suggested = self.leagues().map(|leagues| leagues.suggested).unwrap_or_default();
             let id = if league.is_empty() { suggested.as_str() } else { league };
             if !id.is_empty() {
@@ -431,21 +443,47 @@ impl TradeClient {
     }
 
     /// As listas do site (stats, items, static), em memória, em disco ou pela rede — nessa ordem.
+    ///
+    /// **Com a pasta de dados, as listas não ficam na memória:** quem pede de novo lê o disco (alguns ms). Só a
+    /// primeira checagem de preço da sessão pede, e ela guarda os índices que monta; segurar as listas cruas
+    /// custava 7 MB (14 MB com o jogo em português) e mais o que o alocador retinha, para nada (medido em
+    /// 02/12/2026). Sem disco, ficam na memória, como antes.
     fn load_lists(&self, key: &str, base: &str, file: &str, stamp: bool) -> Result<Arc<TradeData>, NetError> {
         if let Some(Cached::Data(data)) = self.cached(key, DATA_TTL_MS) {
             return Ok(data);
         }
-        // Quem chega enquanto outro carrega espera por ele e sai com o cache: as listas são baixadas uma vez.
+        // Quem chega enquanto outro carrega espera por ele e sai com o disco ou o cache: as listas são baixadas
+        // uma vez.
         let _one_at_a_time = lock(if stamp { &self.loading_en } else { &self.loading_pt });
         if let Some(Cached::Data(data)) = self.cached(key, DATA_TTL_MS) {
             return Ok(data);
         }
         let path = self.data_dir.as_ref().map(|dir| dir.join(file));
         if let Some(data) = path.as_deref().and_then(|path| self.read_lists(path)) {
-            let data = Arc::new(data);
-            self.remember(key.to_owned(), Cached::Data(Arc::clone(&data)));
-            return Ok(data);
+            return Ok(Arc::new(data));
         }
+        self.download_lists(key, base, path.as_deref(), stamp)
+    }
+
+    /// As listas prontas para a primeira checagem de preço, sem abri-las: em dia no disco, nada a fazer; senão,
+    /// baixa e grava. É o aquecimento ([`TradeApi::warm_up`]).
+    fn ensure_lists(&self, key: &str, base: &str, file: &str, stamp: bool) -> Result<(), NetError> {
+        if self.cached(key, DATA_TTL_MS).is_some() {
+            return Ok(());
+        }
+        let _one_at_a_time = lock(if stamp { &self.loading_en } else { &self.loading_pt });
+        if self.cached(key, DATA_TTL_MS).is_some() {
+            return Ok(());
+        }
+        let path = self.data_dir.as_ref().map(|dir| dir.join(file));
+        if path.as_deref().is_some_and(|path| self.fresh(path)) {
+            return Ok(());
+        }
+        self.download_lists(key, base, path.as_deref(), stamp).map(drop)
+    }
+
+    /// Baixa as três listas e grava em `path`. Só ficam na memória se não houver onde gravar.
+    fn download_lists(&self, key: &str, base: &str, path: Option<&Path>, stamp: bool) -> Result<Arc<TradeData>, NetError> {
         // Os três pedidos saem juntos, como o `Promise.all` do app em Electron.
         let (stats, items, statics) = std::thread::scope(|scope| {
             let stats = scope.spawn(|| self.http(&Request::get(format!("{base}/api/trade2/data/stats")), None));
@@ -457,34 +495,33 @@ impl TradeClient {
             (join(stats), join(items), statics)
         });
         let (stats, items, statics) = (stats?, items?, statics?);
-        let data = TradeData {
-            stats: stats.get("result").cloned().unwrap_or(Value::Null),
-            items: items.get("result").cloned().unwrap_or(Value::Null),
-            statics: statics.get("result").cloned().unwrap_or(Value::Null),
-        };
-        if let Some(path) = &path {
-            // Mesmo formato do app em Electron: `{stats, items, static}`, e o inglês com o `at` (ms).
-            let mut file = json!({ "stats": data.stats, "items": data.items, "static": data.statics });
-            if stamp {
-                file["at"] = json!(self.now());
-            }
-            // Sem disco, só não guarda.
-            let _ = write_atomic(path, &file);
-        }
+        // O `result` sai da resposta, sem cópia: as listas têm dezenas de milhares de valores.
+        let data = TradeData { stats: result_of(stats), items: result_of(items), statics: result_of(statics) };
+        // Sem disco, só não guarda.
+        let saved = path.is_some_and(|path| write_lists(path, &data, stamp.then(|| self.now())).is_ok());
         let data = Arc::new(data);
-        self.remember(key.to_owned(), Cached::Data(Arc::clone(&data)));
+        if !saved {
+            self.remember(key.to_owned(), Cached::Data(Arc::clone(&data)));
+        }
         Ok(data)
+    }
+
+    /// O arquivo de listas existe e tem menos de 12 h.
+    fn fresh(&self, path: &Path) -> bool {
+        let modified = std::fs::metadata(path).and_then(|meta| meta.modified()).ok();
+        let modified = modified
+            .and_then(|at| at.duration_since(UNIX_EPOCH).ok())
+            .and_then(|at| u64::try_from(at.as_millis()).ok());
+        modified.is_some_and(|modified| self.now().saturating_sub(modified) < DATA_TTL_MS)
     }
 
     /// As listas guardadas em disco, se têm menos de 12 h.
     fn read_lists(&self, path: &Path) -> Option<TradeData> {
-        let modified = std::fs::metadata(path).ok()?.modified().ok()?;
-        let modified = u64::try_from(modified.duration_since(UNIX_EPOCH).ok()?.as_millis()).ok()?;
-        if self.now().saturating_sub(modified) >= DATA_TTL_MS {
+        if !self.fresh(path) {
             return None;
         }
         let file: Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
-        lists_from_file(&file)
+        lists_from_file(file)
     }
 
     /// Quantas respostas o cache em memória guarda (para os testes).
@@ -516,6 +553,14 @@ impl TradeApi for TradeClient {
     fn stats_pt(&self) -> Result<Arc<TradeData>, NetError> {
         // Modificadores, itens e moedas em português: mesmas listas e mesma ordem do site em inglês (ids iguais).
         self.load_lists("data-pt", GGG_PT, DATA_PT, false)
+    }
+
+    fn ready_lists(&self, pt: bool) -> Result<(), NetError> {
+        if pt {
+            self.ensure_lists("data-pt", GGG_PT, DATA_PT, false)
+        } else {
+            self.ensure_lists("data", GGG, DATA_EN, true)
+        }
     }
 
     fn search(&self, league: &str, query: &Value) -> Result<SearchResult, NetError> {
@@ -740,27 +785,48 @@ pub fn parse_ninja(json: &Value) -> NinjaPrices {
     NinjaPrices { rates, primary, lines }
 }
 
-/// O arquivo do cache em disco (`{stats, items, static}`) de volta às listas.
-fn lists_from_file(file: &Value) -> Option<TradeData> {
-    let stats = file.get("stats")?.clone();
-    let items = file.get("items")?.clone();
-    let statics = file.get("static")?.clone();
+/// O `result` de uma resposta do site, tirado dela sem cópia.
+fn result_of(mut reply: Value) -> Value {
+    reply.get_mut("result").map(Value::take).unwrap_or(Value::Null)
+}
+
+/// O arquivo do cache em disco (`{stats, items, static}`) de volta às listas, sem cópia.
+fn lists_from_file(mut file: Value) -> Option<TradeData> {
+    let stats = file.get_mut("stats")?.take();
+    let items = file.get_mut("items")?.take();
+    let statics = file.get_mut("static")?.take();
     (!stats.is_null() && !items.is_null() && !statics.is_null()).then_some(TradeData { stats, items, statics })
 }
 
-/// Grava em `<arquivo>.tmp` e renomeia: o app em Electron que leia no meio pega o arquivo antigo inteiro.
-fn write_atomic(path: &Path, value: &Value) -> std::io::Result<()> {
+/// Grava as listas no formato do app em Electron — `{stats, items, static}`, e o inglês com o `at` (ms) — direto
+/// delas, sem montar uma cópia. Em `<arquivo>.tmp`, renomeado no fim: o app em Electron que leia no meio pega o
+/// arquivo antigo inteiro.
+fn write_lists(path: &Path, data: &TradeData, at: Option<u64>) -> std::io::Result<()> {
+    use std::io::Write as _;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
     let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, value.to_string())?;
+    let mut out = std::io::BufWriter::new(std::fs::File::create(&tmp)?);
+    out.write_all(b"{\"stats\":")?;
+    serde_json::to_writer(&mut out, &data.stats)?;
+    out.write_all(b",\"items\":")?;
+    serde_json::to_writer(&mut out, &data.items)?;
+    out.write_all(b",\"static\":")?;
+    serde_json::to_writer(&mut out, &data.statics)?;
+    if let Some(at) = at {
+        write!(out, ",\"at\":{at}")?;
+    }
+    out.write_all(b"}")?;
+    out.flush()?;
+    drop(out);
     std::fs::rename(&tmp, path)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
     use std::sync::atomic::{AtomicU64, Ordering};
 
     const T0: u64 = 1_764_547_200_000;
@@ -1148,6 +1214,44 @@ mod tests {
     }
 
     #[test]
+    fn com_disco_as_listas_nao_ficam_na_memoria() {
+        let dir = pasta("listas-memoria");
+        let mesa = Mesa::new(fake_lists(GGG), Some(dir.clone()));
+        mesa.client.data().unwrap();
+        assert_eq!(mesa.client.cached_len(), 0, "gravadas no disco, soltas da memória");
+        // A segunda vez lê o disco, sem rede.
+        assert_eq!(mesa.client.data().unwrap().items[0]["id"], "accessory");
+        assert_eq!(mesa.fake.asked().len(), 3);
+        // Sem disco, ficam na memória, como antes.
+        let sem_disco = Mesa::new(fake_lists(GGG), None);
+        sem_disco.client.data().unwrap();
+        assert_eq!(sem_disco.client.cached_len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn o_aquecimento_com_o_disco_em_dia_nem_abre_nem_baixa_as_listas() {
+        let dir = pasta("listas-aquecimento");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(DATA_EN), r#"{"stats":[],"items":[],"static":[],"at":1764547200000}"#).unwrap();
+        let mesa = Mesa::new(Fake::default(), Some(dir.clone()));
+        mesa.clock.store(system_now(), Ordering::SeqCst);
+        mesa.client.ready_lists(false).unwrap();
+        assert!(mesa.fake.asked().is_empty());
+        assert_eq!(mesa.client.cached_len(), 0);
+        // Com mais de 12 h, baixa e grava, e nada fica na memória.
+        let velho = Mesa::new(fake_lists(GGG), Some(dir.clone()));
+        velho.clock.store(system_now() + DATA_TTL_MS + 1000, Ordering::SeqCst);
+        velho.client.ready_lists(false).unwrap();
+        assert_eq!(velho.fake.asked().len(), 3);
+        assert_eq!(velho.client.cached_len(), 0);
+        let file: Value = serde_json::from_slice(&std::fs::read(dir.join(DATA_EN)).unwrap()).unwrap();
+        assert_eq!(file["items"][0]["id"], "accessory");
+        assert!(!dir.join("trade-data-en.json.tmp").exists(), "o temporário vira o arquivo");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn as_listas_em_portugues_vem_do_site_br() {
         let dir = pasta("listas-pt");
         let mesa = Mesa::new(fake_lists(GGG_PT), Some(dir.clone()));
@@ -1156,7 +1260,7 @@ mod tests {
         let file: Value = serde_json::from_slice(&std::fs::read(dir.join(DATA_PT)).unwrap()).unwrap();
         assert!(file.get("at").is_none(), "o português vai sem o `at`, como no app em Electron");
         mesa.client.stats_pt().unwrap();
-        assert_eq!(mesa.fake.asked().len(), 3, "a segunda vez, da memória");
+        assert_eq!(mesa.fake.asked().len(), 3, "a segunda vez, do disco");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

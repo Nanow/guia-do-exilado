@@ -45,6 +45,8 @@ Notas do que já está no código mas ainda não saiu numa versão. Quando o man
   a frase oficial do PoE2DB e, para o que ela não tem (implícitos de base, runas, únicos, os totais), o texto do site de
   trade em português; as propriedades ("Escudo de Energia: 600") como o cliente em português escreve.
 - As capas de Guias e de Builds e a prévia das Configurações saem da memória quando a janela fecha.
+- Com a checagem de preço ligada, o app gasta bem menos memória: as listas do site de trade ficam guardadas no disco e não
+  mais na memória. Na bandeja, de 50–69 MB para 28–39 MB; com a janela aberta, ~25 MB a menos.
 - O guia de equipamentos diz onde fica a pasta de filtros no Linux, pelo Proton.
 - O `scripts/atalhos-cosmic.py` registra também a checagem de preço no COSMIC (`Ctrl+D` e `Ctrl+Alt+D`). No desktop essas
   teclas valem fora do jogo também.

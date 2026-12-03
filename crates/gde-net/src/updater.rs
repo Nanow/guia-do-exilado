@@ -8,8 +8,8 @@
 //! - **`.deb`/`.rpm`** só avisam: quem atualiza é o gerenciador de pacotes;
 //! - **binário solto** (`cargo run`, cópia avulsa) só verifica.
 //!
-//! O endereço do repositório é endereço de serviço (MIGRACAO_RUST.md §1): o jogador nunca o vê nem o clica. Tudo sai
-//! por uma lista fechada de hosts, inclusive cada salto de redirecionamento do download.
+//! O endereço do repositório é endereço de serviço (`docs/MIGRACAO_RUST.md`, "Fora do escopo"): o jogador nunca o vê
+//! nem o clica. Tudo sai por uma lista fechada de hosts, inclusive cada salto de redirecionamento do download.
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};

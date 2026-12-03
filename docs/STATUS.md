@@ -88,6 +88,7 @@ vez da "(Local)". Hoje 856 de 858 linhas acham; as duas que sobram o site não t
 | O que o app faz (visão do jogador) | [README](../README.md) |
 | Como o código é organizado | [ARQUITETURA.md](ARQUITETURA.md) |
 | Regras do projeto e como trabalhar | [REGRAS.md](REGRAS.md) |
+| O plano da migração: as fases que faltam (o Windows inclusive), decisões e riscos | [MIGRACAO_RUST.md](MIGRACAO_RUST.md) |
 | Segurança, privacidade, regras da GGG | [SEGURANCA.md](SEGURANCA.md) · [PRIVACIDADE.md](PRIVACIDADE.md) · [POLITICAS_GGG.md](POLITICAS_GGG.md) |
 | Limitações conhecidas · o que testar no jogo | [LIMITACOES.md](LIMITACOES.md) · [TESTES_PENDENTES.md](TESTES_PENDENTES.md) |
 | Como cada função funciona | [Visão por aba](funcionalidades/visao-por-aba.md) e os outros arquivos de `funcionalidades/` |

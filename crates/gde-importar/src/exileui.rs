@@ -16,7 +16,7 @@ const FONTE: &str = "Derivado do Exile-UI (MIT, (c) 2022 Lailloken) — dados or
 
 /// O nome oficial (o do cliente em inglês, conferido no poe2db em 01/12/2026) onde o Exile-UI abrevia ou escreve
 /// diferente: "Lost City" é "The Lost City", "The Dreadnought" é "Dreadnought". Sem esta tabela, importar de novo
-/// desfaria a correção dos nomes de área feita no porte (`MIGRACAO_RUST.md`, "Nomes do jogo conferidos").
+/// desfaria a correção dos nomes de área feita no porte (01/12/2026: 20 áreas e 2 mapas passaram ao nome oficial).
 const NOMES_OFICIAIS: &[(&str, &str)] = &[
     ("g1_1", "The Riverbank"),
     ("g1_4", "The Grelwood"),

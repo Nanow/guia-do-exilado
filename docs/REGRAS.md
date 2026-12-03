@@ -106,9 +106,12 @@ A bateria inteira (~1.330 testes, e o clippy de todos os crates) roda **só ante
 `main`** (decisão do mantenedor, 03/12/2026):
 
 ```bash
-cargo test --workspace
+cargo test --workspace --tests
 cargo clippy --workspace --all-targets -- -D warnings
 ```
+
+O `--tests` roda os mesmos testes sem ligar os 16 exemplos (`examples/`), que o `cargo test` sozinho liga só para provar que
+compilam; quem prova isso é o clippy com `--all-targets`, sem ligar nada. Não há teste em comentário (doctest) no projeto.
 
 - Sem o jogo: `GDE_USER_DATA` (pasta de dados separada) e `GDE_SNAPSHOT_DIR` + `GDE_TAB` (salva um PNG da tela e fecha); os
   exemplos do `gde-ui` desenham cada parte em PNG, sem janela. Ver [ARQUITETURA.md](ARQUITETURA.md).
@@ -141,7 +144,7 @@ mover, conferir os links.
   foi encurtado e o que não foi conferido.
 - **Cada aba guarda os próprios ajustes**; Configurações é só para o que é geral do app (exceções: Atalhos reúne todas as
   teclas e Overlays liga/desliga cada overlay).
-- **Compilar com cuidado:** um `cargo test --workspace` liga vários binários do iced ao mesmo tempo. Em máquina com pouca
+- **Compilar com cuidado:** a bateria inteira liga vários programas com o iced dentro, ao mesmo tempo. Em máquina com pouca
   memória, ou com várias compilações em paralelo, usar `CARGO_PROFILE_DEV_DEBUG=0`, `CARGO_BUILD_JOBS` baixo e um
   `CARGO_TARGET_DIR` próprio para cada uma.
 - **Após cada entrega**, atualizar o [STATUS.md](STATUS.md), o [TESTES_PENDENTES.md](TESTES_PENDENTES.md) e, se mudar a
@@ -174,7 +177,7 @@ se atualiza pelas Releases, o que importa é **ler com atenção antes de aceita
 9. **Créditos e licenças** (seção 3): imagens, textos e dados novos têm origem e licença claras e creditadas.
 10. **Padrões do projeto:** textos nos dois idiomas, nomes oficiais do jogo, termo do jogo marcado (seção 4), só tokens do
     `gde-ui` (4b).
-11. **Funciona de verdade:** `cargo test --workspace` e `cargo clippy --workspace --all-targets -- -D warnings` limpos, e o app
+11. **Funciona de verdade:** `cargo test --workspace --tests` e `cargo clippy --workspace --all-targets -- -D warnings` limpos, e o app
     aberto. Dizer o que **não** foi testado dentro do jogo.
 12. **Workflows de PR de fora:** se o repositório ganhar checagens automáticas, exigir a aprovação do autor antes de rodar o
     código de colaboradores novos (Settings → Actions → General).

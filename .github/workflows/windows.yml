@@ -54,4 +54,4 @@ jobs:
       # Os testes foram escritos no Linux. Os que dependem de caminho do Linux (`/tmp/...`, o `/etc/localtime`) ou do
       # socket da instância única são o que este passo existe para achar.
       - name: Testes
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --tests --locked

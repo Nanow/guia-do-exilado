@@ -47,7 +47,7 @@ Particularidades do Linux já medidas:
   o app avisa, e toda ação importante também existe como atalho.
 
 Como rodar:
-- `cargo run` (abre escondido na bandeja) · `cargo test --workspace` · `cargo clippy --workspace --all-targets -- -D warnings`
+- `cargo run` (abre escondido na bandeja) · `cargo test --workspace --tests` · `cargo clippy --workspace --all-targets -- -D warnings`
 - `GDE_USER_DATA=<pasta>` para não mexer na config de verdade; `GDE_SNAPSHOT_DIR` + `GDE_TAB` salvam um PNG da tela e fecham;
   `ICED_BACKEND=tiny-skia` desenha sem placa de vídeo.
 - Pacotes: `scripts/empacotar-linux.sh` (em `dist/`).

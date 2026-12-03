@@ -61,7 +61,7 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
       - name: Testes
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --tests --locked
 
       - name: Pacotes
         env:

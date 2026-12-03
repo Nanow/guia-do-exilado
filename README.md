@@ -74,7 +74,7 @@ Requisitos: Rust estável (1.88 ou mais novo) e, para compilar, `pkg-config`, `l
 
 ```bash
 cargo run                                              # abre o app (escondido na bandeja)
-cargo test --workspace
+cargo test --workspace --tests
 cargo clippy --workspace --all-targets -- -D warnings
 scripts/empacotar-linux.sh                             # os pacotes em dist/
 ```
@@ -112,7 +112,7 @@ only with the game in the foreground, and never records anything).
 **Will I get banned?** The app follows GGG's rules: one key press = one action, no memory reading, no injection, no OCR.
 Everything it does is listed in [SEGURANCA.md](docs/SEGURANCA.md); privacy in [PRIVACIDADE.md](docs/PRIVACIDADE.md).
 
-**Development:** stable Rust (1.88+); `cargo run`, `cargo test --workspace`, `cargo clippy --workspace --all-targets`.
+**Development:** stable Rust (1.88+); `cargo run`, `cargo test --workspace --tests`, `cargo clippy --workspace --all-targets`.
 See [ARQUITETURA.md](docs/ARQUITETURA.md).
 
 MIT license. Path of Exile is a trademark of Grinding Gear Games; this project is not affiliated with GGG.

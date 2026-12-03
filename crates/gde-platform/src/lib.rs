@@ -10,6 +10,7 @@
 pub mod access;
 pub mod exports;
 pub mod game_window;
+pub mod hotkey_setup;
 pub mod instance;
 pub mod keys;
 pub mod local_time;
@@ -33,7 +34,7 @@ pub mod linux;
 mod unported;
 
 /// As funções que todo sistema oferece, com os mesmos nomes: `prepare_process`, `can_raise_windows` e os módulos
-/// `instance`, `programs` e `access`. O resto do crate chama `os::...` e não sabe em qual sistema está.
+/// `instance`, `programs`, `access` e `setup`. O resto do crate chama `os::...` e não sabe em qual sistema está.
 #[cfg(target_os = "linux")]
 use linux as os;
 #[cfg(not(target_os = "linux"))]

@@ -10,9 +10,10 @@
 use iced::widget::{column, container, mouse_area, opaque, row, scrollable, text, Column, Space};
 use iced::{Alignment, Background, Border, Element, Length, Padding};
 
-use gde_core::config::{AppConfig, LinuxHotkeys};
+use gde_core::config::AppConfig;
 use gde_core::hotkeys;
 use gde_core::Dictionary;
+use gde_platform::hotkey_setup;
 
 use crate::theme::{self as tk, Fs, Theme};
 use crate::widgets::{self, Icon};
@@ -46,8 +47,8 @@ pub struct Group {
 
 /// Os atalhos lidos da config do jogador, agrupados por função — o `groups()` do app atual.
 ///
-/// A linha "Abrir o Guia: segurar ESC" entra só no modo que lê o teclado: no modo do sistema o compositor não conta
-/// quando a tecla é solta, então segurar o ESC não tem como ser percebido.
+/// A linha "Abrir o Guia: segurar ESC" entra só quando as teclas são escolhidas no Guia ([`hotkey_setup`]): no atalho do
+/// sistema do Linux o compositor não conta quando a tecla é solta, então segurar o ESC não tem como ser percebido.
 pub fn groups(config: &AppConfig) -> Vec<Group> {
     let row = |id: &'static str, label_key: &'static str, enabled: bool| {
         let keys = hotkeys::value(&config.hotkeys, id).unwrap_or_default().trim();
@@ -61,7 +62,7 @@ pub fn groups(config: &AppConfig) -> Vec<Group> {
         Row { label_key, id, state }
     };
     let mut out = Vec::new();
-    if config.hotkeys.linux_mode == Some(LinuxHotkeys::Evdev) {
+    if hotkey_setup::describe(config).keys_in_app() {
         let state = if config.window.esc_menu { KeyState::On(String::new()) } else { KeyState::Off };
         out.push(Group {
             title_key: "help.g.general",
@@ -102,7 +103,9 @@ pub fn view<'a, M: Clone + 'a>(
     close: M,
     customize: M,
 ) -> Element<'a, M> {
-    let compositor = config.hotkeys.linux_mode.unwrap_or_default() == LinuxHotkeys::Compositor;
+    let setup = hotkey_setup::describe(config);
+    // Cada ação é um comando ligado a uma tecla nos atalhos do sistema (o atalho do sistema do Linux).
+    let compositor = !setup.keys_in_app();
     let say = |content: String, size: Fs, color| text(content).font(tk::body_font()).size(theme.fs(size)).color(color);
 
     let header = row![
@@ -121,8 +124,8 @@ pub fn view<'a, M: Clone + 'a>(
         .spacing(theme.px(10.0))
         .align_y(Alignment::Center),
     );
-    if compositor {
-        list = list.push(say(dict.t("help.compositor"), Fs::Sm, tk::MUTED).line_height(1.45));
+    if let Some(note) = setup.help_note() {
+        list = list.push(say(dict.t(note), Fs::Sm, tk::MUTED).line_height(1.45));
     }
     for group in groups(config) {
         list = list.push(
@@ -242,12 +245,13 @@ mod testes {
         assert_eq!(estado(&c, "omnikey"), KeyState::Off);
     }
 
-    /// Segurar o ESC só existe no modo que lê o teclado.
+    /// Segurar o ESC só existe no modo que lê o teclado (o atalho do sistema do Linux não vê a soltura).
+    #[cfg(target_os = "linux")]
     #[test]
     fn o_esc_so_aparece_no_modo_que_le_o_teclado() {
         let mut c = config();
         assert!(groups(&c).iter().all(|group| group.title_key != "help.g.general"));
-        c.hotkeys.linux_mode = Some(LinuxHotkeys::Evdev);
+        hotkey_setup::store_mode(&mut c, gde_platform::HotkeyMode::Evdev);
         assert_eq!(groups(&c)[0].title_key, "help.g.general");
         c.window.esc_menu = false;
         assert_eq!(estado(&c, hotkeys::ESC_MENU), KeyState::Off);
@@ -275,7 +279,7 @@ mod testes {
                 "help.version", "help.esc", "help.holdEsc", "help.compositor", "help.btn",
             ];
             let mut c = config();
-            c.hotkeys.linux_mode = Some(LinuxHotkeys::Evdev);
+            hotkey_setup::store_mode(&mut c, gde_platform::HotkeyMode::Evdev);
             for group in groups(&c) {
                 chaves.push(group.title_key);
                 chaves.extend(group.rows.iter().map(|row| row.label_key));
@@ -289,8 +293,9 @@ mod testes {
     #[test]
     fn o_painel_monta_nos_dois_modos() {
         let mut c = config();
-        for modo in [None, Some(LinuxHotkeys::Evdev)] {
-            c.hotkeys.linux_mode = modo;
+        let _: Element<'_, ()> = view(Theme::default(), Dictionary::new(UiLang::PtBr), &c, "0.6.0", (), ());
+        for route in hotkey_setup::describe(&c).routes {
+            hotkey_setup::store_mode(&mut c, route.mode);
             for lang in UiLang::ALL {
                 let _: Element<'_, ()> = view(Theme::default(), Dictionary::new(lang), &c, "0.6.0", (), ());
             }

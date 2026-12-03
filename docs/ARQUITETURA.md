@@ -92,6 +92,7 @@ derrubar o app. Fora do `linux/`, nenhum arquivo do crate tem `#[cfg(target_os =
 | `linux/layer` | O compositor sabe desenhar overlays (`wlr-layer-shell`)? |
 | `linux/environment` | Na abertura, escolhe o driver de vídeo e recomeça o processo com ele; devolve memória ao fechar a janela |
 | `access` · `linux/access` | O Guia pode ler `/dev/input` e gravar em `/dev/uinput`? (o "aviso de administrador" do Linux) |
+| `hotkey_setup` · `linux/setup` | Como os atalhos chegam ao Guia, descrito para as telas: modos, quadros, avisos de acesso e dicas, em chaves do dicionário |
 | `poe_paths` · `log_watcher` · `log_state` | Onde está o `Client.txt`, a leitura do final dele e o que ela diz do personagem |
 | `instance` · `linux/instance` | Uma instância só; a segunda abertura e o `--acao` avisam a primeira. A regra de um lado, o socket do outro |
 | `linux/tray` | Ícone na bandeja (StatusNotifierItem) |
@@ -242,10 +243,12 @@ menos a 4, que já foi feita. A ordem sugerida é 4, 1, 2, 6, 5, 3 e 7; os peque
    `access` traziam a versão do Linux e um substituto vazio lado a lado; agora a parte do Linux está em `linux/`
    (`instance`, `programs`, `access`, e a bandeja em `linux/tray`), os substitutos estão juntos no `unported.rs`, e o
    `lib.rs` escolhe um dos dois. A Fase 4 do plano cria `windows/` com as mesmas funções.
-2. **As Configurações e a Ajuda não falam de `/dev/input`.** A aba Atalhos e a Ajuda conhecem o modo do compositor e o do
-   evdev, as permissões do `/dev/input` e do `/dev/uinput` e o `atalhos-cosmic.py`. No Windows não há escolha de modo, e o
-   aviso é "o jogo roda como administrador". A proposta é o sistema descrever o que oferece (modos de atalho e avisos, com
-   a chave do texto e a correção) e a tela só mostrar.
+2. ✅ **As Configurações e a Ajuda não falam de `/dev/input`** (03/12/2026). A aba Atalhos, a Ajuda e os Ajustes das abas
+   desenham a descrição que o sistema entrega (`gde-platform/src/hotkey_setup.rs`): os modos (a escolha só aparece com
+   mais de um), o quadro de cada modo, os avisos de acesso com a correção, a linha do jogo não encontrado e a do
+   conflito, a dica da Ajuda e as ações fora dos campos (o script do COSMIC). O Linux a monta em `linux/setup.rs`, com os
+   mesmos textos de antes; o `unported.rs` diz que os atalhos ainda não chegam ao Guia (`set.hk.unported`, novo, nos dois
+   idiomas). No Windows, a descrição terá um modo só e o aviso de "jogo como administrador".
 3. **O motor dos overlays com uma tradução por sistema.** As contas (`HudWindow`, `Popup`, os widgets, a prévia do
    anúncio) já devolvem passos (`Step`) testados sem Wayland; só o `stage.rs` fala com o layer-shell. A proposta é tirar os
    passos e as contas da parte que só compila no Linux e ter duas traduções: layer-shell e janela comum (`winit`). A

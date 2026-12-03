@@ -51,6 +51,8 @@ set.hk.noUinput = O Guia não consegue mandar teclas ao jogo
 set.hk.noUinput.d = O sistema recusou o /dev/uinput: a omnikey, as macros e o colar na busca do vendedor não funcionam.
 set.hk.fix.uinput = Para corrigir: carregue o módulo (sudo modprobe uinput) e crie uma regra do udev que dê o /dev/uinput ao grupo input, por exemplo KERNEL=="uinput", GROUP="input", MODE="0660". Depois, saia e entre de novo na sessão.
 set.hk.recheck = Verificar de novo
+set.hk.unported = Os atalhos ainda não chegam ao Guia neste sistema
+set.hk.unported.d = Por enquanto o Guia só recebe atalhos no Linux. As teclas desta tela ficam guardadas na config e passam a valer quando este sistema for suportado.
 set.hk.nogame.linux = O Guia não achou a janela do Path of Exile 2. Se o jogo está aberto e usa outro título (GeForce NOW, outro cliente), escreva um trecho do título em Integração com o jogo → Título da janela do jogo. Com o jogo fechado, o aviso some sozinho quando ele abrir.
 set.hk.conflict.title = Atalhos na mesma combinação
 set.hk.conflict.linux = Só o primeiro de cada combinação vale. Troque a tecla de um deles aqui embaixo.

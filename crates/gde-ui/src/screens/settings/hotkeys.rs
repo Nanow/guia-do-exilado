@@ -1,37 +1,21 @@
-//! Atalhos: o modo no Linux, cada atalho com a captura de tecla, os conflitos e os avisos de acesso.
+//! Atalhos: o modo, cada atalho com a captura de tecla, os conflitos e os avisos de acesso.
 //!
-//! No Windows o app atual registra o atalho no sistema e pronto. No Wayland um app comum não pode fazer isso (§6 do
-//! plano), então há dois caminhos, e a tela explica os dois:
-//!
-//! - **atalho do sistema** (padrão): o jogador cria no COSMIC um atalho que chama `guia-do-exilado --acao <id>` — o
-//!   script `scripts/atalhos-cosmic.py` faz isso. O Guia não lê o teclado, e o sistema consome a tecla;
-//! - **ler o teclado** (evdev): o Guia lê `/dev/input`, com o filtro do §6. Vem com o aviso de privacidade.
-//!
-//! O modo é escolhido aqui e **vale na próxima abertura**: a camada de sistema nasce com ele, junto do teclado virtual
-//! (trocar no meio exigiria derrubar e refazer os dois). As teclas, essas, valem na hora.
-//!
-//! O equivalente do "aviso de administrador" do app atual é o acesso aos dispositivos: `/dev/input` legível (para ler
-//! os atalhos) e `/dev/uinput` gravável (para mandar a tecla ao jogo).
+//! O que é de um sistema só (quais modos existem, o quadro de cada um, os avisos de acesso com a correção, as dicas como o
+//! script do COSMIC) chega pronto do `gde-platform` ([`hotkey_setup::describe`]): esta tela desenha a descrição e não
+//! sabe em qual sistema está. No Linux são dois modos — o atalho do sistema, de fábrica, e o que lê o teclado (evdev) —,
+//! e a escolha **vale na próxima abertura**: a camada de sistema nasce com ela, junto do teclado virtual. As teclas, essas,
+//! valem na hora.
 
 use iced::widget::{column, row, Column};
 use iced::{Alignment, Element, Length};
 
-use gde_core::config::LinuxHotkeys;
 use gde_core::hotkeys::{self as keys, Group};
+use gde_platform::hotkey_setup::{self, Extra, Notice, Tone};
 use gde_platform::platform::RejectReason;
-use gde_platform::HotkeyMode;
 
 use super::{appearance::choices, callout, Hint, Message, Scene, Section};
 use crate::theme::{self as tk, Fs, Theme};
 use crate::widgets::{self, Icon};
-
-/// O modo que a config pede, no tipo da camada de sistema.
-pub(super) fn wanted_mode(mode: Option<LinuxHotkeys>) -> HotkeyMode {
-    match mode.unwrap_or_default() {
-        LinuxHotkeys::Compositor => HotkeyMode::Compositor,
-        LinuxHotkeys::Evdev => HotkeyMode::Evdev,
-    }
-}
 
 /// O nome de um atalho na tela: o rótulo do campo, ou o do ESC que abre o Guia.
 pub(super) fn label_key(id: &str) -> &'static str {
@@ -39,6 +23,16 @@ pub(super) fn label_key(id: &str) -> &'static str {
         Some(field) => field.label_key,
         None => "set.esc",
     }
+}
+
+/// Um quadro da descrição do sistema, no ícone e na cor do tom dele.
+fn notice<'a>(theme: Theme, dict: gde_core::Dictionary, quadro: &Notice) -> Element<'a, Message> {
+    let (icon, color) = match quadro.tone {
+        Tone::Info => (Icon::Info, tk::COPPER),
+        Tone::Privacy => (Icon::Shield, tk::COPPER),
+        Tone::Problem => (Icon::Danger, tk::WARN),
+    };
+    callout(theme, icon, dict.t(quadro.title), quadro.lines.iter().map(|line| dict.t(line)).collect(), color)
 }
 
 /// O campo de um atalho: a combinação (ou "nenhum"), que se clica para trocar, e os botões de limpar e de voltar ao
@@ -78,8 +72,8 @@ pub(super) fn key_field<'a>(scene: Scene<'_>, id: &'static str) -> Element<'a, M
     .into()
 }
 
-/// A linha de um atalho, com o que se precisa saber dele embaixo do nome: o comando do sistema (no modo do
-/// compositor), com quem ele se choca, ou o que a captura está dizendo.
+/// A linha de um atalho, com o que se precisa saber dele embaixo do nome: o comando do sistema (no modo em que as
+/// teclas não são escolhidas no Guia), com quem ele se choca, ou o que a captura está dizendo.
 pub(super) fn key_row<'a>(scene: Scene<'_>, id: &'static str, label: String) -> Element<'a, Message> {
     let Scene { theme, dict, config, state, .. } = scene;
     let clashes = keys::clashes_with(config, id);
@@ -92,11 +86,9 @@ pub(super) fn key_row<'a>(scene: Scene<'_>, id: &'static str, label: String) -> 
     } else if !clashes.is_empty() {
         let names: Vec<String> = clashes.iter().map(|other| dict.t(label_key(other))).collect();
         Some(dict.tp("set.hk.clash", &[("names", &names.join(", "))]))
-    } else if wanted_mode(config.hotkeys.linux_mode) == HotkeyMode::Compositor
-        && crate::app::Outside::from_action(id).is_some()
-    {
+    } else if !hotkey_setup::describe(config).keys_in_app() && crate::app::Outside::from_action(id).is_some() {
         // Só o que o app atende pelo `--acao`: mostrar o comando de uma ação que ainda não existe seria mentir.
-        Some(format!("guia-do-exilado --acao {id}"))
+        Some(hotkey_setup::action_command(id))
     } else {
         None
     };
@@ -105,74 +97,40 @@ pub(super) fn key_row<'a>(scene: Scene<'_>, id: &'static str, label: String) -> 
 
 pub(super) fn view<'a>(scene: Scene<'a>) -> Element<'a, Message> {
     let Scene { theme, dict, pace, config, facts, state } = scene;
-    let wanted = wanted_mode(config.hotkeys.linux_mode);
+    let setup = hotkey_setup::describe(config);
     let mut parts: Vec<Element<'a, Message>> = vec![super::head(scene, Section::Hotkeys)];
 
-    // ── o modo ──
-    let mut mode = Column::new().push(widgets::group_head(theme, &dict.t("set.hk.mode")));
-    mode = mode.push(widgets::setting_row(
-        theme,
-        dict.t("set.hk.mode.pick"),
-        Some(dict.t(match wanted {
-            HotkeyMode::Compositor => "set.hk.mode.compositor.d",
-            HotkeyMode::Evdev => "set.hk.mode.evdev.d",
-        })),
-        choices(
+    // ── o modo, quando o sistema oferece mais de um ──
+    if setup.can_choose() {
+        let mut mode = Column::new().push(widgets::group_head(theme, &dict.t("set.hk.mode")));
+        mode = mode.push(widgets::setting_row(
             theme,
-            pace,
-            340.0,
-            vec![
-                (dict.t("set.hk.mode.compositor"), LinuxHotkeys::Compositor),
-                (dict.t("set.hk.mode.evdev"), LinuxHotkeys::Evdev),
-            ],
-            config.hotkeys.linux_mode.unwrap_or_default(),
-            Message::SetHotkeyMode,
-        ),
-    ));
-    if super::running_mode(state).is_some_and(|running| running != wanted) {
-        mode = mode.push(super::note(theme, dict.t("set.hk.mode.restart"), tk::WARN));
+            dict.t("set.hk.mode.pick"),
+            setup.chosen_route().map(|route| dict.t(route.about)),
+            choices(
+                theme,
+                pace,
+                340.0,
+                setup.routes.iter().map(|route| (dict.t(route.label), route.mode)).collect(),
+                setup.chosen.unwrap_or_default(),
+                Message::SetHotkeyMode,
+            ),
+        ));
+        if super::running_mode(state).is_some_and(|running| Some(running) != setup.chosen) {
+            mode = mode.push(super::note(theme, dict.t("set.hk.mode.restart"), tk::WARN));
+        }
+        parts.push(mode.into());
     }
-    parts.push(mode.into());
 
-    // ── avisos: privacidade, acesso, jogo, conflito, recusa ──
+    // ── avisos: o quadro do modo, acesso, jogo, conflito, recusa ──
     let mut warnings: Vec<Element<'a, Message>> = Vec::new();
-    if wanted == HotkeyMode::Evdev {
-        warnings.push(callout(
-            theme,
-            Icon::Shield,
-            dict.t("set.hk.privacy"),
-            vec![dict.t("set.hk.privacy.1"), dict.t("set.hk.privacy.2"), dict.t("set.hk.privacy.3")],
-            tk::COPPER,
-        ));
-    } else {
-        warnings.push(callout(
-            theme,
-            Icon::Info,
-            dict.t("set.hk.system"),
-            vec![dict.t("set.hk.system.1"), dict.t("set.hk.system.2")],
-            tk::COPPER,
-        ));
+    if let Some(quadro) = setup.notice() {
+        warnings.push(notice(theme, dict, quadro));
     }
-    if let Some(access) = state.access {
-        if wanted == HotkeyMode::Evdev && access.input.blocked() {
-            warnings.push(callout(
-                theme,
-                Icon::Danger,
-                dict.t("set.hk.noInput"),
-                vec![dict.t("set.hk.noInput.d"), dict.t("set.hk.fix.input")],
-                tk::WARN,
-            ));
-        }
-        if access.uinput.blocked() {
-            warnings.push(callout(
-                theme,
-                Icon::Danger,
-                dict.t("set.hk.noUinput"),
-                vec![dict.t("set.hk.noUinput.d"), dict.t("set.hk.fix.uinput")],
-                tk::WARN,
-            ));
-        }
-        if (wanted == HotkeyMode::Evdev && access.input.blocked()) || access.uinput.blocked() {
+    if let Some(access) = &state.access {
+        let avisos = hotkey_setup::access_warnings(setup.chosen, access);
+        warnings.extend(avisos.iter().map(|aviso| notice(theme, dict, aviso)));
+        if !avisos.is_empty() {
             warnings.push(
                 row![
                     Column::new().width(Length::Fill),
@@ -183,13 +141,7 @@ pub(super) fn view<'a>(scene: Scene<'a>) -> Element<'a, Message> {
         }
     }
     if facts.game_open == Some(false) {
-        warnings.push(callout(
-            theme,
-            Icon::Info,
-            dict.t("set.hk.nogame"),
-            vec![dict.t("set.hk.nogame.linux")],
-            tk::COPPER,
-        ));
+        warnings.push(callout(theme, Icon::Info, dict.t("set.hk.nogame"), vec![dict.t(setup.nogame_hint)], tk::COPPER));
     }
     let conflicts = keys::conflicts(config);
     if !conflicts.is_empty() {
@@ -199,11 +151,11 @@ pub(super) fn view<'a>(scene: Scene<'a>) -> Element<'a, Message> {
                 let names: Vec<String> = conflict.ids.iter().map(|id| dict.t(label_key(id))).collect();
                 format!("{} — {}", keys::pretty(&conflict.accel), names.join(", "))
             })
-            .chain([dict.t("set.hk.conflict.linux")])
+            .chain([dict.t(setup.conflict_hint)])
             .collect();
         warnings.push(callout(theme, Icon::Danger, dict.t("set.hk.conflict.title"), lines, tk::WARN));
     }
-    if let Some(report) = state.report.as_ref().filter(|report| report.mode == HotkeyMode::Evdev) {
+    if let Some(report) = state.report.as_ref().filter(|report| setup.registers_keys(report.mode)) {
         let lines: Vec<String> = report
             .rejected
             .iter()
@@ -237,19 +189,19 @@ pub(super) fn view<'a>(scene: Scene<'a>) -> Element<'a, Message> {
     }
 
     // ── o que não é campo: as ações que só existem como atalho do sistema ──
-    if wanted == HotkeyMode::Compositor {
-        parts.push(more_actions(theme, dict));
+    if let Some(extra) = setup.extra() {
+        parts.push(more_actions(theme, dict, extra));
     }
     super::sheet(theme, parts)
 }
 
-/// As ações que não têm campo (macro1 a macro9, os botões do popup de item): só existem como atalho do sistema.
-fn more_actions<'a>(theme: Theme, dict: gde_core::Dictionary) -> Element<'a, Message> {
+/// As ações que não têm campo (no Linux, macro1 a macro9 e os botões do popup de item), com o comando que as cria.
+fn more_actions<'a>(theme: Theme, dict: gde_core::Dictionary, extra: &Extra) -> Element<'a, Message> {
     column![
-        widgets::group_head(theme, &dict.t("set.hk.more")),
-        super::note(theme, dict.t("set.ovKeys.more"), tk::MUTED),
-        super::say(theme, "python3 -I scripts/atalhos-cosmic.py".to_owned(), Fs::Md, tk::COPPER_2),
-        super::note(theme, dict.t("set.hk.script.d"), tk::MUTED),
+        widgets::group_head(theme, &dict.t(extra.title)),
+        super::note(theme, dict.t(extra.before), tk::MUTED),
+        super::say(theme, extra.command.to_owned(), Fs::Md, tk::COPPER_2),
+        super::note(theme, dict.t(extra.after), tk::MUTED),
     ]
     .into()
 }
@@ -262,15 +214,9 @@ mod testes {
     use gde_core::{Dictionary, UiLang};
     use gde_platform::access::{Access, Door};
     use gde_platform::platform::Rejected;
-    use gde_platform::HotkeyReport;
+    use gde_platform::{HotkeyMode, HotkeyReport};
 
     use crate::motion::Pace;
-
-    #[test]
-    fn o_modo_padrao_nao_le_o_teclado() {
-        assert_eq!(wanted_mode(None), HotkeyMode::Compositor);
-        assert_eq!(wanted_mode(Some(LinuxHotkeys::Evdev)), HotkeyMode::Evdev);
-    }
 
     /// Todo atalho da tela é uma ação que o app atende pelo `--acao` — desde a junção de 02/12/2026, os de preço
     /// também (a janela de checagem de preço chegou com a Fase 6).
@@ -351,7 +297,8 @@ mod testes {
     #[test]
     fn a_secao_monta_com_todos_os_avisos() {
         let mut config = config_de_teste();
-        config.hotkeys.linux_mode = Some(LinuxHotkeys::Evdev);
+        // O modo que lê o teclado, onde o sistema o tem: é o que mostra mais avisos.
+        hotkey_setup::store_mode(&mut config, HotkeyMode::Evdev);
         config.hotkeys.next = "Ctrl+D".into();
         let mut tela = State::default();
         tela.update(Message::SetSection(Section::Hotkeys), &mut config);
@@ -367,20 +314,17 @@ mod testes {
             let _ = tela.view(Theme::default(), Dictionary::new(lang), Pace::STILL, &config, facts);
         }
         config.hotkeys.linux_mode = None;
+        config.hotkeys.next = String::new();
         let _ = tela.view(Theme::default(), Dictionary::new(UiLang::En), Pace::STILL, &config, facts);
     }
 
     #[test]
     fn os_textos_dos_atalhos_existem_nos_dois_idiomas() {
+        // Os textos que vêm da descrição do sistema são cobrados no `gde-platform` (`hotkey_setup`); aqui, os da tela.
         let mut chaves = vec![
-            "set.hk.mode", "set.hk.mode.pick", "set.hk.mode.compositor", "set.hk.mode.compositor.d", "set.hk.mode.evdev",
-            "set.hk.mode.evdev.d", "set.hk.mode.restart", "set.hk.privacy", "set.hk.privacy.1", "set.hk.privacy.2",
-            "set.hk.privacy.3", "set.hk.system", "set.hk.system.1", "set.hk.system.2", "set.hk.noInput",
-            "set.hk.noInput.d", "set.hk.fix.input", "set.hk.noUinput", "set.hk.noUinput.d", "set.hk.fix.uinput",
-            "set.hk.recheck", "set.hk.nogame", "set.hk.nogame.linux", "set.hk.conflict.title", "set.hk.conflict.linux",
-            "set.hk.clash", "set.hk.rejected", "set.hk.press", "set.hk.clear", "set.hk.needsMod", "set.hk.unsupported",
-            "settings.hk.hint", "settings.hk.none", "set.reset", "set.hk.more", "set.ovKeys.more", "set.hk.script.d",
-            "set.esc",
+            "set.hk.mode", "set.hk.mode.pick", "set.hk.mode.restart", "set.hk.recheck", "set.hk.nogame",
+            "set.hk.conflict.title", "set.hk.clash", "set.hk.rejected", "set.hk.press", "set.hk.clear", "set.hk.needsMod",
+            "set.hk.unsupported", "settings.hk.hint", "settings.hk.none", "set.reset", "set.esc",
         ];
         chaves.extend(keys::FIELDS.iter().map(|field| field.label_key));
         chaves.extend(Group::ALL.iter().map(|group| group.label_key()));

@@ -2821,10 +2821,14 @@ mod tests {
         ajuste(&mut app, settings::Message::Arm("hideout"));
         let f9 = settings::KeyPress { key: "F9".into(), ctrl: false, alt: false, shift: false };
         ajuste(&mut app, settings::Message::Key(f9));
-        ajuste(&mut app, settings::Message::SetHotkeyMode(gde_core::config::LinuxHotkeys::Evdev));
+        ajuste(&mut app, settings::Message::SetHotkeyMode(gde_platform::HotkeyMode::Evdev));
         let em_disco = gravado(&app);
         assert_eq!(em_disco.hotkeys.hideout, "F9");
-        assert_eq!(em_disco.hotkeys.linux_mode, Some(gde_core::config::LinuxHotkeys::Evdev));
+        // Onde o sistema oferece o modo, ele vai para o disco; onde não oferece, nada muda.
+        let oferecido = gde_platform::hotkey_setup::describe(&em_disco)
+            .route(gde_platform::HotkeyMode::Evdev)
+            .map(|route| route.mode);
+        assert_eq!(gde_platform::hotkey_setup::chosen_mode(&em_disco), oferecido);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

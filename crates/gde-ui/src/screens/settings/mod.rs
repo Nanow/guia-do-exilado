@@ -6,7 +6,7 @@
 //! | --- | --- |
 //! | `appearance` | Aparência e idioma, com a prévia |
 //! | `game` | Integração com o jogo: o `Client.txt`, o personagem e o título da janela |
-//! | `hotkeys` | Atalhos: o modo no Linux, a captura de tecla, os conflitos e os avisos de acesso |
+//! | `hotkeys` | Atalhos: o modo (se o sistema oferece mais de um), a captura de tecla, os conflitos e os avisos de acesso |
 //! | `overlays` | Overlays: HUD, popup de item, waystone, tamanho e posição |
 //! | `price` | Preço: liga, anúncio, folga, moeda e vendedor |
 //! | `behavior` | Comportamento: ESC e bandeja |
@@ -36,11 +36,12 @@ use std::path::Path;
 use iced::widget::{container, row, scrollable, text, Column, Space};
 use iced::{Color, Element, Length, Padding};
 
-use gde_core::config::{AppConfig, CoreCurrency, GameNames, LinuxHotkeys, Listing, Motion};
+use gde_core::config::{AppConfig, CoreCurrency, GameNames, Listing, Motion};
 use gde_core::hotkeys::{self as keys, Captured, Pressed};
 use gde_core::{Dictionary, GameData, UiLang};
 use gde_net::{Leagues, NetError};
 use gde_platform::access::Access;
+use gde_platform::hotkey_setup;
 use gde_platform::poe_paths::ClientLog;
 use gde_platform::{HotkeyMode, HotkeyReport, LogStatus};
 
@@ -178,7 +179,7 @@ pub enum Message {
     TitleDraft(String),
     CommitTitle,
     // ── atalhos ──
-    SetHotkeyMode(LinuxHotkeys),
+    SetHotkeyMode(HotkeyMode),
     /// O campo deste atalho passa a esperar a tecla (clicar de novo cancela).
     Arm(&'static str),
     Key(KeyPress),
@@ -354,16 +355,17 @@ impl State {
 
     /// O aviso vermelho (!) do cabeçalho, como no app atual: a chave do texto, ou `None` quando não há problema. Clicar
     /// nele abre esta tela nos atalhos ([`Message::HelpCustomize`]). A ordem é a de lá: o que impede os atalhos de
-    /// funcionar (no Linux, o acesso ao teclado), depois atalho em conflito ou recusado, depois o jogo não encontrado.
+    /// funcionar (o acesso ao teclado, no modo que está no ar), depois atalho em conflito ou recusado, depois o jogo não
+    /// encontrado. O que conta como problema de acesso e como recusa é o sistema que diz ([`hotkey_setup`]).
     pub fn problem(&self, config: &AppConfig, game_open: Option<bool>) -> Option<&'static str> {
-        let reads_keyboard = running_mode(self) == Some(HotkeyMode::Evdev);
-        if let Some(access) = self.access {
-            if (reads_keyboard && access.input.blocked()) || access.uinput.blocked() {
+        if let Some(access) = &self.access {
+            if !hotkey_setup::access_warnings(running_mode(self), access).is_empty() {
                 return Some("alert.access");
             }
         }
+        let setup = hotkey_setup::describe(config);
         let refused = self.report.as_ref().is_some_and(|report| {
-            report.mode == HotkeyMode::Evdev
+            setup.registers_keys(report.mode)
                 && report.rejected.iter().any(|rejected| {
                     !matches!(rejected.reason, gde_platform::platform::RejectReason::Empty)
                 })
@@ -504,7 +506,7 @@ impl State {
                 None => Action::None,
             },
             Message::SetHotkeyMode(mode) => {
-                config.hotkeys.linux_mode = Some(mode);
+                hotkey_setup::store_mode(config, mode);
                 // O modo vale na próxima abertura (ver `hotkeys`): aqui só grava.
                 Action::Save
             }
@@ -654,11 +656,12 @@ impl State {
     }
 }
 
-/// O que os Ajustes das outras abas mostram no lugar de um atalho: no modo do sistema, o comando que o jogador liga a
-/// uma tecla no COSMIC; no modo que lê o teclado, a tecla escolhida aqui (ou "nenhum"). Trocar, só nas Configurações.
+/// O que os Ajustes das outras abas mostram no lugar de um atalho: no modo em que as teclas não são escolhidas no Guia,
+/// o comando que o jogador liga a uma tecla nos atalhos do sistema; no outro, a tecla escolhida aqui (ou "nenhum").
+/// Trocar, só nas Configurações.
 pub fn shortcut_text(config: &AppConfig, dict: Dictionary, id: &str) -> String {
-    if config.hotkeys.linux_mode.unwrap_or_default() == LinuxHotkeys::Compositor {
-        return format!("guia-do-exilado --acao {id}");
+    if !hotkey_setup::describe(config).keys_in_app() {
+        return hotkey_setup::action_command(id);
     }
     match keys::value(&config.hotkeys, id).map(str::trim) {
         Some(accel) if !accel.is_empty() => keys::pretty(accel),
@@ -1003,8 +1006,10 @@ mod testes {
     fn o_modo_dos_atalhos_grava() {
         let mut tela = State::default();
         let mut config = config_de_teste();
-        assert_eq!(tela.update(Message::SetHotkeyMode(LinuxHotkeys::Evdev), &mut config), Action::Save);
-        assert_eq!(config.hotkeys.linux_mode, Some(LinuxHotkeys::Evdev));
+        assert_eq!(tela.update(Message::SetHotkeyMode(HotkeyMode::Evdev), &mut config), Action::Save);
+        // Onde o sistema oferece o modo, ele fica gravado; onde não oferece, nada muda.
+        let oferecido = hotkey_setup::describe(&config).route(HotkeyMode::Evdev).map(|route| route.mode);
+        assert_eq!(hotkey_setup::chosen_mode(&config), oferecido);
     }
 
     /// O evento do iced vira o nome que a regra de captura espera; repetição automática e soltura não contam.
@@ -1062,7 +1067,9 @@ mod testes {
         }
     }
 
-    /// O (!) do cabeçalho segue a ordem do app atual, e some quando não há nada a resolver.
+    /// O (!) do cabeçalho segue a ordem do app atual, e some quando não há nada a resolver. Com os modos e as portas do
+    /// Linux, que é onde o sistema descreve modos e avisos de acesso.
+    #[cfg(target_os = "linux")]
     #[test]
     fn o_aviso_do_cabecalho_aponta_o_problema_mais_grave() {
         use gde_platform::access::Door;
@@ -1096,13 +1103,14 @@ mod testes {
         }
     }
 
-    /// Os Ajustes das abas mostram o comando no modo do sistema e a tecla no modo que lê o teclado.
+    /// Os Ajustes das abas mostram o comando no modo do sistema e a tecla no modo que lê o teclado (os dois do Linux).
+    #[cfg(target_os = "linux")]
     #[test]
     fn os_ajustes_das_abas_mostram_o_atalho_do_modo_escolhido() {
         let mut config = config_de_teste();
         let dict = Dictionary::new(UiLang::PtBr);
         assert_eq!(shortcut_text(&config, dict, "omnikey"), "guia-do-exilado --acao omnikey");
-        config.hotkeys.linux_mode = Some(LinuxHotkeys::Evdev);
+        hotkey_setup::store_mode(&mut config, HotkeyMode::Evdev);
         assert_eq!(shortcut_text(&config, dict, "omnikey"), "Caps Lock");
         assert_eq!(shortcut_text(&config, dict, "next"), dict.t("settings.hk.none"));
     }

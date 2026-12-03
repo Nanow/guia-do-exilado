@@ -1,7 +1,7 @@
 //! Monta a lista dos ícones dos itens do jogo (`assets/icons/`), embutidos por `include_bytes!` em `game_icons.rs`.
 //!
 //! Gerada aqui, e não escrita à mão, para que um ícone novo baixado para `assets/icons/` entre no executável sem
-//! mexer no código. A chave é o caminho que o `icons.json` usa (`icons/ninja/currency-chaos.png`).
+//! mexer no código. A chave é o caminho que o `icons.json` usa (`icons/ninja/currency-chaos.webp`).
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};

@@ -38,7 +38,7 @@ Comandos que pedem ao poe2db.tw (um pedido por vez, com pausa):
   itens-de-recompensa     data/names-pt.json: os itens das recompensas de missão que faltam
 
 Comando que pede ao poe.ninja:
-  icones                  icons/ninja/*.png, icons/misc/*.webp e data/icons.json
+  icones                  icons/ninja/*.webp, icons/misc/*.webp e data/icons.json
 
 Comandos sem rede:
   nomes-extra             data/names-pt.json: os nomes de names-pt-extra.txt que faltam

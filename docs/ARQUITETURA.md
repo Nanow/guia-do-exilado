@@ -138,7 +138,7 @@ Com o jogo fechado há 30 s e nada à vista, o processo dos overlays é dispensa
 | `i18n/` | `pt-BR.lang` e `en.lang` (`chave = valor`), e em `app/` as chaves escritas à mão, um par de arquivos por área. Os dois primeiros nasceram dos dicionários do app em Electron (`scripts/i18n-do-ts.py`); sem o código antigo, eles são a fonte e se editam à mão |
 | `fontes/` | Cinzel e EB Garamond (SIL OFL), embutidas |
 | `arte/` · `guias/` · `builds/` | Ilustrações dos atos, capas dos guias e das builds, em WebP |
-| `icons/` | Ícones dos itens do jogo (6,7 MB), embutidos pelo `build.rs` do `gde-ui` — um ícone novo na pasta entra sem mexer no código |
+| `icons/` | Ícones dos itens do jogo (WebP sem perda, 4,7 MB), embutidos pelo `build.rs` do `gde-ui` — um ícone novo na pasta entra sem mexer no código |
 | `icones/` · `marca/` | Ícones da interface e do app; o estandarte |
 
 Os nomes do jogo vêm do PoE2DB: `data/names-pt.json` (classes, bases, únicos, áreas, itens), `data/modificadores.tsv`,

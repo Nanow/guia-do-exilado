@@ -1252,6 +1252,7 @@ dependencies = [
 name = "gde-importar"
 version = "0.6.0"
 dependencies = [
+ "image",
  "regex",
  "serde",
  "serde_json",

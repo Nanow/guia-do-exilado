@@ -4,8 +4,9 @@
 //! São os 579 arquivos que o app em Electron guardava em `public/icons/` (576 baixados do poe.ninja, hoje pelo comando
 //! `icones` do `gde-importar`, e as 3 ligas), achados pelo mesmo `icons.json` (nome em inglês, minúsculo → arquivo), que o
 //! `gde-core` já carrega em [`GameData::icons`](gde_core::data::GameData). Lá, item sem ícone local caía para a imagem
-//! no site do jogo; aqui não há esse pedido de rede: sem ícone, a tela mostra só o nome (6,7 MB a mais no executável,
-//! em troca de nenhum host novo na lista fechada da rede).
+//! no site do jogo; aqui não há esse pedido de rede: sem ícone, a tela mostra só o nome (4,3 MB a mais no executável,
+//! em troca de nenhum host novo na lista fechada da rede). Os 576 do poe.ninja estão em WebP sem perda desde 02/12/2026:
+//! os mesmos pixels do PNG que o site entrega, e 1,1 MB a menos no executável.
 //!
 //! As figuras das bases (`icons/bases/`, 435 WebP, as de todas as 43 classes da bancada de Craft) vêm do PoE2DB, pelo
 //! caminho que os dados do Craft guardam no `img` de cada base; o cartão do item da bancada as mostra.
@@ -102,16 +103,16 @@ mod testes {
     #[test]
     fn o_caminho_pelo_nome_so_quando_o_icone_esta_embutido() {
         let mut mapa = mapa();
-        assert_eq!(path_by_name(&mapa, "Exalted Orb").as_deref(), Some("icons/ninja/currency-exalted.png"));
+        assert_eq!(path_by_name(&mapa, "Exalted Orb").as_deref(), Some("icons/ninja/currency-exalted.webp"));
         assert_eq!(path_by_name(&mapa, "Mirror of Nowhere"), None);
-        mapa.insert("orbe sem arquivo".into(), "icons/ninja/nao-existe.png".into());
+        mapa.insert("orbe sem arquivo".into(), "icons/ninja/nao-existe.webp".into());
         assert_eq!(path_by_name(&mapa, "Orbe sem arquivo"), None, "caminho que o executável não tem não atravessa");
     }
 
     #[test]
     fn o_mesmo_icone_e_o_mesmo_handle() {
-        let a = by_path("icons/ninja/currency-chaos.png").expect("embutido");
-        let b = by_path("icons/ninja/currency-chaos.png").expect("embutido");
+        let a = by_path("icons/ninja/currency-chaos.webp").expect("embutido");
+        let b = by_path("icons/ninja/currency-chaos.webp").expect("embutido");
         assert_eq!(a.id(), b.id(), "um handle novo por quadro faria o iced decodificar de novo");
     }
 }

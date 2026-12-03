@@ -64,7 +64,7 @@ map.groupFarm = Your farm
 map.groupMods = Modifiers
 map.rankLegend = Rating:
 # Configurações → Overlays.
-set.group.ovPlace = Size and position
+set.group.ovPlace = Size, opacity and position
 set.group.ovKeys = Hotkeys
 set.ovKeys.d = In system shortcut mode (the default), create a COSMIC custom shortcut for each command, and the Guide does not read the keyboard. In the mode that reads the keyboard, keys are chosen in Settings → Hotkeys.
 set.ovKeys.more = There are also macro1 to macro9 (send the macro without opening the menu) and itemWiki, itemDb, itemMods and itemCraft (the item popup buttons), which work even in fullscreen.

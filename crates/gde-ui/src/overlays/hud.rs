@@ -95,7 +95,7 @@ pub fn view<'a>(
         widgets::hairline(tk::LINE),
     ];
     if snap.clicks_blocked {
-        parts = parts.push(blocked(theme, dict, snap)).push(widgets::hairline(tk::LINE));
+        parts = parts.push(blocked(theme, dict, snap, opacity)).push(widgets::hairline(tk::LINE));
     }
     parts = parts.push(main_row(theme, dict, pace, snap));
     if !snap.alarms.is_empty() {
@@ -175,8 +175,9 @@ fn head<'a>(theme: Theme, pace: Pace, snap: &'a HudSnapshot) -> Element<'a, Mess
 }
 
 /// O jogo está em tela cheia e prende o mouse: o aviso fica no topo, antes da etapa, e diz quais teclas
-/// fazem o que as setas fariam. Sem tecla configurada (o padrão), manda configurar.
-fn blocked<'a>(theme: Theme, dict: Dictionary, snap: &'a HudSnapshot) -> Element<'a, Message> {
+/// fazem o que as setas fariam. Sem tecla configurada (o padrão), manda configurar. A faixa segue a opacidade do
+/// HUD: opaca, ela viraria um retângulo cheio no meio de um HUD transparente.
+fn blocked<'a>(theme: Theme, dict: Dictionary, snap: &'a HudSnapshot, opacity: f32) -> Element<'a, Message> {
     let line = row![
         widgets::glyph(theme, Icon::Info, u(18.0), tk::TEXT_2),
         container(say(theme, blocked_text(dict, snap), Fs::Sm, tk::TEXT_2)).width(Length::Fill),
@@ -186,8 +187,8 @@ fn blocked<'a>(theme: Theme, dict: Dictionary, snap: &'a HudSnapshot) -> Element
     container(line)
         .width(Length::Fill)
         .padding(Padding::from([u(8.0), u(14.0)]))
-        .style(|_| container::Style {
-            background: Some(Background::Color(tk::BG_2)),
+        .style(move |_| container::Style {
+            background: Some(Background::Color(tk::with_alpha(tk::BG_2, opacity))),
             ..Default::default()
         })
         .into()

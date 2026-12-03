@@ -52,7 +52,7 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
 - **Configurações** (a engrenagem; `screens/settings/`, menu lateral): Aparência e idioma (com a prévia) · Integração com o jogo
   (o `Client.txt`, com a lista dos achados e um campo para o caminho escrito; o personagem; o título da janela) · Atalhos (o modo
   no Linux, a captura de tecla, os conflitos, os avisos de acesso e o comando `--acao` de cada ação) · Overlays (o que aparece
-  por cima do jogo, o tamanho de todos e o lugar do HUD, com atalho para os Ajustes de cada aba) · Preço · Comportamento (ESC e
+  por cima do jogo, o tamanho de todos, a opacidade e o lugar do HUD, com atalho para os Ajustes de cada aba) · Preço · Comportamento (ESC e
   bandeja) · Versão (busca automática e o cartão do atualizador) · Sobre e créditos (licença e créditos em texto, sem link).
 - **Ajuda** (o (i) do cabeçalho; `screens/help.rs`): a Central de ajuda, um painel por cima do conteúdo. Mostra os atalhos
   **lidos da configuração do jogador** (nunca teclas fixas no código), agrupados por função (Geral, Campanha e mapas, Checagem de

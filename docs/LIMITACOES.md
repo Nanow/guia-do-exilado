@@ -5,9 +5,9 @@ O que o app em Rust não faz, ou faz pela metade, e por quê. O que ainda precis
 
 ## Sistema
 
-- **Só Linux.** O Windows (Fase 8 da migração) foi adiado: quem joga no Windows continua com a versão 0.6.0, em Electron.
-  Compilado para outro sistema, o app abriria só a janela, sem bandeja, foco do jogo, atalhos nem overlays — e nem isso foi
-  conferido.
+- **Só Linux.** O Windows ([Fase 4 do plano da migração](MIGRACAO_RUST.md#fase-4--windows--g)) foi adiado: quem joga no
+  Windows continua com a versão 0.6.0, em Electron. Compilado para outro sistema, o app abriria só a janela, sem bandeja,
+  foco do jogo, atalhos nem overlays — e nem isso foi conferido.
 - **Pacotes só para x86_64**, com glibc 2.35 ou mais nova (Ubuntu 22.04, Debian 12, Fedora 36 em diante).
 - **Sem overlays em compositor sem `wlr-layer-shell`** — o GNOME é o caso conhecido. O app detecta, registra no `debug.log` e
   segue sem HUD, popups, menus, janela de preço e widgets; o resto funciona. A reserva (janela comum sempre no topo) não

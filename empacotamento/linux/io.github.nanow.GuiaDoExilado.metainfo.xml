@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Metadados do AppStream: é o que lojas e o appimagetool leem. Sem endereço do autor (MIGRACAO_RUST.md §1). -->
+<!-- Metadados do AppStream: é o que lojas e o appimagetool leem. Sem endereço do autor (docs/MIGRACAO_RUST.md). -->
 <component type="desktop-application">
   <id>io.github.nanow.GuiaDoExilado</id>
   <metadata_license>MIT</metadata_license>

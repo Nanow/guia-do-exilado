@@ -3,7 +3,7 @@
 //! Uma biblioteca de builds de criadores (busca, favoritas, classe, ascendência, finalidade e idioma) e a página de
 //! cada build, com os links do guia dela (Mobalytics, Maxroll, vídeo, Path of Building), que abrem no navegador.
 //!
-//! **Fora do escopo (decisão de 30/11/2026, `MIGRACAO_RUST.md` §1):** os links de perfil dos criadores. O nome do
+//! **Fora do escopo (decisão de 30/11/2026, `docs/MIGRACAO_RUST.md`):** os links de perfil dos criadores. O nome do
 //! criador aparece no cartão e na página, sem link; o guia da build já leva ao perfil dele.
 //!
 //! As regras estão em `gde_core::builds`. A tela não abre página: devolve [`Action::Open`] e a raiz abre.
@@ -380,7 +380,8 @@ impl State {
             }
             (None, None) => {}
         }
-        // A habilidade é o nome oficial da gema, em inglês: o app não tem as gemas em português (`MIGRACAO_RUST.md`).
+        // A habilidade é o nome oficial da gema, em inglês: só parte das gemas tem nome em português nos dados
+        // (`docs/MIGRACAO_RUST.md`, Fase 3).
         let skill = (!build.skill.is_empty()).then(|| build.skill.clone());
         let facts: Vec<(&str, &Option<String>, Color)> = vec![
             ("builds.f.skill", &skill, tk::COPPER_2),

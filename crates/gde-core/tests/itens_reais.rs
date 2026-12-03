@@ -192,7 +192,7 @@ fn a_rolagem_com_casa_decimal_e_lida() {
 }
 
 /// Defeito do app em Electron, confirmado com item de verdade: o `(augmented)` no meio da linha de
-/// exigências faz o atributo se perder. O porte mantém igual; está anotado no `MIGRACAO_RUST.md`.
+/// exigências faz o atributo se perder. O porte mantém igual; está em `docs/MIGRACAO_RUST.md`, Fase 3.
 #[test]
 fn o_augmented_no_meio_da_exigencia_come_o_atributo() {
     let item = ler(ARMADURA);

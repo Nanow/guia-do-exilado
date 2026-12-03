@@ -16,7 +16,7 @@
 //!
 //! Outro **processo**, e não outra thread, porque o driver da NVIDIA não aguenta duas conexões Vulkan no
 //! mesmo: destruir uma derruba o app no meio do quadro da outra (visto dentro do jogo e reproduzido). E
-//! assim uma queda do overlay fica no overlay. A medição está em `MIGRACAO_RUST.md`, na Fase 4.
+//! assim uma queda do overlay fica no overlay. Ver `docs/MIGRACAO_RUST.md`, "Decisões que continuam valendo".
 //!
 //! | Arquivo | Lado | Papel |
 //! | --- | --- | --- |

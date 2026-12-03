@@ -62,4 +62,6 @@ coisa"). Leia só o que o trabalho pedir:
 - o que o app faz no sistema e na rede: docs/SEGURANCA.md e docs/PRIVACIDADE.md;
 - como uma função funciona (Craft, preço, guias, builds, guia da campanha): docs/funcionalidades/; memória e desempenho:
   docs/OTIMIZACAO.md;
+- o que falta da migração (o Windows, as pendências do Linux), as decisões que a guiaram e as que esperam o mantenedor:
+  docs/MIGRACAO_RUST.md;
 - histórico: docs/CHANGELOG.md e docs/releases/ (até a 0.6.0, do app em Electron).

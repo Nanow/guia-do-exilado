@@ -109,8 +109,8 @@ pub struct Hud {
     ///
     /// O `AppConfig` já fazia isso com as seções inteiras, mas **dentro** de uma seção as chaves
     /// desconhecidas eram apagadas em silêncio: `hud.pos`, `hud.posH` e `hud.posV`, que o app em
-    /// Electron grava, sumiam na primeira vez que a versão em Rust regravasse o arquivo. Ver a
-    /// mesma pendência nas outras seções em `MIGRACAO_RUST.md` §11.
+    /// Electron grava, sumiam na primeira vez que a versão em Rust regravasse o arquivo. Desde
+    /// 02/12/2026 toda seção da config tem o seu `extra`; só `hud.pos` segue fechado (`x`, `y`).
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }

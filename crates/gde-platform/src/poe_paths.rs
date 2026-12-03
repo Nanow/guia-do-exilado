@@ -267,6 +267,8 @@ mod tests {
         fs::create_dir_all(&prefixo).unwrap();
         fs::write(jogo.join("Client.txt"), b"a").unwrap();
         fs::write(prefixo.join("Client.txt"), b"b").unwrap();
+        // A lista vem com a pasta da Steam canonizada; no Windows, isso a escreve com `\\?\`.
+        let steam = fs::canonicalize(&steam).unwrap();
 
         let pastas = game_folders(&home);
         assert!(

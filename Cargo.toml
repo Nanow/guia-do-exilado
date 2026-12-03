@@ -45,6 +45,13 @@ clipboard_wayland = "0.2.2"
 ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
 # O SHA-256 do atualizador (RustCrypto, MIT/Apache-2.0).
 sha2 = "0.10"
+# Onde o Windows dobraria o código (proposta 6 da revisão para o Windows, `docs/ARQUITETURA.md`). O fuso (`jiff`, Unlicense
+# ou MIT: lê o `/etc/localtime` no Linux e o fuso do Windows com a base de fusos embutida só lá), a instância única
+# (`interprocess`, 0BSD ou Apache-2.0: socket do namespace abstrato no Linux, named pipe no Windows) e abrir pasta e link
+# (`open`, MIT: `xdg-open` e os parecidos no Linux; no Windows, o `ShellExecuteW`, e não o `cmd /c start`).
+jiff = "1"
+interprocess = "2"
+open = { version = "5", features = ["shellexecute-on-windows"] }
 
 # ─────────────────────────── lints do workspace ───────────────────────────
 # O clippy já passava limpo por disciplina de quem escreve. Daqui em diante é a máquina que cobra:

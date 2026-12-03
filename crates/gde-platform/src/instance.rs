@@ -5,12 +5,19 @@
 //! no COSMIC, o COSMIC chama `guia-do-exilado --acao omnikey`, e essa segunda abertura entrega a ação ao app que já está
 //! rodando e sai. Nesse modo o app não lê o teclado.
 //!
-//! Aqui fica a regra: o nome do canal, o que é um recado válido, o que cada linha quer dizer. O canal em si é do sistema
-//! ([`crate::os`]): no Linux, um socket Unix do namespace abstrato (`linux::instance`).
+//! O canal é o `local_socket` do crate `interprocess`, o mesmo código nos dois sistemas: no Linux, um socket Unix do
+//! **namespace abstrato**, que não existe no disco e que o núcleo solta sozinho quando o processo morre (nada de arquivo
+//! de trava esquecido depois de um desligamento forçado); no Windows, um named pipe (`\\.\pipe\guia-do-exilado-…`),
+//! que o sistema também solta com o processo. Até a revisão para o Windows (03/12/2026), o socket era escrito à mão no
+//! `linux/`, e o Windows ficava sem instância única.
 
-use std::io;
+use std::io::{self, Read, Write};
 use std::path::Path;
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{self, Receiver};
+use std::sync::Arc;
+
+use interprocess::local_socket::prelude::*;
+use interprocess::local_socket::{GenericNamespaced, ListenerOptions, Name};
 
 /// Pedido que chegou de outra tentativa de abrir o app.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,10 +48,11 @@ pub enum Outcome {
     AlreadyRunning,
 }
 
-/// Prova de que este processo é a instância única. Soltar isto libera o nome.
+/// Prova de que este processo é a instância única. Guarde-a enquanto o app viver.
 pub struct Guard {
-    /// O que segura o nome no sistema (no Linux, o ouvinte do socket).
-    pub(crate) _held: crate::os::instance::Held,
+    /// O ouvinte, que segura o nome. A linha que aceita os recados tem a outra cópia, então o nome só é solto quando o
+    /// processo morre.
+    _held: Arc<LocalSocketListener>,
 }
 
 /// Nome do canal: estável entre sessões e diferente por pasta de dados (`GDE_USER_DATA` separa
@@ -58,9 +66,52 @@ pub fn socket_name(data_dir: &Path) -> String {
     format!("guia-do-exilado-{hash:016x}")
 }
 
-/// Tenta ser a instância única. Onde o sistema ainda não tem canal (o Windows, até ele entrar), o app segue como primeira instância.
+fn name(data_dir: &Path) -> io::Result<Name<'static>> {
+    socket_name(data_dir).to_ns_name::<GenericNamespaced>()
+}
+
+/// Entrega uma linha ao Guia que já está rodando. `Ok(false)` = não tinha ninguém para receber.
+fn deliver(data_dir: &Path, line: &str) -> io::Result<bool> {
+    let Ok(mut stream) = LocalSocketStream::connect(name(data_dir)?) else { return Ok(false) };
+    stream.write_all(line.as_bytes())?;
+    Ok(true)
+}
+
+/// Tenta ser a instância única.
 pub fn acquire(data_dir: &Path) -> io::Result<Outcome> {
-    crate::os::instance::acquire(data_dir)
+    // Primeiro a pergunta: alguém já responde no nome? Então é outro Guia: ele aparece, e este sai. Perguntar antes de
+    // criar não depende de o sistema recusar o segundo dono do nome: o Wine aceita dois named pipes com o mesmo nome,
+    // mesmo com o pedido de primeira instância (visto em 03/12/2026).
+    if deliver(data_dir, "show\n")? {
+        return Ok(Outcome::AlreadyRunning);
+    }
+    let listener = match ListenerOptions::new().name(name(data_dir)?).create_sync() {
+        Ok(listener) => Arc::new(listener),
+        // Dois abrindo juntos, e o outro criou o nome entre a pergunta e aqui: no Linux o erro é `AddrInUse`; no
+        // Windows, o pedido de primeira instância do pipe é recusado. Quem perdeu a corrida desiste.
+        Err(err) if matches!(err.kind(), io::ErrorKind::AddrInUse | io::ErrorKind::PermissionDenied) => {
+            let _ = deliver(data_dir, "show\n");
+            return Ok(Outcome::AlreadyRunning);
+        }
+        Err(err) => return Err(err),
+    };
+
+    let (sender, requests) = mpsc::channel();
+    let accepting = Arc::clone(&listener);
+    std::thread::Builder::new().name("gde-instancia".into()).spawn(move || {
+        for stream in accepting.incoming() {
+            let Ok(mut stream) = stream else { break };
+            // 64 bytes dão para `acao <nome do ajuste>`; o resto é cortado de propósito.
+            let mut buffer = [0u8; 64];
+            let lidos = stream.read(&mut buffer).unwrap_or(0);
+            let pedido = Request::parse(&String::from_utf8_lossy(&buffer[..lidos]));
+            if sender.send(pedido).is_err() {
+                break; // o app fechou
+            }
+        }
+    })?;
+
+    Ok(Outcome::First { guard: Guard { _held: listener }, requests })
 }
 
 /// Entrega uma ação ao Guia que já está rodando (o modo de atalho pelo compositor).
@@ -74,7 +125,7 @@ pub fn notify_action(data_dir: &Path, id: &str) -> io::Result<bool> {
         // chega a sair daqui.
         return Ok(false);
     }
-    crate::os::instance::send(data_dir, &format!("acao {id}\n"))
+    deliver(data_dir, &format!("acao {id}\n"))
 }
 
 #[cfg(test)]
@@ -101,5 +152,35 @@ mod tests {
         assert_eq!(Request::parse(""), Request::Show);
         assert_eq!(Request::parse("acao"), Request::Show);
         assert_eq!(Request::parse("acao   "), Request::Show);
+    }
+
+    #[test]
+    fn a_segunda_abertura_avisa_a_primeira_e_desiste() {
+        let dir = std::env::temp_dir().join(format!("gde-teste-inst-{}", std::process::id()));
+        let primeira = acquire(&dir).unwrap();
+        let Outcome::First { guard, requests } = primeira else {
+            panic!("a 1ª abertura tinha de ser a instância única");
+        };
+
+        match acquire(&dir).unwrap() {
+            Outcome::AlreadyRunning => {}
+            Outcome::First { .. } => panic!("a 2ª abertura não pode virar outra instância"),
+        }
+
+        let pedido = requests.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        assert_eq!(pedido, Request::Show);
+
+        // Modo de atalho pelo compositor: a ação chega pelo mesmo socket.
+        assert!(notify_action(&dir, "omnikey").unwrap(), "tinha um app rodando");
+        let pedido = requests.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        assert_eq!(pedido, Request::Action("omnikey".into()));
+
+        // Nome que não é de ajuste não sai do lugar.
+        assert!(!notify_action(&dir, "rm -rf /").unwrap());
+        assert!(!notify_action(&dir, "").unwrap());
+
+        // O nome só é solto quando o processo morre (a linha que aceita conexões tem uma cópia do ouvinte), então
+        // não dá para testar aqui o caso "não tinha ninguém": ele é o `Ok(false)` do `connect` que falha.
+        drop(guard);
     }
 }

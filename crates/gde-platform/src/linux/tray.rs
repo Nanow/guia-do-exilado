@@ -24,20 +24,32 @@ pub enum Request {
     Quit,
 }
 
-/// Ícone do app, já em ARGB32 (o formato que o SNI pede), decodificado do PNG embutido.
+/// O ícone do app em cada lado que um painel costuma pedir. Vão todos: o painel escolhe o que lhe serve, e os
+/// de 16 a 32 são o desenho simplificado, feito para esse tamanho (`assets/icones/app/pequeno.svg`).
+const PNGS: [&[u8]; 6] = [
+    include_bytes!("../../../../assets/icones/app/16.png"),
+    include_bytes!("../../../../assets/icones/app/22.png"),
+    include_bytes!("../../../../assets/icones/app/24.png"),
+    include_bytes!("../../../../assets/icones/app/32.png"),
+    include_bytes!("../../../../assets/icones/app/48.png"),
+    include_bytes!("../../../../assets/icones/app/64.png"),
+];
+
+/// Ícone do app, já em ARGB32 (o formato que o SNI pede), decodificado dos PNG embutidos.
 fn icon() -> Vec<ksni::Icon> {
-    const PNG: &[u8] = include_bytes!("../../../../assets/icones/app.png");
-    let Ok(image) = image::load_from_memory_with_format(PNG, image::ImageFormat::Png) else {
-        return Vec::new();
-    };
-    let rgba = image.to_rgba8();
-    let (width, height) = rgba.dimensions();
-    // RGBA → ARGB em ordem de rede (big-endian), como manda a especificação.
-    let data = rgba
-        .pixels()
-        .flat_map(|p| [p.0[3], p.0[0], p.0[1], p.0[2]])
-        .collect();
-    vec![ksni::Icon { width: width as i32, height: height as i32, data }]
+    PNGS.iter()
+        .filter_map(|png| image::load_from_memory_with_format(png, image::ImageFormat::Png).ok())
+        .map(|image| {
+            let rgba = image.to_rgba8();
+            let (width, height) = rgba.dimensions();
+            // RGBA → ARGB em ordem de rede (big-endian), como manda a especificação.
+            let data = rgba
+                .pixels()
+                .flat_map(|p| [p.0[3], p.0[0], p.0[1], p.0[2]])
+                .collect();
+            ksni::Icon { width: width as i32, height: height as i32, data }
+        })
+        .collect()
 }
 
 struct Item {
@@ -130,11 +142,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn o_icone_vira_argb32_de_64_por_64() {
+    fn o_icone_vira_argb32_em_cada_lado() {
         let icons = icon();
-        assert_eq!(icons.len(), 1, "o PNG do app tem de decodificar");
-        let icon = &icons[0];
-        assert_eq!((icon.width, icon.height), (64, 64));
-        assert_eq!(icon.data.len(), 64 * 64 * 4, "4 bytes por pixel");
+        let lados: Vec<i32> = icons.iter().map(|icon| icon.width).collect();
+        assert_eq!(lados, [16, 22, 24, 32, 48, 64], "todos os PNG do app têm de decodificar");
+        for icon in &icons {
+            assert_eq!(icon.height, icon.width, "quadrado");
+            assert_eq!(icon.data.len(), (icon.width * icon.width * 4) as usize, "4 bytes por pixel");
+        }
     }
 }

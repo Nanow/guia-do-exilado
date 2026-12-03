@@ -74,13 +74,17 @@ mkdir -p "$DIST"
 
 # ───────────── a árvore instalada, a mesma em todos os formatos ─────────────
 ARVORE="$TRABALHO/raiz"
+LADOS_DO_ICONE="16 22 24 32 48 64 128 256 512"
 instalar_arvore() {
     local destino="$1"
     install -Dm755 "$BINARIO" "$destino/usr/bin/$NOME"
     install -Dm644 empacotamento/linux/$NOME.desktop "$destino/usr/share/applications/$NOME.desktop"
     install -Dm644 empacotamento/linux/$ID_APPSTREAM.metainfo.xml "$destino/usr/share/metainfo/$ID_APPSTREAM.metainfo.xml"
-    install -Dm644 assets/icones/app-grande.png "$destino/usr/share/icons/hicolor/512x512/apps/$NOME.png"
-    install -Dm644 assets/icones/app.png "$destino/usr/share/icons/hicolor/64x64/apps/$NOME.png"
+    # O ícone em cada lado (os PNG saem do `gde-importar icone-do-app`) e o vetor: o menu e o dock acham pelo `Icon=`.
+    for lado in $LADOS_DO_ICONE; do
+        install -Dm644 "assets/icones/app/$lado.png" "$destino/usr/share/icons/hicolor/${lado}x${lado}/apps/$NOME.png"
+    done
+    install -Dm644 assets/icones/app/app.svg "$destino/usr/share/icons/hicolor/scalable/apps/$NOME.svg"
     install -Dm644 LICENSE "$destino/usr/share/doc/$NOME/LICENSE"
     install -Dm644 NOTICE.md "$destino/usr/share/doc/$NOME/NOTICE.md"
     install -Dm644 empacotamento/linux/LEIA.md "$destino/usr/share/doc/$NOME/LEIA.md"
@@ -181,8 +185,7 @@ cp -a $ARVORE/. %{buildroot}/
 /usr/bin/$NOME
 /usr/share/applications/$NOME.desktop
 /usr/share/metainfo/$ID_APPSTREAM.metainfo.xml
-/usr/share/icons/hicolor/512x512/apps/$NOME.png
-/usr/share/icons/hicolor/64x64/apps/$NOME.png
+/usr/share/icons/hicolor/*/apps/$NOME.*
 /usr/share/$NOME/
 EOF
         rpmbuild -bb --quiet --define "_topdir $RPM" "$RPM/SPECS/$NOME.spec" >/dev/null
@@ -202,7 +205,7 @@ if quer appimage; then
         cp -a "$ARVORE" "$APPDIR"
         install -Dm755 empacotamento/linux/AppRun "$APPDIR/AppRun"
         cp empacotamento/linux/$NOME.desktop "$APPDIR/$NOME.desktop"
-        cp assets/icones/app-grande.png "$APPDIR/$NOME.png"
+        cp assets/icones/app/256.png "$APPDIR/$NOME.png"
         ln -sf "$NOME.png" "$APPDIR/.DirIcon"
         nome_appimage="Guia_do_Exilado-${VERSAO}-${ARQ}.AppImage"
         # Sem FUSE (CI, contêiner) o appimagetool roda extraído.
@@ -220,8 +223,8 @@ if quer tar; then
     PASTA="$TRABALHO/$NOME-$VERSAO"
     mkdir -p "$PASTA"
     install -m755 "$BINARIO" "$PASTA/$NOME"
-    cp empacotamento/linux/$NOME.desktop assets/icones/app-grande.png LICENSE NOTICE.md empacotamento/linux/LEIA.md "$PASTA/"
-    mv "$PASTA/app-grande.png" "$PASTA/$NOME.png"
+    cp empacotamento/linux/$NOME.desktop LICENSE NOTICE.md empacotamento/linux/LEIA.md "$PASTA/"
+    cp assets/icones/app/256.png "$PASTA/$NOME.png"
     cp scripts/atalhos-cosmic.py "$PASTA/"
     nome_tar="${NOME}-${VERSAO}-linux-${ARQ}.tar.gz"
     tar -C "$TRABALHO" --owner=0 --group=0 -czf "$DIST/$nome_tar" "$NOME-$VERSAO"

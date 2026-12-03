@@ -359,8 +359,9 @@ linha no `debug.log`.
 4. [ ] **Overlays em janela comum.** Dá para desenvolver no Linux forçando o X11; o clique atravessando e o foco que não sai
    do jogo só se conferem no Windows.
 5. [ ] **Peças pequenas:** abrir pasta e link (hoje só `xdg-open`), instância única (no Windows, named pipe), som do alarme
-   (`PlaySound`), bandeja, ícone e versão gravados no `.exe`, textos novos em português e inglês (jogo como administrador,
-   atalho já usado por outro programa).
+   (`PlaySound`), bandeja, versão gravada no `.exe`, textos novos em português e inglês (jogo como administrador, atalho
+   já usado por outro programa). O ícone já vai no `.exe` (`build.rs` da raiz, 03/12/2026) e na janela; a bandeja do
+   Windows, quando vier, usa os mesmos PNG de `assets/icones/app/`.
 6. [ ] **Pacotes**, como acima.
 7. [ ] **A arquitetura pronta para o Windows** (revisão de 03/12/2026, a pedido): oito propostas, na `ARQUITETURA.md`,
    "Para o Windows". Feitas em 03/12/2026:

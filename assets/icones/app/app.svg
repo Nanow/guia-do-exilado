@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- O ícone do Guia do Exilado: o estandarte da marca (assets/marca/estandarte.svg) num quadrado de forja.
+       Este é o desenho de 40 px para cima; até 32 px sai o pequeno.svg. Os PNG e o .ico saem dos dois pelo comando
+       icone-do-app do gde-importar. -->
+  <defs>
+    <radialGradient id="fundo" cx="256" cy="210" r="300" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2e1f15" />
+      <stop offset="0.55" stop-color="#18110c" />
+      <stop offset="1" stop-color="#0c0a09" />
+    </radialGradient>
+    <radialGradient id="brilho" cx="256" cy="230" r="190" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#e37832" stop-opacity="0.22" />
+      <stop offset="1" stop-color="#e37832" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="borda" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e39a5b" />
+      <stop offset="0.45" stop-color="#c27a43" />
+      <stop offset="1" stop-color="#7d4e2c" />
+    </linearGradient>
+    <linearGradient id="tecido" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7a2019" />
+      <stop offset="0.6" stop-color="#4c1212" />
+      <stop offset="1" stop-color="#2a0a0a" />
+    </linearGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#6b4a30" />
+      <stop offset="0.5" stop-color="#e3a46e" />
+      <stop offset="1" stop-color="#6b4a30" />
+    </linearGradient>
+    <filter id="sombra" x="-30%" y="-10%" width="160%" height="130%">
+      <feDropShadow dx="0" dy="8" stdDeviation="9" flood-color="#000" flood-opacity="0.6" />
+    </filter>
+  </defs>
+
+  <!-- o quadrado -->
+  <rect x="26" y="26" width="460" height="460" rx="92" fill="url(#fundo)" stroke="url(#borda)" stroke-width="12" />
+  <rect x="40" y="40" width="432" height="432" rx="80" fill="none" stroke="#000" stroke-opacity="0.35" stroke-width="4" />
+  <circle cx="256" cy="230" r="190" fill="url(#brilho)" />
+
+  <!-- o estandarte, nas medidas da marca (80 × 160) ampliadas 2,7 vezes -->
+  <g transform="translate(148 46) scale(2.7)" filter="url(#sombra)">
+    <!-- haste -->
+    <path d="M40 2 L35.5 11 L40 8.8 L44.5 11 Z" fill="url(#metal)" />
+    <rect x="6" y="13.5" width="68" height="5" rx="2.5" fill="url(#metal)" />
+    <circle cx="6" cy="16" r="3.6" fill="#b5824f" />
+    <circle cx="74" cy="16" r="3.6" fill="#b5824f" />
+    <!-- tecido rasgado -->
+    <path d="M10 18.5 H70 V118 L64 126 L60 116 L54 140 L48 122 L40 152 L33 124 L26 138 L21 118 L15 128 L10 116 Z"
+      fill="url(#tecido)" stroke="#9a3a2a" stroke-width="1.1" stroke-linejoin="round" />
+    <path d="M10.6 18.5 H69.4 V27 H10.6 Z" fill="#000" fill-opacity="0.3" />
+    <!-- rosa-dos-ventos -->
+    <g transform="translate(40 68)">
+      <circle r="9" fill="#e37832" fill-opacity="0.18" />
+      <circle r="17.5" fill="none" stroke="#d49a66" stroke-width="2" />
+      <path d="M-12.4 -12.4 L12.4 12.4 M12.4 -12.4 L-12.4 12.4" stroke="#d49a66" stroke-width="1.3" stroke-opacity="0.7" />
+      <!-- as quatro pontas, cada uma com um lado claro e um escuro -->
+      <path d="M0 -29 L0 0 L-4.6 -4.6 Z M29 0 L0 0 L4.6 -4.6 Z M0 29 L0 0 L4.6 4.6 Z M-29 0 L0 0 L-4.6 4.6 Z"
+        fill="#f2c592" />
+      <path d="M0 -29 L4.6 -4.6 L0 0 Z M29 0 L4.6 4.6 L0 0 Z M0 29 L-4.6 4.6 L0 0 Z M-29 0 L-4.6 -4.6 L0 0 Z"
+        fill="#b8723c" />
+      <circle r="2.6" fill="#2a0a0a" stroke="#f2c592" stroke-width="1.2" />
+    </g>
+  </g>
+</svg>

@@ -35,6 +35,21 @@ distribuições com Steam ele já é gravável pelo usuário da sessão (a regra
 instalam regra de udev nem mudam permissão nenhuma do sistema: se o app avisar que não consegue, a correção é sua
 (por exemplo, a regra `KERNEL=="uinput", TAG+="uaccess"`).
 
+## O ícone no menu e no dock
+
+O dock acha o ícone de uma janela pelo `.desktop` instalado com o nome dela (`guia-do-exilado.desktop`). O `.deb` e o
+`.rpm` instalam esse arquivo e o ícone em todos os tamanhos; sem eles, o dock mostra um ícone genérico. Com o `.tar.gz`,
+de dentro da pasta descompactada:
+
+```bash
+install -Dm644 guia-do-exilado.desktop ~/.local/share/applications/guia-do-exilado.desktop
+install -Dm644 guia-do-exilado.png ~/.local/share/icons/hicolor/256x256/apps/guia-do-exilado.png
+```
+
+O `Exec=` do `.desktop` chama `guia-do-exilado`: se o executável não estiver no `PATH`, troque pelo caminho dele. Com o
+AppImage, quem faz isso é um integrador (AppImageLauncher, Gear Lever). O ícone da bandeja vai dentro do binário e
+aparece em qualquer formato.
+
 ## Onde ficam os dados
 
 `~/.config/guia-do-exilado/` — o mesmo `config.json` do app em Electron. Desinstalar o pacote não apaga essa pasta.

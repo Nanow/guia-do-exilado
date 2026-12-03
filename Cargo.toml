@@ -80,6 +80,10 @@ gde-platform.workspace = true
 gde-ui.workspace = true
 iced.workspace = true
 
+# Grava o ícone no `.exe` do Windows (`build.rs`); nos outros sistemas não é usado.
+[build-dependencies]
+embed-resource = "3"
+
 [lints]
 workspace = true
 

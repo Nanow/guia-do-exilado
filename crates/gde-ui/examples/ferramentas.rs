@@ -24,7 +24,7 @@ use gde_ui::tools_desk::Desk;
 const T0: f64 = 1_764_547_200_000.0;
 
 fn main() {
-    let dir = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "/tmp/ferramentas".into()));
+    let dir = std::env::args().nth(1).map_or_else(|| std::env::temp_dir().join("ferramentas"), PathBuf::from);
     std::fs::create_dir_all(&dir).expect("a pasta das capturas");
     let desk_dir = std::env::temp_dir().join(format!("gde-exemplo-ferramentas-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&desk_dir);

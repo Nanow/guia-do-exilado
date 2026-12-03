@@ -8,6 +8,12 @@
 //!
 //! Com `--overlays` (interno: quem passa é o próprio app) este processo só desenha o HUD por cima do
 //! jogo. É separado para uma queda do driver de vídeo lá não derrubar o Guia.
+//!
+//! No Windows, o `.exe` de release é um programa de janela, e não de console: sem isso, abrir o Guia (ou o atalho que
+//! chama `--acao`) abriria junto uma janela preta de terminal. O de depuração (`cargo run`) continua com o console,
+//! onde aparecem os erros. O que o app tem a dizer vai para o `debug.log` nos dois.
+
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 fn main() -> iced::Result {
     if let Some(id) = acao_pedida() {

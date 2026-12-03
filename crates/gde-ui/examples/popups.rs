@@ -27,7 +27,7 @@ const ARMADURA: &str = include_str!("../../gde-core/tests/itens/armadura-rara-pa
 
 fn main() {
     let mut args = std::env::args().skip(1);
-    let dir = PathBuf::from(args.next().unwrap_or_else(|| "/tmp/popups".into()));
+    let dir = args.next().map_or_else(|| std::env::temp_dir().join("popups"), PathBuf::from);
     std::fs::create_dir_all(&dir).expect("a pasta das capturas");
     let data = GameData::load().expect("os dados embutidos abrem");
     let only = args.next().map(|file| std::fs::read_to_string(file).expect("o item"));

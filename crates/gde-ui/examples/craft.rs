@@ -35,7 +35,7 @@ fn tipo(slug: &str, fam: &str, prefixo: bool, texto: &str) -> String {
 }
 
 fn main() {
-    let dir = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "/tmp/craft".into()));
+    let dir = std::env::args().nth(1).map_or_else(|| std::env::temp_dir().join("craft"), PathBuf::from);
     std::fs::create_dir_all(&dir).expect("a pasta das capturas");
     let data = GameData::load().expect("os dados embutidos");
     let scenes: [(&str, Vec<craft::Message>); 14] = [

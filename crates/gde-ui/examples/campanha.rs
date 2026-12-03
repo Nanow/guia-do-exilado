@@ -20,7 +20,7 @@ use gde_ui::screens::campaign;
 use gde_ui::theme::{self as tk, Theme};
 
 fn main() {
-    let dir = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "/tmp/campanha".into()));
+    let dir = std::env::args().nth(1).map_or_else(|| std::env::temp_dir().join("campanha"), PathBuf::from);
     std::fs::create_dir_all(&dir).expect("a pasta das capturas");
     let state = std::env::temp_dir().join(format!("gde-exemplo-campanha-{}", std::process::id()));
     let progress = || Progress::open(GameData::load().expect("os dados"), JsonStore::new(&state, "state"));

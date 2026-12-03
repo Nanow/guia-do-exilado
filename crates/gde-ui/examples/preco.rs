@@ -149,6 +149,7 @@ fn main() {
     let dir = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "/tmp/preco".into()));
     std::fs::create_dir_all(&dir).expect("a pasta das capturas");
     let agora = gde_core::price_check::iso_ms("2026-12-02T12:00:00Z").unwrap_or_default();
+    let dados = gde_core::GameData::load().expect("os dados embutidos abrem");
     for screen in [Screen::new(1920, 1080), Screen::new(2560, 1440)] {
         for lang in UiLang::ALL {
             let cfg = gde_core::config::prepare(None, lang).config;
@@ -162,7 +163,7 @@ fn main() {
                 for comando in mexe {
                     state.update(Message::Command(comando.clone()), cfg);
                 }
-                let frame = state.frame(cfg, agora).expect("à vista");
+                let frame = state.frame(cfg, &dados, agora).expect("à vista");
                 save(&dir, name, &frame, |theme| price::view(theme, frame.dict(), Pace::STILL, &frame).map(|_| ()));
                 frame
             };
@@ -173,6 +174,11 @@ fn main() {
             shot("raro-mexido", ARMADURA, false, false, &[PriceCommand::ShowHidden, PriceCommand::ToggleStat(0), PriceCommand::Rarity], &cfg);
             shot("limite", ARMADURA, false, true, &[], &cfg);
             shot("cambio", MOEDA, false, false, &[], &cfg);
+            // Com o jogo em português: os nomes das moedas são os oficiais do PoE2DB.
+            let mut jogo_pt = cfg.clone();
+            jogo_pt.ui.game_names = gde_core::config::GameNames::Pt;
+            shot("raro-jogo-pt", ARMADURA, false, false, &[PriceCommand::Drop(Dropdown::Currency)], &jogo_pt);
+            shot("cambio-jogo-pt", MOEDA, false, false, &[], &jogo_pt);
             shot("gema", GEMA, false, false, &[PriceCommand::Collapse], &cfg);
             shot("runas", ELMO, false, false, &[PriceCommand::AugToggle, PriceCommand::AugPick(2)], &cfg);
             // A prévia do primeiro anúncio.
@@ -196,7 +202,7 @@ fn main() {
     let spot = Spot { monitor: String::new(), screen: Screen::new(1920, 1080), scale: 1.0, cursor: Point { x: 300, y: 500 } };
     let mut state = State::default();
     state.start(Ask { text: ARMADURA.into(), locked: false, spot, blocked: false }, &cfg, &ReverseNames::default(), Instant::now());
-    let frame = state.frame(&cfg, agora).expect("à vista");
+    let frame = state.frame(&cfg, &dados, agora).expect("à vista");
     save(&dir, "carregando", &frame, |theme| price::view(theme, frame.dict(), Pace::STILL, &frame).map(|_| ()));
     println!("capturas em {}", dir.display());
 }

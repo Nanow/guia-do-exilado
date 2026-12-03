@@ -31,7 +31,6 @@ const TOP: f32 = 0.2;
 /// As imagens das builds, pelo caminho que o `builds.json` usa.
 const PICTURES: &[(&str, &[u8])] = &[
     ("builds/abyssal-lich.webp", include_bytes!("../../../../../assets/builds/abyssal-lich.webp")),
-    ("builds/deadeye.webp", include_bytes!("../../../../../assets/builds/deadeye.webp")),
     ("builds/disciple-of-varashta.webp", include_bytes!("../../../../../assets/builds/disciple-of-varashta.webp")),
     ("builds/gemling-legionnaire.webp", include_bytes!("../../../../../assets/builds/gemling-legionnaire.webp")),
     ("builds/lich.webp", include_bytes!("../../../../../assets/builds/lich.webp")),
@@ -123,6 +122,12 @@ impl State {
         }))
     }
 
+    /// A janela fechou: solta as imagens, que voltam a ser abertas quando a aba aparecer de novo.
+    pub fn release_art(&mut self) {
+        self.art = HashMap::new();
+        self.art_asked = false;
+    }
+
     /// Abre as imagens aqui mesmo (capturas e testes).
     pub fn load_art_now(&mut self) {
         for (path, bytes) in PICTURES {
@@ -166,7 +171,8 @@ impl State {
                 }
             }
             Message::Art(path, picture) => {
-                if let Some(picture) = picture {
+                // A que chega depois de a janela fechar (e a arte ser solta) não fica guardada.
+                if let Some(picture) = picture.filter(|_| self.art_asked) {
                     self.art.insert(path, picture);
                 }
             }
@@ -596,7 +602,8 @@ mod testes {
         }
     }
 
-    /// Toda imagem que o catálogo cita está embutida e abre.
+    /// Toda imagem que o catálogo cita está embutida e abre; e toda embutida tem build que a use (cada uma pesa
+    /// ~170 KB no executável).
     #[test]
     fn toda_imagem_das_builds_esta_embutida() {
         let catalogo = Catalog::load();
@@ -604,6 +611,9 @@ mod testes {
             if !build.image.is_empty() {
                 assert!(PICTURES.iter().any(|(path, _)| *path == build.image), "{}", build.image);
             }
+        }
+        for (path, _) in PICTURES {
+            assert!(catalogo.builds.iter().any(|build| build.image == *path), "{path} sem build que a use");
         }
         for (path, bytes) in PICTURES {
             assert!(open(bytes, TOP).is_some(), "{path}");

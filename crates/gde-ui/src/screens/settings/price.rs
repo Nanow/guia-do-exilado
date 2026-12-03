@@ -9,9 +9,9 @@ use iced::{Alignment, Element, Length};
 
 use gde_core::config::{CoreCurrency, Listing, Price};
 use gde_core::data::NameKind;
-use gde_core::{Dictionary, GameView};
+use gde_core::{Dictionary, GameData, GameView};
 
-use super::{appearance::choices, game_data, hotkeys, LeagueList, Message, Scene, Section};
+use super::{appearance::choices, hotkeys, LeagueList, Message, Scene, Section};
 use crate::theme::{self as tk};
 use crate::widgets::{self, Icon};
 
@@ -35,8 +35,8 @@ impl<T> std::fmt::Display for Choice<T> {
 }
 
 /// O nome oficial da moeda no idioma do jogo (`Exalted Orb` × `Orbe Exaltado`).
-pub(super) fn currency_name(config: &gde_core::AppConfig, en: &str) -> String {
-    match game_data() {
+pub(super) fn currency_name(data: Option<&GameData>, config: &gde_core::AppConfig, en: &str) -> String {
+    match data {
         Some(data) => GameView { data, lang: config.ui.lang, names: config.ui.game_names }.game_name(en, Some(NameKind::Items)),
         None => en.to_owned(),
     }
@@ -58,22 +58,15 @@ fn league_options(dict: Dictionary, list: &LeagueList, saved: &str) -> Vec<Choic
 fn league_note(dict: Dictionary, list: &LeagueList) -> String {
     match list {
         LeagueList::Loading => dict.t("set.price.league.loading"),
-        LeagueList::Failed(Some(err)) => {
-            let retry = err.retry.map(|seconds| seconds.to_string()).unwrap_or_default();
-            let site = match &err.kind {
-                gde_net::NetErrorKind::Site(message) => message.clone(),
-                gde_net::NetErrorKind::Status(code) => code.to_string(),
-                _ => String::new(),
-            };
-            dict.tp(err.key(), &[("n", &retry), ("site", &site)])
-        }
+        LeagueList::Failed(Some(err)) => crate::net_text::error_text(dict, err),
         LeagueList::Failed(None) => dict.t("set.price.league.fail"),
         LeagueList::Idle | LeagueList::Ready(_) => dict.t("set.price.league.d"),
     }
 }
 
 pub(super) fn view<'a>(scene: Scene<'a>) -> Element<'a, Message> {
-    let Scene { theme, dict, pace, config, state, .. } = scene;
+    let Scene { theme, dict, pace, config, state, facts } = scene;
+    let currency_name = |en: &str| currency_name(facts.data, config, en);
     let price = &config.price;
     let switch = |label: &str, about: &str, on: bool, message: fn(bool) -> Message| {
         widgets::switch_row(theme, pace, dict.t(label), Some(dict.t(about)), on, message)
@@ -131,14 +124,14 @@ pub(super) fn view<'a>(scene: Scene<'a>) -> Element<'a, Message> {
         theme,
         dict.t("set.price.core"),
         // O "Divine" do texto do app atual é nome do jogo: aqui ele sai no idioma do jogo, com o nome oficial.
-        Some(dict.tp("set.price.core.game", &[("divine", &currency_name(config, "Divine Orb"))])),
+        Some(dict.tp("set.price.core.game", &[("divine", &currency_name("Divine Orb"))])),
         choices(
             theme,
             pace,
             340.0,
             vec![
-                (currency_name(config, "Exalted Orb"), CoreCurrency::Exalted),
-                (currency_name(config, "Chaos Orb"), CoreCurrency::Chaos),
+                (currency_name("Exalted Orb"), CoreCurrency::Exalted),
+                (currency_name("Chaos Orb"), CoreCurrency::Chaos),
             ],
             price.core_currency,
             Message::SetCoreCurrency,
@@ -227,6 +220,8 @@ mod testes {
     #[test]
     fn a_moeda_usa_o_nome_oficial_no_idioma_do_jogo() {
         let mut config = config_de_teste();
+        let dados = GameData::load().unwrap();
+        let currency_name = |config: &gde_core::AppConfig, en: &str| currency_name(Some(&dados), config, en);
         config.ui.game_names = GameNames::En;
         assert_eq!(currency_name(&config, "Exalted Orb"), "Exalted Orb");
         assert_eq!(currency_name(&config, "Chaos Orb"), "Chaos Orb");
@@ -255,6 +250,18 @@ mod testes {
             for chave in chaves {
                 assert!(dict.has(chave), "falta {chave} em {}", lang.tag());
             }
+        }
+    }
+
+    /// O erro da lista de ligas traz o número: a resposta fora do comum mostrava "({code})".
+    #[test]
+    fn o_erro_da_lista_de_ligas_mostra_o_codigo() {
+        for lang in UiLang::ALL {
+            let dict = Dictionary::new(lang);
+            let nota = league_note(dict, &LeagueList::Failed(Some(NetError::new(NetErrorKind::Status(502)))));
+            assert!(nota.contains("502") && !nota.contains('{'), "{nota}");
+            let espera = league_note(dict, &LeagueList::Failed(Some(NetError::retry_in(NetErrorKind::MustWait, 9))));
+            assert!(espera.contains('9') && !espera.contains('{'), "{espera}");
         }
     }
 }

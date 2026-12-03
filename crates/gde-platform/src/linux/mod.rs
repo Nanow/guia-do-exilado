@@ -263,20 +263,6 @@ impl Platform for LinuxPlatform {
         self.teclado("busca do vendedor").is_some_and(|teclado| teclado.search_paste())
     }
 
-    fn key_tap(&mut self, key: &Chord) -> bool {
-        if !self.com_o_jogo_em_foco("devolver a tecla ao jogo") {
-            return false;
-        }
-        self.teclado("devolver a tecla ao jogo").is_some_and(|teclado| teclado.key_tap(key))
-    }
-
-    fn ctrl_tap(&mut self, key: &Chord) -> bool {
-        if !self.com_o_jogo_em_foco("Ctrl + tecla") {
-            return false;
-        }
-        self.teclado("Ctrl + tecla").is_some_and(|teclado| teclado.ctrl_tap(key))
-    }
-
     fn clipboard_text(&mut self) -> Option<String> {
         // A leitura só acontece com o jogo em foco (ou sem detecção de foco nesta máquina):
         // é o que liga o que o app lê a uma ação do jogador dentro do jogo.

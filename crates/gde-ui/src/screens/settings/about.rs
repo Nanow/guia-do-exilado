@@ -95,6 +95,19 @@ mod testes {
         }
     }
 
+    /// A frase de não afiliação que a GGG pede aos apps públicos (`docs/POLITICAS_GGG.md`, seção 5), escrita igual
+    /// à oficial, nos dois idiomas: em português ela vem traduzida e, entre parênteses, no original.
+    #[test]
+    fn a_frase_oficial_da_ggg_aparece_no_sobre() {
+        for lang in UiLang::ALL {
+            let aviso = Dictionary::new(lang).t("about.ggg");
+            assert!(
+                aviso.contains("This product isn't affiliated with or endorsed by Grinding Gear Games in any way"),
+                "{aviso}"
+            );
+        }
+    }
+
     /// Nada de endereço na tela Sobre (§1 do plano): nem nos textos que ela usa.
     #[test]
     fn o_sobre_nao_tem_endereco_nenhum() {

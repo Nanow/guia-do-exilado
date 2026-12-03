@@ -1,7 +1,8 @@
 # O que o autor ainda precisa testar no jogo
 
-**Nada do app em Rust foi usado dentro do PoE 2 até 02/12/2026.** Tudo foi conferido com testes automáticos, capturas de tela
-e as ferramentas abaixo, sem o jogo. Esta lista é o que só dá para fechar jogando, em ordem de importância.
+**Do app em Rust, só o HUD foi usado dentro do PoE 2 até 02/12/2026** (01/12/2026, em janela maximizada: aparecer por cima
+do jogo, as setas, fechar no X e religar, arrastar pela alça, o foco indo e voltando e o log avançando o guia). O resto foi
+conferido com testes automáticos, capturas de tela e as ferramentas abaixo, sem o jogo. Esta lista é o que só dá para fechar jogando, em ordem de importância.
 
 Ferramentas que ajudam (nenhuma abre a janela do app):
 
@@ -15,9 +16,13 @@ cargo run -p gde-platform --example log                     # o Client.txt desta
 
 - [ ] `Ctrl+D` / `Ctrl+Alt+D` (ou `--acao priceCheck` / `priceLocked`) num item raro, numa moeda e numa gema. O resultado bate
       com o da 0.6.0? Apareceu algum 429 (limite do site)? Os limites `X-Rate-Limit-*` de verdade só aparecem aqui.
-- [ ] O mesmo com o cliente do jogo em português.
+- [ ] O mesmo com o cliente do jogo em português. Desde 02/12/2026 a janela mostra os nomes do jogo em português (moeda,
+      item, base, classe, modificadores, propriedades): algum ficou em inglês ou diferente do que o jogo escreve? O ícone da
+      moeda aparece ao lado do preço?
 - [ ] A janela de preço por cima do jogo: posição ao lado do painel, clique, roda nos números, a prévia do anúncio, fechar ao
       afastar o mouse, Ctrl segurado mantendo aberta.
+- [ ] Modo atalho do sistema com **outra** tecla no desktop (F11, por exemplo) e com o `Ctrl+D` apertado e solto depressa: a
+      cópia sai? Desde 02/12/2026 o Guia pergunta ao XWayland se o Ctrl ainda está segurado, em vez de supor.
 
 ## 2. Teclas chegando ao jogo
 
@@ -45,6 +50,12 @@ cargo run -p gde-platform --example log                     # o Client.txt desta
 - [ ] Clique e rolagem em Guias, Builds, Economia, Ferramentas, Configurações e Ajuda (só foram vistas em captura).
 - [ ] O caminho do `Client.txt` escrito à mão; o `Client.txt` dentro do prefixo do Proton (nesta máquina só havia o da Steam).
 - [ ] O (!) do cabeçalho clicado (sem acesso ao teclado, atalho em conflito, jogo não encontrado).
+- [ ] **Craft, Flux:** desde 02/12/2026 o simulador troca todas as resistências (o texto do jogo diz "all"), e o item pode
+      sair com duas da mesma. É o que o jogo faz? E com o item já tendo a resistência de destino?
+- [ ] Craft, "Copiar item": o texto colado no site de trade ou noutra ferramenta é aceito (`Item Class: Body Armours`)?
+- [ ] Craft, tier por tipo de modificador (02/12/2026): o tier que o cartão mostra bate com o do jogo (Ctrl+Alt+C) num cinto
+      com Flask Mana Recovery rate e num amuleto com +1 Minion Skills? E o modificador de essência (ex.: +5 Spell num cajado)?
+- [ ] Fechar a janela em Guias, em Builds e em Configurações → Aparência, e reabrir pela bandeja: as capas e a prévia voltam?
 
 ## 6. Cliente do jogo em português
 

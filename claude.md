@@ -60,4 +60,6 @@ coisa"). Leia só o que o trabalho pedir:
 - mexer em código: docs/ARQUITETURA.md; em regras/estilo: docs/REGRAS.md (seção 8, como trabalhar);
 - o que o autor precisa testar no jogo: docs/TESTES_PENDENTES.md; limitações: docs/LIMITACOES.md;
 - o que o app faz no sistema e na rede: docs/SEGURANCA.md e docs/PRIVACIDADE.md;
+- como uma função funciona (Craft, preço, guias, builds, guia da campanha): docs/funcionalidades/; memória e desempenho:
+  docs/OTIMIZACAO.md;
 - histórico: docs/CHANGELOG.md e docs/releases/ (até a 0.6.0, do app em Electron).

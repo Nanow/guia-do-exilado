@@ -14,10 +14,10 @@ runtime. *[English below](#english).*
 
 - **Campanha:** o guia passo a passo, que avança sozinho lendo o log do jogo, com HUD por cima do jogo, cronômetro por ato,
   recompensas e desempenho.
-- **Regex:** gerador de buscas para o vendedor e para gemas (até 250 caracteres, em partes), biblioteca e as suas buscas, com
-  um menu rápido dentro do jogo.
+- **Regex:** gerador de buscas para o vendedor (até 250 caracteres, em partes), biblioteca e as suas buscas, com um menu
+  rápido dentro do jogo.
 - **Mapas:** leitura do waystone copiado, com notas e perfis de risco.
-- **Guias, Builds e Economia** (preços do poe.ninja).
+- **Economia** (preços do poe.ninja).
 - **Craft:** simulador de craft com a chance de cada modificador, a pool da classe e o gasto pelo poe.ninja.
 - **Ferramentas:** alarmes, notas, macros de chat e diário de trocas.
 - **Checagem de preço** de um item com uma tecla, no site de trade da GGG.
@@ -96,7 +96,7 @@ runtime.
 > **This version runs on Linux only.** Windows players stay on version 0.6.0 (Electron).
 
 **Features:** campaign guide that advances by itself from the game log, with an in-game HUD and act timer · regex builder for
-vendors and gems, with a library and an in-game quick menu · waystone reader · guides, builds and economy (poe.ninja) · Craft
+vendors and gems, with a library and an in-game quick menu · waystone reader · economy (poe.ninja) · Craft
 simulator with odds, pool and cost · tools: alarms, notes, chat macros, trade log · one-key price check on the GGG trade site.
 
 **Download:** from this repository's Releases page. The AppImage updates itself (size and SHA-256 checked); the `.deb`, `.rpm`

@@ -136,7 +136,8 @@ pub struct RefView {
     pub change_text: String,
     /// Os pontos do mini-gráfico numa caixa de 60×18.
     pub spark: Vec<(f32, f32)>,
-    pub related: Vec<(String, String)>,
+    /// Nome, valor e o caminho do ícone embutido (quando o app tem o dele).
+    pub related: Vec<(String, String, Option<String>)>,
     pub has_url: bool,
 }
 
@@ -145,6 +146,8 @@ pub struct RefView {
 pub struct RowView {
     pub price: String,
     pub currency: String,
+    /// O caminho do ícone da moeda (`icons/ninja/…`), quando o app tem o dela.
+    pub icon: Option<String>,
     pub presence: Presence,
     pub instant: bool,
     pub count: u32,
@@ -164,6 +167,8 @@ pub struct RowView {
 pub struct BulkView {
     pub rate: String,
     pub currency: String,
+    /// O caminho do ícone da moeda, quando o app tem o dela.
+    pub icon: Option<String>,
     /// O mesmo preço em Divine ou na moeda núcleo.
     pub norm: Option<String>,
     pub stock: String,
@@ -197,6 +202,8 @@ pub struct PlanView {
     /// A raridade como vem no texto do item (`Rare`), para a cor do nome.
     pub rarity: String,
     pub mode: Mode,
+    /// No câmbio, o caminho do ícone do item, quando o app tem o dele.
+    pub icon: Option<String>,
     /// Aviso do plano, já traduzido (item não identificado…).
     pub reason: Option<String>,
     /// O texto da faixa da categoria (`Categoria: Anel` ou a base).
@@ -212,7 +219,8 @@ pub struct PlanView {
     pub chips: Vec<ChipView>,
     pub enabled_count: usize,
     pub total_count: usize,
-    pub candidates: Vec<String>,
+    /// Os únicos possíveis: o nome em inglês (o que volta no comando e vai para o site) e o que aparece.
+    pub candidates: Vec<(String, String)>,
     /// A qualidade simulada (ou a do item) e a do item, quando há defesa ou dano físico para recalcular.
     pub quality: Option<(f64, Option<f64>)>,
     pub stats: Vec<StatView>,
@@ -315,7 +323,7 @@ pub const TIP_WIDTH: f64 = 380.0;
 // ───────────────────────── o desenho ─────────────────────────
 
 use iced::border::Radius;
-use iced::widget::{button, column, container, mouse_area, row, text, Column, Row, Space};
+use iced::widget::{button, column, container, image, mouse_area, row, text, Column, Row, Space};
 use iced::{mouse, Alignment, Background, Border, Color, Element, Length, Padding};
 
 use gde_core::price_check::NumKey as Key;
@@ -374,6 +382,14 @@ fn dot<'a>(presence: Presence) -> Element<'a, Message> {
             ..Default::default()
         })
         .into()
+}
+
+/// O ícone de uma moeda ou do item do câmbio, embutido no executável. Nada quando o app não tem o dele: o nome
+/// escrito ao lado já basta.
+fn game_icon<'a>(theme: Theme, path: Option<&str>, side: f32) -> Option<Element<'a, Message>> {
+    let handle = crate::game_icons::by_path(path?)?;
+    let side = theme.px(side);
+    Some(image(handle).width(Length::Fixed(side)).height(Length::Fixed(side)).into())
 }
 
 /// Um botão pequeno de texto, aceso quando `on`.
@@ -523,7 +539,11 @@ fn head<'a>(theme: Theme, plan: &'a PlanView) -> Element<'a, Message> {
 // ── o câmbio ──
 
 fn bulk_head<'a>(theme: Theme, dict: Dictionary, plan: &'a PlanView) -> Element<'a, Message> {
-    let mut col = Column::new().spacing(6).push(say(theme, dict.t("price.bulkHint"), Fs::Sm, tk::MUTED));
+    let mut hint = Row::new().spacing(8).align_y(Alignment::Center);
+    if let Some(icon) = game_icon(theme, plan.icon.as_deref(), 28.0) {
+        hint = hint.push(icon);
+    }
+    let mut col = Column::new().spacing(6).push(hint.push(say(theme, dict.t("price.bulkHint"), Fs::Sm, tk::MUTED)));
     let Some(reference) = &plan.reference else { return col.into() };
     let mut line = Row::new().spacing(10).align_y(Alignment::Center);
     line = line.push(say(theme, "poe.ninja", Fs::Xs, tk::MUTED));
@@ -554,10 +574,13 @@ fn bulk_head<'a>(theme: Theme, dict: Dictionary, plan: &'a PlanView) -> Element<
     col = col.push(ninja);
     if !reference.related.is_empty() {
         let mut rel = Row::new().spacing(10).push(say(theme, dict.t("price.related"), Fs::Xs, tk::MUTED));
-        for (name, value) in &reference.related {
+        for (name, value, icon) in &reference.related {
+            let mut item = Row::new().spacing(4).align_y(Alignment::Center);
+            if let Some(icon) = game_icon(theme, icon.as_deref(), 18.0) {
+                item = item.push(icon);
+            }
             rel = rel.push(
-                row![say(theme, name.as_str(), Fs::Xs, tk::TEXT_2), say(theme, value.as_str(), Fs::Xs, tk::TEXT)]
-                    .spacing(4),
+                item.push(say(theme, name.as_str(), Fs::Xs, tk::TEXT_2)).push(say(theme, value.as_str(), Fs::Xs, tk::TEXT)),
             );
         }
         col = col.push(rel.wrap());
@@ -672,8 +695,8 @@ fn filters<'a>(theme: Theme, dict: Dictionary, plan: &'a PlanView) -> Element<'a
 
     if !plan.candidates.is_empty() {
         let mut list = Row::new().spacing(6).push(say(theme, dict.t("price.candidates"), Fs::Xs, tk::MUTED));
-        for name in &plan.candidates {
-            list = list.push(tag_btn(theme, name.clone(), false, Some(go(PriceCommand::PickUnique(name.clone())))));
+        for (name, label) in &plan.candidates {
+            list = list.push(tag_btn(theme, label.clone(), false, Some(go(PriceCommand::PickUnique(name.clone())))));
         }
         col = col.push(list.wrap().vertical_spacing(4));
     }
@@ -1005,6 +1028,9 @@ fn results<'a>(
             for b in &result.bulk {
                 let mut price = Row::new().spacing(5).align_y(Alignment::Center).push(dot(b.presence));
                 price = price.push(say(theme, b.rate.as_str(), Fs::Sm, tk::TEXT));
+                if let Some(icon) = game_icon(theme, b.icon.as_deref(), 18.0) {
+                    price = price.push(icon);
+                }
                 price = price.push(say(theme, b.currency.as_str(), Fs::Xs, tk::TEXT_2));
                 if let Some(norm) = &b.norm {
                     price = price.push(say(theme, format!("({norm})"), Fs::Xs, tk::MUTED));
@@ -1061,6 +1087,9 @@ fn listing_row<'a>(theme: Theme, i: usize, r: &'a RowView, result: &ResultView) 
     .on_exit(Message::Tip(None));
     let mut price = Row::new().spacing(5).align_y(Alignment::Center).push(dot(r.presence));
     price = price.push(say(theme, r.price.as_str(), Fs::Sm, tk::TEXT));
+    if let Some(icon) = game_icon(theme, r.icon.as_deref(), 18.0) {
+        price = price.push(icon);
+    }
     price = price.push(say(theme, r.currency.as_str(), Fs::Xs, tk::TEXT_2));
     if r.instant {
         price = price.push(widgets::glyph(theme, Icon::Bolt, 11.0, tk::EDGE));
@@ -1417,6 +1446,7 @@ mod testes {
                     subtitle: "Sacramental Robe".into(),
                     rarity: "Rare".into(),
                     mode: Mode::Search,
+                    icon: None,
                     reason: None,
                     category: "Categoria: Body Armour".into(),
                     can_toggle_base: true,
@@ -1527,6 +1557,7 @@ mod testes {
         let linha = RowView {
             price: "40".into(),
             currency: "Exalted Orb".into(),
+            icon: Some("icons/ninja/currency-exalted.png".into()),
             presence: Presence::Online,
             instant: true,
             count: 1,

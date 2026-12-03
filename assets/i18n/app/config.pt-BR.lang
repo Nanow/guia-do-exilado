@@ -39,7 +39,7 @@ set.hk.system = Atalho do sistema
 set.hk.system.1 = Cada ação é um comando, mostrado embaixo do nome: crie nos atalhos personalizados do COSMIC um atalho que rode esse comando. O sistema consome a tecla, como no Windows.
 set.hk.system.2 = As teclas desta tela continuam valendo para a Ajuda e para quem abrir o Guia no modo que lê o teclado.
 set.hk.more = Outras ações por atalho
-set.hk.script.d = O script da pasta do Guia cria os atalhos do COSMIC sozinho (F6 a F10), e só mexe nas linhas que chamam o Guia.
+set.hk.script.d = O script da pasta do Guia cria os atalhos do COSMIC sozinho (F6 a F10, e Ctrl+D e Ctrl+Alt+D para o preço), e só mexe nas linhas que chamam o Guia.
 
 # ── atalhos: avisos ──
 set.hk.noInput = O Guia não consegue ler o teclado

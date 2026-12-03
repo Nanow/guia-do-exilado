@@ -19,17 +19,17 @@ use std::time::Instant;
 use serde::Deserialize;
 use serde_json::Value;
 
-use gde_core::config::{AppConfig, CoreCurrency};
-use gde_core::data::ReverseNames;
+use gde_core::config::{AppConfig, CoreCurrency, GameNames};
+use gde_core::data::{GameData, GameView, NameKind, ReverseNames};
 use gde_core::item::{parse_item, ParsedItem};
-use gde_core::item_lang::{self, NameGroup, PtDicts, StatGroup};
+use gde_core::item_lang::{self, NameGroup, PtDicts, StatGroup, StatTexts};
 use gde_core::price::{
-    self, Listing, PriceData, PriceMode, PricePlan, RawItemGroup, RawStatGroup, RawStaticGroup, StatKind,
+    self, Listing, PriceData, PriceMode, PricePlan, RawItemGroup, RawStatGroup, RawStaticGroup, StatFilter, StatKind,
 };
 use gde_core::price_check::{
     self as check, BulkRow, CurrencyValues, ListingRow, NinjaEntry, NinjaRef, NumKey, PriceLinger,
 };
-use gde_core::{Dictionary, UiLang};
+use gde_core::Dictionary;
 use gde_net::{NetError, NetErrorKind, TradeApi};
 
 use crate::overlays::price::{
@@ -93,9 +93,11 @@ fn pt_dicts(api: &dyn TradeApi, names: &ReverseNames) -> Result<PtDicts, NetErro
     let falha = |_| NetError::new(NetErrorKind::Parse);
     let stats = |v: &Value| Vec::<StatGroup>::deserialize(v).map_err(falha);
     let nomes = |v: &Value| Vec::<NameGroup>::deserialize(v).map_err(falha);
-    let stat_map = item_lang::build_stat_map(&stats(&pt.stats)?, &stats(&en.stats)?);
+    let (pt_stats, en_stats) = (stats(&pt.stats)?, stats(&en.stats)?);
+    let stat_map = item_lang::build_stat_map(&pt_stats, &en_stats);
+    let stat_texts = item_lang::build_stat_texts(&pt_stats, &en_stats);
     let trade_names = item_lang::build_name_map(&nomes(&en.items)?, &nomes(&pt.items)?, &nomes(&en.statics)?, &nomes(&pt.statics)?);
-    Ok(PtDicts::new(names, stat_map, trade_names))
+    Ok(PtDicts::new(names, stat_map, trade_names).with_stat_texts(stat_texts))
 }
 
 /// Roda um pedido. **Bloqueante**: o app chama numa thread; os testes, direto.
@@ -777,8 +779,9 @@ impl State {
         }
     }
 
-    /// O retrato para o overlay. `None` = nada à vista.
-    pub fn frame(&self, config: &AppConfig, now_ms: i64) -> Option<PriceFrame> {
+    /// O retrato para o overlay. `None` = nada à vista. O processo dos overlays não carrega os dados do jogo, então
+    /// cada moeda já vai daqui com o nome no idioma do jogo e o caminho do ícone embutido.
+    pub fn frame(&self, config: &AppConfig, data: &GameData, now_ms: i64) -> Option<PriceFrame> {
         let check = self.check.as_ref()?;
         let dict = Dictionary::new(config.ui.lang).with_game(config.ui.game_names);
         Some(PriceFrame {
@@ -789,12 +792,24 @@ impl State {
             spot: check.spot.clone(),
             clicks_blocked: check.clicks_blocked,
             locked: check.locked,
-            view: self.view(check, config, dict, now_ms),
+            view: self.view(check, config, data, dict, now_ms),
         })
     }
 
-    fn view(&self, check: &Check, config: &AppConfig, dict: Dictionary, now_ms: i64) -> PriceView {
+    fn view(
+        &self,
+        check: &Check,
+        config: &AppConfig,
+        data: &GameData,
+        dict: Dictionary,
+        now_ms: i64,
+    ) -> PriceView {
         let lang = config.ui.lang;
+        // Os nomes das moedas vêm da lista do site em inglês, a língua das chaves do `icons.json` e do `names-pt.json`:
+        // o ícone sai pelo nome em inglês, e o nome escrito segue o idioma do jogo (o oficial do PoE2DB).
+        let icon = |english: &str| crate::game_icons::path_by_name(&data.icons, english);
+        let game = data.view(lang, config.ui.game_names);
+        let name = |english: &str| game.game_name(english, None);
         let core = config.price.core_currency;
         let money = |div: Option<f64>| check::format_div(div, core, &self.values, lang);
         let (note, bad) = match (&check.problem, check.preparing) {
@@ -803,7 +818,26 @@ impl State {
             (None, false) => (None, false),
         };
         let augments = self.augments.as_deref().map_or(&[][..], Vec::as_slice);
-        let plan = check.plan.as_ref().map(|plan| plan_view(plan, check, dict, &self.values, core, lang, augments));
+        let plan = check.plan.as_ref().map(|plan| {
+            let mut view = plan_view(plan, check, dict, &self.values, core, game, augments);
+            view.icon = plan.bulk.as_ref().and_then(|b| icon(&b.text));
+            if game.names == GameNames::Pt {
+                // As listas do site em português só existem depois de um item copiado em português.
+                let texts = self.pt.as_deref().map(|pt| &pt.stat_texts);
+                for shown in &mut view.stats {
+                    if let Some(stat) = plan.stats.get(shown.index) {
+                        shown.text = stat_text_pt(stat, texts);
+                    }
+                }
+            }
+            if let (Some(seen), Some(reference)) = (view.reference.as_mut(), check.reference.as_ref()) {
+                for ((shown, _, slot), x) in seen.related.iter_mut().zip(&reference.related) {
+                    *shown = name(&x.name);
+                    *slot = icon(&x.name);
+                }
+            }
+            view
+        });
         let mut result = ResultView {
             total: check.total,
             busy: check.busy,
@@ -831,7 +865,8 @@ impl State {
                 .iter()
                 .map(|r| RowView {
                     price: check::num(r.amount, lang),
-                    currency: r.currency_text.clone(),
+                    currency: name(&r.currency_text),
+                    icon: icon(&r.currency_text),
                     presence: r.presence,
                     instant: r.instant,
                     count: r.count,
@@ -850,7 +885,8 @@ impl State {
                 .iter()
                 .map(|b| BulkView {
                     rate: check::num(b.rate, lang),
-                    currency: b.have_text.clone(),
+                    currency: name(&b.have_text),
+                    icon: icon(&b.have_text),
                     norm: b.div.map(|d| money(Some(d))),
                     stock: check::num(b.stock, lang),
                     presence: b.presence,
@@ -867,15 +903,10 @@ impl State {
     }
 }
 
-/// O texto de um erro da rede, com o `retry` em segundos.
+/// O texto de um erro da rede: o mesmo do resto do app (`net_text`), com os segundos, o código HTTP e a mensagem
+/// do site no lugar.
 fn net_text(err: &NetError, dict: Dictionary) -> String {
-    let site = match &err.kind {
-        NetErrorKind::Site(texto) => texto.clone(),
-        NetErrorKind::Status(codigo) => codigo.to_string(),
-        _ => String::new(),
-    };
-    let n = err.retry.unwrap_or(0).to_string();
-    dict.tp(err.key(), &[("n", &n), ("site", &site)])
+    crate::net_text::error_text(dict, err)
 }
 
 fn problem_text(problem: &Problem, dict: Dictionary) -> String {
@@ -967,30 +998,65 @@ fn edit(plan: &mut PricePlan, command: PriceCommand, item_rarity: &str, range: f
     }
 }
 
+/// Um nome do jogo (item, base, único, gema, moeda) no idioma do jogo: o oficial do PoE2DB. O plano guarda tudo em
+/// inglês, porque é o que vai para o site; a tradução é só do que aparece. Nome que o PoE2DB não tem (o nome
+/// aleatório de um raro, que já vem no idioma em que foi copiado) fica como está.
+fn game_label(game: GameView<'_>, english: &str) -> String {
+    game.game_name(english, None)
+}
+
+/// O texto de um filtro no português do jogo: o modificador pela frase oficial ([`item_lang::stat_line_pt`]), a
+/// propriedade pelo rótulo do cliente em português (`Escudo de Energia: 600`). O que não acha fica em inglês, como
+/// o plano guarda (o "DPS" das armas, que é conta do app e não texto do jogo, por exemplo).
+fn stat_text_pt(stat: &StatFilter, texts: Option<&StatTexts>) -> String {
+    let translated = match stat.kind {
+        StatKind::Prop | StatKind::Map => stat.text.split_once(": ").and_then(|(label, value)| {
+            // O filtro do waystone encurta "Monster Pack Size" para "Pack Size".
+            let pt = item_lang::pt_label(label).or_else(|| item_lang::pt_label(&format!("Monster {label}")))?;
+            Some(format!("{pt}: {value}"))
+        }),
+        StatKind::Stat => item_lang::stat_line_pt(&stat.text, &stat.trade_id, texts.unwrap_or(&StatTexts::new())),
+    };
+    translated.unwrap_or_else(|| stat.text.clone())
+}
+
+/// A classe do item no idioma do jogo. O plano a guarda no singular (`Body Armour`); o PoE2DB tem a do jogo, no plural
+/// (`Body Armours` = Peitorais). O que não é classe (a base, nos únicos) cai no [`game_label`].
+fn class_label(game: GameView<'_>, class: &str) -> String {
+    if game.names == GameNames::En {
+        return class.to_owned();
+    }
+    game.data
+        .pt_name(class, Some(NameKind::Classes))
+        .or_else(|| game.data.pt_name(&format!("{class}s"), Some(NameKind::Classes)))
+        .map_or_else(|| game_label(game, class), str::to_owned)
+}
+
 fn plan_view(
     plan: &PricePlan,
     check: &Check,
     dict: Dictionary,
     values: &CurrencyValues,
     core: CoreCurrency,
-    lang: UiLang,
+    game: GameView<'_>,
     augments: &[price::Augment],
 ) -> PlanView {
     let f = &plan.filters;
+    let lang = game.lang;
     let subtitle = match (plan.subtitle.is_empty(), plan.subtitle_level) {
         (true, Some(n)) => dict.tp("price.gemLevelN", &[("n", &n.to_string())]),
-        _ => plan.subtitle.clone(),
+        _ => game_label(game, &plan.subtitle),
     };
     let category = if plan.can_toggle_base {
         if f.by_base {
-            plan.base_type.clone().unwrap_or_default()
+            game_label(game, plan.base_type.as_deref().unwrap_or_default())
         } else {
-            format!("{}: {}", dict.t("price.category"), plan.category_label)
+            format!("{}: {}", dict.t("price.category"), class_label(game, &plan.category_label))
         }
     } else if plan.is_waystone || plan.gem.is_some() {
-        format!("{}: {}", dict.t("price.category"), plan.fixed_label)
+        format!("{}: {}", dict.t("price.category"), class_label(game, &plan.fixed_label))
     } else {
-        plan.fixed_label.clone()
+        class_label(game, &plan.fixed_label)
     };
     let stats: Vec<StatView> = plan
         .stats
@@ -1027,20 +1093,24 @@ fn plan_view(
                 .map(|c| format!("{}{}%", if c > 0.0 { "+" } else { "" }, check::num(c, lang)))
                 .unwrap_or_default(),
             spark: check::spark_points(&r.spark),
-            related: r.related.iter().map(|x| (x.name.clone(), money(x.div))).collect(),
+            related: r.related.iter().map(|x| (x.name.clone(), money(x.div), None)).collect(),
             has_url: !r.url.is_empty(),
         }
     });
     PlanView {
-        title: plan.title.clone(),
+        title: game_label(game, &plan.title),
         subtitle,
         rarity: plan.rarity.clone(),
         mode: if plan.mode == PriceMode::Bulk { Mode::Bulk } else { Mode::Search },
+        icon: None,
         reason: plan
             .reason
             .as_ref()
             .filter(|_| plan.mode == PriceMode::Search)
-            .map(|key| dict.tp(key, &[("cls", plan.reason_arg.as_deref().unwrap_or("?"))])),
+            .map(|key| {
+                let class = plan.reason_arg.as_deref().filter(|c| *c != "?").map(|c| class_label(game, c));
+                dict.tp(key, &[("cls", class.as_deref().unwrap_or("?"))])
+            }),
         category,
         can_toggle_base: plan.can_toggle_base,
         corrupted: f.corrupted,
@@ -1064,7 +1134,7 @@ fn plan_view(
             .collect(),
         enabled_count: plan.stats.iter().filter(|s| s.enabled).count(),
         total_count: plan.stats.len(),
-        candidates: plan.candidates.clone(),
+        candidates: plan.candidates.iter().map(|name| (name.clone(), game_label(game, name))).collect(),
         quality: can_quality.then(|| (plan.sim_quality.unwrap_or(plan.item_quality), plan.sim_quality.map(|_| plan.item_quality))),
         stats,
         hidden_count: plan.stats.iter().filter(|s| s.hidden).count(),
@@ -1125,6 +1195,8 @@ mod testes {
     use std::sync::Mutex;
     use std::time::Duration;
 
+    use gde_core::config::GameNames;
+    use gde_core::UiLang;
     use gde_core::overlay::{Point, Screen};
     use gde_net::{ExchangeResult, Leagues, NinjaLine, NinjaPrices, SearchResult, TradeData};
     use serde_json::json;
@@ -1160,11 +1232,16 @@ mod testes {
 
     fn listas() -> TradeData {
         TradeData {
-            stats: json!([{ "id": "explicit", "label": "Explicit", "entries": [
-                { "id": "explicit.life", "text": "+# to maximum Life", "type": "explicit" },
-                { "id": "explicit.es", "text": "+# to maximum Energy Shield", "type": "explicit" },
-                { "id": "explicit.esinc", "text": "#% increased Energy Shield", "type": "explicit" }
-            ]}]),
+            stats: json!([
+                { "id": "explicit", "label": "Explicit", "entries": [
+                    { "id": "explicit.life", "text": "+# to maximum Life", "type": "explicit" },
+                    { "id": "explicit.es", "text": "+# to maximum Energy Shield", "type": "explicit" },
+                    { "id": "explicit.esinc", "text": "#% increased Energy Shield", "type": "explicit" }
+                ]},
+                { "id": "pseudo", "label": "Pseudo", "entries": [
+                    { "id": "pseudo.pseudo_total_life", "text": "+# total maximum Life", "type": "pseudo" }
+                ]}
+            ]),
             items: json!([{ "entries": [{ "name": "Headhunter", "type": "Leather Belt", "flags": { "unique": true } }] }]),
             statics: json!([{ "id": "Currency", "label": "Currency", "entries": [
                 { "id": "exalted", "text": "Exalted Orb", "image": "/ex.png" },
@@ -1172,6 +1249,23 @@ mod testes {
                 { "id": "chaos", "text": "Chaos Orb" },
                 { "id": "swift-alloy", "text": "Swift Alloy" }
             ]}]),
+        }
+    }
+
+    /// As mesmas listas, como o site em português escreve (mesmos ids; o total "pseudo" é só do site).
+    fn listas_pt() -> TradeData {
+        TradeData {
+            stats: json!([
+                { "id": "explicit", "label": "Explícito", "entries": [
+                    { "id": "explicit.life", "text": "+# de vida máxima", "type": "explicit" },
+                    { "id": "explicit.es", "text": "+# de escudo de energia máximo", "type": "explicit" },
+                    { "id": "explicit.esinc", "text": "Escudo de energia aumentado em #%", "type": "explicit" }
+                ]},
+                { "id": "pseudo", "label": "Pseudo", "entries": [
+                    { "id": "pseudo.pseudo_total_life", "text": "+# total de Vida máxima", "type": "pseudo" }
+                ]}
+            ]),
+            ..listas()
         }
     }
 
@@ -1189,7 +1283,7 @@ mod testes {
         }
         fn stats_pt(&self) -> Result<Arc<TradeData>, NetError> {
             self.anota("listas-pt".into());
-            Ok(Arc::new(listas()))
+            Ok(Arc::new(listas_pt()))
         }
         fn search(&self, league: &str, query: &Value) -> Result<SearchResult, NetError> {
             self.anota(format!("busca {league} {}", query["query"]["stats"][0]["filters"].as_array().map_or(0, Vec::len)));
@@ -1269,9 +1363,16 @@ mod testes {
         roda(state, site, cfg, first)
     }
 
+    /// Os dados do jogo de verdade (ícones e nomes em português), os mesmos que o app passa.
+    fn dados() -> &'static GameData {
+        static DADOS: std::sync::LazyLock<GameData> =
+            std::sync::LazyLock::new(|| GameData::load().expect("os dados embutidos abrem"));
+        &DADOS
+    }
+
     fn quadro(state: &State, cfg: &AppConfig) -> PriceView {
         let agora = gde_core::price_check::iso_ms("2026-12-02T12:00:00Z").unwrap();
-        state.frame(cfg, agora).expect("a janela está à vista").view
+        state.frame(cfg, dados(), agora).expect("a janela está à vista").view
     }
 
     /// O caminho inteiro de um raro: as listas e a liga, o câmbio de moedas junto com a busca, e as duas páginas
@@ -1308,6 +1409,7 @@ mod testes {
         // O câmbio chegou: 1 exalted = 0,01 div = 1 ex (moeda núcleo), e a estimativa dos raros aparece.
         let r = &v.result.rows[0];
         assert_eq!((r.price.as_str(), r.currency.as_str(), r.ago.as_str()), ("1", "Exalted Orb", "há 1 h"));
+        assert_eq!(r.icon.as_deref(), Some("icons/ninja/currency-exalted.png"), "o ícone da moeda vai junto");
         assert!(r.tip.is_some());
         let estimativa = v.result.estimate.as_ref().unwrap();
         assert_eq!((estimativa.low.as_str(), estimativa.mid.as_str()), ("1 ex", "6 ex"));
@@ -1317,8 +1419,16 @@ mod testes {
         let mut com_vendedor = cfg.clone();
         com_vendedor.price.show_seller = true;
         let agora = gde_core::price_check::iso_ms("2026-12-02T12:00:00Z").unwrap();
-        let v = state.frame(&com_vendedor, agora).unwrap().view;
+        let v = state.frame(&com_vendedor, dados(), agora).unwrap().view;
         assert_eq!(v.result.rows[0].seller.as_deref(), Some("contaid0"));
+        // O nome da moeda segue o idioma do jogo, não o da interface.
+        let mut em_portugues = cfg.clone();
+        em_portugues.ui.game_names = GameNames::Pt;
+        let v = state.frame(&em_portugues, dados(), agora).unwrap().view;
+        assert_eq!(v.result.rows[0].currency, "Orbe Exaltado");
+        let mut em_ingles = em_portugues.clone();
+        (em_ingles.ui.lang, em_ingles.ui.game_names) = (UiLang::En, GameNames::En);
+        assert_eq!(state.frame(&em_ingles, dados(), agora).unwrap().view.result.rows[0].currency, "Exalted Orb");
     }
 
     /// A segunda checagem já tem as listas, a liga e o câmbio: só a busca e os anúncios saem.
@@ -1377,9 +1487,12 @@ mod testes {
         let dict = Dictionary::new(UiLang::PtBr);
         // A frase vem da outra frente (net.err.*); o número entra no lugar de {n}, se a frase tiver.
         let err = NetError::retry_in(NetErrorKind::MustWait, 12);
-        assert_eq!(net_text(&err, dict), dict.tp(err.key(), &[("n", "12"), ("site", "")]));
+        assert!(net_text(&err, dict).contains("12"), "{}", net_text(&err, dict));
         let site = NetError::new(NetErrorKind::Site("Query is too complex".into()));
-        assert_eq!(net_text(&site, dict), dict.tp(site.key(), &[("n", "0"), ("site", "Query is too complex")]));
+        assert!(net_text(&site, dict).contains("Query is too complex"));
+        // A resposta fora do comum mostra o código: antes saía "({code})".
+        let status = net_text(&NetError::new(NetErrorKind::Status(502)), dict);
+        assert!(status.contains("502") && !status.contains('{'), "{status}");
     }
 
     #[test]
@@ -1433,7 +1546,31 @@ mod testes {
         let moedas: Vec<&str> = v.result.bulk.iter().map(|b| b.currency.as_str()).collect();
         assert_eq!(moedas, ["Exalted Orb", "Chaos Orb"]);
         assert_eq!(v.result.bulk[0].norm.as_deref(), Some("2 ex"));
+        // Cada moeda leva o ícone embutido; a Swift Alloy não tem o dela no app, e fica só com o nome.
+        let icones: Vec<Option<&str>> = v.result.bulk.iter().map(|b| b.icon.as_deref()).collect();
+        assert_eq!(icones, [Some("icons/ninja/currency-exalted.png"), Some("icons/ninja/currency-chaos.png")]);
+        assert_eq!(plano.icon, None);
         let referencia = plano.reference.as_ref().unwrap();
+        let vizinhas: Vec<(&str, Option<&str>)> =
+            referencia.related.iter().map(|(nome, _, icone)| (nome.as_str(), icone.as_deref())).collect();
+        assert_eq!(
+            vizinhas,
+            [("Exalted Orb", Some("icons/ninja/currency-exalted.png")), ("Chaos Orb", Some("icons/ninja/currency-chaos.png"))]
+        );
+        // Com o jogo em português, o nome escrito é o oficial do PoE2DB; o ícone continua achado pelo inglês.
+        let mut em_portugues = cfg.clone();
+        em_portugues.ui.game_names = GameNames::Pt;
+        let agora = gde_core::price_check::iso_ms("2026-12-02T12:00:00Z").unwrap();
+        let v = state.frame(&em_portugues, dados(), agora).unwrap().view;
+        let moedas: Vec<(&str, Option<&str>)> =
+            v.result.bulk.iter().map(|b| (b.currency.as_str(), b.icon.as_deref())).collect();
+        assert_eq!(
+            moedas,
+            [("Orbe Exaltado", Some("icons/ninja/currency-exalted.png")), ("Orbe do Caos", Some("icons/ninja/currency-chaos.png"))]
+        );
+        let vizinhas: Vec<&str> =
+            v.plan.as_ref().unwrap().reference.as_ref().unwrap().related.iter().map(|(nome, ..)| nome.as_str()).collect();
+        assert_eq!(vizinhas, ["Orbe Exaltado", "Orbe do Caos"]);
         assert_eq!(referencia.value, "2 ex");
         assert_eq!(referencia.stack.as_deref(), Some("Pilha de 6: 12 ex"));
         assert!(referencia.has_url);
@@ -1442,6 +1579,92 @@ mod testes {
         assert_eq!(efeitos, [Effect::Open("https://www.pathofexile.com/trade2/exchange/poe2/Fate%20of%20the%20Vaal/Ex9".into())]);
         let efeitos = state.update(Message::Command(PriceCommand::OpenNinja), &cfg);
         assert_eq!(efeitos, [Effect::Open("https://poe.ninja/poe2/economy/fateofthevaal/currency/swift alloy".into())]);
+    }
+
+    /// Com o jogo em português, o topo da janela usa os nomes oficiais do PoE2DB: o item, a base e a classe. O que vai
+    /// para o site continua em inglês.
+    #[test]
+    fn o_topo_segue_o_idioma_do_jogo() {
+        let site = Site::com(1);
+        let mut cfg = config();
+        cfg.ui.game_names = GameNames::Pt;
+        let topo = |state: &State, cfg: &AppConfig| {
+            let plano = quadro(state, cfg).plan.unwrap();
+            (plano.title, plano.subtitle, plano.category)
+        };
+        let mut state = State::default();
+        abre(&mut state, &site, &cfg, ARMADURA, false);
+        // O nome aleatório do raro não é do PoE2DB: fica como veio.
+        assert_eq!(topo(&state, &cfg), ("Pain Guardian".into(), "Traje Sacramental".into(), "Categoria: Peitorais".into()));
+        state.update(Message::Command(PriceCommand::ByBase), &cfg);
+        assert_eq!(topo(&state, &cfg).2, "Traje Sacramental");
+        assert_eq!(state.check.as_ref().unwrap().plan.as_ref().unwrap().base_type.as_deref(), Some("Sacramental Robe"));
+
+        let mut state = State::default();
+        abre(&mut state, &site, &cfg, include_str!("../../gde-core/tests/itens/gema-herald-of-ice.txt"), false);
+        let (titulo, _, categoria) = topo(&state, &cfg);
+        assert_eq!((titulo.as_str(), categoria.as_str()), ("Arauto Glacial", "Categoria: Gemas de Habilidade"));
+
+        let mut state = State::default();
+        abre(&mut state, &site, &cfg, include_str!("../../gde-core/tests/itens/elmo-unico-ironride.txt"), false);
+        assert_eq!(topo(&state, &cfg), ("Montaria de Ferro".into(), "Elmo com Viseira".into(), "Elmo com Viseira".into()));
+
+        let mut state = State::default();
+        abre(&mut state, &site, &cfg, include_str!("../../gde-core/tests/itens/waystone-t15-barren-frontier.txt"), false);
+        assert_eq!(topo(&state, &cfg), ("Pedra-guia (Nível 15)".into(), String::new(), "Categoria: Pedras-guia".into()));
+
+        // O único não identificado: o botão mostra o nome em português e devolve o inglês, que é o que o site conhece.
+        let mut state = State::default();
+        let cinto = "Item Class: Belts\nRarity: Unique\nLeather Belt\n--------\nItem Level: 80\n--------\nUnidentified\n";
+        abre(&mut state, &site, &cfg, cinto, false);
+        let plano = quadro(&state, &cfg).plan.unwrap();
+        assert_eq!(plano.candidates, [("Headhunter".to_owned(), "Caça-cabeças".to_owned())]);
+        state.update(Message::Command(PriceCommand::PickUnique(plano.candidates[0].0.clone())), &cfg);
+        assert_eq!(state.check.as_ref().unwrap().plan.as_ref().unwrap().unique.as_ref().unwrap().name, "Headhunter");
+        assert_eq!(topo(&state, &cfg).0, "Caça-cabeças");
+
+        // Com o jogo em inglês, nada muda.
+        cfg.ui.game_names = GameNames::En;
+        let mut state = State::default();
+        abre(&mut state, &site, &cfg, ARMADURA, false);
+        assert_eq!(topo(&state, &cfg), ("Pain Guardian".into(), "Sacramental Robe".into(), "Categoria: Body Armour".into()));
+    }
+
+    /// Com o jogo em português, a lista de modificadores também: a frase do PoE2DB, o rótulo da propriedade como o
+    /// cliente escreve e, depois de um item copiado em português, o total "pseudo" como o site em português escreve.
+    #[test]
+    fn os_modificadores_seguem_o_idioma_do_jogo() {
+        let site = Site::com(1);
+        let mut cfg = config();
+        cfg.ui.game_names = GameNames::Pt;
+        let linhas = |state: &State, cfg: &AppConfig| -> Vec<String> {
+            quadro(state, cfg).plan.unwrap().stats.into_iter().map(|s| s.text).collect()
+        };
+        // Item copiado em inglês: sem as listas em português, o total "pseudo" fica como o site em inglês escreve.
+        let mut state = State::default();
+        abre(&mut state, &site, &cfg, ARMADURA, false);
+        let vistas = linhas(&state, &cfg);
+        assert!(vistas.contains(&"+46 total maximum Life".to_owned()), "{vistas:?}");
+        assert!(vistas.contains(&"Escudo de Energia: 600".to_owned()), "{vistas:?}");
+        assert!(vistas.contains(&"Escudo de energia aumentado em 42%".to_owned()), "{vistas:?}");
+        // O que vai para o site continua em inglês.
+        let plano = state.check.as_ref().unwrap().plan.as_ref().unwrap();
+        assert!(plano.stats.iter().any(|s| s.text == "42% increased Energy Shield"));
+
+        // Item copiado do cliente em português: as listas do site em português chegam junto.
+        let anel = "Classe do Item: Anéis\nRaridade: Raro\nPresságio Fatal\nAnel de Ouro\n--------\nNível do Item: 20\n--------\n+46(42-49) de vida máxima\n";
+        let mut state = State::default();
+        let ask = Ask { text: anel.into(), locked: false, spot: lugar(), blocked: false };
+        let first = state.start(ask, &cfg, &dados().names_reverse, Instant::now());
+        roda(&mut state, &site, &cfg, first);
+        assert!(site.pedidos().contains(&"listas-pt".to_owned()));
+        state.update(Message::Command(PriceCommand::ShowHidden), &cfg);
+        let vistas = linhas(&state, &cfg);
+        assert_eq!(vistas, ["+46 total de Vida máxima", "+46 de vida máxima"]);
+
+        // Com o jogo em inglês, tudo como o plano guarda.
+        cfg.ui.game_names = GameNames::En;
+        assert_eq!(linhas(&state, &cfg), ["+46 total maximum Life", "+46 to maximum Life"]);
     }
 
     /// Mexer num filtro não busca: só acende o botão. A busca sai no clique, já com o filtro.
@@ -1589,7 +1812,7 @@ mod testes {
         let (site, cfg) = (Site::com(12), config());
         let mut state = State::default();
         abre(&mut state, &site, &cfg, ARMADURA, false);
-        let frame = state.frame(&cfg, 0).unwrap();
+        let frame = state.frame(&cfg, dados(), 0).unwrap();
         assert!(frame.view.result.rows.iter().all(|r| r.tip.is_some()));
         let pedido = Request::Price(Some(Box::new(frame)));
         let texto = line(&pedido).unwrap();
@@ -1679,7 +1902,12 @@ mod testes {
             }
         }
         // O termo do jogo segue o idioma do jogo.
-        let pt = Dictionary::new(UiLang::En).with_game(gde_core::config::GameNames::Pt);
+        let pt = Dictionary::new(UiLang::En).with_game(GameNames::Pt);
         assert_eq!(pt.t("pcheck.tag.rune"), "runa");
+        // As moedas do filtro também, encurtadas do nome oficial (Orbe Exaltado, Orbe do Caos, Orbe Divino).
+        let filtro: Vec<String> = ["exalted", "chaos", "divine"].iter().map(|o| pt.t(&currency_key(o))).collect();
+        assert_eq!(filtro, ["Exaltado", "Caos", "Divino"]);
+        let en = Dictionary::new(UiLang::PtBr);
+        assert_eq!(en.t(&currency_key("exalted")), "Exalted", "jogo em inglês, interface em português");
     }
 }

@@ -495,6 +495,8 @@ pub struct PtDicts {
     pub items: HashMap<String, String>,
     /// Itens, gemas, únicos e moedas das listas do trade.
     pub names: HashMap<String, String>,
+    /// O caminho de volta, para mostrar: o molde de cada id em inglês e em português ([`build_stat_texts`]).
+    pub stat_texts: StatTexts,
 }
 
 impl PtDicts {
@@ -507,8 +509,63 @@ impl PtDicts {
             uniques: names.uniques.clone(),
             items: names.items.clone(),
             names: trade_names,
+            stat_texts: StatTexts::new(),
         }
     }
+
+    /// Os mesmos dicionários, com os moldes por id para traduzir de volta o que a janela de preço mostra.
+    #[must_use]
+    pub fn with_stat_texts(mut self, stat_texts: StatTexts) -> Self {
+        self.stat_texts = stat_texts;
+        self
+    }
+}
+
+// ─────────────────────────── a volta, para mostrar ───────────────────────────
+
+/// Id do modificador no site de trade → o molde em inglês e o em português (`# to maximum Life`, `# de vida máxima`).
+pub type StatTexts = HashMap<String, (String, String)>;
+
+/// Cruza as duas listas de modificadores pelo id, no sentido contrário do [`build_stat_map`]: para mostrar em
+/// português o filtro que o plano guarda em inglês.
+pub fn build_stat_texts(pt_stats: &[StatGroup], en_stats: &[StatGroup]) -> StatTexts {
+    let pt_by_id: HashMap<&str, &str> =
+        pt_stats.iter().flat_map(|grupo| &grupo.entries).map(|e| (e.id.as_str(), e.text.as_str())).collect();
+    en_stats
+        .iter()
+        .flat_map(|grupo| &grupo.entries)
+        .filter_map(|e| pt_by_id.get(e.id.as_str()).map(|pt| (e.id.clone(), (e.text.clone(), (*pt).to_owned()))))
+        .collect()
+}
+
+/// O molde do site sem o que a linha do item não tem: o sinal da frente (o site escreve `# to maximum Life`, o item
+/// `+46 to maximum Life`) e o ` (Local)` do fim.
+fn bare_mold(mold: &str) -> &str {
+    mold.strip_suffix(" (Local)").unwrap_or(mold).trim_start_matches(['+', '-'])
+}
+
+/// Uma linha de filtro da checagem de preço (em inglês, com os números do item) no português do jogo.
+///
+/// Primeiro a frase oficial do PoE2DB (`modificadores.tsv`), a mesma dos guias. O que a tabela não tem (implícitos,
+/// runas, modificadores de únicos, os totais "pseudo" do site) vem da lista do site de trade em português, pelo id do
+/// filtro: só quando o molde em inglês do site é o da linha, e os números voltam na mesma ordem. `None` quando
+/// nenhuma das duas acha: a linha fica em inglês.
+pub fn stat_line_pt(en: &str, trade_id: &str, texts: &StatTexts) -> Option<String> {
+    if crate::guides::has_mold(en) {
+        return Some(crate::guides::mod_line(en, crate::config::GameNames::Pt));
+    }
+    let (en_mold, pt_mold) = texts.get(trade_id)?;
+    let (mold, numbers) = crate::guides::mold_of(en);
+    let sign_len = mold.len() - mold.trim_start_matches(['+', '-']).len();
+    let (sign, mold) = mold.split_at(sign_len);
+    let pt = bare_mold(pt_mold);
+    (bare_mold(en_mold) == mold && !pt.contains('\n') && pt.matches('#').count() == numbers.len())
+        .then(|| format!("{sign}{}", crate::guides::fill(pt, &numbers)))
+}
+
+/// O rótulo de uma propriedade do item (`Energy Shield`) como o cliente em português escreve (`Escudo de Energia`).
+pub fn pt_label(en: &str) -> Option<&'static str> {
+    LABELS.iter().find(|(_, ingles)| *ingles == en).map(|(pt, _)| *pt)
 }
 
 // ─────────────────────────── a tradução ───────────────────────────
@@ -841,6 +898,60 @@ Corrompido";
             .uniques
             .insert("Espelho de Kalandra".into(), "Mirror of Kalandra".into());
         PtDicts::new(&nomes, build_stat_map(&pt, &en), HashMap::new())
+    }
+
+    /// Os moldes de verdade dos dois sites (lidos em 02/12/2026): o site tira o sinal da frente e marca o local.
+    fn moldes() -> StatTexts {
+        let grupo = |pares: &[(&str, &str)]| {
+            vec![StatGroup {
+                entries: pares.iter().map(|(id, text)| StatEntry { id: (*id).into(), text: (*text).into() }).collect(),
+            }]
+        };
+        let en = grupo(&[
+            ("explicit.stat_3299347043", "# to maximum Life"),
+            ("explicit.stat_53045048", "# to Evasion Rating (Local)"),
+            ("rune.stat_bonded", "Bonded: # to maximum Mana"),
+            ("pseudo.pseudo_total_life", "+# total maximum Life"),
+            ("explicit.so_em_ingles", "# to Frobnication"),
+        ]);
+        let pt = grupo(&[
+            ("explicit.stat_3299347043", "# de vida máxima"),
+            ("explicit.stat_53045048", "# de evasão (Local)"),
+            ("rune.stat_bonded", "Vinculado: # de mana máximo"),
+            ("pseudo.pseudo_total_life", "+# total de Vida máxima"),
+        ]);
+        build_stat_texts(&pt, &en)
+    }
+
+    #[test]
+    fn a_linha_do_filtro_volta_para_o_portugues_do_jogo() {
+        let moldes = moldes();
+        assert_eq!(moldes.len(), 4, "id que só existe em inglês fica de fora");
+        // A frase do PoE2DB vem primeiro, mesmo com o molde do site à mão.
+        assert_eq!(
+            stat_line_pt("+46 to maximum Life", "explicit.stat_3299347043", &moldes).as_deref(),
+            Some("+46 de vida máxima")
+        );
+        // O que a tabela do PoE2DB não tem vem do site: com o sinal do item e sem o "(Local)".
+        assert_eq!(
+            stat_line_pt("Bonded: 30 to maximum Mana", "rune.stat_bonded", &moldes).as_deref(),
+            Some("Vinculado: 30 de mana máximo")
+        );
+        assert_eq!(
+            stat_line_pt("+46 total maximum Life", "pseudo.pseudo_total_life", &moldes).as_deref(),
+            Some("+46 total de Vida máxima")
+        );
+        // Molde do site diferente da linha (outro texto no mesmo id), id desconhecido ou sem par: fica em inglês.
+        assert_eq!(stat_line_pt("Bonded: 30 to maximum Life", "rune.stat_bonded", &moldes), None);
+        assert_eq!(stat_line_pt("+5 to Frobnication", "explicit.so_em_ingles", &moldes), None);
+        assert_eq!(stat_line_pt("Algo sem molde 3", "", &StatTexts::new()), None);
+    }
+
+    #[test]
+    fn rotulo_da_propriedade_no_portugues_do_cliente() {
+        assert_eq!(pt_label("Energy Shield"), Some("Escudo de Energia"));
+        assert_eq!(pt_label("Item Rarity"), Some("Raridade de Itens"));
+        assert_eq!(pt_label("Physical DPS"), None);
     }
 
     #[test]

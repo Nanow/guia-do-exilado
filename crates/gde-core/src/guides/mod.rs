@@ -416,7 +416,7 @@ pub fn has_mold(en: &str) -> bool {
     game_mods().iter().any(|line| line.en == mold)
 }
 
-fn fill(mold: &str, numbers: &[String]) -> String {
+pub(crate) fn fill(mold: &str, numbers: &[String]) -> String {
     let mut out = String::with_capacity(mold.len() + 8);
     let mut numbers = numbers.iter();
     for c in mold.chars() {

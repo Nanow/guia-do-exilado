@@ -12,7 +12,7 @@
 //!
 //! Só lê propriedade de janela. Nunca abre o processo do jogo, nunca lê memória.
 
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 use gde_core::overlay::{Point, Screen};
 use regex::Regex;
@@ -97,19 +97,45 @@ impl GameMatcher {
         Strategy::None
     }
 
-    /// Último recurso: o nome do executável dono da janela.
+    /// Os testes: a mesma regra, lendo o `/proc` na hora.
+    #[cfg(test)]
+    fn match_by_exe(&self, pid: u32, title: &str) -> Strategy {
+        self.match_exe_name(process_exe_name(pid).as_deref(), title)
+    }
+
+    /// Último recurso: o nome do executável dono da janela, lido do `/proc` (o [`ExeCache`] evita ler a cada pulso).
     ///
     /// O conteúdo lido do `/proc` serve só para esta comparação e **não** vai para o `debug.log`:
     /// a linha de comando de um processo pode ter caminho pessoal dentro.
-    fn match_by_exe(&self, pid: u32, title: &str) -> Strategy {
-        let Some(nome) = process_exe_name(pid) else { return Strategy::None };
-        if !re_poe_exe().is_match(&nome) {
+    fn match_exe_name(&self, nome: Option<&str>, title: &str) -> Strategy {
+        let Some(nome) = nome else { return Strategy::None };
+        if !re_poe_exe().is_match(nome) {
             return Strategy::None;
         }
         if title.trim().eq_ignore_ascii_case(POE1_TITLE) {
             return Strategy::None;
         }
         Strategy::Executable
+    }
+}
+
+/// O nome do executável da última janela que estava na frente. Enquanto a mesma janela, do mesmo processo, fica na
+/// frente, o `/proc` não é lido de novo: antes era lido a cada pulso (250 ms), como o app em Electron, que guardava
+/// por janela, não fazia. Só em memória, e nunca vai para o log.
+#[derive(Default)]
+struct ExeCache(Mutex<Option<(Window, u32, Option<String>)>>);
+
+impl ExeCache {
+    fn name(&self, window: Window, pid: u32, read: impl FnOnce(u32) -> Option<String>) -> Option<String> {
+        let mut guardado = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((janela, processo, nome)) = guardado.as_ref() {
+            if *janela == window && *processo == pid {
+                return nome.clone();
+            }
+        }
+        let nome = read(pid);
+        *guardado = Some((window, pid, nome.clone()));
+        nome
     }
 }
 
@@ -179,6 +205,7 @@ pub struct X11Focus {
     net_supporting_wm_check: u32,
     /// Quantas vezes a área de transferência trocou de dono. `None` = este servidor não avisa.
     copies: Option<Copies>,
+    exe_cache: ExeCache,
 }
 
 /// As duas janelas são do mesmo programa? No X11 o começo do número é do programa, e o resto é dele usar.
@@ -208,6 +235,7 @@ impl X11Focus {
         let copies = watch_copies(&conn, root).map(|()| Copies::default());
         Some(Self {
             copies,
+            exe_cache: ExeCache::default(),
             net_supporting_wm_check: atom(&conn, "_NET_SUPPORTING_WM_CHECK"),
             net_active_window: atom(&conn, "_NET_ACTIVE_WINDOW"),
             net_client_list: atom(&conn, "_NET_CLIENT_LIST"),
@@ -233,7 +261,8 @@ impl X11Focus {
         let mut via = matcher.match_game(&classe, &titulo);
         if !via.matched() {
             let pid = self.pid_of(ativa);
-            via = matcher.match_by_exe(pid, &titulo);
+            let nome = self.exe_cache.name(ativa, pid, process_exe_name);
+            via = matcher.match_exe_name(nome.as_deref(), &titulo);
         }
         Some(Foreground {
             available: true,
@@ -537,6 +566,27 @@ mod tests {
         for nome in ["Main", "steam.exe", "pathofexile"] {
             assert!(!re_poe_exe().is_match(nome), "{nome}");
         }
+    }
+
+    /// A mesma janela do mesmo processo não lê o `/proc` de novo; outra janela, ou outro processo na mesma janela, lê.
+    #[test]
+    fn o_nome_do_executavel_e_lido_uma_vez_por_janela() {
+        let cache = ExeCache::default();
+        let leituras = std::cell::Cell::new(0);
+        let ler = |_: u32| {
+            leituras.set(leituras.get() + 1);
+            Some("PathOfExile.exe".to_owned())
+        };
+        for _ in 0..4 {
+            assert_eq!(cache.name(0x80_0001, 42, ler).as_deref(), Some("PathOfExile.exe"));
+        }
+        assert_eq!(leituras.get(), 1);
+        cache.name(0x80_0002, 42, ler);
+        cache.name(0x80_0002, 43, ler);
+        assert_eq!(leituras.get(), 3);
+        let matcher = GameMatcher::default();
+        assert_eq!(matcher.match_exe_name(Some("PathOfExileSteam.exe"), "Path of Exile 2"), Strategy::Executable);
+        assert_eq!(matcher.match_exe_name(None, ""), Strategy::None);
     }
 
     #[test]

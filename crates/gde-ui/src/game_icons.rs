@@ -33,6 +33,12 @@ pub fn by_name(icons: &HashMap<String, String>, english: &str) -> Option<Handle>
     icons.get(&english.to_lowercase()).and_then(|path| by_path(path))
 }
 
+/// O caminho do ícone de um item pelo nome em inglês, só se ele estiver embutido. É o que atravessa até o processo
+/// dos overlays, que não carrega o `icons.json` e acha a imagem com [`by_path`].
+pub fn path_by_name(icons: &HashMap<String, String>, english: &str) -> Option<String> {
+    icons.get(&english.to_lowercase()).filter(|path| HANDLES.contains_key(path.as_str())).cloned()
+}
+
 #[cfg(test)]
 mod testes {
     use std::collections::HashSet;
@@ -91,6 +97,15 @@ mod testes {
         assert!(by_name(&mapa, "Sovereign Alloy").is_some(), "as ligas são WebP");
         assert!(by_name(&mapa, "Orbe do Caos").is_none(), "a chave é o nome em inglês");
         assert!(by_name(&mapa, "Mirror of Nowhere").is_none());
+    }
+
+    #[test]
+    fn o_caminho_pelo_nome_so_quando_o_icone_esta_embutido() {
+        let mut mapa = mapa();
+        assert_eq!(path_by_name(&mapa, "Exalted Orb").as_deref(), Some("icons/ninja/currency-exalted.png"));
+        assert_eq!(path_by_name(&mapa, "Mirror of Nowhere"), None);
+        mapa.insert("orbe sem arquivo".into(), "icons/ninja/nao-existe.png".into());
+        assert_eq!(path_by_name(&mapa, "Orbe sem arquivo"), None, "caminho que o executável não tem não atravessa");
     }
 
     #[test]

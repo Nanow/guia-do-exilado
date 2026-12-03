@@ -23,8 +23,9 @@ O app tem dois modos de atalho (Configurações → Atalhos):
 
 - **Atalhos do sistema (recomendado no COSMIC):** você registra cada atalho no próprio desktop, chamando
   `guia-do-exilado --acao <id>`. O app não lê o teclado. O script `atalhos-cosmic.py` (em
-  `/usr/share/guia-do-exilado/` nos pacotes, ou na pasta do `.tar.gz`) registra todos de uma vez. Com o AppImage,
-  troque `guia-do-exilado` pelo caminho do arquivo `.AppImage`.
+  `/usr/share/guia-do-exilado/` nos pacotes, ou na pasta do `.tar.gz`) registra todos de uma vez: F6 a F10, e `Ctrl+D` e
+  `Ctrl+Alt+D` para a checagem de preço, que no desktop valem fora do jogo também (o terminal deixa de receber o `Ctrl+D`;
+  para tirar, `priceCheck= priceLocked=`). Com o AppImage, troque `guia-do-exilado` pelo caminho do arquivo `.AppImage`.
 - **Leitura do teclado (evdev):** o app lê `/dev/input`, filtra na hora só as combinações configuradas, só com o
   Path of Exile 2 em foco, e nunca grava tecla nenhuma em arquivo. Exige que seu usuário possa ler `/dev/input`
   (grupo `input`).

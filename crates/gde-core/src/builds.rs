@@ -201,14 +201,30 @@ fn optional(value: &str, max: usize) -> Option<String> {
     (!texto.is_empty()).then_some(texto)
 }
 
-/// Só endereço `https` sem espaço: é o único que o app abre.
+/// Só endereço `https` sem espaço: é o único que o app abre. Letra com acento vira `%C3%A7`, como o navegador
+/// escreve, porque quem abre o link (`gde_platform::system::open_url`) só aceita ASCII; e o que ele recusa (aspas,
+/// `<`, `>`, `{`, `}`, `|`, `\`, crase) é descartado já aqui, para a tela não mostrar link que não abre.
 fn url(value: &str) -> String {
     let texto = text(value, 400);
-    if texto.starts_with("https://") && texto.len() > 8 && !texto.chars().any(char::is_whitespace) {
-        texto
-    } else {
-        String::new()
+    if !texto.starts_with("https://") || texto.len() <= 8 || texto.chars().any(char::is_whitespace) {
+        return String::new();
     }
+    let recusado = |c: char| c.is_ascii_control() || matches!(c, '"' | '\\' | '<' | '>' | '`' | '{' | '}' | '|');
+    if texto.chars().any(recusado) {
+        return String::new();
+    }
+    let mut saida = String::with_capacity(texto.len());
+    for letra in texto.chars() {
+        if letra.is_ascii() {
+            saida.push(letra);
+        } else {
+            let mut bytes = [0; 4];
+            for byte in letra.encode_utf8(&mut bytes).bytes() {
+                saida.push_str(&format!("%{byte:02X}"));
+            }
+        }
+    }
+    saida
 }
 
 /// Imagem só de dentro do app (caminho relativo), nunca de endereço externo.
@@ -507,6 +523,11 @@ mod testes {
         assert_eq!(url("javascript:alert(1)"), "");
         assert_eq!(url("https://"), "");
         assert_eq!(url("https://com espaço"), "");
+        // Acento vira o escape do navegador, e o resultado é só ASCII (o que o sistema aceita abrir).
+        assert_eq!(url("https://exemplo.com/guia-ação"), "https://exemplo.com/guia-a%C3%A7%C3%A3o");
+        assert!(url("https://exemplo.com/çã").is_ascii());
+        assert_eq!(url("https://exemplo.com/a\"b"), "");
+        assert_eq!(url("https://exemplo.com/{x}"), "");
     }
 
     #[test]
@@ -533,6 +554,19 @@ mod testes {
         if let Some(resumo) = &catalogo.builds[0].summary_en {
             assert_eq!(&en.summary, resumo);
         }
+    }
+
+    /// Todo link com rótulo tem a versão em inglês: sem ela, a interface em inglês mostrava "Video · por J_Macc".
+    #[test]
+    fn todo_rotulo_de_link_tem_o_ingles() {
+        let catalogo = Catalog::load();
+        for build in &catalogo.builds {
+            for link in build.links.iter().filter(|link| !link.label.is_empty()) {
+                assert!(link.label_en.is_some(), "{}: {}", build.id, link.label);
+            }
+        }
+        let en = catalogo.in_lang(UiLang::En);
+        assert!(en.iter().flat_map(|build| &build.links).all(|link| !link.label.starts_with("por ")));
     }
 
     #[test]

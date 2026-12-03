@@ -72,6 +72,9 @@ IMPLIED.
 - Faixas de nível recomendadas por área: Exile-UI.
 - **Simulador de Craft** (`assets/data/craft/`): modificadores, pesos, essências e bases de cada classe de item,
   gerados das páginas do [poe2db](https://poe2db.tw/) por `scripts/importar-craft-poe2db.py`.
+- **Preços** (checagem de preço, Economia e o gasto do Craft): o câmbio e os preços de referência vêm do
+  [poe.ninja](https://poe.ninja/poe2), pedidos na hora, e os anúncios, do site de trade oficial da GGG (ver
+  [docs/PRIVACIDADE.md](docs/PRIVACIDADE.md)).
 
 ## Nomes em português
 

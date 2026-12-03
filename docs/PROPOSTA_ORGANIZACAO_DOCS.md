@@ -1,5 +1,9 @@
 # Proposta: como organizar documentos, regras e skills
 
+> **Histórico, do app em Electron.** A proposta é de 30/11/2026, anterior ao porte para Rust. Os caminhos, os comandos
+> (`ng build`, `dist:teste`, `check:i18n`) e as skills citados aqui são daquele app. A organização dos documentos que vale
+> hoje está no [STATUS.md](STATUS.md), em "Onde está cada coisa".
+
 Análise de 30/11/2026, **aplicada no mesmo dia** (com os ajustes listados abaixo). O diagnóstico (seções 1 e 2) descreve o estado *antes*
 da reorganização; a estrutura em vigor está no topo do [STATUS.md](STATUS.md).
 

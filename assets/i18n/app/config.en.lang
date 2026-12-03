@@ -39,7 +39,7 @@ set.hk.system = System shortcut
 set.hk.system.1 = Each action is a command, shown under its name: create a COSMIC custom shortcut that runs it. The system consumes the key, as on Windows.
 set.hk.system.2 = The keys on this screen still count for Help and for when the Guide runs in the mode that reads the keyboard.
 set.hk.more = Other actions by hotkey
-set.hk.script.d = The script in the Guide's folder creates the COSMIC shortcuts for you (F6 to F10), and only touches the lines that call the Guide.
+set.hk.script.d = The script in the Guide's folder creates the COSMIC shortcuts for you (F6 to F10, plus Ctrl+D and Ctrl+Alt+D for prices), and only touches the lines that call the Guide.
 
 # ── hotkeys: warnings ──
 set.hk.noInput = The Guide cannot read the keyboard

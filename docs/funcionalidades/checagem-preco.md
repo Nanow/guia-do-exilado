@@ -1,17 +1,269 @@
 # Checagem de preço
 
-Movida do `STATUS.md` (o título antigo dizia "novo, não publicado"; ela saiu na 0.5.3). O texto abaixo descreve a primeira fase; as melhorias seguintes estão em [../releases/NOTAS_TECNICAS_0.4-0.5.md](../releases/NOTAS_TECNICAS_0.4-0.5.md) (bloco 0.5.3). Estudo do Exiled Exchange 2 em [../ESTUDO_PRICE_CHECK.md](../ESTUDO_PRICE_CHECK.md).
+O jogador põe o mouse em cima de um item no jogo e aperta um atalho. O Guia copia o item, monta uma busca e mostra, numa
+janela por cima do jogo, os anúncios mais baratos do site de trade da GGG. Para moedas e outros itens empilháveis, mostra o
+mercado de câmbio e o preço de referência do poe.ninja. O modelo é o do Exiled Exchange 2 (estudo em
+[../ESTUDO_PRICE_CHECK.md](../ESTUDO_PRICE_CHECK.md)).
 
-Modelo do Exiled Exchange 2 (estudo em [ESTUDO_PRICE_CHECK.md](../ESTUDO_PRICE_CHECK.md)).
-- **Atalhos (editáveis em Configurações → Preço e Atalhos):** *fecha sozinho* (padrão Ctrl+D: fecha ao afastar o mouse; segurar o modificador mantém aberta) e *sem fechar sozinho* (padrão Ctrl+Alt+D: fecha com Esc, × ou clique fora).
-- **Janela:** abre ao lado do painel do jogo, do lado oposto ao cursor (fórmula do EE2: painel = 986/1600 da altura), 460 px a 1080p, sem roubar o foco do jogo (só pega o teclado ao clicar num campo de número e devolve o foco ao jogo no Enter).
-- **Entrada da tecla (igual ao EE2):** solta as teclas do atalho, aperta só os modificadores que faltam (Ctrl+Alt) e toca C, soltando 10 ms depois; atalhos registrados a cada 150 ms conforme o foco do jogo; a leitura da área de transferência roda a cada 40 ms enquanto espera o item.
-- **Faixa de cima (EE2):** vem por categoria ("Categoria: Amulet"); clicar troca para a base ("Gold Amulet") e de volta. Corrompido à direita (clique alterna). Até 20 anúncios, sem "mostrar mais" (o EE2 também não tem). Waystone: só "Waystone (Tier N)", sem nome nem iLvl. Tiers: T1 amarelo cheio, T2 verde, T3 dourado simples.
-- **Mods padrão (EE2):** nenhum mod vem marcado; só os pseudo-mods (resistência elemental, resistência a caos, vida), defesa pura/DPS elemental alto e, em waystones, raridade do item e dos monstros. Mods somados ficam em "Ocultos". Únicos com até 3 mods: todos marcados.
-- **Velocidade:** dados do site, liga e câmbio são aquecidos 4 s depois de abrir o app; busca + 2 páginas de anúncios em paralelo (~0,6 s com tudo quente); limites iniciais de taxa iguais aos que o site informa.
-- **Limites de taxa:** cada regra do servidor tem a própria lista de pedidos (como o RateLimiter do EE2). Antes, uma lista única fazia os pedidos que o servidor já contava na janela de 6 h parecerem "de agora" e bloqueava por minutos ("Aguarde 171 s").
-- **Foco:** a janela nunca rouba o foco do jogo: sem `<select>` nativo (lista própria), números ajustados com a roda do mouse (Shift = 10) e duplo clique para digitar (aí o foco volta ao jogo no Enter); rede de segurança devolve o foco ao jogo se ele for perdido logo depois de abrir a janela.
-- **Tamanho dos overlays:** o 100% agora é o que antes era 80% (`BASE_SCALE` em `main.cjs`; config versão 8 converte a escala antiga ÷ 0,8).
-- **Processo principal:** `electron/trade.cjs` (hosts `www.pathofexile.com` e `poe.ninja`; limites `X-Rate-Limit-*`; cache de 5 min; dados em disco por 12 h). **Angular:** `core/price/` e `price/price-check.component`.
-- **Testado** (EXE de teste, sem o jogo): buscas reais de anel, amuleto, waystone, único, gema e moeda, com capturas. **Falta testar no jogo:** os dois atalhos, abertura da janela, fechar sozinho/segurar Ctrl, digitar nos campos e voltar ao jogo.
-- **Limitações:** texto do item só em inglês; sem login/ligas privadas; sem anoint (Allocates), editor de runas nem previsão de raros. Prévia do anúncio, soquetes e demais filtros: ver o primeiro bloco "Em desenvolvimento (após a 0.5.2)".
+Este documento descreve o **app em Rust** (02/12/2026). O que vai pela rede: [../PRIVACIDADE.md](../PRIVACIDADE.md); por que
+isso respeita as regras da GGG: [../SEGURANCA.md](../SEGURANCA.md).
+
+Histórico: o texto nasceu no `STATUS.md` (o título antigo dizia "novo, não publicado"; a checagem saiu na 0.5.3 do app em
+Electron). As melhorias da 0.5.3 estão em [../releases/NOTAS_TECNICAS_0.4-0.5.md](../releases/NOTAS_TECNICAS_0.4-0.5.md) e
+foram todas portadas.
+
+> **Nada disto foi usado dentro do PoE 2.** E a busca, os anúncios e o câmbio nunca foram pedidos ao site de trade de verdade
+> pelo app em Rust: só com respostas de exemplo. O que falta conferir está no fim deste arquivo.
+
+## Os atalhos
+
+| Atalho | De fábrica | Como fecha |
+| --- | --- | --- |
+| `priceCheck` — "fecha sozinho" | `Ctrl+D` | Ao afastar o mouse. Segurar o modificador do atalho (o Ctrl) mantém aberta |
+| `priceLocked` — "sem fechar sozinho" | `Ctrl+Alt+D` | Pelo botão de fechar ou pelo mesmo atalho de novo |
+
+- Os dois mudam em **Configurações → Preço** (grupo Atalhos) e em **Configurações → Atalhos** (grupo Checagem de preço).
+- Só ficam no ar com **Ativar checagem de preço** ligado (Configurações → Preço; ligado de fábrica).
+- Como em todo atalho no Linux, há dois modos (ver [../LIMITACOES.md](../LIMITACOES.md)):
+  - **Atalho do sistema** (o padrão): o desktop chama `guia-do-exilado --acao priceCheck` ou `--acao priceLocked`. O
+    `scripts/atalhos-cosmic.py` registra as duas com as teclas de fábrica das Configurações, `Ctrl+D` e `Ctrl+Alt+D`
+    (decisão do mantenedor, 02/12/2026; antes ele não dava tecla nenhuma a elas). No desktop elas valem **fora do jogo
+    também**: o terminal e o navegador deixam de receber o `Ctrl+D`. O padrão só entra na primeira vez que o script roda;
+    quem já tinha os atalhos do Guia acrescenta com `python3 -I scripts/atalhos-cosmic.py priceCheck=Ctrl+D
+    priceLocked=Ctrl+Alt+D`, e tira com `priceCheck= priceLocked=`.
+  - **Leitura do teclado (evdev)**: o Guia reage às combinações das Configurações, só com o jogo em foco. A tecla não é
+    consumida: o jogo também recebe o `Ctrl+D`.
+- **No modo atalho do sistema**, a combinação do desktop pode ser outra que a das Configurações. O Guia pergunta ao
+  XWayland quais modificadores o jogador segura agora, em vez de supor os das Configurações: o que está segurado não é
+  apertado de novo, e o resto é (`ingame.rs`, `holding`). Até 02/12/2026 ele supunha, e com outra tecla no desktop (ou o
+  Ctrl já solto) o jogo recebia só `Alt+C`. A combinação das Configurações continua dizendo quais teclas soltar e qual
+  modificador segurado mantém a janela aberta no "fecha sozinho".
+
+O que acontece a cada aperto:
+
+- Só com o PoE 2 em foco. Fora dele, a ação é recusada e o motivo vai para o `debug.log`.
+- Enquanto a cópia anterior não chegou, outro aperto não conta (nem com um menu rápido aberto ou uma macro a caminho). E o
+  mesmo atalho é ignorado por **1,2 s** depois de a janela abrir: a tecla segurada se repete, e cada repetição seria uma busca
+  nova.
+- Com uma janela "sem fechar sozinho" aberta, o `Ctrl+Alt+D` de novo a fecha.
+- O popup de item, se estiver aberto, sai da frente.
+- Sem overlays (compositor sem `wlr-layer-shell`, como o GNOME), o atalho não faz nada.
+
+## Como o item chega
+
+1. **A cópia.** Pelo teclado virtual do Guia (`/dev/uinput`), um `Ctrl+Alt+C` por aperto. Antes, o Guia manda a soltura da
+   tecla do atalho (o `D`); no "sem fechar sozinho", também a dos modificadores. Depois aperta o `Ctrl` e o `Alt` que faltam —
+   no "fecha sozinho" não reaperta os do atalho, porque o jogador ainda os segura —, toca o `C` e solta tudo 10 ms depois, na
+   ordem inversa. Mesmo modelo do Exiled Exchange 2.
+2. **A leitura.** O Guia não lê a área de transferência à toa: conta pelo XWayland (XFixes) as cópias feitas do lado do jogo,
+   sem ler nada. Quando a contagem muda, ele lê 60 ms depois (o tempo de a cópia atravessar do X11 para o Wayland) e, se o
+   texto for o mesmo de antes, olha de novo 160 ms depois. Sem como contar as cópias, lê 220 ms depois do aperto. Enquanto
+   espera, olha a cada 40 ms, e desiste em 1,5 s. Só lê com o jogo em foco. O que havia antes na área de transferência não
+   volta: o item copiado fica lá.
+3. **Não é item** (mouse em lugar vazio): nada abre.
+4. **Cliente do jogo em português** (o texto começa com `Classe do Item:`): o item é traduzido para o inglês antes de ser lido,
+   com as listas do site em português (`br.pathofexile.com`). Se o jogador nunca escolheu o idioma do jogo à mão, o Guia
+   passa os nomes do jogo para português.
+
+## A janela
+
+- É uma superfície do `wlr-layer-shell`, na camada mais alta, no monitor do jogo, desenhada pelo processo dos overlays.
+  **Nunca pede o teclado**: o jogo continua com ele. A janela inteira recebe clique; fora dela, o clique vai para o jogo.
+- **Posição:** ao lado do painel lateral do jogo, do lado oposto ao cursor, colada no topo da tela. A conta é a do Exiled
+  Exchange 2: o painel ocupa 986/1600 da altura da tela.
+- **Tamanho:** 575 unidades de largura vezes o zoom dos overlays, que acompanha a altura da tela e o ajuste de Configurações →
+  Overlays → **Tamanho dos overlays**. Em 1080p, com 100%, são **518 px** (eram 460 px na 0.6.0; ver "Tamanho dos overlays",
+  abaixo). A altura é a do conteúdo, até a altura da tela menos 12 px; passou disso, o conteúdo rola por dentro.
+- **Fecha:**
+  - pelo botão de fechar, no topo;
+  - no "fecha sozinho", quando o mouse se afasta mais de 40 unidades (36 px em 1080p). Antes de o mouse entrar na janela, conta
+    a distância até o ponto do item; depois, até a própria janela. Nos primeiros 600 ms o mouse não a fecha. **Segurar um
+    modificador do atalho** (o Ctrl do `Ctrl+D`) a mantém aberta: o Guia lê só o estado dos modificadores no X11, nunca uma
+    tecla. O mouse encostado na janela conta como dentro, porque em cima do overlay o X11 deixa de ver o mouse e fica a última
+    posição, na borda;
+  - no "sem fechar sozinho", pelo mesmo atalho de novo;
+  - nos dois modos, **quando outra janela toma a frente do jogo** — inclusive o navegador aberto pelo botão "Trade ↗".
+  - **Não fecha com Esc nem com clique fora**, como fazia a 0.6.0: o app em Rust não lê o teclado nem o mouse do sistema.
+- **Em fullscreen sem bordas** o clique não chega à janela (o Wine prende o ponteiro). Ela mostra um aviso, e fecha pelo
+  atalho ou afastando o mouse.
+- **Números sem teclado:** a roda do mouse muda de 1 em 1, os botões − e + também, e o botão direito apaga o valor. Não há
+  como digitar (a 0.6.0 tinha duplo clique para digitar e Shift para pular de 10 em 10). As listas (anunciado há quanto
+  tempo, moeda, tipo de anúncio) abrem como botões dentro da própria janela.
+
+## O que a janela mostra
+
+- **Topo:** a liga, um alfinete no modo "sem fechar sozinho" e o botão de fechar. Embaixo, o nome do item na cor da raridade
+  e a base.
+- **Faixa de cima** (como no Exiled Exchange 2): vem pela categoria ("Categoria: Amulet"); clicar troca para a base ("Gold
+  Amulet") e de volta. Únicos, gemas e waystones têm faixa fixa. O corrompido fica à direita, e o clique alterna entre
+  qualquer, sim e não.
+- **Waystone:** só "Waystone (Tier N)", sem nome nem iLvl, e o corrompido começa em "qualquer".
+- **Chips:** nível do item, qualidade, soquetes, nível exigido (só o máximo), nível da gema e tier do waystone, conforme o
+  item. Fora de únicos, gemas e waystones, também a raridade (desligada → a do item → qualquer não único), "sem espelhados" e
+  "sem santificados". E quantos filtros estão marcados.
+- **Único não identificado:** a lista "Qual único?" traz os únicos daquela base; escolher um busca na hora.
+- **Simular qualidade:** recalcula a defesa e o dano físico para outra qualidade.
+- **Editor de runas:** simula encaixar runa, núcleo d'alma ou ídolo nos soquetes vazios. Sem busca por texto (a janela não
+  tem teclado): a lista rola com a roda.
+- **Modificadores:** cada um com mínimo e máximo, e o tier colorido (T1 verde, T2 amarelo, T3 laranja; na 0.6.0 eram T1
+  amarelo cheio, T2 verde e T3 dourado simples). Botões **Recolher/Expandir** e **Ocultos (N)**. As linhas que o site não
+  reconhece são só contadas ("N linha(s) do item não reconhecida(s)").
+- **Opções da busca:** anunciado há (qualquer data, último dia, 3 dias, 1 semana, 2 semanas, 1 mês, 2 meses), preço em
+  (qualquer moeda, Exalted, Chaos, Divine) e tipo de anúncio (Compra imediata, Compra imediata + presencial, Vendedor online,
+  Qualquer; o padrão vem de Configurações → Preço).
+- **Linha do resultado:** "Encontrados: N", o botão **Trade ↗** (abre a mesma busca no site) e **Pesquisar**, que acende
+  quando um filtro mudou depois da última busca.
+- **Anúncios:** até **20** (duas páginas de 10), sem "mostrar mais" — o Exiled Exchange 2 também não tem. Anúncios repetidos
+  do mesmo vendedor pelo mesmo preço viram uma linha. Colunas: preço, nível e qualidade (gemas), DPS (armas), iLvl (menos em
+  waystone), vendedor (só com **Mostrar vendedor** ligado) e há quanto tempo foi listado. Um ponto colorido diz se o vendedor
+  está online, ausente ou fora.
+- **Olho em cada linha:** passar o mouse mostra a **prévia do item** numa superfície própria, ao lado da janela (do lado com
+  mais espaço), alinhada à linha. Ela tem 380 unidades de largura (342 px em 1080p) e nunca recebe clique. O texto é o do
+  site, em inglês, como na 0.6.0.
+- **Estimativa (só raros):** a mediana e a faixa dos 10 anúncios mais baratos com preço conhecido, com a confiança: alta com
+  20 ou mais encontrados e pelo menos 8 desses preços; média com 5 ou mais encontrados; baixa no resto. É uma conta feita no
+  app, com os anúncios que o site já devolveu: nada vai a terceiros. Nos outros itens, aparecem o menor preço e a mediana.
+- **Preços:** em Divine; abaixo de 0,8 Divine, na moeda de Configurações → Preço → **Moeda para preços baixos** (Exalted ou
+  Chaos), pelo câmbio do poe.ninja.
+- **Câmbio** (moedas e itens empilháveis que o site tem no mercado de câmbio): as 12 ofertas mais baratas, com o preço por
+  unidade e o estoque. Em cima, a referência do poe.ninja: valor, total da pilha, mini-gráfico de 7 dias, variação e
+  "Parecidos" (dois itens de valor próximo de cada lado). Clicar na referência abre a página da moeda no poe.ninja (só a
+  página de Currency tem endereço conhecido). Aqui o "Trade ↗" abre `/trade2/exchange/...`; a 0.6.0 abria `/search/`. Não
+  conferido no site.
+
+## Mods marcados por padrão
+
+Modelo do Exiled Exchange 2, com a mesma regra da 0.6.0: **nenhum modificador vem marcado.** Vêm marcados só:
+
+- os **pseudo-mods**: resistência elemental total, resistência a caos total e vida máxima total, somados dos mods do item. Os
+  mods que entraram na soma vão para **Ocultos**;
+- a **defesa**, quando o item tem um tipo só (armadura, evasão ou escudo de energia). Híbrido: o jogador escolhe;
+- o **DPS elemental**, quando é pelo menos 15% do DPS total, e o **DPS físico**, quando é pelo menos 67%;
+- o **anoint** (a linha `Allocates X`), que vira filtro com opção;
+- em **waystones**: o tier (mínimo = máximo) e as propriedades `Item Rarity` e `Monster Rarity`. As outras (`Pack Size`,
+  `Monster Effectiveness`, `Waystone Drop Chance`, `Revives Available`) vêm desmarcadas, e os mods do waystone ficam
+  escondidos;
+- em **únicos**: sem pseudo-mods. Com até 3 mods à vista, todos marcados;
+- em item **Normal**, a raridade exata.
+
+O mínimo de cada filtro fica abaixo do valor do item, pela **Folga dos filtros** (Configurações → Preço; 10% de fábrica, de 0 a
+30%). Com a faixa do tier conhecida, desce uma fração da faixa, sem passar do mínimo do tier.
+
+## A rede
+
+- **Uma busca por aperto.** Busca de itens: a busca e, em seguida, as duas páginas de anúncios ao mesmo tempo; junto, o câmbio
+  de moedas do poe.ninja, se ainda não há. Câmbio: a busca no mercado de câmbio e a referência do poe.ninja. Mexer num filtro
+  **não busca**: só o botão Pesquisar (a exceção é escolher o único em "Qual único?"). Resposta de uma busca velha é jogada
+  fora. Os pedidos saem do processo do app, nunca do processo dos overlays.
+- **Hosts:** `www.pathofexile.com`, `br.pathofexile.com` (só as listas, para o cliente em português) e `poe.ninja`. A lista é
+  fechada no código, e redirecionamento não é seguido. `User-Agent`: `GuiaDoExilado/<versão>`. Sem cookies e sem login.
+- **Limites de taxa:** três famílias (busca, anúncios, câmbio), e em cada uma **cada regra do servidor tem a própria lista de
+  pedidos**, como o RateLimiter do Exiled Exchange 2. No app em Electron, antes da correção, uma lista única fazia os pedidos
+  que o servidor já contava na janela de 6 h parecerem "de agora" e bloqueava por minutos ("Aguarde 171 s"); a correção veio
+  para o Rust.
+  - Limites iniciais (o servidor corrige na primeira resposta): busca 5 em 10 s e 15 em 60 s; anúncios 12 em 4 s e 16 em
+    12 s; câmbio 5 em 15 s e 10 em 90 s.
+  - A cada resposta, os cabeçalhos `X-Rate-Limit-*` ajustam os limites e a contagem, com **1 s de folga** em cada regra. Um
+    `restricted` bloqueia por aquele tanto; um 429 bloqueia pelo `Retry-After` (10 s, sem ele).
+  - Espera de até **1,5 s**: o pedido espera em silêncio. Mais que isso: o pedido não sai, e a janela diz "Aguarde N s para
+    pesquisar de novo".
+- **Cache em memória:** busca, anúncios e câmbio por 5 min; ligas e poe.ninja por 30 min; as listas do site por 12 h. No
+  máximo 300 respostas; passou disso, sai a mais antiga.
+- **Listas do site em disco:** `~/.config/guia-do-exilado/price-data/trade-data-en.json` e `trade-data-pt.json`, por 12 h, no
+  **mesmo formato do app em Electron** (os dois dividem a pasta). Gravadas por arquivo temporário e troca, e baixadas uma vez
+  só, mesmo com dois pedidos juntos.
+- **Aquecimento:** 4 s depois de abrir, com a checagem ligada, o Guia baixa as listas do site, a lista de ligas e o câmbio de
+  moedas do poe.ninja. Com os nomes do jogo em português, também as listas do `br.pathofexile.com`. Falha aqui não importa: a
+  primeira checagem tenta de novo.
+- **Liga:** a de Configurações → Preço. "Automática" usa a sugerida: a corrente, pelo poe.ninja; sem ele, a primeira que não
+  é Standard nem Hardcore.
+- **Velocidade:** na 0.6.0, com tudo quente, a busca e os anúncios levavam ~0,6 s. **No Rust não foi medido.**
+- **Registro:** o `debug.log` recebe o caminho de cada pedido (sem a consulta), o tempo e o código de resposta, e quando a
+  janela abre e fecha. Nunca o texto do item.
+
+## Tamanho dos overlays
+
+- **Na 0.6.0 (Electron):** o 100% passou a ser o que antes era 80% (`BASE_SCALE` 0,8 em `main.cjs`). A config versão 8
+  converte a escala antiga ÷ 0,8.
+- **No Rust:** o `BASE_SCALE` é **0,90** (`crates/gde-core/src/overlay.rs`), decisão de 01/12/2026, depois de ver o HUD
+  dentro do jogo num 1440p. Por isso a janela de preço tem 518 px em 1080p, e não 460. A migração da versão 8 continua com o
+  0,8, porque converte o que o app em Electron gravou. Os dois apps leem o mesmo `hud.scale` e mostram tamanhos diferentes.
+
+## Outras diferenças da 0.6.0
+
+- O tier do waystone também é lido do nome da base (`Waystone (Tier 15)`): o waystone de hoje não tem mais a linha
+  `Waystone Tier:`, e a 0.6.0 só olhava essa linha.
+- `Item Class: Tablet`, no singular, é reconhecida. Na 0.6.0 só existia o plural, e a tablet caía em "Tipo de item ainda sem
+  suporte".
+
+## Onde está no código
+
+| Parte | Arquivo |
+| --- | --- |
+| Os atalhos, o padrão, quando ficam no ar | `crates/gde-core/src/hotkeys.rs`, `crates/gde-core/src/config.rs` (`Hotkeys`, `Price`) |
+| O aperto, a cópia e a leitura | `crates/gde-ui/src/ingame.rs` (`price_check`), `crates/gde-ui/src/app.rs` (`price_key`, `price_tick`) |
+| A tecla ao jogo, a área de transferência, o modificador segurado | `crates/gde-platform/src/linux/keyboard.rs`, `linux/clipboard.rs`, `linux/mod.rs` |
+| Do item à busca: filtros, pseudo-mods, corpo da busca | `crates/gde-core/src/price.rs` (porte de `price-build.ts` e `price-data.service.ts`) |
+| O resultado: linhas, câmbio, poe.ninja, estimativa, quando a janela some | `crates/gde-core/src/price_check.rs` (porte de `price.service.ts`, `price-check.component.ts` e do `priceTick()`) |
+| A prévia do anúncio | `crates/gde-core/src/price_tip.rs` (porte de `price-tip.ts`) |
+| A sequência: o que pedir, em que ordem | `crates/gde-ui/src/price.rs` |
+| O desenho da janela e da prévia | `crates/gde-ui/src/overlays/price.rs` |
+| Posição e tamanho | `crates/gde-core/src/overlay.rs` |
+| Rede, limites, cache e listas em disco | `crates/gde-net/src/trade.rs`, `gate.rs`, `http.rs` (porte de `electron/trade.cjs`) |
+| Configurações → Preço | `crates/gde-ui/src/screens/settings/price.rs` |
+| Textos | `assets/i18n/pt-BR.lang` e `en.lang` (`price.*`, `set.price.*`), `assets/i18n/app/preco.*.lang` e `rede.*.lang` |
+
+## Pontos conhecidos
+
+Os achados na revisão dos documentos (02/12/2026) foram corrigidos no mesmo dia:
+
+- A ajuda do "Sem fechar sozinho" dizia "Feche com Esc, × ou clicando fora", o texto da 0.6.0. Agora diz o que o app em Rust
+  faz: fecha pelo × ou apertando o mesmo atalho de novo.
+- A ajuda de **Moeda para preços baixos** dizia "menores que 1 Divine"; o corte no código é 0,8 Divine, e é o que ela diz agora.
+- Uma resposta inesperada do site aparecia como "Resposta inesperada do site ({code})", sem o número, na janela de preço e
+  na lista de ligas das Configurações. As duas agora usam `crates/gde-ui/src/net_text.rs`, como o resto do app.
+- No modo atalho do sistema, a cópia supunha o Ctrl segurado (ver "Os atalhos").
+
+## Testado e o que falta testar
+
+**Na 0.5.3 (Electron), num EXE de teste, sem o jogo:** buscas reais de anel, amuleto, waystone, único, gema e moeda, com
+capturas.
+
+**No app em Rust, sem o jogo:** testes automáticos com um site de mentira (o fluxo inteiro, limite com espera, câmbio,
+resposta velha, filtros, runas, retrato que atravessa até o processo dos overlays, cliques, altura que não passa da tela).
+`cargo run -p gde-ui --example preco -- <pasta>` desenha a janela e a prévia em PNG. A sonda de rede
+(`cargo run -p gde-net --example sonda_rede`) pede ao site de trade só a lista de ligas; busca, anúncios e câmbio nunca
+saíram para o site de verdade.
+
+**Falta testar no jogo** (a lista geral está em [../TESTES_PENDENTES.md](../TESTES_PENDENTES.md)):
+
+- [ ] `Ctrl+D` e `Ctrl+Alt+D` (ou `--acao priceCheck` / `priceLocked`) num raro, numa moeda, numa gema, num único e num
+      waystone. O resultado bate com o da 0.6.0? Apareceu 429 ou 403? A 0.6.0 usava a rede do Chromium, com o `User-Agent` do
+      navegador mais o nome do app; o Rust manda só `GuiaDoExilado/<versão>`.
+- [ ] O mesmo com o cliente do jogo em português.
+- [ ] Modo atalho do sistema: o `Ctrl+D` registrado no COSMIC. Apertar e soltar depressa: a cópia ainda sai? (Desde
+      02/12/2026 o Guia pergunta ao XWayland se o Ctrl ainda está segurado e, se não estiver, aperta o `Ctrl+Alt+C` inteiro.)
+      E com outra tecla no desktop (F11, por exemplo)? O desktop fica com o `Ctrl+D` também fora do jogo (no navegador, no
+      terminal)?
+- [ ] Modo evdev: o jogo também recebe o `Ctrl+D`. Ele faz alguma coisa no jogo?
+- [ ] A soltura das teclas do atalho pelo teclado virtual tem efeito? No Linux cada teclado guarda o próprio estado de teclas,
+      e a tecla foi apertada no teclado de verdade.
+- [ ] A posição ao lado do painel do jogo, em 1080p e 1440p.
+- [ ] Clique, roda, − e +, botão direito, as listas, o "Trade ↗" (e a janela fechando quando o navegador toma a frente), a
+      referência do poe.ninja.
+- [ ] Clicar na janela não tira o foco do jogo. Se tirar, ela se fecha sozinha.
+- [ ] A prévia ao passar o mouse no olho.
+- [ ] Fechar ao afastar o mouse, e o Ctrl segurado mantendo aberta.
+- [ ] Em fullscreen sem bordas: o aviso, e fechar pelo atalho.
+
+## Limitações
+
+- O texto do item é lido em inglês; o do cliente em português é traduzido antes. Nenhum item copiado de um cliente em
+  português foi testado no app em Rust (ver [../LIMITACOES.md](../LIMITACOES.md)).
+- O nome, a base, a categoria, os modificadores e a prévia aparecem em inglês na janela, mesmo com o jogo em português.
+- Sem login e sem ligas privadas.
+- Sem previsão de preço de raro por terceiros (o poeprices.info não suporta PoE 2 e receberia o texto do item): a
+  estimativa é local.
+- O anoint vira filtro, mas o formato da linha `Allocates X` ainda não foi conferido no jogo (desde a 0.5.3).
+- Sem digitar números e sem busca por texto no editor de runas.
+- Sem histórico das buscas.

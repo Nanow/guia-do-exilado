@@ -1,66 +1,330 @@
-# Simulador de Craft (Ferramentas → Craft)
+# Simulador de Craft (aba Craft)
 
-Estado: **fase 1 (emulador)** feita em 30/11/2026, sem versão. Estudo e decisões do autor: [../ESTUDO_CRAFT.md](../ESTUDO_CRAFT.md).
+Estado: **aba própria do cabeçalho, sem o selo de BETA**, desde 02/12/2026 (antes ficava em Ferramentas → Craft (BETA)). Entrou
+na 0.6.0 (app em Electron, 30/11/2026, 13 classes de item) e foi portado para o app em Rust em 02/12/2026, já com 43 classes, o
+painel de chances e o gasto com cotação. A tela foi redesenhada no mesmo dia, pelo desenho que o autor aprovou no canvas
+"Craft — tela exclusiva". **Nada disto foi usado dentro do jogo.** Na tela, a bancada só foi vista pelos testes, pela captura do
+app em modo captura (`GDE_TAB=craft`) e pelas capturas do exemplo `craft` (`cargo run -p gde-ui --example craft -- <pasta>`,
+que também desenha a janela mínima, 1200 × 680).
+
+O estudo que deu origem à bancada, com as decisões do autor de 30/11/2026: [../ESTUDO_CRAFT.md](../ESTUDO_CRAFT.md).
 
 ## O que o jogador faz
 
-1. Escolhe o **tipo de item** (arcos, anéis, amuletos, cintos, armaduras de corpo por atributo, escudos), a **base** e o **iLvl**.
-2. Escolhe um **material** na coluna da esquerda (abas Currencies / Essências / Presságios). O **ícone passa a acompanhar o mouse**.
-3. **Clica no item** (coluna do meio). Se der, o modificador entra (ou sai) com um brilho no item e o material volta ao normal;
-   se não der, aparece um aviso vermelho dizendo o motivo e o cartão treme. **Shift + clique** continua com o mesmo material;
-   **Esc** ou **botão direito** cancela; **Ctrl+Z** desfaz (até 200 passos).
-4. A coluna da direita mostra a **pool**: cada família de modificador com a **chance** de cair na próxima adição (com o material e o presságio
-   escolhidos), tiers (peso, iLvl, chance) ao expandir, busca e filtro prefixo/sufixo.
-5. O rodapé soma o **gasto** (Exalted e Divine, preços do poe.ninja) e lista os materiais usados; "Copiar item" põe o item em texto na área de transferência.
+A aba fica no cabeçalho, depois de Builds. Em cima, o título e o item que está na bancada; embaixo, três colunas (materiais,
+item, análise) e a faixa do gasto.
 
-Ícones escurecidos = o material não serve para o item agora (o motivo aparece ao passar o mouse/selecionar).
+1. Na faixa de cima, escolhe o **tipo de item** (a classe, com o nome oficial no idioma do jogo), a **base** (também com o
+   nome oficial: "Arco Fanático" com o jogo em português) e o **iLvl**. A bancada abre num arco (Bows), iLvl 82, com a base de
+   nível mais alto. Trocar a base recomeça o item; trocar o iLvl vale para o item de agora, sem apagar o que já foi feito.
+   Classes com soquete têm o campo **Soquetes** (− e +). O botão redondo (↻, "Reiniciar") volta ao item normal, sem
+   histórico e sem gasto. **Copiar item** põe o item na área de transferência, em texto no formato que o jogo copia, sempre
+   em inglês. Na janela estreita, a frase embaixo do título some, para a bancada não perder altura.
+2. Na coluna da esquerda, escolhe o **tipo de material** na trilha de ícones (Moedas — o nome segue o idioma do jogo —,
+   Essências, Profanar, Ligas, Fluxes, Soquetes e Presságios; Ligas e Soquetes só nas classes que têm) e o **material** na
+   lista ao lado: um por linha, com o ícone e, embaixo do nome, o preço por unidade. Os níveis do mesmo material (Inferior,
+   Normal, Maior, Perfeito, com os nomes do jogo) ficam numa linha só; ao escolher, a linha se abre com o que o material faz,
+   os níveis para trocar, o nível mínimo dos modificadores e o motivo, se o nível escolhido não serve. Os ossos são uma linha
+   cada. O canto da coluna conta quantos servem para o item agora ("4 de 9 servem").
+3. **Clica no item** (coluna do meio). Com material na mão, o cartão inteiro é o botão de aplicar, com a borda em cobre e o
+   selo "Clique para aplicar". O cartão mostra a figura da base ao lado das propriedades, os soquetes, e os prefixos e
+   sufixos com as **vagas livres à vista** ("Prefixo livre") e quantas estão ocupadas ("2 de 3"). Cada modificador leva o
+   tier (T1, T2...; com o mouse em cima, a faixa de valores daquele tier). O que acabou de entrar fica aceso por um instante,
+   com o selo **Novo**; o que só teve o valor rerrolado acende sem o selo.
+4. Embaixo do item fica a faixa **"Na mão"**: o material escolhido (com o preço), o × para soltar, os **presságios ativos**
+   — cada um com o seu x para tirar; com um material na mão, o que é de outra moeda fica apagado, esperando a moeda dele —,
+   o botão "+ Presságio", que abre a aba dos presságios para pôr mais um, e a opção **"Manter na mão"**, que deixa o
+   material na mão depois de aplicar. Com muitos presságios a linha quebra para baixo. A última linha da faixa diz o resultado do último material (verde) ou o motivo de não
+   ter dado (vermelho); sem resultado recente, como se usa a bancada. **Esc**, o **×** ou o **botão direito** em qualquer
+   lugar da bancada soltam o material (o Esc também fecha a revelação). **Ctrl+Z** ou o botão **Desfazer** no título do item
+   desfazem, até **200 passos**, e o desfazer devolve também o gasto. Esc e Ctrl+Z só valem com a aba Craft aberta e quando
+   nenhum campo de texto está usando a tecla.
+5. O profanado por revelar aparece no item em cobre; clicar nele abre a **revelação logo embaixo dele**, com as 3 opções
+   (o lorde ou o tier de cada uma) e, com o Presságio dos Ecos Abissais entre os ativos, o botão de rerrolar as opções.
+6. A coluna da direita tem três abas. **Chances**: com um material na mão, a **estrela** marca tipos de modificador como
+   alvo, e a caixa de cima diz, em destaque, a chance de acertar pelo menos um alvo por uso, quantos usos em média e a chance
+   em 5, 10 e 20 usos (com barras); embaixo, os tipos que podem sair, do mais provável para o menos, com a chance no melhor
+   tier e uma barrinha do tamanho da chance. **Pool**: cada tipo de modificador com a **chance** de cair na próxima adição,
+   com o material e os presságios escolhidos; clicar num tipo abre os tiers (tier, iLvl, peso e chance); há busca (no idioma
+   do jogo ou em inglês, em todos os tiers do tipo), filtro de prefixo e sufixo e as listas de origem (abaixo). O que é
+   "tipo" está em "Família e tipo", abaixo. **Histórico**: cada passo, do mais novo para o mais
+   velho, com o material e o que ele fez no item (o que entrou, o que saiu, a raridade nova, os valores rerrolados, a runa).
+7. A faixa de baixo é o **gasto**: cada material usado, com o ícone, a quantidade e o preço, e o total em Exalted ≈ Divine
+   (o nome do jogo sem "Orb", no idioma do jogo: Exaltado e Divino em português).
 
-## Regras implementadas (`core/craft/craft-engine.ts`)
+Material que não serve para o item agora fica apagado, com o **motivo escrito embaixo do nome**. Quando nenhum serve e o motivo
+é o mesmo para todos (os soquetes cheios, por exemplo), ele aparece uma vez só, em cima da lista.
+
+### O que o app em Electron fazia e o app em Rust não faz
+
+- O ícone do material **não acompanha o mouse**: o material na mão aparece na faixa "Na mão", embaixo do item. A decisão do autor de
+  30/11/2026 pedia o ícone grudado no mouse; a mudança é do porte para Rust.
+- **Shift + clique** não existe: virou a opção "Manter o material na mão".
+- O cartão **não treme** quando o material não serve.
+- Material sem ícone embutido **não busca a imagem no site do jogo**: aparece só com o nome.
+- As cotações **não ficam no disco** (o app em Electron guardava 6 h no `localStorage`, chave `gde.craft.prices.v1`) e são
+  pedidas uma categoria por vez, não em paralelo. O pedido sai na primeira abertura da aba Craft.
+
+## Regras implementadas (`crates/gde-core/src/craft.rs`, função `apply`)
 
 | Material | Regra |
 | --- | --- |
-| Transmutation | normal → mágico (1 mod) |
-| Augmentation | mágico com vaga → +1 mod |
-| Regal | mágico → raro (+1 mod) |
-| Alchemy | normal → raro (4 mods) |
-| Chaos | raro: remove 1 (não fraturado) e adiciona 1 |
-| Exalted | raro (<6 mods): +1 mod |
-| Annulment | mágico/raro: remove 1 (não fraturado) |
-| Divine | rerrola os valores de todos os mods |
-| Fracturing | raro com 4+ mods: fratura 1 (não sai mais) |
-| Greater / Perfect | Transmutation e Augmentation: nível mínimo do mod 44 / 70; Regal, Exalted, Chaos: 35 / 50 (valores do PoE2DB) |
-| Profanar (ossos) | raro com vaga: adiciona **1 modificador profanado não revelado** (ocupa a vaga; 1 por item). Ossos: armadura/escudo = **Rib**, arma = **Jawbone**, anel/amuleto/cinto = **Collarbone**; **Gnawed** só em item de iLvl ≤ 64, **Preserved** sem limite, **Ancient** (nível mínimo 40). Para revelar, **clique no modificador roxo no item**: 3 opções de famílias que o item ainda não tem (sem custo) |
-| Alloys (Temple) | raro: tira 1 e garante o modificador do Alloy para a classe (Protective, Prismatic, Sovereign, Celestial, Transcendent, Runic, Swift, Expansive, Cyclonic...); ícone do PoE2DB (o poe.ninja não lista) |
-| Essências corrompidas (Hysteria, Delirium, Abyss...) | agem como as Perfect |
-| Flux | mágico/raro: troca todas as resistências elementais do tipo indicado pela do flux (Blazing=fogo, Chilling=gelo, Crackling=raio, Void=caos), no mesmo tier. Converte uma resistência de cada vez até aparecer a de destino (o item não pode ter duas do mesmo tipo) e recusa se já tem a de destino; essas regras **não foram conferidas** no jogo. Alchemy com presságio Sinistral/Dextral dá 3 do lado escolhido e 1 do outro (também não conferido) |
-| Soquetes (runas, núcleos de alma, ídolos) | o item tem soquetes (armadura de corpo 2, arco 2, escudo 1; campo "Soquetes" no topo); o material ocupa um soquete vazio e o efeito aparece em verde-água; **clicar no soquete** (sem material na mão) tira a runa. Efeitos por classe vêm do PoE2DB (aba Augment) |
-| Altered Collarbone | como o Collarbone, mas a revelação também oferece modificadores **Otherworldly** (anel, amuleto, cinto) |
-| Essências | mágico → raro com o mod garantido (Lesser/Normal/Greater); **Perfect** (raro) remove 1 e garante o mod; só do que existe para a classe |
-| Presságios | Sinistral = só prefixo, Dextral = só sufixo (Alchemy, Chaos, Exalted, Annulment); Whittling (Chaos tira o de menor nível); Greater (Exalted +2, Annulment −2). Valem só para a **próxima** moeda e são consumidos. Também: **Light** (Annulment só tira profanado), **Homogenising** (Exalted com tag que o item já tem), **Necromancy** Sinistral/Dextral (profanar só prefixo/sufixo), **Blackblooded/Liege/Sovereign** (uma opção de Kurgal/Amanamu/Ulaman na revelação; só armas e bijuterias), **Abyssal Echoes** (rerrola as opções da revelação uma vez), **Putrefaction** (troca tudo por até 6 não revelados e **corrompe**: item corrompido recusa moedas, mas ainda revela) |
+| Transmutation | normal → mágico, com 1 modificador |
+| Augmentation | mágico com menos de 2 modificadores → +1 |
+| Regal | mágico → raro, +1 |
+| Alchemy | normal → raro, com 4 modificadores |
+| Chaos | raro: tira 1 (não fraturado) e põe 1 |
+| Exalted | raro com menos de 6 modificadores: +1 |
+| Annulment | mágico ou raro: tira 1 (não fraturado). Mágico que fica sem modificador volta a normal |
+| Divine | rola de novo os valores de todos os modificadores (precisa de pelo menos um) |
+| Fracturing | raro com 4 ou mais modificadores e nenhum fraturado: fratura 1, que não sai mais. Nunca cai no profanado não revelado |
+| Greater / Perfect | só rolam modificadores a partir de um nível mínimo: Transmutation e Augmentation 44 / 70; Regal, Chaos e Exalted 35 / 50 (valores do PoE2DB) |
+| Profanar (ossos) | raro com vaga: põe **1 modificador profanado não revelado**, que ocupa a vaga. Um profanado por item, revelado ou não. O osso depende do grupo da classe: Rings, Amulets e Belts = **Collarbone**; armas = **Jawbone**; o resto (armaduras, Shields, Bucklers, Foci, Quivers) = **Rib**. **Gnawed** só em item de iLvl até 64; **Preserved** sem limite; **Ancient** só dá opções de nível 40 para cima na revelação |
+| Revelar | clicar na linha do profanado no item abre **3 opções**, sem custo, do lado da vaga e de famílias que o item ainda não tem. Saem dos modificadores **comuns** da classe (os mesmos de um Exalted: pelo nível do item e acima do piso do osso) e dos **exclusivos** da profanação (Amanamu, Kurgal, Ulaman; todos de nível 65). O revelado continua profanado (o Omen of Light ainda o tira). Com presságio de lorde, os exclusivos dos outros dois lordes ficam de fora da revelação (poe2wiki, Omen of the Liege) |
+| Altered Collarbone | só em Rings, Amulets e Belts (as classes com a fonte Otherworldly): como o Collarbone, e a revelação também oferece modificadores **Otherworldly** |
+| Essências | Lesser, normal e Greater: mágico → raro, com o modificador garantido. **Perfect**: raro, tira 1 e garante o modificador; se o lado dele está cheio, tira desse lado. Só as essências que existem para a classe; o modificador garantido respeita o iLvl |
+| Essências corrompidas (Hysteria, Delirium, Horror, Insanity, the Abyss, the Breach) | agem como as Perfect |
+| Alloys (Temple) | raro: tira 1 e garante o modificador do Alloy para a classe (Adaptive, Celestial, Cyclonic, Expansive, Mystic, Prismatic, Protective, Runic, Sovereign, Swift, Transcendent, The Runebinder's e The Runefather's, conforme a classe) |
+| Flux | mágico ou raro: troca **todas** as resistências das outras famílias pela do flux — Blazing → Fire, Chilling → Cold, Crackling → Lightning, Void → Chaos —, cada uma no mesmo tier e com o valor na mesma posição da faixa, como diz o texto do jogo (PoE2DB: "Transforms all…"). A fraturada fica. O item pode sair com duas da mesma resistência, e já ter a de destino não impede; recusa só sem nada para trocar. Até 02/12/2026 trocava uma só e recusava quando o item já tinha a de destino. **Não conferido no jogo** |
+| Soquetes (runas, núcleos d'alma, ídolos) | o item tem soquetes conforme a classe: Body Armours, Bows, Crossbows, Quarterstaves, Two Hand Maces, Staves e Talismans, 2; Shields, Helmets, Gloves, Boots, Bucklers, Foci, One Hand Maces, Spears, Wands e Sceptres, 1; Rings, Amulets, Belts e Quivers, nenhum. O material ocupa um soquete vazio e o efeito aparece no cartão; clicar no soquete cheio (sem material na mão) tira o que está nele. Os efeitos por classe vêm do PoE2DB. Os soquetes das 30 classes de 02/12/2026 seguem a regra geral e **não foram conferidos no jogo** |
+| Presságios | **Vários ficam ativos ao mesmo tempo**, como no jogo (desde 02/12/2026; antes, um só, como no app em Electron). Cada moeda usa e gasta (entram no gasto) **só os presságios dela**; os de outra moeda continuam ativos, esperando a moeda deles (o Abyssal Echoes, por exemplo, atravessa a profanação e espera a revelação). Os efeitos se somam: Greater + Sinistral/Dextral Exaltation põe dois prefixos/sufixos; Greater + Homogenising põe dois, cada um com etiqueta que o item já tinha; Greater + Sinistral/Dextral Annulment tira dois do lado; Whittling + Erasure tira o de nível mais baixo daquele lado; Necromancy + lorde profana daquele lado e com aquele lorde. **Combinação inválida recusa a moeda** ("esta combinação de presságios não é válida") e nada é gasto: Sinistral com Dextral da mesma moeda; dois lordes; Putrefaction com Necromancy ou com lorde. **Sinistral / Dextral**: no Alchemy e no Exalted, só prefixo / só sufixo no que entra; no Chaos (Erasure) e no Annulment, no que sai. **Whittling**: o Chaos tira o de menor nível (empate: sorteado entre eles). **Greater**: Exalted +2, Annulment −2 (falha se não couberem os dois). **Light**: o Annulment só tira profanado. **Homogenising**: o Exalted só põe modificador com etiqueta que o item já tinha antes da moeda; item sem etiqueta nenhuma sorteia da pool inteira. **Necromancy** Sinistral / Dextral: a profanação só em prefixo / sufixo. **Blackblooded / Liege / Sovereign** (Kurgal / Amanamu / Ulaman): pelo menos uma das opções da revelação é desse lorde, e os modificadores dos outros dois lordes não saem (sem modificador do lorde possível, só os comuns); só em armas e em Rings, Amulets e Belts. **Abyssal Echoes**: rerrola as opções da revelação uma vez (o botão aparece na revelação com ele entre os ativos; só ele é gasto). Fontes: poe2wiki (página Omen e a de cada presságio) e o simulador do Craft of Exile. **Putrefaction**: troca todos os modificadores por seis não revelados (três de cada lado) e **corrompe** o item; item corrompido recusa qualquer material, mas ainda revela |
 
-Sorteio: entre as linhas com **nível ≤ iLvl**, nível ≥ mínimo da moeda, **família ainda fora do item** e **vaga no lado** (mágico 1+1, raro 3+3), com a chance = peso / soma dos pesos
-(os totais batem com o PoE2DB e o Craft of Exile: arco, prefixos = 44755). O tier T1 é o de maior nível da família.
+**Não conferido no jogo:** o Alchemy com Sinistral / Dextral dá 3 do lado escolhido e 1 do outro; a regra "1 profanado por
+item" vem da prática do jogo; o número de não revelados do Putrefaction; o osso de cada classe nova (Bucklers, Foci e Quivers
+usam o Rib).
 
-## De onde vem cada modificador
+**Sorteio** (`eligible_rows` e `pick_weighted`): entram as linhas com peso, nível ≤ iLvl, nível ≥ mínimo do material, família
+ainda fora do item e vaga no lado (mágico 1 + 1, raro 3 + 3). A chance é o peso dividido pela soma dos pesos. Nos dados de hoje
+os prefixos do arco somam 44755, o mesmo total que o PoE2DB e o Craft of Exile mostravam no estudo de 30/11/2026. O tier T1 é o
+de maior nível do tipo de modificador.
 
-Na coluna da direita, as abas **Base · Profanados · Essências** mostram a origem: **Base** = a pool que sai das moedas (com as etiquetas **E** = também sai por essência e **P** = também sai por profanação); **Profanados** = os que só saem por profanação, com o lorde do Abismo (Amanamu, Kurgal, Ulaman); **Essências** = cada essência e o que ela garante nesta classe (Lesser/Normal/Greater/Perfect). No item, modificadores de essência e profanados têm a etiqueta da origem.
+**Família e tipo** (`craft::mod_type`, 02/12/2026). A **família** é a regra do jogo: um modificador por família no item. Mas
+uma família pode ter vários **tipos**: `WeaponDamageTypePrefix` (Wands, Staves, Foci) tem o Fire, o Cold, o Lightning, o
+Chaos e o Spell Physical Damage; `IncreaseSocketedGemLevel` tem o Level of all Spell, Minion, Melee e Projectile Skills
+(Amulets) ou os de cada elemento (Staves, Wands); `BeltFlaskRecoveryRate` tem o Life e o Mana (Belts);
+`ReducedAilmentDuration` tem Bleeding, Poison e Ignite (Body Armours) ou Shock, Chill e Freeze (Boots). O sorteio, o Flux e a
+revelação continuam por família; **a pool, a busca, o tier e a estrela das chances são por tipo**. Com o Fire Damage no item,
+os outros quatro tipos da família aparecem com "—" (chance 0), e só o Fire diz "no item".
 
-## Fontes de modificador (aba Outros)
+- O PoE2DB não manda um campo de tipo, e o id de algumas linhas é só o endereço da página. O tipo sai do texto em inglês sem
+  os números (e com "an"/"a" e o plural igualados, para "Loads an additional bolt" e "Loads 2 additional bolts" serem o
+  mesmo tipo). É calculado uma vez, quando a classe abre (`class_data`).
+- **O tier é contado dentro do tipo**, só com as linhas que rolam com moeda. A linha que só vem por essência ou profanação é
+  encaixada entre os tiers do tipo sem empurrá-los (o +5 Spell da essência do cajado, nível 72, sai T2, e o +2 continua T4).
+  Tipo que só existe por essência ou profanação conta os próprios níveis.
+- Até 02/12/2026 tudo isso era por família (como no app em Electron): a pool juntava os tipos numa linha, com o texto de um
+  só; a busca não achava os outros; o tier misturava os níveis (no cinto, o Mana T1 saía T3; no amuleto, o +1 Minion saía T4;
+  no cajado, todos); a estrela marcava a família inteira (marcar o Fire de uma varinha somava os cinco). As listas
+  Profanados (51 casos, como "+# to Strength and Dexterity" e "...and Intelligence") e Outros (34) também juntavam.
 
-O PoE2DB separa por onde o modificador entra: **Base** (moedas), **Profanados** (ossos), **Essências**, **Perfect/Alloy**, **Augment** (soquetes), **Bonded** (efeitos extras de runas combinadas; **não implementado**), **Corrupted** (implícitos da Vaal), **Orb of Sacrifice** (implícitos aprimorados), influências da liga (**Medved's Tending** = Soul, **Thrud's Might** = Destruction; outras classes têm Chronomancy, Marksman, Decay, Berserking), **Otherworldly** (Altered Collarbone) e **The Genesis Tree** (Minion/Caster). Elas aparecem na pool como abas e em **Outros** com a explicação; só Base, Profanados, Essências, Alloys, Flux, Soquetes e Altered Collarbone são aplicáveis no simulador. O que cada influência/Árvore faz **na prática** não foi conferido no jogo.
+**A revelação é aproximação, não regra medida:** cada opção sai por sorteio igual entre as linhas da pool, como já era no app
+em Electron. Os pesos reais da revelação não estão nos dados do PoE2DB, então a frequência dos exclusivos é uma estimativa.
+Até 02/12/2026 (relato do autor) as opções saíam só dos exclusivos, e a revelação abria vazia em três casos: prefixo em
+armaduras, Shields e Bucklers (não têm exclusivo de prefixo), qualquer profanado em Sceptres (a classe não tem exclusivo) e
+item abaixo do nível 65. O app em Rust corrigiu isso no mesmo dia; **o app 0.6.0 em Electron continua com o defeito**.
 
-## Dados
+## Chances (`crates/gde-core/src/craft_odds.rs`)
 
-- `npm run craft:data` (`scripts/import-poe2db-craft.mjs`) lê as páginas de classe do **PoE2DB** (`/us/` e `/pt/`: o JSON embutido `ModsView` + a lista de bases), guarda o HTML em
-  `scripts/.cache-poe2db/` (fora do Git, 1,5 s entre pedidos) e gera `public/data/craft/<Classe>.json` + `index.json` (~1,1 MB no total; cada classe carrega só quando aberta).
-- Para **adicionar uma classe**: incluir o slug em `CLASSES` do script (ver a página no PoE2DB), rodar o script, criar `craft.class.<slug>` nos dois dicionários (o `check:i18n` cobra).
-- Nomes e textos dos modificadores seguem o **idioma do jogo**; a interface segue o idioma do app.
-- Ícones e preços: poe.ninja (Currency, Essences, Ritual = presságios, Abyss = ossos, Expedition = fluxes, Runes, SoulCores, Idols), pelo nome em inglês do item, **pedidos em paralelo** e guardados 6 h no `localStorage` (`gde.craft.prices.v1`) para aparecerem na hora; começam a carregar quando a aba Ferramentas abre. Se um nível (ex.: Lesser) não tem imagem, usa a do tipo (`iconAny`); imagens das bases: baixadas pelo `npm run craft:data` para `public/icons/bases`. **Os ícones moram dentro do app**: `npm run icons` baixa os do poe.ninja para `public/icons/ninja` (~5,7 MB, 576 arquivos) e gera `public/data/icons.json`; o `IconsService` entrega o arquivo local e só usa o endereço da internet como reserva (item novo). O mesmo vale para a Economia e para os guias.
+Novo no app em Rust (02/12/2026, a pedido do autor). Usa a mesma pool e os mesmos pesos do simulador, então os dois nunca
+discordam.
+
+- **Conta exata** quando o material põe um modificador só: Transmutation, Augmentation, Regal, Exalted (com ou sem presságio
+  de lado e Homogenising, sozinhos ou juntos) e Chaos (com ou sem Whittling e Erasure, sozinhos ou juntos).
+- **Estimativa** quando põe mais de um (Alchemy; Exalted com Omen of Greater Exaltation, com os outros presságios da moeda
+  valendo para os dois): o próprio simulador roda 4.000
+  vezes com um gerador fixo. O resultado não muda de uma vez para outra, e o erro fica perto de 1 ponto. O selo "Estimativa"
+  da tela fala desse sorteio, não dos pesos do PoE2DB.
+- Material que não sorteia modificador (Divine, Annulment, essência, profanação...) não tem conta.
+- Presságio de outra moeda não muda a conta; combinação inválida de presságios não tem conta (o painel diz por quê).
+- "Usos em média" é 1 dividido pela chance, recomeçando sempre do mesmo item.
+- A conta é refeita só quando a escolha muda (item, material, presságios ou alvos), na própria interface.
+
+## Gasto e cotações (`crates/gde-core/src/craft_prices.rs`; o pedido em `crates/gde-ui/src/app.rs`, `craft_prices`)
+
+- Na primeira vez que a aba Craft abre, o app pede ao poe.ninja oito categorias: Currency, Essences, Ritual
+  (presságios), Abyss (ossos), Expedition (fluxes), Runes, SoulCores e Idols. A liga é a da checagem de preço; vazia, a
+  sugerida (antes, o app pede a lista de ligas ao site de trade e ao poe.ninja). O que sai na rede:
+  [../PRIVACIDADE.md](../PRIVACIDADE.md).
+- Os pedidos rodam fora da interface, um depois do outro. A resposta fica no cache em memória do `gde-net` (30 min); nada vai
+  para o disco.
+- Preço em Exalted = preço em Divine × a taxa da categoria. A procura é pelo nome em inglês, sem diferença de maiúscula. O
+  gasto soma o que tem preço e conta os usos sem cotação ("N sem cotação").
+- Sem rede, a tela diz "sem cotação", e a próxima abertura da aba Craft pede de novo.
+- Num pedido de 02/12/2026, o Greater Orb of Transmutation não tinha cotação no poe.ninja.
+
+## De onde vem cada modificador (aba Pool)
+
+Abas: **Base** (a pool das moedas, com a chance), **Profanados** (os tipos que só saem por profanação, com o lorde:
+Amanamu, Kurgal, Ulaman), **Essências** (cada essência e o que cada nível dela garante nesta classe), **Ligas** (as Alloys
+do Templo, só nas classes que têm: lado, iLvl e o modificador garantido) e **Outros** (abaixo).
+
+No cartão do item, o modificador de essência leva o selo "Essência"; o profanado, o nome do lorde (ou "Profanado"); o
+fraturado tem ◆ antes do tier. Todos mostram o tier (T1, T2...).
+
+## Outras fontes (aba Outros)
+
+Lista, com uma explicação, as fontes que o PoE2DB mostra para a classe e que o importador traz: as influências da liga
+(**Medved's Tending** = Soul, **Thrud's Might** = Destruction, **Uhtred's Sidereus** = Chronomancy, **Kolr's Hunt** = Marksman,
+**Katla's Gloom** = Decay, **Vorana's Carnage** = Berserking), **Otherworldly**, **The Genesis Tree** (Minion e Caster),
+**Corrupted** (implícitos da Vaal Orb) e **Orb of Sacrifice** (implícitos aprimorados). Elas só aparecem listadas: não se
+aplicam no simulador. O que se aplica: a pool Base (moedas), Profanados, Essências, Alloys, Flux, Soquetes e os Otherworldly
+(pelo Altered Collarbone). Os efeitos **Bonded** das runas não são importados. O que cada influência e a Árvore fazem **na
+prática** não foi conferido no jogo.
+
+## Nomes e idiomas
+
+- Nomes do jogo e textos dos modificadores seguem o **idioma do jogo**; o resto da tela, o idioma do app
+  ([../REGRAS.md](../REGRAS.md), seção 4).
+- **Classe:** o nome oficial do `assets/data/names-pt.json` (seção `classes`), com os atributos encurtados das palavras
+  oficiais: STR/DEX/INT em inglês, FOR/DES/INT em português (`craft::class_label`). Exemplo: "Body Armours (STR/DEX)" e
+  "Peitorais (FOR/DES)". Decisão de 02/12/2026: antes a tela dizia "Armaduras de corpo (FOR)", que não é o nome do jogo.
+- **Base, propriedades, implícitos e modificadores:** os próprios dados trazem inglês e português (páginas `/us/` e `/pt/` do
+  PoE2DB). Sem português, fica o inglês. Hoje todas as linhas de modificador dos dados têm o texto em português.
+- **Materiais e presságios:** pelo `names-pt.json` (`GameView::game_name`). As ligas que ele não tem (Protective Alloy,
+  The Runebinder's Alloy) usam o nome em português que vem nos próprios dados do Craft ("Liga Protetora", "A Liga do Fundidor
+  de Runas"). O nível escrito ("Greater", "Maior") sai da diferença entre o nome do material e o do tipo, já no idioma do
+  jogo. Fluxes e ossos não têm nome em português nos dados: ficam em inglês.
+- **Base:** os dados do Craft trazem o nome em português igual ao inglês quando o PoE2DB não tinha a tradução na hora da
+  importação ("Fanatic Bow"); a tela usa o `names-pt.json` (seção `bases`), que tem o oficial ("Arco Fanático"). As
+  propriedades da base ("Physical Damage", "Requires") continuam em inglês, porque os dados não têm a versão em português.
+- **Termos do jogo nos textos da tela** vão marcados no dicionário: a aba Currencies é `{game:Currencies}` ("Moedas" com o
+  jogo em português), a dos presságios é `{game:Omen}s`, e a das ligas é `{game:Alloys}` ("Ligas" com o jogo em português: o
+  plural da palavra oficial de "Liga Soberana" e "Liga Protetora"; o nome da categoria no jogo não foi conferido).
+- Os textos da bancada estão em `assets/i18n/pt-BR.lang` e `en.lang`, e os escritos à mão no porte em
+  `assets/i18n/app/ferramentas.*.lang` e `assets/i18n/app/pt-BR.lang` / `en.lang`.
+
+## Ícones e figuras
+
+- Os ícones dos materiais vêm do poe.ninja e ficam **dentro do executável** (decisão do autor, 02/12/2026):
+  `assets/icons/ninja/` (576 arquivos) e `assets/icons/misc/` (as 3 alloys que o poe.ninja não lista, do PoE2DB), achados pelo
+  `assets/data/icons.json` (nome em inglês, minúsculo → arquivo). O `build.rs` do `gde-ui` embute tudo de `assets/icons/`.
+  Nada é pedido à internet por eles.
+- A procura (`craft_bench::icon_path`): o nome do material; depois o tipo sem Lesser/Greater/Perfect; no botão do grupo, o
+  nível normal primeiro e depois os outros. Alloy sem ícone próprio usa o da Sovereign Alloy.
+- Sem ícone, o material aparece só com o nome (no soquete, a primeira letra). Hoje faltam, entre outros: vários níveis Lesser
+  e normal das essências, os soquetáveis "Legacy of…", alguns ídolos, runas e núcleos d'alma, e quatro presságios (Omen of
+  Sinistral Alchemy, Omen of Dextral Alchemy, Omen of Greater Annulment, Omen of Homogenising Exaltation).
+- Refazer os ícones: `cargo run -p gde-importar -- icones` (pede ao poe.ninja e só acrescenta).
+- As **figuras das bases** (no cartão do item, no máximo 128 × 152, sem aumentar as pequenas; a pedido do autor, 02/12/2026)
+  ficam em `assets/icons/bases/`: 435 WebP, as de todas as 43 classes, do `cdn.poe2db.tw`, baixadas pelo importador do Craft.
+
+## Dados (`assets/data/craft/`)
+
+- 43 arquivos `<Slug>.json`, um por página de classe do PoE2DB, e o `index.json` (4,7 MB no total). Entram no executável por
+  `include_str!` (a lista `CLASSES` de `crates/gde-core/src/craft.rs`); o JSON de uma classe só é lido quando ela abre
+  (`craft::class_data`).
+- Cada arquivo traz as bases (nome em inglês e português, figura, propriedades, requisitos, implícitos), os modificadores tier
+  a tier (família, lado, nível, peso, etiquetas, texto em inglês e português com as faixas), as essências, os alloys, os
+  profanados (com o lorde), os soquetáveis e as outras fontes.
+- As classes: Bows, Rings, Amulets, Belts; Body Armours, Helmets, Gloves e Boots, cada uma nas seis combinações de atributo;
+  Shields (STR, STR/DEX, STR/INT); Bucklers, Foci, Quivers; Wands, Staves, Sceptres, One Hand Maces, Two Hand Maces,
+  Quarterstaves, Crossbows, Spears e Talismans. Do app em Electron vieram 13: Bows, Rings, Amulets, Belts, as seis Body
+  Armours e os três Shields. As outras 30 entraram em 02/12/2026, a pedido do autor.
+- Os dados não guardam a versão do patch: o `index.json` só tem a fonte e a data da importação. As regras são as do patch
+  0.5.x.
+
+### Refazer os dados: `scripts/importar-craft-poe2db.py`
+
+Python 3, só com a biblioteca padrão. Os outros dados do app se refazem pelo `gde-importar`
+([../ARQUITETURA.md](../ARQUITETURA.md), "Dados").
+
+```bash
+scripts/importar-craft-poe2db.py --cache <pasta fora do projeto>                # todas as classes da lista
+scripts/importar-craft-poe2db.py --cache <pasta fora do projeto> Gloves_str     # só algumas
+scripts/importar-craft-poe2db.py --so-indice                                    # só refaz o index.json
+scripts/importar-craft-poe2db.py --cache <pasta fora do projeto> --sem-imagens  # sem baixar as figuras das bases
+```
+
+O que ele faz:
+
+1. Para cada classe da lista `CLASSES` do script, pede `poe2db.tw/us/<Slug>` e `poe2db.tw/pt/<Slug>`, com 1,5 s de pausa entre
+   pedidos. As páginas ficam na pasta de `--cache` (obrigatória, fora do projeto) e não são pedidas de novo.
+2. Lê de cada página o JSON embutido `new ModsView({...})` (modificadores tier a tier, essências, profanados, soquetáveis e
+   outras fontes) e a lista de bases, no HTML. Junta inglês e português pela posição, conferindo família e nível; a linha
+   que não confere fica sem português. Acha as bases das maças (`OneHandMacesItem`), que o script em Node do app antigo não
+   achava.
+3. Grava `assets/data/craft/<Slug>.json` e refaz o `index.json` com as classes que têm arquivo.
+4. Baixa para `assets/icons/bases/` a figura de base que ainda não existe: só do `cdn.poe2db.tw` e só se for WebP de verdade.
+   Falha vira aviso.
+5. Uma classe que falha não para as outras; o script sai com erro no fim.
+
+O script é o porte do importador em Node do app antigo (`git show 5968c5e:scripts/import-poe2db-craft.mjs`), com o mesmo
+formato de arquivo.
+
+### Acrescentar uma classe
+
+1. Achar o slug da página da classe no PoE2DB (`poe2db.tw/us/<Slug>`) e pô-lo em `CLASSES` do script, com `group` (decide o
+   osso: `jewellery` = Collarbone, `weapon` = Jawbone, o resto = Rib), `kind` (decide os soquetes) e `attr` quando a página
+   é por atributo.
+2. Rodar o script só com ela: `scripts/importar-craft-poe2db.py --cache <pasta> <Slug>`.
+3. Pôr a linha da classe em `CLASSES` de `crates/gde-core/src/craft.rs` (o `include_str!`).
+4. Se o `kind` é novo, acrescentá-lo em `max_sockets` (`craft.rs`); sem isso, a classe fica sem soquete.
+5. Conferir se o nome da classe está na seção `classes` do `assets/data/names-pt.json` (o `gde-importar nomes` refaz essa
+   seção pelo PoE2DB). A tela não usa chave de dicionário por classe (as `craft.class.*` que sobravam saíram em
+   02/12/2026). O "Copiar item" tira o nome da classe do slug (`craft::class_name_en`: `Body_Armours_str` → `Body Armours`).
+6. Rodar `cargo test --workspace`. O que cobra a classe nova:
+
+| Teste | Onde | O que cobra |
+| --- | --- | --- |
+| `todas_as_classes_abrem` | `gde-core/src/craft.rs` | O `index.json` e a lista embutida têm as mesmas classes; cada uma abre, tem base, prefixo e sufixo e aceita uma Transmutation |
+| `os_arquivos_de_craft_abrem` | `gde-core/src/craft.rs` | O número de classes (hoje 43): mudar junto |
+| `rotulo_da_classe_e_o_nome_do_jogo` | `gde-core/src/craft.rs` | **Os dois idiomas do jogo:** toda classe tem nome oficial em português no `names-pt.json`, e o rótulo começa pelo nome oficial em inglês e em português |
+| `toda_classe_revela_prefixo_e_sufixo` | `gde-core/src/craft.rs` | A revelação dá 3 opções de famílias diferentes nos dois lados |
+| `toda_aba_moeda_e_fluxo_tem_icone` | `gde-core/src/craft_bench.rs` | Toda aba de material da classe tem ícone |
+| `cada_tipo_da_familia_tem_a_propria_linha_na_pool` · `o_tier_e_contado_por_tipo` · `o_tipo_no_item_bloqueia_os_irmaos_da_familia` | `gde-core/src/craft.rs` | Família e tipo (acima), com Wands, Amulets, Belts, Body Armours, Staves e Crossbows |
+| `toda_base_do_craft_tem_a_figura` · `todo_nome_do_mapa_tem_o_arquivo_e_todo_arquivo_tem_nome` | `gde-ui/src/game_icons.rs` | Toda base tem a figura em `assets/icons/bases/`, e nenhum arquivo de `assets/icons/` sobra |
+
+Texto novo na tela tem de cumprir os testes dos dicionários: a mesma chave nos dois idiomas
+(`os_dois_dicionarios_tem_as_mesmas_chaves`, `gde-core/src/i18n.rs`), termo do jogo marcado com `{game:...}`
+(`os_textos_usados_marcam_os_termos_do_jogo`, `gde-ui/src/app.rs`) e nada de "gelo", "raio" ou "feitiço" no português
+(`o_portugues_nao_usa_gelo_raio_nem_feitico`). Nenhum teste confere se cada modificador dos dados tem o texto em português.
+
+## Onde está no código
+
+| Arquivo | O que é |
+| --- | --- |
+| `crates/gde-core/src/craft.rs` | As regras: tipos, materiais, presságios, `apply`, a revelação, a pool e os dados embutidos |
+| `crates/gde-core/src/craft_bench.rs` | A bancada: materiais por aba, histórico de 200 passos, gasto, cartão do item, listas de origem, ícones, texto copiado |
+| `crates/gde-core/src/craft_odds.rs` | O painel de chances |
+| `crates/gde-core/src/craft_prices.rs` | A conta do gasto com as cotações |
+| `crates/gde-ui/src/screens/craft/` | A tela: `mod.rs` (estado, cabeçalho, rodapé), `materials.rs`, `item_card.rs`, `pool.rs`, `odds.rs` |
+| `crates/gde-ui/src/app.rs` | O pedido das cotações (`craft_prices`) e as teclas Esc e Ctrl+Z |
+| `crates/gde-ui/examples/craft.rs` | Capturas da bancada em PNG, sem janela e sem rede |
+| `scripts/importar-craft-poe2db.py` | O importador dos dados do Craft |
 
 ## Ainda não existe (próximos passos)
 
-- **Vaal/corrupção** (fora a do Putrefaction) e **Orbs of Sacrifice** (precisam do implícito de corrupção), **Catalysts** e qualidade (os valores do item não mudam com qualidade), efeitos **Bonded** das runas, aplicar influências da liga (Medved's Tending, Thrud's Might...) e a Árvore Gênese (só aparecem listadas).
-- Outros presságios (Catalysing Exaltation, Sanctification, Corruption...). A regra "1 profanado por item" vem da prática do jogo e **não foi conferida**.
-- **Importar o item do jogo** (Ctrl+C) e **salvar itens**; as abas "Planejador" (calculadora de chance por requisitos), "Modificadores" e "Meus itens" do desenho do autor; o simulador de fluxo.
-- Outras classes: elmos, luvas, botas, armas (exceto arcos), joias, flasks, waystones, tablets, relics.
-- Testes no jogo: ver [../TESTES_PENDENTES.md](../TESTES_PENDENTES.md).
+- **Vaal Orb e corrupção** (fora a do Putrefaction) e **Orbs of Sacrifice** (precisam do implícito de corrupção),
+  **Catalysts** e qualidade (os valores do item não mudam com qualidade), efeitos **Bonded** das runas, aplicar as
+  influências da liga (Medved's Tending, Thrud's Might...) e a The Genesis Tree (só aparecem listadas).
+- Outros presságios (Omen of Catalysing Exaltation, Omen of Sanctification, Omen of the Blessed, Omen of Corruption...).
+- **Importar o item do jogo** (Ctrl+C) e **salvar itens**; as abas "Planejador" (calculadora de chance por requisitos),
+  "Modificadores" e "Meus itens" do desenho do autor; o simulador de fluxo. O painel de chances cobre só a chance por uso,
+  sem requisitos E / OU / NÃO.
+- Outras classes: Claws, Daggers, Flails, One Hand Axes, One Hand Swords, Two Hand Axes, Two Hand Swords, Traps, Jewels, Life
+  Flasks, Mana Flasks, Charms, Waystones, Tablet e Relics.
+
+## Pontos conhecidos
+
+Os achados na revisão dos documentos (02/12/2026) foram corrigidos no mesmo dia:
+
+- **Copiar item** gravava a classe pelo nome do arquivo de dados (`Item Class: Body_Armours_str`); agora grava o nome do
+  jogo (`Body Armours`) em todas as 43 classes, e o leitor de itens do app aceita o texto de volta (teste
+  `o_texto_copiado_usa_o_nome_da_classe_do_jogo`). O app 0.6.0 em Electron fazia igual ao defeito.
+- **Flux:** a descrição na tela é a do jogo e diz "todas"; o simulador trocava uma só. Agora troca todas (ver a tabela). A
+  descrição em inglês é a do PoE2DB; a do Blazing e a do Void foram conferidas lá, nos dois idiomas, e a do Chilling e a do
+  Crackling seguem o mesmo modelo, sem conferir.
+- O texto da aba Essências (`craft.origin.essenceHint`) falava das etiquetas "E" e "P", que nenhuma tela desenha: saiu essa
+  parte.
+- As chaves sem uso `craft.class.*` e `craft.keys` saíram dos dicionários.
+
+Continua: os Fluxes e os ossos não têm nome em português nos dados (ficam em inglês com o jogo em português). O PoE2DB dá
+"Fluxo Fulgente" e "Fluxo do Vazio"; os outros dois não foram procurados.
+
+## O que conferir no jogo
+
+Nenhuma regra da bancada foi conferida dentro do jogo. Em especial: o Flux, o Alchemy com presságio de lado, "1 profanado
+por item", o Putrefaction, as combinações de presságios (Sinistral com Dextral recusa a moeda ou desativa o anterior — as
+fontes discordam —; dois lordes; Putrefaction com Necromancy ou lorde; Light com Greater ou com lado; o presságio de outra
+moeda ficar ativo), o osso e os soquetes das classes novas, a frequência dos exclusivos na revelação e o que as
+influências fazem. Clique e rolagem com a mão: [../TESTES_PENDENTES.md](../TESTES_PENDENTES.md), seção 5.

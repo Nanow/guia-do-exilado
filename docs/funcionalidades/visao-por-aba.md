@@ -1,24 +1,111 @@
 # O que existe hoje, aba por aba
 
-Movido do `STATUS.md` (estado em 30/11/2026). Detalhes por assunto: [checagem-preco.md](checagem-preco.md), [guide-engine.md](guide-engine.md), [guias.md](guias.md), [../ARQUITETURA.md](../ARQUITETURA.md). Textos de notas mais antigos: [../releases/NOTAS_TECNICAS_0.4-0.5.md](../releases/NOTAS_TECNICAS_0.4-0.5.md).
+Estado do app em Rust em 02/12/2026. Detalhes por assunto: [builds.md](builds.md), [guias.md](guias.md),
+[guide-engine.md](guide-engine.md), [craft.md](craft.md), [checagem-preco.md](checagem-preco.md); o código, em
+[../ARQUITETURA.md](../ARQUITETURA.md). O histórico do app em Electron (até a 0.6.0) está em
+[../releases/NOTAS_TECNICAS_0.4-0.5.md](../releases/NOTAS_TECNICAS_0.4-0.5.md) e nas notas de cada versão.
 
-- **Campanha** (uma aba, quatro visões): *Progressão* (rota do ato + objetivo atual com a paisagem ao fundo, faixa de
-  progresso por ato e cronômetro), *Recompensas* (32 bônus permanentes: 24 pontos passivos, 100 Spirit, resistências, vida/mana,
-  escolhas e utilidades; dados em `public/data/campaign-bonuses.json`), *Desempenho* (cronômetro, tempos por ato, comparação com o
-  melhor registro, CSV) e *Ajustes* (guia, cronômetro, HUD e atalhos de navegação).
-- **Regex**: *Criar* (tudo visível em três painéis com ícones + resumo fixo à direita, "Marcar todas/Limpar" por grupo, classes de
-  item incluindo espadas, machados e armadilhas), *Biblioteca* (linhas compactas), *Meus RegEx* (Acesso rápido na ordem do F6 e
-  demais buscas), *Ajustes* (tecla F6, só favoritas, fechar depois de escolher, lembrar a última, colar no campo de busca).
-- **Mapas**: *Classificação* (3 caveiras de perigo, 3 estrelas de interesse, mínimos), *Busca de waystones*, *Perfis e overlay*
-  (perfis de build e de farm, opções do overlay e **Item info/omnikey**).
-- **Macros**: atalhos F3/F5, lista com ícone/descrição/comando e edição por linha, prévia do menu do jogo.
-- **Preço** (sem aba própria): atalhos Ctrl+D / Ctrl+Alt+D, janela `#/price`; ajustes em Configurações → Preço. Ver [checagem-preco.md](checagem-preco.md).
-- **Configurações** (menu lateral, linhas compactas): Aparência e idioma · Integração com o jogo (log, personagem) · Atalhos (todos,
-  os mesmos das abas) · Overlays (tamanho dos overlays e liga/desliga de HUD, item e waystone) · Transmissão (OBS) · Comportamento
-  (ESC, bandeja, atualizações) · Sobre e créditos. O selo do canal no rodapé é fixo (sem opção).
-- **Overlays**: HUD (com dica do vendedor, opcional por área, recompensas de chefes), popup de item/waystone, menu de macros e menu
-  rápido de regex (mesmo visual, sempre junto ao mouse), espelho do OBS.
-- **Janela por cima do jogo**: segurar ESC abre o Guia sem pausar; app na bandeja; atualizador pelo GitHub; selo da live (Twitch/YouTube).
-- **Builds** (nova, após a 0.5.4): biblioteca de builds de criadores, com filtros e página de detalhes; ver [builds.md](builds.md).
-- **Ajuda e Configurações** (após a 0.5.4): a aba Configurações virou o botão de **engrenagem** na barra de cima, ao lado dos botões da janela, e à esquerda dela fica o botão **?**, que abre a **Central de ajuda** (`shared/help-dialog.component.ts`, aberta por `core/help.service.ts`): atalhos lidos da configuração do jogador (nunca teclas fixas no código), agrupados por função, com "Desligado" e "Não configurado" quando for o caso; link "Personalizar atalhos" (`/configuracoes?s=hotkeys`); suporte, bugs e sugestões pelo Discord (canais #bugs e #sugestoes); documentação e GitHub; versão do app (vinda do atualizador). Fecha com ESC, clique fora ou no X. Os endereços ficam em `core/channel.service.ts`.
+**Quase nada disto foi conferido dentro do jogo.** Em 01/12/2026 o autor usou o HUD por cima do jogo (setas, X e arrasto), viu
+o log avançar o guia, o popup de item aparecer e uma passada por mapa bater com o log; o resto só foi visto em captura e nos
+testes. O que falta conferir jogando está em [../TESTES_PENDENTES.md](../TESTES_PENDENTES.md).
 
+As abas ficam no cabeçalho, nesta ordem: Campanha, Regex, Mapas, Craft, Economia e Ferramentas. Guias e Builds estão **ocultas**
+desde 02/12/2026, a pedido do mantenedor: saíram do cabeçalho, mas o código, os dados e o que o jogador guardou ficaram (ver
+`Tab::HIDDEN` em `crates/gde-ui/src/app.rs`). À direita, o (!) quando
+há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões da janela. Cada tela é uma pasta em
+`crates/gde-ui/src/screens/`.
+
+## Janela principal
+
+- **Campanha** (`screens/campaign/`; uma aba, quatro visões): *Progressão* (a rota do ato como corrente de etapas, o objetivo de
+  agora com notas, recompensas, opcionais e dica do vendedor; voltar, próxima etapa e recomeçar com pergunta; espiar outro ato;
+  a ilustração do ato ao fundo; embaixo, o progresso por ato, o cronômetro e o nível), *Recompensas* (os 32 bônus permanentes:
+  24 pontos passivos, 100 Spirit, resistências, vida/mana, escolhas e utilidades, marcados pelo lugar no guia; clicar leva à
+  etapa; dados em `assets/data/campaign-bonuses.json`), *Desempenho* (tempo por ato contra a melhor campanha concluída,
+  gráfico, iniciar, pausar, zerar, exportar o CSV e abrir a pasta; o CSV também sai sozinho ao virar o ato e no fim) e *Ajustes*
+  (guia, cronômetro e HUD, e os comandos dos atalhos de navegação). Regras do guia em [guide-engine.md](guide-engine.md).
+- **Regex** (`screens/regex/`): *Criar Regex* (tudo à vista em três colunas: equipamentos, modificadores e o resumo com a busca
+  pronta, até 250 caracteres por parte), *Biblioteca* (buscas prontas para a campanha), *Meus RegEx* (o acesso rápido, na ordem
+  do menu F6, e as demais) e *Ajustes* (menu rápido ligado, tecla, só favoritas, fechar depois de escolher, lembrar a última,
+  colar na busca do vendedor). As buscas só funcionam com o cliente do jogo em inglês.
+- **Mapas** (`screens/maps/`): *Meus critérios* (3 caveiras de perigo, 3 estrelas de interesse, mínimos e o catálogo de
+  modificadores), *RegEx* (a busca de waystones para o baú), *Perfis* (de risco e de farm: criar, trocar, renomear, apagar,
+  exportar e importar), *Histórico* (tempo, melhor tempo e mortes por mapa, pelo `Client.txt`) e *Ajustes* (popup do waystone e
+  do item, omnikey, notas padrão).
+- **Guias** (`screens/guides/`, oculta): biblioteca com busca, assunto, dificuldade, favoritos, ler mais tarde e histórico; leitor com
+  capítulos, a árvore de decisão e a oficina de craft. Ver [guias.md](guias.md).
+- **Builds** (`screens/builds/`, oculta): biblioteca de builds de criadores, com filtros, favoritas e página de detalhes com os links do
+  guia de cada build. Ver [builds.md](builds.md).
+- **Craft** (`screens/craft/`): a bancada de craft, aba própria desde 02/12/2026 (antes era *Craft (BETA)*, dentro das
+  Ferramentas). Os materiais à esquerda, o item no meio com a faixa "na mão", e à direita as abas Chances, Pool e Histórico;
+  o gasto embaixo. Ver [craft.md](craft.md).
+- **Economia** (`screens/economy/`): preços do poe.ninja em 13 categorias, em Divine e Exalted, com cotações rápidas, busca,
+  ordem por coluna, gráfico de 7 dias, painel de detalhes, conversor e "abrir no poe.ninja". Pede cada categoria uma vez e
+  guarda por 30 min. Os favoritos ficam em `economia.json`.
+- **Ferramentas** (`screens/tools/`, menu lateral): *Macros* (comandos de chat: criar, editar, ordenar, trocar o ícone e apagar,
+  com a prévia do menu; padrão F3 para o menu e F5 para `/hideout`), *Profit
+  Calculator* ("em breve"), *Alarmes* (contagem de 1 a 30 min, cronômetro, alarmes salvos e som), *Notas* (modelos, objetivos
+  com barra de progresso, fixar por cima do jogo) e *Trocas* (calculadora de razão e diário de compras e vendas com saldo).
+  Alarmes, notas e trocas ficam em `ferramentas.json`.
+- **Preço** (sem aba própria): atalhos Ctrl+D (fecha sozinho) e Ctrl+Alt+D (fica na tela), a janela de preço por cima do jogo e
+  os ajustes em Configurações → Preço. Ver [checagem-preco.md](checagem-preco.md).
+- **Configurações** (a engrenagem; `screens/settings/`, menu lateral): Aparência e idioma (com a prévia) · Integração com o jogo
+  (o `Client.txt`, com a lista dos achados e um campo para o caminho escrito; o personagem; o título da janela) · Atalhos (o modo
+  no Linux, a captura de tecla, os conflitos, os avisos de acesso e o comando `--acao` de cada ação) · Overlays (o que aparece
+  por cima do jogo, o tamanho de todos e o lugar do HUD, com atalho para os Ajustes de cada aba) · Preço · Comportamento (ESC e
+  bandeja) · Versão (busca automática e o cartão do atualizador) · Sobre e créditos (licença e créditos em texto, sem link).
+- **Ajuda** (o (i) do cabeçalho; `screens/help.rs`): a Central de ajuda, um painel por cima do conteúdo. Mostra os atalhos
+  **lidos da configuração do jogador** (nunca teclas fixas no código), agrupados por função (Geral, Campanha e mapas, Checagem de
+  preço, Comandos de chat), com "Desligado" quando a função está desligada e "Não configurado" quando não há tecla. O "Abrir o
+  Guia: Segurar ESC" só aparece no modo que lê o teclado; no modo atalho do sistema, cada linha mostra o comando `--acao` e há
+  uma explicação no alto. Link "Personalizar atalhos" (abre Configurações → Atalhos) e a versão do app (a do `Cargo.toml`).
+  Fecha com ESC, clique fora ou no X. **Não tem suporte nem links:** para onde mandar quem precisa de ajuda é decisão pendente
+  do mantenedor ([../STATUS.md](../STATUS.md)).
+- **O (!) do cabeçalho** só aparece quando há o que resolver: sem acesso ao teclado ou ao envio de tecla, atalho em conflito ou
+  recusado, jogo não encontrado. Clicar leva a Configurações → Atalhos.
+
+## Por cima do jogo
+
+Os overlays rodam num processo à parte, pelo `wlr-layer-shell` (`crates/gde-ui/src/overlays/`). No GNOME não há overlays.
+
+- **HUD:** a etapa de agora, o destino, notas, o opcional da área em que o jogador entrou, recompensas, dica do vendedor,
+  cronômetro, nível e até 3 alarmes no rodapé; botões de anterior, próxima, pausa, abrir a rota na janela e fechar o HUD;
+  arrasto. Em fullscreen sem bordas o clique não chega (o Wine prende o ponteiro), e o HUD avisa.
+- **Popup de item e de waystone:** waystone mostra a análise da aba Mapas; outro item, quatro botões (Wiki, PoE2DB,
+  modificadores e Craft of Exile).
+- **Menu de macros** e **menu rápido de regex**, os dois junto ao mouse.
+- **Janela de preço** e a **prévia do anúncio**.
+- **Widgets** de alarme e de notas fixadas, que se arrastam pela alça.
+
+## Fora da janela
+
+- **Bandeja:** o app abre escondido nela ("Iniciar minimizado na bandeja", ligado de fábrica, em Configurações →
+  Comportamento), e fechar a janela não fecha o Guia. Uma instância só.
+- **Atalhos:** dois modos (Configurações → Atalhos). No padrão, cada atalho é registrado no desktop e chama
+  `guia-do-exilado --acao <id>`; o app não lê o teclado. No outro, o app lê o teclado (evdev), só com o jogo em foco. As teclas
+  da configuração (F3, F5, F6, Ctrl+D...) só chegam ao app no segundo modo, ou depois de registradas no desktop.
+- **Segurar ESC abre o Guia** por cima do jogo (Configurações → Comportamento), só no modo que lê o teclado.
+- **Atualizador:** lê as Releases deste repositório; só o AppImage se troca sozinho, os outros pacotes só avisam. A barra de
+  estado mostra quando há versão nova.
+
+## O que o app em Electron tinha e o app em Rust não tem
+
+Decisões do autor de 30/11/2026, salvo onde diz outra data:
+
+- Configurações → Transmissão (OBS) e o espelho das janelas no OBS.
+- O selo da live no rodapé.
+- Os endereços fixos do autor e do projeto, inclusive a coluna "Precisa de ajuda?" da Central de ajuda (suporte, bugs e
+  sugestões, documentação e GitHub). O app não abre nenhum deles.
+- Os links de perfil dos criadores de build.
+- A opção "Desenhar o app sem a placa de vídeo" (decisão de 01/12/2026): o app em Rust desenha sempre com a placa.
+
+## Ver uma tela sem o jogo
+
+- `GDE_USER_DATA=<pasta> GDE_SNAPSHOT_DIR=<pasta> GDE_TAB=<aba> cargo run` abre a aba, salva um PNG e fecha. `<aba>`: `campaign`,
+  `regex`, `maps`, `guides`, `builds`, `craft`, `economy`, `tools` ou `settings` (as ocultas também abrem por aqui). `GDE_SECTION` escolhe a visão (por exemplo `rewards`,
+  `perf` ou `settings` na Campanha; `library` ou `saved` na Regex; `search`, `profiles` ou `atlas` nos Mapas; o nome da seção nas
+  Configurações, como `hotkeys`; o id de um guia nos Guias), `GDE_TOOLS` o item das Ferramentas (`macros`, `alarm`,
+  `notes`, `trades`...) e `GDE_HELP=1` abre a Ajuda. Use sempre o `GDE_USER_DATA`, para não mexer na config de verdade.
+- `cargo run -p gde-ui --example <nome> -- <pasta>` desenha uma parte em PNG, sem janela e sem rede: `hud`, `popups`, `regex`,
+  `campanha` (menos a Progressão), `mapas`, `guias` (Guias e Builds), `economia`, `ferramentas`, `craft`, `configuracoes`,
+  `preco`, `atualizador`.

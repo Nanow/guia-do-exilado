@@ -125,6 +125,12 @@ impl State {
         }))
     }
 
+    /// A janela fechou: solta as capas, que voltam a ser abertas quando a aba aparecer de novo.
+    pub fn release_art(&mut self) {
+        self.art = HashMap::new();
+        self.art_asked = false;
+    }
+
     /// Abre as capas aqui mesmo (capturas e testes).
     pub fn load_art_now(&mut self) {
         for path in art::pictures() {
@@ -211,7 +217,8 @@ impl State {
             }
             Message::Workshop(message) => self.workshop.update(message),
             Message::Art(path, picture) => {
-                if let Some(picture) = picture {
+                // A que chega depois de a janela fechar (e a arte ser solta) não fica guardada.
+                if let Some(picture) = picture.filter(|_| self.art_asked) {
                     self.art.insert(path, picture);
                 }
             }

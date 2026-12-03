@@ -176,12 +176,23 @@ pub struct BulkView {
     pub ago: String,
 }
 
+/// Um valor já escrito na moeda que se lê melhor: a quantia, o nome oficial da moeda (no idioma do jogo) e o ícone.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MoneyView {
+    pub amount: String,
+    pub currency: String,
+    /// O caminho do ícone embutido, quando o app tem o dela.
+    pub icon: Option<String>,
+}
+
 /// A estimativa dos raros, já escrita.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EstimateView {
-    pub mid: String,
-    pub low: String,
-    pub high: String,
+    pub mid: MoneyView,
+    pub low: MoneyView,
+    pub high: MoneyView,
+    /// Onde o meio fica entre o menor e o maior, de 0 a 1: o ponto do traço da faixa.
+    pub at: f32,
     pub level: Confidence,
 }
 
@@ -322,9 +333,11 @@ pub const TIP_WIDTH: f64 = 380.0;
 
 // ───────────────────────── o desenho ─────────────────────────
 
+use iced::alignment::{Horizontal, Vertical};
 use iced::border::Radius;
-use iced::widget::{button, column, container, image, mouse_area, row, text, Column, Row, Space};
-use iced::{mouse, Alignment, Background, Border, Color, Element, Length, Padding};
+use iced::widget::text::Span;
+use iced::widget::{button, column, container, image, mouse_area, rich_text, row, span, text, Column, Row, Space};
+use iced::{mouse, Alignment, Background, Border, Color, Element, Font, Length, Padding, Shadow, Vector};
 
 use gde_core::price_check::NumKey as Key;
 use gde_core::price_tip::{TipKind, TipLine, TipRarity};
@@ -347,9 +360,34 @@ fn go(command: PriceCommand) -> Message {
     Message::Command(command)
 }
 
+/// A barra de baixo (a contagem, o Trade e o Pesquisar) tem altura fixa: é ela que a conta da altura do corpo
+/// desconta, para a barra ficar sempre à vista.
+const FOOT: f32 = 54.0;
+
+/// A altura das caixas de número.
+const FIELD: f32 = 26.0;
+
+/// A largura das caixas de número dos modificadores (e dos rótulos `mín`/`máx` em cima delas).
+const STAT_FIELD: f32 = 64.0;
+
+/// As colunas da tabela que levam o nome do site por extenso ("Nível do Item", "Qualidade"): a largura do nome.
+const LEVEL_COL: f32 = 44.0;
+const QUALITY_COL: f32 = 66.0;
+const ILVL_COL: f32 = 92.0;
+
 /// Um texto da janela.
 fn say<'a>(theme: Theme, content: impl text::IntoFragment<'a>, size: Fs, color: Color) -> text::Text<'a> {
     text(content).font(tk::body_font()).size(theme.fs(size)).color(color)
+}
+
+/// A mesma cor, apagada: o que é de antes da última mudança de filtro.
+fn dim(color: Color, stale: bool) -> Color {
+    if stale { tk::with_alpha(color, color.a * 0.45) } else { color }
+}
+
+/// Um rótulo de seção: versal espaçada, na cor da marca.
+fn caption<'a>(theme: Theme, label: &str) -> Element<'a, Message> {
+    text(tk::spaced(&label.to_uppercase())).font(tk::title_font()).size(theme.fs(Fs::Xs)).color(tk::COPPER).into()
 }
 
 /// A cor do nome do item pela raridade (as do jogo, nos tokens do design system).
@@ -372,9 +410,8 @@ const fn presence_color(presence: Presence) -> Color {
     }
 }
 
-/// O ponto do vendedor (online, ausente, fora).
-fn dot<'a>(presence: Presence) -> Element<'a, Message> {
-    let color = presence_color(presence);
+/// Uma bolinha de cor: a do vendedor (online, ausente, fora), a da confiança e as da legenda.
+fn dot<'a>(color: Color) -> Element<'a, Message> {
     container(Space::new().width(7).height(7))
         .style(move |_| container::Style {
             background: Some(Background::Color(color)),
@@ -387,52 +424,107 @@ fn dot<'a>(presence: Presence) -> Element<'a, Message> {
 /// O ícone de uma moeda ou do item do câmbio, embutido no executável. Nada quando o app não tem o dele: o nome
 /// escrito ao lado já basta.
 fn game_icon<'a>(theme: Theme, path: Option<&str>, side: f32) -> Option<Element<'a, Message>> {
-    let handle = crate::game_icons::by_path(path?)?;
-    let side = theme.px(side);
-    Some(image(handle).width(Length::Fixed(side)).height(Length::Fixed(side)).into())
+    coin(theme, path, side, false)
 }
 
-/// Um botão pequeno de texto, aceso quando `on`.
+/// O mesmo ícone, apagado quando o valor é de antes da última mudança de filtro.
+fn coin<'a>(theme: Theme, path: Option<&str>, side: f32, stale: bool) -> Option<Element<'a, Message>> {
+    let handle = crate::game_icons::by_path(path?)?;
+    let side = theme.px(side);
+    let opacity: f32 = if stale { 0.45 } else { 1.0 };
+    Some(image(handle).width(Length::Fixed(side)).height(Length::Fixed(side)).opacity(opacity).into())
+}
+
+/// A pele das pílulas (filtros e listas): acesa em cobre quando `on`.
+fn pill_skin(on: bool, status: button::Status) -> button::Style {
+    let touch = Touch::of(status);
+    let edge = if on {
+        tk::COPPER
+    } else if touch.lit() {
+        tk::COPPER_DIM
+    } else {
+        tk::LINE_2
+    };
+    button::Style {
+        background: Some(Background::Color(match touch {
+            Touch::Hover => tk::with_alpha(tk::COPPER, 0.14),
+            Touch::Down => tk::SINK,
+            _ if on => tk::with_alpha(tk::COPPER, 0.10),
+            _ => tk::with_alpha(Color::WHITE, 0.02),
+        })),
+        border: Border { color: edge, width: 1.0, radius: Radius::new(999.0) },
+        text_color: if on { tk::COPPER_2 } else { tk::TEXT_2 },
+        ..Default::default()
+    }
+}
+
+/// Um botão pequeno de texto, em pílula, aceso quando `on`.
 fn tag_btn<'a>(theme: Theme, label: String, on: bool, message: Option<Message>) -> Element<'a, Message> {
     let color = if on { tk::COPPER_2 } else { tk::TEXT_2 };
     button(say(theme, label, Fs::Sm, color))
-        .padding(Padding::from([3, 9]))
+        .padding(Padding::from([4, 11]))
         .on_press_maybe(message)
-        .style(move |_, status| {
-            let touch = Touch::of(status);
-            let edge = if on { tk::COPPER } else if touch.lit() { tk::COPPER_DIM } else { tk::LINE_2 };
-            button::Style {
-                background: Some(Background::Color(match touch {
-                    Touch::Hover => tk::with_alpha(tk::COPPER, 0.14),
-                    Touch::Down => tk::SINK,
-                    _ if on => tk::with_alpha(tk::COPPER, 0.10),
-                    _ => tk::with_alpha(Color::WHITE, 0.02),
-                })),
-                border: Border { color: edge, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
-                text_color: color,
-                ..Default::default()
-            }
-        })
+        .style(move |_, status| pill_skin(on, status))
         .into()
 }
 
-/// Um botão quadradinho (−, +, ×).
-fn tiny<'a>(theme: Theme, icon: Icon, message: Message) -> Element<'a, Message> {
-    widgets::ghost_btn(theme, icon, 12.0, iced::Size::new(20.0, 22.0), tk::MUTED, Some(message))
+/// A pílula que abre uma das listas, com a seta.
+fn drop_btn<'a>(theme: Theme, label: String, open: bool, which: Dropdown) -> Element<'a, Message> {
+    let color = if open { tk::COPPER_2 } else { tk::TEXT_2 };
+    let arrow = if open { Icon::ChevronUp } else { Icon::ChevronDown };
+    let face = row![say(theme, label, Fs::Sm, color), widgets::glyph(theme, arrow, 11.0, color)]
+        .spacing(4)
+        .align_y(Alignment::Center);
+    button(face)
+        .padding(Padding::from([4, 10]))
+        .on_press(go(PriceCommand::Drop(which)))
+        .style(move |_, status| pill_skin(open, status))
+        .into()
 }
 
-/// Um número editável sem teclado: a roda muda de um em um, − e + também, e o botão direito apaga.
-fn num<'a>(theme: Theme, dict: Dictionary, value: Option<f64>, target: Target, hint: &str) -> Element<'a, Message> {
+/// Um botão quadradinho (−, +), dentro da caixa do número.
+fn tiny<'a>(theme: Theme, icon: Icon, message: Message) -> Element<'a, Message> {
+    widgets::ghost_btn(theme, icon, 10.0, iced::Size::new(18.0, 24.0), tk::COPPER_2, Some(message))
+}
+
+/// Como um número aparece: na caixa (filtro ligado) ou solto (filtro desligado; a roda continua mexendo nele).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Face {
+    Boxed,
+    Loose,
+}
+
+/// Um número editável sem teclado: a roda muda de um em um e o botão direito apaga. Na caixa, o − e o + só
+/// aparecem com o mouse em cima: parada, a janela mostra só o valor.
+fn num<'a>(
+    theme: Theme,
+    dict: Dictionary,
+    value: Option<f64>,
+    target: Target,
+    empty: String,
+    width: f32,
+    face: Face,
+) -> Element<'a, Message> {
+    let boxed = face == Face::Boxed;
     let shown = match value {
-        Some(v) => say(theme, gde_core::price_check::num(v, dict.lang()), Fs::Sm, tk::TEXT),
-        None => say(theme, dict.t(hint), Fs::Sm, tk::MUTED),
+        Some(v) => {
+            let ink = if boxed { tk::TEXT } else { tk::MUTED };
+            say(theme, gde_core::price_check::num(v, dict.lang()), Fs::Sm, ink)
+        }
+        None => say(theme, empty, Fs::Sm, tk::MUTED),
     };
-    let cell = container(shown.width(Length::Fill).align_x(iced::alignment::Horizontal::Right))
-        .width(36)
-        .padding(Padding::from([1, 3]))
-        .style(|_| container::Style {
-            background: Some(Background::Color(tk::with_alpha(tk::BG, 0.6))),
-            border: Border { color: tk::LINE, width: 1.0, radius: Radius::new(4.0) },
+    let cell = container(shown)
+        .width(Length::Fixed(width))
+        .height(Length::Fixed(FIELD))
+        .align_x(Horizontal::Center)
+        .align_y(Vertical::Center)
+        .style(move |_| container::Style {
+            background: boxed.then_some(Background::Color(tk::BG)),
+            border: Border {
+                color: if boxed { tk::LINE_2 } else { Color::TRANSPARENT },
+                width: 1.0,
+                radius: Radius::new(tk::RADIUS_SM),
+            },
             ..Default::default()
         });
     let wheel = mouse_area(cell)
@@ -444,31 +536,43 @@ fn num<'a>(theme: Theme, dict: Dictionary, value: Option<f64>, target: Target, h
         })
         .on_right_press(go(PriceCommand::Clear(target)))
         .interaction(mouse::Interaction::ResizingVertically);
-    row![
-        tiny(theme, Icon::Minus, go(PriceCommand::Nudge(target, -1))),
-        wheel,
-        tiny(theme, Icon::Plus, go(PriceCommand::Nudge(target, 1))),
-    ]
-    .spacing(1)
-    .align_y(Alignment::Center)
-    .into()
+    if !boxed {
+        return wheel.into();
+    }
+    let steps = container(
+        row![
+            tiny(theme, Icon::Minus, go(PriceCommand::Nudge(target, -1))),
+            Space::new().width(Length::Fill),
+            tiny(theme, Icon::Plus, go(PriceCommand::Nudge(target, 1))),
+        ]
+        .align_y(Alignment::Center),
+    )
+    .width(Length::Fixed(width))
+    .height(Length::Fixed(FIELD))
+    .align_y(Vertical::Center)
+    .style(|_| container::Style {
+        border: Border { color: tk::COPPER, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
+        ..Default::default()
+    });
+    iced::widget::hover(wheel, steps)
 }
 
 /// A janela de preço. A altura é a do conteúdo, e ela inteira recebe clique.
 pub fn view<'a>(theme: Theme, dict: Dictionary, pace: Pace, frame: &'a PriceFrame) -> Element<'a, Message> {
     let v = &frame.view;
-    let mut body = Column::new().spacing(8).push(topbar(theme, dict, frame));
+    let mut body = Column::new().spacing(14).push(head(theme, dict, frame));
     if let Some(note) = &v.note {
         body = body.push(say(theme, note.as_str(), Fs::Sm, if v.bad { tk::DANGER } else { tk::MUTED }));
     }
     if let Some(plan) = &v.plan {
-        body = body.push(head(theme, plan));
+        if let Some(card) = answer(theme, dict, &v.result) {
+            body = body.push(card);
+        }
         body = match plan.mode {
             Mode::Bulk => body.push(bulk_head(theme, dict, plan)),
             Mode::Search => body.push(filters(theme, dict, plan)),
         };
-        body = body.push(matched(theme, dict, plan, &v.result));
-        body = body.push(results(theme, dict, plan, &v.result, frame.clicks_blocked));
+        body = body.push(results(theme, dict, plan, &v.result));
     }
     if frame.clicks_blocked {
         body = body.push(
@@ -481,17 +585,22 @@ pub fn view<'a>(theme: Theme, dict: Dictionary, pace: Pace, frame: &'a PriceFram
         );
     }
     // Muito conteúdo (20 anúncios, todos os filtros abertos) não passa da tela: o corpo rola por dentro, com a
-    // roda. A janela nunca é mais alta que a tela menos a folga da janela de preço.
+    // roda, e a barra de baixo fica presa, sempre à vista. A janela nunca é mais alta que a tela menos a folga.
     let room = (f64::from(frame.spot.screen.height - 12) / frame.zoom()) as f32 - 8.0;
+    let foot = v.plan.as_ref().map(|plan| footer(theme, dict, plan, &v.result));
+    let reserved = if foot.is_some() { FOOT + 1.0 } else { 0.0 };
     let body = iced::widget::scrollable(
-        container(body).padding(Padding { top: 8.0, right: 12.0, bottom: 10.0, left: 12.0 }),
+        container(body).padding(Padding { top: 8.0, right: 16.0, bottom: 14.0, left: 16.0 }),
     )
     .direction(widgets::slim_bar())
     .style(widgets::slim_rail);
-    let card = column![
+    let mut card = column![
         ornaments::sweep(pace, motion::key(frame.serial), 2.0),
-        container(body).max_height(room.max(80.0)),
+        container(body).max_height((room - reserved).max(80.0)),
     ];
+    if let Some(foot) = foot {
+        card = card.push(foot);
+    }
     let card = container(card).clip(true).width(Length::Fill).style(|_| container::Style {
         background: Some(tk::ramp(
             180.0,
@@ -503,37 +612,151 @@ pub fn view<'a>(theme: Theme, dict: Dictionary, pace: Pace, frame: &'a PriceFram
     measure::hit(card)
 }
 
-fn topbar<'a>(theme: Theme, dict: Dictionary, frame: &'a PriceFrame) -> Element<'a, Message> {
+/// A liga, o nome do item na cor da raridade e a base; o alfinete (aberta sem fechar sozinha) e o ×.
+fn head<'a>(theme: Theme, dict: Dictionary, frame: &'a PriceFrame) -> Element<'a, Message> {
     let league = if frame.view.league.is_empty() { dict.t("price.title") } else { frame.view.league.clone() };
-    let mut line = Row::new().spacing(8).align_y(Alignment::Center);
-    line = line.push(widgets::glyph(theme, Icon::Coins, 16.0, tk::COPPER));
-    line = line.push(text(league).font(tk::title_font()).size(theme.fs(Fs::Sm)).color(tk::TEXT_2).width(Length::Fill));
+    let mut info = Column::new().spacing(1).width(Length::Fill).push(
+        row![widgets::glyph(theme, Icon::Coins, 14.0, tk::COPPER), widgets::eyebrow(theme, &league)]
+            .spacing(6)
+            .align_y(Alignment::Center),
+    );
+    if let Some(plan) = &frame.view.plan {
+        info = info.push(
+            text(plan.title.as_str())
+                .font(tk::title_font())
+                .size(theme.fs(Fs::Xl))
+                .color(rarity_color(&plan.rarity)),
+        );
+        if !plan.subtitle.is_empty() {
+            info = info.push(say(theme, plan.subtitle.as_str(), Fs::Md, tk::MUTED));
+        }
+    }
+    let mut line = Row::new().spacing(6).align_y(Alignment::Start).push(info);
     if frame.locked {
-        line = line.push(widgets::glyph(theme, Icon::Pin, 14.0, tk::MUTED));
+        line = line.push(container(widgets::glyph(theme, Icon::Pin, 14.0, tk::MUTED)).padding([8, 0]));
     }
     line.push(widgets::ghost_btn(
         theme,
         Icon::Hide,
-        14.0,
-        iced::Size::new(26.0, 24.0),
+        15.0,
+        iced::Size::new(30.0, 30.0),
         tk::TEXT_2,
         Some(go(PriceCommand::Close)),
     ))
     .into()
 }
 
-fn head<'a>(theme: Theme, plan: &'a PlanView) -> Element<'a, Message> {
-    let mut head = Column::new().align_x(Alignment::Center).width(Length::Fill).push(
-        text(plan.title.as_str())
-            .font(tk::title_font())
-            .size(theme.fs(Fs::Lg))
-            .color(rarity_color(&plan.rarity))
-            .align_x(iced::alignment::Horizontal::Center),
-    );
-    if !plan.subtitle.is_empty() {
-        head = head.push(say(theme, plan.subtitle.as_str(), Fs::Sm, tk::MUTED));
+// ── a resposta: a estimativa (ou o menor e a mediana) ──
+
+/// O cartão de cima: o preço grande, a faixa e a confiança. Depois de mexer num filtro, ele apaga e avisa até a
+/// próxima busca.
+fn answer<'a>(theme: Theme, dict: Dictionary, result: &'a ResultView) -> Option<Element<'a, Message>> {
+    let stale = result.dirty;
+    let content: Element<'a, Message> = if let Some(e) = &result.estimate {
+        let tone = match e.level {
+            Confidence::High => tk::OK,
+            Confidence::Mid => tk::EDGE,
+            Confidence::Low => tk::WARN,
+        };
+        let mut top = Row::new()
+            .spacing(8)
+            .align_y(Alignment::Center)
+            .push(caption(theme, &dict.t("price.estimate")))
+            .push(Space::new().width(Length::Fill));
+        top = if stale {
+            top.push(say(theme, dict.t("price.stale"), Fs::Sm, tk::WARN))
+        } else {
+            top.push(dot(tone)).push(say(theme, dict.t(e.level.key()), Fs::Sm, tone))
+        };
+        let mut price = Row::new().spacing(10).align_y(Alignment::Center).push(
+            text(e.mid.amount.as_str()).font(tk::title_font()).size(theme.fs(Fs::X2l)).color(dim(tk::TITLE, stale)),
+        );
+        if let Some(icon) = coin(theme, e.mid.icon.as_deref(), 26.0, stale) {
+            price = price.push(icon);
+        }
+        price = price
+            .push(say(theme, e.mid.currency.as_str(), Fs::Md, dim(tk::TEXT_2, stale)))
+            .push(Space::new().width(Length::Fill))
+            .push(range(theme, e, stale));
+        column![top, price].spacing(4).into()
+    } else if let Some((low, median)) = &result.summary {
+        row![
+            caption(theme, &dict.t("price.low")),
+            say(theme, low.as_str(), Fs::Lg, dim(tk::TEXT, stale)),
+            Space::new().width(16),
+            caption(theme, &dict.t("price.median")),
+            say(theme, median.as_str(), Fs::Lg, dim(tk::TEXT, stale)),
+        ]
+        .spacing(8)
+        .align_y(Alignment::Center)
+        .into()
+    } else {
+        return None;
+    };
+    let card = container(content).width(Length::Fill).padding(Padding::from([10, 14])).style(move |_| container::Style {
+        background: Some(Background::Color(tk::PANEL_2)),
+        border: Border {
+            color: if stale { tk::COPPER_DIM } else { tk::LINE_2 },
+            width: 1.0,
+            radius: Radius::new(tk::RADIUS),
+        },
+        ..Default::default()
+    });
+    Some(card.into())
+}
+
+/// A faixa dos anúncios: o menor, um traço com o ponto da estimativa, e o maior.
+fn range<'a>(theme: Theme, e: &'a EstimateView, stale: bool) -> Element<'a, Message> {
+    let ink = dim(tk::TEXT_2, stale);
+    let end = |money: &'a MoneyView| -> Element<'a, Message> {
+        let mut part = Row::new().spacing(4).align_y(Alignment::Center).push(say(theme, money.amount.as_str(), Fs::Sm, ink));
+        part = match coin(theme, money.icon.as_deref(), 18.0, stale) {
+            Some(icon) => part.push(icon),
+            None => part.push(say(theme, money.currency.as_str(), Fs::Xs, ink)),
+        };
+        part.into()
+    };
+    row![
+        end(&e.low),
+        iced::widget::canvas(Track { at: e.at, stale }).width(Length::Fixed(90.0)).height(Length::Fixed(11.0)),
+        end(&e.high),
+    ]
+    .spacing(6)
+    .align_y(Alignment::Center)
+    .into()
+}
+
+/// O traço da faixa: a parte até a estimativa em cobre apagado, e o ponto nela.
+struct Track {
+    at: f32,
+    stale: bool,
+}
+
+impl<M> iced::widget::canvas::Program<M> for Track {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &(),
+        renderer: &iced::Renderer,
+        _theme: &iced::Theme,
+        bounds: iced::Rectangle,
+        _cursor: mouse::Cursor,
+    ) -> Vec<iced::widget::canvas::Geometry> {
+        use iced::widget::canvas::{Frame, Path, Stroke};
+        let mut frame = Frame::with_bounds(renderer, iced::Rectangle::with_size(bounds.size()));
+        let (w, h) = (bounds.width, bounds.height);
+        let r = (h / 2.0).min(5.5);
+        let y = h / 2.0;
+        let x = r + (w - 2.0 * r) * self.at.clamp(0.0, 1.0);
+        let line = iced::Size::new(w - 2.0 * r, 3.0);
+        frame.fill_rectangle(iced::Point::new(r, y - 1.5), line, dim(tk::LINE_2, self.stale));
+        frame.fill_rectangle(iced::Point::new(r, y - 1.5), iced::Size::new(x - r, 3.0), dim(tk::COPPER_DIM, self.stale));
+        let point = Path::circle(iced::Point::new(x, y), r - 1.0);
+        frame.fill(&point, dim(tk::COPPER_2, self.stale));
+        frame.stroke(&point, Stroke::default().with_color(tk::PANEL_2).with_width(2.0));
+        vec![frame.into_geometry()]
     }
-    head.into()
 }
 
 // ── o câmbio ──
@@ -631,120 +854,176 @@ fn spark<'a>(points: &'a [(f32, f32)], color: Color) -> Element<'a, Message> {
 
 fn corrupted_label(dict: Dictionary, c: Corrupted) -> String {
     dict.t(match c {
-        Corrupted::Yes => "price.corrupted",
+        Corrupted::Yes => "price.corruptedYes",
         Corrupted::No => "price.notCorrupted",
         Corrupted::Any => "price.corruptedAny",
     })
 }
 
+/// O item inteiro: as pílulas (categoria, corrompido, espelhado, santificado), a grade dos números do item, o
+/// editor de runas e os modificadores.
 fn filters<'a>(theme: Theme, dict: Dictionary, plan: &'a PlanView) -> Element<'a, Message> {
-    let mut col = Column::new().spacing(6);
+    let mut col = Column::new().spacing(10);
     if let Some(reason) = &plan.reason {
         col = col.push(say(theme, reason.as_str(), Fs::Sm, tk::MUTED));
     }
-    // A categoria (ou a base) e o corrompido.
-    let category: Element<'a, Message> = if plan.can_toggle_base {
-        tag_btn(theme, plan.category.clone(), true, Some(go(PriceCommand::ByBase)))
-    } else {
-        say(theme, plan.category.as_str(), Fs::Sm, tk::TEXT_2).into()
-    };
-    let corrupted = tag_btn(
-        theme,
-        corrupted_label(dict, plan.corrupted),
-        plan.corrupted != Corrupted::Any,
-        Some(go(PriceCommand::Corrupted)),
-    );
-    col = col.push(row![category, Space::new().width(Length::Fill), corrupted].spacing(6).align_y(Alignment::Center));
-
-    // Raridade e os chips numéricos.
-    let mut chips = Row::new().spacing(10).align_y(Alignment::Center);
-    if plan.flags {
-        let label = match plan.rarity_filter {
-            Some(option) => dict.t(gde_core::price_check::rarity_key(option)),
-            None => dict.t("price.rarityAnyShort"),
-        };
-        chips = chips.push(
-            row![
-                say(theme, dict.t("price.rarity"), Fs::Xs, tk::MUTED),
-                tag_btn(theme, label, plan.rarity_filter.is_some(), Some(go(PriceCommand::Rarity))),
-            ]
-            .spacing(4)
-            .align_y(Alignment::Center),
-        );
-    }
-    for chip in &plan.chips {
-        chips = chips.push(chip_view(theme, dict, chip));
-    }
-    col = col.push(chips.wrap().vertical_spacing(4));
-
-    // Espelhado, santificado e a contagem.
-    let mut checks = Row::new().spacing(10).align_y(Alignment::Center);
-    if plan.flags {
-        checks = checks.push(check_box(theme, dict.t("price.noMirrored"), plan.no_mirrored, PriceCommand::NoMirrored));
-        checks = checks.push(check_box(theme, dict.t("price.noSanctified"), plan.no_sanctified, PriceCommand::NoSanctified));
-    }
-    checks = checks.push(Space::new().width(Length::Fill));
-    if plan.total_count > 0 {
-        let count = dict.tp(
-            "price.countOf",
-            &[("n", &plan.enabled_count.to_string()), ("m", &plan.total_count.to_string())],
-        );
-        checks = checks.push(say(theme, count, Fs::Xs, tk::MUTED));
-    }
-    col = col.push(checks);
-
     if !plan.candidates.is_empty() {
-        let mut list = Row::new().spacing(6).push(say(theme, dict.t("price.candidates"), Fs::Xs, tk::MUTED));
+        let mut list = Row::new()
+            .spacing(6)
+            .align_y(Alignment::Center)
+            .push(say(theme, dict.t("price.candidates"), Fs::Xs, tk::MUTED));
         for (name, label) in &plan.candidates {
             list = list.push(tag_btn(theme, label.clone(), false, Some(go(PriceCommand::PickUnique(name.clone())))));
         }
         col = col.push(list.wrap().vertical_spacing(4));
     }
-    if let Some((value, original)) = plan.quality {
-        let mut line = Row::new()
-            .spacing(6)
-            .align_y(Alignment::Center)
-            .push(say(theme, dict.t("price.simQuality"), Fs::Xs, tk::MUTED))
-            .push(num(theme, dict, Some(value), Target::Quality, "price.min"))
-            .push(say(theme, "%", Fs::Sm, tk::MUTED));
-        if let Some(q) = original {
-            let label = dict.tp("price.simReset", &[("q", &gde_core::price_check::num(q, dict.lang()))]);
-            line = line.push(tag_btn(theme, label, true, Some(go(PriceCommand::ResetQuality))));
-        }
-        col = col.push(line);
+
+    let mut pills = Row::new().spacing(8).align_y(Alignment::Center);
+    pills = pills.push(if plan.can_toggle_base {
+        tag_btn(theme, plan.category.clone(), true, Some(go(PriceCommand::ByBase)))
+    } else {
+        say(theme, plan.category.as_str(), Fs::Sm, tk::TEXT_2).into()
+    });
+    pills = pills.push(tag_btn(
+        theme,
+        corrupted_label(dict, plan.corrupted),
+        plan.corrupted != Corrupted::Any,
+        Some(go(PriceCommand::Corrupted)),
+    ));
+    // Espelhado e santificado como o site escreve: "Espelhado: Não" aceso, "Espelhado: Qualquer" apagado.
+    if plan.flags {
+        let mirrored = dict.t(if plan.no_mirrored { "price.noMirrored" } else { "price.mirroredAny" });
+        let sanctified = dict.t(if plan.no_sanctified { "price.noSanctified" } else { "price.sanctifiedAny" });
+        pills = pills
+            .push(tag_btn(theme, mirrored, plan.no_mirrored, Some(go(PriceCommand::NoMirrored))))
+            .push(tag_btn(theme, sanctified, plan.no_sanctified, Some(go(PriceCommand::NoSanctified))));
     }
+    col = col.push(pills.wrap().vertical_spacing(6));
+
+    // A grade dos números do item: duas colunas alinhadas. A qualidade simulada com o "voltar" ocupa a linha toda.
+    let mut cells: Vec<(Element<'a, Message>, bool)> = Vec::new();
+    if plan.flags {
+        cells.push((rarity_cell(theme, dict, plan), false));
+    }
+    for chip in &plan.chips {
+        cells.push((chip_cell(theme, dict, chip), false));
+    }
+    if let Some((value, original)) = plan.quality {
+        cells.push((quality_cell(theme, dict, value, original), original.is_some()));
+    }
+    if !cells.is_empty() {
+        col = col.push(grid(cells));
+    }
+
     if let Some(aug) = &plan.aug {
         col = col.push(aug_view(theme, dict, aug));
     }
-    if !plan.stats.is_empty() && !plan.collapsed {
-        col = col.push(
-            row![
-                say(theme, dict.t("price.modifiers"), Fs::Xs, tk::MUTED).width(Length::Fill),
-                say(theme, dict.t("price.min"), Fs::Xs, tk::MUTED).width(78),
-                say(theme, dict.t("price.max"), Fs::Xs, tk::MUTED).width(78),
-            ]
-            .spacing(4),
-        );
-        for stat in &plan.stats {
-            col = col.push(stat_row(theme, dict, stat));
-        }
-    }
     if plan.total_count > 0 {
-        let mut toggles = Row::new().spacing(6);
-        let fold = if plan.collapsed { "price.expand" } else { "price.collapse" };
-        toggles = toggles.push(tag_btn(theme, dict.t(fold), plan.collapsed, Some(go(PriceCommand::Collapse))));
-        if plan.hidden_count > 0 {
-            let label = format!("{} ({})", dict.t("price.hidden"), plan.hidden_count);
-            toggles = toggles.push(tag_btn(theme, label, plan.show_hidden, Some(go(PriceCommand::ShowHidden))));
-        }
-        col = col.push(toggles);
+        col = col.push(modifiers(theme, dict, plan));
+    } else if plan.unmatched > 0 {
+        col = col.push(say(theme, dict.tp("price.unmatched", &[("n", &plan.unmatched.to_string())]), Fs::Xs, tk::MUTED));
     }
-    if plan.unmatched > 0 {
-        let note = dict.tp("price.unmatched", &[("n", &plan.unmatched.to_string())]);
-        col = col.push(say(theme, note, Fs::Xs, tk::MUTED));
-    }
-    col = col.push(options(theme, dict, plan));
     col.into()
+}
+
+/// Duas colunas: cada célula ocupa metade da linha, e a larga ocupa a linha toda.
+fn grid<'a>(cells: Vec<(Element<'a, Message>, bool)>) -> Element<'a, Message> {
+    let half = || -> Element<'a, Message> { Space::new().width(Length::Fill).into() };
+    let mut rows = Column::new().spacing(6);
+    let mut pending: Option<Element<'a, Message>> = None;
+    for (cell, wide) in cells {
+        if wide {
+            if let Some(left) = pending.take() {
+                rows = rows.push(row![left, half()].spacing(6));
+            }
+            rows = rows.push(cell);
+        } else if let Some(left) = pending.take() {
+            rows = rows.push(row![left, cell].spacing(6));
+        } else {
+            pending = Some(cell);
+        }
+    }
+    if let Some(left) = pending {
+        rows = rows.push(row![left, half()].spacing(6));
+    }
+    rows.into()
+}
+
+/// A moldura de uma célula da grade: borda em cobre quando o filtro está ligado.
+fn cell<'a>(content: impl Into<Element<'a, Message>>, on: bool) -> Element<'a, Message> {
+    container(content)
+        .width(Length::Fill)
+        .height(Length::Fixed(36.0))
+        .padding(Padding { top: 0.0, right: 5.0, bottom: 0.0, left: 10.0 })
+        .align_y(Vertical::Center)
+        .style(move |_| container::Style {
+            background: on.then_some(Background::Color(tk::with_alpha(tk::COPPER, 0.05))),
+            border: Border {
+                color: if on { tk::COPPER_DIM } else { tk::LINE },
+                width: 1.0,
+                radius: Radius::new(tk::RADIUS_SM),
+            },
+            ..Default::default()
+        })
+        .into()
+}
+
+fn rarity_cell<'a>(theme: Theme, dict: Dictionary, plan: &PlanView) -> Element<'a, Message> {
+    let label = match plan.rarity_filter {
+        Some(option) => dict.t(gde_core::price_check::rarity_key(option)),
+        None => dict.t("price.rarityAnyShort"),
+    };
+    let on = plan.rarity_filter.is_some();
+    cell(
+        row![
+            say(theme, dict.t("price.rarity"), Fs::Sm, tk::TEXT_2),
+            Space::new().width(Length::Fill),
+            tag_btn(theme, label, on, Some(go(PriceCommand::Rarity))),
+        ]
+        .align_y(Alignment::Center),
+        on,
+    )
+}
+
+/// Um número do item (nível, qualidade, encaixes…): ligado, o número fica na caixa; desligado, solto e apagado.
+fn chip_cell<'a>(theme: Theme, dict: Dictionary, chip: &ChipView) -> Element<'a, Message> {
+    let suffix = if chip.show_min { "" } else { " ≤" };
+    let label = format!("{}{suffix}", dict.t(chip.key.label()));
+    let face = if chip.enabled { Face::Boxed } else { Face::Loose };
+    let mut values = Row::new().spacing(4).align_y(Alignment::Center);
+    if chip.show_min {
+        values = values.push(num(theme, dict, chip.min, Target::NumMin(chip.key), dict.t("price.min"), 50.0, face));
+    }
+    if chip.show_min && chip.show_max {
+        values = values.push(say(theme, "–", Fs::Sm, tk::MUTED));
+    }
+    if chip.show_max {
+        values = values.push(num(theme, dict, chip.max, Target::NumMax(chip.key), dict.t("price.max"), 50.0, face));
+    }
+    cell(
+        row![
+            check_box(theme, label, chip.enabled, tk::MUTED, PriceCommand::ToggleNum(chip.key)),
+            Space::new().width(Length::Fill),
+            values,
+        ]
+        .align_y(Alignment::Center),
+        chip.enabled,
+    )
+}
+
+fn quality_cell<'a>(theme: Theme, dict: Dictionary, value: f64, original: Option<f64>) -> Element<'a, Message> {
+    let mut line = Row::new()
+        .spacing(6)
+        .align_y(Alignment::Center)
+        .push(say(theme, dict.t("price.simQuality"), Fs::Sm, tk::TEXT_2))
+        .push(Space::new().width(Length::Fill))
+        .push(num(theme, dict, Some(value), Target::Quality, "—".into(), 44.0, Face::Boxed))
+        .push(say(theme, "%", Fs::Sm, tk::MUTED));
+    if let Some(q) = original {
+        let label = dict.tp("price.simReset", &[("q", &gde_core::price_check::num(q, dict.lang()))]);
+        line = line.push(tag_btn(theme, label, true, Some(go(PriceCommand::ResetQuality))));
+    }
+    cell(line, false)
 }
 
 /// O editor de runas: as três famílias e a lista do que vale para este equipamento. Sem busca por texto (a janela
@@ -800,85 +1079,7 @@ fn aug_view<'a>(theme: Theme, dict: Dictionary, aug: &'a AugView) -> Element<'a,
     .into()
 }
 
-fn chip_view<'a>(theme: Theme, dict: Dictionary, chip: &ChipView) -> Element<'a, Message> {
-    let color = if chip.enabled { tk::TEXT_2 } else { tk::faded(tk::TEXT_2) };
-    let suffix = if chip.show_min { "" } else { " ≤" };
-    let name = button(say(theme, format!("{}{suffix}", dict.t(chip.key.label())), Fs::Xs, color))
-        .padding(0)
-        .on_press(go(PriceCommand::ToggleNum(chip.key)))
-        .style(|_, _| button::Style::default());
-    let mut line = Row::new().spacing(4).align_y(Alignment::Center).push(name);
-    if chip.show_min {
-        line = line.push(num(theme, dict, chip.min, Target::NumMin(chip.key), "price.min"));
-    }
-    if chip.show_max {
-        line = line.push(num(theme, dict, chip.max, Target::NumMax(chip.key), "price.max"));
-    }
-    line.into()
-}
-
-/// Uma caixinha de marcar com o nome.
-fn check_box<'a>(theme: Theme, label: String, on: bool, command: PriceCommand) -> Element<'a, Message> {
-    let mark: Element<'a, Message> = if on {
-        widgets::glyph(theme, Icon::Check, 12.0, tk::COPPER_2)
-    } else {
-        Space::new().width(12).height(12).into()
-    };
-    let bx = container(mark).padding(1).style(move |_| container::Style {
-        border: Border { color: if on { tk::COPPER } else { tk::LINE_2 }, width: 1.0, radius: Radius::new(3.0) },
-        ..Default::default()
-    });
-    button(row![bx, say(theme, label, Fs::Xs, if on { tk::TEXT } else { tk::TEXT_2 })].spacing(5).align_y(Alignment::Center))
-        .padding(0)
-        .on_press(go(command))
-        .style(|_, _| button::Style::default())
-        .into()
-}
-
-fn stat_row<'a>(theme: Theme, dict: Dictionary, stat: &'a StatView) -> Element<'a, Message> {
-    let i = stat.index;
-    let strong = if stat.enabled { tk::TEXT } else { tk::faded(tk::TEXT) };
-    let text_color = if stat.pseudo { tk::BLUE } else { strong };
-    let mut main = Column::new().push(say(theme, stat.text.as_str(), Fs::Sm, text_color));
-    if !stat.tag.is_empty() {
-        let mut sub = Row::new().spacing(6).push(say(theme, stat.tag.as_str(), Fs::Xs, tk::MUTED));
-        if let Some(tier) = stat.tier {
-            let color = match tier {
-                1 => tk::OK,
-                2 => tk::EDGE,
-                3 => tk::WARN,
-                _ => tk::MUTED,
-            };
-            sub = sub.push(say(theme, format!("{} {tier}", dict.t("price.tierShort")), Fs::Xs, color));
-        }
-        main = main.push(sub);
-    }
-    let pick = button(
-        row![check_mark(theme, stat.enabled), main.width(Length::Fill)].spacing(6).align_y(Alignment::Center),
-    )
-    .width(Length::Fill)
-    .padding(Padding::from([2, 2]))
-    .on_press(go(PriceCommand::ToggleStat(i)))
-    .style(|_, status| button::Style {
-        background: Some(Background::Color(widgets::veil(Touch::of(status), 0.04))),
-        border: Border { radius: Radius::new(4.0), ..Default::default() },
-        ..Default::default()
-    });
-    let mut line = Row::new().spacing(4).align_y(Alignment::Center).push(pick);
-    if stat.editable {
-        line = line
-            .push(num(theme, dict, stat.min, Target::StatMin(i), "price.min"))
-            .push(num(theme, dict, stat.max, Target::StatMax(i), "price.max"));
-    } else {
-        line = line.push(Space::new().width(160));
-    }
-    let row_box = container(line).style(move |_| container::Style {
-        background: stat.hidden.then(|| Background::Color(tk::with_alpha(Color::WHITE, 0.02))),
-        ..Default::default()
-    });
-    row_box.into()
-}
-
+/// A caixinha de marcar.
 fn check_mark<'a>(theme: Theme, on: bool) -> Element<'a, Message> {
     let mark: Element<'a, Message> = if on {
         widgets::glyph(theme, Icon::Check, 12.0, tk::COPPER_2)
@@ -888,169 +1089,198 @@ fn check_mark<'a>(theme: Theme, on: bool) -> Element<'a, Message> {
     container(mark)
         .padding(1)
         .style(move |_| container::Style {
+            background: on.then_some(Background::Color(tk::with_alpha(tk::COPPER, 0.12))),
             border: Border { color: if on { tk::COPPER } else { tk::LINE_2 }, width: 1.0, radius: Radius::new(3.0) },
             ..Default::default()
         })
         .into()
 }
 
-/// As três listas: anunciado há quanto tempo, moeda e tipo de anúncio.
-fn options<'a>(theme: Theme, dict: Dictionary, plan: &'a PlanView) -> Element<'a, Message> {
-    let listed = crate::price::listed_key(&plan.listed);
-    let currency = crate::price::currency_key(&plan.currency);
-    let buttons = row![
-        tag_btn(theme, format!("{} ▾", dict.t(&listed)), plan.dropdown == Some(Dropdown::Listed), Some(go(PriceCommand::Drop(Dropdown::Listed)))),
-        tag_btn(theme, format!("{} ▾", dict.t(&currency)), plan.dropdown == Some(Dropdown::Currency), Some(go(PriceCommand::Drop(Dropdown::Currency)))),
-        tag_btn(
-            theme,
-            format!("{} ▾", dict.t(crate::price::listing_key(plan.listing))),
-            plan.dropdown == Some(Dropdown::Listing),
-            Some(go(PriceCommand::Drop(Dropdown::Listing))),
-        ),
-    ]
-    .spacing(6);
-    let mut col = Column::new().spacing(4).push(buttons);
-    if let Some(open) = plan.dropdown {
-        col = col.push(dropdown(theme, dict, plan, open));
-    }
-    col.into()
+/// Uma caixinha de marcar com o nome. Marcada, o nome fica claro; desmarcada, na cor `off`.
+fn check_box<'a>(theme: Theme, label: String, on: bool, off: Color, command: PriceCommand) -> Element<'a, Message> {
+    button(
+        row![check_mark(theme, on), say(theme, label, Fs::Sm, if on { tk::TEXT } else { off })]
+            .spacing(7)
+            .align_y(Alignment::Center),
+    )
+    .padding(Padding::from([4, 2]))
+    .on_press(go(command))
+    .style(|_, _| button::Style::default())
+    .into()
 }
 
-fn dropdown<'a>(theme: Theme, dict: Dictionary, plan: &PlanView, open: Dropdown) -> Element<'a, Message> {
-    let items: Vec<(String, bool, PriceCommand)> = match open {
-        Dropdown::Listed => gde_core::price::LISTED_OPTIONS
-            .iter()
-            .map(|o| (dict.t(&crate::price::listed_key(o)), *o == plan.listed, PriceCommand::Listed((*o).to_owned())))
-            .collect(),
-        Dropdown::Currency => gde_core::price::CURRENCY_OPTIONS
-            .iter()
-            .map(|o| (dict.t(&crate::price::currency_key(o)), *o == plan.currency, PriceCommand::Currency((*o).to_owned())))
-            .collect(),
-        Dropdown::Listing => [Listing::Securable, Listing::Available, Listing::Online, Listing::Any]
-            .into_iter()
-            .map(|l| (dict.t(crate::price::listing_key(l)), l == plan.listing, PriceCommand::Listing(l)))
-            .collect(),
+/// Os modificadores: o cabeçalho com a contagem e as colunas, uma linha por filtro e, embaixo, recolher, ocultos e
+/// as linhas que o site não reconheceu.
+fn modifiers<'a>(theme: Theme, dict: Dictionary, plan: &'a PlanView) -> Element<'a, Message> {
+    let count =
+        dict.tp("price.countOf", &[("n", &plan.enabled_count.to_string()), ("m", &plan.total_count.to_string())]);
+    let open = !plan.collapsed && !plan.stats.is_empty();
+    let title = row![caption(theme, &dict.t("price.modifiers")), say(theme, count, Fs::Sm, tk::MUTED)]
+        .spacing(10)
+        .align_y(Alignment::Center)
+        .width(Length::Fill);
+    let mut head = Row::new().spacing(8).align_y(Alignment::Center).push(title);
+    if open {
+        let column_name = |key: &str| say(theme, dict.t(key), Fs::Xs, tk::MUTED).width(STAT_FIELD).align_x(Horizontal::Center);
+        head = head.push(column_name("price.min")).push(column_name("price.max"));
+    }
+    let mut col = Column::new().push(container(head).padding(Padding { top: 0.0, right: 4.0, bottom: 6.0, left: 4.0 }));
+    if open {
+        for stat in &plan.stats {
+            col = col.push(widgets::hairline(tk::LINE)).push(stat_row(theme, dict, stat));
+        }
+        col = col.push(widgets::hairline(tk::LINE));
+    }
+    let fold = if plan.collapsed { "price.expand" } else { "price.collapse" };
+    let arrow = if plan.collapsed { Icon::ChevronDown } else { Icon::ChevronUp };
+    let collapsed = plan.collapsed;
+    let fold_color = if collapsed { tk::COPPER_2 } else { tk::TEXT_2 };
+    let mut bottom = Row::new().spacing(8).align_y(Alignment::Center).push(
+        button(
+            row![say(theme, dict.t(fold), Fs::Sm, fold_color), widgets::glyph(theme, arrow, 11.0, fold_color)]
+                .spacing(4)
+                .align_y(Alignment::Center),
+        )
+        .padding(Padding::from([4, 11]))
+        .on_press(go(PriceCommand::Collapse))
+        .style(move |_, status| pill_skin(collapsed, status)),
+    );
+    if plan.hidden_count > 0 {
+        let label = format!("{} ({})", dict.t("price.hidden"), plan.hidden_count);
+        bottom = bottom.push(tag_btn(theme, label, plan.show_hidden, Some(go(PriceCommand::ShowHidden))));
+    }
+    if plan.unmatched > 0 {
+        let note = dict.tp("price.unmatched", &[("n", &plan.unmatched.to_string())]);
+        bottom = bottom.push(say(theme, note, Fs::Xs, tk::MUTED));
+    }
+    col.push(container(bottom.wrap().vertical_spacing(4)).padding(Padding { top: 8.0, right: 0.0, bottom: 0.0, left: 0.0 }))
+        .into()
+}
+
+/// Uma linha de modificador: a caixinha, o texto com o tipo e o tier na mesma linha, e o mínimo e o máximo.
+fn stat_row<'a>(theme: Theme, dict: Dictionary, stat: &'a StatView) -> Element<'a, Message> {
+    let i = stat.index;
+    let ink = match (stat.pseudo, stat.enabled) {
+        (true, true) => tk::BLUE,
+        (true, false) => tk::BLUE_2,
+        (false, true) => tk::TEXT,
+        (false, false) => tk::MUTED,
     };
-    items
-        .into_iter()
-        .fold(Row::new().spacing(4), |list, (label, on, command)| list.push(tag_btn(theme, label, on, Some(go(command)))))
-        .wrap()
-        .vertical_spacing(4)
+    let small = theme.fs(Fs::Xs);
+    let mut spans: Vec<Span<'a, (), Font>> =
+        vec![span(stat.text.as_str()).size(theme.fs(Fs::Sm)).font(tk::body_font()).color(ink)];
+    if !stat.tag.is_empty() {
+        spans.push(span(format!("   {}", stat.tag)).size(small).font(tk::body_font()).color(tk::MUTED));
+    }
+    if let Some(tier) = stat.tier {
+        let tone = match tier {
+            1 => tk::OK,
+            2 => tk::EDGE,
+            3 => tk::WARN,
+            _ => tk::MUTED,
+        };
+        let lead = if stat.tag.is_empty() { "   " } else { " · " };
+        spans.push(span(lead).size(small).font(tk::body_font()).color(tk::MUTED));
+        spans.push(span(format!("{} {tier}", dict.t("price.tierShort"))).size(small).font(tk::body_font()).color(tone));
+    }
+    let pick = button(
+        row![check_mark(theme, stat.enabled), rich_text(spans).width(Length::Fill)]
+            .spacing(10)
+            .align_y(Alignment::Center),
+    )
+    .width(Length::Fill)
+    .padding(Padding::from([5, 4]))
+    .on_press(go(PriceCommand::ToggleStat(i)))
+    .style(|_, status| button::Style {
+        background: Some(Background::Color(widgets::veil(Touch::of(status), 0.04))),
+        border: Border { radius: Radius::new(tk::RADIUS_SM), ..Default::default() },
+        ..Default::default()
+    });
+    let mut line = Row::new().spacing(8).align_y(Alignment::Center).push(pick);
+    if stat.editable {
+        let face = if stat.enabled { Face::Boxed } else { Face::Loose };
+        line = line
+            .push(num(theme, dict, stat.min, Target::StatMin(i), "—".into(), STAT_FIELD, face))
+            .push(num(theme, dict, stat.max, Target::StatMax(i), "—".into(), STAT_FIELD, face));
+    } else {
+        line = line.push(Space::new().width(STAT_FIELD * 2.0 + 8.0));
+    }
+    container(line)
+        .padding(Padding { top: 0.0, right: 4.0, bottom: 0.0, left: 0.0 })
+        .style(move |_| container::Style {
+            background: stat.hidden.then(|| Background::Color(tk::with_alpha(Color::WHITE, 0.02))),
+            ..Default::default()
+        })
         .into()
 }
 
 // ── o resultado ──
 
-fn matched<'a>(theme: Theme, dict: Dictionary, plan: &'a PlanView, result: &'a ResultView) -> Element<'a, Message> {
-    let left: Element<'a, Message> = match plan.mode {
-        Mode::Search => row![
-            say(theme, format!("{}:", dict.t("price.matched")), Fs::Sm, tk::MUTED),
-            say(theme, result.total.to_string(), Fs::Sm, tk::TEXT),
-        ]
-        .spacing(4)
-        .into(),
-        Mode::Bulk => row![
-            say(theme, dict.t("price.cheapest"), Fs::Sm, tk::MUTED),
-            tag_btn(
-                theme,
-                format!("{} ▾", dict.t(crate::price::listing_key(plan.listing))),
-                plan.dropdown == Some(Dropdown::Listing),
-                Some(go(PriceCommand::Drop(Dropdown::Listing))),
-            ),
-        ]
-        .spacing(8)
-        .align_y(Alignment::Center)
-        .into(),
+/// Os anúncios: o rótulo, as listas (data, moeda, tipo de anúncio), a tabela e a legenda. Depois de mexer num
+/// filtro, os anúncios da busca anterior continuam à vista, apagados.
+fn results<'a>(theme: Theme, dict: Dictionary, plan: &'a PlanView, result: &'a ResultView) -> Element<'a, Message> {
+    let mut col = Column::new().spacing(8);
+    let open = |which: Dropdown| plan.dropdown == Some(which);
+    let listing = || {
+        drop_btn(theme, dict.t(crate::price::listing_key(plan.listing)), open(Dropdown::Listing), Dropdown::Listing)
     };
-    let mut line = Row::new().spacing(6).align_y(Alignment::Center).push(left).push(Space::new().width(Length::Fill));
-    if result.can_open_site {
-        line = line.push(tag_btn(theme, format!("{} ↗", dict.t("price.openSite")), false, Some(go(PriceCommand::OpenSite))));
-    }
-    let label = dict.t(if result.busy { "price.searching" } else { "price.search" });
-    line = line.push(widgets::small_btn_maybe(theme, label, (!result.busy).then(|| go(PriceCommand::Search)), result.dirty));
-    let mut col = Column::new().spacing(4).push(line);
-    if plan.mode == Mode::Bulk && plan.dropdown == Some(Dropdown::Listing) {
-        col = col.push(dropdown(theme, dict, plan, Dropdown::Listing));
-    }
-    col.into()
-}
-
-fn results<'a>(
-    theme: Theme,
-    dict: Dictionary,
-    plan: &'a PlanView,
-    result: &'a ResultView,
-    _blocked: bool,
-) -> Element<'a, Message> {
-    let mut col = Column::new().spacing(6);
-    if let Some(e) = &result.estimate {
-        let color = match e.level {
-            Confidence::High => tk::OK,
-            Confidence::Mid => tk::EDGE,
-            Confidence::Low => tk::WARN,
-        };
-        col = col.push(
-            row![
-                say(theme, dict.t("price.estimate"), Fs::Xs, tk::MUTED),
-                text(e.mid.as_str()).font(tk::title_font()).size(theme.fs(Fs::Md)).color(tk::TEXT),
-                say(theme, format!("({} – {})", e.low, e.high), Fs::Sm, tk::TEXT_2),
-                say(theme, dict.t(e.level.key()), Fs::Xs, color),
-            ]
-            .spacing(8)
-            .align_y(Alignment::Center),
-        );
-    }
-    if let Some((low, median)) = &result.summary {
-        col = col.push(
-            row![
-                say(theme, dict.t("price.low"), Fs::Xs, tk::MUTED),
-                say(theme, low.as_str(), Fs::Sm, tk::TEXT),
-                say(theme, dict.t("price.median"), Fs::Xs, tk::MUTED),
-                say(theme, median.as_str(), Fs::Sm, tk::TEXT),
-            ]
-            .spacing(8)
-            .align_y(Alignment::Center),
-        );
+    // O rótulo numa linha e as listas na de baixo: os nomes do site ("Comprar imediatamente e pessoalmente") são
+    // compridos, e a linha das listas quebra quando eles não cabem.
+    let (title, lists) = match plan.mode {
+        Mode::Search => (
+            "price.results",
+            Row::new()
+                .push(drop_btn(
+                    theme,
+                    dict.t(&crate::price::listed_key(&plan.listed)),
+                    open(Dropdown::Listed),
+                    Dropdown::Listed,
+                ))
+                .push(drop_btn(
+                    theme,
+                    dict.t(&crate::price::currency_key(&plan.currency)),
+                    open(Dropdown::Currency),
+                    Dropdown::Currency,
+                ))
+                .push(listing()),
+        ),
+        Mode::Bulk => ("price.cheapest", Row::new().push(listing())),
+    };
+    col = col
+        .push(container(caption(theme, &dict.t(title))).padding(Padding { top: 0.0, right: 0.0, bottom: 0.0, left: 4.0 }))
+        .push(lists.spacing(6).align_y(Alignment::Center).wrap().vertical_spacing(6));
+    if let Some(which) = plan.dropdown {
+        if plan.mode == Mode::Search || which == Dropdown::Listing {
+            col = col.push(container(menu(theme, dict, plan, which)).width(Length::Fill).align_x(Horizontal::Right));
+        }
     }
     if let Some(error) = &result.error {
         col = col.push(say(theme, error.as_str(), Fs::Sm, tk::DANGER));
     }
+    let stale = result.dirty;
     match plan.mode {
         Mode::Bulk if !result.bulk.is_empty() => {
-            col = col.push(
+            let th = |label: String, width: f32| say(theme, label, Fs::Xs, tk::MUTED).width(width).align_x(Horizontal::Right);
+            let mut table = Column::new().push(
                 row![
                     say(theme, dict.t("price.th.price"), Fs::Xs, tk::MUTED).width(Length::Fill),
-                    say(theme, dict.t("price.stock"), Fs::Xs, tk::MUTED).width(70),
-                    say(theme, dict.t("price.th.listed"), Fs::Xs, tk::MUTED).width(90),
+                    th(dict.t("price.stock"), 70.0),
+                    th(dict.t("price.th.listed"), 84.0),
                 ]
-                .spacing(6),
+                .spacing(6)
+                .padding(Padding::from([0, 4])),
             );
             for b in &result.bulk {
-                let mut price = Row::new().spacing(5).align_y(Alignment::Center).push(dot(b.presence));
-                price = price.push(say(theme, b.rate.as_str(), Fs::Sm, tk::TEXT));
-                if let Some(icon) = game_icon(theme, b.icon.as_deref(), 18.0) {
-                    price = price.push(icon);
-                }
-                price = price.push(say(theme, b.currency.as_str(), Fs::Xs, tk::TEXT_2));
-                if let Some(norm) = &b.norm {
-                    price = price.push(say(theme, format!("({norm})"), Fs::Xs, tk::MUTED));
-                }
-                col = col.push(
-                    row![
-                        price.width(Length::Fill),
-                        say(theme, b.stock.as_str(), Fs::Sm, tk::TEXT_2).width(70),
-                        say(theme, b.ago.as_str(), Fs::Xs, tk::MUTED).width(90),
-                    ]
-                    .spacing(6)
-                    .align_y(Alignment::Center),
-                );
+                table = table.push(widgets::hairline(tk::LINE)).push(bulk_row(theme, b, stale));
             }
+            col = col.push(table);
         }
         Mode::Search if !result.rows.is_empty() => {
-            col = col.push(listing_head(theme, dict, result));
+            let mut table = Column::new().push(listing_head(theme, dict, result));
             for (i, r) in result.rows.iter().enumerate() {
-                col = col.push(listing_row(theme, i, r, result));
+                table = table.push(widgets::hairline(tk::LINE)).push(listing_row(theme, dict, i, r, result, stale));
             }
+            col = col.push(table).push(legend(theme, dict, result));
         }
         _ if result.empty => col = col.push(say(theme, dict.t("price.noResults"), Fs::Sm, tk::MUTED)),
         _ => {}
@@ -1058,61 +1288,296 @@ fn results<'a>(
     col.into()
 }
 
-fn listing_head<'a>(theme: Theme, dict: Dictionary, result: &ResultView) -> Element<'a, Message> {
-    let th = |label: String, width: Length| say(theme, label, Fs::Xs, tk::MUTED).width(width);
-    let mut line = Row::new().spacing(6).push(Space::new().width(22)).push(th(dict.t("price.th.price"), Length::Fill));
-    if result.gem_cols {
-        line = line.push(th(dict.t("price.lvl"), Length::Fixed(34.0))).push(th("Q".into(), Length::Fixed(30.0)));
+/// Uma lista aberta (data, moeda ou tipo de anúncio): um cartão com o nome dela e as opções, a escolhida em cobre.
+fn menu<'a>(theme: Theme, dict: Dictionary, plan: &PlanView, open: Dropdown) -> Element<'a, Message> {
+    let (title, items): (&str, Vec<(String, bool, PriceCommand)>) = match open {
+        Dropdown::Listed => (
+            "price.listedLabel",
+            gde_core::price::LISTED_OPTIONS
+                .iter()
+                .map(|o| (dict.t(&crate::price::listed_key(o)), *o == plan.listed, PriceCommand::Listed((*o).to_owned())))
+                .collect(),
+        ),
+        Dropdown::Currency => (
+            "price.currencyLabel",
+            gde_core::price::CURRENCY_OPTIONS
+                .iter()
+                .map(|o| {
+                    (dict.t(&crate::price::currency_key(o)), *o == plan.currency, PriceCommand::Currency((*o).to_owned()))
+                })
+                .collect(),
+        ),
+        Dropdown::Listing => (
+            "price.listing",
+            [Listing::Securable, Listing::Available, Listing::Online, Listing::Any]
+                .into_iter()
+                .map(|l| (dict.t(crate::price::listing_key(l)), l == plan.listing, PriceCommand::Listing(l)))
+                .collect(),
+        ),
+    };
+    let mut list =
+        Column::new().spacing(1).push(container(widgets::eyebrow(theme, &dict.t(title))).padding(Padding::from([4, 10])));
+    for (label, on, command) in items {
+        let ink = if on { tk::COPPER_2 } else { tk::TEXT };
+        let mut face = Row::new().spacing(8).align_y(Alignment::Center).push(say(theme, label, Fs::Md, ink).width(Length::Fill));
+        if on {
+            face = face.push(widgets::glyph(theme, Icon::Check, 12.0, tk::COPPER_2));
+        }
+        list = list.push(
+            button(face).width(Length::Fill).padding(Padding::from([5, 10])).on_press(go(command)).style(
+                move |_, status| button::Style {
+                    background: Some(Background::Color(match Touch::of(status) {
+                        Touch::Hover => tk::with_alpha(tk::COPPER, 0.14),
+                        Touch::Down => tk::SINK,
+                        _ if on => tk::with_alpha(tk::COPPER, 0.10),
+                        _ => Color::TRANSPARENT,
+                    })),
+                    border: Border { radius: Radius::new(tk::RADIUS_SM), ..Default::default() },
+                    ..Default::default()
+                },
+            ),
+        );
     }
-    if result.dps_col {
-        line = line.push(th("DPS".into(), Length::Fixed(50.0)));
-    }
-    if result.ilvl_col {
-        line = line.push(th("iLvl".into(), Length::Fixed(40.0)));
-    }
-    if result.seller_col {
-        line = line.push(th(dict.t("price.th.seller"), Length::Fixed(100.0)));
-    }
-    line.push(th(dict.t("price.th.listed"), Length::Fixed(84.0))).into()
+    container(list)
+        .width(Length::Fixed(230.0))
+        .padding(4)
+        .style(|_| container::Style {
+            background: Some(Background::Color(tk::PANEL_2)),
+            border: Border { color: tk::LINE_2, width: 1.0, radius: Radius::new(tk::RADIUS) },
+            ..Default::default()
+        })
+        .into()
 }
 
-fn listing_row<'a>(theme: Theme, i: usize, r: &'a RowView, result: &ResultView) -> Element<'a, Message> {
-    let td = |content: String, width: f32, color: Color| say(theme, content, Fs::Xs, color).width(Length::Fixed(width));
+fn listing_head<'a>(theme: Theme, dict: Dictionary, result: &ResultView) -> Element<'a, Message> {
+    let th = |label: String, width: f32| {
+        say(theme, label, Fs::Xs, tk::MUTED).width(Length::Fixed(width)).align_x(Horizontal::Right)
+    };
+    let mut line = Row::new()
+        .spacing(6)
+        .push(Space::new().width(24))
+        .push(container(say(theme, dict.t("price.th.price"), Fs::Xs, tk::MUTED)).padding([0, 13]).width(Length::Fill));
+    if result.gem_cols {
+        line = line.push(th(dict.t("price.th.level"), LEVEL_COL)).push(th(dict.t("price.th.quality"), QUALITY_COL));
+    }
+    if result.dps_col {
+        line = line.push(th("DPS".into(), 50.0));
+    }
+    if result.ilvl_col {
+        line = line.push(th(dict.t("price.ilvl"), ILVL_COL));
+    }
+    if result.seller_col {
+        line = line.push(say(theme, dict.t("price.th.seller"), Fs::Xs, tk::MUTED).width(Length::Fixed(100.0)));
+    }
+    container(line.push(th(dict.t("price.th.listed"), 72.0))).padding(Padding::from([0, 4])).into()
+}
+
+fn listing_row<'a>(
+    theme: Theme,
+    dict: Dictionary,
+    i: usize,
+    r: &'a RowView,
+    result: &ResultView,
+    stale: bool,
+) -> Element<'a, Message> {
+    let td = |content: String, width: f32, color: Color| {
+        say(theme, content, Fs::Sm, dim(color, stale)).width(Length::Fixed(width)).align_x(Horizontal::Right)
+    };
     let eye = mouse_area(
-        container(widgets::glyph(theme, Icon::Eye, 14.0, if r.tip.is_some() { tk::TEXT_2 } else { tk::faded(tk::MUTED) }))
-            .width(22)
-            .center_x(22),
+        container(widgets::glyph(theme, Icon::Eye, 15.0, if r.tip.is_some() { tk::TEXT_2 } else { tk::faded(tk::MUTED) }))
+            .width(24)
+            .center_x(24),
     )
     .on_enter(Message::Tip(r.tip.is_some().then_some(i)))
     .on_exit(Message::Tip(None));
-    let mut price = Row::new().spacing(5).align_y(Alignment::Center).push(dot(r.presence));
-    price = price.push(say(theme, r.price.as_str(), Fs::Sm, tk::TEXT));
-    if let Some(icon) = game_icon(theme, r.icon.as_deref(), 18.0) {
+    let mut price = Row::new().spacing(6).align_y(Alignment::Center).push(dot(dim(presence_color(r.presence), stale)));
+    price = price.push(
+        say(theme, r.price.as_str(), Fs::Md, dim(tk::TEXT, stale)).width(Length::Fixed(40.0)).align_x(Horizontal::Right),
+    );
+    if let Some(icon) = coin(theme, r.icon.as_deref(), 20.0, stale) {
         price = price.push(icon);
     }
-    price = price.push(say(theme, r.currency.as_str(), Fs::Xs, tk::TEXT_2));
+    price = price.push(say(theme, r.currency.as_str(), Fs::Sm, dim(tk::TEXT_2, stale)));
     if r.instant {
-        price = price.push(widgets::glyph(theme, Icon::Bolt, 11.0, tk::EDGE));
+        price = price.push(widgets::glyph(theme, Icon::Bolt, 11.0, dim(tk::EDGE, stale)));
     }
     if r.count > 1 {
-        price = price.push(say(theme, format!("×{}", r.count), Fs::Xs, tk::MUTED));
+        price = price.push(say(theme, format!("×{}", r.count), Fs::Xs, dim(tk::MUTED, stale)));
     }
     let opt = |n: Option<u32>| n.map(|n| n.to_string()).unwrap_or_default();
     let mut line = Row::new().spacing(6).align_y(Alignment::Center).push(eye).push(price.width(Length::Fill));
     if result.gem_cols {
-        line = line.push(td(opt(r.level), 34.0, tk::TEXT_2)).push(td(opt(r.quality), 30.0, tk::TEXT_2));
+        line = line.push(td(opt(r.level), LEVEL_COL, tk::TEXT_2)).push(td(opt(r.quality), QUALITY_COL, tk::TEXT_2));
     }
     if result.dps_col {
         line = line.push(td(r.dps.clone().unwrap_or_default(), 50.0, tk::TEXT_2));
     }
     if result.ilvl_col {
-        let ilvl = format!("{}{}", opt(r.ilvl), if r.corrupted { "*" } else { "" });
-        line = line.push(td(ilvl, 40.0, if r.corrupted { tk::DANGER } else { tk::TEXT_2 }));
+        let level: Element<'a, Message> = if r.corrupted {
+            let red = dim(tk::DANGER, stale);
+            container(
+                row![say(theme, opt(r.ilvl), Fs::Sm, red), say(theme, dict.t("price.corruptedShort"), Fs::Xs, red)]
+                    .spacing(4)
+                    .align_y(Alignment::Center),
+            )
+            .width(Length::Fixed(ILVL_COL))
+            .align_x(Horizontal::Right)
+            .into()
+        } else {
+            td(opt(r.ilvl), ILVL_COL, tk::TEXT_2).into()
+        };
+        line = line.push(level);
     }
     if result.seller_col {
-        line = line.push(td(widgets::ellipsis(r.seller.as_deref().unwrap_or_default(), 14), 100.0, tk::TEXT_2));
+        let seller = widgets::ellipsis(r.seller.as_deref().unwrap_or_default(), 14);
+        line = line.push(say(theme, seller, Fs::Sm, dim(tk::TEXT_2, stale)).width(Length::Fixed(100.0)));
     }
-    line.push(td(r.ago.clone(), 84.0, tk::MUTED)).into()
+    container(line.push(td(r.ago.clone(), 72.0, tk::MUTED)).height(Length::Fixed(30.0)))
+        .padding(Padding::from([0, 4]))
+        .into()
+}
+
+/// O que as bolinhas, o raio e o "corr." querem dizer. O raio e o "corr." só entram quando aparecem na lista.
+fn legend<'a>(theme: Theme, dict: Dictionary, result: &ResultView) -> Element<'a, Message> {
+    let item = |mark: Element<'a, Message>, label: String| -> Element<'a, Message> {
+        row![mark, say(theme, label, Fs::Xs, tk::MUTED)].spacing(5).align_y(Alignment::Center).into()
+    };
+    let mut line = Row::new()
+        .spacing(12)
+        .align_y(Alignment::Center)
+        .push(item(dot(tk::OK), dict.t("price.status.online")))
+        .push(item(dot(tk::WARN), dict.t("price.status.afk")))
+        .push(item(dot(tk::MUTED), dict.t("price.status.offline")));
+    if result.rows.iter().any(|r| r.instant) {
+        line = line.push(item(widgets::glyph(theme, Icon::Bolt, 10.0, tk::EDGE), dict.t("price.instant")));
+    }
+    if result.ilvl_col && result.rows.iter().any(|r| r.corrupted) {
+        let mark: Element<'a, Message> = say(theme, dict.t("price.corruptedShort"), Fs::Xs, tk::DANGER).into();
+        line = line.push(item(mark, dict.t("price.corrupted")));
+    }
+    container(line.wrap().vertical_spacing(4)).padding(Padding { top: 2.0, right: 4.0, bottom: 0.0, left: 4.0 }).into()
+}
+
+fn bulk_row<'a>(theme: Theme, b: &'a BulkView, stale: bool) -> Element<'a, Message> {
+    let mut price = Row::new().spacing(5).align_y(Alignment::Center).push(dot(dim(presence_color(b.presence), stale)));
+    price = price.push(say(theme, b.rate.as_str(), Fs::Sm, dim(tk::TEXT, stale)));
+    if let Some(icon) = coin(theme, b.icon.as_deref(), 18.0, stale) {
+        price = price.push(icon);
+    }
+    price = price.push(say(theme, b.currency.as_str(), Fs::Xs, dim(tk::TEXT_2, stale)));
+    if let Some(norm) = &b.norm {
+        price = price.push(say(theme, format!("({norm})"), Fs::Xs, dim(tk::MUTED, stale)));
+    }
+    container(
+        row![
+            price.width(Length::Fill),
+            say(theme, b.stock.as_str(), Fs::Sm, dim(tk::TEXT_2, stale)).width(70).align_x(Horizontal::Right),
+            say(theme, b.ago.as_str(), Fs::Xs, dim(tk::MUTED, stale)).width(84).align_x(Horizontal::Right),
+        ]
+        .spacing(6)
+        .height(Length::Fixed(30.0))
+        .align_y(Alignment::Center),
+    )
+    .padding(Padding::from([0, 4]))
+    .into()
+}
+
+// ── a barra de baixo ──
+
+/// Presa embaixo, sempre à vista: quantos anúncios a busca achou, o Trade e o Pesquisar.
+fn footer<'a>(theme: Theme, dict: Dictionary, plan: &PlanView, result: &ResultView) -> Element<'a, Message> {
+    let mut line = Row::new().spacing(10).align_y(Alignment::Center).height(Length::Fill);
+    if plan.mode == Mode::Search && (result.total > 0 || result.empty) {
+        line = line.push(
+            row![
+                say(theme, format!("{}:", dict.t("price.matched")), Fs::Md, tk::MUTED),
+                say(theme, result.total.to_string(), Fs::Md, dim(tk::TEXT, result.dirty)),
+            ]
+            .spacing(4),
+        );
+    }
+    line = line.push(Space::new().width(Length::Fill));
+    if result.can_open_site {
+        line = line.push(
+            button(say(theme, format!("{} ↗", dict.t("price.openSite")), Fs::Md, tk::TEXT_2))
+                .height(Length::Fixed(34.0))
+                .padding(Padding::from([5, 14]))
+                .on_press(go(PriceCommand::OpenSite))
+                .style(|_, status| {
+                    let touch = Touch::of(status);
+                    button::Style {
+                        background: Some(Background::Color(match touch {
+                            Touch::Hover => tk::with_alpha(tk::COPPER, 0.10),
+                            Touch::Down => tk::SINK,
+                            _ => tk::with_alpha(Color::WHITE, 0.02),
+                        })),
+                        border: Border {
+                            color: if touch.lit() { tk::COPPER_DIM } else { tk::LINE_2 },
+                            width: 1.0,
+                            radius: Radius::new(tk::RADIUS_SM),
+                        },
+                        text_color: tk::TEXT_2,
+                        ..Default::default()
+                    }
+                }),
+        );
+    }
+    line = line.push(search_btn(theme, dict, result));
+    column![
+        widgets::hairline(tk::LINE),
+        container(line)
+            .height(Length::Fixed(FOOT))
+            .padding(Padding { top: 0.0, right: 12.0, bottom: 0.0, left: 16.0 })
+            .style(|_| container::Style {
+                background: Some(Background::Color(tk::with_alpha(tk::BG_2, 0.98))),
+                ..Default::default()
+            }),
+    ]
+    .into()
+}
+
+/// O botão principal, na pele de forja. Com um filtro mudado depois da última busca, ele acende em brasa: a
+/// janela está mostrando a busca de antes.
+fn search_btn<'a>(theme: Theme, dict: Dictionary, result: &ResultView) -> Element<'a, Message> {
+    let label = dict.t(if result.busy { "price.searching" } else { "price.search" });
+    let hot = result.dirty;
+    let ready = !result.busy;
+    let ink = if ready { tk::FORGE_TEXT } else { tk::faded(tk::FORGE_TEXT) };
+    let face = row![
+        widgets::glyph(theme, Icon::Search, 14.0, ink),
+        text(tk::spaced(&label.to_uppercase())).font(tk::title_font()).size(theme.fs(Fs::Xs)).color(ink),
+    ]
+    .spacing(8)
+    .height(Length::Fill)
+    .align_y(Alignment::Center);
+    button(face)
+        .height(Length::Fixed(34.0))
+        .padding(Padding::from([0, 18]))
+        .on_press_maybe(ready.then(|| go(PriceCommand::Search)))
+        .style(move |_, status| {
+            let touch = Touch::of(status);
+            let glow = |alpha: f32, blur_radius: f32| Shadow {
+                color: tk::with_alpha(tk::COPPER_GLOW, alpha),
+                offset: Vector::ZERO,
+                blur_radius,
+            };
+            let forge = tk::vertical(tk::FORGE_TOP, tk::FORGE_BOTTOM);
+            let (background, border, shadow) = match touch {
+                Touch::Off => (tk::vertical(tk::faded(tk::FORGE_TOP), tk::faded(tk::FORGE_BOTTOM)), tk::faded(tk::COPPER), Shadow::default()),
+                Touch::Down => (Background::Color(tk::FORGE_BOTTOM), tk::COPPER, Shadow::default()),
+                Touch::Hover => (forge, tk::EMBER, glow(0.42, 34.0)),
+                Touch::Rest if hot => (forge, tk::EMBER, glow(0.5, 26.0)),
+                Touch::Rest => (forge, tk::COPPER, glow(0.18, 18.0)),
+            };
+            button::Style {
+                background: Some(background),
+                text_color: tk::FORGE_TEXT,
+                border: Border { color: border, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
+                shadow,
+                ..Default::default()
+            }
+        })
+        .into()
 }
 
 // ───────────────────────── a prévia do anúncio ─────────────────────────

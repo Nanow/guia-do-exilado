@@ -33,8 +33,8 @@ use gde_core::Dictionary;
 use gde_net::{NetError, NetErrorKind, TradeApi};
 
 use crate::overlays::price::{
-    AugView, BulkView, ChipView, Dropdown, EstimateView, Mode, PlanView, PriceCommand, PriceFrame, PriceView, RefView,
-    ResultView, RowView, StatView, Target,
+    AugView, BulkView, ChipView, Dropdown, EstimateView, Mode, MoneyView, PlanView, PriceCommand, PriceFrame, PriceView,
+    RefView, ResultView, RowView, StatView, Target,
 };
 use crate::overlays::Spot;
 
@@ -847,10 +847,21 @@ impl State {
             ..Default::default()
         };
         if let Some(plan) = &check.plan {
+            // Cada ponta na moeda que se lê melhor, com o nome oficial e o ícone dela.
+            let parts = |div: f64| {
+                let (amount, id) = check::best_unit(div, core, &self.values);
+                let english = match id {
+                    "exalted" => "Exalted Orb",
+                    "chaos" => "Chaos Orb",
+                    _ => "Divine Orb",
+                };
+                MoneyView { amount: check::num(amount, lang), currency: name(english), icon: icon(english) }
+            };
             result.estimate = check::estimate(plan, &check.rows, check.total).map(|e| EstimateView {
-                mid: money(Some(e.mid)),
-                low: money(Some(e.low)),
-                high: money(Some(e.high)),
+                mid: parts(e.mid),
+                low: parts(e.low),
+                high: parts(e.high),
+                at: if e.high > e.low { ((e.mid - e.low) / (e.high - e.low)).clamp(0.0, 1.0) as f32 } else { 0.5 },
                 level: e.level,
             });
             if result.estimate.is_none() && plan.mode == PriceMode::Search {
@@ -1412,7 +1423,11 @@ mod testes {
         assert_eq!(r.icon.as_deref(), Some("icons/ninja/currency-exalted.webp"), "o ícone da moeda vai junto");
         assert!(r.tip.is_some());
         let estimativa = v.result.estimate.as_ref().unwrap();
-        assert_eq!((estimativa.low.as_str(), estimativa.mid.as_str()), ("1 ex", "6 ex"));
+        let quantia = |m: &MoneyView| (m.amount.clone(), m.currency.clone());
+        assert_eq!(quantia(&estimativa.low), ("1".to_owned(), "Exalted Orb".to_owned()));
+        assert_eq!(quantia(&estimativa.mid), ("6".to_owned(), "Exalted Orb".to_owned()));
+        assert_eq!(estimativa.mid.icon.as_deref(), Some("icons/ninja/currency-exalted.webp"), "a moeda vem com o ícone");
+        assert!((0.0..=1.0).contains(&estimativa.at), "o ponto da faixa fica entre as pontas: {}", estimativa.at);
         assert!(v.result.summary.is_none(), "o raro já tem a estimativa");
         // Vendedor só com o ajuste.
         assert!(r.seller.is_none() && !v.result.seller_col);
@@ -1885,6 +1900,11 @@ mod testes {
             "price.rarityAnyShort", "price.th.price", "price.th.listed", "price.th.seller", "price.stock",
             "price.lvl", "price.stackTotal", "price.unmatched", "price.tierShort", "price.category", "pcheck.aug",
             "pcheck.augKind.rune", "price.augKind.soulcore", "price.augKind.idol", "price.augNone",
+            // A janela nova (02/12/2026), com os textos do site de trade.
+            "price.stale", "price.corruptedYes", "price.notCorrupted", "price.corruptedAny", "price.mirroredAny",
+            "price.sanctifiedAny", "price.th.level", "price.th.quality", "price.ilvl", "price.currencyLabel",
+            "price.listedLabel", "price.listing", "price.instant", "price.corruptedShort", "price.corrupted",
+            "price.status.online", "price.status.afk", "price.status.offline", "price.results",
         ];
         for lang in UiLang::ALL {
             let dict = Dictionary::new(lang);
@@ -1901,13 +1921,16 @@ mod testes {
                 assert!(dict.has(listing_key(listing)));
             }
         }
-        // O termo do jogo segue o idioma do jogo.
+        // O grupo do modificador é o do site ("Augment"/"Aprimoramento"), no idioma da interface, como os outros.
         let pt = Dictionary::new(UiLang::En).with_game(GameNames::Pt);
-        assert_eq!(pt.t("pcheck.tag.rune"), "runa");
-        // As moedas do filtro também, encurtadas do nome oficial (Orbe Exaltado, Orbe do Caos, Orbe Divino).
+        assert_eq!(pt.t("pcheck.tag.rune"), "augment");
+        assert_eq!(Dictionary::new(UiLang::PtBr).t("pcheck.tag.rune"), "aprimoramento");
+        // As moedas do filtro seguem o idioma do jogo, pelo nome inteiro, como o site escreve.
         let filtro: Vec<String> = ["exalted", "chaos", "divine"].iter().map(|o| pt.t(&currency_key(o))).collect();
-        assert_eq!(filtro, ["Exaltado", "Caos", "Divino"]);
+        assert_eq!(filtro, ["Orbe Exaltado", "Orbe do Caos", "Orbe Divino"]);
+        assert_eq!(pt.t(&currency_key("")), "Orbe Exaltado Equivalent", "interface em inglês, jogo em português");
         let en = Dictionary::new(UiLang::PtBr);
-        assert_eq!(en.t(&currency_key("exalted")), "Exalted", "jogo em inglês, interface em português");
+        assert_eq!(en.t(&currency_key("exalted")), "Exalted Orb", "jogo em inglês, interface em português");
+        assert_eq!(en.t(&currency_key("")), "Equivalente a Exalted Orb");
     }
 }

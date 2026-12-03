@@ -6,6 +6,14 @@ pcheck.ago.hour = {n} hr. ago
 pcheck.ago.yesterday = yesterday
 pcheck.ago.day = {n} days ago
 pcheck.ago.month = {n} mo. ago
-pcheck.tag.rune = {game:rune}
+pcheck.tag.rune = augment
 pcheck.aug = {game:Rune}: {n} empty socket(s)
 pcheck.augKind.rune = {game:Rune}
+# A estimativa velha, depois que um filtro mudou e antes da nova busca.
+price.stale = Filters changed
+# The price window follows the trade site wording (pathofexile.com/api/trade2/data).
+price.corruptedYes = Corrupted: Yes
+price.mirroredAny = Mirrored: Any
+price.sanctifiedAny = Sanctified: Any
+price.th.level = Level
+price.th.quality = Quality

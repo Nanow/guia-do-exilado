@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
+  <!-- Traço de 1,6 numa caixa de 24, como os outros. O relógio é o cronômetro da run, no rodapé do HUD;
+       o `cronometro.svg` (com o botão em cima) fica para os alarmes, para os dois não se confundirem. -->
+  <g transform="translate(8 8)" fill="none" stroke="#ffffff" stroke-width="1.6"
+     stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2" />
+  </g>
+</svg>

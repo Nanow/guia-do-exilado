@@ -1,10 +1,12 @@
 //! O widget das notas fixadas — porte de `widget-note.component.ts`.
 //!
-//! O título, o texto e os objetivos de cada nota fixada; um clique no círculo marca o objetivo, o X de
-//! cada nota a solta do jogo, e o X de cima solta todas. Só a alça e os botões recebem clique.
+//! O título, o progresso (`1/4`) e o soltar na mesma linha, a barra fina embaixo, o texto e os objetivos de
+//! cada nota fixada; um clique no círculo marca o objetivo, que fica riscado; o X de cada nota a solta do jogo,
+//! e o X de cima solta todas. Só a alça e os botões recebem clique. Desenho do canvas "Overlays — redesenho"
+//! (03/12/2026).
 
 use iced::border::Radius;
-use iced::widget::{button, column, container, row, text, Column, Space};
+use iced::widget::{button, column, container, rich_text, row, span, text, Column, Space};
 use iced::{Background, Border, Element, Length, Padding, Size};
 
 use gde_core::tools::{NoteTask, WidgetCommand, WidgetNote};
@@ -17,7 +19,9 @@ use crate::theme::{self as tk, Fs, Theme};
 use crate::widgets::{self, Icon, Touch};
 
 pub fn view<'a>(theme: Theme, dict: Dictionary, frame: &'a WidgetsFrame) -> Element<'a, Message> {
-    let mut body = Column::new().spacing(u(12.0)).padding(Padding { bottom: u(12.0), ..Padding::from([u(8.0), u(14.0)]) });
+    let mut body = Column::new()
+        .spacing(u(12.0))
+        .padding(Padding { top: u(10.0), right: u(14.0), bottom: u(14.0), left: u(14.0) });
     for (i, note) in frame.snap.notes.iter().enumerate() {
         if i > 0 {
             body = body.push(widgets::hairline(tk::LINE));
@@ -44,35 +48,30 @@ fn one<'a>(theme: Theme, dict: Dictionary, note: &'a WidgetNote) -> Element<'a, 
         tk::MUTED,
         Some(Message::Do(WidgetCommand::NoteUnpin(note.id.clone()))),
     );
-    let mut lines = Column::new().spacing(u(6.0)).push(
-        row![
-            container(text(title).font(tk::title_font()).size(theme.fs(Fs::Sm)).color(tk::TITLE)).width(Length::Fill),
-            measure::hit(unpin),
-        ]
-        .align_y(iced::Alignment::Center),
-    );
+    let done = note.tasks.iter().filter(|task| task.done).count();
+    let mut top = row![container(text(title).font(tk::title_font()).size(theme.fs(Fs::Sm)).color(tk::TITLE)).width(Length::Fill)]
+        .spacing(u(8.0))
+        .align_y(iced::Alignment::Center);
+    if !note.tasks.is_empty() {
+        top = top.push(
+            text(format!("{done}/{}", note.tasks.len())).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::MUTED),
+        );
+    }
+    let mut lines = Column::new().spacing(u(6.0)).push(top.push(measure::hit(unpin)));
+    if !note.tasks.is_empty() {
+        let pct = ((done as f64 / note.tasks.len() as f64) * 100.0).round() as u32;
+        lines = lines.push(container(bar(pct, tk::OK)).padding(Padding { bottom: u(2.0), ..Padding::ZERO }));
+    }
     if !note.text.is_empty() {
         lines = lines.push(text(note.text.as_str()).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::TEXT_2));
     }
-    if !note.tasks.is_empty() {
-        for task in &note.tasks {
-            lines = lines.push(task_line(theme, &note.id, task));
-        }
-        let done = note.tasks.iter().filter(|task| task.done).count();
-        let pct = ((done as f64 / note.tasks.len() as f64) * 100.0).round() as u32;
-        lines = lines.push(
-            row![
-                container(bar(pct, tk::OK)).width(Length::Fill),
-                text(format!("{done}/{}", note.tasks.len())).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(tk::MUTED),
-            ]
-            .spacing(u(8.0))
-            .align_y(iced::Alignment::Center),
-        );
+    for task in &note.tasks {
+        lines = lines.push(task_line(theme, &note.id, task));
     }
     lines.into()
 }
 
-/// Um objetivo: o círculo (que recebe clique) e o texto, riscado quando feito.
+/// Um objetivo: o círculo (que recebe clique) e o texto, riscado e apagado quando feito.
 fn task_line<'a>(theme: Theme, note: &str, task: &'a NoteTask) -> Element<'a, Message> {
     let side = u(18.0);
     let mark: Element<'a, Message> = if task.done {
@@ -101,12 +100,11 @@ fn task_line<'a>(theme: Theme, note: &str, task: &'a NoteTask) -> Element<'a, Me
         },
         ..Default::default()
     });
-    let ink = if task.done { tk::MUTED } else { tk::TEXT };
-    row![
-        measure::hit(circle),
-        text(task.text.as_str()).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(ink).width(Length::Fill),
-    ]
-    .spacing(u(8.0))
-    .align_y(iced::Alignment::Center)
-    .into()
+    let words = rich_text([span::<(), _>(task.text.as_str())
+        .font(tk::body_font())
+        .size(theme.fs(Fs::Sm))
+        .color(if done { tk::MUTED } else { tk::TEXT })
+        .strikethrough(done)])
+    .width(Length::Fill);
+    row![measure::hit(circle), words].spacing(u(10.0)).align_y(iced::Alignment::Center).into()
 }

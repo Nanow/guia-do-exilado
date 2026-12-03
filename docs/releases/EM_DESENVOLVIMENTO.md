@@ -30,6 +30,26 @@ Notas do que já está no código mas ainda não saiu numa versão. Quando o man
   deles). A busca acha qualquer um, e o **tier** é contado como no PoE2DB (no cinto, o Mana de nível 63 é T1, não T3). As
   listas Profanados e Outros também separam. Continua valendo um modificador por família no item.
 
+## Por cima do jogo
+
+O HUD, o popup de item e de waystone, os menus de macros e de RegEx e os widgets de alarme e de notas ganharam o desenho
+novo, o mesmo jeito da janela de preço:
+
+- **HUD:** mostra em que etapa você está ("Etapa 4 de 182"); a seta de avançar tem fundo cobre e a de voltar ficou legível; o
+  destino em cobre claro; os alarmes numa faixa própria, separada da etapa; o cronômetro com relógio e, parado, o motivo
+  ("jogo fora de foco"); a diferença de nível numa pílula colorida. Em tela cheia, o aviso fica no topo e diz quais teclas
+  voltam e avançam a etapa (configure em Configurações → Atalhos; elas vêm vazias).
+- **Waystone:** o risco aparece primeiro, numa faixa da cor dele; os modificadores perigosos ficam um por linha, com o valor
+  e a nota em número; plural de verdade ("3 modificadores perigosos", "2 critérios de farm atendidos"); "Corrompido" vira
+  pílula. A lista aberta tem todos os modificadores, inclusive os perigosos, que agora também mudam de nota com um clique, e
+  uma legenda das notas.
+- **Popup de item:** cada botão diz para qual site leva (poe2wiki.net, poe2db.tw, craftofexile.com). Em tela cheia o aviso
+  vem em cima e os botões apagam.
+- **Menus de macros e de RegEx:** linhas mais baixas, o número como tecla e um rodapé com todas as teclas (1–9, ↑↓, Enter,
+  Esc). No RegEx, a busca aberta mostra o caminho de volta e a variação escolhida aparece inteira.
+- **Alarmes e notas:** a alça foi para a esquerda, como no HUD. O alarme tocando tem dois botões de verdade (Dispensar e
+  Repetir); o pausado diz "Pausado". O objetivo feito da nota sai riscado, e o progresso fica ao lado do título.
+
 ## Correções
 
 - Configurações → Sobre mostra a frase oficial de não afiliação com a GGG ("This product isn't affiliated with or endorsed by

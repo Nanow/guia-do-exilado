@@ -78,6 +78,12 @@ pub struct HudSnapshot {
     pub progress: String,
     pub has_prev: bool,
     pub has_next: bool,
+    /// As teclas de voltar e de avançar a etapa, como estão nas Configurações. Vazias = sem atalho (o
+    /// padrão). Em tela cheia o clique não chega ao HUD, e as setas mostram estas teclas no lugar.
+    #[serde(default)]
+    pub prev_key: String,
+    #[serde(default)]
+    pub next_key: String,
     pub timer: HudTimer,
     pub level: HudLevel,
     pub alarms: Vec<HudAlarm>,
@@ -240,6 +246,8 @@ pub fn snapshot(input: HudInput<'_>) -> HudSnapshot {
         ),
         has_prev: pages.has_prev(),
         has_next: pages.has_next(),
+        prev_key: cfg.hotkeys.prev.clone(),
+        next_key: cfg.hotkeys.next.clone(),
         timer: HudTimer {
             enabled: cfg.timer.enabled && cfg.hud.show_timers,
             total: timer::format_seconds(timer.total_seconds()),
@@ -365,6 +373,18 @@ mod testes {
                 alarms: Vec::new(),
             })
         }
+    }
+
+    /// As teclas de etapa vão no retrato, para o HUD em tela cheia dizer quais são. Vêm vazias de fábrica.
+    #[test]
+    fn o_retrato_leva_as_teclas_de_etapa() {
+        let mut mesa = mesa();
+        let vazio = mesa.retrato(None);
+        assert!(vazio.prev_key.is_empty() && vazio.next_key.is_empty());
+        mesa.cfg.hotkeys.prev = "F7".into();
+        mesa.cfg.hotkeys.next = "F8".into();
+        let com = mesa.retrato(None);
+        assert_eq!((com.prev_key.as_str(), com.next_key.as_str()), ("F7", "F8"));
     }
 
     #[test]

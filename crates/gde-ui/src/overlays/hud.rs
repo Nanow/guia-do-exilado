@@ -75,6 +75,10 @@ const fn kind_icon(kind: StepKind) -> Icon {
 }
 
 /// O HUD. A altura é a do conteúdo: a sobra da janela fica transparente, sem caixa vazia sobre o jogo.
+///
+/// De cima para baixo (canvas "Overlays — redesenho", 03/12/2026): o cabeçalho com a etapa; o aviso de tela
+/// cheia, quando o clique não chega; a etapa entre as duas setas; os alarmes, numa faixa própria, porque não
+/// fazem parte do passo; e o rodapé com o cronômetro, o nível e a rota.
 pub fn view<'a>(
     theme: Theme,
     dict: Dictionary,
@@ -85,21 +89,31 @@ pub fn view<'a>(
     let opacity = if snap.opacity > 0.0 { snap.opacity.min(1.0) as f32 } else { 1.0 };
     let ringing = snap.alarms.iter().any(|alarm| alarm.ringing);
 
-    let card = container(column![
+    let mut parts = column![
         ornaments::sweep(pace, motion::key(&snap.area_name), u(2.0)),
         head(theme, pace, snap),
         widgets::hairline(tk::LINE),
-        main_row(theme, dict, pace, snap),
-        widgets::hairline(tk::LINE),
-        footer(theme, dict, snap),
-    ])
-    .clip(true)
-    .width(Length::Fill)
-    .style(move |_| container::Style {
-        background: Some(Background::Color(tk::with_alpha(tk::PANEL, opacity))),
-        border: Border { color: tk::LINE_2, width: 1.0, radius: Radius::new(tk::RADIUS) },
-        ..Default::default()
-    });
+    ];
+    if snap.clicks_blocked {
+        parts = parts.push(blocked(theme, dict, snap)).push(widgets::hairline(tk::LINE));
+    }
+    parts = parts.push(main_row(theme, dict, pace, snap));
+    if !snap.alarms.is_empty() {
+        parts = parts.push(alarms(theme, dict, snap));
+    }
+    let card = container(parts.push(widgets::hairline(tk::LINE)).push(footer(theme, dict, snap)))
+        .clip(true)
+        .width(Length::Fill)
+        .style(move |_| container::Style {
+            background: Some(Background::Color(tk::with_alpha(tk::PANEL, opacity))),
+            // Alarme tocando esquenta a borda (parada: quem pisca é o `ornaments::alarm`, três vezes).
+            border: Border {
+                color: if ringing { tk::WARN } else { tk::LINE_2 },
+                width: 1.0,
+                radius: Radius::new(tk::RADIUS),
+            },
+            ..Default::default()
+        });
 
     stack![card, ornaments::alarm(pace, ringing)].into()
 }
@@ -109,7 +123,7 @@ fn say<'a>(theme: Theme, content: impl text::IntoFragment<'a>, size: Fs, color: 
     text(content).font(tk::body_font()).size(theme.fs(size)).color(color).into()
 }
 
-/// Alça, `ATO 1 ◆ Clearfell` e fechar, numa linha só.
+/// Alça, `ATO 1 · Clearfell`, `Etapa 4 de 182` e esconder, numa linha só.
 fn head<'a>(theme: Theme, pace: Pace, snap: &'a HudSnapshot) -> Element<'a, Message> {
     // A alça é o arrasto da janela, como o `-webkit-app-region: drag` de hoje.
     let grip = container(widgets::glyph(theme, Icon::Grip, u(16.0), tk::MUTED))
@@ -126,24 +140,69 @@ fn head<'a>(theme: Theme, pace: Pace, snap: &'a HudSnapshot) -> Element<'a, Mess
                 text(tk::spaced(&snap.act_label.to_uppercase()))
                     .font(tk::title_font())
                     .size(theme.fs(Fs::Xs))
-                    .color(tk::COPPER_2),
+                    .color(tk::COPPER_2)
+                    .wrapping(text::Wrapping::None),
             )
             .push(say(theme, "·", Fs::Sm, tk::COPPER_DIM));
     }
-    // A área nova entra quente e esfria. Sem cor própria: quem pinta é o invólucro.
-    let area = text(&snap.area_name).font(tk::body_font()).size(theme.fs(Fs::Sm));
+    // A área nova entra quente e esfria. Sem cor própria: quem pinta é o invólucro. Numa linha só: o nome
+    // comprido some no fim, em vez de empurrar a etapa e o X para fora.
+    let area = text(&snap.area_name)
+        .font(tk::body_font())
+        .size(theme.fs(Fs::Sm))
+        .wrapping(text::Wrapping::None);
     line = line.push(
-        container(
-            motion::reveal(pace, motion::key(&snap.area_name), area).cool(tk::TITLE).waits(),
-        )
-        .width(Length::Fill),
+        container(motion::reveal(pace, motion::key(&snap.area_name), area).cool(tk::TITLE).waits())
+            .width(Length::Fill)
+            .clip(true),
     );
+    // `Etapa 4 de 182`: o retrato sempre trouxe, o HUD não mostrava.
+    if !snap.step_title.is_empty() && !snap.progress.is_empty() {
+        line = line.push(
+            text(snap.progress.as_str())
+                .font(tk::body_font())
+                .size(theme.fs(Fs::Xs))
+                .color(tk::MUTED)
+                .wrapping(text::Wrapping::None),
+        );
+    }
     let close = Size::new(u(40.0), u(36.0));
     let close = widgets::ghost_btn(theme, Icon::Hide, u(16.0), close, tk::MUTED, Some(Message::Close));
     line.push(measure::hit(close))
         .height(Length::Fixed(u(38.0)))
         .padding(Padding { left: u(14.0), right: u(4.0), ..Padding::ZERO })
         .into()
+}
+
+/// O jogo está em tela cheia e prende o mouse: o aviso fica no topo, antes da etapa, e diz quais teclas
+/// fazem o que as setas fariam. Sem tecla configurada (o padrão), manda configurar.
+fn blocked<'a>(theme: Theme, dict: Dictionary, snap: &'a HudSnapshot) -> Element<'a, Message> {
+    let line = row![
+        widgets::glyph(theme, Icon::Info, u(18.0), tk::TEXT_2),
+        container(say(theme, blocked_text(dict, snap), Fs::Sm, tk::TEXT_2)).width(Length::Fill),
+    ]
+    .spacing(u(10.0))
+    .align_y(iced::Alignment::Center);
+    container(line)
+        .width(Length::Fill)
+        .padding(Padding::from([u(8.0), u(14.0)]))
+        .style(|_| container::Style {
+            background: Some(Background::Color(tk::BG_2)),
+            ..Default::default()
+        })
+        .into()
+}
+
+/// O que o aviso de tela cheia diz: as duas teclas, quando as duas existem; que é para escolher, quando
+/// nenhuma existe; e "use os atalhos", com uma só.
+fn blocked_text(dict: Dictionary, snap: &HudSnapshot) -> String {
+    match (snap.prev_key.is_empty(), snap.next_key.is_empty()) {
+        (false, false) => {
+            dict.tp("hud.noClicksKeys", &[("prev", snap.prev_key.as_str()), ("next", snap.next_key.as_str())])
+        }
+        (true, true) => dict.t("hud.noClicksNoKeys"),
+        _ => dict.t("hud.noClicks"),
+    }
 }
 
 /// A faixa do meio: seta, objetivo e tudo o que vem com ele, seta. As setas tomam a altura inteira:
@@ -162,29 +221,19 @@ fn main_row<'a>(
     for optional in snap.optionals.iter().take(MAX_LINHAS) {
         info = info.push(optional_line(theme, dict, optional));
     }
+    if let Some(tip) = &snap.vendor_tip {
+        info = info.push(vendor_tip(theme, dict, tip));
+    }
+    // O destino em cobre claro: é o tom do design system para "próximo destino".
     if !snap.destination.is_empty() {
         info = info.push(detail(
             theme,
             Icon::Pin,
-            tk::COPPER,
+            tk::COPPER_2,
             vec![
                 say(theme, dict.t("hud.destination"), Fs::Sm, tk::MUTED),
-                say(theme, snap.destination.as_str(), Fs::Sm, tk::TEXT),
+                say(theme, snap.destination.as_str(), Fs::Sm, tk::COPPER_2),
             ],
-        ));
-    }
-    if let Some(tip) = &snap.vendor_tip {
-        info = info.push(vendor_tip(theme, dict, tip));
-    }
-    for alarm in &snap.alarms {
-        info = info.push(alarm_line(theme, dict, alarm));
-    }
-    if snap.clicks_blocked {
-        info = info.push(detail(
-            theme,
-            Icon::Info,
-            tk::MUTED,
-            vec![say(theme, dict.t("hud.noClicks"), Fs::Sm, tk::TEXT_2)],
         ));
     }
 
@@ -193,37 +242,67 @@ fn main_row<'a>(
     let info = motion::reveal(
         pace,
         step,
-        container(info).width(Length::Fill).padding(Padding::from([u(14.0), 0.0])),
+        container(info).width(Length::Fill).padding(Padding::from([u(14.0), u(4.0)])),
     )
     .aside(u(10.0))
     .veil(tk::PANEL)
     .waits();
 
+    // Em tela cheia o clique não chega: as setas mostram a tecla que faz o mesmo, quando ela cabe.
+    let keys = |key: &'a str| (snap.clicks_blocked && fits(key)).then_some(key);
+    // A risca entre a etapa e o avançar: a borda do iced é igual nos quatro lados, e a seta precisa só desta.
+    let rule = container(Space::new().width(Length::Fixed(1.0)).height(Length::Fill)).style(|_| {
+        container::Style {
+            background: Some(Background::Color(tk::with_alpha(tk::COPPER, 0.28))),
+            ..Default::default()
+        }
+    });
     row![
-        arrow(theme, Icon::ChevronLeft, tk::MUTED, snap.has_prev.then_some(Message::Prev)),
+        arrow(theme, Icon::ChevronLeft, false, keys(&snap.prev_key), snap.has_prev.then_some(Message::Prev)),
         info,
-        arrow(theme, Icon::ChevronRight, tk::COPPER_2, snap.has_next.then_some(Message::Next)),
+        rule,
+        arrow(theme, Icon::ChevronRight, true, keys(&snap.next_key), snap.has_next.then_some(Message::Next)),
     ]
-    .spacing(u(4.0))
     .height(Length::Shrink)
     .into()
 }
 
-/// Uma das setas, da altura da faixa.
-fn arrow<'a>(theme: Theme, icon: Icon, color: Color, message: Option<Message>) -> Element<'a, Message> {
+/// A tecla cabe embaixo da seta? `F7`, `PgDn`, `Num6` cabem; `Ctrl+Alt+→` não, e fica só no aviso de cima.
+fn fits(key: &str) -> bool {
+    !key.is_empty() && key.chars().count() <= 5
+}
+
+/// Uma das setas, da altura da faixa. A de avançar, a mais usada, tem fundo cobre; a de voltar é neutra, mas
+/// legível. Apagada (sem etapa para lá) fica a 30%.
+fn arrow<'a>(
+    theme: Theme,
+    icon: Icon,
+    forward: bool,
+    key: Option<&'a str>,
+    message: Option<Message>,
+) -> Element<'a, Message> {
     let on = message.is_some();
+    let color = if forward { tk::COPPER_2 } else { tk::TEXT_2 };
     let tint = if on { color } else { tk::with_alpha(color, 0.3) };
-    let mark = container(widgets::glyph(theme, icon, u(20.0), tint))
+    let mut mark = Column::new()
+        .spacing(u(6.0))
+        .align_x(iced::Alignment::Center)
+        .push(widgets::glyph(theme, icon, u(20.0), tint));
+    if let Some(key) = key {
+        mark = mark.push(widgets::keycap(theme, key.to_owned(), Fs::Xs, false));
+    }
+    let mark = container(mark)
         .width(Length::Fill)
         .height(Length::Fill)
         .align_x(iced::alignment::Horizontal::Center)
         .align_y(iced::alignment::Vertical::Center);
+    let rest = if forward && on { 0.10 } else { 0.0 };
     let arrow = iced::widget::button(mark)
         .width(Length::Fixed(u(44.0)))
         .height(Length::Fill)
         .padding(0)
         .on_press_maybe(message)
-        .style(|_, status| {
+        .style(move |_, status| {
             let heat = match widgets::Touch::of(status) {
                 widgets::Touch::Hover => 0.10,
                 widgets::Touch::Down => 0.18,
@@ -231,8 +310,8 @@ fn arrow<'a>(theme: Theme, icon: Icon, color: Color, message: Option<Message>) -
             };
             iced::widget::button::Style {
                 background: Some(tk::vertical(
-                    tk::with_alpha(tk::EMBER, 0.0),
-                    tk::with_alpha(tk::EMBER, heat),
+                    tk::with_alpha(tk::COPPER, rest),
+                    tk::with_alpha(tk::EMBER, rest.max(heat)),
                 )),
                 ..Default::default()
             }
@@ -347,49 +426,106 @@ fn vendor_tip<'a>(
         ],
     ))
     .width(Length::Fill)]
+    .spacing(u(8.0))
     .align_y(iced::Alignment::Center);
     if !tip.key.is_empty() {
-        line = line.push(widgets::chip(theme, tip.key.clone()));
+        line = line.push(widgets::keycap(theme, tip.key.clone(), Fs::Xs, false));
     }
     line.into()
 }
 
-/// Um alarme ligado: tocando em laranja, pausado apagado.
+/// Os alarmes ligados, numa faixa própria entre a etapa e o rodapé: não são parte do passo. O ícone fica na
+/// coluna dos ícones da etapa, e o tempo encostado à direita.
+fn alarms<'a>(theme: Theme, dict: Dictionary, snap: &'a HudSnapshot) -> Element<'a, Message> {
+    let ringing = snap.alarms.iter().any(|alarm| alarm.ringing);
+    let list = snap
+        .alarms
+        .iter()
+        .fold(Column::new().spacing(u(2.0)), |list, alarm| list.push(alarm_line(theme, dict, alarm)));
+    column![
+        widgets::hairline(if ringing { tk::with_alpha(tk::WARN, 0.45) } else { tk::LINE }),
+        container(list).padding(Padding { top: u(6.0), bottom: u(6.0), left: u(4.0), right: u(10.0) }),
+    ]
+    .into()
+}
+
+/// Um alarme: tocando, a linha ganha o fundo de aviso e diz "Acabou!"; pausado, fica apagado.
 fn alarm_line<'a>(
     theme: Theme,
     dict: Dictionary,
     alarm: &'a gde_core::hud::HudAlarm,
 ) -> Element<'a, Message> {
-    let tint = if alarm.ringing {
-        tk::WARN
+    let (icon, label, value) = if alarm.ringing {
+        (tk::WARN, tk::TEXT, tk::WARN)
     } else if alarm.paused {
-        tk::MUTED
+        (tk::MUTED, tk::MUTED, tk::MUTED)
     } else {
-        tk::TEXT_2
+        (tk::TEXT_2, tk::TEXT_2, tk::TEXT)
     };
-    let mut parts = Vec::new();
-    if !alarm.label.is_empty() {
-        parts.push(say(theme, alarm.label.as_str(), Fs::Sm, tk::MUTED));
-    }
-    let value = if alarm.ringing { dict.t("tools.done") } else { alarm.time.clone() };
-    parts.push(say(theme, value, Fs::Sm, tint));
-    detail(theme, Icon::Timer, tint, parts)
+    let time = if alarm.ringing { dict.t("tools.done") } else { alarm.time.clone() };
+    // O ícone cai na coluna dos ícones da etapa: a seta (44) e a folga (4), menos a folga da faixa e da linha.
+    let mark = row![
+        Space::new().width(Length::Fixed(u(44.0 + 4.0 - 4.0 - 8.0))),
+        container(widgets::glyph(theme, Icon::Timer, u(18.0), icon))
+            .width(Length::Fixed(u(ICONES)))
+            .align_x(iced::alignment::Horizontal::Center),
+    ];
+    let line = row![
+        mark,
+        container(say(theme, alarm.label.as_str(), Fs::Sm, label)).width(Length::Fill),
+        say(theme, time, Fs::Md, value),
+    ]
+    .spacing(u(14.0))
+    .align_y(iced::Alignment::Center);
+    let ringing = alarm.ringing;
+    container(line)
+        .width(Length::Fill)
+        .padding(Padding::from([u(4.0), u(8.0)]))
+        .style(move |_| container::Style {
+            background: ringing.then_some(Background::Color(tk::with_alpha(tk::WARN, 0.10))),
+            border: Border { radius: Radius::new(tk::RADIUS_SM), ..Default::default() },
+            ..Default::default()
+        })
+        .into()
 }
 
-/// O rodapé: cronômetro, tempo do ato, nível e "ver a rota".
+/// O rodapé: o cronômetro (com o relógio; pausado, apagado e com o motivo), o tempo do ato, o nível com a
+/// diferença numa pílula da cor do estado, e "ver a rota" com cara de botão.
 fn footer<'a>(theme: Theme, dict: Dictionary, snap: &'a HudSnapshot) -> Element<'a, Message> {
-    let mut line = Row::new().spacing(u(16.0)).align_y(iced::Alignment::Center);
+    let mut line = Row::new().spacing(u(12.0)).align_y(iced::Alignment::Center);
 
     if snap.timer.enabled {
-        let running = snap.timer.status == gde_core::timer::TimerStatus::Running;
-        let (total, act) = if running { (tk::TITLE, tk::TEXT_2) } else { (tk::TEXT_2, tk::MUTED) };
-        line = line.push(say(theme, snap.timer.total.as_str(), Fs::Md, total)).push(
-            row![
-                say(theme, dict.t("timer.act"), Fs::Sm, tk::MUTED),
-                say(theme, snap.timer.act.as_str(), Fs::Sm, act),
-            ]
-            .spacing(u(5.0)),
+        let status = snap.timer.status;
+        let running = status == gde_core::timer::TimerStatus::Running;
+        let paused = status == gde_core::timer::TimerStatus::Paused;
+        let (icon, mark, total) = if running {
+            (Icon::Clock, tk::TEXT_2, tk::TITLE)
+        } else if paused {
+            (Icon::Pause, tk::MUTED, tk::MUTED)
+        } else {
+            (Icon::Clock, tk::MUTED, tk::TEXT_2)
+        };
+        line = line.push(
+            row![widgets::glyph(theme, icon, u(16.0), mark), say(theme, snap.timer.total.as_str(), Fs::Md, total)]
+                .spacing(u(6.0))
+                .align_y(iced::Alignment::Center),
         );
+        // Parado por um motivo ("jogo fora de foco"): o motivo toma o lugar do tempo do ato.
+        line = if !running && !snap.timer.reason.is_empty() {
+            line.push(
+                text(snap.timer.reason.as_str())
+                    .font(tk::body_font())
+                    .size(theme.fs(Fs::Xs))
+                    .color(tk::MUTED)
+                    .wrapping(text::Wrapping::None),
+            )
+        } else {
+            let act = if running { tk::TEXT_2 } else { tk::MUTED };
+            line.push(
+                row![say(theme, dict.t("timer.act"), Fs::Sm, tk::MUTED), say(theme, snap.timer.act.as_str(), Fs::Sm, act)]
+                    .spacing(u(5.0)),
+            )
+        };
     }
 
     if let Some(level) = snap.level.char_level {
@@ -400,35 +536,46 @@ fn footer<'a>(theme: Theme, dict: Dictionary, snap: &'a HudSnapshot) -> Element<
             gde_core::level::LevelState::Ok => tk::OK,
             gde_core::level::LevelState::None => tk::TEXT_2,
         };
-        let label = if snap.level.diff.is_empty() {
-            format!("{} {level}", dict.t("level.char"))
+        let label = format!("{} {level}", dict.t("level.char"));
+        line = line.push(if snap.level.diff.is_empty() {
+            say(theme, label, Fs::Sm, tint)
         } else {
-            format!("{} {level} ({})", dict.t("level.char"), snap.level.diff)
-        };
-        line = line.push(say(theme, label, Fs::Sm, tint));
+            row![say(theme, label, Fs::Sm, tk::TEXT), widgets::state_pill(theme, snap.level.diff.clone(), Fs::Xs, tint)]
+                .spacing(u(6.0))
+                .align_y(iced::Alignment::Center)
+                .into()
+        });
     }
 
     let route = iced::widget::button(
         row![
             widgets::glyph(theme, Icon::Map, u(17.0), tk::COPPER),
-            text(dict.t("hud.viewRoute")).font(tk::body_font()).size(theme.fs(Fs::Sm)),
+            text(dict.t("hud.viewRoute")).font(tk::body_font()).size(theme.fs(Fs::Sm)).wrapping(text::Wrapping::None),
         ]
         .spacing(u(8.0))
         .height(Length::Fill)
         .align_y(iced::Alignment::Center),
     )
-    .height(Length::Fixed(u(44.0)))
-    .padding(Padding::from([0.0, u(12.0)]))
+    .height(Length::Fixed(u(34.0)))
+    .padding(Padding::from([0.0, u(10.0)]))
     .on_press(Message::OpenRoute)
-    .style(|_, status| iced::widget::button::Style {
-        background: None,
-        text_color: if widgets::Touch::of(status).lit() { tk::EMBER } else { tk::TEXT_2 },
-        ..Default::default()
+    .style(|_, status| {
+        let lit = widgets::Touch::of(status).lit();
+        iced::widget::button::Style {
+            background: None,
+            text_color: if lit { tk::EMBER } else { tk::TEXT_2 },
+            border: Border {
+                color: if lit { tk::COPPER_DIM } else { tk::LINE_2 },
+                width: 1.0,
+                radius: Radius::new(tk::RADIUS_SM),
+            },
+            ..Default::default()
+        }
     });
 
     container(line.push(Space::new().width(Length::Fill)).push(measure::hit(route)))
         .height(Length::Fixed(u(44.0)))
-        .padding(Padding { left: u(14.0), right: u(4.0), ..Padding::ZERO })
+        .padding(Padding { left: u(14.0), right: u(5.0), ..Padding::ZERO })
         .align_y(iced::alignment::Vertical::Center)
         .into()
 }
@@ -478,6 +625,8 @@ mod testes {
                 "hud.viewRoute",
                 "hud.waiting",
                 "hud.noClicks",
+                "hud.noClicksKeys",
+                "hud.noClicksNoKeys",
                 "hud.vendorTip",
                 "campaign.vendorTitle",
                 "campaign.step",
@@ -488,6 +637,24 @@ mod testes {
                 assert!(dict.has(chave), "falta {chave} em {}", lang.tag());
             }
         }
+    }
+
+    /// Em tela cheia o aviso diz as teclas de etapa, ou manda escolher, e só as teclas curtas vão embaixo das
+    /// setas (a comprida ficaria cortada; ela continua no aviso).
+    #[test]
+    fn o_aviso_de_tela_cheia_diz_as_teclas() {
+        let dict = Dictionary::new(UiLang::PtBr);
+        let com = HudSnapshot { prev_key: "F7".into(), next_key: "F8".into(), ..passo(true, true) };
+        let texto = blocked_text(dict, &com);
+        assert!(texto.contains("F7") && texto.contains("F8"), "{texto}");
+        assert_eq!(blocked_text(dict, &passo(true, true)), dict.t("hud.noClicksNoKeys"));
+        let uma = HudSnapshot { next_key: "F8".into(), ..passo(true, true) };
+        assert_eq!(blocked_text(dict, &uma), dict.t("hud.noClicks"));
+        assert!(fits("F7") && fits("PgDn") && !fits("") && !fits("Ctrl+Alt+Right"));
+        // As teclas embaixo das setas não mudam o que recebe clique.
+        let cheio = HudSnapshot { clicks_blocked: true, ..com };
+        let cliques = clica_em_tudo(&cheio, Size::new(440.0, 400.0)).concat();
+        assert_eq!(cliques, [Message::Drag, Message::Close, Message::Prev, Message::Next, Message::OpenRoute]);
     }
 
     /// O HUD desenha sem travar em qualquer estado — inclusive vazio.

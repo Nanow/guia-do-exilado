@@ -17,7 +17,7 @@ próprio, listado em "Onde está cada coisa".
 3. **Pouco foi usado dentro do jogo:** o HUD, em 01/12/2026 (aparecer por cima do jogo, as setas, fechar e religar,
    arrastar, o foco indo e voltando), e em 03/12/2026 duas checagens de preço, o menu de regex e os atalhos do sistema
    chegando ao Guia. O que falta conferir: [TESTES_PENDENTES.md](TESTES_PENDENTES.md).
-4. **Testes:** `cargo test --workspace` com 1.324 testes passando (28 do `gde-importar`), e `cargo clippy --workspace --all-targets -- -D warnings`
+4. **Testes:** `cargo test --workspace` com 1.328 testes passando (28 do `gde-importar`), e `cargo clippy --workspace --all-targets -- -D warnings`
    limpo (03/12/2026).
 5. **Mantido por Nanow desde 02/12/2026**, em `github.com/Nanow/guia-do-exilado`. O atualizador lê as Releases daqui, e não
    as do app 0.6.0 em Electron: publicar aqui não afeta quem usa aquele app no Windows. Subir só quando o mantenedor mandar.
@@ -45,6 +45,15 @@ os pacotes `.deb` e `.tar.gz`). Tempos iguais aos de 01/12/2026. Uma otimizaçã
 ficam mais na memória** quando estão gravadas no disco. Com a checagem de preço ligada, a bandeja caiu de 50–69 para 28–39
 MB e a janela aberta, ~25 MB; a primeira checagem da sessão leva +4 ms por lista. Números, o que não foi explicado e o que
 ficou para depois (as capas de Guias e Builds, se as abas voltarem): [OTIMIZACAO.md](OTIMIZACAO.md).
+
+## Overlays redesenhados em 03/12/2026, sem teste no jogo
+
+A pedido, o HUD, o popup de item e de waystone, os menus de macros e de RegEx e os widgets de alarme e de nota seguem o canvas
+"Overlays — redesenho", como a janela de preço já seguia o dela. O que mudou está em
+[funcionalidades/visao-por-aba.md](funcionalidades/visao-por-aba.md), "Por cima do jogo". Dado novo: as teclas de voltar e
+avançar a etapa vão no retrato do HUD (`prev_key`, `next_key`), para o aviso de tela cheia dizer quais são. Na lista aberta da
+waystone, os modificadores de atenção também mudam de nota com um clique (antes ficavam fora dela). Conferido em captura, nos
+dois idiomas; **nada foi usado dentro do jogo.**
 
 ## Corrigido em 02/12/2026, sem teste no jogo
 

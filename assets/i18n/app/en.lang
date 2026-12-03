@@ -42,6 +42,8 @@ soon.tab.craft = Crafting bench: materials, odds and cost.
 soon.tab.economy = League prices, with charts.
 soon.tab.tools = Macros, trades, alarms and notes.
 hud.noClicks = In fullscreen the game captures the mouse: use the hotkeys.
+hud.noClicksKeys = In fullscreen the game captures the mouse: {prev} goes back and {next} moves to the next step.
+hud.noClicksNoKeys = In fullscreen the game captures the mouse. Pick the step keys in Settings → Hotkeys.
 # Campaign in Rust: what the Electron app does not write on screen.
 camp.stepInAct = step {n} of {total}
 camp.resetYes = Restart
@@ -49,6 +51,18 @@ camp.resetYes = Restart
 item.noClicks = In fullscreen the game captures the mouse: the buttons cannot be clicked.
 map.st.unread = Not rated
 map.st.unreadPt = I cannot read the modifiers of an item in Portuguese yet.
+map.st.highCount.1 = 1 dangerous modifier
+map.st.highCount.n = {n} dangerous modifiers
+map.st.midCount.1 = 1 modifier to watch
+map.st.midCount.n = {n} modifiers to watch
+map.st.lowCount.1 = 1 minor modifier to watch
+map.st.lowCount.n = {n} minor modifiers to watch
+map.st.farmCount.1 = 1 farm criterion met
+map.st.farmCount.n = {n} farm criteria met
+map.showAllCount = Show all modifiers ({n})
+map.groupFarm = Your farm
+map.groupMods = Modifiers
+map.rankLegend = Rating:
 # Configurações → Overlays.
 set.group.ovPlace = Size and position
 set.group.ovKeys = Hotkeys
@@ -88,3 +102,8 @@ set.ov.map.d = Skulls and stars when you copy {game:waystones}.
 camp.cat.passiveSub = {game:Book of Specialisation} and other sources: 24 weapon-set points in the campaign
 camp.cat.vitals = {game:Life} and {game:mana}
 camp.cat.vitalsSub = Permanent maximum {game:Life} and {game:Mana}
+# Menus rápidos (macros e RegEx): o rodapé com as teclas.
+menu.keySelect = Select
+menu.keyMove = Move
+menu.keyUse = Use
+menu.keyClose = Close

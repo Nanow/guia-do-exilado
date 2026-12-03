@@ -70,8 +70,16 @@ pub fn view<'a>(
     selected: usize,
 ) -> Element<'a, Message> {
     let opened = open.and_then(|open| frame.items.get(open));
-    let title = opened.map_or_else(|| dict.t("quick.titleCompact"), |item| item.name.clone());
-    let head = Head { icon: Icon::StarFull, title, key: frame.key.clone() };
+    // Aberta uma busca, o título é o nome dela, e "RegEx favoritos ›" fica em cima, como o caminho de volta.
+    let head = match opened {
+        Some(item) => Head {
+            icon: Icon::StarFull,
+            title: item.name.clone(),
+            trail: Some(dict.t("quick.titleCompact")),
+            key: frame.key.clone(),
+        },
+        None => Head { icon: Icon::StarFull, title: dict.t("quick.titleCompact"), trail: None, key: frame.key.clone() },
+    };
     let lines = match opened {
         Some(item) => item
             .variants

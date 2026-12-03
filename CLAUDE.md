@@ -47,6 +47,11 @@ Particularidades do Linux já medidas:
 - **HUD clicável assume o jogo em janela comum.** Em fullscreen sem bordas o overlay aparece, mas o Wine prende o ponteiro:
   o app avisa, e toda ação importante também existe como atalho.
 
+Abrindo o projeto no Windows: os próximos passos já estão definidos em docs/MIGRACAO_RUST.md, "Fase 4 — Windows" (o que
+já existe, o que a fase faz, os passos com o que já foi feito marcado e o que só dá para conferir lá). Seguir por ela, sem
+começar do zero. Hoje, fora do Linux, o app abre sem bandeja, foco do jogo, atalhos e overlays (o `start_system` de
+`crates/gde-ui/src/machine.rs`), e o `unsafe` que o Windows pedir vai num crate só dele, ainda a criar (nome provisório `gde-win32`), não no resto.
+
 Como rodar:
 - `cargo run` (abre escondido na bandeja) · `cargo test --workspace --tests` · `cargo clippy --workspace --all-targets -- -D warnings`
 - `GDE_USER_DATA=<pasta>` para não mexer na config de verdade; `GDE_SNAPSHOT_DIR` + `GDE_TAB` salvam um PNG da tela e fecham;

@@ -15,7 +15,7 @@
 
 //!
 //! Este módulo também é o [`crate::os`] do Linux: as funções que todo sistema oferece com os mesmos nomes
-//! ([`prepare_process`], [`can_raise_windows`], `instance`, `programs`, `access`, `setup`) estão aqui, e o resto do crate as chama
+//! ([`prepare_process`], [`can_raise_windows`], `programs`, `access`, `setup`) estão aqui, e o resto do crate as chama
 //! sem saber em qual sistema está.
 
 pub mod access;
@@ -23,7 +23,6 @@ pub mod clipboard;
 pub mod environment;
 pub mod focus;
 pub mod hotkeys;
-pub mod instance;
 pub mod keyboard;
 pub mod keymap;
 pub mod layer;

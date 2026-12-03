@@ -12,43 +12,19 @@ pub fn can_raise_windows() -> bool {
     true
 }
 
-pub mod instance {
-    use std::io;
-    use std::path::Path;
-    use std::sync::mpsc;
-
-    use crate::instance::{Guard, Outcome};
-
-    /// Nada segura o nome.
-    pub type Held = ();
-
-    /// Sem canal: o app segue como primeira instância.
-    pub fn acquire(_data_dir: &Path) -> io::Result<Outcome> {
-        let (_sender, requests) = mpsc::channel();
-        Ok(Outcome::First { guard: Guard { _held: () }, requests })
-    }
-
-    /// Sem canal, ninguém para receber.
-    pub fn send(_data_dir: &Path, _line: &str) -> io::Result<bool> {
-        Ok(false)
-    }
-}
-
 pub mod programs {
     use std::ffi::OsStr;
     use std::io;
     use std::path::Path;
 
-    fn unported() -> io::Error {
-        io::Error::new(io::ErrorKind::Unsupported, "ainda não portado para este sistema")
-    }
-
-    pub fn launch(_target: &OsStr) -> io::Result<()> {
-        Err(unported())
+    /// Pelo crate `open`, que no Windows chama o `ShellExecuteW` (e não o `cmd /c start`, que leria o caminho como
+    /// comando) e não espera o programa.
+    pub fn launch(target: &OsStr) -> io::Result<()> {
+        open::that_detached(target)
     }
 
     pub fn play_file(_file: &Path) -> io::Result<()> {
-        Err(unported())
+        Err(io::Error::new(io::ErrorKind::Unsupported, "ainda não portado para este sistema"))
     }
 }
 

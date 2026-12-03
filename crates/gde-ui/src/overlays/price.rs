@@ -1679,7 +1679,6 @@ pub const fn chip_label(key: Key) -> &'static str {
 /// outro só troca o conteúdo e o lugar. Destruir e criar uma superfície a cada linha faria a placa de vídeo
 /// esperar (o mesmo motivo do `Popup`). Sem linha sob o mouse, ela fica vazia e transparente, e nunca recebe
 /// clique (nenhuma região é marcada).
-#[cfg(target_os = "linux")]
 pub(super) mod window {
     use iced::window;
 
@@ -1704,7 +1703,7 @@ pub(super) mod window {
 
     impl TipShown {
         fn margins(&self, screen: Screen) -> Margins {
-            Margins { bottom: screen.bottom() - self.rect.bottom(), left: self.rect.x - screen.x }
+            Margins::of(screen, self.rect)
         }
 
         /// A chave da medida: muda a cada linha, para a medida de outra não contar.

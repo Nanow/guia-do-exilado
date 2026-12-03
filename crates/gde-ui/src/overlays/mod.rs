@@ -11,8 +11,9 @@
 //! **Quem abre as janelas é outro motor, em outro processo.** No Wayland só o `wlr-layer-shell` deixa o
 //! app escolher onde a janela fica, e o motor que fala esse protocolo ignora, em silêncio, o que a
 //! janela principal precisa (abrir, arrastar, minimizar, esconder, focar). Então cada um fica com o que
-//! sabe fazer, e os dois conversam por [`Overlays`] e [`Event`] — o contrato que a Fase 8 implementa de
-//! novo para o Windows.
+//! sabe fazer, e os dois conversam por [`Overlays`] e [`Event`]. O processo dos overlays abre as janelas por um de
+//! dois caminhos ([`Engine`]): o `wlr-layer-shell` ou a janela comum, que é a do Windows e a do X11. As contas e a
+//! conversa são as mesmas nos dois.
 //!
 //! Outro **processo**, e não outra thread, porque o driver da NVIDIA não aguenta duas conexões Vulkan no
 //! mesmo: destruir uma derruba o app no meio do quadro da outra (visto dentro do jogo e reproduzido). E
@@ -23,6 +24,8 @@
 //! | `wire` | os dois | O que atravessa, uma linha de JSON por recado |
 //! | `process` | o app | Abre, vigia e reabre o processo |
 //! | `stage` | o processo | O motor dos overlays, e a janela do HUD |
+//! | `layer` | o processo | O caminho do `wlr-layer-shell` (só no Linux) |
+//! | `windowed` | o processo | O caminho da janela comum (o Windows e o X11) |
 //! | `popup` | o processo | A janela dos overlays que abrem junto ao mouse |
 //! | `hud`, `item`, `macros`, `quick` | o processo | O desenho de cada um |
 //! | `menu` | o processo | O desenho e as teclas comuns aos menus |
@@ -31,24 +34,23 @@
 pub mod headless;
 pub mod hud;
 pub mod item;
+#[cfg(target_os = "linux")]
+mod layer;
 pub mod macros;
 pub mod measure;
 pub mod menu;
-#[cfg(target_os = "linux")]
 mod popup;
-#[cfg(target_os = "linux")]
 pub mod process;
 pub mod price;
 pub mod quick;
-#[cfg(target_os = "linux")]
 pub mod stage;
 pub mod wire;
 // Os widgets de alarme e de nota (Fase 5c).
 pub mod widget;
 pub mod widget_alarm;
 pub mod widget_note;
-#[cfg(target_os = "linux")]
 mod widget_window;
+mod windowed;
 
 use serde::{Deserialize, Serialize};
 
@@ -68,13 +70,50 @@ pub fn is_child() -> bool {
     std::env::args().nth(1).as_deref() == Some(ARGUMENT)
 }
 
-/// Roda o processo dos overlays e devolve o código de saída. Só o Linux tem motor de overlays por enquanto:
-/// nos outros sistemas o app nunca abre este processo, e quem o abrir à mão recebe a saída 1.
+/// Roda o processo dos overlays e devolve o código de saída.
 pub fn child() -> i32 {
-    #[cfg(target_os = "linux")]
-    return stage::child();
-    #[cfg(not(target_os = "linux"))]
-    1
+    stage::child()
+}
+
+/// Por onde o processo dos overlays abre as janelas. Quem escolhe é o app, ao abrir o processo ([`Engine::arg`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Engine {
+    /// O `wlr-layer-shell` do Wayland (COSMIC, KDE, sway, Hyprland): o clique só nas partes marcadas, e o teclado só
+    /// para quem o pede. Só existe no Linux.
+    Layer,
+    /// Janela comum, sem borda e sempre por cima: o Windows e, no Linux, o X11 (o XWayland, onde o compositor não tem
+    /// o `wlr-layer-shell`, como o GNOME).
+    #[default]
+    Window,
+}
+
+impl Engine {
+    /// O argumento que vem depois de [`ARGUMENT`].
+    pub const fn arg(self) -> &'static str {
+        match self {
+            Self::Layer => "layer",
+            Self::Window => "janela",
+        }
+    }
+
+    /// O caminho pedido pelo app. Sem argumento (ou um que não se conhece), o do sistema: o `wlr-layer-shell` no
+    /// Linux, como antes, e a janela comum nos outros.
+    pub fn from_arg(arg: Option<&str>) -> Self {
+        match arg {
+            Some("janela") => Self::Window,
+            Some("layer") if cfg!(target_os = "linux") => Self::Layer,
+            _ if cfg!(target_os = "linux") => Self::Layer,
+            _ => Self::Window,
+        }
+    }
+
+    /// O nome no `debug.log`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Layer => "wlr-layer-shell",
+            Self::Window => "janela comum",
+        }
+    }
 }
 
 /// Tudo o que o processo dos overlays precisa para mostrar o HUD.

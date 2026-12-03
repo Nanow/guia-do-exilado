@@ -35,8 +35,7 @@ pub struct Shown<F> {
 impl<F: PopupFrame> Shown<F> {
     /// Ancorado embaixo à esquerda, como o HUD.
     fn margins(&self) -> Margins {
-        let screen = self.frame.spot().screen;
-        Margins { bottom: screen.bottom() - self.rect.bottom(), left: self.rect.x - screen.x }
+        Margins::of(self.frame.spot().screen, self.rect)
     }
 
     fn place(&self, height: i32) -> Rect {

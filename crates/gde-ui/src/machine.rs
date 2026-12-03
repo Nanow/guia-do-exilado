@@ -137,18 +137,31 @@ fn bridge_hotkeys(fired: Receiver<gde_platform::HotkeyFired>, outside: Sender<Ou
         .ok();
 }
 
-/// Prepara o processo dos overlays, onde o compositor sabe mostrá-los. Ele só nasce com o primeiro HUD.
+/// Prepara o processo dos overlays. Ele só nasce com o primeiro HUD.
+///
+/// O caminho das janelas: o `wlr-layer-shell`, onde o compositor o tem; senão a janela comum pelo X11 (o XWayland do
+/// GNOME, ou uma sessão X11), onde o jogo também roda. `GDE_OVERLAYS=janela` força a janela comum, para conferir aqui o
+/// caminho do Windows.
 #[cfg(target_os = "linux")]
 fn start_overlays(log: &DebugLog, outside: &Sender<Outside>) -> Option<Box<dyn Overlays>> {
-    if !gde_platform::linux::layer::available() {
-        log.line("compositor sem wlr-layer-shell: o HUD não tem como aparecer por cima do jogo");
+    use crate::overlays::Engine;
+    let forced = std::env::var("GDE_OVERLAYS").is_ok_and(|value| value == Engine::Window.arg());
+    let engine = if !forced && gde_platform::linux::layer::available() {
+        Engine::Layer
+    } else if std::env::var_os("DISPLAY").is_some() {
+        if !forced {
+            log.line("compositor sem wlr-layer-shell: os overlays vão em janela comum, pelo X11");
+        }
+        Engine::Window
+    } else {
+        log.line("compositor sem wlr-layer-shell e sem X11: o HUD não tem como aparecer por cima do jogo");
         return None;
-    }
+    };
     let sender = outside.clone();
     let tell = move |event| {
         let _ = sender.send(Outside::Overlay(event));
     };
-    Some(Box::new(crate::overlays::process::Process::new(log.clone(), tell)))
+    Some(Box::new(crate::overlays::process::Process::new(log.clone(), engine, tell)))
 }
 
 // ───────────────── uma instância só ─────────────────

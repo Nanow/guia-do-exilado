@@ -12,6 +12,8 @@ gde-core.workspace = true
 gde-platform.workspace = true
 gde-net.workspace = true
 iced.workspace = true
+# O pedido de abrir janela com o id escolhido pelo motor dos overlays (`overlays/windowed.rs`); o mesmo iced de cima.
+iced_runtime.workspace = true
 image.workspace = true
 serde.workspace = true
 serde_json.workspace = true

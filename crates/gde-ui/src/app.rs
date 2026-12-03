@@ -366,9 +366,9 @@ pub enum Message {
 /// O que cada janela deste app desenha.
 ///
 /// Com o `iced::daemon` o `view`, o `title` e o zoom recebem o id da janela; é este mapa que diz o
-/// que aquele id é. No Linux só a [`Surface::Main`] é criada: os overlays são de outro motor
-/// ([`crate::overlays`]). A [`Surface::Overlay`] é o caminho do Windows (Fase 8), onde eles são janelas
-/// deste motor mesmo.
+/// que aquele id é. Só a [`Surface::Main`] é criada: os overlays são de outro motor, em outro processo
+/// ([`crate::overlays`]), também no Windows (pela janela comum, desde a revisão para o Windows). A
+/// [`Surface::Overlay`] sobrou do plano antigo, em que no Windows eles seriam janelas deste motor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Surface {
     /// A janela principal: cabeçalho, abas, conteúdo e barra de estado.

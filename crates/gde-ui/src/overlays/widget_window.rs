@@ -43,8 +43,7 @@ pub(super) struct Shown {
 
 impl Shown {
     fn margins(&self) -> Margins {
-        let screen = self.frame.screen;
-        Margins { bottom: screen.bottom() - self.rect.bottom(), left: self.rect.x - screen.x }
+        Margins::of(self.frame.screen, self.rect)
     }
 }
 

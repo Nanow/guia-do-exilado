@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use gde_platform::DebugLog;
 
 use super::wire::{self, Reply, Request};
-use super::{Event, HudFrame, ItemFrame, MenuFrame, Overlays, ARGUMENT};
+use super::{Engine, Event, HudFrame, ItemFrame, MenuFrame, Overlays, ARGUMENT};
 
 /// Quanto a saída do app espera o processo terminar sozinho. Depois disto, ele é encerrado à força.
 const GOODBYE: Duration = Duration::from_millis(900);
@@ -125,6 +125,8 @@ type Tell = Arc<dyn Fn(Event) + Send + Sync>;
 pub struct Process {
     log: DebugLog,
     tell: Tell,
+    /// Por onde o processo abre as janelas.
+    engine: Engine,
     running: Option<Running>,
     restarts: Restarts,
     /// A recusa já foi registrada: o app insiste a cada pulso, e o registro não precisa saber de todos.
@@ -132,8 +134,8 @@ pub struct Process {
 }
 
 impl Process {
-    pub fn new(log: DebugLog, tell: impl Fn(Event) + Send + Sync + 'static) -> Self {
-        Self { log, tell: Arc::new(tell), running: None, restarts: Restarts::default(), refused: false }
+    pub fn new(log: DebugLog, engine: Engine, tell: impl Fn(Event) + Send + Sync + 'static) -> Self {
+        Self { log, tell: Arc::new(tell), engine, running: None, restarts: Restarts::default(), refused: false }
     }
 
     /// Garante um processo vivo. `false` = não há, nem dá para abrir agora.
@@ -150,7 +152,7 @@ impl Process {
             return false;
         }
         self.refused = false;
-        match spawn(&self.log, &self.tell) {
+        match spawn(&self.log, self.engine, &self.tell) {
             Ok(running) => {
                 self.running = Some(running);
                 true
@@ -273,19 +275,21 @@ impl Drop for Process {
     }
 }
 
-/// Abre o processo: o **mesmo executável**, com o argumento dos overlays.
-fn spawn(log: &DebugLog, tell: &Tell) -> std::io::Result<Running> {
+/// Abre o processo: o **mesmo executável**, com o argumento dos overlays e o caminho das janelas.
+fn spawn(log: &DebugLog, engine: Engine, tell: &Tell) -> std::io::Result<Running> {
     // O executável pode ter sido trocado com o app aberto (atualização, compilação). O caminho some, mas o
     // `/proc/self/exe` continua sendo este aqui.
     let path = std::env::current_exe()
         .ok()
         .filter(|path| path.exists())
         .unwrap_or_else(|| "/proc/self/exe".into());
-    let mut child = Command::new(path)
-        .arg(ARGUMENT)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()?;
+    let mut command = Command::new(path);
+    command.arg(ARGUMENT).arg(engine.arg()).stdin(Stdio::piped()).stdout(Stdio::piped());
+    // A janela comum no Linux é a do X11: sem o endereço do Wayland, o iced abre pelo XWayland, onde o jogo roda.
+    if cfg!(target_os = "linux") && engine == Engine::Window {
+        command.env_remove("WAYLAND_DISPLAY");
+    }
+    let mut child = command.spawn()?;
     let pid = child.id();
     let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
         return Err(std::io::Error::other("sem os canos do processo"));
@@ -409,6 +413,7 @@ mod testes {
         assert!((0..50).all(|hour| restarts.allow(start + Duration::from_secs(hour * 3600))));
     }
 
+    #[cfg(unix)] // pelo `sh`
     /// Um processo de mentira no lugar dos overlays: o que importa aqui é o cano e a vigia.
     fn com(script: &str) -> (Reader, ChildStdout, ChildStdin, mpsc::Receiver<()>, mpsc::Receiver<Event>) {
         let dir = std::env::temp_dir().join(format!("gde-processo-{}", std::process::id()));
@@ -436,6 +441,7 @@ mod testes {
         (reader, stdout, stdin, done, heard)
     }
 
+    #[cfg(unix)] // pelo `sh`
     #[test]
     fn a_queda_vira_aviso_e_o_processo_e_recolhido() {
         let (reader, stdout, _stdin, done, heard) = com("echo '{\"Event\":\"Lost\"}' >/dev/null; kill -SEGV $$");
@@ -447,6 +453,7 @@ mod testes {
         assert!(child.lock().unwrap().try_wait().unwrap().is_some(), "nenhum zumbi");
     }
 
+    #[cfg(unix)] // pelo `sh`
     #[test]
     fn os_recados_chegam_mesmo_com_lixo_no_meio() {
         let next = Event::Command(gde_core::hud::HudCommand::Next);
@@ -457,6 +464,7 @@ mod testes {
         assert_eq!(heard.try_recv(), Ok(next), "nem texto solto nem byte inválido atrapalham");
     }
 
+    #[cfg(unix)] // pelo `sh`
     /// Saída pedida pelo app não é queda.
     #[test]
     fn a_saida_pedida_nao_conta_como_queda() {
@@ -467,6 +475,7 @@ mod testes {
         assert!(done.try_recv().is_ok());
     }
 
+    #[cfg(unix)] // pelo `sh`
     /// Fechou a saída mas não morre: é encerrado à força, e não fica para sempre.
     #[test]
     fn quem_nao_termina_e_encerrado_a_forca() {
@@ -478,6 +487,7 @@ mod testes {
         assert!(child.lock().unwrap().try_wait().unwrap().is_some());
     }
 
+    #[cfg(unix)] // pelo `sh`
     /// Processo travado enche o cano. O app continua mandando sem esperar.
     #[test]
     fn processo_travado_nao_segura_o_app() {
@@ -497,19 +507,20 @@ mod testes {
     #[test]
     fn esconder_nao_abre_processo() {
         let dir = std::env::temp_dir().join(format!("gde-processo-nada-{}", std::process::id()));
-        let mut process = Process::new(DebugLog::new(dir), |_| {});
+        let mut process = Process::new(DebugLog::new(dir), Engine::default(), |_| {});
         assert!(process.hud(None) && process.item(None) && process.menu(None));
         process.watch();
         assert!(process.running.is_none());
         process.close();
     }
 
+    #[cfg(unix)] // pelo `sh`
     /// O lado do app com um processo de mentira já aberto, e por onde chegam os avisos dele.
     fn aberto(script: &str) -> (Process, Arc<Mutex<Child>>, mpsc::Receiver<Event>) {
         let (reader, stdout, stdin, done, heard) = com(script);
         let (requests, outbox) = mpsc::channel();
         let child = reader.child.clone();
-        let mut process = Process::new(reader.log.clone(), |_| {});
+        let mut process = Process::new(reader.log.clone(), Engine::default(), |_| {});
         process.running = Some(Running {
             answered: reader.answered.clone(),
             watch: Watch::default(),
@@ -524,6 +535,7 @@ mod testes {
         (process, child, heard)
     }
 
+    #[cfg(unix)] // pelo `sh`
     /// Espera o processo acabar, por até 5 s.
     fn acabou(child: &Mutex<Child>) -> bool {
         (0..250).any(|_| {
@@ -532,6 +544,7 @@ mod testes {
         })
     }
 
+    #[cfg(unix)] // pelo `sh`
     /// O jogo fechou: o processo é dispensado sem o app esperar, e o fim dele não é uma queda.
     #[test]
     fn dispensado_o_processo_sai_sozinho_e_nao_e_queda() {
@@ -544,6 +557,7 @@ mod testes {
         assert!(heard.recv_timeout(Duration::from_millis(300)).is_err(), "nenhum aviso de queda");
     }
 
+    #[cfg(unix)] // pelo `sh`
     /// Dispensado que não sai é encerrado à força, também sem segurar o app.
     #[test]
     fn dispensado_que_nao_sai_e_encerrado_a_forca() {
@@ -558,7 +572,7 @@ mod testes {
     #[test]
     fn dispensar_sem_processo_nao_faz_nada() {
         let dir = std::env::temp_dir().join(format!("gde-processo-nada-{}", std::process::id()));
-        let mut process = Process::new(DebugLog::new(dir), |_| {});
+        let mut process = Process::new(DebugLog::new(dir), Engine::default(), |_| {});
         process.rest();
         assert!(process.running.is_none());
     }
@@ -609,6 +623,7 @@ mod testes {
     }
 
     /// A resposta chega pela saída do processo, como qualquer recado.
+    #[cfg(unix)] // pelo `sh`
     #[test]
     fn a_resposta_da_vigia_e_lida() {
         let text = wire::line(&Reply::Pong(7)).unwrap();

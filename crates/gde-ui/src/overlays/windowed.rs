@@ -1,0 +1,183 @@
+//! O caminho da janela comum: os passos do motor ([`Step`]) viram janelas do iced (`winit`), sem borda, transparentes
+//! e sempre por cima. É o do Windows e, no Linux, o do X11 (o XWayland do GNOME, que não tem o `wlr-layer-shell`).
+//!
+//! O que muda do [`layer`](super::layer):
+//!
+//! - **a posição** vai pelo canto de cima à esquerda na tela inteira, que o motor sabe ([`Stage::rect`]), e não por
+//!   margens no monitor. Por isso a janela também anda quando só a altura muda: o HUD cresce para cima;
+//! - **o clique** vale na janela inteira ou em parte nenhuma: com alguma parte marcada a janela recebe o clique, sem
+//!   nenhuma ele atravessa até o jogo. Até a primeira medida, atravessa;
+//! - **o teclado**: no X11, a janela sem teclado nasce fora do gerenciador de janelas (`override_redirect`), e assim
+//!   nunca recebe o foco; a do menu é uma janela comum, que pega o foco ao abrir. No Windows, não roubar o foco do jogo
+//!   pede um ajuste da janela que o iced não oferece (`WS_EX_NOACTIVATE`), e fica para a camada do Windows;
+//! - **a âncora** não abre nada: o iced segura a conexão gráfica enquanto o processo vive.
+//!
+//! O iced multiplica pelo zoom da janela o tamanho que recebe, então o tamanho vai dividido por ele. As medidas são as
+//! da tela como o sistema as dá ao iced (no X11, pixels); com a escala de tela do Windows acima de 100%, conferir lá.
+
+use iced::{window, Color, Point, Size, Task};
+
+use gde_core::overlay::Rect;
+
+use super::stage::{scale, subscription, update, view, Message, Stage, Step, NAMESPACE};
+use super::Engine;
+use crate::theme as tk;
+
+/// Os passos, na ordem em que foram pedidos. `place` diz, de cada janela, onde ela está e o zoom dela.
+pub(super) fn perform(steps: Vec<Step>, place: impl Fn(window::Id) -> (Option<Rect>, f32)) -> Task<Message> {
+    steps
+        .into_iter()
+        .map(|step| {
+            let (rect, zoom) = step_id(&step).map_or((None, 1.0), &place);
+            task(step, rect, zoom)
+        })
+        .fold(Task::none(), Task::chain)
+}
+
+const fn step_id(step: &Step) -> Option<window::Id> {
+    match step {
+        Step::Anchor { .. } => None,
+        Step::Open { id, .. } | Step::Size(id, _) | Step::Move(id, _) | Step::Region(id, _) | Step::Close(id) => {
+            Some(*id)
+        }
+    }
+}
+
+/// Um passo, para a janela que está em `rect` (o lugar de agora, já com o passo) e tem zoom `zoom`.
+fn task(step: Step, rect: Option<Rect>, zoom: f32) -> Task<Message> {
+    let to_corner = |id| rect.map_or_else(Task::none, |rect| window::move_to(id, corner(rect)));
+    match step {
+        Step::Anchor { .. } => Task::none(),
+        Step::Open { id, size, keyboard, .. } => {
+            let open = open(id, settings(size, rect, keyboard, zoom));
+            // Até a primeira medida nada aqui recebe clique.
+            let through = window::enable_mouse_passthrough(id);
+            let focus = if keyboard { window::gain_focus(id) } else { Task::none() };
+            open.chain(through).chain(focus)
+        }
+        // O canto de cima vai junto: com a borda de baixo parada, crescer é subir.
+        Step::Size(id, size) => window::resize(id, logical(size, zoom)).chain(to_corner(id)),
+        Step::Move(id, _) => to_corner(id),
+        Step::Region(id, rects) if rects.is_empty() => window::enable_mouse_passthrough(id),
+        Step::Region(id, _) => window::disable_mouse_passthrough(id),
+        Step::Close(id) => window::close(id),
+    }
+}
+
+/// Abre a janela com o id que o motor escolheu. O `window::open` do iced inventa um id novo, e o motor já anotou o
+/// dele nas contas; o pedido de baixo aceita o id pronto.
+fn open(id: window::Id, settings: window::Settings) -> Task<Message> {
+    iced_runtime::task::oneshot(move |channel| {
+        iced_runtime::Action::Window(iced_runtime::window::Action::Open(id, settings, channel))
+    })
+    .discard()
+}
+
+/// O tamanho que o iced recebe: em pixels da tela divididos pelo zoom, que ele multiplica de volta.
+fn logical((width, height): (u32, u32), zoom: f32) -> Size {
+    let zoom = if zoom > 0.0 { zoom } else { 1.0 };
+    Size::new(width as f32 / zoom, height as f32 / zoom)
+}
+
+fn corner(rect: Rect) -> Point {
+    Point::new(rect.x as f32, rect.y as f32)
+}
+
+/// Os ajustes de uma janela nova. Sem lugar conhecido, o sistema escolhe.
+fn settings(size: (u32, u32), rect: Option<Rect>, keyboard: bool, zoom: f32) -> window::Settings {
+    window::Settings {
+        size: logical(size, zoom),
+        position: rect.map_or(window::Position::Default, |rect| window::Position::Specific(corner(rect))),
+        visible: true,
+        resizable: false,
+        closeable: false,
+        minimizable: false,
+        decorations: false,
+        transparent: true,
+        level: window::Level::AlwaysOnTop,
+        exit_on_close_request: false,
+        platform_specific: platform(keyboard),
+        ..window::Settings::default()
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn platform(keyboard: bool) -> window::settings::PlatformSpecific {
+    window::settings::PlatformSpecific { application_id: NAMESPACE.to_owned(), override_redirect: !keyboard }
+}
+
+#[cfg(target_os = "windows")]
+fn platform(_keyboard: bool) -> window::settings::PlatformSpecific {
+    window::settings::PlatformSpecific { skip_taskbar: true, ..window::settings::PlatformSpecific::default() }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
+fn platform(_keyboard: bool) -> window::settings::PlatformSpecific {
+    window::settings::PlatformSpecific::default()
+}
+
+/// O motor sobre janelas comuns.
+pub(super) fn run() -> iced::Result {
+    iced::daemon(|| Stage::new(Engine::Window), update, view)
+        .title(|_: &Stage, _: window::Id| NAMESPACE.to_owned())
+        .subscription(subscription)
+        .scale_factor(scale)
+        .theme(|_: &Stage, _: window::Id| tk::iced_theme())
+        .style(|_: &Stage, _: &iced::Theme| iced::theme::Style { background_color: Color::TRANSPARENT, text_color: tk::TEXT })
+        .antialiasing(true)
+        .font(tk::CINZEL)
+        .font(tk::EB_GARAMOND)
+        .default_font(tk::body_font())
+        .run()
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    const LUGAR: Option<Rect> = Some(Rect { x: 1016, y: 1080, width: 528, height: 360 });
+
+    #[test]
+    fn a_janela_nasce_sem_borda_por_cima_e_no_canto_certo() {
+        let ajustes = settings((528, 360), LUGAR, false, 1.0);
+        assert!(matches!(ajustes.position, window::Position::Specific(canto) if canto == Point::new(1016.0, 1080.0)));
+        assert_eq!(ajustes.size, Size::new(528.0, 360.0));
+        assert!(!ajustes.decorations && ajustes.transparent && !ajustes.resizable);
+        assert_eq!(ajustes.level, window::Level::AlwaysOnTop);
+        assert!(!ajustes.exit_on_close_request, "quem fecha é o motor");
+    }
+
+    #[test]
+    fn sem_lugar_conhecido_o_sistema_escolhe() {
+        assert!(matches!(settings((1, 1), None, false, 1.0).position, window::Position::Default));
+    }
+
+    /// O iced multiplica o tamanho pelo zoom da janela: o que vai é o tamanho dividido.
+    #[test]
+    fn o_tamanho_vai_dividido_pelo_zoom() {
+        assert_eq!(settings((528, 360), LUGAR, false, 1.5).size, Size::new(352.0, 240.0));
+        assert_eq!(logical((10, 10), 0.0), Size::new(10.0, 10.0), "zoom estranho não divide por zero");
+    }
+
+    /// No X11, a janela sem teclado fica fora do gerenciador de janelas e nunca recebe o foco; a do menu, não.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn so_o_menu_entra_no_gerenciador_de_janelas() {
+        assert!(settings((1, 1), LUGAR, false, 1.0).platform_specific.override_redirect);
+        assert!(!settings((1, 1), LUGAR, true, 1.0).platform_specific.override_redirect);
+        assert_eq!(settings((1, 1), LUGAR, false, 1.0).platform_specific.application_id, NAMESPACE);
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn no_windows_o_overlay_nao_vai_para_a_barra_de_tarefas() {
+        assert!(settings((1, 1), LUGAR, false, 1.0).platform_specific.skip_taskbar);
+    }
+
+    #[test]
+    fn a_ancora_nao_tem_janela() {
+        assert_eq!(step_id(&Step::Anchor { id: window::Id::unique(), monitor: String::new() }), None);
+        let id = window::Id::unique();
+        assert_eq!(step_id(&Step::Close(id)), Some(id));
+    }
+}

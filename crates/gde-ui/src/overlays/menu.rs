@@ -6,7 +6,7 @@
 use iced::border::Radius;
 use iced::keyboard::key::{Code, Named, Physical};
 use iced::keyboard::{self, Modifiers};
-use iced::widget::{button, column, container, mouse_area, row, text, Column};
+use iced::widget::{button, column, container, mouse_area, row, text, Column, Row};
 use iced::{Background, Border, Element, Length, Padding};
 
 use gde_core::Dictionary;
@@ -105,7 +105,10 @@ impl Key {
 pub struct Head {
     pub icon: Icon,
     pub title: String,
-    /// A tecla que abre o menu. Vazia = nenhuma.
+    /// De onde se chegou aqui (o menu de RegEx, aberto numa busca com variações): sai em cima do título,
+    /// pequeno, como um caminho. `None` no menu principal.
+    pub trail: Option<String>,
+    /// A tecla que abre o menu, como está nas Configurações.
     pub key: String,
 }
 
@@ -113,16 +116,19 @@ pub struct Head {
 pub struct Line {
     pub icon: Option<Icon>,
     pub name: String,
-    /// O nome é uma busca, e não um texto para ler: letra de largura fixa.
+    /// O nome é um código (a regex de uma variação): letra de código, e a linha escolhida mostra inteiro.
     pub code: bool,
-    /// O que vem no fim da linha, apagado.
+    /// O que vai ao lado, à direita (o comando do macro).
     pub note: String,
-    /// Escolher abre outra lista.
+    /// Abre outra lista (a busca com variações).
     pub more: bool,
 }
 
 /// O menu. Recebe o mouse na área toda: um clique entre duas linhas não pode cair no jogo, embaixo dele.
 /// `empty` é o que dizer quando não há linha nenhuma.
+///
+/// Desenho do canvas "Overlays — redesenho" (03/12/2026): linhas mais baixas, o número como tecla (acesa só
+/// na escolhida) e um rodapé com todas as teclas que o menu aceita.
 pub fn view<'a>(
     theme: Theme,
     dict: Dictionary,
@@ -148,7 +154,7 @@ pub fn view<'a>(
         widgets::hairline(tk::LINE_2),
         foot(theme, dict),
     ];
-    let card = container(menu).width(Length::Fill).padding(Padding::from([8, 10])).style(|_| {
+    let card = container(menu).width(Length::Fill).padding(Padding::from([6, 8])).style(|_| {
         container::Style {
             background: Some(Background::Color(tk::with_alpha(tk::BG_2, 0.97))),
             border: Border { color: tk::LINE_2, width: 1.0, radius: Radius::new(tk::RADIUS) },
@@ -158,6 +164,7 @@ pub fn view<'a>(
     measure::hit(card)
 }
 
+/// Um texto do menu.
 fn say<'a>(
     theme: Theme,
     content: impl text::IntoFragment<'a>,
@@ -167,13 +174,27 @@ fn say<'a>(
     text(content).font(tk::body_font()).size(theme.fs(size)).color(color)
 }
 
-/// O título e a tecla que abre o menu.
+/// O título e a tecla que abre o menu. Com caminho, o caminho vai em cima, pequeno, e o título embaixo, na
+/// letra do texto: o nome de uma busca é do jogador, e não cabe em versal.
 fn header<'a>(theme: Theme, head: Head) -> Element<'a, Message> {
-    let title = text(tk::spaced(&widgets::ellipsis(&head.title, 24).to_uppercase()))
-        .font(tk::title_font())
-        .size(theme.fs(Fs::Sm))
-        .color(tk::COPPER_2)
-        .wrapping(text::Wrapping::None);
+    let title: Element<'a, Message> = match &head.trail {
+        None => text(tk::spaced(&widgets::ellipsis(&head.title, 24).to_uppercase()))
+            .font(tk::title_font())
+            .size(theme.fs(Fs::Sm))
+            .color(tk::COPPER_2)
+            .wrapping(text::Wrapping::None)
+            .into(),
+        Some(trail) => column![
+            text(tk::spaced(&format!("{} ›", widgets::ellipsis(trail, 24).to_uppercase())))
+                .font(tk::title_font())
+                .size(theme.fs(Fs::Xs))
+                .color(tk::MUTED)
+                .wrapping(text::Wrapping::None),
+            say(theme, widgets::ellipsis(&head.title, 30), Fs::Lg, tk::TITLE).wrapping(text::Wrapping::None),
+        ]
+        .spacing(1)
+        .into(),
+    };
     let mut line = row![
         widgets::glyph(theme, head.icon, 17.0, tk::COPPER_2),
         container(title).width(Length::Fill).clip(true),
@@ -181,80 +202,76 @@ fn header<'a>(theme: Theme, head: Head) -> Element<'a, Message> {
     .spacing(10)
     .align_y(iced::Alignment::Center);
     if !head.key.is_empty() {
-        line = line.push(widgets::chip(theme, head.key));
+        line = line.push(widgets::keycap(theme, head.key, Fs::Xs, false));
     }
-    line.padding(Padding { top: 2.0, right: 8.0, bottom: 8.0, left: 8.0 }).into()
+    line.padding(Padding { top: 4.0, right: 6.0, bottom: 8.0, left: 8.0 }).into()
 }
 
 /// Quantas letras do nome cabem ao lado de uma nota deste tamanho. O iced só sabe cortar no meio da letra,
 /// então quem põe as reticências é a conta: o espaço da linha, e a largura média de uma letra.
 fn name_room(theme: Theme, item: &Line, note: &str) -> usize {
-    const LINE: f32 = 268.0;
+    // A largura da linha de 400 menos a tecla, os espaços e as margens, em unidades do desenho.
+    const LINE: f32 = 274.0;
     let letter = |size: Fs| theme.fs(size) * 0.47;
-    // Sem o desenho sobra o lugar dele; a letra de largura fixa é mais larga.
     let line = LINE + if item.icon.is_none() { 32.0 } else { 0.0 };
-    let left = line - note.chars().count() as f32 * letter(Fs::Sm);
+    let left = line - note.chars().count() as f32 * theme.fs(Fs::Sm) * 0.6;
     let wide = if item.code { theme.fs(Fs::Md) * 0.62 } else { letter(Fs::Lg) };
     (left / wide).max(8.0) as usize
 }
 
-/// Uma linha: o número, o desenho, o nome e a nota.
+/// O lado da tecla do número.
+const KEY_SIDE: f32 = 26.0;
+
+/// Uma linha: a tecla do número, o desenho, o nome e a nota. A escolhida acende a tecla em cobre e, se o nome
+/// é uma regex, mostra a regex inteira, em quantas linhas precisar, para o jogador conferir antes de usar.
 fn line<'a>(theme: Theme, i: usize, item: Line, on: bool) -> Element<'a, Message> {
-    let (ink, mark) = if on { (tk::FORGE_TEXT, tk::COPPER_2) } else { (tk::TEXT_2, tk::COPPER) };
-    let number = container(text(i + 1).font(tk::body_font()).size(theme.fs(Fs::Md)).color(ink))
-        .width(Length::Fixed(32.0))
-        .height(Length::Fixed(32.0))
-        .align_x(iced::alignment::Horizontal::Center)
-        .align_y(iced::alignment::Vertical::Center)
-        .style(move |_| container::Style {
-            background: Some(if on {
-                tk::vertical(tk::FORGE_TOP, tk::FORGE_BOTTOM)
-            } else {
-                Background::Color(tk::PANEL_2)
-            }),
-            border: Border {
-                color: if on { tk::COPPER } else { tk::LINE },
-                width: 1.0,
-                radius: Radius::new(tk::RADIUS_SM),
-            },
-            ..Default::default()
-        });
-    // O nome fica com o espaço que sobrar, numa linha só; a nota é o que se corta primeiro.
+    let mark = if on { tk::COPPER_2 } else { tk::COPPER };
+    let number = widgets::keycap(theme, (i + 1).to_string(), Fs::Md, on)
+        .padding(0)
+        .width(Length::Fixed(KEY_SIDE))
+        .height(Length::Fixed(KEY_SIDE));
     let note = widgets::ellipsis(&item.note, 16);
-    let (font, size) =
-        if item.code { (tk::code_font(), Fs::Md) } else { (tk::body_font(), Fs::Lg) };
+    let whole = item.code && on;
+    let (font, size) = if item.code { (tk::code_font(), Fs::Md) } else { (tk::body_font(), Fs::Lg) };
+    let shown = if whole { item.name.clone() } else { widgets::ellipsis(&item.name, name_room(theme, &item, &note)) };
     let name = container(
-        text(widgets::ellipsis(&item.name, name_room(theme, &item, &note)))
+        text(shown)
             .font(font)
             .size(theme.fs(size))
             .color(if on { tk::TITLE } else { tk::TEXT })
-            .wrapping(text::Wrapping::None),
+            .wrapping(if whole { text::Wrapping::WordOrGlyph } else { text::Wrapping::None }),
     )
     .width(Length::Fill)
-    .clip(true);
-    let mut face = row![number].spacing(12).align_y(iced::Alignment::Center);
+    .clip(!whole);
+    let mut face = row![number].spacing(12).align_y(if whole { iced::Alignment::Start } else { iced::Alignment::Center });
     if let Some(icon) = item.icon {
-        face = face.push(widgets::glyph(theme, icon, 20.0, mark));
+        face = face.push(widgets::glyph(theme, icon, 18.0, mark));
     }
     face = face.push(name);
     if !note.is_empty() {
-        face = face.push(say(theme, note, Fs::Sm, tk::MUTED).wrapping(text::Wrapping::None));
+        face = face.push(
+            text(note)
+                .font(tk::code_font())
+                .size(theme.fs(Fs::Sm))
+                .color(if on { tk::TEXT_2 } else { tk::MUTED })
+                .wrapping(text::Wrapping::None),
+        );
     }
     if item.more {
         face = face.push(widgets::glyph(theme, Icon::ChevronRight, 16.0, tk::MUTED));
     }
     let pressable = button(face)
         .width(Length::Fill)
-        .padding(Padding::from([7, 10]))
+        .padding(Padding::from([5, 10]))
         .on_press(Message::Run(i))
         .style(move |_, status| {
             let touch = widgets::Touch::of(status);
             button::Style {
-                background: if on {
-                    Some(tk::here())
+                background: Some(Background::Color(if on {
+                    tk::with_alpha(tk::COPPER, 0.12)
                 } else {
-                    Some(Background::Color(widgets::veil(touch, 0.03)))
-                },
+                    widgets::veil(touch, 0.04)
+                })),
                 border: Border {
                     color: if on { tk::COPPER_DIM } else { iced::Color::TRANSPARENT },
                     width: 1.0,
@@ -266,13 +283,26 @@ fn line<'a>(theme: Theme, i: usize, item: Line, on: bool) -> Element<'a, Message
     mouse_area(pressable).on_enter(Message::Hover(i)).into()
 }
 
-/// Como escolher e como fechar.
+/// Todas as teclas que o menu aceita, cada uma desenhada, com o que ela faz.
 fn foot<'a>(theme: Theme, dict: Dictionary) -> Element<'a, Message> {
-    let hint = |key: &str| say(theme, dict.t(key), Fs::Sm, tk::MUTED);
-    container(row![hint("macros.hintSelect"), hint("macros.hintClose")].spacing(22))
+    let hint = |key: &str, label: &str| {
+        row![widgets::keycap(theme, key.to_owned(), Fs::Xs, false), say(theme, dict.t(label), Fs::Sm, tk::MUTED)]
+            .spacing(5)
+            .align_y(iced::Alignment::Center)
+    };
+    let hints = Row::new()
+        .spacing(14)
+        .align_y(iced::Alignment::Center)
+        .push(hint("1–9", "menu.keySelect"))
+        .push(hint("↑↓", "menu.keyMove"))
+        .push(hint("Enter", "menu.keyUse"))
+        .push(hint("Esc", "menu.keyClose"))
+        .wrap()
+        .vertical_spacing(6);
+    container(hints)
         .width(Length::Fill)
         .align_x(iced::alignment::Horizontal::Center)
-        .padding(Padding { top: 8.0, bottom: 2.0, ..Padding::ZERO })
+        .padding(Padding { top: 9.0, bottom: 3.0, ..Padding::ZERO })
         .into()
 }
 
@@ -340,12 +370,23 @@ mod testes {
         }
     }
 
+    /// O rodapé diz o que cada tecla faz, nos dois idiomas.
+    #[test]
+    fn o_rodape_tem_as_teclas_nos_dois_idiomas() {
+        for lang in gde_core::UiLang::ALL {
+            let dict = Dictionary::new(lang);
+            for key in ["menu.keySelect", "menu.keyMove", "menu.keyUse", "menu.keyClose", "quick.titleCompact"] {
+                assert!(dict.has(key), "falta {key} em {}", lang.tag());
+            }
+        }
+    }
+
     /// Sem linha nenhuma o menu explica por quê, em vez de aparecer vazio.
     #[test]
     fn o_menu_vazio_se_explica() {
         use crate::overlays::headless;
         let vazio = |lines| {
-            let head = Head { icon: Icon::Chat, title: "x".into(), key: String::new() };
+            let head = Head { icon: Icon::Chat, title: "x".into(), trail: None, key: String::new() };
             let dict = Dictionary::new(gde_core::UiLang::PtBr);
             let menu = view(Theme::for_width(400.0), dict, head, lines, 0, "quick.empty");
             headless::measured(menu, 400.0)

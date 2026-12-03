@@ -31,7 +31,7 @@ pub(crate) const fn icon(icon: MacroIcon) -> Icon {
 }
 
 pub fn view<'a>(theme: Theme, dict: Dictionary, frame: &MacroFrame, selected: usize) -> Element<'a, Message> {
-    let head = Head { icon: Icon::Chat, title: dict.t("macros.menuTitle"), key: frame.key.clone() };
+    let head = Head { icon: Icon::Chat, title: dict.t("macros.menuTitle"), trail: None, key: frame.key.clone() };
     let lines = frame
         .rows
         .iter()

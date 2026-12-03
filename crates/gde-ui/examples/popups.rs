@@ -1,5 +1,5 @@
-//! Desenha o popup de item, a análise de waystone e o menu de macros em PNG, **sem abrir janela**: é o
-//! desenho de verdade, em software, no tamanho que teria na tela.
+//! Desenha o popup de item, a análise de waystone e os menus de macros e de RegEx em PNG, **sem abrir
+//! janela**: é o desenho de verdade, em software, no tamanho que teria na tela.
 //!
 //! ```bash
 //! cargo run -p gde-ui --example popups -- /tmp/popups              # todos, em 1080p e 1440p, nos dois idiomas
@@ -13,10 +13,12 @@ use iced::{Element, Size};
 use gde_core::config::{AppConfig, GameNames};
 use gde_core::item_card::{CopiedItem, ItemCard, ItemLink};
 use gde_core::macros::menu_rows;
+use gde_core::regex_library::{SearchIcon, REGEX_LIBRARY};
+use gde_core::regex_saved::QuickItem;
 use gde_core::overlay::{Point, Screen};
 use gde_core::{Dictionary, GameData, UiLang};
 use gde_ui::motion::Pace;
-use gde_ui::overlays::{headless, item, macros, ItemFrame, MacroFrame, MenuFrame, PopupFrame, Spot};
+use gde_ui::overlays::{headless, item, macros, quick, ItemFrame, MacroFrame, MenuFrame, PopupFrame, RegexFrame, Spot};
 use gde_ui::theme::{self as tk, Theme};
 
 const WAYSTONE: &str = include_str!("../../gde-core/tests/itens/waystone-t15-barren-frontier.txt");
@@ -80,6 +82,42 @@ fn main() {
             long.command = "/global 820 procurando grupo".into();
             menu.rows.resize(9, long);
             shot.menu("macros-cheio", &menu, 7);
+
+            // O menu de RegEx: as buscas prontas da biblioteca, mais uma do jogador com três variações.
+            let mut items: Vec<QuickItem> = REGEX_LIBRARY
+                .iter()
+                .take(4)
+                .map(|entry| QuickItem {
+                    id: entry.id.into(),
+                    name: entry.name(names).into(),
+                    icon: entry.icon,
+                    variants: vec![entry.id.into()],
+                })
+                .collect();
+            items.insert(
+                0,
+                QuickItem {
+                    id: "exemplo".into(),
+                    name: if lang == UiLang::PtBr { "Equipamento da campanha" } else { "Campaign gear" }.into(),
+                    icon: SearchIcon::Bookmark,
+                    variants: vec![
+                        "\"s: boo\" \"movement speed\"".into(),
+                        "\"(fire|cold|lightning) res|all elemental res\"".into(),
+                        "\"to maximum life\"".into(),
+                    ],
+                },
+            );
+            let regex = RegexFrame {
+                serial: 1,
+                items,
+                first: 0,
+                key: cfg.hotkeys.regex_menu.clone(),
+                lang,
+                motion: Default::default(),
+                spot: spot.clone(),
+            };
+            shot.regex("regex", &regex, None, 0);
+            shot.regex("regex-variacoes", &regex, Some(0), 1);
         }
     }
     println!("capturas em {}", dir.display());
@@ -109,6 +147,11 @@ impl Shot<'_> {
     fn menu(&self, name: &str, frame: &MacroFrame, selected: usize) {
         let menu = MenuFrame::Macros(frame.clone());
         self.save(name, &menu, |theme| macros::view(theme, Dictionary::new(self.lang), frame, selected));
+    }
+
+    fn regex(&self, name: &str, frame: &RegexFrame, open: Option<usize>, selected: usize) {
+        let menu = MenuFrame::Regex(frame.clone());
+        self.save(name, &menu, |theme| quick::view(theme, Dictionary::new(self.lang), frame, open, selected));
     }
 
     fn save<'f, F: PopupFrame, M: 'static>(

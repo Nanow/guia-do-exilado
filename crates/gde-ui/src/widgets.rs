@@ -437,8 +437,10 @@ pub enum Icon {
     ChevronLeft,
     /// Passo seguinte.
     ChevronRight,
-    /// Cronômetro e alarme.
+    /// Alarme (o relógio com o botão em cima).
     Timer,
+    /// O cronômetro da run, no rodapé do HUD: um relógio, para não ser confundido com o alarme.
+    Clock,
     /// "Ver a rota" e a aba Mapas.
     Map,
     /// Destino do passo.
@@ -561,6 +563,7 @@ const HIDE: &[u8] = include_bytes!("../../../assets/icones/ui/esconder.svg");
 const CHEVRON_LEFT: &[u8] = include_bytes!("../../../assets/icones/ui/seta-esquerda.svg");
 const CHEVRON_RIGHT: &[u8] = include_bytes!("../../../assets/icones/ui/seta-direita.svg");
 const TIMER: &[u8] = include_bytes!("../../../assets/icones/ui/cronometro.svg");
+const CLOCK: &[u8] = include_bytes!("../../../assets/icones/ui/relogio.svg");
 const MAP: &[u8] = include_bytes!("../../../assets/icones/ui/mapa.svg");
 const PIN: &[u8] = include_bytes!("../../../assets/icones/ui/alfinete.svg");
 const BAG: &[u8] = include_bytes!("../../../assets/icones/ui/bolsa.svg");
@@ -619,7 +622,7 @@ const EYE_OFF: &[u8] = include_bytes!("../../../assets/icones/ui/olho-fechado.sv
 
 impl Icon {
     /// Todos, para o teste do recorte conseguir percorrê-los.
-    pub const ALL: [Self; 64] = [
+    pub const ALL: [Self; 65] = [
         Self::Gear, Self::Reset, Self::Plus, Self::Minus, Self::Minimize, Self::Hide,
         Self::ChevronLeft, Self::ChevronRight, Self::Timer, Self::Map, Self::Pin, Self::Bag,
         Self::Skull, Self::Route, Self::Diamond, Self::Grip, Self::Globe, Self::Window, Self::Info,
@@ -629,7 +632,7 @@ impl Icon {
         Self::Heart, Self::Gem, Self::Compass, Self::ChevronDown, Self::ChevronUp, Self::Danger,
         Self::StarFull, Self::Bookmark, Self::Drop, Self::Spark, Self::Flame, Self::Bolt, Self::Steps,
         Self::Copy, Self::Edit, Self::Trash, Self::Library, Self::Sliders, Self::Download, Self::Upload,
-        Self::Code, Self::Layers, Self::Folder, Self::Eye, Self::EyeOff,
+        Self::Code, Self::Layers, Self::Folder, Self::Eye, Self::EyeOff, Self::Clock,
     ];
 
     /// O arquivo do ícone, embutido no executável.
@@ -644,6 +647,7 @@ impl Icon {
             Self::ChevronLeft => CHEVRON_LEFT,
             Self::ChevronRight => CHEVRON_RIGHT,
             Self::Timer => TIMER,
+            Self::Clock => CLOCK,
             Self::Map => MAP,
             Self::Pin => PIN,
             Self::Bag => BAG,
@@ -833,6 +837,35 @@ pub fn chip<'a, M: 'a>(theme: Theme, label: String) -> Element<'a, M> {
         .style(|_| container::Style {
             background: Some(Background::Color(tk::with_alpha(Color::WHITE, 0.03))),
             border: Border { color: tk::LINE_2, width: 1.0, radius: Radius::new(999.0) },
+            ..Default::default()
+        })
+        .into()
+}
+
+/// Uma tecla desenhada (o `<kbd>`), para os overlays dizerem qual tecla faz o quê. `lit` acende em cobre:
+/// é a tecla da linha escolhida. Volta o contêiner, para quem precisa fixar o lado (os números dos menus).
+pub fn keycap<'a, M: 'a>(theme: Theme, label: String, size: Fs, lit: bool) -> container::Container<'a, M> {
+    let (ink, edge, fill) =
+        if lit { (tk::TITLE, tk::COPPER, tk::COPPER_DIM) } else { (tk::TEXT_2, tk::LINE_2, tk::PANEL_2) };
+    container(text(label).font(tk::body_font()).size(theme.fs(size)).color(ink).wrapping(text::Wrapping::None))
+        .padding(Padding::from([1, 6]))
+        .align_x(iced::alignment::Horizontal::Center)
+        .align_y(iced::alignment::Vertical::Center)
+        .style(move |_| container::Style {
+            background: Some(Background::Color(fill)),
+            border: Border { color: edge, width: 1.0, radius: Radius::new(5.0) },
+            ..Default::default()
+        })
+}
+
+/// Pílula com a cor de um estado (o `+2` do nível, o "Corrompido"): o texto na cor, a borda e o fundo
+/// na mesma cor, bem mais fracos.
+pub fn state_pill<'a, M: 'a>(theme: Theme, label: String, size: Fs, color: Color) -> Element<'a, M> {
+    container(text(label).font(tk::body_font()).size(theme.fs(size)).color(color).wrapping(text::Wrapping::None))
+        .padding(Padding::from([1, 8]))
+        .style(move |_| container::Style {
+            background: Some(Background::Color(tk::with_alpha(color, 0.12))),
+            border: Border { color: tk::with_alpha(color, 0.5), width: 1.0, radius: Radius::new(999.0) },
             ..Default::default()
         })
         .into()

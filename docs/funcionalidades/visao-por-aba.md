@@ -68,14 +68,29 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
 
 Os overlays rodam num processo à parte, pelo `wlr-layer-shell` (`crates/gde-ui/src/overlays/`). No GNOME não há overlays.
 
-- **HUD:** a etapa de agora, o destino, notas, o opcional da área em que o jogador entrou, recompensas, dica do vendedor,
-  cronômetro, nível e até 3 alarmes no rodapé; botões de anterior, próxima, pausa, abrir a rota na janela e fechar o HUD;
-  arrasto. Em fullscreen sem bordas o clique não chega (o Wine prende o ponteiro), e o HUD avisa.
-- **Popup de item e de waystone:** waystone mostra a análise da aba Mapas; outro item, quatro botões (Wiki, PoE2DB,
-  modificadores e Craft of Exile).
-- **Menu de macros** e **menu rápido de regex**, os dois junto ao mouse.
+O desenho de todos segue os canvas do modo design: "Janela de preço — redesenho" (02/12/2026) e "Overlays — redesenho"
+(03/12/2026). O que vale para todos: o mesmo cabeçalho (alça à esquerda, onde arrasta; título em versal; a tecla e o X à
+direita), a resposta primeiro, cor de estado só para estado, o que recebe clique com cara de botão, e em tela cheia o aviso no
+topo com as teclas à vista.
+
+- **HUD:** no cabeçalho o ato, a área e "Etapa 4 de 182"; a etapa de agora, entre as setas (a de avançar em cobre), com as
+  notas, o opcional da área em que o jogador entrou, as recompensas, a dica do vendedor (com a tecla das buscas) e o destino
+  em cobre claro; os alarmes numa faixa própria; no rodapé, o cronômetro (pausado, com o motivo), o tempo do ato, o nível com a
+  diferença numa pílula da cor do estado e "Ver rota". Arrasto pela alça. Em fullscreen sem bordas o clique não chega (o Wine
+  prende o ponteiro): o aviso sobe para o topo e diz as teclas de voltar e avançar a etapa, que também aparecem embaixo das
+  setas; sem tecla configurada, ele manda escolher em Configurações → Atalhos.
+- **Popup de item e de waystone:** outro item, quatro botões (Wiki, PoE2DB, modificadores e Craft of Exile), cada um com o
+  site embaixo. Waystone mostra a análise da aba Mapas: o risco numa faixa da cor dele, com quantos modificadores pedem
+  atenção; o nome e a pílula do corrompido; os três números; os de atenção um por linha, com a nota (0–4) num selo e o valor;
+  os critérios de farm. "Ver todos os modificadores (n)" abre a lista inteira, com os de atenção, e cada linha muda a nota com
+  um clique; embaixo, a legenda das notas.
+- **Menu de macros** e **menu rápido de regex**, os dois junto ao mouse: o número de cada linha como tecla, e um rodapé com
+  todas as teclas que o menu aceita (1–9, ↑↓, Enter, Esc). Aberta uma busca com variações, o título mostra o caminho
+  ("RegEx favoritos ›") e a variação escolhida aparece inteira.
 - **Janela de preço** e a **prévia do anúncio**.
-- **Widgets** de alarme e de notas fixadas, que se arrastam pela alça.
+- **Widgets** de alarme e de notas fixadas, que se arrastam pela alça. O alarme tocando vira um bloco na cor de aviso, com
+  Dispensar e Repetir; o pausado diz "Pausado". Na nota, o progresso (1/4) fica ao lado do título, e o objetivo feito sai
+  riscado.
 
 ## Fora da janela
 

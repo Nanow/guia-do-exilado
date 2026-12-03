@@ -42,6 +42,8 @@ soon.tab.craft = Bancada de craft: materiais, chances e gasto.
 soon.tab.economy = Preços da liga, com gráficos.
 soon.tab.tools = Macros, trocas, alarmes e notas.
 hud.noClicks = Em tela cheia o jogo prende o mouse: use os atalhos.
+hud.noClicksKeys = Em tela cheia o jogo prende o mouse: {prev} volta e {next} avança a etapa.
+hud.noClicksNoKeys = Em tela cheia o jogo prende o mouse. Escolha as teclas de etapa em Configurações → Atalhos.
 # Campanha em Rust: o que o app em Electron não escreve na tela.
 camp.stepInAct = etapa {n} de {total}
 camp.resetYes = Recomeçar
@@ -49,6 +51,18 @@ camp.resetYes = Recomeçar
 item.noClicks = Em tela cheia o jogo prende o mouse: os botões não recebem clique.
 map.st.unread = Não avaliado
 map.st.unreadPt = Ainda não leio os modificadores de um item em português.
+map.st.highCount.1 = 1 modificador perigoso
+map.st.highCount.n = {n} modificadores perigosos
+map.st.midCount.1 = 1 modificador de atenção
+map.st.midCount.n = {n} modificadores de atenção
+map.st.lowCount.1 = 1 modificador leve de atenção
+map.st.lowCount.n = {n} modificadores leves de atenção
+map.st.farmCount.1 = 1 critério de farm atendido
+map.st.farmCount.n = {n} critérios de farm atendidos
+map.showAllCount = Ver todos os modificadores ({n})
+map.groupFarm = Do seu farm
+map.groupMods = Modificadores
+map.rankLegend = Nota:
 # Configurações → Overlays.
 set.group.ovPlace = Tamanho e posição
 set.group.ovKeys = Atalhos
@@ -94,3 +108,8 @@ set.ov.map.d = Caveiras e estrelas ao copiar {game:waystones}.
 camp.cat.passiveSub = {game:Book of Specialisation} e outras fontes: 24 pontos de arma na campanha
 camp.cat.vitals = {game:Life} e {game:mana}
 camp.cat.vitalsSub = Máximos permanentes de {game:life} e {game:mana}
+# Menus rápidos (macros e RegEx): o rodapé com as teclas.
+menu.keySelect = Selecionar
+menu.keyMove = Mover
+menu.keyUse = Usar
+menu.keyClose = Fechar

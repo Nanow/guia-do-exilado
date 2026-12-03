@@ -64,6 +64,10 @@ cargo run -p gde-platform --example log                     # o Client.txt desta
 - [ ] Popup de item e de waystone, menu de macros e menu de regex junto ao mouse. (03/12/2026: o menu de regex apareceu; se
       junto ao mouse, não conferido. O HUD apareceu em 206 ms, e o processo dos overlays saiu 30,6 s depois de o jogo fechar.)
 - [ ] Os widgets de alarme e de nota por cima do jogo, o arrasto, e o **som** do alarme (`pw-play`).
+- [ ] O desenho novo dos overlays (03/12/2026), por cima do jogo: o HUD lê bem de relance (etapa, setas, alarme na faixa
+      própria, rodapé)? Em fullscreen sem bordas, com as teclas de etapa configuradas, o aviso e as teclas embaixo das setas
+      batem com o que a tecla faz? Na waystone aberta, clicar num modificador perigoso muda a nota dele? No alarme tocando,
+      Dispensar e Repetir funcionam? Na nota, o objetivo feito sai riscado?
 
 ## 5. Telas e configurações
 

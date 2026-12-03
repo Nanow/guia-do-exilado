@@ -6,6 +6,7 @@
 //! cargo run -p gde-ui --example hud -- pt 2560x1440 # no tamanho que ele teria em 1440p
 //! GDE_PASSO=4 cargo run -p gde-ui --example hud      # abre já no 5º passo do guia
 //! GDE_HUD=alarme,cheia cargo run -p gde-ui --example hud # alarme tocando e aviso de tela cheia
+//! GDE_HUD=cheia,teclas,pausado cargo run -p gde-ui --example hud # com as teclas de etapa e o cronômetro parado
 //! # salva o HUD no meio da troca de etapa (que acontece no quadro 10):
 //! GDE_MOTION=subtle GDE_SNAPSHOT_FRAME=20 GDE_SNAPSHOT_DIR=/tmp/hud cargo run -p gde-ui --example hud
 //! GDE_SNAPSHOT_DIR=/tmp/hud cargo run -p gde-ui --example hud   # salva um PNG e sai
@@ -119,8 +120,9 @@ fn retrato(
     snap
 }
 
-/// `GDE_HUD` força um estado que só o jogo provocaria: `alarme` (tocando) e `cheia` (tela cheia, em
-/// que o clique não chega). Dá para juntar: `GDE_HUD=alarme,cheia`.
+/// `GDE_HUD` força um estado que só o jogo provocaria: `alarme` (tocando), `cheia` (tela cheia, em que o
+/// clique não chega), `teclas` (F7 e F8 nas teclas de etapa, que vêm vazias) e `pausado` (o cronômetro
+/// parado com o jogo fora de foco). Dá para juntar: `GDE_HUD=alarme,cheia,teclas`.
 fn forcar(snap: &mut HudSnapshot) {
     let pedidos = std::env::var("GDE_HUD").unwrap_or_default();
     if pedidos.contains("alarme") {
@@ -129,6 +131,14 @@ fn forcar(snap: &mut HudSnapshot) {
         }
     }
     snap.clicks_blocked = pedidos.contains("cheia");
+    if pedidos.contains("teclas") {
+        snap.prev_key = "F7".into();
+        snap.next_key = "F8".into();
+    }
+    if pedidos.contains("pausado") {
+        snap.timer.status = gde_core::timer::TimerStatus::Paused;
+        snap.timer.reason = Dictionary::new(UiLang::PtBr).t("timer.reason.focus");
+    }
 }
 
 /// Refaz o retrato e diz no terminal em que passo o guia está.

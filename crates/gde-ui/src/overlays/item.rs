@@ -25,16 +25,20 @@ use crate::widgets::{self, Icon};
 pub type Message = ItemCommand;
 
 /// O popup. A altura é a do conteúdo.
+///
+/// Desenho do canvas "Overlays — redesenho" (03/12/2026): em tela cheia o aviso vem no topo; a pedra-guia
+/// abre com o risco, numa faixa da cor dele, antes de qualquer outra coisa.
 pub fn view<'a>(theme: Theme, dict: Dictionary, pace: Pace, frame: &'a ItemFrame) -> Element<'a, Message> {
+    let blocked = frame.clicks_blocked;
     let (body, edge) = match &frame.card {
-        ItemCard::Links(links) => (tiles(theme, dict, links), tk::LINE_2),
+        ItemCard::Links(links) => (tiles(theme, dict, links, blocked), tk::LINE_2),
         ItemCard::Waystone(card) => (waystone(theme, dict, card), tint(&card.risk)),
     };
-    let mut card = column![ornaments::sweep(pace, motion::key(frame.serial), 2.0), body];
-    if frame.clicks_blocked {
+    let mut card = column![ornaments::sweep(pace, motion::key(frame.serial), 2.0)];
+    if blocked {
         card = card.push(no_clicks(theme, dict));
     }
-    container(card)
+    container(card.push(body))
         .clip(true)
         .width(Length::Fill)
         .style(move |_| container::Style {
@@ -57,15 +61,22 @@ fn say<'a>(theme: Theme, content: impl text::IntoFragment<'a>, size: Fs, color: 
     text(content).font(tk::body_font()).size(theme.fs(size)).color(color)
 }
 
-/// O jogo prende o mouse: os botões não recebem clique.
+/// O jogo prende o mouse: os botões não recebem clique. O aviso vem antes de tudo, numa faixa própria.
 fn no_clicks<'a>(theme: Theme, dict: Dictionary) -> Element<'a, Message> {
     let line = row![
-        widgets::glyph(theme, Icon::Info, 18.0, tk::MUTED),
-        say(theme, dict.t("item.noClicks"), Fs::Sm, tk::TEXT_2).width(Length::Fill),
+        widgets::glyph(theme, Icon::Info, 18.0, tk::TEXT_2),
+        say(theme, dict.t("item.noClicks"), Fs::Md, tk::TEXT_2).width(Length::Fill),
     ]
     .spacing(10)
     .align_y(iced::Alignment::Center);
-    container(line).padding(Padding { top: 2.0, right: 16.0, bottom: 10.0, left: 16.0 }).into()
+    column![
+        container(line).width(Length::Fill).padding(Padding::from([9, 16])).style(|_| container::Style {
+            background: Some(Background::Color(tk::BG_2)),
+            ..Default::default()
+        }),
+        widgets::hairline(tk::LINE),
+    ]
+    .into()
 }
 
 // ───────────────────────── os quatro botões ─────────────────────────
@@ -89,38 +100,70 @@ fn link_label(dict: Dictionary, link: ItemLink) -> String {
     }
 }
 
-/// Os quatro, sempre no mesmo lugar: o que este item não tem fica apagado.
-fn tiles<'a>(theme: Theme, dict: Dictionary, links: &[ItemLink]) -> Element<'a, Message> {
-    let items = ItemLink::ALL.into_iter().fold(Row::new().spacing(6), |items, link| {
-        items.push(tile(theme, link_icon(link), link_label(dict, link), links.contains(&link).then_some(link)))
-    });
-    container(measure::hit(items.width(Length::Fill))).padding(8).into()
+/// Para onde o botão leva, em letra menor embaixo do nome: quem clica sabe que vai sair do jogo e para onde.
+/// São os endereços do `gde_core::item_card`, sem o `www.`.
+const fn link_site(link: ItemLink) -> &'static str {
+    match link {
+        ItemLink::Wiki => "poe2wiki.net",
+        ItemLink::Db | ItemLink::Mods => "poe2db.tw",
+        ItemLink::Craft => "craftofexile.com",
+    }
 }
 
-fn tile<'a>(theme: Theme, icon: Icon, label: String, link: Option<ItemLink>) -> Element<'a, Message> {
-    let faded = |color: Color| if link.is_some() { color } else { tk::faded(color) };
+/// Os quatro, sempre no mesmo lugar: o que este item não tem fica apagado. Em tela cheia, todos apagam.
+fn tiles<'a>(theme: Theme, dict: Dictionary, links: &[ItemLink], blocked: bool) -> Element<'a, Message> {
+    let items = ItemLink::ALL.into_iter().fold(Row::new().spacing(8), |items, link| {
+        items.push(tile(theme, dict, link, links.contains(&link).then_some(link), blocked))
+    });
+    container(measure::hit(items.width(Length::Fill))).padding(10).into()
+}
+
+fn tile<'a>(
+    theme: Theme,
+    dict: Dictionary,
+    link: ItemLink,
+    target: Option<ItemLink>,
+    blocked: bool,
+) -> Element<'a, Message> {
+    let lit = target.is_some() && !blocked;
+    let faded = move |color: Color| if lit { color } else { tk::faded(color) };
     let face = column![
-        widgets::glyph(theme, icon, 34.0, faded(tk::COPPER_2)),
-        say(theme, label, Fs::Lg, faded(tk::TEXT_2))
+        widgets::glyph(theme, link_icon(link), 32.0, faded(tk::COPPER_2)),
+        say(theme, link_label(dict, link), Fs::Lg, faded(tk::TEXT))
             .line_height(1.15)
             .align_x(iced::alignment::Horizontal::Center),
+        say(theme, link_site(link), Fs::Sm, faded(tk::MUTED))
+            .line_height(1.1)
+            .align_x(iced::alignment::Horizontal::Center)
+            .wrapping(text::Wrapping::None),
     ]
-    .spacing(10)
+    .spacing(6)
     .width(Length::Fill)
     .align_x(iced::Alignment::Center);
     button(face)
         .width(Length::FillPortion(1))
-        .padding(Padding { top: 16.0, right: 6.0, bottom: 14.0, left: 6.0 })
-        .on_press_maybe(link.map(ItemCommand::Open))
-        .style(|_, status| {
-            let heat = match widgets::Touch::of(status) {
-                widgets::Touch::Hover => tk::with_alpha(tk::COPPER, 0.20),
-                widgets::Touch::Down => tk::with_alpha(tk::COPPER, 0.32),
-                widgets::Touch::Rest | widgets::Touch::Off => Color::TRANSPARENT,
+        .padding(Padding { top: 14.0, right: 6.0, bottom: 12.0, left: 6.0 })
+        .on_press_maybe(target.map(ItemCommand::Open))
+        .style(move |_, status| {
+            let touch = widgets::Touch::of(status);
+            let heat = match touch {
+                widgets::Touch::Hover => tk::with_alpha(tk::COPPER, 0.16),
+                widgets::Touch::Down => tk::with_alpha(tk::COPPER, 0.28),
+                widgets::Touch::Rest | widgets::Touch::Off => tk::with_alpha(Color::WHITE, 0.02),
             };
             button::Style {
                 background: Some(Background::Color(heat)),
-                border: Border { radius: Radius::new(tk::RADIUS_SM), ..Default::default() },
+                border: Border {
+                    color: if touch.lit() {
+                        tk::COPPER_DIM
+                    } else if lit {
+                        tk::LINE_2
+                    } else {
+                        tk::LINE
+                    },
+                    width: 1.0,
+                    radius: Radius::new(tk::RADIUS_SM),
+                },
                 ..Default::default()
             }
         })
@@ -151,62 +194,97 @@ const fn rank_tint(rank: i64) -> Color {
     }
 }
 
+/// Uma frase com número, no singular ou no plural (`chave.1` e `chave.n`): sai o "modificador(es)".
+fn counted(dict: Dictionary, key: &str, n: usize) -> String {
+    if n == 1 {
+        dict.t(&format!("{key}.1"))
+    } else {
+        dict.tp(&format!("{key}.n"), &[("n", &n.to_string())])
+    }
+}
+
+/// Quantos modificadores o "ver todos" mostra.
+fn listed(card: &Waystone) -> usize {
+    card.wanted.len() + card.alerts.len() + card.rest.len() + card.unknown.len()
+}
+
 fn waystone<'a>(theme: Theme, dict: Dictionary, card: &'a Waystone) -> Element<'a, Message> {
-    let mut body = Column::new().spacing(10).push(badge(theme, dict, &card.risk)).push(title(theme, card));
+    let mut body = Column::new().spacing(12).push(title(theme, card));
 
     if !card.stats.is_empty() {
         body = body.push(stats(theme, card));
     }
-    let lines = verdict(theme, dict, card);
-    if !lines.is_empty() {
-        body = body.push(Column::with_children(lines).spacing(6));
+    // Fechada, os de atenção aparecem um por linha; aberta, eles estão na lista inteira, com os outros.
+    if let Risk::Unread(why) = &card.risk {
+        let text = match why {
+            Unread::Unidentified(term) => term.clone(),
+            Unread::Basic => dict.t("item.basicHint"),
+            Unread::Portuguese => dict.t("map.st.unreadPt"),
+        };
+        body = body.push(remark(theme, Icon::Info, tk::MUTED, tk::TEXT_2, text, ""));
+    } else if !card.expanded && !card.alerts.is_empty() {
+        body = body.push(card.alerts.iter().fold(Column::new().spacing(4), |list, hit| list.push(alert(theme, hit))));
     }
+    if card.farm > 0 {
+        body = body.push(remark(theme, Icon::Star, tk::EDGE, tk::TITLE, counted(dict, "map.st.farmCount", card.farm), ""));
+    }
+    let mut page = column![band(theme, dict, card), container(body).padding(Padding { top: 12.0, right: 18.0, bottom: 6.0, left: 18.0 })];
     if card.foldable {
-        body = body.push(widgets::hairline(tk::LINE_2)).push(fold(theme, dict, card.expanded));
+        page = page
+            .push(container(widgets::hairline(tk::LINE_2)).padding(Padding { top: 4.0, left: 18.0, right: 18.0, ..Padding::ZERO }))
+            .push(fold(theme, dict, card));
     }
     if card.expanded && card.foldable {
-        body = body.push(everything(theme, dict, card));
+        page = page.push(everything(theme, dict, card));
     }
-    container(body).padding(Padding { top: 12.0, right: 18.0, bottom: 8.0, left: 18.0 }).into()
+    page.into()
 }
 
-/// A etiqueta da categoria: o ícone e o nome, na cor dela.
-fn badge<'a>(theme: Theme, dict: Dictionary, risk: &Risk) -> Element<'a, Message> {
-    let (icon, label) = match risk {
+/// A resposta primeiro: o risco numa faixa da cor dele, com quantos modificadores pedem atenção.
+fn band<'a>(theme: Theme, dict: Dictionary, card: &'a Waystone) -> Element<'a, Message> {
+    let (icon, label) = match &card.risk {
         Risk::Good => (Icon::Check, "map.st.goodt"),
         Risk::Low => (Icon::Danger, "map.st.lowt"),
         Risk::Mid => (Icon::Danger, "map.st.midt"),
         Risk::High => (Icon::Skull, "map.st.hight"),
         Risk::Unread(_) => (Icon::Info, "map.st.unread"),
     };
-    let color = tint(risk);
-    container(
-        row![
-            widgets::glyph(theme, icon, 22.0, color),
-            say(theme, dict.t(label), Fs::Xl, color).line_height(1.1),
-        ]
-        .spacing(10)
-        .align_y(iced::Alignment::Center),
-    )
-    .padding(Padding { top: 5.0, right: 18.0, bottom: 5.0, left: 12.0 })
-    .style(move |_| container::Style {
-        background: Some(Background::Color(tk::with_alpha(tk::BG, 0.5))),
-        border: Border { color, width: 1.5, radius: Radius::new(999.0) },
-        ..Default::default()
-    })
+    let color = tint(&card.risk);
+    let mut line = row![
+        widgets::glyph(theme, icon, 26.0, color),
+        container(say(theme, dict.t(label), Fs::Xl, color).line_height(1.1)).width(Length::Fill),
+    ]
+    .spacing(12)
+    .align_y(iced::Alignment::Center);
+    let count = match &card.risk {
+        Risk::High => Some("map.st.highCount"),
+        Risk::Mid => Some("map.st.midCount"),
+        Risk::Low => Some("map.st.lowCount"),
+        Risk::Good | Risk::Unread(_) => None,
+    };
+    if let Some(key) = count.filter(|_| !card.alerts.is_empty()) {
+        line = line.push(say(theme, counted(dict, key, card.alerts.len()), Fs::Md, tk::TEXT_2).wrapping(text::Wrapping::None));
+    }
+    column![
+        container(line).width(Length::Fill).padding(Padding::from([12, 18])).style(move |_| container::Style {
+            background: Some(Background::Color(tk::with_alpha(color, 0.12))),
+            ..Default::default()
+        }),
+        widgets::hairline(tk::with_alpha(color, 0.35)),
+    ]
     .into()
 }
 
-/// `Waystone Tier 15` e, se for o caso, o corrompido.
+/// `Pedra-guia Tier 15` e, se for o caso, a pílula do corrompido, como na janela de preço.
 fn title<'a>(theme: Theme, card: &'a Waystone) -> Element<'a, Message> {
     let mut line = Row::new()
-        .spacing(16)
-        .align_y(iced::Alignment::End)
-        .push(say(theme, card.title.as_str(), Fs::X2l, tk::TITLE).line_height(1.1));
+        .spacing(12)
+        .align_y(iced::Alignment::Center)
+        .push(container(say(theme, card.title.as_str(), Fs::X2l, tk::TITLE).line_height(1.1)).width(Length::Fill));
     if let Some(corrupted) = &card.corrupted {
-        line = line.push(say(theme, corrupted.as_str(), Fs::Lg, tk::DANGER));
+        line = line.push(widgets::state_pill(theme, corrupted.clone(), Fs::Md, tk::DANGER));
     }
-    line.wrap().vertical_spacing(2).into()
+    line.into()
 }
 
 /// Os três números que mais importam, lado a lado.
@@ -249,63 +327,63 @@ fn remark<'a>(
     label: impl text::IntoFragment<'a>,
     value: &'a str,
 ) -> Element<'a, Message> {
-    let mut line = row![
-        widgets::glyph(theme, icon, 22.0, color),
-        say(theme, label, Fs::Xl, ink).line_height(1.15).width(Length::Fill),
-    ]
-    .spacing(12)
-    .align_y(iced::Alignment::Center);
+    let mark = container(widgets::glyph(theme, icon, 22.0, color))
+        .width(Length::Fixed(RANK_SIDE))
+        .align_x(iced::alignment::Horizontal::Center);
+    let mut line = row![mark, say(theme, label, Fs::Xl, ink).line_height(1.15).width(Length::Fill)]
+        .spacing(12)
+        .align_y(iced::Alignment::Center);
     if !value.is_empty() {
         line = line.push(say(theme, value, Fs::Xl, color));
     }
     line.into()
 }
 
-/// O porquê da categoria, e quantos critérios de farm o mapa atende.
-fn verdict<'a>(theme: Theme, dict: Dictionary, card: &'a Waystone) -> Vec<Element<'a, Message>> {
-    let mut lines = Vec::new();
-    let count = |key: &str, n: usize| dict.tp(key, &[("n", &n.to_string())]);
-    let color = tint(&card.risk);
-    match &card.risk {
-        Risk::Unread(why) => {
-            let text = match why {
-                Unread::Unidentified(term) => term.clone(),
-                Unread::Basic => dict.t("item.basicHint"),
-                Unread::Portuguese => dict.t("map.st.unreadPt"),
-            };
-            lines.push(remark(theme, Icon::Info, color, tk::TEXT_2, text, ""));
-        }
-        Risk::Low if !card.alerts.is_empty() => {
-            lines.push(remark(theme, Icon::Skull, color, color, count("map.st.low", card.alerts.len()), ""));
-        }
-        Risk::High if !card.alerts.is_empty() => {
-            lines.push(remark(theme, Icon::Skull, color, color, count("map.st.high", card.alerts.len()), ""));
-            let names = card.alerts.iter().map(|hit| hit.label.as_str()).collect::<Vec<_>>().join(" · ");
-            lines.push(
-                container(say(theme, names, Fs::Lg, tk::TEXT_2))
-                    .padding(Padding { left: 34.0, ..Padding::ZERO })
-                    .into(),
-            );
-        }
-        Risk::Good | Risk::Low | Risk::Mid | Risk::High => {
-            for hit in &card.alerts {
-                lines.push(remark(theme, Icon::Skull, color, color, hit.label.as_str(), &hit.value));
-            }
-        }
-    }
-    if card.farm > 0 {
-        lines.push(remark(theme, Icon::Star, tk::EDGE, tk::TITLE, count("map.st.farm", card.farm), ""));
-    }
-    lines
+/// O lado do selo da nota.
+const RANK_SIDE: f32 = 26.0;
+
+/// A nota do modificador num selo da cor dela, com o número: a cor sozinha não basta para quem não a
+/// distingue. A nota 0 (neutro) fica só com a borda.
+fn rank_chip<'a>(theme: Theme, rank: i64) -> Element<'a, Message> {
+    let color = rank_tint(rank);
+    let (edge, ink) = if rank > 0 { (color, color) } else { (tk::LINE_2, tk::MUTED) };
+    container(say(theme, rank.clamp(0, 4).to_string(), Fs::Md, ink))
+        .width(Length::Fixed(RANK_SIDE))
+        .height(Length::Fixed(RANK_SIDE))
+        .align_x(iced::alignment::Horizontal::Center)
+        .align_y(iced::alignment::Vertical::Center)
+        .style(move |_| container::Style {
+            border: Border { color: edge, width: 1.5, radius: Radius::new(6.0) },
+            ..Default::default()
+        })
+        .into()
 }
 
-/// "Ver todos os modificadores", e o caminho de volta.
-fn fold<'a>(theme: Theme, dict: Dictionary, expanded: bool) -> Element<'a, Message> {
-    let (key, icon) =
-        if expanded { ("map.hideAll", Icon::ChevronUp) } else { ("map.showAll", Icon::ChevronDown) };
+/// Um modificador de atenção, com a nota e o valor. Fechada a lista, não recebe clique: o clique é do jogo.
+fn alert<'a>(theme: Theme, hit: &'a WaystoneMod) -> Element<'a, Message> {
+    let color = rank_tint(hit.rank);
+    let mut line = row![
+        rank_chip(theme, hit.rank),
+        say(theme, hit.label.as_str(), Fs::Lg, tk::TEXT).line_height(1.15).width(Length::Fill),
+    ]
+    .spacing(12)
+    .align_y(iced::Alignment::Center);
+    if !hit.value.is_empty() {
+        line = line.push(say(theme, hit.value.as_str(), Fs::Lg, color));
+    }
+    container(line).padding(Padding::from([3, 0])).into()
+}
+
+/// "Ver todos os modificadores (10)", e o caminho de volta.
+fn fold<'a>(theme: Theme, dict: Dictionary, card: &Waystone) -> Element<'a, Message> {
+    let (label, icon) = if card.expanded {
+        (dict.t("map.hideAll"), Icon::ChevronUp)
+    } else {
+        (dict.tp("map.showAllCount", &[("n", &listed(card).to_string())]), Icon::ChevronDown)
+    };
     let face = row![
         Space::new().width(Length::Fill),
-        text(dict.t(key)).font(tk::body_font()).size(theme.fs(Fs::Lg)),
+        text(label).font(tk::body_font()).size(theme.fs(Fs::Lg)),
         widgets::glyph(theme, icon, 16.0, tk::COPPER),
         Space::new().width(Length::Fill),
     ]
@@ -314,20 +392,38 @@ fn fold<'a>(theme: Theme, dict: Dictionary, expanded: bool) -> Element<'a, Messa
     measure::hit(
         button(face)
             .width(Length::Fill)
-            .padding(Padding::from([4, 0]))
+            .padding(Padding::from([10, 0]))
             .on_press(ItemCommand::Fold)
-            .style(|_, status| button::Style {
-                background: None,
-                text_color: if widgets::Touch::of(status).lit() { tk::EMBER } else { tk::TEXT_2 },
-                ..Default::default()
+            .style(|_, status| {
+                let touch = widgets::Touch::of(status);
+                button::Style {
+                    background: Some(Background::Color(widgets::veil(touch, 0.04))),
+                    text_color: if touch.lit() { tk::EMBER } else { tk::TEXT_2 },
+                    ..Default::default()
+                }
             }),
     )
 }
 
-/// A lista inteira: os que interessam ao farm, os outros e o que o app não reconheceu.
+/// Um rótulo de grupo da lista, em versal.
+fn group<'a>(theme: Theme, label: String) -> Element<'a, Message> {
+    container(widgets::eyebrow(theme, &label)).padding(Padding { top: 8.0, bottom: 2.0, left: 8.0, right: 8.0 }).into()
+}
+
+/// A lista inteira: os que interessam ao farm; depois todos os outros, os de atenção primeiro (a lista já vem
+/// da nota mais alta para a mais baixa); o que o app não reconheceu; e a legenda das notas.
 fn everything<'a>(theme: Theme, dict: Dictionary, card: &'a Waystone) -> Element<'a, Message> {
-    let mut list = Column::new().spacing(1);
-    for hit in card.wanted.iter().chain(&card.rest) {
+    let mut list = Column::new().spacing(2);
+    if !card.wanted.is_empty() {
+        list = list.push(group(theme, dict.t("map.groupFarm")));
+        for hit in &card.wanted {
+            list = list.push(modifier(theme, hit));
+        }
+    }
+    if !(card.alerts.is_empty() && card.rest.is_empty() && card.unknown.is_empty()) {
+        list = list.push(group(theme, dict.t("map.groupMods")));
+    }
+    for hit in card.alerts.iter().chain(&card.rest) {
         list = list.push(modifier(theme, hit));
     }
     for unknown in &card.unknown {
@@ -335,27 +431,50 @@ fn everything<'a>(theme: Theme, dict: Dictionary, card: &'a Waystone) -> Element
             container(say(theme, unknown.as_str(), Fs::Md, tk::MUTED)).padding(Padding::from([4, 8])),
         );
     }
-    list.push(
-        container(say(theme, dict.t("map.clickHint"), Fs::Sm, tk::MUTED)).padding(Padding::from([6, 8])),
-    )
+    let mut legend = Row::new()
+        .spacing(12)
+        .align_y(iced::Alignment::Center)
+        .push(say(theme, dict.t("map.rankLegend"), Fs::Md, tk::MUTED));
+    for rank in 0..=4_i64 {
+        legend = legend.push(
+            row![
+                say(theme, rank.to_string(), Fs::Md, if rank == 0 { tk::TEXT_2 } else { rank_tint(rank) }),
+                say(theme, dict.t(&format!("map.rank.{rank}")), Fs::Md, tk::MUTED),
+            ]
+            .spacing(4),
+        );
+    }
+    column![
+        list,
+        container(widgets::hairline(tk::LINE)).padding(Padding { top: 8.0, left: 8.0, right: 8.0, ..Padding::ZERO }),
+        container(legend.wrap().vertical_spacing(2)).padding(Padding::from([4, 8])),
+        container(say(theme, dict.t("map.clickHint"), Fs::Md, tk::MUTED)).padding(Padding { bottom: 6.0, ..Padding::from([0, 8]) }),
+    ]
+    .padding(Padding { top: 0.0, right: 10.0, bottom: 10.0, left: 10.0 })
     .into()
 }
 
-/// Um modificador: clicar passa a nota adiante.
+/// Um modificador da lista aberta: a nota (ou as estrelas, se é do farm), o nome e o valor. Clicar passa a
+/// nota adiante.
 fn modifier<'a>(theme: Theme, hit: &'a WaystoneMod) -> Element<'a, Message> {
     let color = rank_tint(hit.rank);
-    let dot = container(Space::new().width(8).height(8)).style(move |_| container::Style {
-        background: Some(Background::Color(color)),
-        border: Border { radius: Radius::new(4.0), ..Default::default() },
-        ..Default::default()
-    });
-    let mut line = Row::new().spacing(9).align_y(iced::Alignment::Center).push(dot);
-    for _ in 0..hit.stars {
-        line = line.push(widgets::glyph(theme, Icon::Star, 14.0, tk::EDGE));
-    }
-    line = line.push(say(theme, hit.label.as_str(), Fs::Lg, color).line_height(1.15).width(Length::Fill));
+    let lead: Element<'a, Message> = if hit.stars > 0 {
+        (0..hit.stars)
+            .fold(Row::new().spacing(2), |stars, _| stars.push(widgets::glyph(theme, Icon::StarFull, 15.0, tk::EDGE)))
+            .into()
+    } else {
+        rank_chip(theme, hit.rank)
+    };
+    let ink = if hit.rank > 0 || hit.stars > 0 { tk::TEXT } else { tk::TEXT_2 };
+    let value = if hit.rank > 0 { color } else { ink };
+    let mut line = row![
+        container(lead).width(Length::Fixed(44.0)),
+        say(theme, hit.label.as_str(), Fs::Lg, ink).line_height(1.15).width(Length::Fill),
+    ]
+    .spacing(12)
+    .align_y(iced::Alignment::Center);
     if !hit.value.is_empty() {
-        line = line.push(say(theme, hit.value.as_str(), Fs::Lg, color));
+        line = line.push(say(theme, hit.value.as_str(), Fs::Lg, value));
     }
     measure::hit(
         button(line)
@@ -461,6 +580,27 @@ mod testes {
         }
     }
 
+    /// As frases com número saem no singular e no plural de verdade, nos dois idiomas: sem "modificador(es)".
+    #[test]
+    fn as_contagens_tem_singular_e_plural() {
+        for lang in UiLang::ALL {
+            let dict = Dictionary::new(lang);
+            for key in ["map.st.highCount", "map.st.midCount", "map.st.lowCount", "map.st.farmCount"] {
+                let um = counted(dict, key, 1);
+                let tres = counted(dict, key, 3);
+                assert!(um.starts_with('1') && tres.starts_with('3'), "{key}: {um} / {tres}");
+                assert!(!um.contains('(') && !tres.contains('('), "{key}: {um} / {tres}");
+                assert_ne!(um[1..], tres[1..], "{key}: o plural muda a frase");
+            }
+            for key in ["map.showAllCount", "map.groupFarm", "map.groupMods", "map.rankLegend", "item.noClicks"] {
+                assert!(dict.has(key), "falta {key} em {}", lang.tag());
+            }
+            for rank in 0..=4 {
+                assert!(dict.has(&format!("map.rank.{rank}")), "falta a nota {rank} em {}", lang.tag());
+            }
+        }
+    }
+
     /// O botão que este item não tem fica no lugar, apagado, e não pede nada.
     #[test]
     fn botao_apagado_nao_pede_nada() {
@@ -483,7 +623,10 @@ mod testes {
         let aberto = popup(T15, UiLang::PtBr, true);
         let ItemCard::Waystone(card) = &aberto.card else { panic!("waystone") };
         let mut esperado = vec![ItemCommand::Fold];
-        esperado.extend(card.wanted.iter().chain(&card.rest).map(|hit| ItemCommand::Rank(hit.id.clone())));
+        // Aberta, a lista tem todos: os do farm, os de atenção (que fechada só se leem) e os outros.
+        esperado.extend(
+            card.wanted.iter().chain(&card.alerts).chain(&card.rest).map(|hit| ItemCommand::Rank(hit.id.clone())),
+        );
         assert!(esperado.len() > 5, "{esperado:?}");
         assert_eq!(clica_em_tudo(&aberto), esperado);
         let altura = |frame: &ItemFrame| headless::measured(draw(frame), WIDTH).height;

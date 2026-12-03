@@ -1327,6 +1327,7 @@ dependencies = [
  "gde-platform",
  "iced",
  "iced_layershell",
+ "iced_runtime",
  "image",
  "serde",
  "serde_json",

@@ -1,13 +1,21 @@
-//! O processo dos overlays no Wayland: um motor só para eles, sobre o `wlr-layer-shell`.
+//! O processo dos overlays: um motor só para eles, que abre as janelas por um de dois caminhos ([`Engine`]).
+//!
+//! Este arquivo é o motor, igual nos dois: as contas, a conversa com o app, o `update`, o `view` e as assinaturas. As
+//! contas (onde, que tamanho, quando mudar) estão na [`HudWindow`], no [`Popup`] e nos widgets, que devolvem uma lista
+//! de [`Step`] e se testam sem janela nenhuma. Quem traduz os passos é o caminho em uso: o
+//! [`layer`](super::layer), para o `wlr-layer-shell` do Wayland, e o [`windowed`](super::windowed), para uma janela
+//! comum, sem borda e sempre por cima (o Windows, e o X11 do Linux). Os dois caminhos rodam o mesmo motor do iced:
+//! só o laço de eventos é de um pacote ou do outro.
 //!
 //! Quatro regras que não podem se perder aqui:
 //!
-//! - **O teclado é do jogo.** O HUD e o popup de item nascem com `KeyboardInteractivity::None`: o foco
+//! - **O teclado é do jogo.** O HUD e o popup de item nascem sem pedir o teclado: o foco
 //!   continua no jogo, e nenhuma tecla do jogador passa por este processo. A exceção são os **menus**, que o
 //!   jogador abre para escolher com uma tecla: enquanto um está à vista o compositor entrega as teclas a ele
 //!   (e não ao jogo), e ao fechar o foco volta sozinho. Só as teclas do menu são olhadas, e nenhuma é
 //!   guardada, registrada ou mandada ao app: o que sai daqui é "escolheu a 3" ou "fechou".
-//! - **O clique é do jogo**, menos em cima das partes que o overlay marcou ([`measure::hit`]).
+//! - **O clique é do jogo**, menos em cima das partes que o overlay marcou ([`measure::hit`]). Na janela comum não há
+//!   parte: a janela inteira recebe o clique, ou nenhuma parte dela.
 //! - **Só se fala com superfície viva.** O `iced_layershell` guarda para sempre o pedido feito a uma
 //!   superfície que não existe e o tenta de novo a cada evento; por isso quem manda é a [`HudWindow`],
 //!   que sabe se a janela está aberta.
@@ -15,9 +23,7 @@
 //!   fecha, e o HUD some a cada alt-tab: numa noite de jogo seriam centenas de conexões criadas e
 //!   destruídas, num driver que já mostrou não lidar bem com isso. A âncora ([`anchored`]) segura uma só,
 //!   e de quebra o HUD volta mais depressa.
-//!
-//! As contas (onde, que tamanho, quando mudar) estão na [`HudWindow`] e no [`Popup`], que devolvem uma
-//! lista de [`Step`] e se testam sem Wayland. O resto do arquivo só traduz os passos para o protocolo.
+//!   Na janela comum a âncora não abre nada: o iced segura a conexão sozinho enquanto o processo vive.
 
 use std::io::{BufRead, Write};
 use std::sync::{Mutex, OnceLock};
@@ -26,15 +32,9 @@ use std::time::{Duration, Instant};
 use iced::futures::channel::mpsc::{unbounded, UnboundedReceiver, UnboundedSender};
 use iced::futures::{stream, Stream, StreamExt};
 use iced::widget::Space;
-use iced::{event, keyboard, mouse, window, Color, Element, Point, Subscription, Task};
-use iced_layershell::actions::{ActionCallback, LayerShellCustomAction, LayerShellCustomActionWithId};
-use iced_layershell::build_pattern::daemon;
-use iced_layershell::reexport::{
-    Anchor, KeyboardInteractivity, Layer, NewLayerShellSettings, OutputOption, WlRegion,
-};
-use iced_layershell::settings::{LayerShellSettings, Settings, StartMode};
+use iced::{event, keyboard, mouse, window, Element, Point, Subscription, Task};
 
-use gde_core::overlay::{self, Overlay, Rect};
+use gde_core::overlay::{self, Overlay, Rect, Screen};
 use gde_core::Dictionary;
 
 use crate::motion::Pace;
@@ -43,17 +43,17 @@ use crate::overlays::popup::Popup;
 use crate::overlays::wire::{self, Reply, Request};
 use crate::overlays::quick::{self, Choice};
 use crate::overlays::{
-    hud, item, macros, menu, Event, HudFrame, ItemFrame, MenuFrame, PopupFrame,
+    hud, item, macros, menu, Engine, Event, HudFrame, ItemFrame, MenuFrame, PopupFrame,
 };
 use crate::overlays::price::{self, window::TipWindow, PriceFrame};
-use crate::theme::{self as tk, Theme};
+use crate::theme::Theme;
 // Os widgets de alarme e de nota (Fase 5c).
 use crate::overlays::widget::{self, WidgetsFrame};
 use crate::overlays::widget_window::Widgets;
 use crate::overlays::{widget_alarm, widget_note};
 
-/// Nome da superfície no compositor. Serve a quem escreve regra de janela (sway, Hyprland).
-const NAMESPACE: &str = "guia-do-exilado";
+/// Nome da superfície no compositor, e da janela no X11. Serve a quem escreve regra de janela (sway, Hyprland).
+pub(super) const NAMESPACE: &str = "guia-do-exilado";
 
 /// Quadros que o arrasto espera depois de mover a janela.
 ///
@@ -69,11 +69,19 @@ const DRAG_SETTLE: u8 = 2;
 const EVERYWHERE: (i32, i32, i32, i32) = (0, 0, 1 << 14, 1 << 14);
 
 /// Margens da superfície, ancorada embaixo à esquerda. Assim a altura muda sem a borda de baixo sair
-/// do lugar, e sem depender de dois pedidos chegarem juntos.
+/// do lugar, e sem depender de dois pedidos chegarem juntos. (A janela comum se posiciona pelo canto de cima, e o
+/// pega do motor: [`Stage::rect`].)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Margins {
     pub bottom: i32,
     pub left: i32,
+}
+
+impl Margins {
+    /// As margens de `rect` dentro da tela do monitor.
+    pub(super) fn of(screen: Screen, rect: Rect) -> Self {
+        Self { bottom: screen.bottom() - rect.bottom(), left: rect.x - screen.x }
+    }
 }
 
 /// Um pedido ao compositor.
@@ -120,8 +128,7 @@ struct Shown {
 
 impl Shown {
     fn margins(&self) -> Margins {
-        let screen = self.frame.screen;
-        Margins { bottom: screen.bottom() - self.rect.bottom(), left: self.rect.x - screen.x }
+        Margins::of(self.frame.screen, self.rect)
     }
 }
 
@@ -379,11 +386,12 @@ fn log(text: impl Into<String>) {
 }
 
 /// O processo dos overlays inteiro: é isto que o executável faz quando recebe
-/// [`ARGUMENT`](super::ARGUMENT). Devolve o código de saída.
+/// [`ARGUMENT`](super::ARGUMENT), seguido do caminho ([`Engine::from_arg`]). Devolve o código de saída.
 ///
 /// Não abre bandeja, não lê a config, não toca no teclado e não escreve arquivo nenhum: só desenha o que o
 /// app mandar e conta o que o jogador clicou.
 pub fn child() -> i32 {
+    let engine = Engine::from_arg(std::env::args().nth(2).as_deref());
     let (sender, receiver) = unbounded();
     if let Ok(mut slot) = REQUESTS.get_or_init(|| Mutex::new(None)).lock() {
         *slot = Some(receiver);
@@ -396,7 +404,8 @@ pub fn child() -> i32 {
         return 1;
     }
     // O pacote tem `unwrap` no caminho. Sem isto o motivo da queda se perderia.
-    match std::panic::catch_unwind(run) {
+    log(format!("overlays: motor {}", engine.name()));
+    match std::panic::catch_unwind(move || run(engine)) {
         Ok(Ok(())) => 0,
         Ok(Err(err)) => {
             log(format!("overlays: o motor parou ({err})"));
@@ -424,7 +433,9 @@ fn panic_text(panic: &(dyn std::any::Any + Send)) -> &str {
 const SETTLE: Duration = Duration::from_millis(250);
 
 #[derive(Default)]
-struct Stage {
+pub(super) struct Stage {
+    /// O caminho que traduz os passos.
+    engine: Engine,
     hud: HudWindow,
     item: Popup<ItemFrame>,
     menu: Popup<MenuFrame>,
@@ -446,8 +457,27 @@ struct Stage {
     widgets: Widgets,
 }
 
+impl Stage {
+    pub(super) fn new(engine: Engine) -> Self {
+        Self { engine, ..Self::default() }
+    }
+
+    /// Onde a janela `id` está, na tela inteira. A janela comum se posiciona e cresce por aqui: quando o HUD cresce
+    /// para cima, as margens não mudam, mas o canto de cima muda.
+    pub(super) fn rect(&self, id: window::Id) -> Option<Rect> {
+        self.hud
+            .at(id)
+            .map(|shown| shown.rect)
+            .or_else(|| self.item.at(id).map(|shown| shown.rect))
+            .or_else(|| self.menu.at(id).map(|shown| shown.rect))
+            .or_else(|| self.price.at(id).map(|shown| shown.rect))
+            .or_else(|| self.tip.at(id).map(|shown| shown.rect))
+            .or_else(|| self.widgets.at(id).map(|(_, shown)| shown.rect))
+    }
+}
+
 #[derive(Debug, Clone)]
-enum Message {
+pub(super) enum Message {
     Request(Request),
     Hud(hud::Message),
     Item(item::Message),
@@ -465,7 +495,8 @@ enum Message {
     Frame,
     Closed(window::Id),
     /// Um pedido ao compositor. Quem trata é o motor, não o `update`.
-    Layer(LayerShellCustomActionWithId),
+    #[cfg(target_os = "linux")]
+    Layer(iced_layershell::actions::LayerShellCustomActionWithId),
     /// Um widget: a alça ou um botão.
     Widget(window::Id, widget::Message),
     /// O mouse andou durante o arrasto de um widget.
@@ -473,86 +504,14 @@ enum Message {
     WidgetReleased(window::Id),
 }
 
-impl TryInto<LayerShellCustomActionWithId> for Message {
-    type Error = Self;
-
-    fn try_into(self) -> Result<LayerShellCustomActionWithId, Self> {
-        match self {
-            Self::Layer(action) => Ok(action),
-            other => Err(other),
-        }
+/// Os passos, na ordem em que foram pedidos, pelo caminho em uso. A janela comum precisa, de cada janela, do lugar
+/// na tela e do zoom (o iced multiplica por ele o tamanho que recebe).
+fn perform(stage: &Stage, steps: Vec<Step>) -> Task<Message> {
+    match stage.engine {
+        #[cfg(target_os = "linux")]
+        Engine::Layer => super::layer::perform(steps),
+        _ => super::windowed::perform(steps, |id| (stage.rect(id), scale(stage, id))),
     }
-}
-
-/// Traduz um passo para o protocolo.
-fn action(step: Step) -> LayerShellCustomActionWithId {
-    use LayerShellCustomAction as Action;
-    let edges = |margins: Margins| (0, 0, margins.bottom, margins.left);
-    let output = |monitor: String| match monitor.as_str() {
-        "" => OutputOption::Active,
-        _ => OutputOption::OutputName(monitor),
-    };
-    let (id, action) = match step {
-        Step::Anchor { id, monitor } => {
-            let settings = NewLayerShellSettings {
-                size: Some((1, 1)),
-                layer: Layer::Background,
-                anchor: Anchor::Bottom | Anchor::Left,
-                exclusive_zone: Some(-1),
-                margin: None,
-                keyboard_interactivity: KeyboardInteractivity::None,
-                output_option: output(monitor),
-                events_transparent: true,
-                namespace: Some(NAMESPACE.to_owned()),
-            };
-            return LayerShellCustomActionWithId::new(None, Action::NewLayerShell { settings, id });
-        }
-        Step::Open { id, size, margins, monitor, keyboard } => {
-            let settings = NewLayerShellSettings {
-                size: Some(size),
-                layer: Layer::Overlay,
-                anchor: Anchor::Bottom | Anchor::Left,
-                // Por cima das barras do sistema: a posição é a da tela inteira, como no app atual.
-                exclusive_zone: Some(-1),
-                margin: Some(edges(margins)),
-                keyboard_interactivity: if keyboard {
-                    KeyboardInteractivity::Exclusive
-                } else {
-                    KeyboardInteractivity::None
-                },
-                output_option: output(monitor),
-                // Até a primeira medida nada aqui recebe clique.
-                events_transparent: true,
-                namespace: Some(NAMESPACE.to_owned()),
-            };
-            return LayerShellCustomActionWithId::new(None, Action::NewLayerShell { settings, id });
-        }
-        Step::Size(id, size) => (id, Action::SizeChange(size)),
-        Step::Move(id, margins) => (id, Action::MarginChange(edges(margins))),
-        Step::Region(id, rects) => (id, Action::SetInputRegion(ActionCallback::new(region(rects)))),
-        Step::Close(id) => (id, Action::RemoveWindow),
-    };
-    LayerShellCustomActionWithId::new(Some(id), action)
-}
-
-/// Desenha a região de clique. O objeto do pacote é **um só para todas as superfícies** e ele limpa
-/// apenas o tamanho da de agora; por isso a limpeza aqui é da área inteira.
-fn region(rects: Vec<(i32, i32, i32, i32)>) -> impl Fn(&WlRegion) + Send + Sync + 'static {
-    move |region: &WlRegion| {
-        const ALL: i32 = 1 << 15;
-        region.subtract(-ALL, -ALL, 2 * ALL, 2 * ALL);
-        for (x, y, width, height) in &rects {
-            region.add(*x, *y, *width, *height);
-        }
-    }
-}
-
-/// Os passos, na ordem em que foram pedidos.
-fn perform(steps: Vec<Step>) -> Task<Message> {
-    steps
-        .into_iter()
-        .map(|step| Task::done(Message::Layer(action(step))))
-        .fold(Task::none(), Task::chain)
 }
 
 /// O nome de cada overlay no `debug.log`.
@@ -712,7 +671,7 @@ impl Stage {
     }
 }
 
-fn update(stage: &mut Stage, message: Message) -> Task<Message> {
+pub(super) fn update(stage: &mut Stage, message: Message) -> Task<Message> {
     let (kind, steps) = match message {
         Message::Request(Request::Quit) => return iced::exit(),
         Message::Request(Request::Ping(number)) => {
@@ -823,6 +782,7 @@ fn update(stage: &mut Stage, message: Message) -> Task<Message> {
             return Task::none();
         }
         // O motor já atendeu antes de chegar aqui.
+        #[cfg(target_os = "linux")]
         Message::Layer(_) => return Task::none(),
         Message::Request(Request::Widgets(frame)) => {
             let mut all = Vec::new();
@@ -831,7 +791,7 @@ fn update(stage: &mut Stage, message: Message) -> Task<Message> {
                 stage.note(WidgetsFrame::overlay(kind), &steps);
                 all.extend(steps);
             }
-            return perform(all);
+            return perform(stage, all);
         }
         Message::Widget(id, widget::Message::Grab) => (stage.owner(id), stage.widgets.grab(id)),
         Message::Widget(_, widget::Message::Do(command)) => {
@@ -850,7 +810,7 @@ fn update(stage: &mut Stage, message: Message) -> Task<Message> {
     };
     let steps = anchored(&mut stage.anchor, steps);
     stage.note(kind, &steps);
-    perform(steps)
+    perform(stage, steps)
 }
 
 /// O tema de um overlay: a escala de texto sai da largura dele, e os ícones do tamanho de um pixel.
@@ -859,7 +819,7 @@ fn theme_for(rect: Rect, zoom: f64) -> Theme {
     Theme::for_width(rect.width as f32 / zoom).at(zoom)
 }
 
-fn view(stage: &Stage, id: window::Id) -> Element<'_, Message> {
+pub(super) fn view(stage: &Stage, id: window::Id) -> Element<'_, Message> {
     if let Some(shown) = stage.hud.at(id) {
         let frame = &shown.frame;
         let theme = theme_for(frame.place, frame.zoom());
@@ -929,7 +889,7 @@ fn view(stage: &Stage, id: window::Id) -> Element<'_, Message> {
     Space::new().into()
 }
 
-fn scale(stage: &Stage, id: window::Id) -> f32 {
+pub(super) fn scale(stage: &Stage, id: window::Id) -> f32 {
     let hud = stage.hud.at(id).map(|shown| shown.frame.zoom());
     let item = stage.item.at(id).map(|shown| shown.frame.zoom());
     let menu = stage.menu.at(id).map(|shown| shown.frame.zoom());
@@ -938,7 +898,7 @@ fn scale(stage: &Stage, id: window::Id) -> f32 {
     hud.or(item).or(menu).or(price.map(|shown| shown.frame.zoom())).or(widget).unwrap_or(1.0) as f32
 }
 
-fn subscription(stage: &Stage) -> Subscription<Message> {
+pub(super) fn subscription(stage: &Stage) -> Subscription<Message> {
     let mut subscriptions =
         vec![Subscription::run(requests), window::close_events().map(Message::Closed)];
     // O mouse e os quadros só interessam durante o arrasto: fora dele o HUD não pede nada à placa.
@@ -1005,32 +965,13 @@ fn widget_pointer(event: iced::Event, _: event::Status, id: window::Id) -> Optio
     }
 }
 
-fn run() -> Result<(), iced_layershell::Error> {
-    // Sem isto o pacote sobe uma thread que fica de olho na área de transferência.
-    iced_layershell::disable_clipboard();
-
-    daemon(Stage::default, || NAMESPACE.to_owned(), update, view)
-        .subscription(subscription)
-        .scale_factor(scale)
-        .theme(|_: &Stage, _: window::Id| tk::iced_theme())
-        .style(|_: &Stage, _: &iced::Theme| iced::theme::Style {
-            background_color: Color::TRANSPARENT,
-            text_color: tk::TEXT,
-        })
-        .settings(Settings {
-            layer_settings: LayerShellSettings {
-                start_mode: StartMode::Background,
-                keyboard_interactivity: KeyboardInteractivity::None,
-                events_transparent: true,
-                ..Default::default()
-            },
-            ..Default::default()
-        })
-        .antialiasing(true)
-        .font(tk::CINZEL)
-        .font(tk::EB_GARAMOND)
-        .default_font(tk::body_font())
-        .run()
+/// Roda o motor pelo caminho escolhido até o app fechar o cano.
+fn run(engine: Engine) -> Result<(), String> {
+    match engine {
+        #[cfg(target_os = "linux")]
+        Engine::Layer => super::layer::run().map_err(|err| err.to_string()),
+        _ => super::windowed::run().map_err(|err| err.to_string()),
+    }
 }
 
 #[cfg(test)]
@@ -1392,39 +1333,28 @@ mod testes {
     }
 
     #[test]
-    fn a_ancora_nao_recebe_mouse_nem_teclado_e_fica_atras_de_tudo() {
-        let passo = Step::Anchor { id: window::Id::unique(), monitor: String::new() };
-        let settings = superficie(passo);
-        assert_eq!(settings.keyboard_interactivity, KeyboardInteractivity::None);
-        assert!(settings.events_transparent);
-        assert_eq!(settings.layer, Layer::Background);
-        assert_eq!(settings.size, Some((1, 1)));
-    }
-
-    #[test]
     fn o_motivo_da_queda_vai_para_o_registro() {
         assert_eq!(panic_text(&"texto fixo"), "texto fixo");
         assert_eq!(panic_text(&String::from("montado")), "montado");
         assert_eq!(panic_text(&42), "sem motivo");
     }
 
-    /// O que o compositor recebe quando uma superfície nasce.
-    fn superficie(passo: Step) -> NewLayerShellSettings {
-        match action(passo) {
-            LayerShellCustomActionWithId(_, LayerShellCustomAction::NewLayerShell { settings, .. }) => settings,
-            outro => panic!("abrir cria uma superfície: {outro:?}"),
-        }
+    /// A janela comum se posiciona pelo lugar que o motor guarda de cada janela.
+    #[test]
+    fn o_motor_sabe_onde_cada_janela_esta() {
+        let mut stage = Stage::default();
+        let _ = update(&mut stage, Message::Request(Request::Hud(Some(Box::new(quadro())))));
+        let shown = stage.hud.shown.as_ref().unwrap();
+        assert_eq!(stage.rect(shown.id), Some(shown.rect));
+        assert_eq!(shown.rect.bottom(), 1440, "embaixo");
+        assert_eq!(stage.rect(window::Id::unique()), None);
     }
 
-    /// Nenhuma tecla do jogador passa pelo HUD, e nada recebe clique antes da primeira medida.
+    /// Nenhuma tecla do jogador passa pelo HUD: ele nasce sem pedir o teclado, nos dois caminhos.
     #[test]
-    fn toda_superficie_nasce_sem_teclado_e_sem_clique() {
+    fn o_hud_nasce_sem_teclado() {
         let passo = HudWindow::default().update(Some(quadro())).remove(0);
-        let settings = superficie(passo);
-        assert_eq!(settings.keyboard_interactivity, KeyboardInteractivity::None);
-        assert!(settings.events_transparent);
-        assert_eq!(settings.layer, Layer::Overlay);
-        assert_eq!(settings.output_option, OutputOption::OutputName("DP-1".into()));
+        assert!(matches!(passo, Step::Open { keyboard: false, .. }), "{passo:?}");
     }
 
     fn lugar() -> Spot {
@@ -1463,12 +1393,10 @@ mod testes {
     /// personagem pararia de andar.
     #[test]
     fn so_o_menu_de_macros_fica_com_o_teclado() {
-        let item = superficie(Popup::default().update(Some(popup())).remove(0));
-        assert_eq!(item.keyboard_interactivity, KeyboardInteractivity::None);
-        let menu = superficie(Popup::default().update(Some(menu())).remove(0));
-        assert_eq!(menu.keyboard_interactivity, KeyboardInteractivity::Exclusive);
-        // E nenhum dos dois recebe clique antes de medir.
-        assert!(item.events_transparent && menu.events_transparent);
+        let item = Popup::default().update(Some(popup())).remove(0);
+        assert!(matches!(item, Step::Open { keyboard: false, .. }), "{item:?}");
+        let menu = Popup::default().update(Some(menu())).remove(0);
+        assert!(matches!(menu, Step::Open { keyboard: true, .. }), "{menu:?}");
     }
 
     /// Uma tecla qualquer não sai daqui nem com o menu à vista.
@@ -1520,7 +1448,7 @@ mod testes {
     #[test]
     fn o_menu_de_regex_abre_na_ultima_e_tem_submenu() {
         let passo = Popup::default().update(Some(buscas())).remove(0);
-        assert_eq!(superficie(passo).keyboard_interactivity, KeyboardInteractivity::Exclusive);
+        assert!(matches!(passo, Step::Open { keyboard: true, .. }), "{passo:?}");
 
         let mut stage = Stage::default();
         pede(&mut stage, Some(buscas()));

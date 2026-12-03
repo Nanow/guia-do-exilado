@@ -156,17 +156,24 @@ fn start_overlays(log: &DebugLog, outside: &Sender<Outside>) -> Option<Box<dyn O
 /// Já tem um Guia aberto: ele foi avisado para aparecer, e este processo deve sair.
 pub(crate) struct AlreadyRunning;
 
+/// Quanto o app que acabou de se atualizar espera o antigo fechar.
+const AFTER_UPDATE_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
+
 /// Tenta ser a instância única. `Ok(None)` = não deu para criar a trava, e o app segue sem ela.
+///
+/// Aberto pelo atualizador (`gde_net::updater::AFTER_UPDATE`), o app espera primeiro o antigo soltar o nome: senão
+/// ele acharia o antigo ainda fechando, pediria para ele aparecer e sairia.
 pub(crate) fn claim_instance(data_dir: &Path, log: &DebugLog) -> Result<Option<Receiver<instance::Request>>, AlreadyRunning> {
+    if std::env::args().any(|arg| arg == gde_net::updater::AFTER_UPDATE) && !instance::wait_free(data_dir, AFTER_UPDATE_WAIT) {
+        log.line("depois de atualizar: o Guia antigo não fechou a tempo");
+    }
     match instance::acquire(data_dir) {
         Ok(instance::Outcome::AlreadyRunning) => {
             log.line("já tinha um Guia aberto: pedi para ele aparecer e saí");
             Err(AlreadyRunning)
         }
         Ok(instance::Outcome::First { guard, requests }) => {
-            // O guard tem de viver enquanto o app viver: o nome do socket é a trava. Fora do Linux ele ainda é vazio
-            // (até o Windows entrar), e o clippy acusaria o `forget` de algo sem nada a soltar.
-            #[cfg_attr(not(target_os = "linux"), allow(clippy::forget_non_drop))]
+            // O guard tem de viver enquanto o app viver: o nome do canal é a trava.
             std::mem::forget(guard);
             Ok(Some(requests))
         }
@@ -185,6 +192,8 @@ pub(crate) fn bridge_instance(requests: Receiver<instance::Request>, outside: Se
             while let Ok(request) = requests.recv() {
                 let pedido = match request {
                     instance::Request::Show => Outside::Show,
+                    // Um Guia novo, depois de atualizar, perguntando se este já fechou.
+                    instance::Request::Ping => continue,
                     // Atalho registrado no compositor (Fase 3). As ações do HUD, do item e das
                     // macros agem; as outras (preço, regex) são das fases que ainda faltam, e ficam
                     // só no registro, para o jogador conferir que o atalho do COSMIC chega ao app.

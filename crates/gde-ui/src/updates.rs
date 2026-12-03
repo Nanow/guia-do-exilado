@@ -2,7 +2,7 @@
 //!
 //! O trabalho é do `gde_net::updater`; aqui fica a ordem das coisas (parado → verificando → disponível → baixando →
 //! pronto, ou erro) e o desenho. A raiz guarda um [`State`], embrulha as [`Message`] e atende o [`Action`]: rodar a
-//! tarefa e, no fim, sair para o AppImage novo abrir no lugar.
+//! tarefa e, no fim, sair para o app novo (o AppImage ou o `.exe`) abrir no lugar.
 //!
 //! Como no app em Electron: verifica ao abrir (8 s depois) e a cada 6 horas, quando `updates.autoCheck` está ligado.
 
@@ -36,7 +36,7 @@ pub enum Phase {
     Available(Release),
     /// Baixando (fração de 0 a 1).
     Downloading(Release, f32),
-    /// O AppImage novo já está no lugar: falta reabrir.
+    /// O app novo já está no lugar: falta reabrir.
     Ready(Release),
     Failed(UpdateError),
 }
@@ -46,11 +46,11 @@ pub enum Message {
     /// Verificar agora (botão, a partida e o relógio de 6 h).
     Check,
     Checked(Result<Option<Release>, UpdateError>),
-    /// Baixar e trocar o AppImage.
+    /// Baixar e trocar o AppImage ou o `.exe`.
     Install,
     Progress(f32),
     Installed(Result<std::path::PathBuf, UpdateError>),
-    /// Fechar e abrir o AppImage novo.
+    /// Fechar e abrir o app novo.
     Restart,
 }
 
@@ -59,14 +59,14 @@ pub enum Action {
     None,
     /// Rodar esta tarefa (o pedido à rede ou o download).
     Run(Task<Message>),
-    /// O AppImage novo vai abrir quando este processo acabar: a raiz sai.
+    /// O app novo vai abrir quando este processo acabar: a raiz sai.
     Quit,
 }
 
 pub struct State {
     phase: Phase,
     updater: Arc<Updater>,
-    /// Onde o AppImage novo ficou, para reabrir.
+    /// Onde o app novo ficou, para reabrir.
     installed: Option<std::path::PathBuf>,
     /// Quando chegou o último pedaço de progresso (a tela não precisa de mais que 4 por segundo).
     last_progress: Option<Instant>,
@@ -130,7 +130,7 @@ impl State {
             Message::Install => {
                 let Phase::Available(release) = &self.phase else { return Action::None };
                 let release = release.clone();
-                // Confere antes de começar: pacote, binário solto, Release sem AppImage ou sem SHA-256.
+                // Confere antes de começar: pacote, binário solto, Release sem o arquivo deste sistema ou sem SHA-256.
                 if let Err(err) = self.updater.asset(&release) {
                     self.failed_install = true;
                     self.phase = Phase::Failed(err);
@@ -184,11 +184,7 @@ impl State {
             self.updater.current(),
             dict.t(install.key())
         );
-        let hint = dict.t(match install {
-            Install::AppImage(_) => "update.linux.appimage",
-            Install::Package(_) => "update.linux.package",
-            Install::Loose => "update.linux.loose",
-        });
+        let hint = dict.t(install.how());
         let check = (!self.busy() && !matches!(self.phase, Phase::Ready(_))).then_some(Message::Check);
         let mut card = Column::new().spacing(theme.px(10.0));
         card = card.push(
@@ -376,10 +372,14 @@ mod tests {
             for key in [
                 "update.kind.appimage",
                 "update.kind.package",
+                "update.kind.portable",
+                "update.kind.installed",
                 "update.kind.dev",
-                "update.linux.appimage",
-                "update.linux.package",
-                "update.linux.loose",
+                "update.how.appimage",
+                "update.how.package",
+                "update.how.portable",
+                "update.how.installed",
+                "update.how.loose",
                 "update.restart",
                 "update.ready",
                 "update.err.noAsset",

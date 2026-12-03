@@ -13,15 +13,17 @@ net.err.batch = Invalid batch of listings.
 net.err.query = Invalid query.
 net.err.parse = Could not read the site's response.
 net.err.integrity = The downloaded file does not match the published one (size or SHA-256); update refused.
-# The Linux updater (the generated `update.*` talks about the Windows EXE).
+# The updater. `update.kind.installed` and `update.kind.portable` come from the generated dictionary.
 update.kind.appimage = AppImage
 update.kind.package = system package
-update.err.noAsset = The new version does not have an AppImage file yet.
-update.err.disk = Could not save the new version next to the AppImage (folder without permission or disk full).
+update.err.noAsset = The new version does not have the file for this system yet.
+update.err.disk = Could not save the new version next to the app (folder without permission or disk full).
 update.err.manual = This installation does not update itself.
-update.linux.appimage = The AppImage updates itself: it downloads the new version alongside, checks the published size and SHA-256 and reopens.
-update.linux.package = Installed from a package (.deb or .rpm): the new version arrives through the system package manager.
-update.linux.loose = Running outside a package: the app only checks for a new version.
+update.how.appimage = The AppImage updates itself: it downloads the new version alongside, checks the published size and SHA-256 and reopens.
+update.how.package = Installed from a package (.deb or .rpm): the new version arrives through the system package manager.
+update.how.portable = The portable EXE updates itself: it downloads the new version into the same folder, checks the published size and SHA-256, swaps it for the current one and reopens. The old one is deleted on the next start.
+update.how.installed = The installed version updates itself: it downloads the new EXE, checks the published size and SHA-256, swaps it for the current one in the install folder and reopens.
+update.how.loose = Running outside a package: the app only checks for a new version.
 update.restart = Restart now
 update.ready = Version {v} installed. Restart the Guide to use it.
 update.installError = Could not update: {e}

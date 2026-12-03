@@ -23,6 +23,10 @@ cargo run -p gde-platform --example log                     # o Client.txt desta
       afastar o mouse, Ctrl segurado mantendo aberta.
 - [ ] Modo atalho do sistema com **outra** tecla no desktop (F11, por exemplo) e com o `Ctrl+D` apertado e solto depressa: a
       cópia sai? Desde 02/12/2026 o Guia pergunta ao XWayland se o Ctrl ainda está segurado, em vez de supor.
+- [ ] Os filtros novos de 02/12/2026 (ver [funcionalidades/checagem-preco.md](funcionalidades/checagem-preco.md), "Do texto
+      do item ao modificador do site"): marcar `+# to Armour` num peitoral, a velocidade de ataque numa arma e um
+      `reduced Attribute Requirements`, pesquisar, e ver se o site acha itens. Nenhuma linha do item fica "não reconhecida"
+      além das que o site não tem?
 
 ## 2. Teclas chegando ao jogo
 

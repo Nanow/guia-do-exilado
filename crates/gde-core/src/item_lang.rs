@@ -660,36 +660,51 @@ fn translate_mod_line(line: &str, dicts: &PtDicts) -> String {
         corpo = &corpo[..achado.start()];
     }
 
-    let Some(candidatos) = dicts.stat_pt_to_en.get(&stat_key(corpo)) else {
-        return line.to_string();
-    };
-    for candidato in candidatos {
-        let Some(achado) = candidato.regex().captures(corpo.trim()) else {
-            continue;
-        };
-        // Texto em português com `-#` (sentido invertido: "-7% de dano" = "7% less Damage"): o
-        // número entra sem o sinal.
-        let invertido = candidato.pt.contains("-#");
-        let mut pronto = String::new();
-        let mut fim_anterior = 0;
-        // Cada `#` do texto em inglês recebe o grupo correspondente da expressão em português.
-        for (posicao, lugar) in CERQUILHA.find_iter(&candidato.en).enumerate() {
-            pronto.push_str(&candidato.en[fim_anterior..lugar.start()]);
-            let numero = achado.get(posicao + 1).map(|g| g.as_str());
-            match numero {
-                None => pronto.push('#'),
-                Some(numero) if invertido => pronto.push_str(numero.strip_prefix('-').unwrap_or(numero)),
-                Some(numero) => pronto.push_str(numero),
-            }
-            fim_anterior = lugar.end();
+    let do_site = dicts.stat_pt_to_en.get(&stat_key(corpo)).into_iter().flatten();
+    // O que a lista do site não tem vem da frase oficial do PoE2DB: o site só escreve `aumentado` (com valor negativo),
+    // e o jogo escreve `Requisitos de atributo reduzidos em 15%`.
+    let do_jogo = game_mod_cands().get(&stat_key(corpo)).into_iter().flatten();
+    for candidato in do_site.chain(do_jogo) {
+        if let Some(pronto) = fill_en(candidato, corpo) {
+            return format!("{pronto}{sem_escala}{marca}");
         }
-        pronto.push_str(&candidato.en[fim_anterior..]);
-        if pronto.is_empty() {
-            continue;
-        }
-        return format!("{pronto}{sem_escala}{marca}");
     }
     line.to_string()
+}
+
+/// O texto em inglês do candidato com os números da linha em português; `None` quando a linha não é dele.
+fn fill_en(candidato: &StatCand, corpo: &str) -> Option<String> {
+    let achado = candidato.regex().captures(corpo.trim())?;
+    // Texto em português com `-#` (sentido invertido: "-7% de dano" = "7% less Damage"): o
+    // número entra sem o sinal.
+    let invertido = candidato.pt.contains("-#");
+    let mut pronto = String::new();
+    let mut fim_anterior = 0;
+    // Cada `#` do texto em inglês recebe o grupo correspondente da expressão em português.
+    for (posicao, lugar) in CERQUILHA.find_iter(&candidato.en).enumerate() {
+        pronto.push_str(&candidato.en[fim_anterior..lugar.start()]);
+        let numero = achado.get(posicao + 1).map(|g| g.as_str());
+        match numero {
+            None => pronto.push('#'),
+            Some(numero) if invertido => pronto.push_str(numero.strip_prefix('-').unwrap_or(numero)),
+            Some(numero) => pronto.push_str(numero),
+        }
+        fim_anterior = lugar.end();
+    }
+    pronto.push_str(&candidato.en[fim_anterior..]);
+    (!pronto.is_empty()).then_some(pronto)
+}
+
+/// Os prefixos e sufixos do jogo nos dois idiomas (`assets/data/modificadores.tsv`), pelo texto em português.
+fn game_mod_cands() -> &'static StatMap {
+    static CANDS: OnceLock<StatMap> = OnceLock::new();
+    CANDS.get_or_init(|| {
+        let mut out = StatMap::new();
+        for linha in crate::regex_tools::game_mods() {
+            out.entry(stat_key(linha.pt)).or_default().push(StatCand::new(linha.pt.to_string(), linha.en.to_string()));
+        }
+        out
+    })
 }
 
 static PROPRIEDADE_PT: LazyLock<Regex> =
@@ -1046,6 +1061,23 @@ Corrompido";
             translate_mod_line("-7% de Dano com Ataques", &dicts),
             "7% less Damage with Attacks"
         );
+    }
+
+    /// O site em português só tem `aumentado`; o jogo escreve `reduzidos`. A frase oficial do PoE2DB
+    /// (`modificadores.tsv`) traduz, e a checagem de preço troca o sentido depois, no texto em inglês.
+    #[test]
+    fn o_reduzido_que_o_site_nao_tem_vem_da_frase_oficial() {
+        let dicts = dicts();
+        assert_eq!(
+            translate_mod_line("Requisitos de atributo reduzidos em 15%", &dicts),
+            "15% reduced Attribute Requirements"
+        );
+        assert_eq!(
+            translate_mod_line("Requisitos de atributo reduzidos em 15(11-15)% (rompido)", &dicts),
+            "15(11-15)% reduced Attribute Requirements (fractured)"
+        );
+        // O site vem primeiro: a frase oficial só entra no que ele não acha.
+        assert_eq!(translate_mod_line("+45 ao Rating de Evasão", &dicts), "+45 to Evasion Rating");
     }
 
     #[test]

@@ -178,6 +178,9 @@ pub struct StatFilter {
     pub editor: Option<String>,
     /// Escondido por padrão (somado num pseudo, ou sem utilidade para o preço).
     pub hidden: bool,
+    /// O item diz o contrário do site (`15% reduced X`, e o site só tem `#% increased X`). A janela mostra o valor e
+    /// a faixa como o item escreve; a busca manda tudo com o sinal trocado (`max: -14` no lugar de `min: 14`).
+    pub negated: bool,
 }
 
 /// Filtro numérico editável.
@@ -457,15 +460,157 @@ pub struct OptionHit {
 pub struct PriceData {
     /// Texto normalizado → grupo → modificador.
     stat_by_key: HashMap<String, HashMap<String, StatHit>>,
+    /// Os textos do site com qualificador no fim (` (Local)`, ` (Charm)`, ` (Jewel)`…), pelo texto sem ele: o item
+    /// nunca escreve o qualificador. Texto sem qualificador → grupo → modificadores.
+    qualified: HashMap<String, HashMap<String, Vec<StatHit>>>,
+    /// Os textos do site "dobrados" ([`fold`]): plural, `an additional`, `added`. Só vale quando acha um id só.
+    folded: HashMap<String, HashMap<String, Vec<StatHit>>>,
     static_by_text: HashMap<String, StaticEntry>,
     static_by_id: HashMap<String, StaticEntry>,
     option_stats: Vec<OptionStat>,
     unique_by_base: HashMap<String, Vec<String>>,
 }
 
+// O `()` vazio é como o jogo copia o anoint de algumas joias (`Allocates Incendiary() — Unscalable Value`).
 static OPCAO_NO_FIM: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\s*\((?:passive|notable)[^)]*\)\s*$").expect("padrão fixo")
+    Regex::new(r"(?i)\s*\((?:(?:passive|notable)[^)]*)?\)\s*$").expect("padrão fixo")
 });
+
+// ─────────────────────────── achar o modificador do site ───────────────────────────
+//
+// O texto que o jogo copia nem sempre é o texto da lista do site. As diferenças que existem (medidas em 02/12/2026
+// com a lista do site e com todos os prefixos e sufixos do PoE2DB):
+//
+// - o site separa a versão `(Local)` (a do próprio item: defesa de armadura, velocidade de ataque de arma) da global,
+//   e o item nunca escreve o `(Local)`; o mesmo com `(Charm)`, `(Flask)`, `(Jewel)`, `(Gold Piles)`;
+// - o jogo escreve `15% reduced X` e o site só tem `#% increased X` (com valor negativo), ou o contrário;
+// - o site deixa alguns números no texto (`retain 40% of Glory`, `within 2m`, `for 60 seconds`);
+// - plural e singular (`0.1 metres` × `# metre`), `an additional` × `2 additional`, `additional` × `added`;
+// - número com melhoria (`+4(3)`), e frase do site com quebra de linha, que o item copia em duas linhas.
+
+/// Qualificador no fim do texto do site, já normalizado: ` (local)`.
+static QUALIFICADOR: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r" \([a-z ]+\)$").expect("padrão fixo"));
+/// Número com o valor antes da melhoria entre parênteses: `+4(3)`.
+static NUMERO_MELHORADO: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(\d)\(\d+(?:\.\d+)?\)").expect("padrão fixo"));
+static NUMERO_DA_LINHA: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"[+-]?\d+(?:\.\d+)?").expect("padrão fixo"));
+static SENTIDO: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\b(reduced|increased)\b").expect("padrão fixo"));
+static UM_ADICIONAL: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\ban additional\b").expect("padrão fixo"));
+static ESPACOS_DA_LINHA: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\s+").expect("padrão fixo"));
+/// Até quantos números da linha entram na procura dos números fixos do site (2^n tentativas).
+const MAX_NUMEROS_FIXOS: usize = 6;
+
+/// Guarda o achado no grupo, sem repetir o id.
+fn push_unique(grupos: &mut HashMap<String, Vec<StatHit>>, grupo: &str, achado: &StatHit) {
+    let lista = grupos.entry(grupo.to_string()).or_default();
+    if !lista.iter().any(|outro| outro.id == achado.id) {
+        lista.push(achado.clone());
+    }
+}
+
+/// O texto normalizado "dobrado", igual dos dois lados: `an additional` vira `# additional`, `added` vira
+/// `additional`, e cada palavra perde o `s` do fim (`metres` → `metre`, `slots` → `slot`).
+fn fold(key: &str) -> String {
+    let um = UM_ADICIONAL.replace_all(key, "# additional");
+    um.split(' ')
+        .map(|palavra| if palavra == "added" { "additional" } else { palavra })
+        .map(|palavra| palavra.strip_suffix('s').filter(|resto| resto.len() >= 3).unwrap_or(palavra))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Onde o item fica no corpo, para escolher a versão do modificador que o site guarda para ele.
+pub fn preferred_qualifiers(item_class: &str, key: &str) -> &'static [&'static str] {
+    let categoria = CLASS_TO_CATEGORY
+        .iter()
+        .find(|(classe, _)| *classe == item_class)
+        .map_or("", |(_, categoria)| *categoria);
+    let defesa = ["armour", "evasion", "energy shield", "block chance"]
+        .iter()
+        .any(|palavra| key.contains(palavra));
+    match categoria {
+        // Na aljava a velocidade de ataque é global, e ela não tem defesa.
+        "armour.quiver" => &[],
+        // Na armadura, só a defesa e o bloqueio são do item: precisão e velocidade de ataque de luva são globais.
+        c if c.starts_with("armour.") && defesa => &["local"],
+        c if c.starts_with("weapon.") => &["local"],
+        "flask.charm" => &["charm"],
+        "flask.life" | "flask.mana" => &["flask"],
+        "jewel" => &["jewel"],
+        "map.tablet" | "map.waystone" => &["gold piles"],
+        _ => &[],
+    }
+}
+
+/// Uma tentativa de texto para a linha: a chave, os números que viram filtro e se o sentido foi trocado.
+struct Attempt {
+    key: String,
+    values: Vec<f64>,
+    negated: bool,
+}
+
+/// As tentativas, da mais fiel para a menos: o texto como veio, com o sentido trocado, e depois deixando alguns
+/// números como estão (os que o site escreve no texto), dos que deixam menos números para os que deixam mais.
+fn attempts(text: &str) -> Vec<Attempt> {
+    let limpo = NUMERO_MELHORADO.replace_all(text, "$1");
+    // `Allocates Incendiary()`: o `()` vazio que o jogo copia na Megalomaniac.
+    let limpo = limpo.trim_end().strip_suffix("()").unwrap_or(&limpo).to_string();
+    let mut textos = vec![(limpo.clone(), false)];
+    let sentidos: Vec<_> = SENTIDO.find_iter(&limpo).collect();
+    if let [palavra] = sentidos[..] {
+        let outra = if palavra.as_str() == "reduced" { "increased" } else { "reduced" };
+        textos.push((format!("{}{outra}{}", &limpo[..palavra.start()], &limpo[palavra.end()..]), true));
+    }
+
+    let mut out = Vec::new();
+    // Primeiro todos os números viram `#` (o normal), nos dois sentidos; depois os números fixos.
+    for fixos in 0..=MAX_NUMEROS_FIXOS {
+        for (texto, negated) in &textos {
+            let numeros: Vec<_> = NUMERO_DA_LINHA.find_iter(texto).collect();
+            if fixos > numeros.len().min(MAX_NUMEROS_FIXOS) {
+                continue;
+            }
+            for mascara in 0u32..(1 << numeros.len().min(MAX_NUMEROS_FIXOS)) {
+                if mascara.count_ones() as usize != fixos {
+                    continue;
+                }
+                let mut chave = String::with_capacity(texto.len());
+                let mut values = Vec::new();
+                let mut fim = 0;
+                for (posicao, numero) in numeros.iter().enumerate() {
+                    chave.push_str(&texto[fim..numero.start()]);
+                    if posicao < MAX_NUMEROS_FIXOS && mascara & (1 << posicao) != 0 {
+                        chave.push_str(numero.as_str());
+                    } else {
+                        values.push(numero.as_str().parse().unwrap_or_default());
+                        chave.push('#');
+                    }
+                    fim = numero.end();
+                }
+                chave.push_str(&texto[fim..]);
+                let chave = chave.replace("+#", "#");
+                let key = ESPACOS_DA_LINHA.replace_all(&chave, " ").trim().to_lowercase();
+                out.push(Attempt { key, values, negated: *negated });
+            }
+        }
+    }
+    out
+}
+
+/// O modificador do site achado para uma linha do item.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LineMatch {
+    pub hit: StatHit,
+    /// Os números do item que viram filtro (sem os que o site escreve no texto).
+    pub values: Vec<f64>,
+    /// O item diz `reduced` e o site `increased` (ou o contrário).
+    pub negated: bool,
+}
 
 impl PriceData {
     /// Monta os índices a partir das três listas do site.
@@ -478,13 +623,18 @@ impl PriceData {
         for grupo in stats {
             for entrada in &grupo.entries {
                 let chave = normalize_trade(&entrada.text);
-                let por_grupo = dados.stat_by_key.entry(chave).or_default();
-                // O primeiro de cada grupo fica: a lista vem do mais específico para o menos.
-                por_grupo.entry(grupo.id.clone()).or_insert(StatHit {
+                let achado = StatHit {
                     id: entrada.id.clone(),
                     text: entrada.text.clone(),
                     kind: grupo.id.clone(),
-                });
+                };
+                if let Some((sem, _)) = QUALIFICADOR.captures(&chave).and_then(|c| c.get(0)).map(|m| chave.split_at(m.start())) {
+                    push_unique(dados.qualified.entry(sem.to_string()).or_default(), &grupo.id, &achado);
+                }
+                push_unique(dados.folded.entry(fold(&chave)).or_default(), &grupo.id, &achado);
+                let por_grupo = dados.stat_by_key.entry(chave).or_default();
+                // O primeiro de cada grupo fica: a lista vem do mais específico para o menos.
+                por_grupo.entry(grupo.id.clone()).or_insert(achado);
                 let Some(opcoes) = &entrada.option else {
                     continue;
                 };
@@ -550,6 +700,50 @@ impl PriceData {
     pub fn stat_id(&self, key: &str, kinds: &[&str]) -> Option<&StatHit> {
         let por_grupo = self.stat_by_key.get(key)?;
         kinds.iter().find_map(|grupo| por_grupo.get(*grupo))
+    }
+
+    /// O primeiro grupo (na ordem dada) em que o índice tem **um id só** para a chave.
+    fn unique_in(indice: &HashMap<String, HashMap<String, Vec<StatHit>>>, key: &str, kinds: &[&str]) -> Option<StatHit> {
+        let por_grupo = indice.get(key)?;
+        kinds
+            .iter()
+            .filter_map(|grupo| por_grupo.get(*grupo))
+            .find(|lista| lista.len() == 1)
+            .map(|lista| lista[0].clone())
+    }
+
+    /// Acha o modificador do site para uma linha do item (o texto como o jogo copia, em inglês).
+    ///
+    /// `kinds` são os grupos do site, na ordem de preferência; `prefer`, os qualificadores que o site usa para este
+    /// tipo de item ([`preferred_qualifiers`] — o `(Local)` da armadura e da arma, por exemplo), que vêm antes do texto
+    /// sem qualificador. Tentativas, da mais fiel para a menos: o texto exato; o sentido trocado (`reduced` ↔
+    /// `increased`); os números que o site escreve no texto; qualquer qualificador, se der um id só; e o texto
+    /// "dobrado" ([`fold`]), se der um id só.
+    pub fn match_line(&self, text: &str, kinds: &[&str], prefer: impl Fn(&str) -> &'static [&'static str]) -> Option<LineMatch> {
+        let tentativas = attempts(text);
+        let achou = |tentativa: &Attempt, hit: StatHit| LineMatch {
+            hit,
+            values: tentativa.values.clone(),
+            negated: tentativa.negated,
+        };
+        for tentativa in &tentativas {
+            for qualificador in prefer(&tentativa.key) {
+                if let Some(hit) = self.stat_id(&format!("{} ({qualificador})", tentativa.key), kinds) {
+                    return Some(achou(tentativa, hit.clone()));
+                }
+            }
+            if let Some(hit) = self.stat_id(&tentativa.key, kinds) {
+                return Some(achou(tentativa, hit.clone()));
+            }
+        }
+        for tentativa in &tentativas {
+            if let Some(hit) = Self::unique_in(&self.qualified, &tentativa.key, kinds) {
+                return Some(achou(tentativa, hit));
+            }
+        }
+        tentativas
+            .iter()
+            .find_map(|tentativa| Self::unique_in(&self.folded, &fold(&tentativa.key), kinds).map(|hit| achou(tentativa, hit)))
     }
 
     /// Modificador com opção (`Allocates Nome`): devolve o id e a opção escolhida.
@@ -638,8 +832,8 @@ fn line_text(parts: &[ModPart]) -> String {
 }
 
 /// Em que grupos do site procurar o modificador, na ordem de preferência.
-fn types_for(modificador: &ItemMod) -> Vec<&'static str> {
-    match (modificador.origin, modificador.kind) {
+fn types_for(modificador: &ItemMod, item_class: &str) -> Vec<&'static str> {
+    let mut tipos = match (modificador.origin, modificador.kind) {
         (Some(ModOrigin::Fractured), _) => vec!["fractured", "explicit"],
         (Some(ModOrigin::Crafted), _) => vec!["crafted", "explicit"],
         (Some(ModOrigin::Desecrated), _) | (_, ModKind::Desecrated) => {
@@ -647,9 +841,15 @@ fn types_for(modificador: &ItemMod) -> Vec<&'static str> {
         }
         (_, ModKind::Implicit) => vec!["implicit", "explicit"],
         (_, ModKind::Rune) => vec!["rune", "implicit"],
-        (_, ModKind::Enchant) => vec!["enchant"],
+        // O `{ Enhancement }` da Megalomaniac (`Allocates Incendiary`) o site guarda como explícito.
+        (_, ModKind::Enchant) => vec!["enchant", "explicit"],
         _ => vec!["explicit", "fractured", "crafted", "desecrated"],
+    };
+    // Os modificadores da relíquia ficam num grupo próprio do site.
+    if item_class == "Relics" {
+        tipos.insert(0, "sanctum");
     }
+    tipos
 }
 
 /// O valor que vai para o filtro. `Adds # to #` usa a média dos dois, como o Exiled Exchange 2.
@@ -1349,11 +1549,14 @@ pub fn build_plan(item: &ParsedItem, data: &PriceData, range: f64) -> PricePlan 
     let mut stats: Vec<StatFilter> = Vec::new();
     let mut unmatched: Vec<String> = Vec::new();
     let mods: &[ItemMod] = if item.unidentified { &[] } else { &item.mods };
+    let prefer = |key: &str| preferred_qualifiers(&item.item_class, key);
     for modificador in mods {
-        for parts in &modificador.lines {
-            let text = line_text(parts);
-            let (key, values) = normalize_stat(&text);
-            let tipos = types_for(modificador);
+        let tipos = types_for(modificador, &item.item_class);
+        let mut linha = 0;
+        while linha < modificador.lines.len() {
+            let mut parts = modificador.lines[linha].clone();
+            let mut text = line_text(&parts);
+            linha += 1;
             if let Some(opcao) = data.option_stat(&text, &tipos) {
                 stats.push(StatFilter {
                     key: format!("opt:{text}"),
@@ -1368,23 +1571,37 @@ pub fn build_plan(item: &ParsedItem, data: &PriceData, range: f64) -> PricePlan 
                 });
                 continue;
             }
-            let Some(achado) = data.stat_id(&key, &tipos) else {
+            let mut achado = data.match_line(&text, &tipos, prefer);
+            // Frase do site com quebra de linha (`Adds Ritual Altars to a Map` + `# uses remaining`): o item a copia em
+            // duas linhas, e só as duas juntas acham.
+            if achado.is_none() && linha < modificador.lines.len() {
+                let seguinte = &modificador.lines[linha];
+                let junto = format!("{text}\n{}", line_text(seguinte));
+                if let Some(duas) = data.match_line(&junto, &tipos, prefer) {
+                    achado = Some(duas);
+                    text = junto;
+                    parts.extend(seguinte.iter().cloned());
+                    linha += 1;
+                }
+            }
+            let Some(achado) = achado else {
                 unmatched.push(text);
                 continue;
             };
-            let valor = value_of(&values);
+            let valor = value_of(&achado.values);
             let (min, max) = match valor {
                 None => (None, None),
                 Some(valor) => {
-                    let (min, max) = with_range(valor, range, bounds(parts));
+                    let (min, max) = with_range(valor, range, bounds(&parts));
                     (Some(min), max)
                 }
             };
             stats.push(StatFilter {
-                key,
+                // A chave é a do texto do item (é por ela que os pseudo-mods somam), não a do site.
+                key: normalize_stat(&text).0,
                 kind: StatKind::Stat,
-                trade_id: achado.id.clone(),
-                tag: achado.kind.clone(),
+                trade_id: achado.hit.id,
+                tag: achado.hit.kind,
                 text,
                 value: valor,
                 tier: modificador.tier,
@@ -1394,6 +1611,7 @@ pub fn build_plan(item: &ParsedItem, data: &PriceData, range: f64) -> PricePlan 
                 max,
                 // Num waystone os mods não definem o preço.
                 hidden: e_waystone,
+                negated: achado.negated,
                 ..StatFilter::default()
             });
         }
@@ -1564,10 +1782,17 @@ pub fn build_search_query(
         if let Some(opcao) = &stat.option {
             valor.insert("option".into(), opcao.clone());
         }
-        if let Some(min) = stat.min {
+        // Sentido trocado (`15% reduced`, e o site guarda `-15` em `#% increased`): o mínimo do jogador vira o máximo
+        // negativo do site, e o máximo vira o mínimo.
+        let (min, max) = if stat.negated {
+            (stat.max.map(|v| -v), stat.min.map(|v| -v))
+        } else {
+            (stat.min, stat.max)
+        };
+        if let Some(min) = min {
             valor.insert("min".into(), number(min));
         }
-        if let Some(max) = stat.max {
+        if let Some(max) = max {
             valor.insert("max".into(), number(max));
         }
         match stat.kind {
@@ -2251,5 +2476,170 @@ Item Level: 50
         let qualquer = build_exchange_query("chaos", &[], Listing::Any, Some(5));
         assert_eq!(qualquer["query"]["status"]["option"], "any");
         assert_eq!(qualquer["query"]["minimum"], 5);
+    }
+
+    // ── achar o modificador do site (textos e ids de verdade, da lista do site de 02/12/2026) ──
+
+    /// Um pedaço da lista de verdade do site, com as armadilhas: a versão `(Local)`, o `increased` no lugar do
+    /// `reduced`, números no texto, plural, quebra de linha.
+    fn site() -> PriceData {
+        let grupo = |id: &str, pares: &[(&str, &str)]| RawStatGroup {
+            id: id.into(),
+            entries: pares
+                .iter()
+                .map(|(id, text)| RawStat { id: (*id).into(), text: (*text).into(), kind: String::new(), option: None })
+                .collect(),
+        };
+        let stats = vec![
+            grupo(
+                "explicit",
+                &[
+                    ("explicit.stat_3484657501", "# to Armour (Local)"),
+                    ("explicit.stat_809229260", "# to Armour"),
+                    ("explicit.stat_691932474", "# to Accuracy Rating (Local)"),
+                    ("explicit.stat_803737631", "# to Accuracy Rating"),
+                    ("explicit.stat_210067635", "#% increased Attack Speed (Local)"),
+                    ("explicit.stat_681332047", "#% increased Attack Speed"),
+                    ("explicit.stat_3639275092", "#% increased Attribute Requirements"),
+                    ("explicit.stat_2749595652", "#% chance for Skills to retain 40% of Glory on use"),
+                    ("explicit.stat_2913235441", "When you kill a Rare monster, you gain its Modifiers for 60 seconds"),
+                    ("explicit.stat_2541588185", "#% increased Duration (Charm)"),
+                    ("explicit.stat_1256719186", "#% increased Duration (Flask)"),
+                    ("explicit.stat_258119672", "# metre to Dodge Roll distance"),
+                    ("explicit.stat_1967051901", "Loads an additional bolt"),
+                    ("explicit.stat_849987426", "Allies in your Presence deal # to # added Attack Fire Damage"),
+                    ("explicit.stat_3035140377", "# to Level of all Attack Skills"),
+                    ("explicit.stat_2954116742|62310", "Allocates Incendiary"),
+                    // Dois ids que "dobram" no mesmo texto: a dobra não escolhe nenhum.
+                    ("explicit.dobra_a", "# Widget per Second"),
+                    ("explicit.dobra_b", "# Widgets per Seconds"),
+                ],
+            ),
+            grupo("implicit", &[("implicit.stat_3166002380", "Adds Ritual Altars to a Map \n# use remaining")]),
+            grupo("enchant", &[("enchant.stat_210067635", "#% increased Attack Speed (Local)")]),
+            grupo("sanctum", &[("sanctum.stat_1583320325", "#% increased Honour restored")]),
+        ];
+        PriceData::new(&stats, &[], &[])
+    }
+
+    const EXPLICITO: &[&str] = &["explicit", "fractured", "crafted", "desecrated"];
+
+    /// O id achado para a linha num item da classe dada.
+    fn achar(classe: &str, linha: &str) -> Option<LineMatch> {
+        site().match_line(linha, EXPLICITO, |key| preferred_qualifiers(classe, key))
+    }
+
+    fn id(classe: &str, linha: &str) -> String {
+        achar(classe, linha).map(|m| m.hit.id).unwrap_or_default()
+    }
+
+    #[test]
+    fn defesa_de_armadura_e_ataque_de_arma_usam_a_versao_local_do_site() {
+        // Defesa na peça de armadura: a do próprio item.
+        assert_eq!(id("Body Armours", "+16 to Armour"), "explicit.stat_3484657501");
+        assert_eq!(id("Shields", "+16 to Armour"), "explicit.stat_3484657501");
+        // No cinto a armadura é global.
+        assert_eq!(id("Belts", "+16 to Armour"), "explicit.stat_809229260");
+        // Na arma, velocidade de ataque e precisão são do item.
+        assert_eq!(id("Bows", "5% increased Attack Speed"), "explicit.stat_210067635");
+        assert_eq!(id("Quarterstaves", "+16 to Accuracy Rating"), "explicit.stat_691932474");
+        // Na luva e na aljava são globais, e no anel também.
+        assert_eq!(id("Gloves", "5% increased Attack Speed"), "explicit.stat_681332047");
+        assert_eq!(id("Gloves", "+16 to Accuracy Rating"), "explicit.stat_803737631");
+        assert_eq!(id("Quivers", "5% increased Attack Speed"), "explicit.stat_681332047");
+        assert_eq!(id("Rings", "+16 to Accuracy Rating"), "explicit.stat_803737631");
+        // A melhoria de qualidade da arma também é local.
+        let melhoria = site().match_line("7% increased Attack Speed", &["enchant", "explicit"], |key| {
+            preferred_qualifiers("Quarterstaves", key)
+        });
+        assert_eq!(melhoria.map(|m| m.hit.id).as_deref(), Some("enchant.stat_210067635"));
+    }
+
+    #[test]
+    fn reduced_vira_increased_com_o_sinal_trocado_na_busca() {
+        let achado = achar("Bows", "35% reduced Attribute Requirements").expect("o site tem a versão increased");
+        assert_eq!(achado.hit.id, "explicit.stat_3639275092");
+        assert!(achado.negated);
+        assert_eq!(achado.values, vec![35.0]);
+
+        // Na busca, "pelo menos 31% reduced" vira "no máximo -31% increased".
+        let plano = PricePlan {
+            stats: vec![StatFilter {
+                trade_id: achado.hit.id,
+                kind: StatKind::Stat,
+                text: "35% reduced Attribute Requirements".into(),
+                value: Some(35.0),
+                min: Some(31.0),
+                enabled: true,
+                negated: true,
+                ..StatFilter::default()
+            }],
+            ..PricePlan::default()
+        };
+        let corpo = build_search_query(&plano, Listing::Securable, None);
+        let filtro = &corpo["query"]["stats"][0]["filters"][0]["value"];
+        assert_eq!(filtro["max"], -31);
+        assert!(filtro["min"].is_null(), "sem máximo do jogador, sem mínimo no site: {filtro}");
+    }
+
+    #[test]
+    fn numero_escrito_no_texto_do_site_fica_no_lugar() {
+        let gloria = achar("Amulets", "20% chance for Skills to retain 40% of Glory on use").expect("acha");
+        assert_eq!(gloria.hit.id, "explicit.stat_2749595652");
+        assert_eq!(gloria.values, vec![20.0], "o 40 é do texto, não do item");
+        let unico = achar("Belts", "When you kill a Rare monster, you gain its Modifiers for 60 seconds").expect("acha");
+        assert_eq!(unico.hit.id, "explicit.stat_2913235441");
+        assert!(unico.values.is_empty());
+    }
+
+    #[test]
+    fn qualificador_de_patua_frasco_e_numero_melhorado() {
+        assert_eq!(id("Charms", "21% increased Duration"), "explicit.stat_2541588185");
+        assert_eq!(id("Life Flasks", "21% increased Duration"), "explicit.stat_1256719186");
+        // `+4(3)`: o valor de agora, sem o de antes da melhoria.
+        let melhorado = achar("Crossbows", "+4(3) to Level of all Attack Skills").expect("acha");
+        assert_eq!((melhorado.hit.id.as_str(), melhorado.values.as_slice()), ("explicit.stat_3035140377", &[4.0][..]));
+    }
+
+    #[test]
+    fn plural_an_additional_e_added_so_quando_da_um_id_so() {
+        assert_eq!(id("Boots", "+0.1 metres to Dodge Roll distance"), "explicit.stat_258119672");
+        let dois = achar("Crossbows", "Loads 2 additional bolts").expect("acha");
+        assert_eq!((dois.hit.id.as_str(), dois.values.as_slice()), ("explicit.stat_1967051901", &[2.0][..]));
+        assert_eq!(
+            id("Sceptres", "Allies in your Presence deal 9 to 13 additional Attack Fire Damage"),
+            "explicit.stat_849987426"
+        );
+        assert_eq!(achar("Rings", "3 Widgets per Second"), None, "dois ids no mesmo texto dobrado: nenhum");
+        assert_eq!(achar("Rings", "+16 to Frobnication"), None);
+    }
+
+    #[test]
+    fn duas_linhas_do_item_juntas_e_os_grupos_de_reliquia_e_megalomaniac() {
+        let tablet = parse_item(
+            "Item Class: Tablet\nRarity: Magic\nRitual Tablet\n--------\nItem Level: 80\n--------\n\
+             { Implicit Modifier }\nAdds Ritual Altars to a Map\n10 uses remaining\n--------\n",
+        )
+        .expect("é item");
+        let plano = build_plan(&tablet, &site(), FOLGA);
+        assert!(plano.unmatched.is_empty(), "{:?}", plano.unmatched);
+        let altar = plano.stats.iter().find(|s| s.trade_id == "implicit.stat_3166002380").expect("as duas linhas juntas");
+        assert_eq!((altar.text.as_str(), altar.value), ("Adds Ritual Altars to a Map\n10 uses remaining", Some(10.0)));
+
+        let reliquia = parse_item(
+            "Item Class: Relics\nRarity: Magic\nUrn Relic\n--------\nItem Level: 64\n--------\n9% increased Honour restored\n",
+        )
+        .expect("é item");
+        let plano = build_plan(&reliquia, &site(), FOLGA);
+        assert_eq!(plano.stats.iter().map(|s| s.trade_id.as_str()).collect::<Vec<_>>(), ["sanctum.stat_1583320325"]);
+
+        let joia = parse_item(
+            "Item Class: Jewels\nRarity: Unique\nMegalomaniac\nDiamond\n--------\nItem Level: 79\n--------\n\
+             { Enhancement }\nAllocates Incendiary() — Unscalable Value\n",
+        )
+        .expect("é item");
+        let plano = build_plan(&joia, &site(), FOLGA);
+        assert!(plano.unmatched.is_empty(), "{:?}", plano.unmatched);
+        assert!(plano.stats.iter().any(|s| s.trade_id == "explicit.stat_2954116742|62310"));
     }
 }

@@ -122,7 +122,7 @@ Medido no COSMIC (Pop!_OS 24.04, Wayland), com o jogo pelo Proton:
 
 | Função | Como o app faz | Em outros compositores |
 | --- | --- | --- |
-| Overlay sempre no topo, clique atravessando | `wlr-layer-shell`, camada `overlay`, região de entrada só nos botões | sway, Hyprland e KDE: igual. GNOME não tem: sem overlays (riscos) |
+| Overlay sempre no topo, clique atravessando | `wlr-layer-shell`, camada `overlay`, região de entrada só nos botões | sway, Hyprland e KDE: igual. GNOME não tem: janela comum sempre por cima, pelo X11, sem a região (nunca testado lá) |
 | Jogo em foco | XWayland com `x11rb`: classe `steam_app_2694490`, título `Path of Exile 2` | igual onde houver XWayland; sem ele, o app assume o jogo em foco |
 | Enviar tecla ao jogo | `/dev/uinput` | qualquer distribuição em que ele seja gravável; o `zwp_virtual_keyboard_v1` é a alternativa, não portada |
 | Atalho global | atalho do sistema chamando `guia-do-exilado --acao <id>` (o padrão) ou evdev | o portal `GlobalShortcuts` não existe no COSMIC |
@@ -307,10 +307,13 @@ dele.
 - o `gde-ui/src/machine.rs`, o único arquivo da interface, fora dos overlays, que sabe em qual sistema está (o `app.rs` e o
   `main.rs` não têm `#[cfg]`);
 - no `gde-platform`, uma pasta por sistema: o `lib.rs` escolhe entre `linux/` e o `unported.rs`, e a camada do Windows
-  entra como `windows/`, com as mesmas funções (`prepare_process`, `can_raise_windows`, `instance`, `programs`, `access`);
+  entra como `windows/`, com as mesmas funções (`prepare_process`, `can_raise_windows`, `programs`, `access`, `setup`). O
+  fuso, a instância única e o abrir pasta e link já funcionam lá, pelos crates `jiff`, `interprocess` e `open`;
 - o `Outside::quits`, que não compila sem classificar uma saída nova;
-- o contrato dos overlays (`gde-ui/src/overlays/mod.rs`), em que o `process.rs` e o `wire.rs` não têm nada de Linux (só o
-  `stage` depende do layer-shell).
+- o motor dos overlays inteiro, com o caminho da janela comum (`overlays/windowed.rs`), que é o do Windows; falta abrir o
+  processo dos overlays no `start_system` do Windows e não roubar o foco do jogo;
+- o atualizador, que já reconhece o portátil e o instalado e troca o `.exe` em uso, e o `cargo xtask pacotes --sistema
+  windows`, que gera os dois arquivos.
 
 Hoje, fora do Linux, o `start_system` do `machine.rs` devolve o app sem bandeja, foco do jogo, atalhos e overlays, com uma
 linha no `debug.log`.
@@ -339,47 +342,38 @@ linha no `debug.log`.
 
 1. [x] **Compilar para Windows daqui** (03/12/2026). Com o alvo `x86_64-pc-windows-gnu` e o `mingw-w64`,
    `cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu -- -D warnings` passa limpo e o `cargo build`
-   gera o `.exe`, que nunca foi aberto (não há Windows nem Wine na máquina de desenvolvimento). O
-   `.github/workflows/windows.yml` (à mão: clippy e testes no `windows-latest`) nunca rodou. Dois achados:
-   - o `.exe` sai como **programa de console** e abriria um terminal junto com o app: falta o
-     `#![windows_subsystem = "windows"]` no `src/main.rs`, pelo menos em release (muda como o `debug.log` e os erros de
-     abertura aparecem);
-   - o repositório **não tem `.gitattributes`**, e o Git do Windows troca o fim de linha para CRLF ao clonar. Os dados
-     embutidos (`include_str!`, parte lida com `split('\n')`) mudariam: quem clonar lá precisa do `core.autocrlf false`, ou
-     de um `.gitattributes`.
+   gera o `.exe`, que nunca foi aberto num Windows. A bateria inteira compilada para Windows passa no Wine (1.311 testes,
+   03/12/2026; ver `REGRAS.md`, "Como testar"). O `.github/workflows/windows.yml` (à mão: clippy e testes no
+   `windows-latest`) nunca rodou. Os dois achados de então estão resolvidos: o `.exe` de release é programa de janela, sem
+   console (`windows_subsystem`), e o `.gitattributes` deixa o fim de linha em LF ao clonar lá.
 2. [x] **A regra fora de `linux/`** (03/12/2026): `gde-platform/src/game_window.rs` reconhece a janela do jogo nos dois
    sistemas (`GameMatcher::new(Host::Linux)` ou `Host::Windows`, com a cascata da 0.6.0 e os casos dela como teste), e
    `gde-platform/src/vk.rs` traduz nome de tecla em código virtual do Windows, conferido contra a 0.6.0. No Linux, "Path of
    Exile 2023…" deixou de contar como o jogo.
-3. [ ] **Três falhas que no Windows dariam errado sem aviso:** o fuso (o `local_time` lê o `/etc/localtime`; no Windows
-   cairia em UTC, e os horários da Campanha sairiam errados); a busca do `Client.txt` (o `poe_paths` só conhece Steam e
-   Proton; falta o porte do `poe-paths.cjs` da 0.6.0, com as letras de unidade); e o atualizador (só conhece AppImage e
-   `.deb`; falta escolher o `.exe` na Release e trocar o executável em uso, que o Windows não deixa sobrescrever). A escolha
-   e a detecção se testam no Linux.
-4. [ ] **Overlays em janela comum.** Dá para desenvolver no Linux forçando o X11; o clique atravessando e o foco que não sai
-   do jogo só se conferem no Windows.
-5. [ ] **Peças pequenas:** abrir pasta e link (hoje só `xdg-open`), instância única (no Windows, named pipe), som do alarme
-   (`PlaySound`), bandeja, versão gravada no `.exe`, textos novos em português e inglês (jogo como administrador, atalho
-   já usado por outro programa). O ícone já vai no `.exe` (`build.rs` da raiz, 03/12/2026) e na janela; a bandeja do
-   Windows, quando vier, usa os mesmos PNG de `assets/icones/app/`.
-6. [ ] **Pacotes**, como acima.
-7. [ ] **A arquitetura pronta para o Windows** (revisão de 03/12/2026, a pedido): oito propostas, na `ARQUITETURA.md`,
-   "Para o Windows". Feitas em 03/12/2026:
-   - **a 4:** a ligação com o sistema saiu do `app.rs` para o `gde-ui/src/machine.rs`;
-   - **a 1:** o `gde-platform` ficou com uma pasta por sistema;
-   - **a 2:** as Configurações, a Ajuda e os Ajustes das abas desenham a descrição que o sistema entrega
-     (`gde-platform/src/hotkey_setup.rs`; a do Linux em `linux/setup.rs`), sem falar de `/dev/input`. A camada do Windows
-     entra com uma descrição dela: um modo só, e o aviso de "jogo como administrador".
-
-   Faltam, nesta ordem: a 6
-   (crate pronto para o fuso, a instância única e abrir pasta e link), a 5 (o atualizador), a 3 (o motor dos overlays com uma
-   tradução por sistema) e a 7 (empacotar sem bash). A 8 são peças pequenas, e uma delas é **conferir onde a 0.6.0 guarda a
-   config no Windows**: o `productName` "Guia do Exilado" do empacotador antigo pode ter levado a pasta para
-   `%APPDATA%\Guia do Exilado`, e aí os dois apps deixariam de dividir o `config.json`.
+3. [ ] **Três falhas que no Windows dariam errado sem aviso.** Duas resolvidas em 03/12/2026: o fuso (pelo `jiff`, que no
+   Windows lê o fuso do sistema) e o atualizador (o portátil e o instalado trocam o `.exe` em uso). Falta a busca do
+   `Client.txt`: o `poe_paths` só conhece Steam e Proton, e falta o porte do `poe-paths.cjs` da 0.6.0, com as letras de
+   unidade.
+4. [ ] **Overlays em janela comum.** O caminho existe (03/12/2026: `overlays/windowed.rs`) e foi conferido aqui pelo X11
+   (`cargo run -p gde-ui --example overlays -- janela`). Falta abrir o processo dos overlays no `start_system` do
+   Windows, não roubar o foco do jogo (`WS_EX_NOACTIVATE`, pelo `gde-win32`) e conferir lá o clique atravessando, a escala
+   de tela acima de 100% e mais de um monitor.
+5. [ ] **Peças pequenas:** som do alarme (`PlaySound`), bandeja, versão gravada no `.exe`, textos novos em português e inglês
+   (jogo como administrador, atalho já usado por outro programa). Abrir pasta e link e a instância única já funcionam lá
+   (crates `open` e `interprocess`, 03/12/2026). O ícone já vai no `.exe` (`build.rs` da raiz, 03/12/2026) e na janela; a
+   bandeja do Windows, quando vier, usa os mesmos PNG de `assets/icones/app/`.
+6. [ ] **Pacotes.** O `cargo xtask pacotes --sistema windows` (03/12/2026) gera o `Guia-do-Exilado-<versão>-portatil.exe` e o
+   `-instalador.exe` (NSIS, por usuário, sem administrador), também daqui do Linux. Falta pô-los no `release.yml` quando o
+   app funcionar lá, e decidir a assinatura do `.exe`.
+7. [x] **A arquitetura pronta para o Windows** (revisão de 03/12/2026, a pedido): as oito propostas da `ARQUITETURA.md`,
+   "Para o Windows", feitas no mesmo dia. Uma delas resolveu a dúvida da pasta da config: o `productName` "Guia do
+   Exilado" do empacotador antigo pode ter levado a 0.6.0 para `%APPDATA%\Guia do Exilado`, em vez de
+   `%APPDATA%\guia-do-exilado`; sem uma máquina com a 0.6.0 não dá para saber, então o app aceita as duas
+   (`gde-platform/src/paths.rs`).
 
 **Só no Windows:** o foco real do jogo, a tecla chegando ao jogo, os atalhos globais com o ESC devolvido, o jogo como
-administrador, a escala de tela com mais de um monitor, o overlay sem roubar o foco, o instalador, e os testes rodando lá
-(os que usam caminho do Linux, como `/tmp` e `/etc/localtime`, podem falhar).
+administrador, a escala de tela com mais de um monitor, o overlay sem roubar o foco, o instalador, o atualizador trocando o
+`.exe` em uso, e os testes rodando lá (no Wine, todos passam).
 
 **Aceite:** paridade com a 0.6.0 numa máquina com Windows, com os atalhos e a checagem de preço validados no jogo.
 
@@ -415,7 +409,7 @@ pela Fase 2 e no Windows pela Fase 4.
 | --- | --- |
 | Pouco testado dentro do jogo | Fase 2. Fase nenhuma fecha só com teste automático e captura |
 | Atalho global no Wayland depende do evdev, que lê o teclado inteiro | O padrão é o atalho do sistema, que não lê o teclado; o evdev é escolha do jogador, com as regras acima. Se o portal `GlobalShortcuts` chegar ao COSMIC, ele vira o caminho e o evdev, a reserva |
-| GNOME sem `wlr-layer-shell`: sem overlays | A reserva em janela comum sempre no topo sai do mesmo motor da Fase 4 |
+| GNOME sem `wlr-layer-shell` | A reserva em janela comum sempre no topo existe (03/12/2026, o caminho `windowed` do motor dos overlays), mas nunca foi aberta no GNOME |
 | A API 0.x do iced mudar | Versão fixa no `Cargo.lock`, subir de propósito. A cada subida, conferir se as cópias de `vendor/` ainda são precisas e tirá-las quando a versão publicada resolver |
 | Perder paridade sem perceber | O [checklist de paridade](#checklist-de-paridade) como porta das Fases 2 e 4 |
 | Os dois apps divergirem sobre o mesmo `config.json` | As regras de "Arquivos divididos com a 0.6.0"; nunca foram testados abertos juntos (Fase 2) |
@@ -429,8 +423,7 @@ pela Fase 2 e no Windows pela Fase 4.
 2. **`malloc_trim` ao fechar a janela:** levaria a bandeja de ~40 para ~30 MB, mas exige `unsafe`. O formato do crate do
    Windows (um crate pequeno, só daquele sistema) serviria para um crate só do Linux.
 3. **O `scripts/i18n-do-ts.py`:** apagar ou guardar como histórico (Fase 1).
-4. **Um `.gitattributes`** para quem for desenvolver no Windows (Fase 4).
-5. **Assinar o `.exe`** do Windows, para o aviso do SmartScreen: custa dinheiro (Fase 4).
+4. **Assinar o `.exe`** do Windows, para o aviso do SmartScreen: custa dinheiro (Fase 4).
 6. **Os defeitos que o porte corrigiu continuam na 0.6.0 em Electron**, que é o que roda no Windows: nomes de missão em
    português trocados, a revelação do profanado vazia, o cronômetro contando o tempo de mapa e encerrando a campanha no
    endgame, e leituras de item (sem identificação em português, tier `(Ranque: #)` e `(Tier: #, Lvl: #)`, `Twice

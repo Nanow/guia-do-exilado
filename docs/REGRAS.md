@@ -6,7 +6,7 @@ Valem para qualquer pessoa (ou IA) que contribua com o Guia do Exilado.
 
 - O projeto é mantido por **Nanow** desde 02/12/2026, no repositório `github.com/Nanow/guia-do-exilado`.
 - **Nunca** colocar nome real, e-mail pessoal, caminhos de pasta do usuário (`/home/...`, `C:\Users\...`) ou qualquer dado
-  pessoal em código, commits, issues, releases, documentação **ou binário**. O `scripts/empacotar-linux.sh` compila trocando
+  pessoal em código, commits, issues, releases, documentação **ou binário**. O `cargo xtask pacotes` compila trocando
   os caminhos da pasta pessoal por neutros e recusa empacotar se sobrar algum; build de release feito à mão não tem essa
   proteção.
 - Commits usam a identidade git do mantenedor.
@@ -17,8 +17,10 @@ Valem para qualquer pessoa (ou IA) que contribua com o Guia do Exilado.
 
 - Commit e push **só quando o mantenedor pedir**: o trabalho fica local e sobe em lotes.
 - **Versão nova só quando o mantenedor pedir.** O número fica em `version`, no `[workspace.package]` do `Cargo.toml`.
-- Os pacotes saem de `scripts/empacotar-linux.sh` (`.deb`, `.rpm`, AppImage, `.tar.gz` e `SHA256SUMS` em `dist/`). O
-  atualizador exige o SHA-256 que o GitHub publica para cada arquivo da Release, e só o AppImage se troca sozinho.
+- Os pacotes saem de `cargo xtask pacotes` (`.deb`, `.rpm`, AppImage, `.tar.gz` e `SHA256SUMS` em `dist/`; com
+  `--sistema windows`, o `-portatil.exe` e o `-instalador.exe`). O atualizador exige o SHA-256 que o GitHub publica para
+  cada arquivo da Release, e acha o seu pelo nome (`crates/gde-net/src/updater.rs`): se trocar o nome de um pacote, troque
+  lá também. Só se trocam sozinhos o AppImage e, no Windows, o portátil e o instalado.
 - O atualizador lê a última Release **deste** repositório (o `REPO` de `crates/gde-net/src/updater.rs`). Trocar o
   repositório de lugar exige trocar essa linha.
 - **Publicar uma versão** passa pelo `.github/workflows/release.yml`, que cria a Release só como **rascunho**:
@@ -110,12 +112,24 @@ cargo test --workspace --tests
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
-O `--tests` roda os mesmos testes sem ligar os 16 exemplos (`examples/`), que o `cargo test` sozinho liga só para provar que
+O `--tests` roda os mesmos testes sem ligar os 17 exemplos (`examples/`), que o `cargo test` sozinho liga só para provar que
 compilam; quem prova isso é o clippy com `--all-targets`, sem ligar nada. Não há teste em comentário (doctest) no projeto.
 
 - Sem o jogo: `GDE_USER_DATA` (pasta de dados separada) e `GDE_SNAPSHOT_DIR` + `GDE_TAB` (salva um PNG da tela e fecha); os
   exemplos do `gde-ui` desenham cada parte em PNG, sem janela. Ver [ARQUITETURA.md](ARQUITETURA.md).
 - Com o jogo: os exemplos do `gde-platform` (`log`, `foco`, `atalhos`) mostram o que o app enxerga.
+- Para o Windows, sem Windows: `cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu -- -D warnings` (com o
+  alvo do `rustup` e o `gcc-mingw-w64-x86-64`), e os testes compilados para Windows rodam no Wine (o do sistema ou o que vem
+  com o Proton), numa pasta de Wine só para isso, nunca a do jogo:
+
+  ```bash
+  cargo test -p gde-platform --lib --no-run --target x86_64-pc-windows-gnu   # mostra o caminho do .exe de teste
+  WINEPREFIX="$HOME/.wine-gde" wine <o .exe de teste> [filtro]
+  ```
+
+  O Wine não é o Windows (ele aceita, por exemplo, dois named pipes com o mesmo nome): o que passa lá ainda precisa do
+  `windows.yml` num Windows de verdade. Os overlays pela janela comum se conferem no Linux com
+  `cargo run -p gde-ui --example overlays -- janela`.
 - Toda mudança visível ao jogador deve ser conferida em captura antes da entrega.
 - **Dizer sempre o que não foi testado dentro do jogo.**
 

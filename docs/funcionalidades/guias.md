@@ -20,7 +20,7 @@ Código da tela em `crates/gde-ui/src/screens/guides/` (`mod.rs` a biblioteca e 
 - **Leitor:** barra fixa com "Voltar aos guias" e a trilha "Categoria / Guia"; índice "Neste guia" à esquerda; capa, botões de
   favorito e de ler mais tarde, minutos de leitura e "Capítulo N de M"; capítulos com botões Anterior/Próximo. Capítulo novo
   começa do topo. Reabrir o guia volta ao capítulo em que você parou; chegar ao último marca o guia como lido.
-- **Links** abrem no navegador (`xdg-open`), e só os que estão nos guias, só `https`. O botão **Copiar** de uma busca põe o texto
+- **Links** abrem no navegador padrão do sistema, e só os que estão nos guias, só `https`. O botão **Copiar** de uma busca põe o texto
   na área de transferência e mostra "Copiado"; se a cópia falha, aparece um aviso.
 - **Não conferido:** a aba usada com a mão (só foi vista em captura, nos dois idiomas e em três tamanhos), os links abrindo no
   navegador e a cópia. As buscas dos guias ainda não foram coladas no jogo.

@@ -31,7 +31,7 @@ criador fica só com `id` e `name`.
 - **Favoritas** ficam só neste computador, no arquivo `builds-favoritas.json` da pasta de dados (`~/.config/guia-do-exilado/`,
   ou a de `GDE_USER_DATA`). As do app 0.6.0 ficavam no `localStorage` do Electron e não vêm para cá. Com alguma favorita, a aba
   já abre nelas.
-- O app só abre endereço que está no catálogo, e só `https` (teste `so_abre_link_do_catalogo`; quem abre é o `xdg-open`).
+- O app só abre endereço que está no catálogo, e só `https` (teste `so_abre_link_do_catalogo`; quem abre é o navegador padrão do sistema).
 - **Não conferido:** a aba usada com a mão (só foi vista em captura, nos dois idiomas e em três tamanhos) e os links abrindo
   no navegador.
 

@@ -66,7 +66,8 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
 
 ## Por cima do jogo
 
-Os overlays rodam num processo à parte, pelo `wlr-layer-shell` (`crates/gde-ui/src/overlays/`). No GNOME não há overlays.
+Os overlays rodam num processo à parte, pelo `wlr-layer-shell` (`crates/gde-ui/src/overlays/`). No GNOME, que não o tem, vão em
+janela comum sempre por cima, pelo X11, sem a região de clique (nunca testado lá).
 
 O desenho de todos segue os canvas do modo design: "Janela de preço — redesenho" (02/12/2026) e "Overlays — redesenho"
 (03/12/2026). O que vale para todos: o mesmo cabeçalho (alça à esquerda, onde arrasta; título em versal; a tecla e o X à

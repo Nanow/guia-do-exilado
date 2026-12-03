@@ -94,5 +94,20 @@ cargo run -p gde-platform --example log                     # o Client.txt desta
 - [ ] O atualizador de ponta a ponta: pede uma Release com AppImage neste repositório (`Nanow/guia-do-exilado`).
 - [ ] A CI no GitHub: o `linux.yml` (à mão) e o `release.yml` (com uma tag) nunca rodaram lá. Os passos de conferência do
       `release.yml` só foram rodados nesta máquina, com um `gh` de mentira.
-- [ ] O `windows.yml` (à mão) nunca rodou. Os testes nunca rodaram no Windows: só o clippy, de forma cruzada, nesta máquina
-      (03/12/2026). Os testes que usam caminho do Linux (`/tmp/...`, o `/etc/localtime`) podem falhar lá.
+- [ ] O `windows.yml` (à mão) nunca rodou. Os testes nunca rodaram num Windows de verdade: só o clippy, de forma cruzada, e
+      os testes compilados para Windows no Wine, nesta máquina (03/12/2026).
+- [ ] O `cargo xtask pacotes` (03/12/2026) gerou aqui o `.deb`, o `.tar.gz` e o `-portatil.exe`; o `.rpm` e o AppImage
+      ficaram sem gerar (sem `rpmbuild` nem `appimagetool` nesta máquina) e só rodam na CI, que nunca rodou no GitHub. O
+      instalador NSIS nunca foi gerado nem aberto.
+
+## 8. Windows e overlays em janela comum (revisão para o Windows, 03/12/2026)
+
+- [ ] Os overlays em janela comum no **GNOME** (sem `wlr-layer-shell`, pelo XWayland): só foram conferidos no COSMIC,
+      forçando o caminho (`GDE_OVERLAYS=janela`), com o HUD do exemplo `overlays` (lugar, tamanho e altura seguindo o
+      conteúdo). Os popups, os menus com teclado, a janela de preço, os widgets e o arrasto do HUD por esse caminho, nunca.
+- [ ] Num Windows: o portátil e o instalado se atualizando (o `.exe` em uso renomeado para `.old` e apagado na abertura
+      seguinte; o app novo esperando o antigo fechar), o instalador (pasta por usuário, atalhos, desinstalar), a instância
+      única pelo named pipe (no Wine, o pedido de primeira instância do pipe não vale; num Windows, deve valer), abrir pasta
+      e link pelo `ShellExecuteW`, o fuso do sistema, e o `.exe` de release abrindo sem console.
+- [ ] Num Windows com a 0.6.0 instalada: qual pasta ela usa (`%APPDATA%\guia-do-exilado` ou `%APPDATA%\Guia do Exilado`), e
+      que o app em Rust lê a mesma config.

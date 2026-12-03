@@ -16,7 +16,7 @@ próprio, listado em "Onde está cada coisa".
    entrar está pronto: o `trait Platform` e a função `start_system` (ver [ARQUITETURA.md](ARQUITETURA.md)).
 3. **Quase nada foi usado dentro do jogo:** só o HUD, em 01/12/2026 (aparecer por cima do jogo, as setas, fechar e religar,
    arrastar, o foco indo e voltando). O que falta conferir: [TESTES_PENDENTES.md](TESTES_PENDENTES.md).
-4. **Testes:** `cargo test --workspace` com 1.311 testes passando (28 do `gde-importar`), e `cargo clippy --workspace --all-targets -- -D warnings`
+4. **Testes:** `cargo test --workspace` com 1.319 testes passando (28 do `gde-importar`), e `cargo clippy --workspace --all-targets -- -D warnings`
    limpo (02/12/2026).
 5. **Mantido por Nanow desde 02/12/2026**, em `github.com/Nanow/guia-do-exilado`. O atualizador lê as Releases daqui, e não
    as do app 0.6.0 em Electron: publicar aqui não afeta quem usa aquele app no Windows. Subir só quando o mantenedor mandar.
@@ -33,13 +33,6 @@ próprio, listado em "Onde está cada coisa".
   previsível (ver [SEGURANCA.md](SEGURANCA.md), "Pontos conhecidos").
 - No GNOME (sem `wlr-layer-shell`) não há overlays; a reserva de janela comum sempre no topo não existe.
 - O app regrava o `config.json` uma vez na abertura (o Electron grava `1` onde o Rust grava `1.0`): inofensivo.
-- **Checagem de preço, modificadores** (revisão de 02/12/2026, com a lista real do site e os itens de `tests/itens/`): ~8% dos
-  prefixos e sufixos não viram filtro e só aparecem contados como "não reconhecida(s)". Causas: "reduced" no item contra
-  "increased" no site (o "reduced Attribute Requirements" está em 39 das 43 classes do Craft), número fixo no texto do site
-  ("40% of Glory", "within 2m", o "60 seconds" do Headhunter), singular e plural, "(Charm)"/"(Flask)", o "+4(3)" de valor
-  aumentado e o grupo `sanctum` das relíquias. E 8 modificadores locais de armadura e arma (Armour, Evasion, Energy Shield,
-  Attack Speed, Accuracy, Block) usam o id global do site em vez do "(Local)". Tudo em `crates/gde-core/src/price.rs`
-  (`build_plan`, `types_for`); os testes de preço usam uma lista do site feita à mão, com 6 modificadores.
 - O `scripts/atalhos-cosmic.py` registra o `Ctrl+D` e o `Ctrl+Alt+D` da checagem de preço no desktop (decisão do mantenedor,
   02/12/2026). Eles valem fora do jogo também: o terminal e o navegador deixam de receber essas teclas. Para tirar:
   `python3 -I scripts/atalhos-cosmic.py priceCheck= priceLocked=`.
@@ -55,6 +48,13 @@ resistências, como diz o texto do jogo, e não mais uma ([funcionalidades/craft
 estrela das chances passaram a ser por tipo, não por família. Antes, numa varinha, o Fire, o Cold, o Lightning, o Chaos e o
 Spell Physical Damage viravam uma linha só, e os tiers de cintos, amuletos e cajados saíam errados. A regra do jogo (um por
 família no item) não mudou. Detalhes: [funcionalidades/craft.md](funcionalidades/craft.md), "Família e tipo".
+
+**Checagem de preço, todos os prefixos e sufixos viram filtro** (a pedido, depois da revisão com a lista real do site): ~8%
+das linhas eram só contadas como "não reconhecida(s)" (o "reduced" que o site escreve "increased", o número fixo no texto do
+site, plural, "(Charm)", o "+4(3)", as relíquias), e 8 modificadores de armadura e arma achavam a versão global do site em
+vez da "(Local)". Hoje 856 de 858 linhas acham; as duas que sobram o site não tem. O cliente em português traduz os
+"reduzidos" pela frase oficial do PoE2DB. **Nenhuma busca com esses filtros foi feita no site de verdade.** Detalhes:
+[funcionalidades/checagem-preco.md](funcionalidades/checagem-preco.md), "Do texto do item ao modificador do site".
 
 ## Próximos passos
 

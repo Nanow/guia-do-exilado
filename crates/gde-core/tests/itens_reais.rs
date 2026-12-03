@@ -496,6 +496,129 @@ fn no_texto_basico_a_linha_sem_numero_derruba_a_secao() {
 
 // ─────────────────────────── checagem de preço ───────────────────────────
 
+/// Um pedaço da lista **de verdade** do site de trade (textos e ids copiados da lista de 02/12/2026), com as linhas
+/// dos itens daqui que o texto do jogo não acha direto: a versão `(Local)`, o `increased` no lugar do `reduced`, o
+/// número fixo no texto, o plural, o `(Charm)`, a frase de duas linhas, o grupo da relíquia.
+fn site_de_verdade() -> PriceData {
+    let grupo = |id: &str, pares: &[(&str, &str)]| RawStatGroup {
+        id: id.into(),
+        entries: pares
+            .iter()
+            .map(|(id, text)| gde_core::price::RawStat {
+                id: (*id).into(),
+                text: (*text).into(),
+                kind: String::new(),
+                option: None,
+            })
+            .collect(),
+    };
+    let stats = vec![
+        grupo(
+            "explicit",
+            &[
+                ("explicit.stat_3299347043", "# to maximum Life"),
+                ("explicit.stat_4052037485", "# to maximum Energy Shield (Local)"),
+                ("explicit.stat_4015621042", "#% increased Energy Shield"),
+                ("explicit.stat_3639275092", "#% increased Attribute Requirements"),
+                ("explicit.stat_3489782002", "# to maximum Energy Shield"),
+                ("explicit.stat_210067635", "#% increased Attack Speed (Local)"),
+                ("explicit.stat_681332047", "#% increased Attack Speed"),
+                ("explicit.stat_388617051", "#% increased Charges per use"),
+                ("explicit.stat_849987426", "Allies in your Presence deal # to # added Attack Fire Damage"),
+                ("explicit.stat_2541588185", "#% increased Duration (Charm)"),
+                ("explicit.stat_1345835998", "Deferring Favours at Ritual Altars in Map costs #% increased Tribute"),
+                ("explicit.stat_1256719186", "#% increased Duration (Flask)"),
+                ("explicit.stat_2913235441", "When you kill a Rare monster, you gain its Modifiers for 60 seconds"),
+                ("explicit.stat_2954116742|40990", "Allocates Exposed to the Storm"),
+                ("explicit.stat_2954116742|62310", "Allocates Incendiary"),
+            ],
+        ),
+        grupo(
+            "implicit",
+            &[
+                ("implicit.stat_1416292992", "Has # Charm Slot"),
+                ("implicit.stat_3166002380", "Adds Ritual Altars to a Map \n# use remaining"),
+            ],
+        ),
+        grupo("crafted", &[("crafted.stat_3035140377", "# to Level of all Attack Skills")]),
+        grupo("enchant", &[("enchant.stat_210067635", "#% increased Attack Speed (Local)")]),
+        grupo(
+            "sanctum",
+            &[
+                ("sanctum.stat_2363402715", "Fountains have #% chance to grant double Sacred Water"),
+                ("sanctum.stat_1583320325", "#% increased Honour restored"),
+            ],
+        ),
+    ];
+    PriceData::new(&stats, &[], &[])
+}
+
+/// Até 02/12/2026 cada uma destas linhas virava "linha não reconhecida" (só contada na janela) ou achava a versão
+/// global do site, que não acha o item na busca. A lista do site aqui é um pedaço da de verdade.
+#[test]
+fn as_linhas_dos_itens_reais_acham_o_modificador_certo_do_site() {
+    let site = site_de_verdade();
+    let casos: &[(&str, &str, &str, &str, bool)] = &[
+        // (item, linha, id esperado, grupo, sentido trocado)
+        (ARCO, "35% reduced Attribute Requirements", "explicit.stat_3639275092", "explicit", true),
+        (ARMADURA, "30% reduced Attribute Requirements", "explicit.stat_3639275092", "explicit", true),
+        (ARMADURA, "+24 to maximum Energy Shield", "explicit.stat_4052037485", "explicit", false),
+        (BOTAS, "+47 to maximum Energy Shield", "explicit.stat_4052037485", "explicit", false),
+        (BASTAO, "7% increased Attack Speed", "enchant.stat_210067635", "enchant", false),
+        (BASTAO, "11% increased Attack Speed", "explicit.stat_210067635", "explicit", false),
+        (BESTA_AVANCADA, "+4(3) to Level of all Attack Skills", "crafted.stat_3035140377", "crafted", false),
+        (CETRO, "Allies in your Presence deal 9 to 13 additional Attack Fire Damage", "explicit.stat_849987426", "explicit", false),
+        (CINTO_UNICO, "Has 2 Charm Slots", "implicit.stat_1416292992", "implicit", false),
+        (
+            CINTO_UNICO,
+            "When you kill a Rare monster, you gain its Modifiers for 60 seconds",
+            "explicit.stat_2913235441",
+            "explicit",
+            false,
+        ),
+        (FRASCO, "26% reduced Charges per use", "explicit.stat_388617051", "explicit", true),
+        (PATUA, "21% increased Duration", "explicit.stat_2541588185", "explicit", false),
+        (PATUA, "19% reduced Charges per use", "explicit.stat_388617051", "explicit", true),
+        (RELIQUIA, "Fountains have 6% chance to grant double Sacred Water", "sanctum.stat_2363402715", "sanctum", false),
+        (RELIQUIA, "9% increased Honour restored", "sanctum.stat_1583320325", "sanctum", false),
+        (TABLET, "Adds Ritual Altars to a Map\n10 uses remaining", "implicit.stat_3166002380", "implicit", false),
+        (
+            TABLET,
+            "Deferring Favours at Ritual Altars in Map costs 28% reduced Tribute",
+            "explicit.stat_1345835998",
+            "explicit",
+            true,
+        ),
+        (JOIA_UNICA, "Allocates Incendiary()", "explicit.stat_2954116742|62310", "explicit", false),
+        (JOIA_UNICA, "Allocates Exposed to the Storm()", "explicit.stat_2954116742|40990", "explicit", false),
+    ];
+    for (item, linha, id, grupo, trocado) in casos {
+        let plano = build_plan(&ler(item), &site, 10.0);
+        let filtro = plano
+            .stats
+            .iter()
+            .find(|stat| stat.text == *linha)
+            .unwrap_or_else(|| panic!("{linha:?} não virou filtro; não reconhecidas: {:?}", plano.unmatched));
+        assert_eq!(
+            (filtro.trade_id.as_str(), filtro.tag.as_str(), filtro.negated),
+            (*id, *grupo, *trocado),
+            "{linha:?}"
+        );
+        assert!(!plano.unmatched.contains(&(*linha).to_string()), "{linha:?}");
+    }
+
+    // O "reduced" vai para a busca com o sinal trocado: pelo menos 31% reduced = no máximo -31% increased.
+    let mut plano = build_plan(&ler(ARCO), &site, 10.0);
+    for stat in &mut plano.stats {
+        stat.enabled = stat.trade_id == "explicit.stat_3639275092";
+    }
+    let corpo = build_search_query(&plano, config::Listing::Securable, None);
+    let filtro = &corpo["query"]["stats"][0]["filters"][0];
+    assert_eq!(filtro["id"], "explicit.stat_3639275092");
+    assert_eq!(filtro["value"]["max"], -31, "{filtro}");
+    assert!(filtro["value"]["min"].is_null(), "{filtro}");
+}
+
 /// As listas do site de trade, só com os modificadores que os itens daqui têm.
 fn dados_do_trade() -> PriceData {
     let texto = |id: &str, texto: &str| gde_core::price::RawStat {

@@ -107,7 +107,8 @@ O que acontece a cada aperto:
   tem teclado): a lista rola com a roda.
 - **Modificadores:** cada um com mínimo e máximo, e o tier colorido (T1 verde, T2 amarelo, T3 laranja; na 0.6.0 eram T1
   amarelo cheio, T2 verde e T3 dourado simples). Botões **Recolher/Expandir** e **Ocultos (N)**. As linhas que o site não
-  reconhece são só contadas ("N linha(s) do item não reconhecida(s)").
+  tem são só contadas ("N linha(s) do item não reconhecida(s)"). Como cada linha acha o modificador do site: "Do texto do
+  item ao modificador do site", abaixo.
 - **Opções da busca:** anunciado há (qualquer data, último dia, 3 dias, 1 semana, 2 semanas, 1 mês, 2 meses), preço em
   (qualquer moeda, Exalted, Chaos, Divine) e tipo de anúncio (Compra imediata, Compra imediata + presencial, Vendedor online,
   Qualquer; o padrão vem de Configurações → Preço).
@@ -148,6 +149,46 @@ Modelo do Exiled Exchange 2, com a mesma regra da 0.6.0: **nenhum modificador ve
 
 O mínimo de cada filtro fica abaixo do valor do item, pela **Folga dos filtros** (Configurações → Preço; 10% de fábrica, de 0 a
 30%). Com a faixa do tier conhecida, desce uma fração da faixa, sem passar do mínimo do tier.
+
+## Do texto do item ao modificador do site
+
+Cada linha de modificador do item vira um filtro só se o app achar o modificador dela na lista do site de trade
+(`PriceData::match_line`, em `crates/gde-core/src/price.rs`). O texto que o jogo copia nem sempre é o da lista do site, e
+até 02/12/2026 o app só comparava o texto exato (com os números trocados por `#`). Na revisão desse dia, com a lista real do
+site e todos os prefixos e sufixos do PoE2DB, ~8% das linhas não viravam filtro e 8 modificadores achavam a versão errada.
+Desde então, as tentativas, da mais fiel para a menos:
+
+1. **O texto exato**, com a versão que o site guarda para aquele tipo de item na frente:
+   - **`(Local)`:** na peça de armadura (corpo, elmo, luvas, botas, escudo, broquel, foco), a defesa e o bloqueio
+     (`+# to Armour`, `#% increased Evasion Rating`, `+# to maximum Energy Shield`, `#% increased Block chance`); na arma,
+     tudo o que tiver versão local (`#% increased Attack Speed`, `+# to Accuracy Rating`, `Culling Strike`). Nas luvas, na
+     aljava e na bijuteria, velocidade de ataque e precisão continuam globais. Antes o app sempre usava a global, e o filtro,
+     marcado, não achava o item;
+   - `(Charm)` no patuá, `(Flask)` no frasco, `(Jewel)` na joia, `(Gold Piles)` na tablet e no waystone.
+2. **O sentido trocado:** o jogo escreve `15% reduced Attribute Requirements` e o site só tem `#% increased Attribute
+   Requirements`, com valor negativo (o "reduced Attribute Requirements" existe em 39 das 43 classes do Craft). A janela
+   mostra a linha, o mínimo e o máximo como o item escreve; a busca manda com o sinal trocado: "pelo menos 31% reduced" vai
+   como `max: -31`.
+3. **Os números que o site escreve no texto:** `#% chance for Skills to retain 40% of Glory on use`, `... within 2m`,
+   `... at least 10 Combo`, e o `for 60 seconds` do Headhunter. O app tenta deixar os números do item no lugar, dos que deixam
+   menos para os que deixam mais; o que fica no texto não vira filtro.
+4. **Qualquer qualificador**, se der um id só.
+5. **O texto "dobrado"**, se der um id só: plural e singular (`0.1 metres` × `# metre`, `Charm Slots` × `Charm Slot`,
+   `10 uses remaining` × `# use remaining`), `2 additional bolts` × `an additional bolt`, `additional` × `added` (o cetro:
+   `Allies in your Presence deal # to # added Attack Fire Damage`).
+
+E ainda: o número com melhoria (`+4(3)`) entra com o valor de agora; a frase do site com quebra de linha (`Adds Ritual Altars
+to a Map` + `# use remaining`, da tablet) junta as duas linhas do item num filtro só; a relíquia procura no grupo `sanctum`
+do site; e o `Allocates Incendiary()` da Megalomaniac (cabeçalho `{ Enhancement }`) acha o explícito `Allocates Incendiary`.
+
+**Cliente em português:** antes de tudo isso, o item é traduzido para o inglês pela lista do site em português. O que ela não
+tem (os `reduzidos`, que o site só escreve como `aumentado`) vem da frase oficial do PoE2DB, `assets/data/modificadores.tsv`.
+
+**O que continua sem filtro**, porque o site não tem a frase: dos prefixos e sufixos do PoE2DB, só o `#% chance to Daze on
+Hit` e o `#% chance for Attack Hits to apply Incision` (o site tem `Attack Hits apply Incision`, sem chance), os dois
+profanados de luvas; e, nos itens de teste, o texto da runa `Forged by the Passion of Aldur`. Conferido com a lista do site
+de 02/12/2026: 856 das 858 linhas (tipo de item × texto) acham o modificador. **Nenhuma busca com esses filtros foi feita no
+site de verdade.**
 
 ## A rede
 
@@ -255,6 +296,8 @@ saíram para o site de verdade.
 - [ ] A prévia ao passar o mouse no olho.
 - [ ] Fechar ao afastar o mouse, e o Ctrl segurado mantendo aberta.
 - [ ] Em fullscreen sem bordas: o aviso, e fechar pelo atalho.
+- [ ] Marcar um filtro de defesa local (`+# to Armour` num peitoral), de velocidade de ataque numa arma e um `reduced`
+      (`reduced Attribute Requirements`) e pesquisar: o site acha itens? O "Trade ↗" abre a busca com os filtros certos?
 
 ## Limitações
 

@@ -95,13 +95,21 @@ pub fn num(n: f64, lang: UiLang) -> String {
 /// `1,5 div` ou `420 ex`: a unidade mais legível, na moeda núcleo escolhida.
 pub fn format_div(div: Option<f64>, core: CoreCurrency, values: &CurrencyValues, lang: UiLang) -> String {
     let Some(div) = div else { return "—".to_owned() };
-    let per_div = values.rates.get(core_id(core)).copied();
-    match per_div {
-        Some(taxa) if div < 0.8 => {
-            let unidade = if core == CoreCurrency::Exalted { "ex" } else { "c" };
-            format!("{} {unidade}", num(div * taxa, lang))
-        }
-        _ => format!("{} div", num(div, lang)),
+    let (quantia, moeda) = best_unit(div, core, values);
+    let unidade = match moeda {
+        "exalted" => "ex",
+        "chaos" => "c",
+        _ => "div",
+    };
+    format!("{} {unidade}", num(quantia, lang))
+}
+
+/// A moeda em que um valor em Divine se lê melhor, e quanto dela: abaixo de 0,8 div, a moeda núcleo (quando o câmbio
+/// dela é conhecido); daí para cima, Divine. A moeda volta como o id do poe.ninja (`divine`, `exalted`, `chaos`).
+pub fn best_unit(div: f64, core: CoreCurrency, values: &CurrencyValues) -> (f64, &'static str) {
+    match values.rates.get(core_id(core)).copied() {
+        Some(taxa) if div < 0.8 => (div * taxa, core_id(core)),
+        _ => (div, "divine"),
     }
 }
 

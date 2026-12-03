@@ -184,6 +184,11 @@ const GAME_WORDS: &[(&str, &str, &str)] = &[
     ("exalted", "exalted", "exaltado"),
     ("chaos", "chaos", "caos"),
     ("divine", "divine", "divino"),
+    // As mesmas moedas pelo nome inteiro, como o site de trade escreve no filtro de preço (nome próprio: com as
+    // maiúsculas do jogo).
+    ("exalted orb", "Exalted Orb", "Orbe Exaltado"),
+    ("chaos orb", "Chaos Orb", "Orbe do Caos"),
+    ("divine orb", "Divine Orb", "Orbe Divino"),
     // Propriedades do waystone (tabela de textos do cliente em pt-BR, a mesma do `item_lang.rs`).
     ("item rarity", "item rarity", "raridade de itens"),
     ("monster rarity", "monster rarity", "raridade de monstros"),

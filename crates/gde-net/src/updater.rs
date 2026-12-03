@@ -1,4 +1,4 @@
-//! O atualizador — porte de `electron/updater.cjs` para o Linux.
+//! O atualizador — porte de `electron/updater.cjs`.
 //!
 //! Lê a última Release do GitHub e decide pelo jeito como o app foi instalado ([`Install`]):
 //!
@@ -6,7 +6,15 @@
 //!   o próprio GitHub informa para cada arquivo; sem ele a atualização é recusada, como no app em Electron), marca
 //!   como executável, troca pelo atual com um `rename` (atômico na mesma pasta) e reabre;
 //! - **`.deb`/`.rpm`** só avisam: quem atualiza é o gerenciador de pacotes;
-//! - **binário solto** (`cargo run`, cópia avulsa) só verifica.
+//! - no Windows, o **portátil** e o **instalado** baixam o `-portatil.exe` da Release (o mesmo programa nos dois: o
+//!   instalador só põe o `.exe` numa pasta do jogador e cria os atalhos), conferem do mesmo jeito e trocam o `.exe` em
+//!   uso: o Windows não deixa gravar por cima dele, mas deixa renomeá-lo ([`replace_running`]);
+//! - **binário solto** (`cargo run`, cópia avulsa no Linux) só verifica.
+//!
+//! **Os nomes dos arquivos na Release** (decididos na revisão para o Windows, 03/12/2026), que é por onde cada sistema acha
+//! o seu: `Guia_do_Exilado-<versão>-<arquitetura>.AppImage`, `guia-do-exilado-<versão>-linux-<arquitetura>.tar.gz`, o `.deb`
+//! e o `.rpm` (o `cargo xtask pacotes`), `Guia-do-Exilado-<versão>-portatil.exe` e `Guia-do-Exilado-<versão>-instalador.exe`.
+//! Os dois do Windows terminam como os da 0.6.0 (`portatil.exe`, `instalador.exe`).
 //!
 //! O endereço do repositório é endereço de serviço (`docs/MIGRACAO_RUST.md`, "Fora do escopo"): o jogador nunca o vê
 //! nem o clica. Tudo sai por uma lista fechada de hosts, inclusive cada salto de redirecionamento do download.
@@ -42,7 +50,7 @@ pub enum UpdateError {
     Net(NetError),
     /// A Release não tem o arquivo deste tipo de instalação.
     NoAsset,
-    /// Não deu para gravar ao lado do AppImage (pasta sem permissão, disco cheio).
+    /// Não deu para gravar ao lado do app (pasta sem permissão, disco cheio).
     Disk,
     /// Esta instalação não se atualiza sozinha (pacote ou binário solto).
     NotSelfUpdating,
@@ -138,6 +146,14 @@ pub enum PackageKind {
     Rpm,
 }
 
+/// O desinstalador que o instalador do Windows deixa ao lado do `.exe` (`empacotamento/windows/instalador.nsi`): é por
+/// ele que o app sabe que foi instalado, e não copiado.
+pub const WINDOWS_UNINSTALLER: &str = "desinstalar.exe";
+
+/// O argumento com que o app reabre depois de se atualizar: o novo espera o antigo soltar a instância única antes de
+/// abrir (quem espera é o `gde-ui`, ao pegar a instância).
+pub const AFTER_UPDATE: &str = "--depois-de-atualizar";
+
 /// Como o app foi instalado — o que decide se ele se atualiza sozinho.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Install {
@@ -145,6 +161,11 @@ pub enum Install {
     AppImage(PathBuf),
     /// Instalado por pacote do sistema: só avisa que há versão nova.
     Package(PackageKind),
+    /// Windows: o `.exe` avulso (o `-portatil.exe` da Release), trocado no lugar.
+    Portable(PathBuf),
+    /// Windows: posto pelo instalador (com o [`WINDOWS_UNINSTALLER`] ao lado). A instalação é por usuário, numa pasta
+    /// dele, e o `.exe` é trocado no lugar, como o portátil.
+    Installed(PathBuf),
     /// `cargo run` ou binário avulso: só verifica.
     Loose,
 }
@@ -155,26 +176,70 @@ impl Install {
         match self {
             Self::AppImage(_) => "update.kind.appimage",
             Self::Package(_) => "update.kind.package",
+            Self::Portable(_) => "update.kind.portable",
+            Self::Installed(_) => "update.kind.installed",
             Self::Loose => "update.kind.dev",
+        }
+    }
+
+    /// A chave do dicionário que explica como esta instalação se atualiza.
+    pub const fn how(&self) -> &'static str {
+        match self {
+            Self::AppImage(_) => "update.how.appimage",
+            Self::Package(_) => "update.how.package",
+            Self::Portable(_) => "update.how.portable",
+            Self::Installed(_) => "update.how.installed",
+            Self::Loose => "update.how.loose",
         }
     }
 
     /// Esta instalação baixa e troca a versão sozinha?
     pub const fn self_updating(&self) -> bool {
-        matches!(self, Self::AppImage(_))
+        self.target().is_some()
+    }
+
+    /// O arquivo que a atualização troca: o AppImage ou o `.exe`.
+    pub const fn target(&self) -> Option<&PathBuf> {
+        match self {
+            Self::AppImage(path) | Self::Portable(path) | Self::Installed(path) => Some(path),
+            Self::Package(_) | Self::Loose => None,
+        }
     }
 
     /// O tipo desta instalação, lido do ambiente e do sistema.
     pub fn current() -> Self {
+        let exe = std::env::current_exe().ok();
+        if cfg!(windows) {
+            let uninstaller = exe.as_deref().and_then(Path::parent).is_some_and(|dir| dir.join(WINDOWS_UNINSTALLER).is_file());
+            return detect_windows(exe.as_deref(), uninstaller);
+        }
         let appimage = std::env::var_os("APPIMAGE").map(PathBuf::from);
         let appdir = std::env::var_os("APPDIR").map(PathBuf::from);
-        let exe = std::env::current_exe().ok();
         let dpkg = Path::new("/var/lib/dpkg/info").join(format!("{PACKAGE}.list")).exists();
         detect(appimage.as_deref(), appdir.as_deref(), exe.as_deref(), dpkg)
     }
 }
 
-/// O tipo de instalação, sem olhar o sistema (testável).
+/// O tipo de instalação no Windows, sem olhar o sistema (testável): o `.exe` compilado num projeto (`target\debug`,
+/// `target\release`, com ou sem o alvo no meio) é solto; com o desinstalador ao lado, instalado; o resto, portátil.
+pub fn detect_windows(exe: Option<&Path>, uninstaller_beside: bool) -> Install {
+    let Some(exe) = exe else { return Install::Loose };
+    // As pastas pelo texto, com as duas barras: assim a regra também se testa fora do Windows.
+    let text = exe.to_string_lossy();
+    let folders: Vec<&str> = text.split(['/', '\\']).filter(|part| !part.is_empty()).collect();
+    let folders = folders.split_last().map_or(&[][..], |(_, folders)| folders);
+    let built = folders.last().is_some_and(|name| name.eq_ignore_ascii_case("debug") || name.eq_ignore_ascii_case("release"));
+    if built && folders.iter().any(|name| name.eq_ignore_ascii_case("target")) {
+        return Install::Loose;
+    }
+    if uninstaller_beside {
+        Install::Installed(exe.to_path_buf())
+    } else {
+        Install::Portable(exe.to_path_buf())
+    }
+}
+
+/// O tipo de instalação no Linux, sem olhar o sistema (testável).
 ///
 /// - AppImage: o `$APPIMAGE` (caminho absoluto do arquivo) e o executável **dentro** do `$APPDIR` em que o AppImage
 ///   se montou — um `$APPIMAGE` herdado de outro programa não conta;
@@ -195,9 +260,24 @@ pub fn detect(appimage: Option<&Path>, appdir: Option<&Path>, exe: Option<&Path>
     Install::Loose
 }
 
+/// O arquivo desta instalação na Release: o AppImage no Linux, o `-portatil.exe` no Windows (o instalado também: é o
+/// mesmo programa). `None` para quem não se atualiza sozinho.
+pub fn pick_asset<'r>(assets: &'r [Asset], install: &Install, arch: &str) -> Option<&'r Asset> {
+    match install {
+        Install::AppImage(_) => pick_by_ending(assets, ".appimage", arch),
+        Install::Portable(_) | Install::Installed(_) => pick_by_ending(assets, "portatil.exe", arch),
+        Install::Package(_) | Install::Loose => None,
+    }
+}
+
 /// O AppImage desta máquina na Release: termina em `.AppImage`; com mais de um, o da arquitetura.
 pub fn pick_appimage<'r>(assets: &'r [Asset], arch: &str) -> Option<&'r Asset> {
-    let images: Vec<&Asset> = assets.iter().filter(|asset| asset.name.to_lowercase().ends_with(".appimage")).collect();
+    pick_by_ending(assets, ".appimage", arch)
+}
+
+/// O arquivo cujo nome termina em `ending` (sem diferença de maiúsculas); com mais de um, o da arquitetura.
+fn pick_by_ending<'r>(assets: &'r [Asset], ending: &str, arch: &str) -> Option<&'r Asset> {
+    let images: Vec<&Asset> = assets.iter().filter(|asset| asset.name.to_lowercase().ends_with(ending)).collect();
     let marks: &[&str] = match arch {
         "x86_64" => &["x86_64", "amd64", "x64"],
         "aarch64" => &["aarch64", "arm64"],
@@ -274,17 +354,43 @@ pub fn replace(verified: &Path, target: &Path) -> Result<(), UpdateError> {
     })
 }
 
-/// Abre de novo o AppImage depois que este processo sair: um `sh` espera o processo atual acabar (a trava de
-/// instância única é dele) e então troca de lugar com o app novo. Os argumentos vão separados, sem passar por texto
-/// de comando.
-pub fn relaunch(appimage: &Path) -> std::io::Result<()> {
+/// O nome que o `.exe` em uso ganha durante a troca ([`replace_running`]).
+pub fn old_path(target: &Path) -> PathBuf {
+    let mut old = target.as_os_str().to_owned();
+    old.push(".old");
+    PathBuf::from(old)
+}
+
+/// Troca o `.exe` em uso pelo arquivo conferido. O Windows não deixa gravar por cima de um executável aberto, mas deixa
+/// renomeá-lo: o atual vira `<nome>.old`, o novo toma o nome, e o `.old` é apagado na abertura seguinte
+/// ([`clean_old`]). Se o segundo passo falha, o atual volta ao nome dele.
+pub fn replace_running(verified: &Path, target: &Path) -> Result<(), UpdateError> {
+    let old = old_path(target);
+    // Sobra de uma troca anterior que não chegou a ser apagada (o app antigo ainda aberto, por exemplo).
+    let _ = std::fs::remove_file(&old);
+    let fail = || {
+        let _ = std::fs::remove_file(verified);
+        UpdateError::Disk
+    };
+    std::fs::rename(target, &old).map_err(|_| fail())?;
+    if std::fs::rename(verified, target).is_err() {
+        let _ = std::fs::rename(&old, target);
+        return Err(fail());
+    }
+    Ok(())
+}
+
+/// Apaga o `.exe` antigo que a troca deixou. Sem `.old`, nada acontece.
+pub fn clean_old(target: &Path) {
+    let _ = std::fs::remove_file(old_path(target));
+}
+
+/// Abre de novo o app atualizado, com [`AFTER_UPDATE`]: o novo espera este processo soltar a instância única e só
+/// então abre. Os argumentos vão separados, sem passar por texto de comando nem por shell.
+pub fn relaunch(target: &Path) -> std::io::Result<()> {
     use std::process::{Command, Stdio};
-    Command::new("sh")
-        .arg("-c")
-        .arg(r#"while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; exec "$2""#)
-        .arg("sh")
-        .arg(std::process::id().to_string())
-        .arg(appimage)
+    Command::new(target)
+        .arg(AFTER_UPDATE)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -354,14 +460,19 @@ impl std::fmt::Debug for Updater {
 }
 
 impl Updater {
-    /// O atualizador do app, na versão `version`, com o tipo de instalação desta máquina.
+    /// O atualizador do app, na versão `version`, com o tipo de instalação desta máquina. No Windows, apaga o `.exe`
+    /// antigo que uma atualização tenha deixado ([`clean_old`]).
     pub fn new(version: &str) -> Self {
         let agent = crate::trade::user_agent(version);
+        let install = Install::current();
+        if let Install::Portable(exe) | Install::Installed(exe) = &install {
+            clean_old(exe);
+        }
         Self {
             transport: Box::new(Ureq::new(&agent, CHECK_TIMEOUT)),
             download: Some(Box::new(Ureq::new(&agent, DOWNLOAD_TIMEOUT))),
             current: version.to_owned(),
-            install: Install::current(),
+            install,
         }
     }
 
@@ -421,7 +532,7 @@ impl Updater {
         if !self.install.self_updating() {
             return Err(UpdateError::NotSelfUpdating);
         }
-        let asset = pick_appimage(&release.assets, std::env::consts::ARCH).ok_or(UpdateError::NoAsset)?;
+        let asset = pick_asset(&release.assets, &self.install, std::env::consts::ARCH).ok_or(UpdateError::NoAsset)?;
         // Sem o SHA-256 informado pelo GitHub não há como saber se o arquivo é o publicado: recusa antes de baixar.
         if asset.sha256.is_none() || asset.size == 0 {
             return Err(NetError::new(NetErrorKind::Integrity).into());
@@ -429,21 +540,24 @@ impl Updater {
         Ok(asset)
     }
 
-    /// Baixa, confere e troca o AppImage. Devolve o caminho do AppImage (o mesmo de antes, já com a versão nova).
+    /// Baixa, confere e troca o AppImage ou o `.exe`. Devolve o caminho dele (o mesmo de antes, já com a versão nova).
     /// `progress` recebe a fração baixada, de 0 a 1.
     pub fn download_and_replace(&self, release: &Release, mut progress: impl FnMut(f32)) -> Result<PathBuf, UpdateError> {
-        let Install::AppImage(target) = &self.install else { return Err(UpdateError::NotSelfUpdating) };
+        let Some(target) = self.install.target() else { return Err(UpdateError::NotSelfUpdating) };
         let asset = self.asset(release)?;
         let sha256 = asset.sha256.as_deref().unwrap_or_default();
         let fetch = self.download.as_deref().ok_or(NetError::new(NetErrorKind::NotReady))?;
         let reader = follow(fetch, &asset.url)?;
-        // Ao lado do AppImage, para o `rename` final ser na mesma pasta (e por isso atômico).
+        // Ao lado do arquivo em uso, para o `rename` final ser na mesma pasta (e por isso atômico).
         let mut part = target.as_os_str().to_owned();
         part.push(".part");
         let part = PathBuf::from(part);
         let size = asset.size;
         save_verified(reader, &part, size, sha256, |done| progress(done as f32 / size as f32))?;
-        replace(&part, target)?;
+        match self.install {
+            Install::AppImage(_) => replace(&part, target)?,
+            _ => replace_running(&part, target)?,
+        }
         Ok(target.clone())
     }
 }
@@ -470,14 +584,15 @@ mod tests {
       "assets":[
         {"name":"Guia-do-Exilado-0.7.0-instalador.exe","size":10,"digest":"sha256:8158ACE6E1720DB1457162BD3542AE314E2C8E9F820F49495EF6756E63913880","browser_download_url":"https://github.com/a/b/releases/download/v0.7.0/x.exe"},
         {"name":"Guia-do-Exilado-0.7.0-x86_64.AppImage","size":5,"digest":"sha256:2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824","browser_download_url":"https://github.com/a/b/releases/download/v0.7.0/y.AppImage"},
-        {"name":"sem-digest.AppImage","size":5,"browser_download_url":"https://github.com/z"}]}"#;
+        {"name":"sem-digest.AppImage","size":5,"browser_download_url":"https://github.com/z"},
+        {"name":"Guia-do-Exilado-0.7.0-portatil.exe","size":5,"digest":"sha256:2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824","browser_download_url":"https://github.com/a/b/releases/download/v0.7.0/z.exe"}]}"#;
 
     #[test]
     fn a_release_do_github() {
         let release = parse_release(&serde_json::from_str(RELEASE).unwrap()).unwrap();
         assert_eq!(release.version, "0.7.0");
         assert_eq!(release.notes, "Novidades");
-        assert_eq!(release.assets.len(), 3);
+        assert_eq!(release.assets.len(), 4);
         assert_eq!(
             release.assets[0].sha256.as_deref(),
             Some("8158ace6e1720db1457162bd3542ae314e2c8e9f820f49495ef6756e63913880"),
@@ -496,6 +611,60 @@ mod tests {
         let um = [release.assets[1].clone()];
         assert!(pick_appimage(&um, "riscv64").is_some(), "um só AppImage serve");
         assert_eq!(pick_appimage(&release.assets[..1], "x86_64"), None, "só o EXE não serve");
+    }
+
+    /// Cada sistema acha o seu arquivo: o Windows, o portátil (também quando instalado: é o mesmo programa), nunca o
+    /// instalador; quem não se atualiza sozinho não escolhe nada.
+    #[test]
+    fn escolhe_o_arquivo_de_cada_instalacao() {
+        let release = parse_release(&serde_json::from_str(RELEASE).unwrap()).unwrap();
+        let nome = |install: Install| pick_asset(&release.assets, &install, "x86_64").map(|a| a.name.clone());
+        let exe = PathBuf::from("C:/Jogos/Guia/guia-do-exilado.exe");
+        assert_eq!(nome(Install::Portable(exe.clone())).as_deref(), Some("Guia-do-Exilado-0.7.0-portatil.exe"));
+        assert_eq!(nome(Install::Installed(exe)).as_deref(), Some("Guia-do-Exilado-0.7.0-portatil.exe"));
+        assert_eq!(nome(Install::AppImage(PathBuf::from("/x.AppImage"))).as_deref(), Some("Guia-do-Exilado-0.7.0-x86_64.AppImage"));
+        assert_eq!(nome(Install::Package(PackageKind::Deb)), None);
+        assert_eq!(nome(Install::Loose), None);
+        let so_instalador = [release.assets[0].clone()];
+        assert_eq!(pick_asset(&so_instalador, &Install::Portable(PathBuf::from("x.exe")), "x86_64"), None);
+    }
+
+    #[test]
+    fn o_tipo_de_instalacao_no_windows() {
+        let p = |s: &str| PathBuf::from(s);
+        let exe = p(r"C:\Users\x\AppData\Local\Programs\Guia do Exilado\guia-do-exilado.exe");
+        assert_eq!(detect_windows(Some(&exe), true), Install::Installed(exe.clone()));
+        assert_eq!(detect_windows(Some(&exe), false), Install::Portable(exe));
+        let baixado = p(r"D:\Downloads\Guia-do-Exilado-0.8.0-portatil.exe");
+        assert_eq!(detect_windows(Some(&baixado), false), Install::Portable(baixado));
+        for compilado in [
+            r"C:\src\guia-do-exilado\target\debug\guia-do-exilado.exe",
+            r"C:\src\guia-do-exilado\target\release\guia-do-exilado.exe",
+            r"C:\src\guia-do-exilado\target\x86_64-pc-windows-msvc\release\guia-do-exilado.exe",
+            "/home/x/gde/target/x86_64-pc-windows-gnu/debug/guia-do-exilado.exe",
+        ] {
+            assert_eq!(detect_windows(Some(&p(compilado)), false), Install::Loose, "{compilado}");
+        }
+        // Uma pasta chamada `release` fora de um `target` não faz do portátil um binário compilado.
+        let solto = p(r"D:\release\guia-do-exilado.exe");
+        assert_eq!(detect_windows(Some(&solto), false), Install::Portable(solto));
+        assert_eq!(detect_windows(None, false), Install::Loose);
+    }
+
+    #[test]
+    fn cada_instalacao_explica_como_se_atualiza() {
+        let exe = PathBuf::from("x.exe");
+        for (install, sozinho) in [
+            (Install::AppImage(exe.clone()), true),
+            (Install::Portable(exe.clone()), true),
+            (Install::Installed(exe), true),
+            (Install::Package(PackageKind::Rpm), false),
+            (Install::Loose, false),
+        ] {
+            assert_eq!(install.self_updating(), sozinho, "{install:?}");
+            assert!(install.how().starts_with("update.how."), "{install:?}");
+            assert!(install.key().starts_with("update.kind."), "{install:?}");
+        }
     }
 
     #[test]
@@ -563,6 +732,31 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             assert_eq!(std::fs::metadata(&target).unwrap().permissions().mode() & 0o777, 0o755);
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// O `.exe` em uso vira `.old`, o novo toma o nome; o `.old` some na abertura seguinte.
+    #[test]
+    fn troca_o_exe_em_uso_pelo_nome() {
+        let dir = pasta("exe");
+        let target = dir.join("guia-do-exilado.exe");
+        std::fs::write(&target, b"velho").unwrap();
+        let part = dir.join("guia-do-exilado.exe.part");
+        std::fs::write(&part, b"novo").unwrap();
+        // Sobra de uma troca anterior: vai embora.
+        std::fs::write(old_path(&target), b"bem velho").unwrap();
+        replace_running(&part, &target).unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"novo");
+        assert_eq!(std::fs::read(old_path(&target)).unwrap(), b"velho");
+        assert!(!part.exists());
+        clean_old(&target);
+        assert!(!old_path(&target).exists());
+        clean_old(&target);
+
+        // O novo não chega ao lugar (aqui, porque não existe): o atual volta ao nome dele.
+        assert_eq!(replace_running(&part, &target).unwrap_err(), UpdateError::Disk);
+        assert_eq!(std::fs::read(&target).unwrap(), b"novo");
+        assert!(!old_path(&target).exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -675,6 +869,22 @@ mod tests {
         assert_eq!(err, UpdateError::Net(NetError::new(NetErrorKind::Integrity)));
         assert_eq!(std::fs::read(&target).unwrap(), b"velho");
         assert!(!dir.join("Guia.AppImage.part").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn o_portatil_e_trocado_no_lugar() {
+        let dir = pasta("portatil");
+        let target = dir.join("guia-do-exilado.exe");
+        std::fs::write(&target, b"velho").unwrap();
+        let release = parse_release(&serde_json::from_str(RELEASE).unwrap()).unwrap();
+        let exe = "https://github.com/a/b/releases/download/v0.7.0/z.exe";
+        let (updater, _) = updater(200, RELEASE, "0.6.0", Install::Portable(target.clone()));
+        let updater = updater.with_fetch(Box::new(Saltos(vec![(exe, Some(CDN), b""), (CDN, None, b"hello")])));
+        assert_eq!(updater.download_and_replace(&release, |_| {}).unwrap(), target);
+        assert_eq!(std::fs::read(&target).unwrap(), b"hello");
+        assert_eq!(std::fs::read(old_path(&target)).unwrap(), b"velho", "o antigo fica até a próxima abertura");
+        assert!(!dir.join("guia-do-exilado.exe.part").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -27,12 +27,17 @@ pub enum Request {
     /// Executar uma ação pelo nome do ajuste em `config.hotkeys` (`omnikey`, `hideout`…), vinda
     /// de um atalho que o jogador registrou no compositor.
     Action(String),
+    /// Só a pergunta "ainda está aberto?", de quem espera a vez ([`wait_free`]). Não faz nada.
+    Ping,
 }
 
 impl Request {
     /// Lê a linha que chegou pelo canal. Linha estranha vira `Show`, que é inofensivo.
     pub fn parse(line: &str) -> Self {
         let linha = line.trim();
+        if linha == "ping" {
+            return Self::Ping;
+        }
         match linha.split_once(' ') {
             Some(("acao", id)) if !id.trim().is_empty() => Self::Action(id.trim().to_string()),
             _ => Self::Show,
@@ -114,6 +119,19 @@ pub fn acquire(data_dir: &Path) -> io::Result<Outcome> {
     Ok(Outcome::First { guard: Guard { _held: listener }, requests })
 }
 
+/// Espera o Guia que está aberto soltar o nome, até `limit`. É o que o app faz quando reabre depois de se atualizar:
+/// o antigo ainda está fechando. `true` = o nome ficou livre.
+pub fn wait_free(data_dir: &Path, limit: std::time::Duration) -> bool {
+    let start = std::time::Instant::now();
+    while deliver(data_dir, "ping\n").unwrap_or(false) {
+        if start.elapsed() >= limit {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    true
+}
+
 /// Entrega uma ação ao Guia que já está rodando (o modo de atalho pelo compositor).
 ///
 /// `Ok(true)` = tinha um app rodando e o pedido foi entregue. `Ok(false)` = não tinha ninguém para
@@ -152,6 +170,7 @@ mod tests {
         assert_eq!(Request::parse(""), Request::Show);
         assert_eq!(Request::parse("acao"), Request::Show);
         assert_eq!(Request::parse("acao   "), Request::Show);
+        assert_eq!(Request::parse("ping\n"), Request::Ping);
     }
 
     #[test]
@@ -174,6 +193,10 @@ mod tests {
         assert!(notify_action(&dir, "omnikey").unwrap(), "tinha um app rodando");
         let pedido = requests.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
         assert_eq!(pedido, Request::Action("omnikey".into()));
+
+        // Quem espera a vez só pergunta: o aberto não aparece, e o nome segue ocupado.
+        assert!(!wait_free(&dir, std::time::Duration::from_millis(250)));
+        assert_eq!(requests.recv_timeout(std::time::Duration::from_secs(5)).unwrap(), Request::Ping);
 
         // Nome que não é de ajuste não sai do lugar.
         assert!(!notify_action(&dir, "rm -rf /").unwrap());

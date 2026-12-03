@@ -2155,6 +2155,8 @@ mod tests {
 
     /// Um app montado à mão, com a config em uma pasta de teste (sem janela e sem bandeja).
     fn app_de_teste(name: &str) -> (App, std::path::PathBuf) {
+        // Só letra e número no nome da pasta: o Windows recusa aspas e dois-pontos, que o `{:?}` de um pedido traz.
+        let name: String = name.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
         let dir = std::env::temp_dir().join(format!("gde-teste-ui-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let store = JsonStore::new(&dir, "config");

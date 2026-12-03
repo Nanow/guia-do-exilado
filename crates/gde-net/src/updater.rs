@@ -667,6 +667,8 @@ mod tests {
         }
     }
 
+    /// Os caminhos do Linux (`/home/...`) só são absolutos fora do Windows, e lá quem decide é o `detect_windows`.
+    #[cfg(unix)]
     #[test]
     fn o_tipo_de_instalacao() {
         let p = |s: &str| PathBuf::from(s);

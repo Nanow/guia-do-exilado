@@ -1,7 +1,7 @@
 # Estado do projeto
 
-Última atualização: 03/12/2026 · app em **Rust**, só Linux · número no `Cargo.toml`: **0.6.0** (herdado; nenhuma Release do app em
-Rust foi publicada).
+Última atualização: 03/12/2026 · app em **Rust**, só Linux · versão **0.7.0** (a primeira do app em Rust, 03/12/2026:
+tag `v0.7.0`, Release pelo `release.yml`).
 
 Ponto de partida para retomar o trabalho, inclusive num chat novo. **Mantenha-o curto**: o que não for estado atual tem lugar
 próprio, listado em "Onde está cada coisa".
@@ -24,8 +24,6 @@ próprio, listado em "Onde está cada coisa".
 
 ## Decisões que esperam o mantenedor
 
-- **A primeira Release com AppImage**, para o atualizador rodar de ponta a ponta. O caminho existe desde 03/12/2026: uma
-  tag `vX.Y.Z` vira rascunho de Release pelo `release.yml` ([REGRAS.md](REGRAS.md), seção 1.1). Nunca rodou no GitHub.
 - **Suporte:** sem o Discord, a Ajuda não aponta para lugar nenhum. Outro destino, um texto, ou nada?
 - **`malloc_trim` ao fechar a janela** levaria a bandeja de ~40 para ~30 MB, mas exige `unsafe`, que o workspace proíbe.
 

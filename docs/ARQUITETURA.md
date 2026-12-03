@@ -193,7 +193,7 @@ A planilha das campanhas vai para `Documentos/Guia do Exilado/campanhas-poe2.csv
 ## Testar sem o jogo
 
 ```bash
-cargo test --workspace                       # todos os testes, sem rede e sem janela
+cargo test --workspace --tests               # todos os testes, sem rede e sem janela (e sem ligar os exemplos)
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test -p gde-core                       # só as regras do jogo
 cargo test -p gde-importar                   # o importador, contra os dados de hoje (sem rede)

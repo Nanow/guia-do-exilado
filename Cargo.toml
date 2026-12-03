@@ -93,3 +93,9 @@ clipboard_wayland = { path = "vendor/clipboard_wayland" }
 strip = true
 lto = "thin"
 codegen-units = 1
+
+# As dependências (iced, wgpu e o resto) compilam sem as informações de depuração; o nosso código continua com elas.
+# Com elas completas, cada programa de teste e cada exemplo com o iced dentro saía com 630 a 700 MB, e cada ligação usava
+# uns 2 GB de memória (03/12/2026). O custo: erro dentro de uma dependência aparece sem arquivo e linha no rastro.
+[profile.dev.package."*"]
+debug = false

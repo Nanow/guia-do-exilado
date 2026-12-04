@@ -1,7 +1,7 @@
 # Estado do projeto
 
-Última atualização: 04/12/2026 · app em **Rust**, só Linux · versão **0.7.0** (a primeira do app em Rust, 03/12/2026:
-tag `v0.7.0`, Release pelo `release.yml`).
+Última atualização: 04/12/2026 · app em **Rust**, só Linux · versão **0.8.0** (04/12/2026: tag `v0.8.0`,
+Release pelo `release.yml`; a primeira do app em Rust foi a 0.7.0, em 03/12/2026).
 
 Ponto de partida para retomar o trabalho, inclusive num chat novo. **Mantenha-o curto**: o que não for estado atual tem lugar
 próprio, listado em "Onde está cada coisa".

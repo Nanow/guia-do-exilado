@@ -124,6 +124,9 @@ pub struct NinjaPrices {
     pub primary: String,
     /// Por id do poe.ninja.
     pub lines: BTreeMap<String, NinjaLine>,
+    /// Quando o poe.ninja respondeu (ms desde 1970, pelo relógio do cliente). Vindo do cache, continua a hora da
+    /// resposta, não a do pedido. 0: não se sabe (a leitura sozinha, sem o cliente).
+    pub fetched_at: u64,
 }
 
 /// Tudo o que a interface pede à rede. **Bloqueante**: quem chama roda fora da thread da interface.
@@ -622,7 +625,8 @@ impl TradeApi for TradeClient {
             encode_component(league),
             encode_component(kind)
         );
-        let prices = parse_ninja(&self.http(&Request::get(url), None)?);
+        let mut prices = parse_ninja(&self.http(&Request::get(url), None)?);
+        prices.fetched_at = self.now();
         self.remember(key, Cached::Ninja(prices.clone()));
         Ok(Some(prices))
     }
@@ -782,7 +786,7 @@ pub fn parse_ninja(json: &Value) -> NinjaPrices {
         .as_object()
         .map(|rates| rates.iter().filter_map(|(id, rate)| Some((id.clone(), rate.as_f64()?))).collect())
         .unwrap_or_default();
-    NinjaPrices { rates, primary, lines }
+    NinjaPrices { rates, primary, lines, fetched_at: 0 }
 }
 
 /// O `result` de uma resposta do site, tirado dela sem cópia.
@@ -1096,13 +1100,16 @@ mod tests {
         let mesa = Mesa::new(fake, None);
         assert_eq!(mesa.client.ninja("Runes of Aldur", "Weapons").unwrap(), None);
         assert!(mesa.fake.asked().is_empty());
-        mesa.client.ninja("Runes of Aldur", "Currency").unwrap().unwrap();
+        let first = mesa.client.ninja("Runes of Aldur", "Currency").unwrap().unwrap();
+        assert_eq!(first.fetched_at, T0);
         mesa.advance(29 * 60 * 1000);
-        mesa.client.ninja("Runes of Aldur", "Currency").unwrap().unwrap();
+        let cached = mesa.client.ninja("Runes of Aldur", "Currency").unwrap().unwrap();
         assert_eq!(mesa.fake.asked().len(), 1, "dentro dos 30 min, do cache");
+        assert_eq!(cached.fetched_at, T0, "do cache, a hora é a da resposta, não a do pedido");
         mesa.advance(2 * 60 * 1000);
-        mesa.client.ninja("Runes of Aldur", "Currency").unwrap().unwrap();
+        let fresh = mesa.client.ninja("Runes of Aldur", "Currency").unwrap().unwrap();
         assert_eq!(mesa.fake.asked().len(), 2, "passou dos 30 min, pede de novo");
+        assert_eq!(fresh.fetched_at, T0 + 31 * 60 * 1000);
         assert_eq!(
             mesa.fake.asked()[0],
             "https://poe.ninja/poe2/api/economy/exchange/current/overview?league=Runes%20of%20Aldur&type=Currency"

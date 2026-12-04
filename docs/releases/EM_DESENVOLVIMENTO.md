@@ -9,3 +9,6 @@ Depois da [0.7.0](v0.7.0.md):
 - **Checagem de preço:** num item com prefixo ou sufixo, os modificadores vêm num grupo por tipo (Encantamentos,
   Aprimoramentos, Implícitos, Prefixos, Sufixos), com "3 de 3" nos prefixos e sufixos, e as linhas de um modificador
   híbrido juntas.
+- **Economia:** o "Atualizado às" do rodapé mostra a hora em que o poe.ninja respondeu, não a do clique em Atualizar.
+  O app guarda os preços por 30 min; antes, um clique nesse tempo trazia os mesmos preços com a hora do clique. O aviso
+  ao lado diz "Atualização no máximo uma vez a cada 30 min" (antes, "a cada 30 min", como se a aba se atualizasse sozinha).

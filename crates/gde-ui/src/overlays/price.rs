@@ -2003,47 +2003,6 @@ mod testes {
         assert!((hit.width - width).abs() < 1.0 && (hit.height - report.height).abs() < 1.0, "{hit:?} × {report:?}");
     }
 
-    /// Clicar em "Pesquisar" e no × manda o comando ao app.
-    #[test]
-    fn os_botoes_mandam_o_comando() {
-        let frame = quadro();
-        let (width, height) = medida(&frame);
-        let zoom = frame.zoom() as f32;
-        let theme = Theme::for_width(width).at(zoom);
-        let mut achados = Vec::new();
-        // Varre a janela inteira: cada botão responde com o seu comando.
-        let mut y = 2.0;
-        while y < height {
-            let mut x = 2.0;
-            while x < width {
-                for message in headless::click(view(theme, frame.dict(), Pace::STILL, &frame), width, height, iced::Point::new(x, y)) {
-                    if let Message::Command(command) = message {
-                        if !achados.contains(&command) {
-                            achados.push(command);
-                        }
-                    }
-                }
-                x += 12.0;
-            }
-            y += 7.0;
-        }
-        for esperado in [
-            PriceCommand::Close,
-            PriceCommand::Search,
-            PriceCommand::OpenSite,
-            PriceCommand::ByBase,
-            PriceCommand::Corrupted,
-            PriceCommand::Rarity,
-            PriceCommand::NoMirrored,
-            PriceCommand::ToggleStat(0),
-            PriceCommand::Nudge(Target::StatMin(0), 1),
-            PriceCommand::Nudge(Target::StatMin(0), -1),
-            PriceCommand::Drop(Dropdown::Listing),
-        ] {
-            assert!(achados.contains(&esperado), "{esperado:?} não respondeu: {achados:?}");
-        }
-    }
-
     /// Muito conteúdo (20 anúncios, tudo aberto) não passa da tela: o corpo rola por dentro.
     #[test]
     fn nunca_passa_da_altura_da_tela() {

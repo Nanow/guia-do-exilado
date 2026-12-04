@@ -19,6 +19,7 @@ update.kind.package = system package
 update.err.noAsset = The new version does not have the file for this system yet.
 update.err.disk = Could not save the new version next to the app (folder without permission or disk full).
 update.err.manual = This installation does not update itself.
+update.err.broken = The switch to the new version stopped halfway and the app is no longer in place. Both files are in its folder: remove ".old" from the old one to go back to it, or ".part" from the new one to use the new version.
 update.how.appimage = The AppImage updates itself: it downloads the new version alongside, checks the published size and SHA-256 and reopens.
 update.how.package = Installed from a package (.deb or .rpm): the new version arrives through the system package manager.
 update.how.portable = The portable EXE updates itself: it downloads the new version into the same folder, checks the published size and SHA-256, swaps it for the current one and reopens. The old one is deleted on the next start.

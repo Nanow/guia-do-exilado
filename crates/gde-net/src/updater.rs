@@ -19,7 +19,7 @@
 //! O endereço do repositório é endereço de serviço (`docs/MIGRACAO_RUST.md`, "Fora do escopo"): o jogador nunca o vê
 //! nem o clica. Tudo sai por uma lista fechada de hosts, inclusive cada salto de redirecionamento do download.
 
-use std::io::{Read, Write};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -54,6 +54,9 @@ pub enum UpdateError {
     Disk,
     /// Esta instalação não se atualiza sozinha (pacote ou binário solto).
     NotSelfUpdating,
+    /// A troca do `.exe` parou no meio: o novo não tomou o lugar e o antigo não conseguiu voltar. Os dois ficaram ao lado
+    /// (`<nome>.part` e `<nome>.old`), nada foi apagado.
+    Broken,
 }
 
 impl UpdateError {
@@ -64,6 +67,7 @@ impl UpdateError {
             Self::NoAsset => "update.err.noAsset",
             Self::Disk => "update.err.disk",
             Self::NotSelfUpdating => "update.err.manual",
+            Self::Broken => "update.err.broken",
         }
     }
 }
@@ -363,21 +367,55 @@ pub fn old_path(target: &Path) -> PathBuf {
 
 /// Troca o `.exe` em uso pelo arquivo conferido. O Windows não deixa gravar por cima de um executável aberto, mas deixa
 /// renomeá-lo: o atual vira `<nome>.old`, o novo toma o nome, e o `.old` é apagado na abertura seguinte
-/// ([`clean_old`]). Se o segundo passo falha, o atual volta ao nome dele.
+/// ([`clean_old`]). Se o segundo passo falha, o atual volta ao nome dele; se nem isso der, nada é apagado
+/// ([`UpdateError::Broken`]). Cada passo tenta de novo por um instante (antivírus segurando o arquivo).
 pub fn replace_running(verified: &Path, target: &Path) -> Result<(), UpdateError> {
+    swap(verified, target, &mut |from, to| retry(SWAP_TRIES, SWAP_PAUSE, || std::fs::rename(from, to)))
+}
+
+/// Quantas vezes, e com que espera, cada passo da troca tenta de novo. No Windows, o antivírus ou o OneDrive seguram o
+/// arquivo recém-gravado por um instante; um segundo inteiro cobre o caso comum sem deixar o jogador esperando.
+const SWAP_TRIES: u32 = 5;
+const SWAP_PAUSE: Duration = Duration::from_millis(200);
+
+/// Os passos de [`replace_running`], com o `rename` vindo de fora (os testes simulam o que o Windows recusa).
+fn swap(
+    verified: &Path,
+    target: &Path,
+    rename: &mut dyn FnMut(&Path, &Path) -> io::Result<()>,
+) -> Result<(), UpdateError> {
     let old = old_path(target);
     // Sobra de uma troca anterior que não chegou a ser apagada (o app antigo ainda aberto, por exemplo).
     let _ = std::fs::remove_file(&old);
-    let fail = || {
+    if rename(target, &old).is_err() {
+        // Nada mudou de lugar: o novo é baixado de novo na próxima vez.
         let _ = std::fs::remove_file(verified);
-        UpdateError::Disk
-    };
-    std::fs::rename(target, &old).map_err(|_| fail())?;
-    if std::fs::rename(verified, target).is_err() {
-        let _ = std::fs::rename(&old, target);
-        return Err(fail());
+        return Err(UpdateError::Disk);
     }
-    Ok(())
+    if rename(verified, target).is_ok() {
+        return Ok(());
+    }
+    if rename(&old, target).is_err() {
+        // Sem executável no lugar: o novo (já conferido) e o antigo ficam ao lado, para o jogador ainda ter os dois.
+        return Err(UpdateError::Broken);
+    }
+    let _ = std::fs::remove_file(verified);
+    Err(UpdateError::Disk)
+}
+
+/// Repete `step` até dar certo, no máximo `tries` vezes, com `pause` entre uma e outra. O que não existe desiste na hora.
+fn retry(tries: u32, pause: Duration, mut step: impl FnMut() -> io::Result<()>) -> io::Result<()> {
+    let mut result = step();
+    for _ in 1..tries {
+        match &result {
+            Err(err) if err.kind() != io::ErrorKind::NotFound => {
+                std::thread::sleep(pause);
+                result = step();
+            }
+            _ => break,
+        }
+    }
+    result
 }
 
 /// Apaga o `.exe` antigo que a troca deixou. Sem `.old`, nada acontece.
@@ -759,6 +797,49 @@ mod tests {
         assert_eq!(replace_running(&part, &target).unwrap_err(), UpdateError::Disk);
         assert_eq!(std::fs::read(&target).unwrap(), b"novo");
         assert!(!old_path(&target).exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// No Windows, o antivírus ou o OneDrive seguram o arquivo recém-gravado por um instante: a troca tenta de novo, e
+    /// só o que não existe desiste na hora.
+    #[test]
+    fn bloqueio_passageiro_e_tentado_de_novo() {
+        let mut vezes = 0;
+        let ok = retry(5, Duration::ZERO, || {
+            vezes += 1;
+            if vezes < 3 { Err(io::Error::from(io::ErrorKind::PermissionDenied)) } else { Ok(()) }
+        });
+        assert!(ok.is_ok());
+        assert_eq!(vezes, 3);
+
+        let mut vezes = 0;
+        let sem_arquivo = retry(5, Duration::ZERO, || {
+            vezes += 1;
+            Err(io::Error::from(io::ErrorKind::NotFound))
+        });
+        assert!(sem_arquivo.is_err());
+        assert_eq!(vezes, 1, "o que não existe não passa a existir esperando");
+    }
+
+    /// Se o novo não toma o lugar e nem o antigo consegue voltar, nada é apagado: os dois ficam ao lado, e o erro diz
+    /// que a troca parou no meio (não "pasta sem permissão").
+    #[test]
+    fn troca_que_para_no_meio_nao_apaga_nada() {
+        let dir = pasta("meio");
+        let target = dir.join("guia-do-exilado.exe");
+        std::fs::write(&target, b"velho").unwrap();
+        let part = dir.join("guia-do-exilado.exe.part");
+        std::fs::write(&part, b"novo").unwrap();
+        // Só o primeiro passo (o atual vira `.old`) dá certo; o resto, o Windows recusa.
+        let mut passo = 0;
+        let mut rename = |de: &Path, para: &Path| {
+            passo += 1;
+            if passo == 1 { std::fs::rename(de, para) } else { Err(io::Error::from(io::ErrorKind::PermissionDenied)) }
+        };
+        assert_eq!(swap(&part, &target, &mut rename).unwrap_err(), UpdateError::Broken);
+        assert_eq!(std::fs::read(&part).unwrap(), b"novo", "o novo, já conferido, fica");
+        assert_eq!(std::fs::read(old_path(&target)).unwrap(), b"velho", "o antigo fica");
+        assert_ne!(UpdateError::Broken.key(), UpdateError::Disk.key());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

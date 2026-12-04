@@ -113,6 +113,17 @@ pub struct StatView {
     pub max: Option<f64>,
     pub pseudo: bool,
     pub hidden: bool,
+    /// Esta linha abre um grupo (Prefixos, Sufixos, Implícitos…): o título vai antes dela.
+    pub head: Option<GroupHead>,
+    /// Mesma linha de modificador que a de cima (um híbrido): sem o fio entre as duas.
+    pub joined: bool,
+}
+
+/// O título de um grupo de modificadores, com a contagem quando o grupo tem limite ("3 de 3").
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GroupHead {
+    pub title: String,
+    pub count: String,
 }
 
 /// Um chip numérico (nível do item, qualidade…).
@@ -1127,7 +1138,13 @@ fn modifiers<'a>(theme: Theme, dict: Dictionary, plan: &'a PlanView) -> Element<
     let mut col = Column::new().push(container(head).padding(Padding { top: 0.0, right: 4.0, bottom: 6.0, left: 4.0 }));
     if open {
         for stat in &plan.stats {
-            col = col.push(widgets::hairline(tk::LINE)).push(stat_row(theme, dict, stat));
+            if let Some(group) = &stat.head {
+                col = col.push(widgets::hairline(tk::LINE)).push(group_head(theme, group));
+            }
+            if !stat.joined {
+                col = col.push(widgets::hairline(tk::LINE));
+            }
+            col = col.push(stat_row(theme, dict, stat));
         }
         col = col.push(widgets::hairline(tk::LINE));
     }
@@ -1155,6 +1172,17 @@ fn modifiers<'a>(theme: Theme, dict: Dictionary, plan: &'a PlanView) -> Element<
     }
     col.push(container(bottom.wrap().vertical_spacing(4)).padding(Padding { top: 8.0, right: 0.0, bottom: 0.0, left: 0.0 }))
         .into()
+}
+
+/// O título de um grupo: versal espaçada, mais clara que as linhas e sem a cor da marca, que fica com o título da
+/// seção; a contagem ao lado.
+fn group_head<'a>(theme: Theme, group: &GroupHead) -> Element<'a, Message> {
+    let title = text(tk::spaced(&group.title.to_uppercase())).font(tk::title_font()).size(theme.fs(Fs::Xs)).color(tk::TEXT_2);
+    let mut line = Row::new().spacing(8).align_y(Alignment::Center).push(title);
+    if !group.count.is_empty() {
+        line = line.push(say(theme, group.count.clone(), Fs::Xs, tk::MUTED));
+    }
+    container(line).padding(Padding { top: 10.0, right: 4.0, bottom: 6.0, left: 4.0 }).into()
 }
 
 /// Uma linha de modificador: a caixinha, o texto com o tipo e o tier na mesma linha, e o mínimo e o máximo.
@@ -1935,6 +1963,8 @@ mod testes {
                         max: None,
                         pseudo: false,
                         hidden: false,
+                        head: Some(GroupHead { title: "Prefixos".into(), count: "1 de 3".into() }),
+                        joined: false,
                     }],
                     hidden_count: 0,
                     show_hidden: false,

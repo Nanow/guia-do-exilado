@@ -150,11 +150,48 @@ pub enum StatKind {
     Map,
 }
 
+/// O tipo do modificador, para a janela separar a lista em grupos (decisão do mantenedor, 03/12/2026). A ordem é a
+/// dos grupos na janela, a mesma em que o jogo mostra o item.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ModGroup {
+    /// Vale para o item inteiro: pseudo-mods, propriedades da base e do waystone, a runa simulada no editor. Fica em
+    /// cima, fora dos grupos.
+    #[default]
+    Item,
+    Enchant,
+    /// Runa, núcleo de alma ou ídolo encaixado (o grupo `rune` do site, "Aprimoramento").
+    Augment,
+    Implicit,
+    Prefix,
+    Suffix,
+    /// Modificador de item único: não é prefixo nem sufixo.
+    Unique,
+    /// Explícito sem lado conhecido (texto básico, sem o cabeçalho do Ctrl+Alt+C).
+    Explicit,
+    /// Modificador de relíquia.
+    Sanctum,
+    /// Habilidade que o item concede.
+    Skill,
+}
+
+/// Quantos prefixos e sufixos o item tem e quantos cabem nele, pela raridade.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct AffixCount {
+    pub prefixes: usize,
+    pub suffixes: usize,
+    /// 3 no raro, 1 no mágico, 0 no resto.
+    pub max: usize,
+}
+
 /// Um filtro da busca, do jeito que a janela de preço mostra.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct StatFilter {
     pub key: String,
     pub kind: StatKind,
+    /// O tipo do modificador (prefixo, sufixo, implícito…), para a janela agrupar.
+    pub group: ModGroup,
+    /// A posição do modificador em [`ParsedItem::mods`]: as linhas de um modificador híbrido têm a mesma.
+    pub source: Option<usize>,
     /// Id do site para modificadores; vazio nas propriedades.
     pub trade_id: String,
     /// Propriedades: chave do filtro do site (`ar`, `ev`, `es`, `pdps`, `map_iir`…).
@@ -306,6 +343,8 @@ pub struct PricePlan {
     pub bulk: Option<BulkItem>,
     pub filters: ItemFilterState,
     pub stats: Vec<StatFilter>,
+    /// Prefixos e sufixos do item, para o título dos grupos ("3 de 3").
+    pub affixes: AffixCount,
     /// Soquetes de runa: total e vazios.
     pub sockets_total: u32,
     pub sockets_empty: u32,
@@ -841,6 +880,30 @@ use crate::item::{ItemMod, ModKind, ModOrigin, ModPart, ParsedItem};
 /// A linha do modificador remontada em texto.
 fn line_text(parts: &[ModPart]) -> String {
     parts.iter().map(ModPart::display).collect()
+}
+
+/// O grupo da janela: pelo cabeçalho do Ctrl+Alt+C (`{ Prefix Modifier … }`), e pelo grupo do site onde o
+/// cabeçalho não diz (texto básico, profanado sem lado, relíquia, habilidade concedida).
+fn group_of(modificador: &ItemMod, site: &str) -> ModGroup {
+    match site {
+        "sanctum" => return ModGroup::Sanctum,
+        "skill" => return ModGroup::Skill,
+        _ => {}
+    }
+    match modificador.kind {
+        ModKind::Prefix => ModGroup::Prefix,
+        ModKind::Suffix => ModGroup::Suffix,
+        ModKind::Implicit => ModGroup::Implicit,
+        ModKind::Unique => ModGroup::Unique,
+        ModKind::Rune => ModGroup::Augment,
+        ModKind::Enchant => ModGroup::Enchant,
+        ModKind::Desecrated | ModKind::Explicit => match site {
+            "implicit" => ModGroup::Implicit,
+            "enchant" => ModGroup::Enchant,
+            "rune" => ModGroup::Augment,
+            _ => ModGroup::Explicit,
+        },
+    }
 }
 
 /// Em que grupos do site procurar o modificador, na ordem de preferência.
@@ -1380,6 +1443,11 @@ pub fn build_plan(item: &ParsedItem, data: &PriceData, range: f64) -> PricePlan 
             currency: String::new(),
         },
         stats: Vec::new(),
+        affixes: AffixCount {
+            prefixes: item.prefixes,
+            suffixes: item.suffixes,
+            max: item.max_affixes,
+        },
         sockets_total: socket_count,
         sockets_empty: socket_count.saturating_sub(runas),
         aug_category: aug_category_of(&item.item_class),
@@ -1562,7 +1630,7 @@ pub fn build_plan(item: &ParsedItem, data: &PriceData, range: f64) -> PricePlan 
     let mut unmatched: Vec<String> = Vec::new();
     let mods: &[ItemMod] = if item.unidentified { &[] } else { &item.mods };
     let prefer = |key: &str| preferred_qualifiers(&item.item_class, key);
-    for modificador in mods {
+    for (posicao, modificador) in mods.iter().enumerate() {
         let tipos = types_for(modificador, &item.item_class);
         let mut linha = 0;
         while linha < modificador.lines.len() {
@@ -1573,6 +1641,8 @@ pub fn build_plan(item: &ParsedItem, data: &PriceData, range: f64) -> PricePlan 
                 stats.push(StatFilter {
                     key: format!("opt:{text}"),
                     kind: StatKind::Stat,
+                    group: group_of(modificador, &opcao.kind),
+                    source: Some(posicao),
                     trade_id: opcao.id,
                     tag: opcao.kind.clone(),
                     text,
@@ -1612,6 +1682,8 @@ pub fn build_plan(item: &ParsedItem, data: &PriceData, range: f64) -> PricePlan 
                 // A chave é a do texto do item (é por ela que os pseudo-mods somam), não a do site.
                 key: normalize_stat(&text).0,
                 kind: StatKind::Stat,
+                group: group_of(modificador, &achado.hit.kind),
+                source: Some(posicao),
                 trade_id: achado.hit.id,
                 tag: achado.hit.kind,
                 text,
@@ -2039,6 +2111,54 @@ Item Level: 80
 +40% to Fire Resistance
 +35% to Cold Resistance
 +80 to maximum Life";
+
+    /// Cada filtro sabe o tipo do modificador (pelo cabeçalho do Ctrl+Alt+C) e de qual modificador veio: é com isso
+    /// que a janela separa os grupos e junta as linhas de um híbrido.
+    #[test]
+    fn cada_filtro_sabe_o_tipo_e_o_modificador() {
+        let texto = "\
+Item Class: Body Armours
+Rarity: Rare
+Nome
+Advanced Vest
+--------
+Energy Shield: 100
+--------
+Item Level: 80
+--------
+{ Implicit Modifier }
++5(5-7) to all Attributes
+--------
+{ Prefix Modifier \"Hale\" (Tier: 2) — Life }
++80(70-89) to maximum Life
+{ Prefix Modifier \"Dois\" (Tier: 1) — Life, Attribute }
++30(25-35) to maximum Life
++10(8-12) to all Attributes
+{ Suffix Modifier \"of the Kiln\" (Tier: 3) — Elemental, Fire, Resistance }
++40(36-40)% to Fire Resistance";
+        let item = parse_item(texto).expect("é um item");
+        let plan = build_plan(&item, &dados(), FOLGA);
+        assert_eq!(plan.affixes, AffixCount { prefixes: 2, suffixes: 1, max: 3 });
+
+        let de = |trecho: &str| {
+            plan.stats.iter().find(|s| s.text.contains(trecho) && s.tag != "pseudo").unwrap_or_else(|| panic!("{trecho}"))
+        };
+        assert_eq!(de("+5 to all").group, ModGroup::Implicit);
+        assert_eq!(de("+80 to").group, ModGroup::Prefix);
+        assert_eq!(de("Fire Resistance").group, ModGroup::Suffix);
+        // As duas linhas do híbrido: mesmo grupo, mesmo modificador, outro que o do prefixo de cima.
+        let (vida, atributos) = (de("+30 to"), de("+10 to all"));
+        assert_eq!((vida.group, atributos.group), (ModGroup::Prefix, ModGroup::Prefix));
+        assert_eq!(vida.source, atributos.source);
+        assert_ne!(vida.source, de("+80 to").source);
+        // Pseudo-mods e propriedades valem para o item inteiro.
+        assert!(plan.stats.iter().filter(|s| s.tag == "pseudo" || s.kind == StatKind::Prop).all(|s| s.group == ModGroup::Item));
+
+        // Sem o cabeçalho (texto básico), o lado não é conhecido.
+        let basico = build_plan(&parse_item(ARMADURA).expect("é um item"), &dados(), FOLGA);
+        assert!(basico.stats.iter().filter(|s| s.source.is_some()).all(|s| s.group == ModGroup::Explicit));
+        assert_eq!(basico.affixes, AffixCount { prefixes: 0, suffixes: 0, max: 3 });
+    }
 
     #[test]
     fn as_resistencias_e_a_vida_viram_um_filtro_so() {

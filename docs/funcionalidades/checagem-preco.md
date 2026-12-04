@@ -109,6 +109,15 @@ O que acontece a cada aperto:
   amarelo cheio, T2 verde e T3 dourado simples). Botões **Recolher/Expandir** e **Ocultos (N)**. As linhas que o site não
   tem são só contadas ("N linha(s) do item não reconhecida(s)"). Como cada linha acha o modificador do site: "Do texto do
   item ao modificador do site", abaixo.
+- **Um grupo por tipo** (decisão do mantenedor, 03/12/2026; o desenho é a proposta A do canvas "Janela de preço —
+  redesenho"): num item com prefixo ou sufixo, os pseudo-mods e as propriedades ficam em cima e o resto vem em grupos, na
+  ordem em que o jogo mostra o item, cada um com um título: **Encantamentos, Aprimoramentos, Implícitos, Prefixos,
+  Sufixos** (e, se aparecerem, Explícitos, Sanctum, Habilidades). Prefixos e sufixos dizem quantos o item tem e quantos
+  cabem ("3 de 3"; 3 no raro, 1 no mágico, pela raridade, sem conferir joias). Dentro do grupo a linha não repete o tipo:
+  só a origem, quando há (trincado, refinado, profanado). As linhas do mesmo modificador (um híbrido) ficam juntas, sem o
+  fio entre elas. O tipo vem do cabeçalho do `Ctrl+Alt+C` (`{ Prefix Modifier … }`) e, onde ele não diz, do grupo do site
+  (`price.rs`, `group_of`). Item sem prefixo nem sufixo (único, normal, texto básico) fica com a lista de sempre, com o
+  tipo escrito em cada linha. Os ocultos, quando à vista, entram no grupo deles. A runa simulada no editor fica em cima.
 - **Opções da busca:** anunciado há (qualquer data, último dia, 3 dias, 1 semana, 2 semanas, 1 mês, 2 meses), preço em
   (qualquer moeda, Exalted, Chaos, Divine) e tipo de anúncio (Compra imediata, Compra imediata + presencial, Vendedor online,
   Qualquer; o padrão vem de Configurações → Preço).

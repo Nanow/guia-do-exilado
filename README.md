@@ -69,6 +69,22 @@ processo à parte, que é dispensado com o jogo fechado. (Medido sem o jogo, em 
 **Corro risco de tomar ban?** O app segue as regras da GGG: uma tecla do jogador = uma ação, sem ler a memória do jogo, sem
 injetar nada, sem OCR (leitura de tela). Tudo o que ele faz está em [SEGURANCA.md](docs/SEGURANCA.md).
 
+## Próximos passos
+
+Planejado, ainda não começado. O plano, com as fases e as opções de implementação, está em
+[PLANO_COMPARADOR_POB2.md](docs/PLANO_COMPARADOR_POB2.md).
+
+- **Comparar um item com a sua build do Path of Building 2:** com uma tecla em cima do item, o app diz se ele melhora ou piora
+  a sua build e quanto mudam o DPS, o EHP, a vida, o escudo de energia e as resistências. Também com o jogo em português.
+- **Buscar upgrades no site de trade:** o app monta a busca com o que mais pesa na sua build, simula cada anúncio no Path of
+  Building 2 e ordena pelo ganho real ou pelo ganho por preço.
+- **Melhorias junto:** perfis de build (o arquivo do PoB2, que recarrega sozinho quando você salva, um código ou um link do
+  pobb.in), troca de conjunto de itens, árvore e loadout, e comparação em cada lugar onde o item cabe (Anel 1 ou Anel 2, por
+  exemplo).
+
+O app vai usar o Path of Building 2 que você já tem no computador (no Linux, o
+[Rusty Path of Building](https://github.com/meehl/rusty-path-of-building) ou o PoB2 pelo Wine), sem login.
+
 ## Desenvolvimento
 
 Requisitos: Rust estável (1.88 ou mais novo) e, para compilar, `pkg-config`, `libxkbcommon-dev` e `libwayland-dev`.
@@ -112,6 +128,14 @@ only with the game in the foreground, and never records anything).
 
 **Will I get banned?** The app follows GGG's rules: one key press = one action, no memory reading, no injection, no OCR.
 Everything it does is listed in [SEGURANCA.md](docs/SEGURANCA.md); privacy in [PRIVACIDADE.md](docs/PRIVACIDADE.md).
+
+**Next steps** (planned, not started; the plan, in Portuguese, is in [PLANO_COMPARADOR_POB2.md](docs/PLANO_COMPARADOR_POB2.md)):
+compare an item against your Path of Building 2 build with one key (better or worse, and how DPS, EHP, life, energy shield
+and resistances change; also with the game in Portuguese) · search the trade site for upgrades, simulating each listing in
+PoB2 and sorting by real gain or gain per price · build profiles (the PoB2 file, reloaded when you save it, a code or a
+pobb.in link), item set, tree and loadout switching, and comparison in every slot the item fits. It will use the Path of
+Building 2 already on your computer (on Linux, [Rusty Path of Building](https://github.com/meehl/rusty-path-of-building) or
+PoB2 through Wine), with no login.
 
 **Development:** stable Rust (1.88+); `cargo run`, `cargo test --workspace --tests`, `cargo clippy --workspace --all-targets`.
 See [ARQUITETURA.md](docs/ARQUITETURA.md).

@@ -25,7 +25,7 @@ seguir as regras abaixo. Este documento descreve o app em Rust, que hoje roda **
 | Acesso ao teclado | Para o aviso das Configurações, o app abre e fecha `/dev/input/event*` e `/dev/uinput` só para saber se tem permissão | É o equivalente Linux do "aviso de administrador" do app no Windows. Nada é lido nem enviado nessa conferência |
 | Uma instância só | Um socket Unix no namespace abstrato (pelo crate `interprocess`); a segunda abertura e o `--acao` mandam um recado de até 64 bytes (`show`, `acao <id>`, ou `ping`, do app que acabou de se atualizar esperando o antigo sair) | Ver "Pontos conhecidos" |
 | Bandeja | StatusNotifierItem, com Abrir e Sair | — |
-| Som do alarme | Grava o aviso num WAV temporário e toca com `pw-play`, `paplay` ou `aplay` | Ver "Pontos conhecidos" |
+| Som do alarme | Grava o aviso num WAV em `$XDG_RUNTIME_DIR` (a pasta do usuário; sem ela, a temporária do sistema), um arquivo por toque, toca com `pw-play`, `paplay` ou `aplay` e apaga o arquivo quando o som acaba | O arquivo só existe enquanto toca, numa pasta que outro usuário não lê nem prepara |
 | Links e pastas | `xdg-open` (ou, sem ele, `gio`, `gnome-open` ou `kde-open`, a lista do crate `open`), só para endereço `https` validado ou pasta absoluta, e sempre com clique | O navegador abre com o ambiente limpo, sem herdar os ajustes de vídeo do Guia |
 | Driver de vídeo | Na abertura, lê `/sys/class/drm` e as listas do Vulkan, escolhe só o driver da placa e recomeça o próprio processo (o mesmo PID) com essas variáveis. `GDE_AMBIENTE=0` desliga | Só o ambiente do próprio Guia; na dúvida (placa desconhecida, máquina virtual, variável já definida) nada muda |
 | Atualizador | Ver [PRIVACIDADE.md](PRIVACIDADE.md). Só o AppImage se troca sozinho, e só depois de conferir tamanho e SHA-256 e de o jogador clicar | `.deb`, `.rpm` e binário solto só avisam |
@@ -85,9 +85,6 @@ Nunca: tecla, conteúdo da área de transferência, texto do item, título de ja
   poderia mandar `show` ou `acao <id>` — e uma ação que envia tecla ainda exige o jogo em foco. O `<id>` recebido vai para o
   `debug.log` antes de ser conferido. Correção possível: conferir o usuário de quem conecta, ou passar o socket para
   `$XDG_RUNTIME_DIR`, que só o dono lê. **Não corrigido.**
-- **O WAV do alarme vai para `/tmp` com nome previsível** (`guia-do-exilado-aviso-<pid>.wav`) e não é apagado. Na maioria das
-  distribuições o `fs.protected_symlinks` impede que outro usuário use esse nome para fazer o app sobrescrever um arquivo.
-  Correção possível: gravar na pasta de dados ou em `$XDG_RUNTIME_DIR`. **Não corrigido.**
 - **O `unsafe` é proibido no workspace** (`unsafe_code = "forbid"`). A exceção é a cópia corrigida do `clipboard_wayland` em
   `vendor/`, que fica fora do workspace e tem dois blocos `unsafe` herdados do original (ver `vendor/LEIA.md`).
 

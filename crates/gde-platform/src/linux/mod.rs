@@ -309,21 +309,23 @@ impl Platform for LinuxPlatform {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::log::PastaDeTeste;
     use crate::platform::FocusSource;
 
-    fn plataforma() -> (LinuxPlatform, Receiver<HotkeyFired>) {
-        let dir = std::env::temp_dir().join(format!("gde-teste-plat-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+    /// A pasta vem primeiro para sair por último, depois de tudo o que escreve nela.
+    fn plataforma() -> (PastaDeTeste, LinuxPlatform, Receiver<HotkeyFired>) {
+        let pasta = PastaDeTeste::nova("plat");
         // Modo do compositor: o teste não abre `/dev/input` nem fica ouvindo o teclado do autor.
         // **Nenhum teste manda tecla**, e o teclado virtual nem chega a nascer: com o jogo aberto e em foco a
         // recusa não acontece, e um teste já mandou `Ctrl+Alt+C` para o jogo de verdade. Mais uma linha e teria
         // colado a área de transferência do jogador no chat.
-        LinuxPlatform::assemble(DebugLog::new(&dir), HotkeyMode::Compositor, None)
+        let (plataforma, atalhos) = LinuxPlatform::assemble(pasta.log(), HotkeyMode::Compositor, None);
+        (pasta, plataforma, atalhos)
     }
 
     #[test]
     fn a_camada_sobe_e_responde_com_ou_sem_o_jogo() {
-        let (mut plataforma, _atalhos) = plataforma();
+        let (_pasta, mut plataforma, _atalhos) = plataforma();
         assert_eq!(plataforma.name(), "linux");
 
         let foco = plataforma.foreground();
@@ -340,7 +342,7 @@ mod tests {
 
     #[test]
     fn envio_de_tecla_sem_o_jogo_em_foco_e_recusado() {
-        let (mut plataforma, _atalhos) = plataforma();
+        let (_pasta, mut plataforma, _atalhos) = plataforma();
         assert!(plataforma.keyboard.is_none(), "sem isto, com o jogo em foco, a tecla sairia de verdade");
         assert!(!plataforma.copy_item());
         assert!(!plataforma.chat_paste());
@@ -356,7 +358,7 @@ mod tests {
 
     #[test]
     fn a_pergunta_do_jogo_aberto_tem_resposta_coerente() {
-        let (mut plataforma, _atalhos) = plataforma();
+        let (_pasta, mut plataforma, _atalhos) = plataforma();
         // O jogo em foco é um jogo aberto. Fora de foco, pode estar aberto ou não.
         let foco = plataforma.foreground();
         if foco.available && foco.poe_focused {
@@ -368,7 +370,7 @@ mod tests {
 
     #[test]
     fn o_lugar_do_jogo_e_um_monitor_de_verdade() {
-        let (mut plataforma, _atalhos) = plataforma();
+        let (_pasta, mut plataforma, _atalhos) = plataforma();
         // Sem X na sessão não há resposta; com X, é um monitor com tamanho e nome.
         if let Some(lugar) = plataforma.game_place() {
             assert!(lugar.screen.width > 0 && lugar.screen.height > 0, "{lugar:?}");
@@ -377,7 +379,7 @@ mod tests {
 
     #[test]
     fn o_titulo_escolhido_pelo_jogador_chega_ao_casamento() {
-        let (mut plataforma, _atalhos) = plataforma();
+        let (_pasta, mut plataforma, _atalhos) = plataforma();
         plataforma.set_extra_title("GeForce NOW");
         assert_eq!(
             plataforma.matcher.match_game("nvidia", "jogando GeForce NOW"),

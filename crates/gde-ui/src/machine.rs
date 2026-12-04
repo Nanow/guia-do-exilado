@@ -292,6 +292,11 @@ mod tests {
         tx.send(atalho("acaoQueNaoExiste", Phase::Press)).unwrap();
         tx.send(atalho("hideout", Phase::Release)).unwrap();
         assert!(pedidos.recv_timeout(Duration::from_millis(150)).is_err());
+        // A ponte acaba quando quem manda fecha o canal. Só depois disso nada mais escreve na pasta: apagar antes deixava
+        // a linha do atalho sem ação recriar a pasta no `/tmp`.
+        drop(tx);
+        let fim = pedidos.recv_timeout(espera);
+        assert_eq!(fim, Err(std::sync::mpsc::RecvTimeoutError::Disconnected), "nada mais sai da ponte");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

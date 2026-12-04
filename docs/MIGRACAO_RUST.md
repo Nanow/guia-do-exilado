@@ -268,7 +268,8 @@ Calculator, o resto do Craft, as próximas etapas da checagem de preço) não s�
 
 - [ ] O socket da instância única aceita recado de qualquer usuário da máquina (namespace abstrato, e o app não confere
       quem conectou). Correção: conferir o usuário de quem conecta, ou mudar o socket para `$XDG_RUNTIME_DIR`.
-- [ ] O WAV do alarme vai para `/tmp` com nome previsível e não é apagado.
+- [x] O WAV do alarme ia para `/tmp` com nome previsível e não era apagado. Agora vai para `$XDG_RUNTIME_DIR`, um
+      arquivo por toque, apagado quando o som acaba (03/12/2026).
 
 **Memória e processador** (números no [OTIMIZACAO.md](OTIMIZACAO.md)):
 

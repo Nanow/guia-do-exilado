@@ -51,6 +51,36 @@ impl DebugLog {
     }
 }
 
+/// A pasta de um teste que escreve no registro: só dele, e apagada quando ele acaba, passe ou falhe. Sem isto, cada
+/// rodada da bateria deixava dezenas de `gde-teste-*` no `/tmp`.
+#[cfg(test)]
+pub(crate) struct PastaDeTeste(PathBuf);
+
+#[cfg(test)]
+impl PastaDeTeste {
+    /// `gde-teste-<nome>-<processo>-<conta>`: os testes rodam ao mesmo tempo, e cada um fica com a sua pasta.
+    pub(crate) fn nova(nome: &str) -> Self {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static CONTA: AtomicU32 = AtomicU32::new(0);
+        let conta = CONTA.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("gde-teste-{nome}-{}-{conta}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        Self(dir)
+    }
+
+    /// O registro desta pasta.
+    pub(crate) fn log(&self) -> DebugLog {
+        DebugLog::new(&self.0)
+    }
+}
+
+#[cfg(test)]
+impl Drop for PastaDeTeste {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
 /// Agora em UTC, no formato do `new Date().toISOString()` do app atual.
 pub fn iso_now() -> String {
     let millis = SystemTime::now()
@@ -111,10 +141,9 @@ mod tests {
     #[test]
     fn duas_linhas_de_processos_diferentes_nao_se_misturam() {
         // O modo do compositor faz dois processos escreverem no mesmo arquivo.
-        let dir = std::env::temp_dir().join(format!("gde-teste-log2-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        let um = DebugLog::new(&dir);
-        let outro = DebugLog::new(&dir);
+        let pasta = PastaDeTeste::nova("log2");
+        let um = pasta.log();
+        let outro = pasta.log();
         for _ in 0..50 {
             um.line("primeiro processo");
             outro.line("segundo processo");
@@ -127,14 +156,12 @@ mod tests {
             );
         }
         assert_eq!(texto.lines().count(), 100);
-        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn escreve_a_linha_e_gira_em_512_kib() {
-        let dir = std::env::temp_dir().join(format!("gde-teste-log-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        let log = DebugLog::new(&dir);
+        let pasta = PastaDeTeste::nova("log");
+        let log = pasta.log();
 
         log.line("abriu");
         let texto = fs::read_to_string(log.path()).unwrap();
@@ -143,9 +170,7 @@ mod tests {
 
         fs::write(log.path(), vec![b'x'; (MAX_BYTES + 1) as usize]).unwrap();
         log.line("depois do giro");
-        assert!(dir.join("debug.log.old").exists(), "o log cheio tem de virar .old");
+        assert!(log.path().with_extension("log.old").exists(), "o log cheio tem de virar .old");
         assert!(fs::read_to_string(log.path()).unwrap().ends_with(" depois do giro\n"));
-
-        let _ = fs::remove_dir_all(&dir);
     }
 }

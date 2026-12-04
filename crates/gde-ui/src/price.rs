@@ -416,7 +416,11 @@ impl State {
             check.problem = Some(Problem::Key("price.notItem".into(), None));
             return;
         };
-        let plan = price::build_plan(&item, data, f64::from(config.price.stat_range));
+        let mut plan = price::build_plan(&item, data, f64::from(config.price.stat_range));
+        // O Ctrl+D abre com tudo marcado; o "sem fechar sozinha" fica com a escolha do plano.
+        if !check.locked {
+            plan.select_all();
+        }
         check.item = Some(item);
         if plan.mode == PriceMode::Unsupported {
             let key = plan.reason.clone().unwrap_or_else(|| "price.unsupported".into());
@@ -1706,12 +1710,35 @@ mod testes {
         assert_eq!(pedidos.iter().filter(|p| *p == "listas-pt").count(), 1, "{pedidos:?}");
     }
 
+    /// O Ctrl+D abre com todas as linhas à vista marcadas, e a primeira busca já vai com elas; o Ctrl+Alt+D fica com a
+    /// escolha do plano (nenhum modificador marcado).
+    #[test]
+    fn o_ctrl_d_abre_com_tudo_marcado() {
+        let (site, cfg) = (Site::com(1), config());
+        let mut state = State::default();
+        abre(&mut state, &site, &cfg, ARMADURA, false);
+        let plano = quadro(&state, &cfg).plan.unwrap();
+        assert!(!plano.stats.is_empty());
+        assert!(plano.stats.iter().all(|s| s.enabled), "{:?}", plano.stats);
+        let busca = site.pedidos().iter().find(|p| p.starts_with("busca")).cloned().unwrap();
+        let na_busca: usize = busca.rsplit(' ').next().unwrap().parse().unwrap();
+
+        let (site, mut state) = (Site::com(1), State::default());
+        abre(&mut state, &site, &cfg, ARMADURA, true);
+        let fixa = quadro(&state, &cfg).plan.unwrap();
+        assert!(fixa.stats.iter().any(|s| !s.enabled), "{:?}", fixa.stats);
+        let busca_fixa = site.pedidos().iter().find(|p| p.starts_with("busca")).cloned().unwrap();
+        let na_fixa: usize = busca_fixa.rsplit(' ').next().unwrap().parse().unwrap();
+        assert!(na_busca > na_fixa, "a busca do Ctrl+D leva mais filtros: {busca} × {busca_fixa}");
+    }
+
     /// Mexer num filtro não busca: só acende o botão. A busca sai no clique, já com o filtro.
     #[test]
     fn filtro_mexido_espera_o_clique_em_pesquisar() {
         let (site, cfg) = (Site::com(1), config());
         let mut state = State::default();
-        abre(&mut state, &site, &cfg, ARMADURA, false);
+        // Pelo "sem fechar sozinha": o Ctrl+D abre com tudo marcado, e aqui é preciso um filtro desligado.
+        abre(&mut state, &site, &cfg, ARMADURA, true);
         let plano = quadro(&state, &cfg).plan.unwrap();
         let marcados = plano.enabled_count;
         // Um modificador do site (as propriedades vão para outro lugar da busca).

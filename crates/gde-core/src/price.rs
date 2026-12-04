@@ -322,6 +322,18 @@ pub struct PricePlan {
     pub reason_arg: Option<String>,
 }
 
+impl PricePlan {
+    /// Marca todas as linhas que a janela mostra: pseudo-mods, propriedades e modificadores. É como o atalho
+    /// `priceCheck` (Ctrl+D) abre, a pedido do mantenedor (03/12/2026); o `priceLocked` fica com a escolha do
+    /// [`build_plan`]. As escondidas ficam de fora: já entram somadas num pseudo-mod, ou não dizem nada do preço (os
+    /// modificadores do waystone).
+    pub fn select_all(&mut self) {
+        for stat in self.stats.iter_mut().filter(|stat| !stat.hidden) {
+            stat.enabled = true;
+        }
+    }
+}
+
 // ─────────────────────────── dados do site ───────────────────────────
 
 /// Normaliza um texto de modificador: números viram `#`, sem `+` na frente.
@@ -2081,6 +2093,30 @@ Item Level: 80";
             .collect();
         assert_eq!(defesas.len(), 2);
         assert!(defesas.iter().all(|stat| !stat.enabled), "o jogador escolhe");
+    }
+
+    /// O Ctrl+D marca tudo o que a janela mostra; o que foi somado num pseudo-mod continua escondido e desligado.
+    #[test]
+    fn marcar_tudo_liga_so_o_que_esta_a_vista() {
+        let texto = "\
+Item Class: Body Armours
+Rarity: Rare
+Nome
+Base
+--------
+Armour: 200
+Evasion: 150
+--------
+Item Level: 80";
+        let mut hibrida = build_plan(&parse_item(texto).expect("é um item"), &dados(), FOLGA);
+        hibrida.select_all();
+        assert_eq!(hibrida.stats.len(), 2);
+        assert!(hibrida.stats.iter().all(|stat| stat.enabled));
+
+        let mut plan = build_plan(&parse_item(ARMADURA).expect("é um item"), &dados(), FOLGA);
+        plan.select_all();
+        assert!(plan.stats[..3].iter().all(|stat| stat.enabled && !stat.hidden));
+        assert!(plan.stats[3..].iter().all(|stat| stat.hidden && !stat.enabled));
     }
 
     #[test]

@@ -413,10 +413,41 @@ mod testes {
         assert!((0..50).all(|hour| restarts.allow(start + Duration::from_secs(hour * 3600))));
     }
 
+    /// A pasta do registro de um teste: só dele, para um teste não ler a linha de outro, e apagada quando ele acaba,
+    /// passe ou falhe. Sem isto, cada rodada da bateria deixava uma `gde-processo-*` no `/tmp`. (A `PastaDeTeste` do
+    /// `gde-platform` faz o mesmo, mas só existe dentro dele.)
+    struct Pasta(std::path::PathBuf);
+
+    impl Pasta {
+        fn nova() -> Self {
+            static CONTA: AtomicU64 = AtomicU64::new(0);
+            let conta = CONTA.fetch_add(1, Ordering::Relaxed);
+            Self(std::env::temp_dir().join(format!("gde-processo-{}-{conta}", std::process::id())))
+        }
+
+        fn log(&self) -> DebugLog {
+            DebugLog::new(&self.0)
+        }
+
+        /// O que foi gravado no registro até agora.
+        #[cfg(unix)] // pelo `sh`
+        fn registro(&self) -> String {
+            std::fs::read_to_string(self.log().path()).unwrap_or_default()
+        }
+    }
+
+    impl Drop for Pasta {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
     #[cfg(unix)] // pelo `sh`
     /// Um processo de mentira no lugar dos overlays: o que importa aqui é o cano e a vigia.
-    fn com(script: &str) -> (Reader, ChildStdout, ChildStdin, mpsc::Receiver<()>, mpsc::Receiver<Event>) {
-        let dir = std::env::temp_dir().join(format!("gde-processo-{}", std::process::id()));
+    fn com(
+        script: &str,
+        pasta: &Pasta,
+    ) -> (Reader, ChildStdout, ChildStdin, mpsc::Receiver<()>, mpsc::Receiver<Event>) {
         let mut child = Command::new("sh")
             .args(["-c", script])
             .stdin(Stdio::piped())
@@ -428,7 +459,7 @@ mod testes {
         let (events, heard) = mpsc::channel();
         let events = Mutex::new(events);
         let reader = Reader {
-            log: DebugLog::new(dir),
+            log: pasta.log(),
             tell: Arc::new(move |event| {
                 let _ = events.lock().unwrap().send(event);
             }),
@@ -441,12 +472,14 @@ mod testes {
         (reader, stdout, stdin, done, heard)
     }
 
-    /// A queda é o fim da saída sem o app ter pedido: o sinal não importa. Com `SIGKILL`, e não `SIGSEGV`, o sistema não
-    /// grava um core dump do `sh` nem chama o coletor de falhas (o apport) a cada rodada da bateria.
+    /// A queda é o fim da saída sem o app ter pedido: o sinal não importa. Com `SIGKILL`, e não `SIGSEGV`, o sistema
+    /// não grava um core dump do `sh` nem chama o coletor de falhas (o apport) a cada rodada da bateria.
     #[cfg(unix)] // pelo `sh`
     #[test]
     fn a_queda_vira_aviso_e_o_processo_e_recolhido() {
-        let (reader, stdout, _stdin, done, heard) = com("echo '{\"Event\":\"Lost\"}' >/dev/null; kill -KILL $$");
+        let pasta = Pasta::nova();
+        let script = "echo '{\"Event\":\"Lost\"}' >/dev/null; kill -KILL $$";
+        let (reader, stdout, _stdin, done, heard) = com(script, &pasta);
         let (ended, child) = (reader.ended.clone(), reader.child.clone());
         reader.run(stdout);
         assert!(ended.load(Ordering::Acquire));
@@ -461,7 +494,8 @@ mod testes {
         let next = Event::Command(gde_core::hud::HudCommand::Next);
         let text = wire::line(&Reply::Event(next.clone())).unwrap();
         let script = format!("echo aviso de driver; printf '\\377\\n'; echo '{}'", text.trim());
-        let (reader, stdout, _stdin, _done, heard) = com(&script);
+        let pasta = Pasta::nova();
+        let (reader, stdout, _stdin, _done, heard) = com(&script, &pasta);
         reader.run(stdout);
         assert_eq!(heard.try_recv(), Ok(next), "nem texto solto nem byte inválido atrapalham");
     }
@@ -470,7 +504,8 @@ mod testes {
     /// Saída pedida pelo app não é queda.
     #[test]
     fn a_saida_pedida_nao_conta_como_queda() {
-        let (reader, stdout, _stdin, done, heard) = com("exit 0");
+        let pasta = Pasta::nova();
+        let (reader, stdout, _stdin, done, heard) = com("exit 0", &pasta);
         reader.leaving.store(true, Ordering::Release);
         reader.run(stdout);
         assert!(heard.try_recv().is_err());
@@ -481,7 +516,8 @@ mod testes {
     /// Fechou a saída mas não morre: é encerrado à força, e não fica para sempre.
     #[test]
     fn quem_nao_termina_e_encerrado_a_forca() {
-        let (reader, stdout, _stdin, _done, _heard) = com("exec 1>&-; exec sleep 60");
+        let pasta = Pasta::nova();
+        let (reader, stdout, _stdin, _done, _heard) = com("exec 1>&-; exec sleep 60", &pasta);
         let child = reader.child.clone();
         let since = Instant::now();
         reader.run(stdout);
@@ -493,7 +529,8 @@ mod testes {
     /// Processo travado enche o cano. O app continua mandando sem esperar.
     #[test]
     fn processo_travado_nao_segura_o_app() {
-        let (reader, _stdout, stdin, _done, _heard) = com("exec sleep 60");
+        let pasta = Pasta::nova();
+        let (reader, _stdout, stdin, _done, _heard) = com("exec sleep 60", &pasta);
         let (requests, outbox) = mpsc::channel();
         std::thread::spawn(move || send_all(outbox, stdin));
         let since = Instant::now();
@@ -508,8 +545,8 @@ mod testes {
     /// Esconder sem processo não abre um.
     #[test]
     fn esconder_nao_abre_processo() {
-        let dir = std::env::temp_dir().join(format!("gde-processo-nada-{}", std::process::id()));
-        let mut process = Process::new(DebugLog::new(dir), Engine::default(), |_| {});
+        let pasta = Pasta::nova();
+        let mut process = Process::new(pasta.log(), Engine::default(), |_| {});
         assert!(process.hud(None) && process.item(None) && process.menu(None));
         process.watch();
         assert!(process.running.is_none());
@@ -518,8 +555,8 @@ mod testes {
 
     #[cfg(unix)] // pelo `sh`
     /// O lado do app com um processo de mentira já aberto, e por onde chegam os avisos dele.
-    fn aberto(script: &str) -> (Process, Arc<Mutex<Child>>, mpsc::Receiver<Event>) {
-        let (reader, stdout, stdin, done, heard) = com(script);
+    fn aberto(script: &str, pasta: &Pasta) -> (Process, Arc<Mutex<Child>>, mpsc::Receiver<Event>) {
+        let (reader, stdout, stdin, done, heard) = com(script, pasta);
         let (requests, outbox) = mpsc::channel();
         let child = reader.child.clone();
         let mut process = Process::new(reader.log.clone(), Engine::default(), |_| {});
@@ -547,34 +584,55 @@ mod testes {
     }
 
     #[cfg(unix)] // pelo `sh`
-    /// O jogo fechou: o processo é dispensado sem o app esperar, e o fim dele não é uma queda.
-    #[test]
-    fn dispensado_o_processo_sai_sozinho_e_nao_e_queda() {
-        let (mut process, child, heard) = aberto("read linha; exit 0");
-        let since = Instant::now();
-        process.rest();
-        assert!(since.elapsed() < Duration::from_millis(200), "o app não espera");
-        assert!(process.running.is_none(), "o próximo retrato abre outro");
-        assert!(acabou(&child));
-        assert!(heard.recv_timeout(Duration::from_millis(300)).is_err(), "nenhum aviso de queda");
+    /// Espera o leitor registrar o fim do processo, por até 5 s, e devolve o registro. A linha dele é a última que
+    /// um processo dispensado grava: depois dela ninguém escreve mais na pasta, e o leitor já decidiu entre fim e
+    /// queda.
+    fn encerrado(pasta: &Pasta) -> String {
+        for _ in 0..250 {
+            let registro = pasta.registro();
+            if registro.contains("overlays: processo encerrado") {
+                return registro;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        panic!("o fim do processo não chegou ao registro: {}", pasta.registro());
     }
 
     #[cfg(unix)] // pelo `sh`
-    /// Dispensado que não sai é encerrado à força, também sem segurar o app.
+    /// O jogo fechou: o processo é dispensado, e o fim dele não é uma queda. (Que o app não espera, quem prova é o
+    /// teste de baixo: este processo sai num instante, e esperar por ele não daria para ver.)
+    #[test]
+    fn dispensado_o_processo_sai_sozinho_e_nao_e_queda() {
+        let pasta = Pasta::nova();
+        let (mut process, child, heard) = aberto("read linha; exit 0", &pasta);
+        process.rest();
+        assert!(process.running.is_none(), "o próximo retrato abre outro");
+        assert!(acabou(&child));
+        let registro = encerrado(&pasta);
+        assert!(!registro.contains("caiu") && heard.try_recv().is_err(), "nenhum aviso de queda: {registro}");
+    }
+
+    #[cfg(unix)] // pelo `sh`
+    /// Dispensado que não sai é encerrado à força, também sem segurar o app. Sem cronômetro: o `rest()` grava uma linha
+    /// no registro, e com o disco ocupado só isso já passava dos 200 ms que o teste dava. A prova é a ordem: o
+    /// encerramento à força só vem depois de [`GOODBYE`], e se o app esperasse por ele, a linha já estaria no registro
+    /// quando o `rest()` voltasse.
     #[test]
     fn dispensado_que_nao_sai_e_encerrado_a_forca() {
-        let (mut process, child, heard) = aberto("exec sleep 60");
-        let since = Instant::now();
+        let pasta = Pasta::nova();
+        let (mut process, child, heard) = aberto("exec sleep 60", &pasta);
         process.rest();
-        assert!(since.elapsed() < Duration::from_millis(200), "o app não espera");
+        assert!(!pasta.registro().contains("não saiu a tempo"), "o app não espera");
         assert!(acabou(&child));
-        assert!(heard.recv_timeout(Duration::from_millis(300)).is_err(), "nenhum aviso de queda");
+        let registro = encerrado(&pasta);
+        assert!(registro.contains("não saiu a tempo; encerrado à força"), "{registro}");
+        assert!(!registro.contains("caiu") && heard.try_recv().is_err(), "nenhum aviso de queda: {registro}");
     }
 
     #[test]
     fn dispensar_sem_processo_nao_faz_nada() {
-        let dir = std::env::temp_dir().join(format!("gde-processo-nada-{}", std::process::id()));
-        let mut process = Process::new(DebugLog::new(dir), Engine::default(), |_| {});
+        let pasta = Pasta::nova();
+        let mut process = Process::new(pasta.log(), Engine::default(), |_| {});
         process.rest();
         assert!(process.running.is_none());
     }
@@ -629,7 +687,8 @@ mod testes {
     #[test]
     fn a_resposta_da_vigia_e_lida() {
         let text = wire::line(&Reply::Pong(7)).unwrap();
-        let (reader, stdout, _stdin, _done, _heard) = com(&format!("echo '{}'", text.trim()));
+        let pasta = Pasta::nova();
+        let (reader, stdout, _stdin, _done, _heard) = com(&format!("echo '{}'", text.trim()), &pasta);
         let answered = reader.answered.clone();
         reader.run(stdout);
         assert_eq!(answered.load(Ordering::Acquire), 7);

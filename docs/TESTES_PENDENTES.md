@@ -86,6 +86,12 @@ cargo run -p gde-platform --example log                     # o Client.txt desta
 - [ ] Craft, tier por tipo de modificador (02/12/2026): o tier que o cartão mostra bate com o do jogo (Ctrl+Alt+C) num cinto
       com Flask Mana Recovery rate e num amuleto com +1 Minion Skills? E o modificador de essência (ex.: +5 Spell num cajado)?
 - [ ] Fechar a janela em Guias, em Builds e em Configurações → Aparência, e reabrir pela bandeja: as capas e a prévia voltam?
+- [ ] **Mapas → Meus critérios → Buscar no site de trade** (04/12/2026): o botão abre a página do site no seu navegador, e as
+      waystones listadas batem com o que a regex acha no baú (o mesmo perfil, com "pelo menos um" e com "todos")? O pedido ao
+      site foi aceito em 04/12/2026, e o autor abriu a página com o perfil Minions (os grupos "Not" e "Count" vieram
+      certos; o Endgame Filters veio desligado, corrigido no mesmo dia, falta ver de novo). Conferir também os avisos
+      (mínimo que fica de fora pelo "ou"; mínimos que viram obrigatórios, só com propriedades; Item Quantity de fora) e a
+      contagem do botão quando o site pede espera.
 
 ## 6. Cliente do jogo em português
 

@@ -29,9 +29,22 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
   do menu F6, e as demais) e *Ajustes* (menu rápido ligado, tecla, só favoritas, fechar depois de escolher, lembrar a última,
   colar na busca do vendedor). As buscas só funcionam com o cliente do jogo em inglês.
 - **Mapas** (`screens/maps/`): *Meus critérios* (3 caveiras de perigo, 3 estrelas de interesse, mínimos e o catálogo de
-  modificadores), *RegEx* (a busca de waystones para o baú), *Perfis* (de risco e de farm: criar, trocar, renomear, apagar,
-  exportar e importar), *Histórico* (tempo, melhor tempo e mortes por mapa, pelo `Client.txt`) e *Ajustes* (popup do waystone e
-  do item, omnikey, notas padrão).
+  modificadores; no topo, **Buscar no site de trade**), *RegEx* (a busca de waystones para o baú), *Perfis* (de risco e de
+  farm: criar, trocar, renomear, apagar, exportar e importar), *Histórico* (tempo, melhor tempo e mortes por mapa, pelo
+  `Client.txt`) e *Ajustes* (popup do waystone e do item, omnikey, notas padrão).
+  - **Buscar no site de trade** (04/12/2026, canvas "Mapas — buscar no site de trade", proposta A): monta a busca de
+    waystones (`map.waystone`) com as mesmas escolhas da aba RegEx (evitar, caveiras, querer, estrelas e "todos"; as duas
+    saem do mesmo `chosen` do `gde-core/src/maps.rs`), pede ao site (`POST /api/trade2/search/poe2/<liga>`) e abre a página
+    no navegador. Evitar vira um grupo "não"; querer vira "e" (com "todos") ou "contagem, no mínimo 1"; os mínimos viram os
+    filtros de mapa do site (o grupo Endgame Filters, mandado ligado: sem o `"disabled": false` o site aplica o mínimo, mas
+    a página desenha o grupo desligado). O id de cada modificador no site está em `TRADE_STATS` (um teste cobra que todo
+    modificador do catálogo tem o seu). O site não faz "ou" entre propriedade e modificador, nem entre duas propriedades;
+    no modo "pelo menos um", a propriedade procurada junto de modificadores **fica de fora** (exigi-la esconderia as
+    waystones que têm só o modificador, que a regex marca; de fora, o site só perde as que têm só a propriedade), e só
+    propriedades, duas ou mais, viram obrigatórias. Item Quantity fica de fora (o site não tem esse filtro). Tudo isso é
+    avisado na tela. Não há o limite de 250 caracteres da regex, e vale com o jogo em qualquer idioma.
+    A liga e o tipo de anúncio são os de Configurações → Preço. Um clique, uma busca; se o site pedir espera, o botão mostra
+    a contagem. O detalhe dobrável mostra cada grupo como vai para o site.
 - **Guias** (`screens/guides/`, oculta): biblioteca com busca, assunto, dificuldade, favoritos, ler mais tarde e histórico; leitor com
   capítulos, a árvore de decisão e a oficina de craft. Ver [guias.md](guias.md).
 - **Builds** (`screens/builds/`, oculta): biblioteca de builds de criadores, com filtros, favoritas e página de detalhes com os links do

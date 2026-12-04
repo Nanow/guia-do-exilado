@@ -27,6 +27,10 @@ Two things, both can be turned off:
   ranges, item level, quality) are sent to the GGG trade website, and prices are read from poe.ninja. One search per key
   press; changing a filter does not search, only the Search button does. The site's rate limits are respected: if the
   wait would be longer than 1.5 seconds, the app tells you instead of queueing.
+- **Maps → My criteria → Search on trade site** (a click): the search criteria (the ids of the waystone modifiers to avoid
+  or want, the property minimums, the league and the listing type) are sent to the GGG trade website, which answers with a
+  search id; the app then opens that search page in your browser. One search per click, with the same rate limits as the
+  price check.
 - **Economy tab**: opening it, filtering and the Refresh button read the league list (trade site and poe.ninja) and prices
   from poe.ninja.
 - **Craft bench** (Tools → Craft): the first time it opens, it reads current prices from poe.ninja and, if no league was
@@ -79,6 +83,10 @@ Duas coisas, e as duas podem ser desligadas:
   modificadores e seus valores, nível do item, qualidade) vão para o site de trade da GGG, e os preços são lidos do
   poe.ninja. Uma busca por aperto; mudar um filtro não busca, só o botão Pesquisar. Os limites do site são respeitados: se a
   espera passar de 1,5 segundo, o app avisa em vez de enfileirar.
+- **Mapas → Meus critérios → Buscar no site de trade** (um clique): os critérios da busca (os ids dos modificadores de
+  waystone a evitar ou a querer, os mínimos das propriedades, a liga e o tipo de anúncio) vão para o site de trade da GGG,
+  que responde com o id da busca; o app então abre a página dessa busca no navegador. Uma busca por clique, com os mesmos
+  limites da checagem de preço.
 - **Aba Economia**: abrir, filtrar e o botão Atualizar leem a lista de ligas (site de trade e poe.ninja) e os preços do
   poe.ninja.
 - **Bancada de Craft** (Ferramentas → Craft): na primeira vez que abre, lê os preços atuais no poe.ninja e, se nenhuma liga

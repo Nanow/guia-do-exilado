@@ -352,6 +352,8 @@ pub enum Message {
     Tools(tools::Message),
     /// Resposta da rede para a checagem de preço (ou o clique na janela dela, pelo app).
     Price(crate::price::Message),
+    /// A busca de pedras-guia da aba Mapas voltou do site de trade: o endereço para abrir, ou o erro.
+    MapTrade(Result<String, gde_net::NetError>),
     /// Mensagem do atualizador (Fase 6).
     Updates(updates::Message),
     /// Pulso da camada de sistema: foco do jogo e leitura do `Client.txt`.
@@ -863,6 +865,60 @@ impl App {
         if self.price.tick(Instant::now(), cursor, focused, holding) {
             self.log.line("checagem de preço fechada (mouse longe ou outra janela na frente)");
         }
+    }
+
+    // ── a busca de pedras-guia no site de trade (aba Mapas) ──
+
+    /// Manda ao site a busca com os critérios da regex, numa thread, e a resposta volta como `MapTrade`. Liga e tipo de
+    /// anúncio são os dos ajustes da checagem de preço (liga vazia: a sugerida pelo site, como lá).
+    fn map_trade(&mut self) -> Task<Message> {
+        let trade = gde_core::maps::trade_search_by(
+            &self.progress.data().map_mods,
+            &self.config.map_info,
+            self.map_log.search(),
+            self.config.price.listing,
+        );
+        if trade.is_empty() {
+            return Task::none();
+        }
+        self.maps.trade_sent();
+        let league = self.config.price.league.trim().to_owned();
+        let api = std::sync::Arc::clone(&self.net);
+        crate::net_task::blocking(
+            move || {
+                let league = if league.is_empty() { api.leagues()?.suggested } else { league };
+                let found = api.search(&league, &trade.query)?;
+                let url = gde_core::price_check::trade_url(&league, &found.id);
+                if url.is_empty() {
+                    return Err(gde_net::NetError::new(gde_net::NetErrorKind::Parse));
+                }
+                Ok(url)
+            },
+            |answer| {
+                Message::MapTrade(answer.unwrap_or_else(|| Err(gde_net::NetError::new(gde_net::NetErrorKind::Parse))))
+            },
+        )
+    }
+
+    /// A resposta do site: abre o navegador e conta à aba Mapas como foi.
+    fn map_trade_done(&mut self, answer: Result<String, gde_net::NetError>) {
+        let outcome = match answer {
+            Ok(url) => match system::open_url(&url) {
+                Ok(()) => {
+                    self.log.line("busca de pedras-guia aberta no site de trade");
+                    Ok(())
+                }
+                Err(err) => {
+                    self.log.line(&format!("não deu para abrir o site de trade: {err}"));
+                    Err((self.dict.t("mp.trade.noBrowser"), None))
+                }
+            },
+            Err(err) => {
+                self.log.line(&format!("busca de pedras-guia no site de trade falhou: {:?}", err.kind));
+                Err((crate::net_text::error_text(self.dict, &err), err.retry))
+            }
+        };
+        self.maps.trade_done(outcome, Instant::now());
     }
 
     /// Abre no navegador um endereço que uma tela pediu (o guia de uma build, uma fonte de um guia).
@@ -1437,7 +1493,12 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 maps::Action::Copy(text) => return app.copy(text),
                 maps::Action::Search(options) => app.map_log.set_search(options),
                 maps::Action::ClearRuns => app.map_log.clear(),
+                maps::Action::Trade => return app.map_trade(),
             }
+            Task::none()
+        }
+        Message::MapTrade(answer) => {
+            app.map_trade_done(answer);
             Task::none()
         }
         Message::Guides(message) => {

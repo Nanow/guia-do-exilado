@@ -1,13 +1,19 @@
-//! Meus critérios: o que o jogador quer evitar, o que procura, e o catálogo inteiro.
+//! Meus critérios: o que o jogador quer evitar, o que procura, e o catálogo inteiro. No topo, o botão que abre a
+//! mesma busca da regex no site de trade.
 
-use iced::widget::{button, column, container, row, text, Column, Space};
+use std::time::Instant;
+
+use iced::widget::{button, column, container, row, text, Column, Row, Space};
 use iced::{Alignment, Element, Length, Padding};
 
 use gde_core::data::MapModType;
 use gde_core::map_profiles::{self, Entry, Kind};
+use gde_core::maps::{self, mod_label, MapTrade};
 use gde_core::Dictionary;
 
-use super::{fold_btn, kind_head, page, profile_select, rate, say, two, Action, Desk, Message as Root, Scene};
+use super::{
+    fold_btn, kind_head, kind_icon, page, profile_select, rate, say, two, Action, Desk, Message as Root, Scene, View,
+};
 use crate::theme::{self as tk, Fs, Theme};
 use crate::widgets::{self, Icon, Touch};
 
@@ -45,6 +51,23 @@ pub enum Message {
     Only(Option<MapModType>),
     Legacy(bool),
     Hide(String, bool),
+    /// Abre a busca no site de trade.
+    Trade,
+    /// Mostra e esconde o que vai para o site.
+    Detail,
+}
+
+/// O botão do site de trade: o que aconteceu no último clique.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub(super) enum Trade {
+    #[default]
+    Idle,
+    /// O pedido saiu e a resposta não voltou.
+    Opening,
+    /// Abriu no navegador. A linha que diz isso some sozinha, neste instante.
+    Opened(Instant),
+    /// Não deu. Quando o site pediu para esperar, `wait` diz até quando: o botão fica apagado até lá.
+    Failed { text: String, wait: Option<Instant> },
 }
 
 #[derive(Debug, Default)]
@@ -56,12 +79,31 @@ pub struct State {
     filter: String,
     only: Option<MapModType>,
     legacy: bool,
+    /// O que vai para o site, aberto.
+    detail: bool,
+    pub(super) trade: Trade,
 }
 
 impl State {
     pub fn demo(&mut self, picker: bool) {
         self.catalog = !picker;
         self.adding = picker.then_some(Kind::Farm);
+    }
+
+    /// O detalhe do site aberto, para o modo captura.
+    pub fn demo_site(&mut self) {
+        self.detail = true;
+    }
+
+    /// O que é passageiro no botão do site some na hora marcada.
+    pub(super) fn tick(&mut self, now: Instant) {
+        let over = match &self.trade {
+            Trade::Opened(until) | Trade::Failed { wait: Some(until), .. } => now >= *until,
+            _ => false,
+        };
+        if over {
+            self.trade = Trade::Idle;
+        }
     }
 
     pub(super) fn update(&mut self, message: Message, desk: &mut Desk<'_>) -> Action {
@@ -109,6 +151,14 @@ impl State {
                 self.legacy = on;
                 return Action::None;
             }
+            Message::Trade => {
+                // Um pedido por vez: o botão já fica apagado, mas um clique duplo não manda dois.
+                return if self.trade == Trade::Opening { Action::None } else { Action::Trade };
+            }
+            Message::Detail => {
+                self.detail = !self.detail;
+                return Action::None;
+            }
         }
         Action::Save
     }
@@ -119,7 +169,7 @@ impl State {
 
         let mut body = Column::new()
             .spacing(theme.px(26.0))
-            .push(say(theme, dict.t("mp.crit.sub"), Fs::Md, tk::MUTED))
+            .push(self.site(scene))
             .push(two(theme, self.side(scene, &catalog, Kind::Risk), self.side(scene, &catalog, Kind::Farm)))
             .push(say(theme, dict.t("mp.crit.neutral"), Fs::Sm, tk::MUTED))
             .push(fold_btn(
@@ -133,6 +183,88 @@ impl State {
             body = body.push(self.catalog(scene, &catalog));
         }
         page(theme, body, 1180.0)
+    }
+
+    /// O topo da aba: o subtítulo e o botão do site de trade na mesma linha; embaixo, o que aconteceu no último
+    /// clique, o resumo do que vai para o site, o aviso do que lá não fica igual e o detalhe, que abre sob demanda.
+    fn site<'a>(&'a self, scene: Scene<'a>) -> Element<'a, Root> {
+        let Scene { theme, dict, config, view, log, .. } = scene;
+        let options = log.search();
+        let trade = maps::trade_search_by(&view.data.map_mods, &config.map_info, options, config.price.listing);
+        let now = Instant::now();
+        // Segundos até poder tentar de novo, arredondados para cima: "0 s" com o botão apagado seria mentira.
+        let waiting = match &self.trade {
+            Trade::Failed { wait: Some(until), .. } if *until > now => {
+                Some(until.duration_since(now).as_millis().div_ceil(1000))
+            }
+            _ => None,
+        };
+        let press = (!trade.is_empty()).then_some(Root::Criteria(Message::Trade));
+        let (icon, label, press) = match (&self.trade, waiting) {
+            (Trade::Opening, _) => (Icon::Timer, dict.t("mp.trade.opening"), None),
+            (_, Some(seconds)) => (Icon::Globe, dict.tp("mp.trade.wait", &[("n", &seconds.to_string())]), None),
+            (Trade::Failed { wait: None, .. }, _) => (Icon::Globe, dict.t("mp.trade.retry"), press),
+            _ => (Icon::Globe, dict.t("mp.trade.open"), press),
+        };
+        let top = row![
+            say(theme, dict.t("mp.crit.sub"), Fs::Md, tk::MUTED).width(Length::Fill),
+            widgets::forge_action_btn(theme, icon, label, press),
+        ]
+        .spacing(theme.px(24.0))
+        .align_y(Alignment::Center);
+        let mut site = Column::new().spacing(theme.px(8.0)).push(top);
+
+        let flag = |icon: Icon, tint: iced::Color, words: String| -> Element<'a, Root> {
+            row![
+                container(widgets::glyph(theme, icon, theme.px(15.0), tint))
+                    .padding(Padding { top: theme.px(3.0), ..Padding::ZERO }),
+                say(theme, words, Fs::Sm, tint).width(Length::Fill),
+            ]
+            .spacing(theme.px(8.0))
+            .into()
+        };
+        match &self.trade {
+            Trade::Idle => {}
+            Trade::Opening => site = site.push(say(theme, dict.t("mp.trade.sending"), Fs::Sm, tk::MUTED)),
+            Trade::Opened(_) => site = site.push(flag(Icon::Check, tk::OK, dict.t("mp.trade.opened"))),
+            Trade::Failed { text, wait } => {
+                let tint = if wait.is_some() { tk::WARN } else { tk::DANGER };
+                site = site.push(flag(Icon::Danger, tint, text.clone()));
+            }
+        }
+
+        if trade.is_empty() {
+            let (reason, fix) = if options.avoid || options.find {
+                (dict.t("map.regex.nothing"), None)
+            } else {
+                (dict.t("mp.trade.off"), Some(dict.t("mp.trade.turnOn")))
+            };
+            let mut line = Row::new()
+                .spacing(theme.px(10.0))
+                .align_y(Alignment::Center)
+                .push(say(theme, reason, Fs::Sm, tk::MUTED));
+            if let Some(fix) = fix {
+                line = line.push(widgets::link(theme, fix, Root::Show(View::Search)));
+            }
+            return site.push(line.wrap()).into();
+        }
+
+        site = site.push(summary(scene, &trade));
+        let warning = warning(scene, &trade);
+        if !warning.is_empty() {
+            site = site.push(flag(Icon::Danger, tk::WARN, warning));
+        }
+        site = site.push(fold_btn(
+            theme,
+            Icon::Search,
+            dict.t("mp.trade.detail"),
+            self.detail,
+            Root::Criteria(Message::Detail),
+        ));
+        if self.detail {
+            site = site.push(detail(scene, &trade));
+        }
+        site.into()
     }
 
     /// Um lado: o título, o perfil ativo, a lista de "Adicionar" se estiver aberta e o que já foi marcado.
@@ -357,6 +489,144 @@ fn catalog_row<'a>(scene: Scene<'a>, entry: &Entry<'_>) -> Element<'a, Root> {
         .into()
 }
 
+/// A linha do resumo: "No site vão os critérios da RegEx: nenhum modificador com ☠☠☠ ou mais e pelo menos um com
+/// ★ ou mais." Os símbolos são os da aba RegEx, e o link leva para lá.
+fn summary<'a>(scene: Scene<'a>, trade: &MapTrade) -> Element<'a, Root> {
+    let Scene { theme, dict, log, .. } = scene;
+    let options = log.search();
+    let words = |key: &str| say(theme, dict.t(key), Fs::Sm, tk::TEXT_2);
+    let marks = |kind: Kind, count: i64| {
+        let (icon, tint) = kind_icon(kind);
+        (0..count.clamp(1, 3)).fold(Row::new().spacing(theme.px(2.0)), |marks, _| {
+            marks.push(widgets::glyph(theme, icon, theme.px(15.0), tint))
+        })
+    };
+    let avoid = !trade.avoided.is_empty();
+    let find = !trade.wanted.is_empty() || !trade.mins.is_empty();
+    let mut line = Row::new().spacing(theme.px(6.0)).align_y(Alignment::Center).push(words("mp.trade.lead"));
+    if avoid {
+        line = line
+            .push(words("mp.trade.none"))
+            .push(marks(Kind::Risk, options.avoid_skulls))
+            .push(words(if find { "mp.trade.orMore" } else { "mp.trade.orMore.end" }));
+    }
+    if avoid && find {
+        line = line.push(words("mp.trade.and"));
+    }
+    if find {
+        line = line
+            .push(words(if trade.all { "mp.trade.all" } else { "mp.trade.any" }))
+            .push(marks(Kind::Farm, options.min_stars))
+            .push(words("mp.trade.orMore.end"));
+    }
+    line.push(Space::new().width(theme.px(4.0)))
+        .push(widgets::link(theme, dict.t("mp.trade.change"), Root::Show(View::Search)))
+        .wrap()
+        .vertical_spacing(theme.px(4.0))
+        .into()
+}
+
+/// O aviso do que no site não fica igual à regex. Vazio quando fica tudo igual.
+fn warning(scene: Scene<'_>, trade: &MapTrade) -> String {
+    let Scene { dict, view, .. } = scene;
+    // "A, B e C": o último nome entra com o "e" do idioma da interface.
+    let list = |ids: &[String]| {
+        let mut labels: Vec<String> = ids.iter().map(|id| mod_label(view, id)).collect();
+        match labels.pop() {
+            Some(last) if !labels.is_empty() => format!("{} {} {last}", labels.join(", "), dict.t("mp.trade.and")),
+            Some(last) => last,
+            None => String::new(),
+        }
+    };
+    let mut parts = Vec::new();
+    if !trade.or_out.is_empty() {
+        let ids: Vec<String> = trade.or_out.iter().map(|(id, _)| id.clone()).collect();
+        let key = if ids.len() == 1 { "mp.trade.orOut.1" } else { "mp.trade.orOut.n" };
+        parts.push(dict.tp(key, &[("list", &list(&ids))]));
+    }
+    // Só existe com duas propriedades ou mais (uma sozinha não perde o "ou").
+    if !trade.required.is_empty() {
+        parts.push(dict.tp("mp.trade.required", &[("list", &list(&trade.required))]));
+    }
+    if !trade.left_out.is_empty() {
+        let key = if trade.left_out.len() == 1 { "mp.trade.left.1" } else { "mp.trade.left.n" };
+        parts.push(dict.tp(key, &[("list", &list(&trade.left_out))]));
+    }
+    parts.join(" ")
+}
+
+/// O que vai para o site, grupo por grupo: o que fica igual à regex, o que vira obrigatório e o que fica de fora (pelo
+/// "ou" ou por falta de filtro), e de onde vêm a liga e o tipo de anúncio.
+fn detail<'a>(scene: Scene<'a>, trade: &MapTrade) -> Element<'a, Root> {
+    let Scene { theme, dict, view, config, .. } = scene;
+    let group = |title: String, tint: iced::Color, lines: Vec<(String, Option<String>)>, note: Option<String>| {
+        let mut group = Column::new()
+            .spacing(theme.px(6.0))
+            .width(Length::Fill)
+            .push(widgets::hairline(tk::with_alpha(tk::LINE, 0.9)))
+            .push(say(theme, title, Fs::Sm, tint));
+        for (label, value) in lines {
+            let mut line = row![say(theme, label, Fs::Md, tk::TEXT).width(Length::Fill)].spacing(theme.px(10.0));
+            if let Some(value) = value {
+                line = line.push(say(theme, value, Fs::Sm, tk::TEXT_2));
+            }
+            group = group.push(line);
+        }
+        if let Some(note) = note {
+            group = group.push(say(theme, note, Fs::Xs, tk::MUTED));
+        }
+        Element::from(group)
+    };
+    let names = |ids: &[String]| ids.iter().map(|id| (mod_label(view, id), None)).collect::<Vec<_>>();
+    let mut groups: Vec<Element<'a, Root>> = Vec::new();
+    if !trade.avoided.is_empty() {
+        groups.push(group(dict.t("mp.trade.g.none"), tk::MUTED, names(&trade.avoided), None));
+    }
+    if !trade.wanted.is_empty() {
+        let title = dict.t(if trade.all { "mp.trade.g.all" } else { "mp.trade.g.any" });
+        groups.push(group(title, tk::MUTED, names(&trade.wanted), None));
+    }
+    let with_min = |mins: &[(String, i64)]| {
+        mins.iter()
+            .map(|(id, min)| {
+                let value =
+                    if *min > 1 { dict.tp("mp.trade.min", &[("n", &min.to_string())]) } else { dict.t("mp.trade.anyValue") };
+                (mod_label(view, id), Some(value))
+            })
+            .collect::<Vec<_>>()
+    };
+    if !trade.mins.is_empty() {
+        let lines = with_min(&trade.mins);
+        groups.push(if trade.required.is_empty() {
+            group(dict.t("mp.trade.g.mins"), tk::MUTED, lines, None)
+        } else {
+            group(dict.t("mp.trade.g.required"), tk::WARN, lines, Some(dict.t("mp.trade.g.required.d")))
+        });
+    }
+    if !trade.or_out.is_empty() {
+        let lines = with_min(&trade.or_out);
+        groups.push(group(dict.t("mp.trade.g.orOut"), tk::WARN, lines, Some(dict.t("mp.trade.g.orOut.d"))));
+    }
+    if !trade.left_out.is_empty() {
+        groups.push(group(dict.t("mp.trade.g.left"), tk::WARN, names(&trade.left_out), Some(dict.t("mp.trade.g.left.d"))));
+    }
+    // Duas colunas, lidas linha a linha, como no desenho.
+    let mut grid = Column::new().spacing(theme.px(14.0));
+    let mut groups = groups.into_iter();
+    while let Some(first) = groups.next() {
+        let second = groups.next().unwrap_or_else(|| Space::new().width(Length::Fill).into());
+        grid = grid.push(two(theme, first, second));
+    }
+    let league = Some(config.price.league.trim())
+        .filter(|league| !league.is_empty())
+        .map_or_else(|| dict.t("set.price.league.auto"), str::to_owned);
+    let listing = dict.t(&format!("price.listing.{}", config.price.listing.option()));
+    let meta = dict.tp("mp.trade.meta", &[("league", &league), ("listing", &listing)]);
+    widgets::panel(column![grid, say(theme, meta, Fs::Sm, tk::MUTED)].spacing(theme.px(16.0)))
+        .width(Length::Fill)
+        .into()
+}
+
 /// Só os nomes, para dizer o que um critério pega hoje.
 pub(super) fn names(list: &[&Entry<'_>], dict: Dictionary, none: &str) -> String {
     if list.is_empty() {
@@ -418,6 +688,75 @@ mod testes {
         assert_eq!(tela.criteria.adding, Some(Kind::Farm), "dá para adicionar vários");
         manda(&mut mesa, &mut tela, Message::Picker(Kind::Farm));
         assert_eq!(tela.criteria.adding, None);
+    }
+
+    /// O botão pede a busca à raiz, um pedido por vez, e o que é passageiro some sozinho.
+    #[test]
+    fn o_botao_do_site_pede_a_busca_uma_vez_por_vez() {
+        use std::time::Duration;
+        let mut mesa = Mesa::nova("site");
+        let mut tela = Tela::default();
+        let antes = mesa.config.clone();
+        assert_eq!(manda(&mut mesa, &mut tela, Message::Trade), Action::Trade);
+        tela.trade_sent();
+        assert_eq!(manda(&mut mesa, &mut tela, Message::Trade), Action::None, "o pedido ainda não voltou");
+
+        let agora = Instant::now();
+        tela.trade_done(Ok(()), agora);
+        assert!(matches!(tela.criteria.trade, Trade::Opened(_)));
+        tela.tick(agora + Duration::from_secs(1));
+        assert!(matches!(tela.criteria.trade, Trade::Opened(_)), "a linha fica um pouco");
+        tela.tick(agora + Duration::from_secs(10));
+        assert_eq!(tela.criteria.trade, Trade::Idle);
+
+        // O site pediu para esperar: o botão volta sozinho quando o prazo passa.
+        tela.trade_done(Err(("espere".into(), Some(30))), agora);
+        tela.tick(agora + Duration::from_secs(29));
+        assert!(matches!(tela.criteria.trade, Trade::Failed { wait: Some(_), .. }));
+        tela.tick(agora + Duration::from_secs(31));
+        assert_eq!(tela.criteria.trade, Trade::Idle);
+
+        // Erro sem prazo fica até o próximo clique.
+        tela.trade_done(Err(("sem conexão".into(), None)), agora);
+        tela.tick(agora + Duration::from_secs(3600));
+        assert!(matches!(tela.criteria.trade, Trade::Failed { wait: None, .. }));
+        assert_eq!(manda(&mut mesa, &mut tela, Message::Trade), Action::Trade);
+
+        assert_eq!(manda(&mut mesa, &mut tela, Message::Detail), Action::None);
+        assert!(tela.criteria.detail);
+        assert_eq!(mesa.config, antes, "nada disso grava");
+    }
+
+    /// A aba monta com o detalhe aberto e em cada estado do botão, nos dois idiomas e com e sem busca.
+    #[test]
+    fn o_topo_monta_em_todo_estado() {
+        use gde_core::UiLang;
+        let mut mesa = Mesa::nova("topo");
+        let estados = [
+            Trade::Idle,
+            Trade::Opening,
+            Trade::Opened(Instant::now()),
+            Trade::Failed { text: "espere".into(), wait: Some(Instant::now() + std::time::Duration::from_secs(9)) },
+            Trade::Failed { text: "sem conexão".into(), wait: None },
+        ];
+        for desligado in [false, true] {
+            if desligado {
+                let mut tela = Tela::default();
+                manda_busca(&mut mesa, &mut tela, super::super::search::Message::Avoid(false));
+                manda_busca(&mut mesa, &mut tela, super::super::search::Message::Find(false));
+            }
+            for lang in UiLang::ALL {
+                for estado in &estados {
+                    let mut tela = State { detail: true, trade: estado.clone(), ..State::default() };
+                    tela.demo_site();
+                    let _ = tela.view(mesa.cena(lang, 1200.0));
+                }
+            }
+        }
+    }
+
+    fn manda_busca(mesa: &mut Mesa, tela: &mut Tela, message: super::super::search::Message) {
+        mesa.manda(tela, Root::Search(message));
     }
 
     #[test]

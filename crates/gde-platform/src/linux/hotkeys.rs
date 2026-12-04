@@ -406,6 +406,7 @@ fn reader(shared: Arc<Shared>, caminho: PathBuf, mut device: Device) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::log::PastaDeTeste;
 
     #[test]
     fn o_teclado_virtual_do_guia_nunca_e_ouvido() {
@@ -414,11 +415,12 @@ mod tests {
         assert!(!is_our_keyboard(None));
     }
 
-    /// Um ouvinte sem supervisor: os testes mandam os eventos à mão, sem abrir `/dev/input`.
-    fn ouvinte() -> (Listener, Receiver<HotkeyFired>) {
-        let dir = std::env::temp_dir().join(format!("gde-teste-hk-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        Listener::start(DebugLog::new(&dir), HotkeyMode::Compositor)
+    /// Um ouvinte sem supervisor: os testes mandam os eventos à mão, sem abrir `/dev/input`. A pasta vem primeiro para
+    /// sair por último.
+    fn ouvinte() -> (PastaDeTeste, Listener, Receiver<HotkeyFired>) {
+        let pasta = PastaDeTeste::nova("hk");
+        let (listener, recebidos) = Listener::start(pasta.log(), HotkeyMode::Compositor);
+        (pasta, listener, recebidos)
     }
 
     fn tecla(code: KeyCode, valor: i32) -> InputEvent {
@@ -433,7 +435,7 @@ mod tests {
 
     #[test]
     fn so_a_combinacao_configurada_dispara() {
-        let (listener, recebidos) = ouvinte();
+        let (_pasta, listener, recebidos) = ouvinte();
         vigiar(&listener, &[Binding::in_game("priceCheck", "Ctrl+D")]);
         listener.set_game_focused(true);
 
@@ -462,7 +464,7 @@ mod tests {
 
     #[test]
     fn modificador_sobrando_nao_dispara() {
-        let (listener, recebidos) = ouvinte();
+        let (_pasta, listener, recebidos) = ouvinte();
         vigiar(&listener, &[Binding::in_game("regexMenu", "F6")]);
         listener.set_game_focused(true);
 
@@ -477,7 +479,7 @@ mod tests {
 
     #[test]
     fn o_ctrl_da_direita_vale_igual() {
-        let (listener, recebidos) = ouvinte();
+        let (_pasta, listener, recebidos) = ouvinte();
         vigiar(&listener, &[Binding::in_game("priceLocked", "Ctrl+Alt+D")]);
         listener.set_game_focused(true);
 
@@ -489,7 +491,7 @@ mod tests {
 
     #[test]
     fn sem_o_jogo_em_foco_o_atalho_do_jogo_nao_passa() {
-        let (listener, recebidos) = ouvinte();
+        let (_pasta, listener, recebidos) = ouvinte();
         vigiar(
             &listener,
             &[Binding::in_game("omnikey", "Capslock"), Binding::anywhere("toggleHud", "F8")],
@@ -510,7 +512,7 @@ mod tests {
 
     #[test]
     fn a_repeticao_do_kernel_nao_vira_segunda_acao() {
-        let (listener, recebidos) = ouvinte();
+        let (_pasta, listener, recebidos) = ouvinte();
         vigiar(&listener, &[Binding::in_game("hideout", "F5")]);
         listener.set_game_focused(true);
 
@@ -524,7 +526,7 @@ mod tests {
 
     #[test]
     fn quem_pede_a_soltura_recebe_as_duas_pontas() {
-        let (listener, recebidos) = ouvinte();
+        let (_pasta, listener, recebidos) = ouvinte();
         // No modo do compositor a soltura é recusada; aqui o que se testa é o filtro em si.
         if let Ok(mut lista) = listener.shared.watched.lock() {
             *lista = vec![Watched {
@@ -548,7 +550,7 @@ mod tests {
 
     #[test]
     fn evento_que_nao_e_tecla_e_ignorado() {
-        let (listener, recebidos) = ouvinte();
+        let (_pasta, listener, recebidos) = ouvinte();
         vigiar(&listener, &[Binding::in_game("hideout", "F5")]);
         listener.set_game_focused(true);
         // Movimento de mouse (EV_REL) não interessa a ninguém aqui.
@@ -558,7 +560,7 @@ mod tests {
 
     #[test]
     fn atalho_vazio_nao_e_conflito_e_texto_ruim_e() {
-        let (listener, _) = ouvinte();
+        let (_pasta, listener, _) = ouvinte();
         let report = vigiar(
             &listener,
             &[
@@ -577,7 +579,7 @@ mod tests {
 
     #[test]
     fn dois_atalhos_na_mesma_tecla_so_o_primeiro_vale() {
-        let (listener, _) = ouvinte();
+        let (_pasta, listener, _) = ouvinte();
         let report = vigiar(
             &listener,
             &[
@@ -591,7 +593,7 @@ mod tests {
 
     #[test]
     fn a_inatividade_so_conta_depois_da_primeira_tecla() {
-        let (listener, _) = ouvinte();
+        let (_pasta, listener, _) = ouvinte();
         assert_eq!(listener.idle_seconds(), None, "sem nenhuma tecla vista, o app não sabe dizer");
         listener.shared.on_event(tecla(KeyCode::KEY_A, 1));
         let parado = listener.idle_seconds().expect("depois de uma tecla, sabe");

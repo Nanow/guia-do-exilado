@@ -23,7 +23,7 @@ pub mod programs {
         open::that_detached(target)
     }
 
-    pub fn play_file(_file: &Path) -> io::Result<()> {
+    pub fn play_file(_file: &Path, _done: impl FnOnce() + Send + 'static) -> io::Result<()> {
         Err(io::Error::new(io::ErrorKind::Unsupported, "ainda não portado para este sistema"))
     }
 }

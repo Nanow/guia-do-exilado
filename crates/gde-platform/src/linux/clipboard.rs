@@ -167,17 +167,20 @@ fn serve(jobs: &Receiver<Job>, log: &DebugLog) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::log::PastaDeTeste;
 
-    fn area(name: &str) -> Clipboard {
-        let dir = std::env::temp_dir().join(format!("gde-teste-clip-{name}-{}", std::process::id()));
-        Clipboard::new(DebugLog::new(dir))
+    /// A pasta vem primeiro para sair por último, depois de tudo o que escreve nela.
+    fn area(name: &str) -> (PastaDeTeste, Clipboard) {
+        let pasta = PastaDeTeste::nova(&format!("clip-{name}"));
+        let area = Clipboard::new(pasta.log());
+        (pasta, area)
     }
 
     /// **Nenhum teste lê nem escreve na área de transferência do jogador** — ela é dele. O que se confere é a
     /// espera, com uma linha de mentira no lugar da que fala com o sistema.
     #[test]
     fn quem_copiou_e_travou_nao_trava_o_app() {
-        let mut area = area("trava");
+        let (_pasta, mut area) = area("trava");
         let (sender, jobs) = mpsc::channel();
         area.worker = Some(sender);
         let since = std::time::Instant::now();
@@ -192,7 +195,7 @@ mod tests {
     /// já tinha dito que não deu.
     #[test]
     fn escrever_espera_o_compositor_ocupado() {
-        let mut area = area("ocupado");
+        let (_pasta, mut area) = area("ocupado");
         let (sender, jobs) = mpsc::channel();
         area.worker = Some(sender);
         std::thread::spawn(move || {
@@ -212,7 +215,7 @@ mod tests {
     /// Um silêncio por episódio no registro: depois de responder, o próximo silêncio é contado de novo.
     #[test]
     fn responder_de_novo_rearma_o_aviso() {
-        let mut area = area("rearma");
+        let (_pasta, mut area) = area("rearma");
         let (sender, jobs) = mpsc::channel();
         area.worker = Some(sender);
         assert_eq!(area.text(), None);
@@ -231,7 +234,7 @@ mod tests {
 
     #[test]
     fn a_linha_morta_e_trocada_por_outra() {
-        let mut area = area("morta");
+        let (_pasta, mut area) = area("morta");
         let (sender, jobs) = mpsc::channel();
         area.worker = Some(sender);
         drop(jobs);
@@ -241,7 +244,7 @@ mod tests {
 
     #[test]
     fn a_resposta_volta_para_quem_pediu() {
-        let mut area = area("volta");
+        let (_pasta, mut area) = area("volta");
         let (sender, jobs) = mpsc::channel();
         area.worker = Some(sender);
         std::thread::spawn(move || {
@@ -260,6 +263,6 @@ mod tests {
     /// Nada é aberto enquanto ninguém pede.
     #[test]
     fn nasce_sem_abrir_nada() {
-        assert!(area("nada").worker.is_none());
+        assert!(area("nada").1.worker.is_none());
     }
 }

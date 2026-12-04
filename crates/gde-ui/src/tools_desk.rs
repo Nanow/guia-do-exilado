@@ -21,6 +21,13 @@ use gde_platform::{DebugLog, JsonStore};
 
 use crate::overlays::widget::WidgetsFrame;
 
+/// Quem toca o aviso. Nos testes, ninguém: um alarme que vence num teste não pode sair nas caixas de som do jogador
+/// (saía, e cada rodada deixava um `.wav` no `/tmp`).
+#[cfg(not(test))]
+const PLAY: fn(&[u8]) -> std::io::Result<()> = gde_platform::sound::play_wav;
+#[cfg(test)]
+const PLAY: fn(&[u8]) -> std::io::Result<()> = |_| Ok(());
+
 pub struct Desk {
     pub tools: Tools,
     pub trades: Vec<Trade>,
@@ -115,7 +122,7 @@ impl Desk {
         if !self.tools.sound {
             return;
         }
-        if let Err(err) = gde_platform::sound::play_wav(&tools::chime_wav(self.tools.volume)) {
+        if let Err(err) = PLAY(&tools::chime_wav(self.tools.volume)) {
             self.note(&format!("alarme: o som não tocou ({err})"));
         }
     }

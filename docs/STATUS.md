@@ -29,8 +29,8 @@ próprio, listado em "Onde está cada coisa".
 
 ## Pontos conhecidos, não corrigidos
 
-- O socket da instância única aceita recado de qualquer usuário da máquina, e o WAV do alarme vai para `/tmp` com nome
-  previsível (ver [SEGURANCA.md](SEGURANCA.md), "Pontos conhecidos").
+- O socket da instância única aceita recado de qualquer usuário da máquina (ver [SEGURANCA.md](SEGURANCA.md), "Pontos
+  conhecidos").
 - No GNOME (sem `wlr-layer-shell`) os overlays vão em janela comum sempre por cima, pelo X11, sem a região de clique: só
   conferido aqui, forçando o caminho (`GDE_OVERLAYS=janela`), nunca no GNOME.
 - O app regrava o `config.json` uma vez na abertura (o Electron grava `1` onde o Rust grava `1.0`): inofensivo.

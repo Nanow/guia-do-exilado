@@ -138,7 +138,7 @@ impl TradeApi for Site {
         let mut rates = std::collections::BTreeMap::new();
         rates.insert("exalted".to_owned(), 125.0);
         rates.insert("chaos".to_owned(), 25.0);
-        Ok(Some(NinjaPrices { rates, primary: "divine".into(), lines }))
+        Ok(Some(NinjaPrices { rates, primary: "divine".into(), lines, fetched_at: 0 }))
     }
 }
 

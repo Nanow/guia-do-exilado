@@ -41,7 +41,9 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
   o gasto embaixo. Ver [craft.md](craft.md).
 - **Economia** (`screens/economy/`): preços do poe.ninja em 13 categorias, em Divine e Exalted, com cotações rápidas, busca,
   ordem por coluna, gráfico de 7 dias, painel de detalhes, conversor e "abrir no poe.ninja". Pede cada categoria uma vez e
-  guarda por 30 min. Os favoritos ficam em `economia.json`.
+  guarda por 30 min; não atualiza sozinha com a aba aberta, só ao voltar a ela com preços de 30 min ou mais, ou no botão
+  Atualizar. A hora do rodapé é a da resposta mais antiga do poe.ninja entre os preços carregados. Os favoritos ficam em
+  `economia.json`.
 - **Ferramentas** (`screens/tools/`, menu lateral): *Macros* (comandos de chat: criar, editar, ordenar, trocar o ícone e apagar,
   com a prévia do menu; padrão F3 para o menu e F5 para `/hideout`), *Profit
   Calculator* ("em breve"), *Alarmes* (contagem de 1 a 30 min, cronômetro, alarmes salvos e som), *Notas* (modelos, objetivos

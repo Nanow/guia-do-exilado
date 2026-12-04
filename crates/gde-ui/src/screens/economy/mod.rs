@@ -119,8 +119,11 @@ pub struct State {
     pending: usize,
     quiet: usize,
     error: Option<NetError>,
-    /// Quando os preços chegaram (ms).
+    /// A hora dos preços (ms): a da resposta mais antiga do poe.ninja entre os que estão carregados. Vindos do cache,
+    /// é a hora em que o poe.ninja respondeu, não a do clique em "Atualizar".
     updated: Option<i64>,
+    /// A resposta mais antiga desde o último `reset`; vira o `updated` quando todos os pedidos terminam.
+    oldest: Option<i64>,
     started: bool,
     /// Troca a cada liga nova ou "Atualizar": resposta de uma geração velha é jogada fora.
     generation: u64,
@@ -151,6 +154,7 @@ impl Default for State {
             quiet: 0,
             error: None,
             updated: None,
+            oldest: None,
             started: false,
             generation: 0,
             conv_from: "divine".into(),
@@ -215,6 +219,7 @@ impl State {
         self.asked.clear();
         self.pending = 0;
         self.quiet = 0;
+        self.oldest = None;
         self.generation += 1;
     }
 
@@ -239,6 +244,9 @@ impl State {
 
     /// As linhas de uma categoria que chegou.
     fn arrive(&mut self, kind: &str, prices: &NinjaPrices) {
+        // Sem a hora da resposta (um cliente de mentira), vale a da chegada.
+        let at = i64::try_from(prices.fetched_at).ok().filter(|&at| at > 0).unwrap_or_else(crate::progress::now_ms);
+        self.oldest = Some(self.oldest.map_or(at, |old| old.min(at)));
         let ex_rate = prices.rates.get("exalted").copied();
         if kind == CURRENCY || self.rates.is_empty() {
             self.rates = prices.rates.clone();
@@ -322,8 +330,11 @@ impl State {
                     Err(err) if !quiet => self.error = Some(err),
                     Err(_) => {}
                 }
+                // A hora da resposta mais antiga, não a da chegada: vindos do cache, os preços podem ter até 30 min.
                 if !self.busy() && self.error.is_none() {
-                    self.updated = Some(crate::progress::now_ms());
+                    if let Some(at) = self.oldest {
+                        self.updated = Some(at);
+                    }
                 }
                 Action::None
             }
@@ -1065,7 +1076,7 @@ mod testes {
         lines.insert("divine".to_owned(), line("Divine Orb", 1.0, None));
         lines.insert("exalted".to_owned(), line("Exalted Orb", 0.002169, Some(18.43)));
         lines.insert("chaos".to_owned(), line("Chaos Orb", 0.1305, Some(0.09)));
-        NinjaPrices { rates: BTreeMap::from([("exalted".to_owned(), 461.0)]), primary: "divine".into(), lines }
+        NinjaPrices { rates: BTreeMap::from([("exalted".to_owned(), 461.0)]), primary: "divine".into(), lines, fetched_at: 0 }
     }
 
     fn kinds(action: &Action) -> Vec<(String, bool)> {
@@ -1104,6 +1115,38 @@ mod testes {
         // Voltar à aba com os preços de mais de 30 min pede de novo.
         state.updated = Some(crate::progress::now_ms() - STALE_MS - 1);
         assert_eq!(kinds(&state.update(Message::Opened, &mut config)), [("Currency".to_owned(), false)]);
+    }
+
+    #[test]
+    fn a_hora_dos_precos_e_a_da_resposta_mais_antiga_do_poe_ninja() {
+        let (mut state, mut config) = (State::default(), config());
+        state.update(Message::Opened, &mut config);
+        state.update(Message::Leagues(Ok(leagues())), &mut config);
+        // Do cache: o poe.ninja respondeu há 20 min, e é essa a hora dos preços, não a da chegada.
+        let then = crate::progress::now_ms() - 20 * 60 * 1000;
+        let at = |ms: i64| NinjaPrices { fetched_at: ms as u64, ..prices() };
+        let generation = state.generation;
+        let loaded = |kind: &str, ms: i64, quiet: bool| Message::Loaded {
+            generation,
+            kind: kind.into(),
+            quiet,
+            result: Ok(Some(at(ms))),
+        };
+        state.update(loaded("Currency", then, false), &mut config);
+        assert_eq!(state.updated, Some(then));
+        // As categorias que chegam agora (a busca em todas) não escondem a mais antiga.
+        let missing = kinds(&state.update(Message::Filter("orb".into()), &mut config));
+        assert!(!missing.is_empty());
+        for (kind, quiet) in &missing {
+            state.update(loaded(kind, crate::progress::now_ms(), *quiet), &mut config);
+        }
+        assert!(!state.busy());
+        assert_eq!(state.updated, Some(then));
+        // "Atualizar" com tudo vindo do cache continua na mesma hora.
+        state.update(Message::Refresh, &mut config);
+        let generation = state.generation;
+        state.update(Message::Loaded { generation, kind: "Currency".into(), quiet: false, result: Ok(Some(at(then))) }, &mut config);
+        assert_eq!(state.updated, Some(then));
     }
 
     #[test]

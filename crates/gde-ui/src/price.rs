@@ -1399,7 +1399,7 @@ mod testes {
             lines.insert("swift-alloy".to_owned(), linha("Swift Alloy", 0.02));
             let mut rates = std::collections::BTreeMap::new();
             rates.insert("exalted".to_owned(), 100.0);
-            Ok(Some(NinjaPrices { rates, primary: "divine".into(), lines }))
+            Ok(Some(NinjaPrices { rates, primary: "divine".into(), lines, fetched_at: 0 }))
         }
     }
 

@@ -36,6 +36,9 @@ cargo run -p gde-platform --example log                     # o Client.txt desta
 - [ ] `Ctrl+D` num item raro: todas as linhas à vista vêm marcadas, e os mods somados num pseudo-mod continuam em
       **Ocultos**, desmarcados? O site acha algum item, ou a busca fica apertada demais? `Ctrl+Alt+D` no mesmo item: só os
       pseudo-mods e as propriedades principais marcados, como antes (03/12/2026).
+- [ ] Um raro com runa, implícito, prefixos e sufixos (03/12/2026): os grupos saem na ordem do jogo, o "3 de 3" bate com o
+      item, cada linha caiu no grupo certo (um profanado, um trincado, um refinado), e as duas linhas de um híbrido ficam
+      juntas? Um único e um item normal continuam com a lista de sempre?
 - [ ] Modo atalho do sistema com **outra** tecla no desktop (F11, por exemplo) e com o `Ctrl+D` apertado e solto depressa: a
       cópia sai? Desde 02/12/2026 o Guia pergunta ao XWayland se o Ctrl ainda está segurado, em vez de supor.
 - [ ] Os filtros novos de 02/12/2026 (ver [funcionalidades/checagem-preco.md](funcionalidades/checagem-preco.md), "Do texto

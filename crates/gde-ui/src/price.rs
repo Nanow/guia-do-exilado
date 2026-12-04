@@ -24,7 +24,8 @@ use gde_core::data::{GameData, GameView, NameKind, ReverseNames};
 use gde_core::item::{parse_item, ParsedItem};
 use gde_core::item_lang::{self, NameGroup, PtDicts, StatGroup, StatTexts};
 use gde_core::price::{
-    self, Listing, PriceData, PriceMode, PricePlan, RawItemGroup, RawStatGroup, RawStaticGroup, StatFilter, StatKind,
+    self, AffixCount, Listing, ModGroup, PriceData, PriceMode, PricePlan, RawItemGroup, RawStatGroup, RawStaticGroup,
+    StatFilter, StatKind,
 };
 use gde_core::price_check::{
     self as check, BulkRow, CurrencyValues, ListingRow, NinjaEntry, NinjaRef, NumKey, PriceLinger,
@@ -33,8 +34,8 @@ use gde_core::Dictionary;
 use gde_net::{NetError, NetErrorKind, TradeApi};
 
 use crate::overlays::price::{
-    AugView, BulkView, ChipView, Dropdown, EstimateView, Mode, MoneyView, PlanView, PriceCommand, PriceFrame, PriceView,
-    RefView, ResultView, RowView, StatView, Target,
+    AugView, BulkView, ChipView, Dropdown, EstimateView, GroupHead, Mode, MoneyView, PlanView, PriceCommand, PriceFrame,
+    PriceView, RefView, ResultView, RowView, StatView, Target,
 };
 use crate::overlays::Spot;
 
@@ -939,6 +940,32 @@ fn problem_text(problem: &Problem, dict: Dictionary) -> String {
 }
 
 /// A chave do nome do grupo do site. `rune` sai pelo termo do jogo.
+/// Os grupos do site que dizem de onde o modificador veio, e não o tipo dele: continuam na linha dentro dos grupos.
+const ORIGIN_TAGS: [&str; 3] = ["fractured", "crafted", "desecrated"];
+
+/// O título do grupo, com "3 de 3" em prefixos e sufixos quando a raridade tem limite.
+fn group_head(dict: Dictionary, group: ModGroup, affixes: AffixCount) -> GroupHead {
+    let (key, n) = match group {
+        ModGroup::Item => ("", None),
+        ModGroup::Enchant => ("price.group.enchant", None),
+        ModGroup::Augment => ("price.group.augment", None),
+        ModGroup::Implicit => ("price.group.implicit", None),
+        ModGroup::Prefix => ("price.group.prefix", Some(affixes.prefixes)),
+        ModGroup::Suffix => ("price.group.suffix", Some(affixes.suffixes)),
+        ModGroup::Unique => ("price.group.unique", None),
+        ModGroup::Explicit => ("price.group.explicit", None),
+        ModGroup::Sanctum => ("price.group.sanctum", None),
+        ModGroup::Skill => ("price.group.skill", None),
+    };
+    let count = match n {
+        Some(n) if affixes.max > 0 => {
+            dict.tp("price.group.count", &[("n", &n.to_string()), ("m", &affixes.max.to_string())])
+        }
+        _ => String::new(),
+    };
+    GroupHead { title: if key.is_empty() { String::new() } else { dict.t(key) }, count }
+}
+
 fn tag_key(tag: &str) -> Option<&'static str> {
     Some(match tag {
         "implicit" => "price.tag.implicit",
@@ -1080,15 +1107,31 @@ fn plan_view(
     } else {
         class_label(game, &plan.fixed_label)
     };
-    let stats: Vec<StatView> = plan
-        .stats
-        .iter()
-        .enumerate()
-        .filter(|(_, s)| check.show_hidden || !s.hidden)
-        .map(|(index, s)| StatView {
+    // Item com prefixo ou sufixo: a lista vira um grupo por tipo, na ordem do jogo (proposta A do canvas "Janela de
+    // preço", 03/12/2026). Sem eles (único, item normal, texto básico), fica a lista de sempre.
+    let grouped = plan.stats.iter().any(|s| matches!(s.group, ModGroup::Prefix | ModGroup::Suffix));
+    let mut shown: Vec<(usize, &StatFilter)> =
+        plan.stats.iter().enumerate().filter(|(_, s)| check.show_hidden || !s.hidden).collect();
+    if grouped {
+        // Estável: dentro do grupo, a ordem do item.
+        shown.sort_by_key(|(_, s)| s.group);
+    }
+    let mut above: Option<&StatFilter> = None;
+    let mut stats: Vec<StatView> = Vec::with_capacity(shown.len());
+    for (index, s) in shown {
+        let in_group = grouped && s.group != ModGroup::Item;
+        let head = (in_group && above.is_none_or(|a| a.group != s.group)).then(|| group_head(dict, s.group, plan.affixes));
+        let joined = in_group && s.source.is_some() && above.is_some_and(|a| a.group == s.group && a.source == s.source);
+        // Dentro do grupo, o tipo já está no título: a linha só diz a origem (trincado, refinado, profanado).
+        let tag = if s.tag == "property" || (in_group && !ORIGIN_TAGS.contains(&s.tag.as_str())) {
+            String::new()
+        } else {
+            tag_key(&s.tag).map(|k| dict.t(k)).unwrap_or_default()
+        };
+        stats.push(StatView {
             index,
             text: s.text.clone(),
-            tag: if s.tag == "property" { String::new() } else { tag_key(&s.tag).map(|k| dict.t(k)).unwrap_or_default() },
+            tag,
             tier: s.tier,
             enabled: s.enabled,
             editable: s.value.is_some(),
@@ -1096,8 +1139,11 @@ fn plan_view(
             max: s.max,
             pseudo: s.tag == "pseudo",
             hidden: s.hidden,
-        })
-        .collect();
+            head,
+            joined,
+        });
+        above = Some(s);
+    }
     let can_quality = plan.stats.iter().any(|s| {
         s.kind == StatKind::Prop && s.prop_key.as_deref().is_some_and(|k| ["ar", "ev", "es", "pdps"].contains(&k))
     });
@@ -1732,6 +1778,36 @@ mod testes {
         assert!(na_busca > na_fixa, "a busca do Ctrl+D leva mais filtros: {busca} × {busca_fixa}");
     }
 
+    /// Item com prefixo ou sufixo: os modificadores vêm num grupo por tipo, depois dos pseudo-mods e das propriedades.
+    /// O título abre o grupo com a contagem do item ("3 de 3"), as linhas não repetem o tipo, e as duas linhas de um
+    /// híbrido ficam juntas.
+    #[test]
+    fn os_modificadores_vem_num_grupo_por_tipo() {
+        let (site, cfg) = (Site::com(1), config());
+        let dict = Dictionary::new(cfg.ui.lang);
+        let mut state = State::default();
+        abre(&mut state, &site, &cfg, ARMADURA, true);
+        let plano = quadro(&state, &cfg).plan.unwrap();
+        // O site de mentira só conhece vida e escudo de energia: dos grupos, só os prefixos têm linha.
+        let titulos: Vec<GroupHead> = plano.stats.iter().filter_map(|s| s.head.clone()).collect();
+        let prefixos = GroupHead {
+            title: dict.t("price.group.prefix"),
+            count: dict.tp("price.group.count", &[("n", "3"), ("m", "3")]),
+        };
+        assert_eq!(titulos, vec![prefixos]);
+        let inicio = plano.stats.iter().position(|s| s.head.is_some()).unwrap();
+        assert!(plano.stats[..inicio].iter().any(|s| s.pseudo), "o pseudo-mod fica em cima: {:?}", plano.stats);
+        assert!(plano.stats[inicio..].iter().all(|s| s.tag.is_empty()), "{:?}", plano.stats);
+        // "Archon's": +24 e 37% de escudo de energia, um prefixo só.
+        assert_eq!(plano.stats.iter().filter(|s| s.joined).count(), 1);
+
+        // Os ocultos entram no grupo deles: a vida somada no pseudo-mod volta para junto do 42% ("Pope's").
+        let _ = state.update(Message::Command(PriceCommand::ShowHidden), &cfg);
+        let com_ocultos = quadro(&state, &cfg).plan.unwrap();
+        assert_eq!(com_ocultos.stats.iter().filter(|s| s.joined).count(), 2);
+        assert_eq!(com_ocultos.stats.iter().filter(|s| s.head.is_some()).count(), 1);
+    }
+
     /// Mexer num filtro não busca: só acende o botão. A busca sai no clique, já com o filtro.
     #[test]
     fn filtro_mexido_espera_o_clique_em_pesquisar() {
@@ -1741,11 +1817,13 @@ mod testes {
         abre(&mut state, &site, &cfg, ARMADURA, true);
         let plano = quadro(&state, &cfg).plan.unwrap();
         let marcados = plano.enabled_count;
-        // Um modificador do site (as propriedades vão para outro lugar da busca).
+        // Um modificador do site (as propriedades vão para outro lugar da busca): uma linha dos grupos, que começam
+        // depois dos pseudo-mods e das propriedades.
         let desligado = plano
             .stats
             .iter()
-            .find(|s| !s.enabled && !s.tag.is_empty() && !s.pseudo)
+            .skip_while(|s| s.head.is_none())
+            .find(|s| !s.enabled && !s.pseudo)
             .map(|s| s.index)
             .expect("algum filtro desligado");
         let primeira = site.pedidos().iter().find(|p| p.starts_with("busca")).cloned().unwrap();

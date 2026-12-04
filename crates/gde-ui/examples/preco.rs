@@ -43,9 +43,19 @@ impl TradeApi for Site {
                 { "id": "explicit.life", "text": "+# to maximum Life", "type": "explicit" },
                 { "id": "explicit.es", "text": "+# to maximum Energy Shield", "type": "explicit" },
                 { "id": "explicit.esinc", "text": "#% increased Energy Shield", "type": "explicit" },
-                { "id": "explicit.lifeinc", "text": "#% increased maximum Life", "type": "explicit" }
+                { "id": "explicit.lifeinc", "text": "#% increased maximum Life", "type": "explicit" },
+                { "id": "explicit.regen", "text": "# Life Regeneration per second", "type": "explicit" },
+                { "id": "explicit.attrreq", "text": "#% reduced Attribute Requirements", "type": "explicit" }
             ]}, { "id": "implicit", "entries": [
                 { "id": "implicit.rech", "text": "#% increased Energy Shield Recharge Rate", "type": "implicit" }
+            ]}, { "id": "crafted", "entries": [
+                { "id": "crafted.critred", "text": "Hits against you have #% reduced Critical Damage Bonus", "type": "crafted" }
+            ]}, { "id": "desecrated", "entries": [
+                { "id": "desecrated.esinc", "text": "#% increased Energy Shield", "type": "desecrated" },
+                { "id": "desecrated.life", "text": "+# to maximum Life", "type": "desecrated" }
+            ]}, { "id": "rune", "entries": [
+                { "id": "rune.ward", "text": "+# to maximum Runic Ward", "type": "rune" },
+                { "id": "rune.defences", "text": "#% increased Armour, Evasion and Energy Shield", "type": "rune" }
             ]}]),
             items: json!([]),
             statics: json!([{ "id": "Currency", "entries": [

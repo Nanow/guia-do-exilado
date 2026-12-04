@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Última atualização: 03/12/2026 · app em **Rust**, só Linux · versão **0.7.0** (a primeira do app em Rust, 03/12/2026:
+Última atualização: 04/12/2026 · app em **Rust**, só Linux · versão **0.7.0** (a primeira do app em Rust, 03/12/2026:
 tag `v0.7.0`, Release pelo `release.yml`).
 
 Ponto de partida para retomar o trabalho, inclusive num chat novo. **Mantenha-o curto**: o que não for estado atual tem lugar
@@ -17,8 +17,8 @@ próprio, listado em "Onde está cada coisa".
 3. **Pouco foi usado dentro do jogo:** o HUD, em 01/12/2026 (aparecer por cima do jogo, as setas, fechar e religar,
    arrastar, o foco indo e voltando), e em 03/12/2026 duas checagens de preço, o menu de regex e os atalhos do sistema
    chegando ao Guia. O que falta conferir: [TESTES_PENDENTES.md](TESTES_PENDENTES.md).
-4. **Testes:** `cargo test --workspace --tests` com 1.387 testes passando (33 do `gde-importar`), e `cargo clippy --workspace --all-targets -- -D warnings`
-   limpo (04/12/2026).
+4. **Testes:** `cargo test --workspace --tests` com 1.395 testes passando (33 do `gde-importar`), e `cargo clippy --workspace --all-targets -- -D warnings`
+   limpo (04/12/2026, num contêiner `rust:1.100.1` com os pacotes da CI).
 5. **Mantido por Nanow desde 02/12/2026**, em `github.com/Nanow/guia-do-exilado`. O atualizador lê as Releases daqui, e não
    as do app 0.6.0 em Electron: publicar aqui não afeta quem usa aquele app no Windows. Subir só quando o mantenedor mandar.
 

@@ -77,7 +77,9 @@ impl Default for Timer {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Position {
+    #[serde(deserialize_with = "tolerant::number")]
     pub x: i32,
+    #[serde(deserialize_with = "tolerant::number")]
     pub y: i32,
 }
 
@@ -99,11 +101,11 @@ pub struct Hud {
     pub pos: Option<Position>,
     /// Altura do HUD quando a posição foi guardada. Se a altura mudou desde então (outra
     /// resolução, outro tamanho), a borda **de baixo** fica onde estava.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "tolerant::optional_number")]
     pub pos_h: Option<i32>,
     /// Versão do formato da posição. Só `3` é aproveitada; posição guardada com o HUD antigo é
     /// descartada, como no app atual.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "tolerant::optional_number")]
     pub pos_v: Option<u32>,
     /// Chaves desta seção que este app não conhece — voltam para o arquivo como estavam.
     ///
@@ -454,7 +456,9 @@ impl Default for ItemInfo {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct MapProfile {
+    #[serde(deserialize_with = "tolerant::number_map")]
     pub ranks: BTreeMap<String, i64>,
+    #[serde(deserialize_with = "tolerant::flag_map")]
     pub hidden: BTreeMap<String, bool>,
     /// Chaves que este app não conhece: voltam para o arquivo como estavam.
     #[serde(flatten)]
@@ -465,7 +469,9 @@ pub struct MapProfile {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct FarmProfile {
+    #[serde(deserialize_with = "tolerant::number_map")]
     pub interest: BTreeMap<String, i64>,
+    #[serde(deserialize_with = "tolerant::number_map")]
     pub mins: BTreeMap<String, i64>,
     /// Chaves que este app não conhece: voltam para o arquivo como estavam.
     #[serde(flatten)]
@@ -476,7 +482,9 @@ pub struct FarmProfile {
 #[serde(rename_all = "camelCase", default)]
 pub struct MapInfo {
     pub enabled: bool,
+    #[serde(deserialize_with = "tolerant::number_map")]
     pub ranks: BTreeMap<String, i64>,
+    #[serde(deserialize_with = "tolerant::flag_map")]
     pub hidden: BTreeMap<String, bool>,
     /// Overlay começa só com o resumo (o resto em "Ver outros").
     pub compact: bool,
@@ -485,8 +493,10 @@ pub struct MapInfo {
     pub profile: String,
     pub profiles: BTreeMap<String, MapProfile>,
     /// Interesse para o farm: 1 a 3 estrelas (ausente = sem interesse).
+    #[serde(deserialize_with = "tolerant::number_map")]
     pub interest: BTreeMap<String, i64>,
     /// Valores mínimos das propriedades do waystone. 0/ausente = sem mínimo.
+    #[serde(deserialize_with = "tolerant::number_map")]
     pub mins: BTreeMap<String, i64>,
     pub farm_profile: String,
     pub farm_profiles: BTreeMap<String, FarmProfile>,
@@ -753,6 +763,8 @@ fn seed_strings(lang: UiLang) -> Vec<SavedString> {
 pub struct Prepared {
     pub config: AppConfig,
     pub save: bool,
+    /// O arquivo tinha valor que não dava para ler e foi trocado pelo padrão: quem regrava guarda o original antes.
+    pub repaired: bool,
     /// Migrações e ajustes aplicados, em ordem — vão para o `debug.log`.
     pub applied: Vec<String>,
 }
@@ -768,12 +780,9 @@ pub fn prepare(stored: Option<&Value>, system_lang: UiLang) -> Prepared {
     // Padrões + o que estava gravado, campo por campo: porte literal do `merge()` do app atual.
     // Seção ausente no arquivo mantém o padrão inteiro — e é disso que as migrações dependem.
     let defaults = serde_json::to_value(AppConfig::default()).expect("padrões viram JSON");
-    let mut config: AppConfig = match stored {
-        Some(value) => serde_json::from_value(merge(&defaults, value)).unwrap_or_else(|err| {
-            applied.push(format!("config ilegível, usando os padrões ({err})"));
-            AppConfig::default()
-        }),
-        None => AppConfig::default(),
+    let (mut config, repaired) = match stored {
+        Some(value) => read_stored(&defaults, value, &mut applied),
+        None => (AppConfig::default(), false),
     };
 
     let stored_lang = stored_obj
@@ -889,7 +898,117 @@ pub fn prepare(stored: Option<&Value>, system_lang: UiLang) -> Prepared {
         None => true,
     };
 
-    Prepared { config, save, applied }
+    Prepared { config, save, repaired, applied }
+}
+
+/// Lê a config gravada sobre os padrões **sem nunca perder tudo por um valor só**.
+///
+/// A 0.6.0 grava o que o JavaScript der (um decimal onde aqui o campo é inteiro, um `null`, um texto), e antes um valor
+/// desses fazia a leitura inteira falhar: tudo voltava ao padrão, e o app regravava por cima. Agora, em ordem: (1) cada
+/// campo que os padrões conhecem volta ao tipo do padrão (decimal arredondado; tipo errado, o padrão do campo); (2) o que
+/// nem assim lê leva só a sua seção ao padrão. O `true` diz que algo foi trocado: quem grava guarda o original antes.
+fn read_stored(defaults: &Value, stored: &Value, applied: &mut Vec<String>) -> (AppConfig, bool) {
+    let mut merged = merge(defaults, stored);
+    let err = match AppConfig::deserialize(&merged) {
+        Ok(config) => return (config, false),
+        Err(err) => err,
+    };
+    applied.push(format!("config com valor ilegível ({err}): o campo volta ao padrão"));
+    fit(&mut merged, defaults);
+    if let Ok(config) = AppConfig::deserialize(&merged) {
+        return (config, true);
+    }
+    if let (Some(fields), Some(sections)) = (merged.as_object_mut(), defaults.as_object()) {
+        for (key, default) in sections {
+            let Some(section) = fields.get(key) else { continue };
+            let mut probe = defaults.clone();
+            probe[key] = section.clone();
+            if AppConfig::deserialize(&probe).is_err() {
+                applied.push(format!("seção {key} ilegível, usando os padrões dela"));
+                fields.insert(key.clone(), default.clone());
+            }
+        }
+    }
+    let config = AppConfig::deserialize(&merged).unwrap_or_else(|err| {
+        applied.push(format!("config ilegível, usando os padrões ({err})"));
+        AppConfig::default()
+    });
+    (config, true)
+}
+
+/// Devolve a `value` o tipo de `model` (o padrão do mesmo campo), descendo nos objetos que o padrão conhece. Campo
+/// inteiro aceita qualquer número, arredondado; valor do tipo errado vira o padrão. O que o padrão não descreve
+/// (chaves desconhecidas, mapas, opcionais ausentes) fica como está.
+fn fit(value: &mut Value, model: &Value) {
+    match (model, &*value) {
+        (Value::Object(model), Value::Object(_)) => {
+            for (key, inner) in model {
+                if let Some(slot) = value.get_mut(key) {
+                    fit(slot, inner);
+                }
+            }
+        }
+        (Value::Number(n), _) if !n.is_f64() => {
+            *value = tolerant::int::<i64>(value).map_or_else(|| model.clone(), Value::from);
+        }
+        (Value::Null, _)
+        | (Value::Number(_), Value::Number(_))
+        | (Value::Bool(_), Value::Bool(_))
+        | (Value::String(_), Value::String(_))
+        | (Value::Array(_), Value::Array(_)) => {}
+        _ => *value = model.clone(),
+    }
+}
+
+/// Leitura tolerante dos números e marcas que a 0.6.0 grava: o JavaScript só conhece `Number`, então um campo que
+/// aqui é inteiro pode chegar com decimal. Nada daqui derruba a leitura da config.
+mod tolerant {
+    use std::collections::BTreeMap;
+
+    use serde::{Deserialize, Deserializer};
+    use serde_json::Value;
+
+    /// Um número qualquer como inteiro do tipo pedido: decimal arredondado. Não-número ou fora da faixa: `None`.
+    pub(super) fn int<T: TryFrom<i64>>(value: &Value) -> Option<T> {
+        let whole = match value.as_i64() {
+            Some(whole) => whole,
+            None => {
+                let real = value.as_f64().filter(|real| real.is_finite() && real.abs() < 9.0e15)?;
+                real.round() as i64
+            }
+        };
+        T::try_from(whole).ok()
+    }
+
+    /// Campo inteiro: o que não for número cai no padrão do tipo (o mesmo do `Default` da estrutura).
+    pub(super) fn number<'de, D, T>(from: D) -> Result<T, D::Error>
+    where
+        D: Deserializer<'de>,
+        T: TryFrom<i64> + Default,
+    {
+        Ok(int(&Value::deserialize(from)?).unwrap_or_default())
+    }
+
+    /// Campo inteiro opcional: o que não for número fica ausente.
+    pub(super) fn optional_number<'de, D, T>(from: D) -> Result<Option<T>, D::Error>
+    where
+        D: Deserializer<'de>,
+        T: TryFrom<i64>,
+    {
+        Ok(int(&Value::deserialize(from)?))
+    }
+
+    /// Mapa de números (notas, interesse, mínimos): ausente quer dizer "sem valor", então a entrada estranha sai.
+    pub(super) fn number_map<'de, D: Deserializer<'de>>(from: D) -> Result<BTreeMap<String, i64>, D::Error> {
+        let Value::Object(fields) = Value::deserialize(from)? else { return Ok(BTreeMap::new()) };
+        Ok(fields.iter().filter_map(|(key, value)| Some((key.clone(), int(value)?))).collect())
+    }
+
+    /// Mapa de marcas (escondidos): a entrada que não for `true`/`false` sai.
+    pub(super) fn flag_map<'de, D: Deserializer<'de>>(from: D) -> Result<BTreeMap<String, bool>, D::Error> {
+        let Value::Object(fields) = Value::deserialize(from)? else { return Ok(BTreeMap::new()) };
+        Ok(fields.iter().filter_map(|(key, value)| Some((key.clone(), value.as_bool()?))).collect())
+    }
 }
 
 /// Funde `over` sobre `base`, descendo nos objetos — porte do `merge()` do `config.service.ts`.
@@ -1505,5 +1624,90 @@ mod tests {
         if let Err(diferenca) = mesmo_json(&original, &gravado, "config") {
             panic!("chave estranha perdida: {diferenca}");
         }
+    }
+
+    /// Config já na versão atual, só com o que o teste quer mexer.
+    fn atual(secoes: Value) -> Value {
+        let mut stored = json!({ "version": 8, "ui": { "lang": "pt-BR" }, "regex": { "seeded": true } });
+        merge_into(&mut stored, secoes);
+        stored
+    }
+
+    fn merge_into(base: &mut Value, over: Value) {
+        *base = merge(base, &over);
+    }
+
+    /// A 0.6.0 grava o que o `Number()` do JavaScript der: um decimal num campo inteiro fazia a leitura da config
+    /// **inteira** falhar, tudo voltava ao padrão e o app regravava por cima.
+    #[test]
+    fn decimal_num_mapa_nao_apaga_a_config() {
+        let stored = atual(json!({
+            "timer": { "afkSeconds": 30 },
+            "hud": { "opacity": 0.9 },
+            "mapInfo": { "mins": { "rarity": 7.5 }, "ranks": { "010": 2 } },
+        }));
+        let out = prepare(Some(&stored), UiLang::PtBr);
+        assert_eq!(out.config.timer.afk_seconds, 30, "o resto da config fica");
+        assert_eq!(out.config.hud.opacity, 0.9);
+        assert_eq!(out.config.map_info.ranks.get("010"), Some(&2));
+        assert_eq!(out.config.map_info.mins.get("rarity"), Some(&8), "o decimal é arredondado");
+    }
+
+    /// Nos mapas (notas, interesse, mínimos, escondidos), ausente quer dizer "sem valor": a entrada estranha sai
+    /// sozinha, e as vizinhas ficam.
+    #[test]
+    fn entrada_estranha_num_mapa_sai_sozinha() {
+        let stored = atual(json!({
+            "mapInfo": {
+                "ranks": { "010": null, "011": 2 },
+                "hidden": { "012": "sim", "013": true },
+                "farmProfiles": { "Currency": { "interest": { "p-pack": "3", "p-rarity": 3 } } },
+            },
+        }));
+        let out = prepare(Some(&stored), UiLang::PtBr);
+        let mapas = &out.config.map_info;
+        assert_eq!(mapas.ranks, BTreeMap::from([("011".to_owned(), 2)]));
+        assert_eq!(mapas.hidden, BTreeMap::from([("013".to_owned(), true)]));
+        assert_eq!(mapas.farm_profiles["Currency"].interest, BTreeMap::from([("p-rarity".to_owned(), 3)]));
+    }
+
+    /// Valor do tipo errado num campo cai no padrão **daquele campo**; o vizinho certo fica.
+    #[test]
+    fn valor_do_tipo_errado_cai_no_padrao_do_campo() {
+        let stored = atual(json!({
+            "timer": { "enabled": false, "afkSeconds": "10x" },
+            "hud": { "locked": "sim", "opacity": null, "pos": { "x": 10.6, "y": -3.2 }, "posH": "alto", "posV": 3.0 },
+        }));
+        let out = prepare(Some(&stored), UiLang::PtBr);
+        assert!(!out.config.timer.enabled, "o vizinho certo fica");
+        assert_eq!(out.config.timer.afk_seconds, Timer::default().afk_seconds);
+        assert_eq!(out.config.hud.locked, Hud::default().locked);
+        assert_eq!(out.config.hud.opacity, Hud::default().opacity);
+        assert_eq!(out.config.hud.pos, Some(Position { x: 11, y: -3 }));
+        assert_eq!(out.config.hud.pos_h, None);
+        assert_eq!(out.config.hud.pos_v, Some(3));
+    }
+
+    /// Só o arquivo que teve valor trocado pelo padrão pede que o original seja guardado antes de regravar.
+    #[test]
+    fn so_o_arquivo_consertado_pede_copia() {
+        let limpo = atual(json!({ "hud": { "opacity": 0.9 } }));
+        assert!(!prepare(Some(&limpo), UiLang::PtBr).repaired);
+        assert!(!prepare(None, UiLang::PtBr).repaired, "a 1ª abertura não tem o que guardar");
+        let estranho = atual(json!({ "timer": { "afkSeconds": "10x" } }));
+        assert!(prepare(Some(&estranho), UiLang::PtBr).repaired);
+    }
+
+    /// O que nem assim dá para ler leva só a sua seção ao padrão, não a config inteira.
+    #[test]
+    fn secao_ilegivel_volta_ao_padrao_sozinha() {
+        let stored = atual(json!({
+            "hud": { "opacity": 0.9 },
+            "regex": { "gemLists": [{ "id": "g1", "name": "Minha", "gems": "isto devia ser uma lista" }] },
+        }));
+        let out = prepare(Some(&stored), UiLang::PtBr);
+        assert_eq!(out.config.hud.opacity, 0.9, "as outras seções ficam");
+        assert!(out.config.regex.gem_lists.is_empty(), "a seção ilegível volta ao padrão");
+        assert!(out.applied.iter().any(|linha| linha.contains("regex")), "{:?}", out.applied);
     }
 }

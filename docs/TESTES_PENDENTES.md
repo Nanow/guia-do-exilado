@@ -92,6 +92,9 @@ cargo run -p gde-platform --example log                     # o Client.txt desta
       certos; o Endgame Filters veio desligado, corrigido no mesmo dia, falta ver de novo). Conferir também os avisos
       (mínimo que fica de fora pelo "ou"; mínimos que viram obrigatórios, só com propriedades; Item Quantity de fora) e a
       contagem do botão quando o site pede espera.
+- [ ] **Config com valor estranho** (04/12/2026): com o app fechado, trocar no `config.json` um número de `mapInfo.mins` por
+      `7.5` e o `timer.afkSeconds` por `"abc"`, e abrir. As outras escolhas continuam, o mínimo vira 8, o tempo de AFK volta
+      a 10, e o original fica em `config.ilegivel.json` (o `debug.log` diz onde).
 
 ## 6. Cliente do jogo em português
 

@@ -19,6 +19,7 @@ update.kind.package = pacote do sistema
 update.err.noAsset = A versão nova ainda não tem o arquivo deste sistema.
 update.err.disk = Não deu para gravar a versão nova ao lado do app (pasta sem permissão ou disco cheio).
 update.err.manual = Esta instalação não se atualiza sozinha.
+update.err.broken = A troca para a versão nova parou no meio e o app ficou fora do lugar. Na pasta dele estão os dois arquivos: tire o ".old" do nome do antigo para voltar a ele, ou o ".part" do novo para usar a versão nova.
 update.how.appimage = O AppImage se atualiza sozinho: baixa a versão nova ao lado, confere o tamanho e o SHA-256 publicados e reabre.
 update.how.package = Instalado por pacote (.deb ou .rpm): a versão nova chega pelo gerenciador de pacotes do sistema.
 update.how.portable = O EXE portátil se atualiza sozinho: baixa a versão nova na mesma pasta, confere o tamanho e o SHA-256 publicados, troca pelo atual e reabre. O antigo é apagado na abertura seguinte.

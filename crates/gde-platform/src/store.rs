@@ -48,6 +48,17 @@ impl JsonStore {
         fs::write(&tmp, text.as_bytes())?;
         fs::rename(&tmp, &self.file)
     }
+
+    /// Guarda uma cópia do arquivo ao lado (`<nome>.ilegivel.json`) antes de ele ser regravado com algo trocado: o que o
+    /// app não conseguiu ler continua ali para o jogador. Uma cópia que já exista não é substituída: o primeiro original
+    /// é o que importa.
+    pub fn set_aside(&self) -> io::Result<PathBuf> {
+        let aside = self.file.with_extension("ilegivel.json");
+        if !aside.exists() {
+            fs::copy(&self.file, &aside)?;
+        }
+        Ok(aside)
+    }
 }
 
 #[cfg(test)]
@@ -87,6 +98,22 @@ mod tests {
         let store = JsonStore::new(&dir, "state");
         store.write(&json!({ "b": 2 })).unwrap();
         assert!(!dir.join("state.json.tmp").exists(), "o .tmp tem de ser renomeado");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn o_arquivo_consertado_fica_guardado_ao_lado() {
+        let dir = pasta_de_teste("aside");
+        let store = JsonStore::new(&dir, "config");
+        fs::write(store.path(), b"{ \"original\": 7.5 }").unwrap();
+        let guardado = store.set_aside().unwrap();
+        assert!(guardado.ends_with("config.ilegivel.json"), "{}", guardado.display());
+        assert_eq!(fs::read_to_string(&guardado).unwrap(), "{ \"original\": 7.5 }");
+
+        // O primeiro guardado é o que importa: uma segunda vez não passa por cima dele.
+        fs::write(store.path(), b"{}").unwrap();
+        store.set_aside().unwrap();
+        assert_eq!(fs::read_to_string(&guardado).unwrap(), "{ \"original\": 7.5 }");
         let _ = fs::remove_dir_all(&dir);
     }
 

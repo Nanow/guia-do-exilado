@@ -2007,8 +2007,27 @@ pub fn run() -> iced::Result {
     }
     let config = prepared.config;
     if prepared.save {
-        if let Err(err) = store.write(&config) {
-            log.line(&format!("não deu para gravar a config: {err}"));
+        // O que não deu para ler (um valor estranho, ou o arquivo nem ser JSON) fica guardado antes de ir por cima.
+        // Sem a cópia, o arquivo não é regravado: o app roda com a config consertada só na memória.
+        let unreadable = stored.is_none() && store.path().exists();
+        let kept = if prepared.repaired || unreadable {
+            match store.set_aside() {
+                Ok(aside) => {
+                    log.line(&format!("config original guardada em {}", aside.display()));
+                    true
+                }
+                Err(err) => {
+                    log.line(&format!("config não regravada: não deu para guardar a original ({err})"));
+                    false
+                }
+            }
+        } else {
+            true
+        };
+        if kept {
+            if let Err(err) = store.write(&config) {
+                log.line(&format!("não deu para gravar a config: {err}"));
+            }
         }
     }
 

@@ -134,7 +134,16 @@ O que acontece a cada aperto:
 
 ## Mods marcados por padrão
 
-Modelo do Exiled Exchange 2, com a mesma regra da 0.6.0: **nenhum modificador vem marcado.** Vêm marcados só:
+Depende do atalho (decisão do mantenedor, 03/12/2026):
+
+- **Ctrl+D** (`priceCheck`, a janela que fecha sozinha): **tudo o que a janela mostra vem marcado**, ou seja, pseudo-mods,
+  propriedades e modificadores (`PricePlan::select_all`). Só os **Ocultos** ficam desmarcados: os mods que já entraram
+  na soma de um pseudo-mod (marcá-los repetiria a mesma exigência) e os mods do waystone. Os outros filtros (raridade,
+  nível do item, qualidade, soquetes, corrompido) seguem a regra de baixo.
+- **Ctrl+Alt+D** (`priceLocked`, sem fechar sozinha): a escolha de sempre, descrita abaixo.
+
+A escolha do Ctrl+Alt+D segue o modelo do Exiled Exchange 2, com a mesma regra da 0.6.0: **nenhum modificador vem marcado.**
+Vêm marcados só:
 
 - os **pseudo-mods**: resistência elemental total, resistência a caos total e vida máxima total, somados dos mods do item. Os
   mods que entraram na soma vão para **Ocultos**;

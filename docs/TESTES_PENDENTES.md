@@ -33,6 +33,9 @@ cargo run -p gde-platform --example log                     # o Client.txt desta
 - [ ] A janela de preço por cima do jogo: posição ao lado do painel, clique, roda nos números, a prévia do anúncio, fechar ao
       afastar o mouse, Ctrl segurado mantendo aberta. **Em parte, 03/12/2026:** a do `Ctrl+D` fechou ao afastar o mouse; a do
       `Ctrl+Alt+D` ficou aberta e fez duas buscas novas (filtro mexido e Pesquisar). Posição, roda e prévia não conferidas.
+- [ ] `Ctrl+D` num item raro: todas as linhas à vista vêm marcadas, e os mods somados num pseudo-mod continuam em
+      **Ocultos**, desmarcados? O site acha algum item, ou a busca fica apertada demais? `Ctrl+Alt+D` no mesmo item: só os
+      pseudo-mods e as propriedades principais marcados, como antes (03/12/2026).
 - [ ] Modo atalho do sistema com **outra** tecla no desktop (F11, por exemplo) e com o `Ctrl+D` apertado e solto depressa: a
       cópia sai? Desde 02/12/2026 o Guia pergunta ao XWayland se o Ctrl ainda está segurado, em vez de supor.
 - [ ] Os filtros novos de 02/12/2026 (ver [funcionalidades/checagem-preco.md](funcionalidades/checagem-preco.md), "Do texto

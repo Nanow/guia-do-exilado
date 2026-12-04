@@ -113,7 +113,9 @@ cargo clippy --workspace --all-targets -- -D warnings
 ```
 
 O `--tests` roda os mesmos testes sem ligar os 17 exemplos (`examples/`), que o `cargo test` sozinho liga só para provar que
-compilam; quem prova isso é o clippy com `--all-targets`, sem ligar nada. Não há teste em comentário (doctest) no projeto.
+compilam; quem prova isso é o clippy com `--all-targets`, sem ligar nada. O binário principal (`src/main.rs`) não tem teste e
+fica fora da bateria (`test = false` no `Cargo.toml`): antes, ela ligava o app inteiro só para rodar zero testes. Não há teste
+em comentário (doctest) no projeto.
 
 - Sem o jogo: `GDE_USER_DATA` (pasta de dados separada) e `GDE_SNAPSHOT_DIR` + `GDE_TAB` (salva um PNG da tela e fecha); os
   exemplos do `gde-ui` desenham cada parte em PNG, sem janela. Ver [ARQUITETURA.md](ARQUITETURA.md).
@@ -158,9 +160,10 @@ mover, conferir os links.
   foi encurtado e o que não foi conferido.
 - **Cada aba guarda os próprios ajustes**; Configurações é só para o que é geral do app (exceções: Atalhos reúne todas as
   teclas e Overlays liga/desliga cada overlay).
-- **Compilar com cuidado:** a bateria inteira liga vários programas com o iced dentro, ao mesmo tempo. Em máquina com pouca
-  memória, ou com várias compilações em paralelo, usar `CARGO_PROFILE_DEV_DEBUG=0`, `CARGO_BUILD_JOBS` baixo e um
-  `CARGO_TARGET_DIR` próprio para cada uma.
+- **Compilar com cuidado:** a bateria inteira liga um programa com o iced dentro (o de teste do `gde-ui`) e compila o resto ao
+  lado. Com as dependências prontas, ela chega a 1,9 GB de memória (medido em 04/12/2026, com o nosso código só com as linhas
+  da depuração, o padrão do `Cargo.toml`). Em máquina com pouca memória, ou com várias compilações em paralelo, usar
+  `CARGO_PROFILE_DEV_DEBUG=0`, `CARGO_BUILD_JOBS` baixo e um `CARGO_TARGET_DIR` próprio para cada uma.
 - **Após cada entrega**, atualizar o [STATUS.md](STATUS.md), o [TESTES_PENDENTES.md](TESTES_PENDENTES.md) e, se mudar a
   estrutura, a [ARQUITETURA.md](ARQUITETURA.md).
 

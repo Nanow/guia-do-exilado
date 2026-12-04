@@ -441,10 +441,12 @@ mod testes {
         (reader, stdout, stdin, done, heard)
     }
 
+    /// A queda é o fim da saída sem o app ter pedido: o sinal não importa. Com `SIGKILL`, e não `SIGSEGV`, o sistema não
+    /// grava um core dump do `sh` nem chama o coletor de falhas (o apport) a cada rodada da bateria.
     #[cfg(unix)] // pelo `sh`
     #[test]
     fn a_queda_vira_aviso_e_o_processo_e_recolhido() {
-        let (reader, stdout, _stdin, done, heard) = com("echo '{\"Event\":\"Lost\"}' >/dev/null; kill -SEGV $$");
+        let (reader, stdout, _stdin, done, heard) = com("echo '{\"Event\":\"Lost\"}' >/dev/null; kill -KILL $$");
         let (ended, child) = (reader.ended.clone(), reader.child.clone());
         reader.run(stdout);
         assert!(ended.load(Ordering::Acquire));

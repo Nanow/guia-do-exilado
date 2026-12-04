@@ -584,16 +584,29 @@ pub struct PropSearch {
     pub label: &'static str,
     /// Começo do termo da busca.
     pub prefix: &'static str,
+    /// O filtro de fim de jogo do site de trade (`map_filters`, em `/api/trade2/data/filters`). `None`: o site não
+    /// tem (o "Item Quantity", que as pedras-guia de hoje não têm mais).
+    pub trade: Option<&'static str>,
 }
 
 /// As propriedades que podem ter mínimo.
 pub const PROP_SEARCH: &[PropSearch] = &[
-    PropSearch { key: "rarity", label: "Item Rarity", prefix: r"em rarity: \+?" },
-    PropSearch { key: "quantity", label: "Item Quantity", prefix: r"tity: \+?" },
-    PropSearch { key: "pack", label: "Monster Pack Size", prefix: r"ck size: \+?" },
-    PropSearch { key: "monsterRarity", label: "Monster Rarity", prefix: r"er rarity: \+?" },
-    PropSearch { key: "waystones", label: "Waystone Drop Chance", prefix: r"op chance: \+?" },
-    PropSearch { key: "effectiveness", label: "Monster Effectiveness", prefix: r"ness: \+?" },
+    PropSearch { key: "rarity", label: "Item Rarity", prefix: r"em rarity: \+?", trade: Some("map_iir") },
+    PropSearch { key: "quantity", label: "Item Quantity", prefix: r"tity: \+?", trade: None },
+    PropSearch { key: "pack", label: "Monster Pack Size", prefix: r"ck size: \+?", trade: Some("map_packsize") },
+    PropSearch {
+        key: "monsterRarity",
+        label: "Monster Rarity",
+        prefix: r"er rarity: \+?",
+        trade: Some("map_rare_monsters"),
+    },
+    PropSearch { key: "waystones", label: "Waystone Drop Chance", prefix: r"op chance: \+?", trade: Some("map_bonus") },
+    PropSearch {
+        key: "effectiveness",
+        label: "Monster Effectiveness",
+        prefix: r"ness: \+?",
+        trade: Some("map_magic_monsters"),
+    },
 ];
 
 /// Expressão para inteiros maiores ou iguais a `n`, de 1 a 199, aceitando três dígitos:
@@ -852,27 +865,8 @@ pub fn search_by(
     cfg: &config::MapInfo,
     options: SearchOptions,
 ) -> MapSearch {
-    let SearchOptions { avoid, avoid_skulls, find, min_stars, all } = options;
-    let atuais: Vec<&MapModDef> = defs
-        .iter()
-        .filter(|def| def.id != "000" && !def.legacy)
-        .collect();
-
-    let nota_minima = rank_of_skulls(avoid_skulls.max(1));
-    let mut a_evitar: Vec<&MapModDef> = atuais
-        .iter()
-        .filter(|def| def.prop.is_none() && rank(cfg, &def.id) >= nota_minima)
-        .copied()
-        .collect();
-    a_evitar.sort_by_key(|def| std::cmp::Reverse(rank(cfg, &def.id)));
-
-    let mut desejados: Vec<&MapModDef> = atuais
-        .iter()
-        .filter(|def| interest(cfg, &def.id) >= min_stars.max(1))
-        .copied()
-        .collect();
-    desejados.sort_by_key(|def| std::cmp::Reverse(interest(cfg, &def.id)));
-
+    let SearchOptions { avoid, find, all, .. } = options;
+    let (a_evitar, desejados) = chosen(defs, cfg, options);
     build_map_search(
         &MapSearchInput {
             avoid: a_evitar.into_iter().map(|def| def.id.clone()).collect(),
@@ -884,6 +878,208 @@ pub fn search_by(
         },
         &search_tokens(base, cfg),
     )
+}
+
+/// O que entra na busca, nas duas formas (a regex e a do site de trade): os modificadores a evitar, do mais perigoso
+/// para o menos, e os procurados, do mais interessante para o menos. Mods de versões antigas e o "desconhecidos"
+/// ficam de fora. É uma função só para as duas buscas escolherem sempre a mesma coisa.
+fn chosen<'d>(
+    defs: &'d [MapModDef],
+    cfg: &config::MapInfo,
+    options: SearchOptions,
+) -> (Vec<&'d MapModDef>, Vec<&'d MapModDef>) {
+    let atuais: Vec<&MapModDef> = defs
+        .iter()
+        .filter(|def| def.id != "000" && !def.legacy)
+        .collect();
+
+    let nota_minima = rank_of_skulls(options.avoid_skulls.max(1));
+    let mut a_evitar: Vec<&MapModDef> = atuais
+        .iter()
+        .filter(|def| def.prop.is_none() && rank(cfg, &def.id) >= nota_minima)
+        .copied()
+        .collect();
+    a_evitar.sort_by_key(|def| std::cmp::Reverse(rank(cfg, &def.id)));
+
+    let mut desejados: Vec<&MapModDef> = atuais
+        .iter()
+        .filter(|def| interest(cfg, &def.id) >= options.min_stars.max(1))
+        .copied()
+        .collect();
+    desejados.sort_by_key(|def| std::cmp::Reverse(interest(cfg, &def.id)));
+    (a_evitar, desejados)
+}
+
+// ─────────────────────── a mesma busca, no site de trade ───────────────────────
+
+/// O filtro do site de trade de cada modificador das pedras-guia de hoje: `/api/trade2/data/stats`, grupo `explicit`,
+/// conferido em 03/12/2026. São os ids de stat do jogo, que não mudam de uma liga para outra. Modificador de duas
+/// linhas (031, 039) leva o filtro da primeira: as duas vêm sempre juntas. O 057 ("less Cooldown Recovery Rate") é o
+/// "more Cooldown Recovery Rate" do site, com valor negativo.
+pub const TRADE_STATS: &[(&str, &str)] = &[
+    ("013", "explicit.stat_2550456553"),
+    ("026", "explicit.stat_92381065"),
+    ("027", "explicit.stat_211727"),
+    ("028", "explicit.stat_512071314"),
+    ("029", "explicit.stat_1890519597"),
+    ("030", "explicit.stat_3909654181"),
+    ("031", "explicit.stat_2753083623"),
+    ("032", "explicit.stat_95249895"),
+    ("033", "explicit.stat_1054098949"),
+    ("034", "explicit.stat_2539290279"),
+    ("035", "explicit.stat_2570249991"),
+    ("036", "explicit.stat_2887760183"),
+    ("037", "explicit.stat_95221307"),
+    ("038", "explicit.stat_2506820610"),
+    ("039", "explicit.stat_1994551050"),
+    ("040", "explicit.stat_1879340377"),
+    ("041", "explicit.stat_1588049749"),
+    ("042", "explicit.stat_2200661314"),
+    ("043", "explicit.stat_115425161"),
+    ("044", "explicit.stat_3877264671"),
+    ("045", "explicit.stat_1309819744"),
+    ("046", "explicit.stat_1708461270"),
+    ("047", "explicit.stat_2029171424"),
+    ("048", "explicit.stat_1629357380"),
+    ("049", "explicit.stat_554690751"),
+    ("050", "explicit.stat_133340941"),
+    ("051", "explicit.stat_349586058"),
+    ("052", "explicit.stat_3477720557"),
+    ("053", "explicit.stat_1898978455"),
+    ("054", "explicit.stat_3376488707"),
+    ("055", "explicit.stat_2549889921"),
+    ("056", "explicit.stat_4181072906"),
+    ("057", "explicit.stat_941368244"),
+    ("058", "explicit.stat_337935900"),
+    ("059", "explicit.stat_3796523155"),
+];
+
+/// A categoria das pedras-guia no site (`type_filters` → `category`).
+pub const TRADE_CATEGORY: &str = "map.waystone";
+
+/// O filtro do site de um modificador. `None`: modificador antigo, ou sem filtro no site.
+pub fn trade_stat(id: &str) -> Option<&'static str> {
+    TRADE_STATS.iter().find(|(mod_id, _)| *mod_id == id).map(|(_, stat)| *stat)
+}
+
+/// O filtro de fim de jogo de uma propriedade da pedra-guia (`p-rarity` → `map_iir`), e a chave dela nos mínimos.
+fn prop_trade(id: &str) -> Option<(&'static str, &'static str)> {
+    let (_, key) = PROP_MODS.iter().find(|(prop_id, _)| *prop_id == id)?;
+    let busca = PROP_SEARCH.iter().find(|busca| busca.key == *key)?;
+    Some((busca.key, busca.trade?))
+}
+
+/// A busca de pedras-guia no site de trade: a mesma da regex ([`search_by`]), no formato do site.
+///
+/// Evitar vira o grupo "Não"; procurar, o grupo "Contagem" com mínimo 1 (pelo menos um) ou o "E" (todos); as
+/// propriedades com estrela viram filtros de fim de jogo com o mínimo do jogador. O que não fica igual sai nas listas
+/// [`MapTrade::required`] e [`MapTrade::left_out`], para a tela avisar.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MapTrade {
+    /// Corpo do `POST /api/trade2/search/poe2/<liga>`. `Null` quando não há o que buscar.
+    pub query: serde_json::Value,
+    /// No grupo "Não": nenhum deles.
+    pub avoided: Vec<String>,
+    /// Os modificadores procurados.
+    pub wanted: Vec<String>,
+    /// As propriedades com estrela que vão ao site, e o mínimo de cada uma (sem mínimo na config: 1, qualquer valor
+    /// acima de zero).
+    pub mins: Vec<(String, i64)>,
+    /// Propriedades que na regex eram uma das opções do "pelo menos um", só com outras propriedades, e no site viram
+    /// obrigatórias: o site não junta "ou" entre duas propriedades.
+    pub required: Vec<String>,
+    /// Propriedades que na regex eram uma das opções do "pelo menos um", junto de modificadores, e ficam de fora do
+    /// site, com o mínimo que teriam: o site não junta "ou" entre modificador e propriedade, e exigir a propriedade
+    /// esconderia as pedras-guia que têm só o modificador, que a regex marca. De fora, o site só perde as que têm só
+    /// a propriedade.
+    pub or_out: Vec<(String, i64)>,
+    /// Sem filtro no site: ficam de fora.
+    pub left_out: Vec<String>,
+    /// Todos os procurados, e não pelo menos um.
+    pub all: bool,
+}
+
+impl MapTrade {
+    /// Nada para buscar: sem isso, o site devolveria todas as pedras-guia.
+    pub fn is_empty(&self) -> bool {
+        self.avoided.is_empty() && self.wanted.is_empty() && self.mins.is_empty()
+    }
+}
+
+/// Monta a busca do site com as mesmas notas, estrelas, mínimos e opções da regex. `listing` é o tipo de anúncio dos
+/// ajustes da checagem de preço. A liga não entra aqui: ela vai no endereço do pedido.
+pub fn trade_search_by(
+    defs: &[MapModDef],
+    cfg: &config::MapInfo,
+    options: SearchOptions,
+    listing: config::Listing,
+) -> MapTrade {
+    let (a_evitar, desejados) = chosen(defs, cfg, options);
+    let mut out = MapTrade { all: options.all, ..MapTrade::default() };
+    if options.avoid {
+        for def in a_evitar {
+            let lista = if trade_stat(&def.id).is_some() { &mut out.avoided } else { &mut out.left_out };
+            lista.push(def.id.clone());
+        }
+    }
+    if options.find {
+        for def in desejados {
+            if def.prop.is_some() {
+                match prop_trade(&def.id) {
+                    Some((key, _)) => {
+                        let minimo = cfg.mins.get(key).copied().unwrap_or(0).max(1);
+                        out.mins.push((def.id.clone(), minimo));
+                    }
+                    None => out.left_out.push(def.id.clone()),
+                }
+            } else if trade_stat(&def.id).is_some() {
+                out.wanted.push(def.id.clone());
+            } else {
+                out.left_out.push(def.id.clone());
+            }
+        }
+        if !options.all && out.wanted.len() + out.mins.len() > 1 {
+            if out.wanted.is_empty() {
+                out.required = out.mins.iter().map(|(id, _)| id.clone()).collect();
+            } else {
+                out.or_out = std::mem::take(&mut out.mins);
+            }
+        }
+    }
+    if !out.is_empty() {
+        out.query = trade_query(&out, listing);
+    }
+    out
+}
+
+/// O corpo do pedido, do jeito que o site monta: o grupo "E" sempre existe (vazio, se não for "todos").
+fn trade_query(trade: &MapTrade, listing: config::Listing) -> serde_json::Value {
+    use serde_json::{json, Map, Value};
+    let filtro = |id: &String| json!({ "id": trade_stat(id), "disabled": false });
+    let procurados: Vec<Value> = trade.wanted.iter().map(filtro).collect();
+    let mut stats = vec![json!({ "type": "and", "filters": if trade.all { procurados.clone() } else { Vec::new() } })];
+    if !trade.avoided.is_empty() {
+        stats.push(json!({ "type": "not", "filters": trade.avoided.iter().map(filtro).collect::<Vec<_>>() }));
+    }
+    if !trade.all && !procurados.is_empty() {
+        stats.push(json!({ "type": "count", "value": { "min": 1 }, "filters": procurados }));
+    }
+    let mut filters = Map::new();
+    filters.insert("type_filters".into(), json!({ "filters": { "category": { "option": TRADE_CATEGORY } } }));
+    if !trade.mins.is_empty() {
+        let minimos: Map<String, Value> = trade
+            .mins
+            .iter()
+            .filter_map(|(id, minimo)| prop_trade(id).map(|(_, chave)| (chave.to_owned(), json!({ "min": minimo }))))
+            .collect();
+        // O site aplica os mínimos mesmo sem o `disabled`, mas a página desenha o grupo desligado, e uma nova busca
+        // feita lá os perderia (conferido em 04/12/2026).
+        filters.insert("map_filters".into(), json!({ "disabled": false, "filters": minimos }));
+    }
+    json!({
+        "query": { "status": { "option": listing.option() }, "stats": stats, "filters": filters },
+        "sort": { "price": "asc" },
+    })
 }
 
 // ─────────────────────── modelos de farm ───────────────────────
@@ -1718,6 +1914,168 @@ Players are periodically Cursed with Temporal Chains";
             tokens.get("p-quantity").map(String::as_str),
             Some(r"tity: \+?([1-9]|[1-9]\d|\d{3})%")
         );
+    }
+
+    // ── a mesma busca, no site de trade ──
+
+    /// A config do exemplo da tela: o perfil de risco com Grilhões Temporais (☠☠☠) e os desconhecidos (☠☠), e o de
+    /// farm "Currency" com a raridade a partir de 40% e uma estrela nos monstros raros com modificador extra.
+    fn cfg_do_exemplo() -> config::MapInfo {
+        let mut cfg = config::MapInfo::default();
+        cfg.mins.insert("rarity".into(), 40);
+        cfg.interest.insert("013".into(), 1);
+        cfg
+    }
+
+    /// Todo modificador das pedras-guia de hoje tem filtro no site, e só eles.
+    #[test]
+    fn todo_modificador_atual_tem_filtro_no_site() {
+        for id in CURRENT_WAYSTONE_MODS {
+            let stat = trade_stat(id).unwrap_or_else(|| panic!("{id} sem filtro no site"));
+            let numero = stat.strip_prefix("explicit.stat_").unwrap_or_else(|| panic!("{stat}"));
+            assert!(!numero.is_empty() && numero.chars().all(|c| c.is_ascii_digit()), "{stat}");
+        }
+        assert_eq!(TRADE_STATS.len(), CURRENT_WAYSTONE_MODS.len());
+        let mut stats: Vec<&str> = TRADE_STATS.iter().map(|(_, stat)| *stat).collect();
+        stats.sort_unstable();
+        stats.dedup();
+        assert_eq!(stats.len(), TRADE_STATS.len(), "dois modificadores com o mesmo filtro");
+        // Só o "Item Quantity", que o jogo de hoje não tem, fica sem filtro de fim de jogo.
+        let sem: Vec<&str> = PROP_SEARCH.iter().filter(|busca| busca.trade.is_none()).map(|busca| busca.key).collect();
+        assert_eq!(sem, ["quantity"]);
+    }
+
+    /// As duas buscas escolhem os mesmos modificadores, em qualquer combinação de opções.
+    #[test]
+    fn a_busca_do_site_escolhe_o_mesmo_que_a_regex() {
+        use std::collections::BTreeSet;
+        let dados = dados();
+        let mut cfg = cfg_do_exemplo();
+        cfg.ranks.insert("029".into(), 2);
+        cfg.interest.insert("p-pack".into(), 3);
+        for avoid in [false, true] {
+            for find in [false, true] {
+                for skulls in 1..=3 {
+                    for stars in 1..=3 {
+                        for all in [false, true] {
+                            let opcoes = opcoes(avoid, skulls, find, stars, all);
+                            let regex = search_by(&dados.map_mods, dados.map_tokens(), &cfg, opcoes);
+                            let site = trade_search_by(&dados.map_mods, &cfg, opcoes, config::Listing::default());
+                            let da_regex: BTreeSet<&String> = regex
+                                .avoid_used
+                                .iter()
+                                .chain(&regex.want_used)
+                                .chain(&regex.no_token)
+                                .chain(&regex.cut)
+                                .collect();
+                            let do_site: BTreeSet<&String> = site
+                                .avoided
+                                .iter()
+                                .chain(&site.wanted)
+                                .chain(site.mins.iter().map(|(id, _)| id))
+                                .chain(site.or_out.iter().map(|(id, _)| id))
+                                .chain(&site.left_out)
+                                .collect();
+                            assert_eq!(da_regex, do_site, "{opcoes:?}");
+                            // Nada que o site exige fica fora da regex: no "pelo menos um" com modificador procurado,
+                            // nenhuma propriedade é exigida.
+                            if !all && !site.wanted.is_empty() {
+                                assert!(site.mins.is_empty() && site.required.is_empty(), "{opcoes:?}");
+                            }
+                            assert_eq!(site.is_empty(), site.query.is_null(), "{opcoes:?}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// O exemplo da tela, com as opções de fábrica da aba RegEx (a partir de ☠☠☠, ★ ou mais, pelo menos um).
+    #[test]
+    fn o_exemplo_da_tela_no_site() {
+        let dados = dados();
+        let site = trade_search_by(&dados.map_mods, &cfg_do_exemplo(), SearchOptions::default(), config::Listing::default());
+        assert_eq!(site.avoided, ["048"]);
+        assert_eq!(site.wanted, ["013"]);
+        assert!(site.mins.is_empty() && site.required.is_empty());
+        assert_eq!(site.or_out, [("p-rarity".to_string(), 40), ("p-monsterRarity".to_string(), 1)]);
+        assert_eq!(site.left_out, ["p-quantity"]);
+
+        let q = &site.query["query"];
+        assert_eq!(q["status"]["option"], "securable");
+        assert_eq!(q["filters"]["type_filters"]["filters"]["category"]["option"], "map.waystone");
+        assert!(q["filters"].get("map_filters").is_none());
+        let grupos = q["stats"].as_array().expect("os grupos");
+        assert_eq!(grupos[0]["type"], "and");
+        assert_eq!(grupos[0]["filters"].as_array().map(Vec::len), Some(0));
+        assert_eq!(grupos[1]["type"], "not");
+        assert_eq!(grupos[1]["filters"][0]["id"], "explicit.stat_1629357380");
+        assert_eq!(grupos[2]["type"], "count");
+        assert_eq!(grupos[2]["value"]["min"], 1);
+        assert_eq!(grupos[2]["filters"][0]["id"], "explicit.stat_2550456553");
+        assert_eq!(site.query["sort"]["price"], "asc");
+    }
+
+    /// Com "todos" a busca do site é igual à da regex: os procurados vão no grupo "E", os mínimos também valem, e
+    /// nada vira obrigatório nem fica de fora pelo "ou".
+    #[test]
+    fn com_todos_nada_muda_de_sentido() {
+        let dados = dados();
+        let opcoes = SearchOptions { all: true, ..SearchOptions::default() };
+        let site = trade_search_by(&dados.map_mods, &cfg_do_exemplo(), opcoes, config::Listing::Online);
+        assert!(site.required.is_empty() && site.or_out.is_empty());
+        assert_eq!(site.mins, [("p-rarity".to_string(), 40), ("p-monsterRarity".to_string(), 1)]);
+        let q = &site.query["query"];
+        let grupos = q["stats"].as_array().expect("os grupos");
+        assert_eq!(grupos[0]["type"], "and");
+        assert_eq!(grupos[0]["filters"][0]["id"], "explicit.stat_2550456553");
+        assert!(grupos.iter().all(|grupo| grupo["type"] != "count"));
+        assert_eq!(q["status"]["option"], "online");
+        assert_eq!(q["filters"]["map_filters"]["disabled"], false);
+        assert_eq!(q["filters"]["map_filters"]["filters"]["map_iir"]["min"], 40);
+        assert_eq!(q["filters"]["map_filters"]["filters"]["map_rare_monsters"]["min"], 1);
+    }
+
+    /// Só propriedades no "pelo menos um": sem modificador para o "ou", elas viram obrigatórias.
+    #[test]
+    fn so_propriedades_no_pelo_menos_um_viram_obrigatorias() {
+        let dados = dados();
+        let mut cfg = config::MapInfo::default();
+        cfg.interest.clear();
+        cfg.interest.insert("p-pack".into(), 2);
+        cfg.interest.insert("p-waystones".into(), 2);
+        cfg.mins.insert("waystones".into(), 50);
+        let site = trade_search_by(&dados.map_mods, &cfg, SearchOptions::default(), config::Listing::default());
+        assert!(site.wanted.is_empty() && site.or_out.is_empty());
+        assert_eq!(site.mins.len(), 2);
+        assert_eq!(site.required.len(), 2);
+        let filtros = &site.query["query"]["filters"]["map_filters"]["filters"];
+        assert_eq!(filtros["map_packsize"]["min"], 1);
+        assert_eq!(filtros["map_bonus"]["min"], 50);
+    }
+
+    /// Uma propriedade sozinha no "pelo menos um" continua com o mesmo sentido: não há "ou" para perder.
+    #[test]
+    fn uma_propriedade_sozinha_nao_vira_obrigatoria() {
+        let dados = dados();
+        let mut cfg = config::MapInfo::default();
+        cfg.interest.clear();
+        cfg.interest.insert("p-pack".into(), 2);
+        let site = trade_search_by(&dados.map_mods, &cfg, SearchOptions::default(), config::Listing::default());
+        assert_eq!(site.mins, [("p-pack".to_string(), 1)]);
+        assert!(site.required.is_empty() && site.or_out.is_empty() && site.left_out.is_empty());
+        assert_eq!(site.query["query"]["filters"]["map_filters"]["disabled"], false);
+        assert_eq!(site.query["query"]["filters"]["map_filters"]["filters"]["map_packsize"]["min"], 1);
+    }
+
+    /// Sem critério ligado, não há busca, como na regex.
+    #[test]
+    fn sem_criterio_nao_ha_busca_no_site() {
+        let dados = dados();
+        let opcoes = opcoes(false, 3, false, 1, false);
+        let site = trade_search_by(&dados.map_mods, &cfg_do_exemplo(), opcoes, config::Listing::default());
+        assert!(site.is_empty());
+        assert!(site.query.is_null());
     }
 
     // ── modelos de farm ──

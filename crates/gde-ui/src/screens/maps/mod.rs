@@ -6,7 +6,7 @@
 //!
 //! | Arquivo | Vista |
 //! | --- | --- |
-//! | `criteria` | Meus critérios: o que evitar, o que procurar e o catálogo |
+//! | `criteria` | Meus critérios: o que evitar, o que procurar, o catálogo e o botão do site de trade |
 //! | `search` | RegEx: a busca de waystones para o baú |
 //! | `profiles` | Perfis de risco e de farm |
 //! | `atlas` | Histórico: tempo e mortes por mapa |
@@ -91,6 +91,9 @@ pub enum Action {
     Search(SearchOptions),
     /// Jogue fora o histórico de passadas. A tela já perguntou.
     ClearRuns,
+    /// Abra no navegador a busca de pedras-guia no site de trade, com os critérios da regex, e conte como foi
+    /// ([`State::trade_sent`], [`State::trade_done`]).
+    Trade,
 }
 
 /// O que uma vista precisa para tratar uma mensagem.
@@ -127,7 +130,7 @@ pub struct State {
 
 impl State {
     /// O estado de partida. `GDE_SECTION` abre direto uma vista (`search`, `profiles`, `atlas`, `settings`) ou um
-    /// pedaço aberto dela (`catalog`, `picker`, `details`, `manage`). Só serve ao modo captura.
+    /// pedaço aberto dela (`catalog`, `picker`, `site`, `details`, `manage`). Só serve ao modo captura.
     pub fn from_env() -> Self {
         let wanted = std::env::var("GDE_SECTION").unwrap_or_default();
         let mut state = Self::default();
@@ -146,6 +149,7 @@ impl State {
             "settings" => state.view = View::Options,
             "catalog" => state.criteria.demo(false),
             "picker" => state.criteria.demo(true),
+            "site" => state.criteria.demo_site(),
             _ => {}
         }
         state
@@ -154,6 +158,23 @@ impl State {
     /// O relógio da raiz: o que é passageiro some.
     pub fn tick(&mut self, now: Instant) {
         self.notice.take_if(|(_, until)| now >= *until);
+        self.criteria.tick(now);
+    }
+
+    /// A raiz mandou a busca ao site de trade: o botão espera a resposta.
+    pub fn trade_sent(&mut self) {
+        self.criteria.trade = criteria::Trade::Opening;
+    }
+
+    /// A busca abriu no navegador (`Ok`) ou não: a frase do erro e, quando o site disse, em quantos segundos dá para
+    /// tentar de novo.
+    pub fn trade_done(&mut self, outcome: Result<(), (String, Option<u64>)>, now: Instant) {
+        self.criteria.trade = match outcome {
+            Ok(()) => criteria::Trade::Opened(now + NOTICE),
+            Err((text, wait)) => {
+                criteria::Trade::Failed { text, wait: wait.map(|seconds| now + Duration::from_secs(seconds)) }
+            }
+        };
     }
 
     fn say(&mut self, text: String, now: Instant) {

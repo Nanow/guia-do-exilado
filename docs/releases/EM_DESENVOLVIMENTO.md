@@ -12,3 +12,9 @@ Depois da [0.7.0](v0.7.0.md):
 - **Economia:** o "Atualizado às" do rodapé mostra a hora em que o poe.ninja respondeu, não a do clique em Atualizar.
   O app guarda os preços por 30 min; antes, um clique nesse tempo trazia os mesmos preços com a hora do clique. O aviso
   ao lado diz "Atualização no máximo uma vez a cada 30 min" (antes, "a cada 30 min", como se a aba se atualizasse sozinha).
+- **Mapas:** na aba Meus critérios, o botão **Buscar no site de trade** abre o site de trade da GGG com os mesmos critérios
+  da busca da RegEx (evitar, querer, caveiras, estrelas e mínimos), na liga e no tipo de anúncio de Configurações → Preço.
+  A tela avisa o que o site não consegue repetir: no "pelo menos um", a propriedade procurada junto de modificadores
+  fica de fora (o site não faz esse "ou"), e a Item Quantity não tem filtro no site.
+- **Site de trade:** o endereço da busca aceita o id comprimido que o site devolve para buscas com grupo "não" ou
+  "contagem" (com `-` e `_`). Antes, um id assim era recusado.

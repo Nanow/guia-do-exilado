@@ -682,10 +682,11 @@ fn encode_component(text: &str) -> String {
     out
 }
 
-/// O endereço para abrir a mesma busca no site de trade. Vazio sem busca feita, ou com id que não é só letra e
-/// número (ele vem da rede, e vira endereço no navegador).
+/// O endereço para abrir a mesma busca no site de trade. Vazio sem busca feita, ou com id que não é só letra, número,
+/// `-` e `_` (ele vem da rede, e vira endereço no navegador). Busca com grupos "Não" e "Contagem" volta com a busca
+/// inteira compactada no id, em base64 de endereço (`H4sI…`, com `-` e `_`): conferido no site em 04/12/2026.
 pub fn trade_url(league: &str, query_id: &str) -> String {
-    if query_id.is_empty() || !query_id.chars().all(|c| c.is_ascii_alphanumeric()) {
+    if query_id.is_empty() || !query_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
         return String::new();
     }
     format!("https://www.pathofexile.com/trade2/search/poe2/{}/{query_id}", encode_component(league))
@@ -1099,6 +1100,13 @@ mod testes {
         );
         assert_eq!(trade_url("Standard", ""), "");
         assert_eq!(trade_url("Standard", "../x"), "", "id de fora não vira caminho");
+        assert_eq!(trade_url("Standard", "a/b"), "");
+        assert_eq!(trade_url("Standard", "a?b=c"), "");
+        // O id compactado que o site devolveu para a busca de pedras-guia da aba Mapas (o começo dele).
+        assert_eq!(
+            trade_url("Standard", "H4sIAAAAAAAAA4WQXYrDMAyE76LnUNKm7t9VSgnaRC0Cxw620jYE333l7RJS2KV-svUNM2NNEAVliHCawPfC3sEJIjVDwC9LkIofrvg8gYw9KUXXQgFXtkIhg0sqZua8vLEJuNUxPXvLDcsqm9Xr3eZYmX11KFXbcsxJqrqijZSWbo0fXPa7ox0oN-xY663Tx4SNMeXW7Iyp_ky4"),
+            "https://www.pathofexile.com/trade2/search/poe2/Standard/H4sIAAAAAAAAA4WQXYrDMAyE76LnUNKm7t9VSgnaRC0Cxw620jYE333l7RJS2KV-svUNM2NNEAVliHCawPfC3sEJIjVDwC9LkIofrvg8gYw9KUXXQgFXtkIhg0sqZua8vLEJuNUxPXvLDcsqm9Xr3eZYmX11KFXbcsxJqrqijZSWbo0fXPa7ox0oN-xY663Tx4SNMeXW7Iyp_ky4"
+        );
         assert_eq!(exchange_url("HC Liga", "Zz9"), "https://www.pathofexile.com/trade2/exchange/poe2/HC%20Liga/Zz9");
     }
 

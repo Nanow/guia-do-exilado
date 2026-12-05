@@ -19,6 +19,7 @@ pub mod log_state;
 pub mod log_watcher;
 pub mod paths;
 pub mod platform;
+pub mod pob_paths;
 pub mod poe_paths;
 pub mod sound;
 pub mod store;

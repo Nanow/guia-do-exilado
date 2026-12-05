@@ -1,0 +1,246 @@
+//! Path of Building 2: o que o Guia lê dos arquivos dele.
+//!
+//! A "ponte" do comparador ([`docs/PLANO_COMPARADOR_POB2.md`]): o resumo da build salva (`.xml`) e a versão do PoB2
+//! (`manifest.xml`). Os números do resumo são os que o próprio PoB2 gravou ao salvar a build (os `PlayerStat` e
+//! `MinionStat`); recalcular, para comparar um item, é do motor, que vem depois.
+//!
+//! Nada de disco aqui: quem acha e lê os arquivos é o `gde-platform` (`pob_paths`). Os nomes de classe e ascendência
+//! ficam em inglês, como o PoB2 os grava e como a aba Builds os mostra.
+//!
+//! [`docs/PLANO_COMPARADOR_POB2.md`]: ../../../docs/PLANO_COMPARADOR_POB2.md
+
+use crate::UiLang;
+
+/// Até onde se lê uma build. O PoB2 grava dezenas de KB; o limite é o mesmo que a PR do `upstream` usava para o código
+/// descompactado (20 MB).
+pub const MAX_BUILD_BYTES: u64 = 20 * 1024 * 1024;
+
+/// Quanto do `manifest.xml` basta para achar a versão (ela vem no começo; o arquivo inteiro passa de 200 KB).
+pub const MANIFEST_HEAD_BYTES: usize = 8 * 1024;
+
+/// Por que uma build não foi lida.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BuildError {
+    /// Não é XML (ou está cortado).
+    NotXml,
+    /// É XML, mas não é uma build do Path of Building (sem `<PathOfBuilding2>` e `<Build>`).
+    NotPob,
+    /// Maior que [`MAX_BUILD_BYTES`].
+    TooBig,
+}
+
+/// O resumo de uma build, como o PoB2 a gravou no `.xml` ([`BuildSummary::parse`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct BuildSummary {
+    /// A classe (`Witch`), como o PoB2 grava.
+    pub class: String,
+    /// A ascendência (`Infernalist`); vazia quando a build não tem (o PoB2 grava `None`).
+    pub ascendancy: String,
+    pub level: u32,
+    player: Vec<(String, f64)>,
+    minion: Vec<(String, f64)>,
+}
+
+/// Uma linha de DPS do resumo.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Dps {
+    pub value: f64,
+    /// Dos lacaios (a habilidade principal da build é de lacaio).
+    pub minion: bool,
+}
+
+/// As resistências do resumo, na ordem do PoB2, pela chave dele.
+pub const RESISTANCES: [&str; 4] = ["FireResist", "ColdResist", "LightningResist", "ChaosResist"];
+
+impl BuildSummary {
+    /// Lê o `.xml` de uma build. Aceita a raiz do PoB2 (`PathOfBuilding2`) e a do PoB 1 (`PathOfBuilding`), que a PR
+    /// também aceitava; o resto do arquivo (árvore, itens, notas) não é olhado.
+    pub fn parse(xml: &str) -> Result<Self, BuildError> {
+        if xml.len() as u64 > MAX_BUILD_BYTES {
+            return Err(BuildError::TooBig);
+        }
+        let doc = roxmltree::Document::parse(xml).map_err(|_| BuildError::NotXml)?;
+        let root = doc.root_element();
+        if !matches!(root.tag_name().name(), "PathOfBuilding2" | "PathOfBuilding") {
+            return Err(BuildError::NotPob);
+        }
+        let build = root.children().find(|node| node.has_tag_name("Build")).ok_or(BuildError::NotPob)?;
+        let attr = |name: &str| build.attribute(name).unwrap_or("").trim().to_owned();
+        let ascendancy = attr("ascendClassName");
+        let stats = |tag: &str| -> Vec<(String, f64)> {
+            build
+                .children()
+                .filter(|node| node.has_tag_name(tag))
+                .filter_map(|node| {
+                    let name = node.attribute("stat")?;
+                    let value: f64 = node.attribute("value")?.trim().parse().ok()?;
+                    value.is_finite().then(|| (name.to_owned(), value))
+                })
+                .collect()
+        };
+        Ok(Self {
+            class: attr("className"),
+            ascendancy: no_none(ascendancy),
+            level: attr("level").parse().unwrap_or(0),
+            player: stats("PlayerStat"),
+            minion: stats("MinionStat"),
+        })
+    }
+
+    /// Um número do personagem, pela chave do PoB2 (`Life`, `EnergyShield`, `TotalEHP`, `FireResist`...).
+    pub fn player(&self, stat: &str) -> Option<f64> {
+        find(&self.player, stat)
+    }
+
+    /// Um número dos lacaios, quando a habilidade principal é de lacaio.
+    pub fn minion(&self, stat: &str) -> Option<f64> {
+        find(&self.minion, stat)
+    }
+
+    /// As linhas de DPS: a do personagem e a dos lacaios, as que passam de zero. Numa build de lacaio o PoB2 grava o
+    /// DPS do personagem como 0 e o dos lacaios à parte; numa de ataque ou magia, só o do personagem.
+    pub fn dps(&self) -> Vec<Dps> {
+        let mut lines = Vec::new();
+        if let Some(value) = self.player("CombinedDPS").filter(|v| *v > 0.0) {
+            lines.push(Dps { value, minion: false });
+        }
+        if let Some(value) = self.minion("CombinedDPS").filter(|v| *v > 0.0) {
+            lines.push(Dps { value, minion: true });
+        }
+        lines
+    }
+}
+
+/// O PoB2 grava `None` na build sem ascendência.
+fn no_none(ascendancy: String) -> String {
+    if ascendancy.eq_ignore_ascii_case("none") {
+        String::new()
+    } else {
+        ascendancy
+    }
+}
+
+fn find(stats: &[(String, f64)], stat: &str) -> Option<f64> {
+    stats.iter().find(|(name, _)| name == stat).map(|(_, value)| *value)
+}
+
+/// A versão do PoB2 no começo do `manifest.xml` (`<Version ... number="0.23.1" />`). Basta o começo do arquivo
+/// ([`MANIFEST_HEAD_BYTES`]): aqui não se lê XML inteiro, só a primeira marca `<Version`.
+pub fn manifest_version(head: &str) -> Option<String> {
+    let tag = &head[head.find("<Version")?..];
+    let tag = &tag[..tag.find('>')?];
+    let start = tag.find("number=\"")? + "number=\"".len();
+    let len = tag[start..].find('"')?;
+    let number = tag[start..start + len].trim();
+    let ok = !number.is_empty() && number.len() <= 32 && number.chars().all(|c| c.is_ascii_alphanumeric() || c == '.');
+    ok.then(|| number.to_owned())
+}
+
+/// Um número inteiro com o separador de milhar da interface: `16.372` em português, `16,372` em inglês.
+pub fn whole(value: f64, lang: UiLang) -> String {
+    let rounded = value.round();
+    let digits = format!("{:.0}", rounded.abs());
+    let sep = match lang {
+        UiLang::PtBr => '.',
+        UiLang::En => ',',
+    };
+    let mut out = String::new();
+    for (i, digit) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push(sep);
+        }
+        out.push(digit);
+    }
+    if rounded < 0.0 {
+        out.insert(0, '-');
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Uma build de lacaios no formato que o PoB2 0.23 grava (encurtada à mão: só o que o resumo lê, mais vizinhos que
+    /// ele tem de ignorar).
+    const LACAIOS: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+	<Build level="96" ascendClassName="Infernalist" className="Witch" mainSocketGroup="12" targetVersion="0_1">
+		<Spectre id="Metadata/Monsters/VaalMonsters/Living/VaalGuardMortarLiving"/>
+		<PlayerStat stat="TotalDPS" value="0"/>
+		<PlayerStat stat="CombinedDPS" value="0"/>
+		<PlayerStat stat="TotalEHP" value="16371.602054926"/>
+		<PlayerStat stat="Life" value="1854"/>
+		<PlayerStat stat="EnergyShield" value="1798"/>
+		<PlayerStat stat="FireResist" value="75"/>
+		<PlayerStat stat="ChaosResist" value="54"/>
+		<PlayerStat stat="Quebrado" value="nan"/>
+		<PlayerStat stat="SemValor"/>
+		<MinionStat stat="CombinedDPS" value="19326.599098214"/>
+		<MinionStat stat="Life" value="12063"/>
+	</Build>
+	<Tree activeSpec="1"><Spec title="x"/></Tree>
+	<Items activeItemSet="1"><Item id="1">Rarity: UNIQUE
+Carrion Salvation
+Ancestral Tiara</Item></Items>
+</PathOfBuilding2>"#;
+
+    #[test]
+    fn le_a_build_de_lacaios_como_o_pob2_grava() {
+        let build = BuildSummary::parse(LACAIOS).unwrap();
+        assert_eq!((build.class.as_str(), build.ascendancy.as_str(), build.level), ("Witch", "Infernalist", 96));
+        assert_eq!(build.player("Life"), Some(1854.0));
+        assert_eq!(build.player("EnergyShield"), Some(1798.0));
+        assert_eq!(build.player("TotalEHP"), Some(16371.602054926));
+        assert_eq!(build.player("ColdResist"), None, "o que o PoB2 não gravou não vira zero");
+        assert_eq!(build.player("Quebrado"), None, "valor que não é número fica de fora");
+        assert_eq!(build.player("SemValor"), None);
+        assert_eq!(build.minion("Life"), Some(12063.0), "a vida dos lacaios não se mistura com a do personagem");
+        assert_eq!(build.dps(), vec![Dps { value: 19326.599098214, minion: true }], "o DPS 0 do personagem some");
+    }
+
+    #[test]
+    fn build_de_ataque_tem_so_o_dps_do_personagem() {
+        let xml = r#"<PathOfBuilding2><Build level="80" className="Mercenary" ascendClassName="None">
+            <PlayerStat stat="CombinedDPS" value="250000.5"/></Build></PathOfBuilding2>"#;
+        let build = BuildSummary::parse(xml).unwrap();
+        assert_eq!(build.ascendancy, "", "o None do PoB2 vira sem ascendência");
+        assert_eq!(build.dps(), vec![Dps { value: 250000.5, minion: false }]);
+    }
+
+    #[test]
+    fn recusa_o_que_nao_e_build() {
+        assert_eq!(BuildSummary::parse("não é xml"), Err(BuildError::NotXml));
+        assert_eq!(BuildSummary::parse("<PathOfBuilding2><Build"), Err(BuildError::NotXml), "cortado no meio");
+        assert_eq!(BuildSummary::parse("<config><Build/></config>"), Err(BuildError::NotPob));
+        assert_eq!(BuildSummary::parse("<PathOfBuilding2><Tree/></PathOfBuilding2>"), Err(BuildError::NotPob));
+        let ok = BuildSummary::parse("<PathOfBuilding><Build className=\"Witch\"/></PathOfBuilding>").unwrap();
+        assert_eq!((ok.class.as_str(), ok.level), ("Witch", 0), "a raiz do PoB 1 também serve; nível sem número é 0");
+        let enorme = format!("<PathOfBuilding2>{}</PathOfBuilding2>", " ".repeat(MAX_BUILD_BYTES as usize));
+        assert_eq!(BuildSummary::parse(&enorme), Err(BuildError::TooBig));
+    }
+
+    #[test]
+    fn a_versao_vem_da_primeira_marca_version_do_manifesto() {
+        let head = "<?xml version='1.0' encoding='UTF-8'?>\n<PoBVersion>\n\t<Version branch=\"master\" \
+                    platform=\"linux\" number=\"0.23.1\" />\n\t<Source part=\"default\" url=\"https://x/\" />";
+        assert_eq!(manifest_version(head).as_deref(), Some("0.23.1"));
+        assert_eq!(manifest_version("<PoBVersion><Source number=\"1\"/>"), None, "sem a marca Version");
+        assert_eq!(manifest_version("<Version branch=\"x\" />"), None, "sem número");
+        assert_eq!(manifest_version("<Version number=\"0.1\""), None, "marca cortada");
+        assert_eq!(manifest_version("<Version number=\"<script>\" />"), None, "só letras, números e pontos");
+    }
+
+    #[test]
+    fn milhar_com_o_separador_da_interface() {
+        assert_eq!(whole(16371.602054926, UiLang::PtBr), "16.372");
+        assert_eq!(whole(16371.602054926, UiLang::En), "16,372");
+        assert_eq!(whole(250000.5, UiLang::PtBr), "250.001");
+        assert_eq!(whole(1854.0, UiLang::En), "1,854");
+        assert_eq!(whole(999.4, UiLang::PtBr), "999");
+        assert_eq!(whole(75.0, UiLang::PtBr), "75");
+        assert_eq!(whole(0.0, UiLang::En), "0");
+        assert_eq!(whole(-1234.0, UiLang::PtBr), "-1.234");
+        assert_eq!(whole(1_234_567.0, UiLang::En), "1,234,567");
+    }
+}

@@ -1,7 +1,7 @@
 //! A aba Ferramentas — porte de `pages/tools` do app em Electron.
 //!
-//! Um menu lateral, como o das Configurações, com cinco itens: Macros, Profit ("em breve", como no app em
-//! Electron), Alarmes, Notas e Trocas. Cada item é uma subtela com o próprio `Message` e o próprio estado, num
+//! Um menu lateral, como o das Configurações, com seis itens: Macros, Profit ("em breve", como no app em
+//! Electron), Alarmes, Notas, Trocas e o PoB2 upgrades (Alpha), a ponte com o Path of Building 2 ([`pob`]). Cada item é uma subtela com o próprio `Message` e o próprio estado, num
 //! arquivo seu; este só escolhe qual aparece e repassa. O Craft, que morava aqui como "Craft (BETA)", virou aba
 //! própria do cabeçalho em 02/12/2026 ([`crate::screens::craft`]).
 //!
@@ -11,6 +11,7 @@
 pub mod alarms;
 pub mod macros;
 pub mod notes;
+pub mod pob;
 pub mod trades;
 
 use std::time::Instant;
@@ -37,10 +38,13 @@ pub enum Tab {
     Alarm,
     Notes,
     Trades,
+    /// O PoB2 upgrades (Alpha): o comparador com o Path of Building 2, começando pela ponte. No menu o nome encurta para
+    /// "PoB2 (Alpha)": o inteiro quebrava em duas linhas na janela mínima (1200 px); o título da página é o inteiro.
+    Pob,
 }
 
 impl Tab {
-    pub const ALL: [Self; 5] = [Self::Macros, Self::Profit, Self::Alarm, Self::Notes, Self::Trades];
+    pub const ALL: [Self; 6] = [Self::Macros, Self::Profit, Self::Alarm, Self::Notes, Self::Trades, Self::Pob];
 
     /// Chave do nome no dicionário (as mesmas do app atual).
     pub const fn label_key(self) -> &'static str {
@@ -50,6 +54,7 @@ impl Tab {
             Self::Alarm => "tools.tab.alarm",
             Self::Notes => "tools.tab.notes",
             Self::Trades => "tools.tab.trades",
+            Self::Pob => "tools.tab.pob",
         }
     }
 
@@ -60,6 +65,7 @@ impl Tab {
             Self::Alarm => Icon::Timer,
             Self::Notes => Icon::Book,
             Self::Trades => Icon::Coins,
+            Self::Pob => Icon::Layers,
         }
     }
 
@@ -128,13 +134,14 @@ pub enum Message {
     Alarms(alarms::Message),
     Notes(notes::Message),
     Trades(trades::Message),
+    Pob(pob::Message),
 }
 
 /// O que a tela não resolve sozinha.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
     None,
-    /// A config mudou (as macros): grave.
+    /// A config mudou (as macros, a pasta do PoB2): grave.
     SaveConfig,
 }
 
@@ -145,12 +152,17 @@ pub struct State {
     alarms: alarms::State,
     notes: notes::State,
     trades: trades::State,
+    pob: pob::State,
 }
 
 impl State {
     /// O estado de partida, com o item de `GDE_TOOLS` aberto.
-    pub fn from_env() -> Self {
-        Self { tab: Tab::from_env(), ..Self::default() }
+    pub fn from_env(config: &AppConfig) -> Self {
+        let mut state = Self { tab: Tab::from_env(), ..Self::default() };
+        if state.tab == Tab::Pob {
+            state.pob.scan(&config.pob.pob_path);
+        }
+        state
     }
 
     /// O item aberto.
@@ -170,6 +182,10 @@ impl State {
                 self.tab = tab;
                 if tab == Tab::Notes {
                     self.notes.sync(&ctx.desk.tools);
+                }
+                // Procura de novo a cada abertura: pega a build que o jogador acabou de salvar no PoB2.
+                if tab == Tab::Pob {
+                    self.pob.scan(&ctx.config.pob.pob_path);
                 }
                 Action::None
             }
@@ -192,6 +208,9 @@ impl State {
             Message::Trades(message) => {
                 self.trades.update(message, ctx);
                 Action::None
+            }
+            Message::Pob(message) => {
+                if self.pob.update(message, &mut ctx.config.pob) { Action::SaveConfig } else { Action::None }
             }
         }
     }
@@ -230,6 +249,7 @@ impl State {
             Tab::Alarm => self.alarms.view(theme, dict, pace, config.ui.lang, desk, now).map(Message::Alarms),
             Tab::Notes => self.notes.view(theme, dict, desk).map(Message::Notes),
             Tab::Trades => self.trades.view(theme, dict, view, config.ui.lang, desk).map(Message::Trades),
+            Tab::Pob => self.pob.view(theme, dict, config.ui.lang).map(Message::Pob),
         };
         frame(side, body, self.tab, theme, pace, true)
     }
@@ -375,7 +395,7 @@ pub(crate) mod testes {
     }
 
     #[test]
-    fn o_menu_tem_os_cinco_itens_nos_dois_idiomas() {
+    fn o_menu_tem_os_seis_itens_nos_dois_idiomas() {
         for lang in UiLang::ALL {
             let dict = Dictionary::new(lang);
             for tab in Tab::ALL {

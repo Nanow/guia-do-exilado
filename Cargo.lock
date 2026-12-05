@@ -1270,6 +1270,7 @@ name = "gde-core"
 version = "0.8.0"
 dependencies = [
  "regex",
+ "roxmltree",
  "serde",
  "serde_json",
 ]

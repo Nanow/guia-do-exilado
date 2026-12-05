@@ -103,33 +103,29 @@ pub struct Answer {
 }
 
 impl Motor {
+    /// Um motor com este cliente (os exemplos passam o `gde-pob-motor`; o app usa o próprio executável).
+    pub fn with_client(client: Client) -> Self {
+        Self(Arc::new(Mutex::new(Engine { client: Some(client), ..Engine::default() })))
+    }
+
     /// Compara. **Bloqueante**: roda numa thread.
     pub fn compare(&self, ask: Ask) -> Answer {
         let Ask { program, build, text, pt, api, names } = ask;
-        let mut loaded_pt = None;
-        let text = if item_lang::is_pt_item_text(&text) {
-            let dicts = match pt {
-                Some(dicts) => dicts,
-                None => match crate::price::load_pt(api.as_ref(), &names) {
-                    Ok(dicts) => {
-                        let dicts = Arc::new(dicts);
-                        loaded_pt = Some(dicts.clone());
-                        dicts
-                    }
-                    Err(_) => return Answer { result: Err(Problem::Translate), pt: None },
-                },
-            };
-            item_lang::translate_item_text(&text, &dicts)
-        } else {
-            text
+        let (text, loaded_pt) = match english_text(text, pt, api.as_ref(), &names) {
+            Ok(done) => done,
+            Err(problem) => return Answer { result: Err(problem), pt: None },
         };
-        // O atalho copia o texto detalhado (Ctrl+Alt+C); o PoB2 lê o do Ctrl+C comum.
-        let text = pob::plain_item_text(&text);
         let result = self.run(&program, &build, &text).map_err(Problem::Failed);
         Answer { result, pt: loaded_pt }
     }
 
-    fn run(&self, program: &Path, build: &Path, text: &str) -> Result<Outcome, Failure> {
+    /// Abre o PoB2 e a build (se ainda não estão) e roda `work` com o cliente. **Bloqueante.**
+    pub fn session<R>(
+        &self,
+        program: &Path,
+        build: &Path,
+        work: impl FnOnce(&mut Client, Session<'_>) -> Result<R, Failure>,
+    ) -> Result<R, Failure> {
         let mut engine = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let engine = &mut *engine;
         if engine.program.as_deref() != Some(program) {
@@ -139,23 +135,26 @@ impl Motor {
         let client = engine.client.get_or_insert_with(Client::for_app);
         let status = client.open(program)?;
         if engine.loaded.as_deref() != Some(build) {
+            engine.loaded = None;
             engine.summary = Some(client.load_build(build)?);
             engine.loaded = Some(build.to_path_buf());
         }
-        let comparison = client.evaluate(text)?;
-        let verdict = pob_verdict::judge(&comparison);
-        let saved_ms = std::fs::metadata(build)
-            .and_then(|meta| meta.modified())
-            .ok()
-            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|since| since.as_millis() as i64);
-        Ok(Outcome {
-            comparison,
-            verdict,
-            version: status.version,
-            class: engine.summary.as_ref().map(|s| s.class.clone()).unwrap_or_default(),
-            saved_ms,
-            build: build.to_path_buf(),
+        let session = Session { version: status.version, summary: engine.summary.as_ref() };
+        work(client, session)
+    }
+
+    fn run(&self, program: &Path, build: &Path, text: &str) -> Result<Outcome, Failure> {
+        self.session(program, build, |client, session| {
+            let comparison = client.evaluate(text)?;
+            let verdict = pob_verdict::judge(&comparison);
+            Ok(Outcome {
+                comparison,
+                verdict,
+                version: session.version,
+                class: session.summary.map(|s| s.class.clone()).unwrap_or_default(),
+                saved_ms: saved_ms(build),
+                build: build.to_path_buf(),
+            })
         })
     }
 
@@ -181,6 +180,47 @@ impl Motor {
             }
         }
     }
+}
+
+/// O que o motor sabe da build aberta, para quem roda dentro de [`Motor::session`].
+pub struct Session<'a> {
+    /// A versão do PoB2.
+    pub version: Option<String>,
+    pub summary: Option<&'a BuildSummary>,
+}
+
+/// Quando a build foi salva (milissegundos desde a época).
+pub fn saved_ms(build: &Path) -> Option<i64> {
+    std::fs::metadata(build)
+        .and_then(|meta| meta.modified())
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|since| since.as_millis() as i64)
+}
+
+/// O item como o PoB2 lê: traduzido do português (com os dicionários dados ou carregados agora, que voltam para serem
+/// guardados) e no formato do Ctrl+C comum (o atalho copia o detalhado, Ctrl+Alt+C).
+pub fn english_text(
+    text: String,
+    pt: Option<Arc<PtDicts>>,
+    api: &dyn gde_net::TradeApi,
+    names: &gde_core::data::ReverseNames,
+) -> Result<(String, Option<Arc<PtDicts>>), Problem> {
+    let mut loaded = None;
+    let text = if item_lang::is_pt_item_text(&text) {
+        let dicts = match pt {
+            Some(dicts) => dicts,
+            None => {
+                let dicts = Arc::new(crate::price::load_pt(api, names).map_err(|_| Problem::Translate)?);
+                loaded = Some(dicts.clone());
+                dicts
+            }
+        };
+        item_lang::translate_item_text(&text, &dicts)
+    } else {
+        text
+    };
+    Ok((pob::plain_item_text(&text), loaded))
 }
 
 // ───────────────────────── o card ─────────────────────────
@@ -562,6 +602,10 @@ pub fn problem_view(problem: &Problem, dict: Dictionary, clicks: bool) -> StateV
                 busy: false,
                 open_window,
             },
+            Code::SlotInvalid | Code::SlotUnsupported | Code::BaselineInvalid => {
+                state("pob.card.noSlot", Vec::new(), Tone::Warn, None)
+            }
+            Code::QueryModsMissing => state("pob.card.failed", vec![dict.t("pob.trade.noQueryMods")], Tone::Warn, None),
             Code::CalcFailed | Code::InvalidInput | Code::UnknownMethod | Code::Unknown => {
                 state("pob.card.failed", vec![dict.t("pob.card.crashed.d")], Tone::Danger, None)
             }

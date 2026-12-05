@@ -786,7 +786,7 @@ Sanctified"
             slot: "Helmet".into(),
             category: "armour.helmet".into(),
             pob_category: "Helmet".into(),
-            item: Some(ItemInfo { name: "Doom Visage, Visored Helm".into(), base: "Visored Helm".into(), rarity: "RARE".into() }),
+            item: Some(ItemInfo { name: "Doom Visage, Visored Helm".into(), base: "Visored Helm".into(), rarity: "RARE".into(), unread: 0 }),
             temporary: true,
             stats: StatWeight::defaults(),
             min_weight: 37.5,

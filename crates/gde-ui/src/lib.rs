@@ -25,6 +25,7 @@ pub mod shell;
 pub mod theme;
 pub mod tools_desk;
 pub mod updates;
+pub mod upgrade_search;
 pub mod widgets;
 
 pub use app::run;

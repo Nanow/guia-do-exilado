@@ -174,6 +174,7 @@ com o `gde-importar` (`cargo run -p gde-importar -- --help`), porte dos scripts 
 | `nomes-extra` | `crates/gde-importar/names-pt-extra.txt` | `data/names-pt.json` |
 | `recompensas-no-guia` | `data/quests.json` | `data/guide.json` |
 | `icones` | poe.ninja | `icons/ninja/`, `icons/misc/`, `data/icons.json` |
+| `figuras` | Site de trade (`/api/trade2/data/items`, a lista do que buscar) e poe2db (as páginas de classe e a de cada item) | `icons/poe2db/`, `data/icons.json` (também as bases do Craft, sem download) |
 | `icone-do-app` | `icones/app/app.svg` e `pequeno.svg` (até 32 px) | `icones/app/*.png`, `icones/app/app.ico` |
 
 Os dados foram corrigidos à mão depois de importados (nomes oficiais de área e de missão, seções novas no

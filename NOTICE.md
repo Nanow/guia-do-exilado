@@ -102,6 +102,12 @@ também são arte do **Path of Exile 2 © Grinding Gear Games**, baixadas do CDN
 pelo `import-poe2db-craft.mjs` do app em Electron (30/11/2026) e 263 em 02/12/2026, para as classes novas — e vão
 embutidas no programa para o cartão do item da bancada.
 
+As figuras dos itens em `assets/icons/poe2db/` (1.346 imagens: únicos, gemas, frascos, charms, jewels, waystones, tablets,
+relíquias, as armas fora da bancada de Craft e as moedas que o poe.ninja não lista) também são arte do
+**Path of Exile 2 © Grinding Gear Games**, baixadas do CDN do [PoE2DB](https://poe2db.tw/) em 04/12/2026 pelo comando
+`figuras` do `gde-importar`, que usa a lista de itens do site de trade para saber o que buscar. Vão embutidas no programa
+para a janela de preço mostrar a figura do item sem pedir imagem à internet.
+
 ## Arte das ascendências (aba Builds)
 
 As ilustrações das ascendências (Deadeye, Gemling Legionnaire, Tactician, Martial Artist, Disciple of Varashta, Lich, Abyssal Lich e Oracle)

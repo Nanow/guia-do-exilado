@@ -93,7 +93,9 @@ O que acontece a cada aperto:
 ## O que a janela mostra
 
 - **Topo:** a liga, um alfinete no modo "sem fechar sozinho" e o botão de fechar. Embaixo, o nome do item na cor da raridade
-  e a base.
+  e a base. À esquerda, a figura do item (desde 04/12/2026): a do único pelo nome, a da gema, ou a da base; sem figura
+  embutida, só o texto. No câmbio, a figura fica ao lado da dica, como antes. As figuras vêm do comando `figuras` do
+  `gde-importar` (ver [ARQUITETURA.md](../ARQUITETURA.md)); nada é pedido à internet por elas.
 - **Faixa de cima** (como no Exiled Exchange 2): vem pela categoria ("Categoria: Amulet"); clicar troca para a base ("Gold
   Amulet") e de volta. Únicos, gemas e waystones têm faixa fixa. O corrompido fica à direita, e o clique alterna entre
   qualquer, sim e não.

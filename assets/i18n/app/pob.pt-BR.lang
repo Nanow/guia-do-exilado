@@ -243,4 +243,4 @@ pob.trade.stopped = Busca parada antes de ir ao site.
 pob.trade.failed = A busca não saiu: {error}
 pob.trade.unit.exalted = {game:exalted orb}
 pob.trade.unit.divine = {game:divine orb}
-pob.trade.league.note = A liga é a da checagem de preço (Configurações → Checagem de preço).
+pob.trade.league.note = A liga é a da checagem de preço (Configurações → Preço).

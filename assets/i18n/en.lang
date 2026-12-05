@@ -732,10 +732,10 @@ about.free = 100% free
 about.inspired = Inspired by Lailloken's Exile-UI. Built to help the Path of Exile community, with no subscriptions or paid features.
 about.sources = Sources and references
 about.src.exileui = Project inspiration
-about.src.pob = Game data and information
+about.src.pob = Game data and the PoB2 tab's math (done by the PoB2 you installed)
 about.src.poe2db = Database
 about.src.ee2 = Model for the price check
-about.src.ninja = Economy and market prices (Profit Calculator, coming soon)
+about.src.ninja = Exchange prices (price check)
 about.ggg = Path of Exile is a trademark of Grinding Gear Games. This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
 settings.safety = Safety and GGG policy
 settings.safetyText = Guia do Exilado only reads Client.txt, the clipboard and which window is in the foreground. It does not read memory, inject code or capture the screen. Searches are copied to the clipboard; you paste them in game. The exceptions follow the one key = one action rule, only with the game focused: the omnikey (one Ctrl+Alt+C) and chat macros (one message per choice, only if you set a key).

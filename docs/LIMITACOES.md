@@ -56,6 +56,24 @@ O Wayland não deixa um app comum registrar atalho global. Por isso há dois mod
   atualizados.
 - **Profit Calculator** continua "em breve" dentro de Ferramentas.
 
+## Comparador e busca de upgrades (PoB2)
+
+Como funciona: [funcionalidades/comparador.md](funcionalidades/comparador.md).
+
+- **Nunca foi usado dentro do jogo**, e foi testado só com o PoB2 **0.23.1** (com outra versão, o card avisa e pede para
+  conferir o número no PoB2).
+- **Vale a build como foi salva:** o conjunto de itens, a árvore, o loadout, a habilidade principal (a do DPS) e a aba
+  Configuration do PoB2. O Guia ainda não troca nenhum deles; troque no PoB2 e salve.
+- **Frascos e patuás não são comparados** (o PoB2 não os compara por troca de slot). Joia nos encaixes da árvore não foi
+  conferida. A busca de upgrades não tem frascos, patuás nem joias.
+- **A busca é sem login:** o site de trade recusa a busca com os pesos do PoB2 como "complexa demais" (medido em
+  05/12/2026), então ela vai com os 12 modificadores de maior ganho numa busca de contagem. Um item bom fora desses 12 pode
+  não aparecer.
+- **A pasta de builds trocada nas opções do PoB2** ("Build save path") não é acompanhada: ela fica no `Settings.xml`, que
+  guarda o login do jogador e que o Guia nunca abre. Fora isso, o Guia acha as pastas de builds conhecidas.
+- **Memória:** com o PoB2 aberto, uns 350 MB a mais, num processo à parte que fecha sozinho depois de 5 minutos parado.
+- **Windows:** o motor compila para o Windows, mas nunca rodou lá.
+
 ## Atualização
 
 - **Só o AppImage se atualiza sozinho.** O `.deb`, o `.rpm` e o `.tar.gz` só avisam que há versão nova; quem instala é o

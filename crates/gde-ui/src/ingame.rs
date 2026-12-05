@@ -89,7 +89,7 @@ pub enum Effect {
     /// O item que o comparador com o PoB2 pediu chegou: abra o card com ele, junto a este lugar.
     Pob { text: String, spot: Spot, blocked: bool },
     /// O "Buscar upgrade" do popup: abra a janela do Guia na busca de upgrades, com este item.
-    Upgrade { text: String },
+    Upgrade { text: String, class: String },
 }
 
 /// O popup à vista.
@@ -417,7 +417,7 @@ impl InGame {
             }
             ItemCommand::Upgrade => {
                 if let Some(open) = self.item.take() {
-                    self.effects.push(Effect::Upgrade { text: open.raw });
+                    self.effects.push(Effect::Upgrade { class: open.item.item_class().to_owned(), text: open.raw });
                 }
             }
         }

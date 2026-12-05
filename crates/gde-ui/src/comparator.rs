@@ -865,6 +865,25 @@ pub fn verdict_view(
     }
 }
 
+/// O veredito de um anúncio da busca de upgrades (o slot buscado, só ele), com o mesmo desenho do card.
+pub fn candidate_view(
+    verdict: &pob_verdict::SlotVerdict,
+    all: bool,
+    dict: Dictionary,
+    game: GameNames,
+    lang: UiLang,
+) -> VerdictView {
+    let outcome = Outcome {
+        comparison: Comparison { item: pob::ItemInfo::default(), before: pob::Stats::default(), slots: Vec::new() },
+        verdict: Verdict { slots: vec![verdict.clone()], best: Some(0) },
+        version: None,
+        class: String::new(),
+        saved_ms: None,
+        build: PathBuf::new(),
+    };
+    verdict_view(&outcome, 0, all, true, dict, game, lang)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -371,6 +371,10 @@ pub enum Message {
     PobAnswer { card: Option<u64>, answer: Option<crate::comparator::Answer> },
     /// O PoB2 parado fechou (ou não, porque voltou a ser usado).
     PobClosed(bool),
+    /// A busca de upgrades acabou (ou parou).
+    UpgradeDone(Option<Box<crate::upgrade_search::Outcome>>),
+    /// A busca de um anúncio no site (o "Buscar por") voltou com o endereço.
+    UpgradeUrl(Option<Result<String, gde_net::NetError>>),
     /// A busca de pedras-guia da aba Mapas voltou do site de trade: o endereço para abrir, ou o erro.
     MapTrade(Result<String, gde_net::NetError>),
     /// Mensagem do atualizador (Fase 6).
@@ -838,11 +842,11 @@ impl App {
                 self.card.start(&text, spot, blocked, setup, warm, Instant::now());
                 self.log.line("comparador: card do PoB2 aberto");
             }
-            Effect::Upgrade { text } => {
+            Effect::Upgrade { text, class } => {
                 self.card.close();
                 self.tab = Tab::Pob;
                 self.pob.ensure_scanned(&self.config);
-                self.pob.upgrade_item(text);
+                self.pob.upgrade_item(text, &class);
                 self.log.line("comparador: busca de upgrade pedida pelo popup");
             }
         }
@@ -934,10 +938,119 @@ impl App {
         }
     }
 
+    /// Um pedido da busca de upgrades.
+    fn upgrade_action(&mut self, action: pob::upgrade::Action) -> Task<Message> {
+        use pob::upgrade::Action;
+        match action {
+            Action::None | Action::Stop => Task::none(),
+            Action::Start(ask) => self.upgrade_start(*ask),
+            Action::Open(url) => {
+                self.open_url(&url);
+                Task::none()
+            }
+            Action::Copy(text) => {
+                let task = self.copy(text);
+                self.pob.upgrade.notice(self.dict.t("pob.trade.copied"));
+                task
+            }
+            Action::Compare(text) => self.pob_test(text),
+            Action::BuyFor { body, league } => {
+                let api = self.net.clone();
+                crate::net_task::blocking(
+                    move || crate::upgrade_search::listing_url(api.as_ref(), &league, &body),
+                    Message::UpgradeUrl,
+                )
+            }
+        }
+    }
+
+    /// Abre a thread da busca de upgrades (o PoB2, o site e o PoB2 de novo); o progresso vai pelo `Shared`.
+    fn upgrade_start(&mut self, ask: pob::upgrade::Ask) -> Task<Message> {
+        use crate::comparator::{Problem, Setup};
+        use crate::upgrade_search::SearchProblem;
+        let (program, build) = match self.pob.compare.setup() {
+            Setup::Ready { program, build } => (program, build),
+            Setup::NoPob => {
+                self.pob.upgrade.finished(Err(SearchProblem::Motor(Problem::NoPob)));
+                return Task::none();
+            }
+            Setup::NoBuild(count) => {
+                self.pob.upgrade.finished(Err(SearchProblem::Motor(Problem::NoBuild(count))));
+                return Task::none();
+            }
+        };
+        let names = match &ask.item {
+            Some(text) if gde_core::item_lang::is_pt_item_text(text) => {
+                self.progress.view(&self.config).data.names_reverse.clone()
+            }
+            _ => gde_core::data::ReverseNames::default(),
+        };
+        let request = crate::upgrade_search::Request {
+            program,
+            build,
+            slot: ask.slot,
+            item: ask.item,
+            weights: ask.weights,
+            options: ask.options,
+            filters: ask.filters,
+            wearable: ask.wearable,
+            league: self.config.price.league.clone(),
+            pt: self.price.pt_dicts(),
+            api: self.net.clone(),
+            names: std::sync::Arc::new(names),
+        };
+        let shared = std::sync::Arc::new(crate::upgrade_search::Shared::default());
+        self.pob.upgrade.started(shared.clone());
+        self.motor_used = Some(Instant::now());
+        self.log.line("comparador: busca de upgrades começou");
+        let motor = self.motor.clone();
+        crate::net_task::blocking(
+            move || Box::new(crate::upgrade_search::run(&motor, request, &shared, &std::thread::sleep)),
+            Message::UpgradeDone,
+        )
+    }
+
+    /// A busca de upgrades voltou. Só os números e os códigos vão para o registro.
+    fn upgrade_done(&mut self, outcome: Option<Box<crate::upgrade_search::Outcome>>) {
+        use crate::comparator::Problem;
+        use crate::upgrade_search::SearchProblem;
+        self.motor_used = Some(Instant::now());
+        let outcome = outcome.map(|outcome| *outcome).unwrap_or_else(|| crate::upgrade_search::Outcome {
+            result: Err(SearchProblem::Motor(Problem::Failed(gde_pob::Failure::new(
+                gde_pob::Code::WorkerDied,
+                "a thread da busca caiu",
+            )))),
+            pt: None,
+        });
+        if let Some(pt) = outcome.pt {
+            self.price.keep_pt(pt);
+        }
+        match &outcome.result {
+            Ok(found) => self.log.line(&format!(
+                "comparador: busca de upgrades com {} anúncios simulados de {} achados (parou: {}, cortada: {}, ajustes: {})",
+                found.candidates.len(),
+                found.total,
+                found.stopped,
+                found.shrunk,
+                found.adjusted
+            )),
+            Err(SearchProblem::Motor(Problem::Failed(failure))) => {
+                self.log.line(&format!("comparador: a busca de upgrades não saiu ({:?})", failure.code));
+            }
+            Err(SearchProblem::Net(err)) => self.log.line(&format!("comparador: a busca de upgrades não saiu ({err})")),
+            Err(other) => self.log.line(&format!("comparador: a busca de upgrades não saiu ({other:?})")),
+        }
+        self.pob.upgrade.finished(outcome.result);
+    }
+
     /// O PoB2 parado há [`crate::comparator::IDLE`] fecha sozinho, numa thread (o fechamento espera o processo sair).
     fn pob_idle(&mut self) -> Task<Message> {
         let Some(used) = self.motor_used else { return Task::none() };
-        if self.motor_closing || used.elapsed() < crate::comparator::IDLE || self.card.busy() {
+        if self.motor_closing
+            || used.elapsed() < crate::comparator::IDLE
+            || self.card.busy()
+            || self.pob.upgrade.running()
+        {
             return Task::none();
         }
         self.motor_closing = true;
@@ -1879,13 +1992,29 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::Outside(Outside::PriceLocked) => app.price_key(true),
         Message::Outside(Outside::PobCompare) => app.pob_key(),
         Message::Pob(message) => match app.pob.update(message, &mut app.config) {
-            pob::Action::None | pob::Action::Upgrade(_) => Task::none(),
+            pob::Action::None => Task::none(),
             pob::Action::SaveConfig => {
                 app.save();
                 Task::none()
             }
             pob::Action::Compare(text) => app.pob_test(text),
+            pob::Action::Upgrade(action) => app.upgrade_action(action),
         },
+        Message::UpgradeDone(outcome) => {
+            app.upgrade_done(outcome);
+            Task::none()
+        }
+        Message::UpgradeUrl(answer) => {
+            match answer {
+                Some(Ok(url)) => app.open_url(&url),
+                Some(Err(err)) => {
+                    let error = crate::net_text::error_text(app.dict, &err);
+                    app.pob.upgrade.notice(app.dict.tp("pob.trade.buyFor.fail", &[("error", &error)]));
+                }
+                None => {}
+            }
+            Task::none()
+        }
         Message::PobAnswer { card, answer } => {
             app.pob_answer(card, answer);
             Task::none()
@@ -1921,6 +2050,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             app.guides.tick(Instant::now());
             app.craft.tick(Instant::now());
             app.desk.tick(now_ms() as f64);
+            app.pob.upgrade.tick();
             Task::batch([app.follow(), app.price_jobs(), app.pob_jobs(), app.pob_idle()])
         }
         // Modo captura: espera a tela assentar (fontes e primeiro desenho) e salva o PNG.

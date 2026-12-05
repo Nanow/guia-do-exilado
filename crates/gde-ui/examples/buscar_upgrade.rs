@@ -12,7 +12,7 @@
 //! ganho|preco|ganho-preco|dps|ehp` (ganho), `--preco <máximo em exalted>`, `--item <arquivo com o Ctrl+C do jogo>` (o
 //! item que fica no slot durante a conta dos pesos), `--mods <N>` (modificadores na busca; de fábrica, o
 //! `ANON_MODS`), `--pesos` (o grupo de pesos do PoB2 no lugar do de contagem; o site recusa sem
-//! login).
+//! login), `--sem-requisitos` (sem o filtro de requisitos com os atributos da build).
 
 use std::path::PathBuf;
 use std::process::{Command, ExitCode};
@@ -35,7 +35,7 @@ fn main() -> ExitCode {
     for arg in &args {
         if skip {
             skip = false;
-        } else if arg == "--pesos" {
+        } else if arg == "--pesos" || arg == "--sem-requisitos" {
         } else if arg.starts_with("--") {
             skip = true;
         } else {
@@ -79,6 +79,7 @@ fn main() -> ExitCode {
         weights: StatWeight::defaults(),
         options: WeightOptions::default(),
         filters,
+        wearable: !args.iter().any(|a| a == "--sem-requisitos"),
         league: option("--liga").unwrap_or_default(),
         pt: None,
         api,

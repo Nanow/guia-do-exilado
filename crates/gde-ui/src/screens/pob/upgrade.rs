@@ -1,57 +1,1086 @@
-//! PoB2 → Buscar upgrade (Fase C5 de `docs/PLANO_COMPARADOR_POB2.md`): busca anúncios no site de trade público e simula
-//! cada um na build pelo PoB2.
+//! PoB2 → Buscar upgrade (Fase C5 de `docs/PLANO_COMPARADOR_POB2.md`, com o desenho da C3): busca anúncios no site de
+//! trade público e simula cada um na build pelo PoB2.
+//!
+//! A tela tem dois momentos, como no canvas: os filtros (com o progresso do lote por baixo enquanto ele roda) e os
+//! resultados (a lista à esquerda, o anúncio escolhido à direita, com o mesmo veredito do card). Quem roda a busca é o
+//! [`crate::upgrade_search`], numa thread que o app abre com o [`Action::Start`]; a tela só lê o progresso a cada pulso.
+//!
+//! Fica para depois (o canvas tem): "Outra conta do PoB2" (somar contas além do DPS e do EHP), "Exigir ou proibir um
+//! modificador" e "Avaliar uma busca sua" (um link do site).
 
-use iced::widget::{column, text};
-use iced::Element;
+use std::sync::Arc;
 
-use gde_core::config::AppConfig;
-use gde_core::Dictionary;
+use iced::border::Radius;
+use iced::widget::{button, column, container, row, text, Column, Row, Space};
+use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
 
+use gde_core::config::{AppConfig, GameNames, Listing};
+use gde_core::pob;
+use gde_core::pob_trade::{ListingPrice, StatWeight, WeightOptions, DEFAULT_STAT_WEIGHTS};
+use gde_core::pob_upgrade::{
+    self, counts, price_text, slot_of_class, sort_candidates, Candidate, ItemHead, PriceUnit, Side, Sort,
+    UpgradeFilters, ANON_MODS, DEFAULT_PAGES, MAX_PAGES, SLOTS,
+};
+use gde_core::price_check::{trade_url, Presence};
+use gde_core::{Dictionary, UiLang};
+
+use crate::comparator;
 use crate::motion::Pace;
-use crate::screens::tools::{card, card_head};
+use crate::overlays::pob_card::{self, PobCommand};
+use crate::screens::tools::{card, card_head, tile_style};
 use crate::theme::{self as tk, Fs, Theme};
-use crate::widgets::Icon;
+use crate::upgrade_search::{Found, Progress, SearchProblem, Shared, Step};
+use crate::widgets::{self, Icon};
+
+/// Quantos anúncios a lista mostra antes do "Mostrar todos".
+const LIST_TOP: usize = 6;
+/// O passo dos pesos ("O que a busca valoriza").
+const WEIGHT_STEP: f64 = 0.05;
+
+/// Os tipos de anúncio, na ordem da checagem de preço.
+const LISTINGS: [Listing; 4] = [Listing::Securable, Listing::Available, Listing::Online, Listing::Any];
+
+/// Uma opção de lista: o texto na tela e o valor.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Choice<T> {
+    label: String,
+    value: T,
+}
+
+impl<T> std::fmt::Display for Choice<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.label)
+    }
+}
 
 #[derive(Debug, Clone)]
-pub enum Message {}
+pub enum Message {
+    Slot(Choice<String>),
+    Listing(Choice<Listing>),
+    MaxPrice(String),
+    Unit(Choice<PriceUnit>),
+    Pages(u8),
+    Sort(Choice<Sort>),
+    Advanced,
+    Weight(usize, f64),
+    ResetWeights,
+    Wearable(bool),
+    ClearItem,
+    Start,
+    Stop,
+    /// "mudar filtros": volta aos filtros sem perder os resultados.
+    Edit,
+    Select(usize),
+    ShowAll,
+    Card(PobCommand),
+    OpenSite,
+    BuyFor(usize),
+    Compare(usize),
+    Copy(usize),
+}
 
+/// O que buscar (o app junta o PoB2, a build, a liga e a rede).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Ask {
+    pub slot: String,
+    pub item: Option<String>,
+    pub weights: Vec<StatWeight>,
+    pub options: WeightOptions,
+    pub filters: UpgradeFilters,
+    /// Só o que a build consegue usar (o filtro de requisitos com os atributos da build).
+    pub wearable: bool,
+}
+
+/// O que a tela não resolve sozinha.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Action {
     None,
-    SaveConfig,
+    Start(Box<Ask>),
+    Stop,
+    Open(String),
+    /// Abre no site a busca deste anúncio (um pedido ao site, numa thread).
+    BuyFor { body: serde_json::Value, league: String },
+    /// Leva o item à subaba Comparar.
+    Compare(String),
+    Copy(String),
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct State {
     /// O slot escolhido (o nome do PoB2: `Helmet`, `Ring 1`).
     slot: String,
-    /// O item copiado no jogo (pelo popup), que a busca põe no slot antes de calcular os pesos.
+    /// O item copiado no jogo (pelo popup), que fica no slot durante a conta dos pesos.
     item: Option<String>,
+    item_name: Option<String>,
+    /// `None`: o da checagem de preço.
+    listing: Option<Listing>,
+    max_price: String,
+    unit: PriceUnit,
+    pages: u8,
+    sort: Sort,
+    advanced: bool,
+    weights: Vec<StatWeight>,
+    wearable: bool,
+    running: Option<Arc<Shared>>,
+    progress: Progress,
+    result: Option<Result<Found, SearchProblem>>,
+    editing: bool,
+    selected: usize,
+    all: bool,
+    more: bool,
+    notice: Option<String>,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            slot: SLOTS[0].to_owned(),
+            item: None,
+            item_name: None,
+            listing: None,
+            max_price: String::new(),
+            unit: PriceUnit::Exalted,
+            pages: DEFAULT_PAGES,
+            sort: Sort::Gain,
+            advanced: false,
+            weights: StatWeight::defaults(),
+            wearable: true,
+            running: None,
+            progress: Progress::default(),
+            result: None,
+            editing: true,
+            selected: 0,
+            all: false,
+            more: false,
+            notice: None,
+        }
+    }
+}
+
+/// O que a tela precisa para se desenhar.
+pub struct Scene<'a> {
+    pub theme: Theme,
+    pub dict: Dictionary,
+    pub pace: Pace,
+    pub config: &'a AppConfig,
+    /// O nome da build escolhida na subaba Comparar (`None`: nenhuma).
+    pub build: Option<String>,
 }
 
 impl State {
-    /// Abre a busca para este slot (do "Buscar upgrade para…" da subaba Comparar ou do popup da omnikey).
+    /// Abre a busca para este slot (do "Buscar upgrade para…" da subaba Comparar).
     pub fn pick_slot(&mut self, slot: &str) {
         slot.clone_into(&mut self.slot);
+        self.item = None;
+        self.item_name = None;
+        self.editing = true;
     }
 
-    /// O item copiado no jogo, pelo "Buscar upgrade" do popup.
-    pub fn from_item(&mut self, text: String) {
+    /// O item copiado no jogo, pelo "Buscar upgrade" do popup: o slot sai da classe dele (em inglês).
+    pub fn from_item(&mut self, text: String, class: &str) {
+        if let Some(slot) = slot_of_class(class) {
+            slot.clone_into(&mut self.slot);
+        }
+        let head = comparator::Head::read(&text);
+        self.item_name = Some(if head.base.is_empty() || head.base == head.name {
+            head.name
+        } else {
+            format!("{}, {}", head.name, head.base)
+        });
         self.item = Some(text);
+        self.editing = true;
     }
 
-    pub fn update(&mut self, message: Message, _config: &mut AppConfig) -> Action {
-        match message {}
+    pub fn running(&self) -> bool {
+        self.running.is_some()
     }
 
-    pub fn view<'a>(&'a self, theme: Theme, dict: Dictionary, _pace: Pace, _config: &'a AppConfig) -> Element<'a, Message> {
-        card(
+    /// A thread da busca começou.
+    pub fn started(&mut self, shared: Arc<Shared>) {
+        self.running = Some(shared);
+        self.progress = Progress::default();
+        self.notice = None;
+    }
+
+    /// O pulso do app: lê o progresso da thread.
+    pub fn tick(&mut self) {
+        if let Some(shared) = &self.running {
+            self.progress = shared.progress();
+        }
+    }
+
+    /// A busca acabou (ou parou).
+    pub fn finished(&mut self, result: Result<Found, SearchProblem>) {
+        self.running = None;
+        self.selected = 0;
+        self.all = false;
+        self.more = false;
+        self.result = Some(result.map(|mut found| {
+            sort_candidates(&mut found.candidates, self.sort);
+            found
+        }));
+        self.editing = !matches!(self.result, Some(Ok(_)));
+    }
+
+    /// Uma frase curta embaixo do cabeçalho dos resultados (item copiado, busca do anúncio que não abriu).
+    pub fn notice(&mut self, text: String) {
+        self.notice = Some(text);
+    }
+
+    fn found(&self) -> Option<&Found> {
+        self.result.as_ref().and_then(|result| result.as_ref().ok())
+    }
+
+    fn candidate(&self, index: usize) -> Option<&Candidate> {
+        self.found()?.candidates.get(index)
+    }
+
+    pub fn update(&mut self, message: Message, config: &AppConfig) -> Action {
+        match message {
+            Message::Slot(choice) => self.pick_slot(&choice.value),
+            Message::Listing(choice) => self.listing = Some(choice.value),
+            Message::MaxPrice(value) => self.max_price = value.chars().filter(|c| c.is_ascii_digit() || matches!(c, ',' | '.')).take(8).collect(),
+            Message::Unit(choice) => self.unit = choice.value,
+            Message::Pages(pages) => self.pages = pages.clamp(1, MAX_PAGES),
+            Message::Sort(choice) => {
+                self.sort = choice.value;
+                self.selected = 0;
+                if let Some(Ok(found)) = &mut self.result {
+                    sort_candidates(&mut found.candidates, self.sort);
+                }
+            }
+            Message::Advanced => self.advanced = !self.advanced,
+            Message::Weight(index, value) => {
+                if let Some(weight) = self.weights.get_mut(index) {
+                    weight.weight = (value.clamp(0.0, 1.0) * 100.0).round() / 100.0;
+                }
+            }
+            Message::ResetWeights => self.weights = StatWeight::defaults(),
+            Message::Wearable(on) => self.wearable = on,
+            Message::ClearItem => {
+                self.item = None;
+                self.item_name = None;
+            }
+            Message::Start => {
+                if self.running.is_some() {
+                    return Action::None;
+                }
+                let filters = UpgradeFilters {
+                    listing: self.listing.unwrap_or(config.price.listing),
+                    max_price: parse_price(&self.max_price),
+                    unit: self.unit,
+                    pages: self.pages,
+                    ..UpgradeFilters::default()
+                };
+                return Action::Start(Box::new(Ask {
+                    slot: self.slot.clone(),
+                    item: self.item.clone(),
+                    weights: StatWeight::sanitize(&self.weights),
+                    options: WeightOptions::default(),
+                    filters,
+                    wearable: self.wearable,
+                }));
+            }
+            Message::Stop => {
+                if let Some(shared) = &self.running {
+                    shared.stop();
+                }
+                return Action::Stop;
+            }
+            Message::Edit => self.editing = true,
+            Message::Select(index) => {
+                self.selected = index;
+                self.more = false;
+            }
+            Message::ShowAll => self.all = true,
+            Message::Card(PobCommand::More) => self.more = !self.more,
+            Message::Card(_) => {}
+            Message::OpenSite => {
+                if let Some(found) = self.found() {
+                    let url = trade_url(&found.league, &found.search_id);
+                    if !url.is_empty() {
+                        return Action::Open(url);
+                    }
+                }
+            }
+            Message::BuyFor(index) => {
+                let Some(found) = self.found() else { return Action::None };
+                let Some(candidate) = found.candidates.get(index) else { return Action::None };
+                return match pob_upgrade::listing_search(&candidate.listing, &found.weights.category) {
+                    Some(body) => Action::BuyFor { body, league: found.league.clone() },
+                    None => {
+                        let url = trade_url(&found.league, &found.search_id);
+                        if url.is_empty() { Action::None } else { Action::Open(url) }
+                    }
+                };
+            }
+            Message::Compare(index) => {
+                if let Some(candidate) = self.candidate(index) {
+                    return Action::Compare(candidate.listing.item_text.clone());
+                }
+            }
+            Message::Copy(index) => {
+                if let Some(candidate) = self.candidate(index) {
+                    return Action::Copy(candidate.listing.item_text.clone());
+                }
+            }
+        }
+        Action::None
+    }
+
+    pub fn view<'a>(&'a self, scene: Scene<'a>) -> Element<'a, Message> {
+        let Scene { theme, dict, pace, config, build } = scene;
+        let mut page = Column::new().spacing(theme.px(16.0));
+        let show_results = !self.editing && self.found().is_some();
+        if show_results {
+            page = page.push(self.results(theme, dict, config));
+        } else {
+            page = page.push(self.form(theme, dict, pace, config, build.as_deref()));
+            if self.advanced {
+                page = page.push(self.advanced_view(theme, dict, pace));
+            }
+        }
+        if self.running.is_some() {
+            page = page.push(self.progress_view(theme, dict));
+        }
+        if let Some(Err(problem)) = &self.result {
+            if self.running.is_none() {
+                page = page.push(problem_view(theme, dict, pace, problem));
+            }
+        }
+        page.into()
+    }
+
+    // ── os filtros ──
+
+    fn form<'a>(
+        &'a self,
+        theme: Theme,
+        dict: Dictionary,
+        pace: Pace,
+        config: &'a AppConfig,
+        build: Option<&str>,
+    ) -> Element<'a, Message> {
+        let game = config.ui.game_names;
+        let slots: Vec<Choice<String>> =
+            SLOTS.iter().map(|slot| Choice { label: pob::slot_name(slot, game), value: (*slot).to_owned() }).collect();
+        let slot_now = slots.iter().find(|choice| choice.value == self.slot).cloned();
+        let listings: Vec<Choice<Listing>> = LISTINGS
+            .iter()
+            .map(|listing| Choice { label: dict.t(&format!("price.listing.{}", listing.option())), value: *listing })
+            .collect();
+        let listing = self.listing.unwrap_or(config.price.listing);
+        let listing_now = listings.iter().find(|choice| choice.value == listing).cloned();
+        let units: Vec<Choice<PriceUnit>> =
+            PriceUnit::ALL.iter().map(|unit| Choice { label: unit_name(dict, *unit), value: *unit }).collect();
+        let unit_now = units.iter().find(|choice| choice.value == self.unit).cloned();
+        let sorts = sort_choices(dict);
+        let sort_now = sorts.iter().find(|choice| choice.value == self.sort).cloned();
+        let league = if config.price.league.trim().is_empty() {
+            dict.t("set.price.league.auto")
+        } else {
+            config.price.league.clone()
+        };
+
+        let intro = dict.tp("pob.trade.intro", &[("build", build.unwrap_or("—"))]);
+        let mut body = Column::new()
+            .spacing(theme.px(14.0))
+            .push(card_head(theme, Icon::Search, dict.t("pob.trade.title"), None))
+            .push(text(intro).font(tk::body_font()).size(theme.fs(Fs::Md)).color(tk::TEXT_2));
+        if let Some(name) = &self.item_name {
+            body = body.push(
+                row![
+                    text(dict.tp("pob.trade.fromItem", &[("item", name)]))
+                        .font(tk::body_font())
+                        .size(theme.fs(Fs::Sm))
+                        .color(tk::EDGE)
+                        .width(Length::Fill),
+                    widgets::link(theme, dict.t("pob.trade.fromItem.clear"), Message::ClearItem),
+                ]
+                .spacing(theme.px(10.0))
+                .align_y(Alignment::Center),
+            );
+        }
+        let first = row![
+            labeled(theme, dict.t("pob.trade.slot"), widgets::select(theme, slots, slot_now, Message::Slot), 2),
+            labeled(theme, dict.t("price.league"), read_only(theme, league), 1),
+            labeled(theme, dict.t("price.listing"), widgets::select(theme, listings, listing_now, Message::Listing), 1),
+        ]
+        .spacing(theme.px(12.0));
+        let price = row![
+            container(widgets::field(theme, &dict.t("pob.trade.anyPrice"), &self.max_price, Message::MaxPrice))
+                .width(Length::Fixed(theme.px(110.0))),
+            widgets::select(theme, units, unit_now, Message::Unit),
+        ]
+        .spacing(theme.px(8.0))
+        .align_y(Alignment::Center);
+        let pages = widgets::segmented(
             theme,
+            pace,
+            220.0,
+            (1..=MAX_PAGES).map(|n| (n.to_string(), Message::Pages(n))).collect(),
+            Some(usize::from(self.pages.clamp(1, MAX_PAGES) - 1)),
+        );
+        let second = row![
+            labeled(theme, dict.t("pob.trade.maxPrice"), price.into(), 2),
+            labeled(theme, dict.t("pob.trade.pages"), pages, 1),
+            labeled(theme, dict.t("pob.trade.sortBy"), widgets::select(theme, sorts, sort_now, Message::Sort), 1),
+        ]
+        .spacing(theme.px(12.0));
+        let start = (self.running.is_none()).then_some(Message::Start);
+        let mut go = widgets::btn(theme, dict.t("pob.trade.searchBtn"), Message::Start, true);
+        if start.is_none() {
+            go = go.on_press_maybe(None);
+        }
+        let actions = row![
+            widgets::btn(theme, dict.t("pob.trade.adv.toggle"), Message::Advanced, false),
+            Space::new().width(Length::Fill),
+            go,
+        ]
+        .spacing(theme.px(12.0))
+        .align_y(Alignment::Center);
+        body = body
+            .push(first)
+            .push(second)
+            .push(muted(theme, dict.t("pob.trade.league.note")))
+            .push(actions);
+        card(theme, body)
+    }
+
+    fn advanced_view<'a>(&'a self, theme: Theme, dict: Dictionary, pace: Pace) -> Element<'a, Message> {
+        let lang = dict.lang();
+        let mut weights = Column::new().spacing(theme.px(10.0)).push(card_head(
+            theme,
+            Icon::Star,
+            dict.t("pob.trade.adv.weightsTitle"),
+            Some(widgets::link(theme, dict.t("pob.trade.adv.reset"), Message::ResetWeights)),
+        ));
+        for (index, weight) in self.weights.iter().enumerate() {
+            let label = match weight.stat.as_str() {
+                "FullDPS" => dict.t("pob.trade.weight.fullDps"),
+                "TotalEHP" => dict.t("pob.trade.weight.ehp"),
+                other => other.to_owned(),
+            };
+            let default = DEFAULT_STAT_WEIGHTS.iter().find(|(stat, _)| *stat == weight.stat).map_or(1.0, |(_, w)| *w);
+            let now = weight.weight;
+            let to = |value: f64| ((value - now).abs() > 1e-9).then_some(Message::Weight(index, value));
+            weights = weights.push(
+                row![
+                    text(label).font(tk::body_font()).size(theme.fs(Fs::Md)).color(tk::TEXT).width(Length::Fill),
+                    widgets::stepper(
+                        theme,
+                        pace,
+                        number(now, 2, lang),
+                        to((now - WEIGHT_STEP).max(0.0)),
+                        to((now + WEIGHT_STEP).min(1.0)),
+                        Message::Weight(index, default),
+                    ),
+                ]
+                .spacing(theme.px(10.0))
+                .align_y(Alignment::Center),
+            );
+        }
+        let options = column![
+            card_head(theme, Icon::Shield, dict.t("pob.trade.adv.optionsTitle"), None),
+            widgets::switch_row(
+                theme,
+                pace,
+                dict.t("pob.trade.wearable"),
+                Some(dict.t("pob.trade.wearable.d")),
+                self.wearable,
+                Message::Wearable
+            ),
+            muted(theme, dict.tp("pob.trade.anon.n", &[("n", &ANON_MODS.to_string())])),
+        ]
+        .spacing(theme.px(10.0));
+        row![
+            container(card(theme, weights)).width(Length::FillPortion(1)),
+            container(card(theme, options)).width(Length::FillPortion(1)),
+        ]
+        .spacing(theme.px(16.0))
+        .into()
+    }
+
+    // ── o progresso ──
+
+    fn progress_view<'a>(&'a self, theme: Theme, dict: Dictionary) -> Element<'a, Message> {
+        let p = &self.progress;
+        let pages = p.to_get.div_ceil(pob_upgrade::PAGE_SIZE).max(1);
+        let current = match p.step {
+            Step::Weights => dict.t("pob.trade.step.weights"),
+            Step::Search => dict.t("pob.trade.step.search"),
+            Step::Fetch => dict.tp(
+                "pob.trade.prog.fetching",
+                &[
+                    ("page", &(p.got / pob_upgrade::PAGE_SIZE + 1).min(pages).to_string()),
+                    ("pages", &pages.to_string()),
+                ],
+            ),
+            Step::Simulate => dict.tp(
+                "pob.trade.step.simulating",
+                &[("got", &p.simulated.to_string()), ("total", &p.got.max(p.simulated).to_string())],
+            ),
+        };
+        let head = row![
             column![
-                card_head(theme, Icon::Search, dict.t("pob.trade.title"), None),
-                text(dict.t("pob.card.loading")).font(tk::body_font()).size(theme.fs(Fs::Md)).color(tk::TEXT_2),
+                text(dict.tp(
+                    "pob.trade.prog.title",
+                    &[("step", &p.step.number().to_string()), ("steps", &Step::ALL.len().to_string())]
+                ))
+                .font(tk::title_font())
+                .size(theme.fs(Fs::Sm))
+                .color(tk::COPPER),
+                text(current).font(tk::body_font()).size(theme.fs(Fs::Lg)).color(tk::TEXT),
             ]
-            .spacing(theme.px(10.0)),
+            .spacing(theme.px(2.0))
+            .width(Length::Fill),
+            widgets::btn(theme, dict.t("pob.trade.stop"), Message::Stop, false),
+        ]
+        .spacing(theme.px(16.0))
+        .align_y(Alignment::Center);
+
+        let mut steps = Row::new().spacing(theme.px(16.0));
+        let total = if p.to_get > 0 { p.to_get } else { usize::from(self.pages) * pob_upgrade::PAGE_SIZE };
+        for step in Step::ALL {
+            let done = step.number() < p.step.number();
+            let now = step == p.step;
+            let label = match step {
+                Step::Weights if done => dict.t("pob.trade.step.weightsDone"),
+                Step::Weights => dict.t("pob.trade.step.weights"),
+                Step::Search if done => {
+                    let n = p.found.unwrap_or(0);
+                    if n == 1 {
+                        dict.t("pob.trade.step.searchDone.1")
+                    } else {
+                        dict.tp("pob.trade.step.searchDone.n", &[("n", &n.to_string())])
+                    }
+                }
+                Step::Search => dict.t("pob.trade.step.search"),
+                Step::Fetch => {
+                    dict.tp("pob.trade.step.fetch", &[("got", &p.got.to_string()), ("total", &total.to_string())])
+                }
+                Step::Simulate => dict.t("pob.trade.step.simulate"),
+            };
+            let (mark, color) = if done {
+                ("✓", tk::OK)
+            } else if now {
+                ("●", tk::TEXT)
+            } else {
+                ("○", tk::MUTED)
+            };
+            steps = steps.push(
+                text(format!("{mark} {label}")).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(color),
+            );
+        }
+        let mut body = Column::new().spacing(theme.px(12.0)).push(head).push(bar(theme, fraction(p))).push(steps);
+        if let Some(seconds) = p.wait {
+            body = body.push(muted(theme, dict.tp("pob.trade.wait", &[("s", &seconds.to_string())])));
+        }
+        container(body)
+            .padding(Padding::from([theme.px(16.0), theme.px(22.0)]))
+            .width(Length::Fill)
+            .style(|_| container::Style {
+                background: Some(Background::Color(tk::PANEL_2)),
+                border: Border { color: tk::COPPER_DIM, width: 1.0, radius: Radius::new(tk::RADIUS) },
+                ..Default::default()
+            })
+            .into()
+    }
+
+    // ── os resultados ──
+
+    fn results<'a>(&'a self, theme: Theme, dict: Dictionary, config: &'a AppConfig) -> Element<'a, Message> {
+        let Some(found) = self.found() else { return Space::new().into() };
+        let game = config.ui.game_names;
+        let lang = config.ui.lang;
+        let listing = self.listing.unwrap_or(config.price.listing);
+        let mut summary = vec![
+            pob::slot_name(&found.weights.slot, game),
+            found.league.clone(),
+            dict.t(&format!("price.listing.{}", listing.option())),
+        ];
+        if let Some(max) = parse_price(&self.max_price) {
+            let price = ListingPrice { amount: max, currency: self.unit.option().to_owned(), kind: String::new() };
+            summary.push(dict.tp("pob.trade.res.upTo", &[("price", &price_text(&price, lang))]));
+        }
+        summary.push(plural(dict, "pob.trade.res.pages", usize::from(found.pages)));
+        let line = row![
+            text(summary.join(" · ")).font(tk::body_font()).size(theme.fs(Fs::Md)).color(tk::MUTED),
+            widgets::link(theme, dict.t("pob.trade.res.change"), Message::Edit),
+        ]
+        .spacing(theme.px(10.0))
+        .align_y(Alignment::Center);
+
+        let tally = counts(&found.candidates);
+        let sorts = sort_choices(dict);
+        let sort_now = sorts.iter().find(|choice| choice.value == self.sort).cloned();
+        let head = row![
+            row![
+                text(plural(dict, "pob.trade.res.title", found.candidates.len()))
+                    .font(tk::body_font())
+                    .size(theme.fs(Fs::Lg))
+                    .color(tk::TEXT),
+                text(format!(
+                    "{} · {}",
+                    dict.tp("pob.trade.res.found", &[("n", &pob::whole(found.total as f64, lang))]),
+                    plural(dict, "pob.trade.res.better", tally.better)
+                ))
+                .font(tk::body_font())
+                .size(theme.fs(Fs::Md))
+                .color(tk::MUTED),
+            ]
+            .spacing(theme.px(8.0))
+            .align_y(Alignment::Center)
+            .width(Length::Fill),
+            text(dict.t("pob.trade.sortBy")).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::MUTED),
+            widgets::select(theme, sorts, sort_now, Message::Sort),
+            widgets::btn(theme, dict.t("pob.trade.res.openSite"), Message::OpenSite, false),
+        ]
+        .spacing(theme.px(10.0))
+        .align_y(Alignment::Center);
+
+        let mut page = Column::new().spacing(theme.px(12.0)).push(line).push(head).push(widgets::hairline(tk::LINE));
+        for warning in warnings(dict, found) {
+            page = page.push(text(warning).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::WARN));
+        }
+        if let Some(notice) = &self.notice {
+            page = page.push(text(notice.clone()).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::OK));
+        }
+        if found.candidates.is_empty() {
+            return page.push(muted(theme, dict.t("pob.trade.res.empty"))).into();
+        }
+
+        let shown = if self.all { found.candidates.len() } else { found.candidates.len().min(LIST_TOP) };
+        let mut list = Column::new().spacing(theme.px(6.0));
+        for (index, candidate) in found.candidates.iter().take(shown).enumerate() {
+            list = list.push(list_item(theme, dict, lang, candidate, index, index == self.selected));
+        }
+        if shown < found.candidates.len() {
+            let rest = counts(&found.candidates[shown..]);
+            let mut parts = Vec::new();
+            for (key, n) in [
+                ("pob.trade.count.better", rest.better),
+                ("pob.trade.count.same", rest.same),
+                ("pob.trade.count.worse", rest.worse),
+                ("pob.trade.count.unread", rest.unread),
+            ] {
+                if n > 0 {
+                    parts.push(plural(dict, key, n));
+                }
+            }
+            list = list.push(
+                row![
+                    text(format!(
+                        "{} {}.",
+                        dict.tp("pob.trade.res.more", &[("n", &(found.candidates.len() - shown).to_string())]),
+                        parts.join(", ")
+                    ))
+                    .font(tk::body_font())
+                    .size(theme.fs(Fs::Sm))
+                    .color(tk::MUTED),
+                    widgets::link(theme, dict.t("pob.trade.res.showAll"), Message::ShowAll),
+                ]
+                .spacing(theme.px(8.0))
+                .align_y(Alignment::Center),
+            );
+        }
+        let selected = self.selected.min(found.candidates.len() - 1);
+        let detail = detail(theme, dict, game, lang, &found.candidates[selected], selected, self.more);
+        page.push(
+            row![
+                container(list).width(Length::FillPortion(11)),
+                container(detail).width(Length::FillPortion(9)),
+            ]
+            .spacing(theme.px(18.0)),
         )
+        .into()
+    }
+}
+
+// ───────────────────────── peças ─────────────────────────
+
+fn parse_price(text: &str) -> Option<f64> {
+    text.trim().replace(',', ".").parse::<f64>().ok().filter(|price| price.is_finite() && *price > 0.0)
+}
+
+fn unit_name(dict: Dictionary, unit: PriceUnit) -> String {
+    match unit {
+        PriceUnit::Exalted => dict.t("pob.trade.unit.exalted"),
+        PriceUnit::Divine => dict.t("pob.trade.unit.divine"),
+    }
+}
+
+fn sort_choices(dict: Dictionary) -> Vec<Choice<Sort>> {
+    Sort::ALL.iter().map(|sort| Choice { label: dict.t(sort.key()), value: *sort }).collect()
+}
+
+/// `.1` ou `.n` do dicionário.
+fn plural(dict: Dictionary, key: &str, n: usize) -> String {
+    if n == 1 {
+        dict.t(&format!("{key}.1"))
+    } else {
+        dict.tp(&format!("{key}.n"), &[("n", &n.to_string())])
+    }
+}
+
+fn number(value: f64, decimals: usize, lang: UiLang) -> String {
+    let text = format!("{value:.decimals$}");
+    match lang {
+        UiLang::PtBr => text.replace('.', ","),
+        UiLang::En => text,
+    }
+}
+
+/// Uma porcentagem com sinal: `+14,2%`.
+fn pct(value: f64, lang: UiLang) -> String {
+    let sign = if value > 0.0 { "+" } else if value < 0.0 { "−" } else { "" };
+    format!("{sign}{}%", number(value.abs(), 1, lang))
+}
+
+fn muted<'a>(theme: Theme, label: String) -> Element<'a, Message> {
+    text(label).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::MUTED).into()
+}
+
+/// Um campo com o rótulo em cima.
+fn labeled<'a>(theme: Theme, label: String, control: Element<'a, Message>, portion: u16) -> Element<'a, Message> {
+    column![text(label).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::MUTED), control]
+        .spacing(theme.px(4.0))
+        .width(Length::FillPortion(portion))
+        .into()
+}
+
+/// Um valor que a tela mostra mas não muda aqui.
+fn read_only<'a>(theme: Theme, value: String) -> Element<'a, Message> {
+    container(text(value).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::TEXT_2))
+        .padding(Padding::from([7, 12]))
+        .width(Length::Fill)
+        .style(tile_style)
+        .into()
+}
+
+/// Quanto da busca já andou (as quatro etapas, a de baixar e a de simular pelo que chegou).
+fn fraction(p: &Progress) -> f32 {
+    let part = |got: usize, total: usize| if total == 0 { 0.0 } else { (got as f32 / total as f32).min(1.0) };
+    match p.step {
+        Step::Weights => 0.05,
+        Step::Search => 0.2,
+        Step::Fetch => 0.3 + 0.4 * part(p.got, p.to_get),
+        Step::Simulate => 0.7 + 0.3 * part(p.simulated, p.got),
+    }
+}
+
+/// A barra do progresso.
+fn bar<'a>(theme: Theme, fraction: f32) -> Element<'a, Message> {
+    let done = ((fraction.clamp(0.0, 1.0) * 1000.0) as u16).clamp(1, 999);
+    let fill = |color: Color| {
+        move |_: &iced::Theme| container::Style {
+            background: Some(Background::Color(color)),
+            border: Border { radius: Radius::new(theme.px(3.0)), ..Default::default() },
+            ..Default::default()
+        }
+    };
+    row![
+        container(Space::new()).width(Length::FillPortion(done)).height(theme.px(6.0)).style(fill(tk::COPPER_2)),
+        container(Space::new()).width(Length::FillPortion(1000 - done)).height(theme.px(6.0)).style(fill(tk::LINE)),
+    ]
+    .into()
+}
+
+/// Os avisos de uma busca que parou no meio ou saiu cortada.
+fn warnings(dict: Dictionary, found: &Found) -> Vec<String> {
+    let mut out = Vec::new();
+    if found.stopped {
+        out.push(plural(dict, "pob.trade.res.stopped", found.fetched));
+    }
+    if let Some(error) = &found.net_error {
+        out.push(dict.tp("pob.trade.res.netStop", &[("error", &crate::net_text::error_text(dict, error))]));
+    }
+    if found.motor_error.is_some() {
+        out.push(dict.t("pob.trade.res.motorStop"));
+    }
+    if found.shrunk {
+        out.push(dict.t("pob.trade.res.shrunk"));
+    }
+    out
+}
+
+/// Por que a busca não saiu.
+fn problem_view<'a>(theme: Theme, dict: Dictionary, pace: Pace, problem: &SearchProblem) -> Element<'a, Message> {
+    let state = match problem {
+        SearchProblem::Motor(problem) => comparator::problem_view(problem, dict, true),
+        SearchProblem::Net(error) => pob_card::StateView {
+            title: dict.tp("pob.trade.failed", &[("error", &crate::net_text::error_text(dict, error))]),
+            detail: Vec::new(),
+            tone: pob_card::Tone::Danger,
+            busy: false,
+            open_window: None,
+        },
+        SearchProblem::NoMods => pob_card::StateView {
+            title: dict.t("pob.trade.noMods"),
+            detail: Vec::new(),
+            tone: pob_card::Tone::Warn,
+            busy: false,
+            open_window: None,
+        },
+        SearchProblem::Stopped => pob_card::StateView {
+            title: dict.t("pob.trade.stopped"),
+            detail: Vec::new(),
+            tone: pob_card::Tone::Muted,
+            busy: false,
+            open_window: None,
+        },
+    };
+    card(theme, pob_card::state_view(theme, pace, 0, &state, Message::Card))
+}
+
+fn presence_text(dict: Dictionary, presence: Presence) -> String {
+    dict.t(match presence {
+        Presence::Online => "price.status.online",
+        Presence::Afk => "price.status.afk",
+        Presence::Offline => "price.status.offline",
+    })
+}
+
+fn chip<'a>(theme: Theme, label: String, color: Color) -> Element<'a, Message> {
+    container(text(label).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(color).wrapping(text::Wrapping::None))
+        .padding(Padding::from([0.0, theme.px(10.0)]))
+        .style(|_| container::Style {
+            border: Border { color: tk::LINE_2, width: 1.0, radius: Radius::new(999.0) },
+            ..Default::default()
+        })
+        .into()
+}
+
+fn delta_color(value: f64) -> Color {
+    if value > 0.0 {
+        tk::OK
+    } else if value < 0.0 {
+        tk::DANGER
+    } else {
+        tk::MUTED
+    }
+}
+
+fn band_label(dict: Dictionary, candidate: &Candidate) -> (String, Color) {
+    use gde_core::pob_verdict::Band;
+    match candidate.band() {
+        Some(Band::Better) => (dict.t("pob.verdict.better"), tk::OK),
+        Some(Band::Tradeoff) => (dict.t("pob.verdict.tradeoff"), tk::EDGE),
+        Some(Band::Same) => (dict.t("pob.verdict.same"), tk::MUTED),
+        Some(Band::Worse) => (dict.t("pob.verdict.worse"), tk::DANGER),
+        None => (dict.t("pob.trade.res.unread"), tk::MUTED),
+    }
+}
+
+fn price_of(dict: Dictionary, lang: UiLang, candidate: &Candidate) -> String {
+    candidate.listing.price.as_ref().map_or_else(|| dict.t("pob.trade.res.noPrice"), |price| price_text(price, lang))
+}
+
+/// Uma linha da lista: nome e base, preço, a faixa com o ganho, o DPS e o EHP, e se o vendedor está on-line.
+fn list_item<'a>(
+    theme: Theme,
+    dict: Dictionary,
+    lang: UiLang,
+    candidate: &Candidate,
+    index: usize,
+    selected: bool,
+) -> Element<'a, Message> {
+    let head = ItemHead::read(&candidate.listing.item_text);
+    let color = crate::overlays::price::rarity_color(&head.rarity);
+    let mut name = Row::new()
+        .spacing(theme.px(6.0))
+        .align_y(Alignment::Center)
+        .push(text(head.name.clone()).font(tk::body_font()).size(theme.fs(Fs::Md)).color(color));
+    if let Some(base) = head.base.filter(|base| *base != head.name) {
+        name = name.push(text(base).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::MUTED));
+    }
+    let (band, band_color) = band_label(dict, candidate);
+    let mut chips = Row::new().spacing(theme.px(6.0)).align_y(Alignment::Center);
+    match &candidate.verdict {
+        Some(verdict) => {
+            let gain = dict.tp("pob.trade.res.gain", &[("pct", &pct(verdict.score, lang))]);
+            chips = chips.push(chip(theme, format!("{band} · {gain}"), band_color));
+            for (key, value) in [("pob.stat.dps", verdict.damage_pct), ("pob.stat.ehp", verdict.defence_pct)] {
+                if let Some(value) = value.filter(|v| v.abs() >= 0.05) {
+                    let arrow = if value > 0.0 { "▲" } else { "▼" };
+                    chips = chips.push(chip(
+                        theme,
+                        format!("{} {} {arrow}", dict.t(key), pct(value, lang)),
+                        delta_color(value),
+                    ));
+                }
+            }
+            if let Some(row) = verdict.caps_lost().next() {
+                chips = chips.push(chip(
+                    theme,
+                    dict.tp("pob.trade.res.capLost", &[("stat", &dict.t(cap_label(row.stat)))]),
+                    tk::WARN,
+                ));
+            }
+        }
+        None => chips = chips.push(chip(theme, band, band_color)),
+    }
+    let content = column![
+        row![
+            container(name).width(Length::Fill),
+            text(price_of(dict, lang, candidate)).font(tk::body_font()).size(theme.fs(Fs::Md)).color(tk::TEXT),
+        ]
+        .align_y(Alignment::Center),
+        row![
+            container(chips.wrap().vertical_spacing(theme.px(4.0))).width(Length::Fill),
+            text(presence_text(dict, candidate.listing.seller.presence))
+                .font(tk::body_font())
+                .size(theme.fs(Fs::Sm))
+                .color(tk::MUTED),
+        ]
+        .align_y(Alignment::Center),
+    ]
+    .spacing(theme.px(4.0));
+    let faded = candidate.side() == Side::Worse || candidate.side() == Side::Unread;
+    button(container(content).padding(Padding::from([theme.px(10.0), theme.px(14.0)])))
+        .padding(0)
+        .width(Length::Fill)
+        .on_press(Message::Select(index))
+        .style(move |_, status| {
+            let hover = matches!(status, button::Status::Hovered | button::Status::Pressed);
+            let border = if selected {
+                tk::COPPER
+            } else if hover {
+                tk::COPPER_DIM
+            } else {
+                tk::LINE
+            };
+            button::Style {
+                background: selected.then(|| Background::Color(tk::with_alpha(tk::COPPER, 0.14))),
+                text_color: if faded { tk::MUTED } else { tk::TEXT },
+                border: Border { color: border, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
+                ..Default::default()
+            }
+        })
+        .into()
+}
+
+/// O nome da resistência para o aviso "abaixo do máximo".
+const fn cap_label(stat: gde_core::pob_verdict::StatKey) -> &'static str {
+    use gde_core::pob_verdict::StatKey;
+    match stat {
+        StatKey::FireRes => "pob.stat.fireRes",
+        StatKey::ColdRes => "pob.stat.coldRes",
+        StatKey::LightningRes => "pob.stat.lightningRes",
+        _ => "pob.stat.chaosRes",
+    }
+}
+
+/// O anúncio escolhido: o item (como o site mandou, em inglês), o veredito com o desenho do card e os botões.
+fn detail<'a>(
+    theme: Theme,
+    dict: Dictionary,
+    game: GameNames,
+    lang: UiLang,
+    candidate: &Candidate,
+    index: usize,
+    more: bool,
+) -> Element<'a, Message> {
+    let mut out = Column::new().spacing(theme.px(12.0)).push(item_box(theme, &candidate.listing.item_text));
+    match &candidate.verdict {
+        Some(verdict) => {
+            let view = comparator::candidate_view(verdict, more, dict, game, lang);
+            out = out.push(pob_card::verdict_view(theme, &view, Message::Card));
+        }
+        None => out = out.push(muted(theme, dict.t("pob.trade.res.unread"))),
+    }
+    let mut buttons = Row::new().spacing(theme.px(8.0)).align_y(Alignment::Center);
+    if let Some(price) = &candidate.listing.price {
+        buttons = buttons.push(widgets::btn(
+            theme,
+            dict.tp("pob.trade.buyFor", &[("price", &price_text(price, lang))]),
+            Message::BuyFor(index),
+            true,
+        ));
+    }
+    buttons = buttons
+        .push(widgets::btn(theme, dict.t("pob.trade.testComp"), Message::Compare(index), false))
+        .push(widgets::btn(theme, dict.t("pob.trade.copyItem"), Message::Copy(index), false));
+    out = out.push(buttons.wrap().vertical_spacing(theme.px(8.0)));
+    if candidate.listing.price.is_some() {
+        out = out.push(muted(theme, dict.t("pob.trade.buyFor.d")));
+    }
+    card(theme, out)
+}
+
+/// O item como o texto do anúncio: nome e base na cor da raridade, as propriedades apagadas, os modificadores em azul.
+fn item_box<'a>(theme: Theme, item_text: &str) -> Element<'a, Message> {
+    let head = ItemHead::read(item_text);
+    let color = crate::overlays::price::rarity_color(&head.rarity);
+    let mut out = Column::new()
+        .spacing(theme.px(2.0))
+        .align_x(Alignment::Center)
+        .push(text(head.name.clone()).font(tk::title_font()).size(theme.fs(Fs::Lg)).color(color));
+    if let Some(base) = head.base.filter(|base| *base != head.name) {
+        out = out.push(text(base).font(tk::body_font()).size(theme.fs(Fs::Md)).color(color));
+    }
+    let mut mods = false;
+    for section in item_text.split("\n--------\n").skip(1) {
+        out = out.push(container(widgets::hairline(tk::LINE_2)).width(Length::FillPortion(1)).padding(Padding::from([
+            theme.px(4.0),
+            theme.px(40.0),
+        ])));
+        let lines: Vec<&str> = section.lines().collect();
+        if lines.first().is_some_and(|line| line.starts_with("Item Level:")) {
+            mods = true;
+        }
+        for line in lines {
+            let state = matches!(line, "Corrupted" | "Twice Corrupted" | "Mirrored" | "Unidentified" | "Sanctified");
+            let color = if state {
+                tk::DANGER
+            } else if mods && !line.starts_with("Item Level:") {
+                tk::BLUE
+            } else {
+                tk::MUTED
+            };
+            out = out.push(text(line.to_owned()).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(color));
+        }
+    }
+    container(out)
+        .padding(theme.px(12.0))
+        .width(Length::Fill)
+        .style(|_| container::Style {
+            background: Some(Background::Color(tk::BG_2)),
+            border: Border { color: tk::LINE_2, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
+            ..Default::default()
+        })
+        .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn o_item_do_popup_escolhe_o_slot_e_comeca_pelos_filtros() {
+        let mut state = State::default();
+        state.from_item("Item Class: Rings\nRarity: Rare\nGloom Band\nRuby Ring\n--------\nx".into(), "Rings");
+        assert_eq!(state.slot, "Ring 1");
+        assert_eq!(state.item_name.as_deref(), Some("Gloom Band, Ruby Ring"));
+        assert!(state.editing);
+        state.update(Message::ClearItem, &AppConfig::default());
+        assert_eq!(state.item, None);
+    }
+
+    #[test]
+    fn buscar_leva_os_filtros_da_tela() {
+        let mut state = State::default();
+        let config = AppConfig::default();
+        state.update(Message::MaxPrice("1,5x".into()), &config);
+        state.update(Message::Pages(9), &config);
+        state.update(Message::Weight(1, 0.0), &config);
+        let Action::Start(ask) = state.update(Message::Start, &config) else { panic!("busca") };
+        assert_eq!(ask.filters.max_price, Some(1.5));
+        assert_eq!(ask.filters.pages, MAX_PAGES);
+        assert_eq!(ask.filters.listing, config.price.listing);
+        assert_eq!(ask.weights, vec![StatWeight::new("FullDPS", 1.0)], "peso zero sai da conta");
+        assert!(ask.wearable);
+        state.started(Arc::new(Shared::default()));
+        assert_eq!(state.update(Message::Start, &config), Action::None, "uma busca por vez");
     }
 }

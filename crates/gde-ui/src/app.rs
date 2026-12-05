@@ -2153,8 +2153,14 @@ fn main_view(app: &App) -> Element<'_, Message> {
             app.craft.view(scene).map(Message::Craft)
         }
         Tab::Pob => {
-            let scene =
-                pob::Scene { theme, dict, pace, config: &app.config, closes_in: app.pob_closes_in() };
+            let scene = pob::Scene {
+                theme,
+                dict,
+                pace,
+                config: &app.config,
+                closes_in: app.pob_closes_in(),
+                icons: &app.progress.view(&app.config).data.icons,
+            };
             app.pob.view(scene).map(Message::Pob)
         }
         Tab::Tools => {

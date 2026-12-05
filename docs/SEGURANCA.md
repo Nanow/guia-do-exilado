@@ -29,6 +29,8 @@ seguir as regras abaixo. Este documento descreve o app em Rust, que hoje roda **
 | Som do alarme | Grava o aviso num WAV em `$XDG_RUNTIME_DIR` (a pasta do usuário; sem ela, a temporária do sistema), um arquivo por toque, toca com `pw-play`, `paplay` ou `aplay` e apaga o arquivo quando o som acaba | O arquivo só existe enquanto toca, numa pasta que outro usuário não lê nem prepara |
 | Links e pastas | `xdg-open` (ou, sem ele, `gio`, `gnome-open` ou `kde-open`, a lista do crate `open`), só para endereço `https` validado ou pasta absoluta, e sempre com clique | O navegador abre com o ambiente limpo, sem herdar os ajustes de vídeo do Guia |
 | Driver de vídeo | Na abertura, lê `/sys/class/drm` e as listas do Vulkan, escolhe só o driver da placa e recomeça o próprio processo (o mesmo PID) com essas variáveis. `GDE_AMBIENTE=0` desliga | Só o ambiente do próprio Guia; na dúvida (placa desconhecida, máquina virtual, variável já definida) nada muda |
+| PoB2 (Ferramentas → PoB2 (Alpha)) | Procura o Path of Building 2 instalado (ou usa a pasta que o jogador escreveu) e lê o começo do `manifest.xml` e as builds (`.xml`) da pasta de builds dele, conferindo o tamanho | Só leitura, só desses arquivos. **Nunca** abre o `Settings.xml` do PoB2, que guarda o login do jogador no site da GGG, nem o `poe_api_response.json` |
+| Motor do PoB2 (Alpha, ainda sem tela) | O processo `guia-do-exilado --pob`, aberto só quando pedido, roda o código Lua do PoB2 instalado num LuaJIT embutido. Ver "O motor do PoB2 e a cerca", abaixo | O Lua só lê arquivos pela cerca, não grava nada e não roda programa; o processo não tem rede |
 | Atualizador | Ver [PRIVACIDADE.md](PRIVACIDADE.md). Só o AppImage se troca sozinho, e só depois de conferir tamanho e SHA-256 e de o jogador clicar | `.deb`, `.rpm` e binário solto só avisam |
 
 ## O que o app NUNCA faz
@@ -64,6 +66,30 @@ Ler `/dev/input` é ler **todo o teclado do sistema**, não só as teclas do jog
 
 O código que garante isso está em `crates/gde-platform/src/linux/hotkeys.rs` (o filtro) e `crates/gde-platform/src/log.rs`
 (a regra do log). Se o portal `GlobalShortcuts` chegar ao COSMIC, ele passa a ser o caminho padrão e o evdev vira reserva.
+
+## O motor do PoB2 e a cerca
+
+Para comparar um item com a build, o Guia roda o código do **próprio PoB2 que o jogador instalou** (`crates/gde-pob`). Esse
+código não é do Guia e muda a cada versão do PoB2, então ele roda preso:
+
+- **num processo à parte** (`guia-do-exilado --pob`), aberto só quando pedido e fechado quando parado. Se travar, o app o
+  encerra quando o prazo estoura; se cair, o app não cai. O processo conversa só pela entrada e pela saída padrão, com o
+  app que o abriu; **não abre conexão de rede** (o `require` do `lcurl`, que o PoB2 usa para baixar coisas, devolve nada);
+- **no modo seguro do `mlua`**: sem `ffi`, sem `debug`, sem carregar módulo em C (`package.cpath` vazio). Também saem
+  `os.execute`, `os.exit`, `io.popen`, `io.tmpfile` e a leitura do stdin;
+- **atrás da cerca de arquivos** (`Fence`, em `crates/gde-pob/src/engine.rs`): toda abertura de arquivo do Lua (`io.open`,
+  `io.lines`, `loadfile`, `dofile`, `require`) passa por uma regra em Rust, que não depende do código do PoB2:
+  - **só leitura.** Gravar, apagar e renomear são recusados, em qualquer lugar;
+  - **só dentro da pasta do PoB2** (e da pasta de cima quando a escolhida é a `src/` de um `git clone`); caminho relativo
+    vale a partir dela, e `..` é resolvido antes de conferir;
+  - **nunca dentro de `userdata/`** (onde o Rusty PoB guarda as configurações e as builds) e **nunca um arquivo chamado
+    `Settings.xml`, `poe_api_response.json` ou `first.run`**, em qualquer pasta;
+  - cada recusa vai para a saída de erro do processo com o caminho pedido e o motivo, e é contada.
+
+A build não passa pela cerca: quem a lê é o Rust (com limite de tamanho), e o Lua recebe só o texto. Assim a build pode
+estar em `userdata/` sem o Lua ter acesso à pasta. Com o PoB2 0.23.1 do Flatpak, a cerca recusou só o `first.run` e o
+`Settings.xml` que o próprio PoB2 procura ao subir, e nenhum arquivo da pasta mudou. O que o PoB2 imprime fica na memória
+do app (as últimas 50 linhas, para explicar uma queda); nada disso vai para o `debug.log`.
 
 ## O que vai para o `debug.log`
 

@@ -1,6 +1,8 @@
 # Plano: comparador de itens e busca de upgrades com o Path of Building 2
 
-Escrito em 03/12/2026, a pedido. **Nada disto foi começado.**
+Escrito em 03/12/2026, a pedido. **Começado em 04/12/2026:** a C1 (a prova) e a maior parte da C2: a aba Ferramentas →
+PoB2 (Alpha) e o motor (crate `gde-pob`, processo `--pob`), que ainda não tem tela. Ver "Andamento", logo abaixo da tabela
+das fases.
 
 **O que se quer:** com a build do jogador no Path of Building 2 (PoB2),
 
@@ -44,6 +46,116 @@ Uma cópia do diff, da descrição e dos comentários da PR foi guardada fora do
 | C6 | Conferir no jogo, documentar e creditar | P | C4 e C5 |
 
 Tamanho, como no plano da migração: **P** 1 a 3 dias · **M** 4 a 8 · **G** 9 a 15 (estimativa grosseira).
+
+## Andamento
+
+**04/12/2026 — o "modo ponte" (decisão do mantenedor):** o Guia não traz o PoB2 nem o baixa; usa o que o jogador
+instalou (o código Lua e as builds salvas) e só desenha as telas. O PoB2 não tem porta, API nem modo sem janela oficial
+(o `LaunchServer.lua` dele só recebe a volta do login por 30 s), então "usar" é rodar o código Lua dele num processo do
+Guia. Primeiro só no Linux, deixando o Windows pronto para compilar (sem rodar no Wine).
+
+**C1, as duas sondas** (fora do repositório, em `poc-rust/`), com o PoB2 0.23.1 do Flatpak do Rusty PoB (0.3.5) e uma build
+de lacaios real:
+
+| | `luajit` que vem no Flatpak (`flatpak run --command=luajit`) | `mlua` 0.12 com LuaJIT `vendored`, modo seguro |
+| --- | --- | --- |
+| Subir o PoB2 + carregar a build | 2,4 s | 2,5 s |
+| Comparar um item (a conta do tooltip) | 0,01 s | 0,01 s |
+| Memória | ~350 MB | ~357 MB |
+
+Os números da build e o antes/depois de um capacete de teste saíram **iguais** nos dois e iguais aos que o PoB2 gravou no
+`.xml`. O modo seguro do `mlua` basta (o PoB2 só pede o `jit`; o `ffi` aparece só no `lua/sha2.lua`, que funciona sem ele).
+Remendos que a ponte precisa, nos dois: tirar a linha `#@` do começo dos arquivos (o LuaJIT novo não aceita),
+`package.path` com `lua/`, um `lua-utf8` mínimo (o Flatpak não traz o módulo em C; o PoB2 só usa `reverse`, `gsub`,
+`find` e `sub`) e `arg = {}`. O motor só grava arquivo ao fechar (`Settings.xml`) e às vezes `Data/ModCache.lua`: a sonda
+do `mlua` rodou direto na pasta do Flatpak com uma trava que recusa toda escrita, e nenhum arquivo mudou.
+
+**Diferenças entre as instalações:** o código Lua e o formato da build são os mesmos em todas. O `luajit` separado só vem
+no Flatpak, por escolha de quem empacota no Flathub (o LuaJIT é uma peça à parte do manifesto), sem promessa de continuar.
+O Rusty PoB comum, o PoB2 oficial (Windows, Wine, portátil) e o `git clone` não trazem `luajit` utilizável. As builds
+podem estar em outra pasta (a opção "Build save path" do PoB2, gravada só no `Settings.xml`, que o Guia não lê). **Por isso
+o caminho único é o `mlua` (opção A)**, no Linux e no Windows; o `luajit` do Flatpak fica como referência de teste.
+
+**C2, primeiro pedaço (04/12/2026, sem teste no jogo):**
+
+- `gde-core/src/pob.rs`: o resumo da build salva (classe, ascendência, nível, os `PlayerStat` e `MinionStat`, o DPS do
+  personagem e o dos lacaios), a versão do `manifest.xml` e o número com o milhar da interface. XML pelo `roxmltree` 0.20,
+  que já vinha no projeto pelo SVG do iced.
+- `gde-platform/src/pob_paths.rs`: acha o PoB2 (Flatpak e Rusty PoB comum no Linux; o oficial e o Rusty PoB no Windows,
+  testado só como lista de pastas), lista os `.xml` de `Builds/` (da mais recente para a mais antiga, até 4 subpastas, sem
+  seguir link) e lê a build conferindo o tamanho. **Nunca abre o `Settings.xml`** (o login do jogador na GGG) nem o
+  `poe_api_response.json`.
+- A subaba **Ferramentas → PoB2 (Alpha)** (`gde-ui/src/screens/tools/pob.rs`; título "PoB2 upgrades"; o nome inteiro
+  quebrava no menu na janela mínima): o PoB2 achado e a versão, as builds salvas, o resumo da escolhida (vida, escudo de
+  energia, mana, espírito, EHP, DPS e resistências, com os termos do jogo marcados `{game:...}`) e o que vem a seguir.
+  Procura de novo a cada abertura e no "Procurar de novo"; sem escolha, abre na build mais recente.
+- **A pasta do PoB2 escolhida à mão** (a pedido, 04/12/2026): um campo na mesma subaba, gravado em `pob.pobPath` (a chave
+  da PR, seção 1.12; a seção só vai para o arquivo quando tem algo, e as outras chaves da PR voltam intactas). Vale no
+  lugar da procura. Aceita o caminho como o jogador cola (aspas, `~`, `file://` do gerenciador de arquivos, a própria
+  `Launch.lua`) e a pasta do código-fonte (a `Launch.lua` em `src/`); só grava pasta que tem a `Launch.lua`, e diz por que
+  não gravou (caminho pela metade, pasta que não existe, pasta sem o PoB2). A pasta das builds sai pela regra do
+  `Modules/Main.lua` do PoB2: `userdata/Path of Building (PoE2)/Builds` (Rusty PoB), `Builds/` na própria pasta
+  (portátil), os Documentos do usuário do `AppData` (o oficial no Windows ou num Wine) e os Documentos do sistema. Se a
+  pasta gravada some, a subaba avisa e volta à procura automática, sem apagar a escolha. **Limite:** a pasta de builds
+  trocada nas opções do PoB2 fica no `Settings.xml`, que o Guia não lê; esse caso não é acompanhado.
+
+**C2, o motor (04/12/2026, a pedido: "Começar a C2"; sem tela e sem teste no jogo):**
+
+- **Crate `gde-pob`** (`mlua` 0.12.3, LuaJIT `vendored`, modo seguro; dependências novas todas MIT ou MIT/Apache):
+  `engine.rs` sobe o PoB2 da pasta escolhida, carrega uma build e compara um item; `lua/hospede.lua` é a nossa cópia do
+  `HeadlessWrapper.lua` do PoB2 (MIT, aviso em [NOTICE.md](../NOTICE.md)) com os remendos da C1; `lua/ponte.lua` tem as
+  três funções que o Rust chama (carregar a build, resumir, comparar). A comparação é a do tooltip do PoB2
+  (`ItemsTab:AddItemTooltip`): todo slot ativo e visível onde o item cabe, no conjunto de armas em uso, com o
+  `calcFunc` contra a base do `GetMiscCalculator`. Frascos e amuletos de carga (`base.flask`) ficam de fora, com código
+  de erro próprio. Erro de leitura da build no PoB2 (o `ShowErrMsg`, que na tela vira um aviso) vira erro com a mensagem.
+- **A cerca** (`Fence`, em `engine.rs`): todo arquivo que o Lua pede passa pelo Rust, inclusive pelo `require` (o
+  buscador de arquivos do LuaJIT abre em C; o hospedeiro o troca por um que passa pela cerca). Só leitura, só dentro da pasta do
+  PoB2 (e da de cima, quando a pasta é a `src/` de um `git clone`), nunca dentro de `userdata/` e nunca um arquivo
+  chamado `Settings.xml`, `poe_api_response.json` ou `first.run`, em qualquer pasta. Gravar, apagar, renomear e rodar
+  programa (`os.execute`, `io.popen`) são recusados; o stdin e o stdout do Lua são da conversa com o app, e o que o PoB2
+  imprime vai para o stderr. A build é lida pelo Rust (pode estar em `userdata/`) e entregue ao Lua como texto.
+- **O processo `--pob`** (`server.rs`; o executável é o próprio `guia-do-exilado`, e o `gde-pob-motor` é o mesmo laço
+  sozinho): um pedido JSON por linha (`ping`, `open`, `load_build`, `evaluate`, `shutdown`), códigos de erro fixos
+  (`protocol.rs`). Fecha com o `shutdown` ou quando o app fecha a conversa (inclusive se o app cair).
+- **O cliente** (`client.rs`, para usar de uma thread): abre o processo na primeira chamada, um pedido por vez, prazo por
+  pedido (120 s para abrir o PoB2 e carregar a build, 30 s para o resto), fecha à força quando o prazo estoura, abre de
+  novo depois de uma queda (refazendo o `open` e mandando a build junto com cada comparação), fecha depois de parado
+  (`close_if_idle`) e guarda as últimas 50 linhas do stderr para explicar uma queda. No Windows, sem janela de console.
+- **`gde-core/src/pob.rs`** ganhou o resultado: o resumo da build vindo do motor, o antes e o depois de cada slot e a
+  diferença de cada número.
+- **Testes:** um PoB2 de mentira (`crates/gde-pob/tests/pob-falso/`, um Lua pequeno com a mesma forma) cobre a cerca (ele
+  tenta abrir o `Settings.xml` de mentira, um arquivo fora da pasta, gravar, apagar, renomear e o `require` de um `.lua`
+  da `userdata/`, e tudo tem que falhar),
+  a comparação por slot (anel no 1 e no 2, o 3 escondido fora; arma só no conjunto em uso), os códigos de erro, a build
+  recarregada quando o arquivo muda, o laço do processo e, com o processo de verdade, a queda (`kill -9`) seguida de
+  reabertura, o prazo estourado (um item que trava o Lua) e o fechamento depois de parado. O teste com o PoB2 de verdade é
+  `#[ignore]` (`GDE_POB_DIR` e `GDE_POB_BUILD`).
+- **Conferido com o PoB2 0.23.1 desta máquina** e uma build real de lacaios, pelo exemplo
+  `cargo run -p gde-pob --example avaliar -- <pasta do PoB2> <build.xml> <item.txt>`:
+
+  | | Dentro do exemplo (cópia do PoB2) | Pelo `guia-do-exilado --pob` (a pasta do Flatpak) |
+  | --- | --- | --- |
+  | Subir o PoB2 | 1,5 s | 2,0 s (com o processo) |
+  | Carregar a build | 1,3 s | — |
+  | Comparar um item | 0,013 s | 0,030 s |
+  | Memória (pico) | 357 MB | — |
+
+  Os números da build saíram iguais aos que o PoB2 gravou no `.xml`; um anel foi comparado nos dois slots de anel. Na
+  pasta do Flatpak, nenhum arquivo do PoB2 mudou, o processo fechou sozinho e a cerca recusou só três pedidos do próprio
+  PoB2: o `first.run` e duas vezes o `Settings.xml` no caminho de usuário vazio (o hospedeiro diz ao PoB2 que a pasta de
+  usuário é `""`). O `Settings.xml` de verdade nem chegou a ser pedido.
+- **Windows:** o `gde-pob` passa no clippy para `x86_64-pc-windows-gnu`, e o `gde-pob-motor.exe` compila e liga com o
+  LuaJIT feito pelo `mingw` (o risco da compilação cruzada, da seção 2.6, caiu). **Não foi rodado** (decisão do
+  mantenedor: nada no Wine).
+- **Desvio do plano:** o aceite pedia o item "nos dois idiomas do jogo". O motor recebe o item **em inglês**; traduzir o
+  copiado em português pede os dicionários da checagem de preço, que estão na interface (as listas do site de trade), e
+  entra na C4, quando a tela chamar o motor.
+
+**Falta, na ordem:** o resto da C2 (perfis com o código Base64 e o `pobb.in`, se aprovado; os presets de contexto
+Mapa/Chefe, conjunto de itens, árvore e loadout; o `hotkeys.pobCompare`; abrir de novo o processo quando a versão do PoB2
+mudar), comparar um item colado na subaba (com a thread que conversa com o cliente e fecha o processo parado), o card no
+jogo (C3 e C4) e a busca no trade (C5). Para o Windows: rodar o motor lá e conferir as pastas do oficial (o PoB2 portátil
+e o do Wine já entram pela pasta escolhida à mão).
 
 ---
 
@@ -951,15 +1063,18 @@ aqui. Se não fechar, a função para aqui, com o motivo escrito.
 
 ### Fase C2 — O motor no app · M
 
-- [ ] Crate `gde-pob`: o hospedeiro da C1, as pontes Lua embutidas (`include_str!`) e o laço do `--pob`.
+- [x] Crate `gde-pob`: o hospedeiro da C1, as pontes Lua embutidas (`include_str!`) e o laço do `--pob`.
 - [ ] No app: subir o `--pob` na primeira comparação; fila, prazo por operação, reinício depois de queda, fechar depois de
       alguns minutos parado. A janela principal conversa com ele numa thread, como o `net_task`, sem assíncrono.
-- [ ] Achar e validar o PoB2 (`gde-platform`, ao lado do `poe_paths.rs`), com a versão.
+      **Feito:** tudo isso no cliente (`gde-pob/src/client.rs`), testado com o processo de verdade. **Falta:** a thread
+      da janela principal, que vem com a primeira tela que compara (C4 ou a subaba).
+- [x] Achar e validar o PoB2 (`gde-platform`, ao lado do `poe_paths.rs`), com a versão.
 - [ ] Perfis: `.xml` (com a data conferida antes de cada avaliação), código Base64 (decodificar no `gde-core`: Base64 de URL +
-      zlib, com limite de tamanho) e `pobb.in` (`gde-net`, se aprovado).
+      zlib, com limite de tamanho) e `pobb.in` (`gde-net`, se aprovado). **Feito:** o `.xml`, recarregado quando a data ou o
+      tamanho mudam.
 - [ ] Presets: contexto Mapa/Chefe, conjunto de itens, árvore e loadout.
-- [ ] Avaliar um item: antes/depois em cada slot compatível.
-- [ ] Seção `pob` e `hotkeys.pobCompare` na config, com os nomes da PR.
+- [x] Avaliar um item: antes/depois em cada slot compatível.
+- [ ] Seção `pob` e `hotkeys.pobCompare` na config, com os nomes da PR. **Feito:** a seção `pob` com o `pobPath`.
 
 **Testes:** `cargo test -p gde-core pob` (código, perfis, config) e `cargo test -p gde-pob` com um PoB2 de mentira (um Lua
 pequeno que imita as respostas). O teste com o PoB2 de verdade fica `#[ignore]`, rodado à mão com a pasta numa variável de

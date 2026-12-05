@@ -15,3 +15,16 @@ Notas do que já está no código mas ainda não saiu numa versão. Quando o man
 - Comando novo: `cargo run -p gde-importar -- figuras`.
 - Nada é pedido à internet por figura; o executável fica uns 10 MB maior (não medido no de release).
 - **Não testado no jogo.** Conferido com testes e com capturas da janela, sem o jogo.
+
+## PoB2 (Alpha) em Ferramentas (04/12/2026)
+
+- Subaba nova **Ferramentas → PoB2 (Alpha)**, o começo do comparador com o Path of Building 2: acha o PoB2 instalado (no
+  Linux, o Rusty PoB do Flathub ou o comum), lista as builds salvas nele e mostra o resumo de cada uma (vida, escudo de
+  energia, mana, espírito, EHP, DPS e resistências, como o PoB2 gravou). Se o PoB2 estiver noutra pasta, o campo **Pasta
+  do PoB2** grava a escolha.
+- O Guia **nunca abre o `Settings.xml` do PoB2**, onde fica o login do jogador no site da GGG, e não muda nada na pasta
+  dele.
+- Por baixo, sem tela ainda: o motor que vai comparar itens com a build (o PoB2 instalado rodando num processo à parte do
+  Guia, `--pob`, com acesso só de leitura à pasta do programa do PoB2). O executável fica maior com o LuaJIT dentro (não
+  medido no de release).
+- **Não testado no jogo.** Conferido com testes, com capturas da subaba e com o PoB2 0.23.1 desta máquina.

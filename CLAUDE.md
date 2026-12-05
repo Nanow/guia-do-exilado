@@ -5,11 +5,13 @@ AutoHotkey, MIT), reescritas com interface própria. Só PoE2. Até a 0.6.0 era 
 autor de 30/11/2026. Hoje roda **só no Linux** (Wayland; medido no COSMIC, Pop!_OS 24.04, com o jogo pelo Proton). O Windows
 ficou para depois: quem joga lá continua na 0.6.0.
 
-Workspace Cargo: `gde-core` (regras do jogo, puro), `gde-platform` (sistema), `gde-net` (rede), `gde-ui` (iced), e o binário
-em `src/main.rs`. À parte, fora do pacote: `gde-importar`, que refaz os dados de `assets/` (poe2db, poe.ninja, Exile-UI).
+Workspace Cargo: `gde-core` (regras do jogo, puro), `gde-platform` (sistema), `gde-net` (rede), `gde-ui` (iced), `gde-pob`
+(o motor do PoB2, Alpha: o PoB2 que o jogador instalou, num LuaJIT embutido pelo `mlua`) e o binário em `src/main.rs`. À parte, fora do pacote: `gde-importar`, que refaz os dados de `assets/` (poe2db, poe.ninja, Exile-UI).
 Dois processos: o app (janela principal, bandeja, log, atalhos, rede) e o dos overlays
 (`--overlays`: HUD, popup de item/waystone, menus de macros e de regex, janela de preço, widgets), que abre as janelas pelo
-`wlr-layer-shell` ou, onde ele não existe (GNOME, Windows), em janela comum sempre por cima.
+`wlr-layer-shell` ou, onde ele não existe (GNOME, Windows), em janela comum sempre por cima. Um terceiro, só quando pedido:
+o do motor do PoB2 (`--pob`), com o Lua do PoB2 atrás de uma cerca de arquivos (só lê a pasta do PoB2, nunca a `userdata/`
+nem o `Settings.xml`, que guarda o login do jogador; não grava nada).
 Detalhes: docs/ARQUITETURA.md.
 
 Regras que valem sempre (detalhes em docs/REGRAS.md):

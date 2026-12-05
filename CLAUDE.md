@@ -6,7 +6,7 @@ autor de 30/11/2026. Hoje roda **só no Linux** (Wayland; medido no COSMIC, Pop!
 ficou para depois: quem joga lá continua na 0.6.0.
 
 Workspace Cargo: `gde-core` (regras do jogo, puro), `gde-platform` (sistema), `gde-net` (rede), `gde-ui` (iced), `gde-pob`
-(o motor do PoB2, Alpha: o PoB2 que o jogador instalou, num LuaJIT embutido pelo `mlua`) e o binário em `src/main.rs`. À parte, fora do pacote: `gde-importar`, que refaz os dados de `assets/` (poe2db, poe.ninja, Exile-UI).
+(o motor do PoB2: o PoB2 que o jogador instalou, num LuaJIT embutido pelo `mlua`, para a aba PoB2 e o card no jogo) e o binário em `src/main.rs`. À parte, fora do pacote: `gde-importar`, que refaz os dados de `assets/` (poe2db, poe.ninja, Exile-UI).
 Dois processos: o app (janela principal, bandeja, log, atalhos, rede) e o dos overlays
 (`--overlays`: HUD, popup de item/waystone, menus de macros e de regex, janela de preço, widgets), que abre as janelas pelo
 `wlr-layer-shell` ou, onde ele não existe (GNOME, Windows), em janela comum sempre por cima. Um terceiro, só quando pedido:
@@ -68,7 +68,7 @@ coisa"). Leia só o que o trabalho pedir:
 - mexer em código: docs/ARQUITETURA.md; em regras/estilo: docs/REGRAS.md (seção 8, como trabalhar);
 - o que o autor precisa testar no jogo: docs/TESTES_PENDENTES.md; limitações: docs/LIMITACOES.md;
 - o que o app faz no sistema e na rede: docs/SEGURANCA.md e docs/PRIVACIDADE.md;
-- como uma função funciona (Craft, preço, guias, builds, guia da campanha): docs/funcionalidades/; memória e desempenho:
+- como uma função funciona (Craft, preço, comparador com o PoB2, guias, builds, guia da campanha): docs/funcionalidades/; memória e desempenho:
   docs/OTIMIZACAO.md;
 - o que falta da migração (o Windows, as pendências do Linux), as decisões que a guiaram e as que esperam o mantenedor:
   docs/MIGRACAO_RUST.md;

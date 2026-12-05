@@ -206,7 +206,9 @@ conferir no jogo, é do mantenedor):
   grupos "E" e "Não"), "Avaliar uma busca sua", frascos, patuás e joias na lista de slots, e as linhas do anúncio no
   idioma do jogo (hoje saem em inglês, como o site manda para o PoB2).
 
-**Falta:** a C6 (o mantenedor no jogo; ver [TESTES_PENDENTES.md](TESTES_PENDENTES.md)), o que ficou para depois acima e,
+**Os documentos da C6 foram feitos em 05/12/2026** (a pedido: "Faça agora"; ver a lista da C6, na seção 2.5).
+
+**Falta:** a C6 no jogo (o mantenedor; ver [TESTES_PENDENTES.md](TESTES_PENDENTES.md)), o que ficou para depois acima e,
 para o Windows, rodar o motor lá e conferir as pastas do oficial (o PoB2 portátil e o do Wine já entram pela pasta
 escolhida à mão).
 
@@ -1251,13 +1253,15 @@ busca de verdade, sem tela: `cargo run -p gde-ui --example buscar_upgrade -- <pa
 
 - [ ] [TESTES_PENDENTES.md](TESTES_PENDENTES.md): card em janela comum e em tela cheia, omnikey com a entrada nova, busca de
       upgrade, item em português, PoB2 pelo Rusty PoB e pelo Wine.
-- [ ] `docs/funcionalidades/comparador.md`: como funciona, de onde vem cada número, o que não é avaliado.
-- [ ] `NOTICE.md` e o Sobre: Rusty Path of Building (MIT, o código levado), PoB2 (MIT; o código Lua dele roda dentro do app),
-      ExileLens (MIT, se alguma regra for portada) e a PR de origem, se algo dela for aproveitado.
-- [ ] [SEGURANCA.md](SEGURANCA.md) e [PRIVACIDADE.md](PRIVACIDADE.md): o processo `--pob`, o código do PoB2 lido do disco do
-      jogador, o `pobb.in` (se entrar), os pedidos em lote.
-- [ ] [ARQUITETURA.md](ARQUITETURA.md) (o crate e o terceiro processo), [STATUS.md](STATUS.md), [LIMITACOES.md](LIMITACOES.md)
-      e o README (tirar de "Próximos passos").
+- [x] `docs/funcionalidades/comparador.md`: como funciona, de onde vem cada número, o que não é avaliado (05/12/2026).
+- [x] `NOTICE.md` e o Sobre (05/12/2026): o PoB2 (MIT; o `hospede.lua` é cópia adaptada do `HeadlessWrapper.lua` dele, e o
+      código Lua dele roda dentro do app), as três ideias da PR de origem (reescritas, sem código copiado) e o Rusty Path of
+      Building (MIT), como agradecimento: **nenhum código dele foi levado**, o Guia só sabe onde ele instala o PoB2. Do
+      ExileLens nada foi portado, então ele não entra. O Sobre diz que as contas da aba PoB2 são do PoB2 instalado.
+- [x] [SEGURANCA.md](SEGURANCA.md) e [PRIVACIDADE.md](PRIVACIDADE.md) (05/12/2026): o comparar (uma cópia por aperto) e o
+      lote da busca na tabela da segurança; a privacidade já tinha a busca e o motor. O `pobb.in` não entrou.
+- [x] [ARQUITETURA.md](ARQUITETURA.md) (os módulos novos da C4 e da C5), [STATUS.md](STATUS.md), [LIMITACOES.md](LIMITACOES.md),
+      o README (o comparador em "O que tem"; os "Próximos passos" com o que sobrou dele) e a visão por aba (05/12/2026).
 - [ ] Windows (Fase 4 da migração): o mesmo `mlua`; procurar o PoB2 em `%APPDATA%` e nos Documentos.
 
 **Aceite:** a bateria inteira e o clippy limpos antes do PR; o mantenedor usou as duas funções no jogo.

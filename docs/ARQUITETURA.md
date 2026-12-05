@@ -29,9 +29,9 @@ O app é o dono do **estado do jogo** (guia, cronômetro, nível, preço) e mand
 para desenhar; o processo devolve só o que o jogador clicou. A conversa é uma linha de JSON por recado, pela entrada e pela
 saída padrão (`gde-ui/src/overlays/wire.rs`).
 
-**O terceiro, só quando pedido: o motor do PoB2** (`--pob`, crate `gde-pob`, Alpha). Roda o Path of Building (PoE2)
+**O terceiro, só quando pedido: o motor do PoB2** (`--pob`, crate `gde-pob`). Roda o Path of Building (PoE2)
 instalado pelo jogador num LuaJIT embutido (`mlua`, no modo seguro: sem `ffi`, sem `debug`, sem módulo em C) para comparar
-um item com a build. Fica num processo à parte porque o PoB2 ocupa uns 350 MB e pode travar ou cair numa build esquisita:
+um item com a build e calcular os pesos da busca de upgrades ([funcionalidades/comparador.md](funcionalidades/comparador.md)). Fica num processo à parte porque o PoB2 ocupa uns 350 MB e pode travar ou cair numa build esquisita:
 o app abre o processo na primeira comparação, fecha depois de parado, encerra à força quando estoura o prazo e abre de
 novo depois de uma queda. A conversa é a mesma ideia dos overlays, uma linha de JSON por pedido
 (`gde-pob/src/protocol.rs`); o que o PoB2 imprime vai para a saída de erro, e o app guarda as últimas linhas para
@@ -47,7 +47,7 @@ Workspace Cargo com cinco crates (pacotes de código) do app, o binário `guia-d
 | `gde-platform` | Camada de sistema: pastas, gravação atômica, `debug.log`, instância única, bandeja, foco do jogo, atalhos, envio de tecla, área de transferência, `Client.txt` | Sim — e é o único |
 | `gde-net` | Rede: site de trade da GGG, poe.ninja e o atualizador pelo GitHub Releases | Só a rede |
 | `gde-ui` | Interface em iced: tema, componentes, as abas, os overlays e o laço do app | Pelo `gde-platform` |
-| `gde-pob` | O motor do PoB2 (Alpha): o PoB2 instalado num LuaJIT embutido (`mlua`), o processo `--pob` e o cliente que o abre, vigia e fecha | Só lê a pasta do PoB2, pela cerca, e a build que o app aponta |
+| `gde-pob` | O motor do PoB2: o PoB2 instalado num LuaJIT embutido (`mlua`), o processo `--pob` e o cliente que o abre, vigia e fecha | Só lê a pasta do PoB2, pela cerca, e a build que o app aponta |
 | `gde-importar` | **Fora do app**: refaz os dados do jogo em `assets/` (ver "Dados", abaixo). Não entra no pacote | Lê e grava `assets/`, pede aos sites |
 
 **A regra que paga depois: `gde-core` não conhece iced nem sistema operacional.** O instante, o sorteio e os dados da
@@ -82,7 +82,8 @@ por ali (ver "Para o Windows", no fim).
 | `economy` · `builds` · `guides` · `tools` | As contas da Economia, o catálogo de builds, a biblioteca de guias e a aba Ferramentas |
 | `macros` · `hotkeys` | O menu de macros e o que vai para o chat; os atalhos, a captura de tecla e os conflitos |
 | `hud` · `overlay` | O retrato do HUD e a geometria dos overlays (tamanho, zoom pela altura da tela, posição) |
-| `pob` | As builds do PoB2 (o resumo lido do XML) e o resultado do motor: o antes e o depois de cada slot |
+| `pob` · `pob_verdict` | As builds do PoB2 (o resumo lido do XML), o resultado do motor (o antes e o depois de cada slot) e o veredito do card: as quatro faixas, o motivo e o slot recomendado |
+| `pob_upgrade` · `pob_trade` | A busca de upgrades: montar a busca anônima, cortar, afrouxar e ordenar; o anúncio do site virando o texto de item que o PoB2 lê |
 
 ## `gde-platform` — o sistema
 
@@ -127,23 +128,25 @@ mentira e nenhum teste usa a rede.
 | `http` | O transporte (`ureq` 3 com rustls), a **lista fechada de hosts** e o `NoNetwork` dos testes |
 | `gate` | Os limites de cada família de pedidos, lidos dos cabeçalhos `X-Rate-Limit-*` |
 | `trade` | Site de trade e poe.ninja, cache em memória e as listas do site em disco (`price-data/`) |
+| `batch` | O lote da busca de upgrades: uma busca e algumas páginas em seguida, esperando o tempo que o site manda (até 60 s); um 429 encerra o lote |
 | `updater` | A última Release do GitHub e a troca do AppImage no lugar, com tamanho e SHA-256 |
 | `error` | O erro sem texto: a interface escolhe a frase no dicionário (`net.err.*`) |
 
 Os hosts, o que vai em cada pedido e quando: [PRIVACIDADE.md](PRIVACIDADE.md).
 
-## `gde-pob` — o motor do PoB2 (Alpha)
+## `gde-pob` — o motor do PoB2
 
 | Módulo | O que é |
 | --- | --- |
 | `engine` | O PoB2 dentro do LuaJIT: abre a pasta, carrega a build, compara o item. E a cerca, que decide cada arquivo que o Lua pede |
 | `lua/hospede.lua` · `lua/ponte.lua` | O PoB2 sem janela (cópia própria do `HeadlessWrapper.lua` dele, MIT) e as funções que o Rust chama |
+| `lua/busca.lua` | Os pesos da busca de upgrades: o `TradeQueryGenerator` do PoB2 pilotado sem tela, e as armas do conjunto em uso |
 | `protocol` | Os pedidos e as respostas, uma linha de JSON cada, com códigos de erro fixos (`Code`) |
 | `server` | O laço do processo `--pob`: um pedido por vez, do stdin ao stdout |
 | `client` | O lado do app: fila de um pedido por vez, prazo por pedido, abrir de novo depois de uma queda, fechar parado |
 
-O item vai **em inglês**, como o Ctrl+C do jogo em inglês; traduzir o copiado em português fica para a Fase C4 do
-[plano do comparador](PLANO_COMPARADOR_POB2.md). O executável do motor é o próprio `guia-do-exilado` (o `src/main.rs`
+O item vai **em inglês**, como o Ctrl+C do jogo em inglês; o copiado em português é traduzido antes, no app
+(`gde-ui/src/comparator.rs`, pelo `item_lang` da checagem de preço). O executável do motor é o próprio `guia-do-exilado` (o `src/main.rs`
 desvia para o `gde_pob::server` antes de tudo quando recebe `--pob`); o `gde-pob-motor` é o mesmo laço sozinho, para os
 testes e para depurar. Com o PoB2 de mentira de `crates/gde-pob/tests/pob-falso/`, tudo se testa sem o PoB2 instalado.
 
@@ -154,11 +157,12 @@ testes e para depurar. Com o PoB2 de mentira de `crates/gde-pob/tests/pob-falso/
 | `app.rs` | Junta tudo: estado, mensagens, as janelas (`iced::daemon`) e a abertura. Não sabe em qual sistema está |
 | `machine.rs` | A camada de sistema desta máquina: bandeja, plataforma, overlays, instância única e o que só um sistema tem |
 | `shell.rs` | O quadro da janela: cabeçalho com a marca e as abas, barra de estado embaixo |
-| `screens/` | Uma pasta por aba: `campaign`, `regex`, `maps`, `guides`, `builds`, `craft` (a bancada, aba própria desde 02/12/2026), `economy`, `tools` (alarmes, notas, macros, trocas), `settings`, mais `help` e `coming_soon` |
-| `overlays/` | Os overlays: `hud`, `item` (popup de item e waystone), `macros`, `quick` (menu rápido de regex), `price` (janela de preço e prévia), `widget_alarm` e `widget_note`; `process` (o lado do app), `stage` (o motor do processo dos overlays), `layer` e `windowed` (os dois caminhos das janelas), `wire` (a conversa), `measure` (onde cada um recebe clique) |
+| `screens/` | Uma pasta por aba: `campaign`, `regex`, `maps`, `guides`, `builds`, `craft` (a bancada, aba própria desde 02/12/2026), `pob` (subabas Comparar e Buscar upgrade, desde 05/12/2026), `economy`, `tools` (alarmes, notas, macros, trocas), `settings`, mais `help` e `coming_soon` |
+| `overlays/` | Os overlays: `hud`, `item` (popup de item e waystone), `macros`, `quick` (menu rápido de regex), `price` (janela de preço e prévia), `pob_card` (o card do comparador, no lugar da janela de preço), `widget_alarm` e `widget_note`; `process` (o lado do app), `stage` (o motor do processo dos overlays), `layer` e `windowed` (os dois caminhos das janelas), `wire` (a conversa), `measure` (onde cada um recebe clique) |
 | `ingame.rs` | O que o jogador faz dentro do jogo: copiar um item, abrir um menu, mandar uma macro, procurar no vendedor |
 | `progress.rs` · `map_log.rs` · `tools_desk.rs` | Os arquivos do jogador: `state.json`, `mapas.json`, `ferramentas.json` |
 | `price.rs` · `updates.rs` | A checagem de preço e o atualizador do lado da interface |
+| `comparator.rs` · `upgrade_search.rs` | O comparador com o PoB2: o motor dividido entre as threads, o card e as frases do veredito; a busca de upgrades rodando numa thread (PoB2, site, PoB2) |
 | `theme.rs` · `widgets.rs` | O design system: cores, escala de texto, fontes e os componentes |
 | `motion.rs` · `ornaments.rs` | O movimento e os enfeites desenhados |
 | `art.rs` · `game_icons.rs` | As ilustrações e os ícones dos itens, embutidos |
@@ -243,8 +247,8 @@ cargo test -p gde-importar                   # o importador, contra os dados de 
 
 Cada parte tem um exemplo que desenha em PNG, sem janela e sem rede (`cargo run -p gde-ui --example <nome> -- <pasta>`):
 `hud`, `popups`, `regex`, `campanha`, `mapas`, `guias`, `economia`, `ferramentas`, `craft`, `configuracoes`, `preco`,
-`atualizador`. O `cargo run -p gde-pob --example avaliar -- <pasta do PoB2> <build.xml> <item.txt>` compara um item com
-uma build pelo PoB2 instalado (`--processo <executável>` passa pelo processo à parte, como o app). O `overlays` abre o processo dos overlays de verdade, com um HUD de exemplo, pelo caminho do sistema ou pela
+`atualizador` e `pob_upgrade` (a subaba Buscar upgrade, com anúncios de exemplo). O `cargo run -p gde-pob --example avaliar -- <pasta do PoB2> <build.xml> <item.txt>` compara um item com
+uma build pelo PoB2 instalado (`--processo <executável>` passa pelo processo à parte, como o app), e o `cargo run -p gde-ui --example buscar_upgrade -- <pasta do PoB2> <build.xml> Helmet` faz a busca de upgrades de ponta a ponta, **com pedidos de verdade ao site**. O `overlays` abre o processo dos overlays de verdade, com um HUD de exemplo, pelo caminho do sistema ou pela
 janela comum (`-- janela`). A camada de sistema tem três para conferir com o jogo rodando: `cargo run -p gde-platform --example log`,
 `foco -- 60` e `atalhos -- 120`. O `cargo run -p gde-net --example sonda_rede` **faz pedidos de verdade**.
 

@@ -3,7 +3,7 @@
 //! Sem argumento, abre o app. Com `--acao <id>`, só entrega a ação ao Guia que já está rodando e
 //! sai: é o **modo em que os atalhos são do compositor** (Fase 3), em que o jogador registra a
 //! tecla no COSMIC e o app não lê o teclado. `<id>` é o nome do ajuste em `config.hotkeys`
-//! (`omnikey`, `hideout`, `macroMenu`, `regexMenu`, `priceCheck`, `priceLocked`, `prev`, `next`,
+//! (`omnikey`, `hideout`, `macroMenu`, `regexMenu`, `priceCheck`, `priceLocked`, `pobCompare`, `prev`, `next`,
 //! `pause`, `toggleHud`).
 //!
 //! Com `--overlays` (interno: quem passa é o próprio app) este processo só desenha o HUD por cima do

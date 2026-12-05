@@ -18,7 +18,7 @@ próprio, listado em "Onde está cada coisa".
    arrastar, o foco indo e voltando), e em 03/12/2026 duas checagens de preço, o menu de regex e os atalhos do sistema
    chegando ao Guia. O que falta conferir: [TESTES_PENDENTES.md](TESTES_PENDENTES.md).
 4. **Testes:** `cargo test --workspace --tests` com 1.492 testes passando (3 ignorados), e `cargo clippy --workspace --all-targets -- -D
-   warnings` limpo (05/12/2026, nesta máquina, no ramo `busca-upgrade-armas`).
+   warnings` limpo (05/12/2026, nesta máquina, no ramo `c6-documentos`).
 5. **Mantido por Nanow desde 02/12/2026**, em `github.com/Nanow/guia-do-exilado`. O atualizador lê as Releases daqui, e não
    as do app 0.6.0 em Electron: publicar aqui não afeta quem usa aquele app no Windows. Subir só quando o mantenedor mandar.
 
@@ -76,6 +76,11 @@ Ficou para depois: a configuração da build (Item set, Tree set, Loadout), os p
 do PoB2", exigir ou proibir modificador, "Avaliar uma busca sua", e frascos, patuás e joias na busca. **Nada foi
 usado dentro do jogo** (a C6, com o mantenedor: [TESTES_PENDENTES.md](TESTES_PENDENTES.md), seção 9).
 
+**Os documentos da C6 (05/12/2026):** como funciona em [funcionalidades/comparador.md](funcionalidades/comparador.md) (de
+onde vem cada número, a regra do veredito, a busca e o que não é avaliado); a aba PoB2 e o card na ARQUITETURA, na
+SEGURANCA, nas LIMITACOES, no README e na visão por aba; os créditos no NOTICE (o PoB2, as ideias da PR #2 do `upstream` e
+o Rusty PoB, de quem nenhum código foi copiado) e na tela Sobre.
+
 ## PoB2 (Alpha), 04/12/2026, sem teste no jogo
 
 Começo do comparador com o Path of Building 2 ([PLANO_COMPARADOR_POB2.md](PLANO_COMPARADOR_POB2.md), "Andamento"), no
@@ -128,8 +133,8 @@ vez da "(Local)". Hoje 856 de 858 linhas acham; as duas que sobram o site não t
   janela comum, que também é a reserva do GNOME), o `cargo xtask pacotes` no lugar do script bash (com o `.exe` portátil e
   o instalador NSIS), e os pequenos (`.gitattributes`, `.exe` sem console, a pasta da 0.6.0 no Windows com os dois nomes).
   A bateria inteira compilada para Windows passa no Wine (1.311 testes); nada disso foi aberto num Windows de verdade.
-- **Comparador com o PoB2:** a C6 (o mantenedor no jogo, [TESTES_PENDENTES.md](TESTES_PENDENTES.md), seção 9) e o que
-  ficou para depois da C4 e da C5 ([PLANO_COMPARADOR_POB2.md](PLANO_COMPARADOR_POB2.md), "Andamento").
+- **Comparador com o PoB2:** a C6 no jogo, com o mantenedor ([TESTES_PENDENTES.md](TESTES_PENDENTES.md), seção 9; os
+  documentos já foram feitos), e o que ficou para depois da C4 e da C5 ([PLANO_COMPARADOR_POB2.md](PLANO_COMPARADOR_POB2.md), "Andamento").
 - Profit Calculator (hoje "em breve" em Ferramentas), o resto do Craft e as próximas fases da checagem de preço.
 
 ## Onde está cada coisa

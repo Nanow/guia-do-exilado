@@ -66,7 +66,8 @@ IMPLIED.
 
 ## Path of Building (PoE2) e o motor do comparador
 
-O comparador com o PoB2 (Ferramentas → PoB2 (Alpha), em desenvolvimento) roda o
+O comparador com o PoB2 (a aba PoB2 e o card por cima do jogo; ver
+[docs/funcionalidades/comparador.md](docs/funcionalidades/comparador.md)) roda o
 [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) **que o jogador
 instalou**: o Guia não traz nem baixa o PoB2. O arquivo `crates/gde-pob/src/lua/hospede.lua`, que faz o PoB2 rodar
 sem janela, é uma cópia adaptada do `HeadlessWrapper.lua` dele, sob a licença MIT:
@@ -97,8 +98,14 @@ THE SOFTWARE.
 
 A busca de upgrades no site de trade usa a conta do próprio PoB2: o `crates/gde-pob/src/lua/busca.lua` pilota o
 `Classes/TradeQueryGenerator.lua` do PoB2 instalado, sem copiar código dele, e o `crates/gde-core/src/pob_trade.rs`
-monta o texto do item a partir do anúncio do site como o PoB2 faz ao ler um item colado. A ideia de pôr o item
-copiado no slot só durante a conta vem da PR #2 do `upstream` (o repositório de onde este fork saiu, MIT).
+monta o texto do item a partir do anúncio do site como o PoB2 faz ao ler um item colado. Vêm da PR #2 do `upstream` (o
+repositório de onde este fork saiu, MIT) três ideias, reescritas aqui sem copiar código: pôr o item copiado no slot só
+durante a conta, buscar com os pesos do PoB2 e simular cada anúncio na build, e a busca sem login com os 12
+modificadores de maior ganho num grupo de contagem.
+
+No Linux, o PoB2 que o Guia acha sozinho é o do [Rusty Path of Building](https://github.com/meehl/rusty-path-of-building)
+(MIT), que roda o PoB2 fora do Windows e é o "Path of Building" do Flathub. Nenhum código dele foi copiado: o Guia só
+sabe onde ele instala o PoB2 e onde guarda as builds.
 
 O código Lua roda no [LuaJIT](https://luajit.org/), compilado dentro do binário pelo crate
 [mlua](https://github.com/mlua-rs/mlua) (MIT, Copyright (c) 2020-2025 Aleksandr Orlenko). O aviso do LuaJIT:

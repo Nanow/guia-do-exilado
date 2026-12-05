@@ -9,7 +9,7 @@ Estado do app em Rust em 02/12/2026. Detalhes por assunto: [builds.md](builds.md
 o log avançar o guia, o popup de item aparecer e uma passada por mapa bater com o log; o resto só foi visto em captura e nos
 testes. O que falta conferir jogando está em [../TESTES_PENDENTES.md](../TESTES_PENDENTES.md).
 
-As abas ficam no cabeçalho, nesta ordem: Campanha, Regex, Mapas, Craft, Economia e Ferramentas. Guias e Builds estão **ocultas**
+As abas ficam no cabeçalho, nesta ordem: Campanha, Regex, Mapas, Craft, PoB2, Economia e Ferramentas. Guias e Builds estão **ocultas**
 desde 02/12/2026, a pedido do mantenedor: saíram do cabeçalho, mas o código, os dados e o que o jogador guardou ficaram (ver
 `Tab::HIDDEN` em `crates/gde-ui/src/app.rs`). À direita, o (!) quando
 há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões da janela. Cada tela é uma pasta em
@@ -52,6 +52,12 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
 - **Craft** (`screens/craft/`): a bancada de craft, aba própria desde 02/12/2026 (antes era *Craft (BETA)*, dentro das
   Ferramentas). Os materiais à esquerda, o item no meio com a faixa "na mão", e à direita as abas Chances, Pool e Histórico;
   o gasto embaixo. Ver [craft.md](craft.md).
+- **PoB2** (`screens/pob/`): o comparador com o Path of Building 2 que o jogador instalou, aba própria desde 05/12/2026
+  (antes era *PoB2 (Alpha)*, dentro das Ferramentas). Subaba *Comparar*: a pasta do PoB2 (achada sozinha ou escolhida à
+  mão, em `pob.pobPath`), as builds salvas, o resumo da escolhida, "Testar um item" (colar o Ctrl+C do jogo) e a última
+  comparação feita no jogo. Subaba *Buscar upgrade*: o slot, o preço máximo, as páginas e os filtros avançados; o
+  progresso com Parar; os anúncios simulados na build, com o veredito, "Buscar por <preço>", "Abrir em Comparar" e
+  "Copiar o item". Ver [comparador.md](comparador.md).
 - **Economia** (`screens/economy/`): preços do poe.ninja em 13 categorias, em Divine e Exalted, com cotações rápidas, busca,
   ordem por coluna, gráfico de 7 dias, painel de detalhes, conversor e "abrir no poe.ninja". Pede cada categoria uma vez e
   guarda por 30 min; não atualiza sozinha com a aba aberta, só ao voltar a ela com preços de 30 min ou mais, ou no botão
@@ -60,11 +66,7 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
 - **Ferramentas** (`screens/tools/`, menu lateral): *Macros* (comandos de chat: criar, editar, ordenar, trocar o ícone e apagar,
   com a prévia do menu; padrão F3 para o menu e F5 para `/hideout`), *Profit
   Calculator* ("em breve"), *Alarmes* (contagem de 1 a 30 min, cronômetro, alarmes salvos e som), *Notas* (modelos, objetivos
-  com barra de progresso, fixar por cima do jogo), *Trocas* (calculadora de razão e diário de compras e vendas com saldo) e
-  *PoB2 (Alpha)* (título "PoB2 upgrades", desde 04/12/2026: acha o Path of Building 2 instalado, lista as builds salvas
-  nele, da mais recente para a mais antiga, e mostra o resumo que o PoB2 gravou em cada uma; o campo *Pasta do PoB2*
-  aponta um PoB2 fora das pastas conhecidas, gravado em `pob.pobPath`; ainda não compara itens; ver
-  [PLANO_COMPARADOR_POB2.md](../PLANO_COMPARADOR_POB2.md), "Andamento"). Alarmes, notas e trocas ficam em `ferramentas.json`.
+  com barra de progresso, fixar por cima do jogo), *Trocas* (calculadora de razão e diário de compras e vendas com saldo). Alarmes, notas e trocas ficam em `ferramentas.json`.
 - **Preço** (sem aba própria): atalhos Ctrl+D (fecha sozinho) e Ctrl+Alt+D (fica na tela), a janela de preço por cima do jogo e
   os ajustes em Configurações → Preço. Ver [checagem-preco.md](checagem-preco.md).
 - **Configurações** (a engrenagem; `screens/settings/`, menu lateral): Aparência e idioma (com a prévia) · Integração com o jogo
@@ -99,7 +101,7 @@ topo com as teclas à vista.
   prende o ponteiro): o aviso sobe para o topo e diz as teclas de voltar e avançar a etapa, que também aparecem embaixo das
   setas; sem tecla configurada, ele manda escolher em Configurações → Atalhos.
 - **Popup de item e de waystone:** outro item, quatro botões (Wiki, PoE2DB, modificadores e Craft of Exile), cada um com o
-  site embaixo. Waystone mostra a análise da aba Mapas: o risco numa faixa da cor dele, com quantos modificadores pedem
+  site embaixo, e, num equipamento, o grupo "Na sua build" (Comparar no PoB2, Buscar upgrade). Waystone mostra a análise da aba Mapas: o risco numa faixa da cor dele, com quantos modificadores pedem
   atenção; o nome e a pílula do corrompido; os três números; os de atenção um por linha, com a nota (0–4) num selo e o valor;
   os critérios de farm. "Ver todos os modificadores (n)" abre a lista inteira, com os de atenção, e cada linha muda a nota com
   um clique; embaixo, a legenda das notas.
@@ -107,6 +109,10 @@ topo com as teclas à vista.
   todas as teclas que o menu aceita (1–9, ↑↓, Enter, Esc). Aberta uma busca com variações, o título mostra o caminho
   ("RegEx favoritos ›") e a variação escolhida aparece inteira.
 - **Janela de preço** e a **prévia do anúncio**.
+- **Card do comparador com o PoB2** (o atalho *Comparar no PoB2*, que vem sem tecla, ou o botão do popup): no lugar da
+  janela de preço, com o mesmo jeito de fechar. O veredito numa das quatro faixas (Melhora, Troca, Quase igual, Piora),
+  com o motivo, o slot onde equipar (o recomendado marcado; a tecla de novo no mesmo item mostra o outro) e os números do
+  PoB2 que mudam. Ver [comparador.md](comparador.md).
 - **Widgets** de alarme e de notas fixadas, que se arrastam pela alça. O alarme tocando vira um bloco na cor de aviso, com
   Dispensar e Repetir; o pausado diz "Pausado". Na nota, o progresso (1/4) fica ao lado do título, e o objetivo feito sai
   riscado.

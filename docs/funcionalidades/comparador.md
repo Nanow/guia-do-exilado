@@ -1,0 +1,175 @@
+# Comparador e busca de upgrades (aba PoB2)
+
+O Guia usa o **Path of Building 2 que o jogador instalou** para duas coisas: dizer se um item do jogo melhora ou piora a
+build, e buscar no site de trade da GGG itens que melhoram um slot dela. Quem faz as contas é o próprio PoB2, rodando
+escondido num processo do Guia; o Guia só escolhe o que perguntar e desenha a resposta. Não há login, nem Python, e o
+Guia não traz nem baixa o PoB2.
+
+Este documento descreve o **app em Rust** (05/12/2026, Fases C4 e C5 do
+[plano do comparador](../PLANO_COMPARADOR_POB2.md)). O que vai pela rede: [../PRIVACIDADE.md](../PRIVACIDADE.md); como o
+código do PoB2 roda preso: [../SEGURANCA.md](../SEGURANCA.md), "O motor do PoB2 e a cerca".
+
+> **Nada disto foi usado dentro do PoE 2.** O card, o popup e a aba foram conferidos em captura, e a busca de upgrades
+> foi feita no site de verdade pelo exemplo `buscar_upgrade` (capacete, anel, foco e varinha), sem a janela do app. O
+> roteiro do teste no jogo está em [../TESTES_PENDENTES.md](../TESTES_PENDENTES.md), seção 9.
+
+## Antes de usar
+
+1. **O PoB2 instalado.** No Linux, o Guia acha sozinho o Rusty Path of Building do Flathub (o "Path of Building" de lá) e o
+   Rusty PoB comum. Outro PoB2 (o oficial pelo Wine, o portátil, um `git clone`) entra pelo campo **Pasta do PoB2**, em
+   **PoB2 → Comparar**: a pasta onde fica a `Launch.lua`. O Guia foi testado com o PoB2 **0.23.1**; com outra versão, o
+   card avisa e pede para conferir o número no PoB2.
+2. **A build salva no PoB2** (Ctrl+S nele) e **escolhida em PoB2 → Comparar**. A lista mostra as builds da pasta `Builds`
+   do PoB2, da mais recente para a mais antiga, com o resumo que o PoB2 gravou em cada uma. Não precisa recarregar nada:
+   antes de cada comparação o Guia confere a data do arquivo, e a build salva de novo vale na comparação seguinte.
+3. **Uma tecla** em **Configurações → Atalhos → Comparar no PoB2** (vem sem tecla). No modo atalho do sistema, a tecla
+   também é registrada no desktop, chamando `guia-do-exilado --acao pobCompare` (no COSMIC:
+   `python3 -I scripts/atalhos-cosmic.py pobCompare=F11`, ou outra tecla livre).
+
+## Comparar um item
+
+Há três caminhos para a mesma conta:
+
+- **A tecla, no jogo:** com o mouse em cima do item, a tecla manda **um** Ctrl+Alt+C ao jogo (como a omnikey e a checagem
+  de preço) e o **card** aparece no lugar da janela de preço: o mesmo lugar e o mesmo jeito de fechar, e os dois nunca
+  aparecem juntos. No item que cabe em dois slots (um anel), a tecla de novo **no mesmo item** mostra o outro slot sem
+  refazer a conta; em outro item, compara esse.
+- **O popup da omnikey**, no grupo **Na sua build**: **Comparar no PoB2** mostra o card; **Buscar upgrade** abre a janela do
+  Guia na subaba Buscar upgrade, com o slot do item. Em tela cheia sem bordas o jogo prende o mouse e os botões não recebem
+  clique: o popup diz qual tecla usar.
+- **PoB2 → Comparar → Testar um item:** colar o texto do Ctrl+C do jogo, em inglês ou em português. O resultado tem o mesmo
+  desenho do card, e o botão **Buscar upgrade para <slot>** leva o slot à outra subaba. A última comparação feita no jogo
+  aparece ali também, com todas as diferenças (o card mostra só as maiores).
+
+**O motor.** A primeira comparação abre o PoB2 (o processo `guia-do-exilado --pob`) e carrega a build: medido fora do jogo,
+uns 2 s para subir o PoB2 e pouco mais de 1 s para a build, e o card diz que está abrindo. As seguintes levam centésimos
+de segundo. Com 5 minutos sem comparação nem busca, o processo fecha sozinho e os ~350 MB do PoB2 voltam ao sistema (a
+aba avisa enquanto ele está aberto). Se o PoB2 cair ou travar, o Guia abre outro na comparação seguinte, e as
+últimas linhas que ele escreveu vão para o `debug.log`.
+
+**Item do cliente em português.** O PoB2 só lê item em inglês. O Guia traduz o copiado antes, com os mesmos dicionários da
+checagem de preço (as listas do site de trade, guardadas no disco). Linha que não foi reconhecida fica fora da conta, e o
+card diz quantas foram: o resultado pode mudar.
+
+## De onde vem cada número
+
+**A conta é a do tooltip do PoB2**, a mesma que ele mostra ao passar o mouse num item na aba Items: para cada slot ativo e
+visível onde o item cabe (no conjunto de armas em uso), o PoB2 recalcula a build com o item no lugar do que está equipado.
+Um anel dá duas contas (Ring 1 e Ring 2); um capacete, uma. O código está em `crates/gde-pob/src/lua/ponte.lua`
+(`gde_evaluate`).
+
+Os números que o card mostra saem da saída do PoB2, com estes nomes:
+
+| No card | No PoB2 | Como se lê a diferença |
+| --- | --- | --- |
+| DPS | `CombinedDPS` (o da habilidade principal escolhida na build) | Em % do valor de antes |
+| DPS dos lacaios | `CombinedDPS` dos lacaios | Em % |
+| EHP | `TotalEHP` | Em % |
+| Vida, Escudo de energia, Mana, Espírito | `Life`, `EnergyShield`, `Mana`, `Spirit` | O número em si |
+| Armadura, Evasão | `Armour`, `Evasion` | O número em si |
+| Resistências (fogo, frio, raio, caos) | `FireResist` e as outras; o "no máximo" sai de `MissingFireResist` e das outras | O número em si |
+| Requisito de atributo | `Str`, `Dex`, `Int` contra `ReqStr`, `ReqDex`, `ReqInt` | Pede tanto, a build tem tanto |
+
+**O dano da build** é o DPS do personagem; numa build de lacaios, em que o PoB2 grava 0 para o personagem, é o DPS dos
+lacaios. **A defesa** é o EHP.
+
+**O veredito** (`crates/gde-core/src/pob_verdict.rs`; os limiares numa tabela só, `LIMITS`) sai em quatro faixas, por slot:
+
+1. **Piora**, se a build deixa de atender o requisito de um atributo com o item.
+2. **Piora**, se uma resistência que estava no máximo sai dele (mesmo com mais dano: o card diz "Mais dano, mas … sai do
+   máximo").
+3. Senão, contam o dano e a defesa, em %. Mudança abaixo de **1%** não conta:
+
+   | Dano | Defesa | Faixa |
+   | --- | --- | --- |
+   | sobe | sobe ou igual | **Melhora** |
+   | igual | sobe | **Melhora** |
+   | sobe | cai | **Troca** |
+   | cai | sobe | **Troca** |
+   | cai | cai ou igual | **Piora** |
+   | igual | cai | **Piora** |
+   | igual | igual | **Quase igual** |
+
+**O slot recomendado** é o da melhor faixa; na mesma faixa, o de maior nota, com **dano em % × 1 + defesa em % × 0,5** (os
+pesos de fábrica da busca do PoB2); no empate, o primeiro (Ring 1 antes de Ring 2).
+
+**As linhas do card** são os números que mudaram: pelo menos 0,05% no dano e no EHP, pelo menos 0,5 nos outros. Vêm na
+ordem: a resistência que sai do máximo, o dano, o EHP e o resto pelo tamanho da mudança. Uma resistência que cai e continua
+no máximo aparece como tal ("continua no máximo"). No rodapé, a versão do PoB2 e a hora em que a build foi salva.
+
+## Buscar upgrade
+
+Na subaba **PoB2 → Buscar upgrade**, o jogador escolhe o slot, o preço máximo e quantas páginas ler, e clica em **Buscar
+upgrades**. Vindo do popup, o item copiado no jogo entra no slot só na memória, e a busca procura o que é melhor que ele. O
+caminho tem três etapas, com o progresso na tela e o botão **Parar**, que guarda o que já chegou:
+
+1. **Os pesos, no PoB2.** O gerador de busca do próprio PoB2 (`Classes/TradeQueryGenerator.lua`, o "Find best" da janela de
+   trade dele) roda sem tela e mede quanto cada modificador do site de trade ajuda a build naquele slot. De fábrica ele
+   valoriza o DPS total com peso 1 e o EHP com peso 0,5; **Filtros avançados → O que a busca valoriza** muda isso.
+2. **A busca no site**, sem login (`crates/gde-core/src/pob_upgrade.rs`). Medido em 05/12/2026: sem login, o site recusa a
+   busca com pesos como "complexa demais", até com 6 modificadores. Então vai uma busca de **contagem** com os **12
+   modificadores de maior ganho** (o item precisa ter pelo menos 3), mais a categoria do slot, a raridade e o preço máximo.
+   Com **Só o que a build consegue usar** (ligado de fábrica), vão também a Força, a Destreza e a Inteligência da build
+   como limite de requisito, e o nível dela, abaixo do 80. Se o site ainda achar a busca complexa, o grupo é cortado pela
+   metade, uma vez; com menos de uma página de anúncios, o mínimo do grupo cai pela metade, até duas vezes.
+3. **O lote e a simulação.** As páginas vêm em seguida, 10 anúncios cada (3 de fábrica, até 5), pelo mesmo cliente da
+   checagem de preço (`crates/gde-net/src/batch.rs`). Quando o site pede espera, o lote espera o tempo dito (até 60 s) e a
+   tela avisa; um bloqueio (429) encerra o lote com o que chegou. Cada anúncio vira texto de item, como o PoB2 lê um item
+   colado (`crates/gde-core/src/pob_trade.rs`), e volta ao PoB2: o resultado é o mesmo veredito do card, no slot buscado.
+
+**Os slots** são os dez da build: Weapon 1, Weapon 2, Elmo, Peitoral, Luvas, Botas, Amuleto, Anel 1, Anel 2 e Cinto (com o
+jogo em inglês, os nomes do PoB2: Helmet, Body Armour e os outros). **Armas:** sempre as do conjunto em uso no PoB2 (no
+segundo conjunto, a `Weapon 1 Swap`), e a categoria sai do item da mão: varinha busca varinhas; foco, focos. A mão vazia não
+tem busca (o aviso diz "Este slot está vazio na build"). O item copiado troca de mão se só cabe na outra, ou se cabe nas duas e
+a outra tem um item do mesmo tipo.
+
+**Os resultados** dizem quantos anúncios o site achou, quantos foram simulados e quantos melhoram a build. A ordem:
+
+| Ordenar por | Como |
+| --- | --- |
+| Maior ganho | A nota do veredito (dano em % × 1 + defesa em % × 0,5) |
+| Ganho por preço | A nota dividida pelo preço em Divine, pelos preços do poe.ninja; só para quem melhora a build |
+| Menor preço | O preço em Divine |
+| Mais DPS · Mais EHP | A mudança daquele número |
+
+O anúncio que o PoB2 não leu vai sempre para o fim. Em cada candidato: **Buscar por <preço>** abre no navegador a busca exata
+daquele anúncio, onde dá para falar com o vendedor; **Abrir em Comparar** leva o item à outra subaba; **Copiar o item**
+copia o texto, para colar no PoB2 em "Create custom item from text" (não conferido no PoB2). A liga é a de **Configurações → Preço**.
+
+## O que não é avaliado
+
+- **Frascos e patuás:** o PoB2 não os compara por troca de slot (o tooltip dele mostra o efeito ativo), e o card diz que
+  não compara esse tipo de item. Também não estão na lista de slots da busca.
+- **Joias:** fora da lista de slots da busca. No card, o motor usa os mesmos lugares que o PoB2 mostra; uma joia nos
+  encaixes da árvore **não foi conferida**.
+- **A configuração da build é a que foi salva:** o conjunto de itens, a árvore, o loadout, a habilidade principal (a do DPS)
+  e a aba Configuration do PoB2 (inimigo, buffs, cargas). O Guia ainda não troca nenhum deles: troque no PoB2 e salve.
+- **Só os números da tabela acima.** Outros efeitos do item (velocidade de movimento, regeneração, efeitos que o PoB2 não
+  calcula) não entram no veredito; o que o PoB2 não calcula, o Guia também não sabe.
+- **A busca é anônima:** até 12 modificadores, sem os pesos completos que o site libera com login. Quem ordena de verdade é a
+  simulação no PoB2, mas um item bom fora desses 12 modificadores pode não aparecer.
+- **Ainda não existem** (o desenho está no canvas da C3): exigir ou proibir um modificador, "Avaliar uma busca sua", "Outra
+  conta do PoB2", os perfis de build com código e o `pobb.in`, e as linhas do anúncio no idioma do jogo (hoje saem em
+  inglês, como o site manda para o PoB2).
+- **Preço sem valor conhecido:** moeda que o poe.ninja não lista fica sem preço em Divine, e o anúncio sai do "Ganho por
+  preço".
+- **Windows:** o motor compila para o Windows, mas nunca rodou lá.
+
+## Onde está o código
+
+| Arquivo | O que faz |
+| --- | --- |
+| `crates/gde-pob/` | O motor: o PoB2 num LuaJIT embutido (`mlua`), a cerca de arquivos, o processo `--pob` e o cliente que o abre e fecha |
+| `crates/gde-pob/src/lua/ponte.lua` · `busca.lua` | As funções que o Rust chama: carregar a build, comparar, os pesos da busca |
+| `crates/gde-core/src/pob.rs` | O resumo da build salva e o resultado do motor (o antes e o depois de cada slot) |
+| `crates/gde-core/src/pob_verdict.rs` | O veredito: as quatro faixas, o motivo, os alertas e o slot recomendado |
+| `crates/gde-core/src/pob_upgrade.rs` · `pob_trade.rs` | A busca de upgrades: montar, cortar, afrouxar e ordenar; o anúncio virando texto de item |
+| `crates/gde-net/src/batch.rs` | O lote de páginas, com as esperas que o site pede |
+| `crates/gde-platform/src/pob_paths.rs` | Onde está o PoB2 e a pasta das builds dele (nunca abre o `Settings.xml`) |
+| `crates/gde-ui/src/comparator.rs` | O motor do lado do app, o card e as frases do veredito |
+| `crates/gde-ui/src/upgrade_search.rs` | A busca rodando numa thread: PoB2, site, PoB2 |
+| `crates/gde-ui/src/screens/pob/` | A aba: subabas Comparar e Buscar upgrade |
+| `crates/gde-ui/src/overlays/pob_card.rs` | O card por cima do jogo |
+
+Para testar sem o jogo: `cargo run -p gde-pob --example avaliar -- <pasta do PoB2> <build.xml> <item.txt>` compara um item, e
+o exemplo `buscar_upgrade` faz uma busca de verdade no site (ver [../ARQUITETURA.md](../ARQUITETURA.md), "Testar sem o jogo").

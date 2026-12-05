@@ -21,6 +21,11 @@ runtime. *[English below](#english).*
 - **Craft:** simulador de craft com a chance de cada modificador, a pool da classe e o gasto pelo poe.ninja.
 - **Ferramentas:** alarmes, notas, macros de chat e diário de trocas.
 - **Checagem de preço** de um item com uma tecla, no site de trade da GGG.
+- **PoB2:** compara um item com a sua build do Path of Building 2 com uma tecla (melhora, troca, quase igual ou piora, com os
+  números do PoB2) e busca upgrades no site de trade, simulando cada anúncio na build. Usa o PoB2 que você já tem no
+  computador (no Linux, o [Rusty Path of Building](https://github.com/meehl/rusty-path-of-building) do Flathub), sem login;
+  também com o jogo em português. Ainda não foi usado dentro do jogo. Como funciona:
+  [comparador.md](docs/funcionalidades/comparador.md).
 
 ## Baixar e instalar
 
@@ -54,6 +59,7 @@ O Wayland não deixa um app registrar atalho global, então há dois modos (Conf
 | --- | --- |
 | `guia-do-exilado --acao omnikey` | Copia o item debaixo do mouse e abre o popup |
 | `guia-do-exilado --acao priceCheck` · `priceLocked` | Checagem de preço |
+| `guia-do-exilado --acao pobCompare` | Compara o item debaixo do mouse com a sua build do PoB2 |
 | `guia-do-exilado --acao macroMenu` | Abre e fecha o menu de macros |
 | `guia-do-exilado --acao regexMenu` | Abre e fecha o menu rápido de regex |
 | `guia-do-exilado --acao macro1` … `macro9` | Manda a macro sem abrir o menu (funciona em tela cheia) |
@@ -71,19 +77,12 @@ injetar nada, sem OCR (leitura de tela). Tudo o que ele faz está em [SEGURANCA.
 
 ## Próximos passos
 
-Planejado, ainda não começado. O plano, com as fases e as opções de implementação, está em
-[PLANO_COMPARADOR_POB2.md](docs/PLANO_COMPARADOR_POB2.md).
+No comparador com o PoB2 (o plano está em [PLANO_COMPARADOR_POB2.md](docs/PLANO_COMPARADOR_POB2.md)):
 
-- **Comparar um item com a sua build do Path of Building 2:** com uma tecla em cima do item, o app diz se ele melhora ou piora
-  a sua build e quanto mudam o DPS, o EHP, a vida, o escudo de energia e as resistências. Também com o jogo em português.
-- **Buscar upgrades no site de trade:** o app monta a busca com o que mais pesa na sua build, simula cada anúncio no Path of
-  Building 2 e ordena pelo ganho real ou pelo ganho por preço.
-- **Melhorias junto:** perfis de build (o arquivo do PoB2, que recarrega sozinho quando você salva, um código ou um link do
-  pobb.in), troca de conjunto de itens, árvore e loadout, e comparação em cada lugar onde o item cabe (Anel 1 ou Anel 2, por
-  exemplo).
-
-O app vai usar o Path of Building 2 que você já tem no computador (no Linux, o
-[Rusty Path of Building](https://github.com/meehl/rusty-path-of-building) ou o PoB2 pelo Wine), sem login.
+- **Conferir no jogo** o card, o popup e a busca de upgrades.
+- **Trocar pelo Guia** o conjunto de itens, a árvore e o loadout da build, e perfis de build com um código ou um link do
+  pobb.in.
+- **Na busca:** exigir ou proibir um modificador, avaliar uma busca sua, e frascos, patuás e joias na lista de slots.
 
 ## Desenvolvimento
 
@@ -114,7 +113,12 @@ runtime.
 
 **Features:** campaign guide that advances by itself from the game log, with an in-game HUD and act timer · regex builder for
 vendors and gems, with a library and an in-game quick menu · waystone reader · economy (poe.ninja) · Craft
-simulator with odds, pool and cost · tools: alarms, notes, chat macros, trade log · one-key price check on the GGG trade site.
+simulator with odds, pool and cost · tools: alarms, notes, chat macros, trade log · one-key price check on the GGG trade site ·
+PoB2: compare an item against your Path of Building 2 build with one key (upgrade, trade-off, about the same or downgrade,
+with PoB2's numbers) and search the trade site for upgrades, simulating each listing in your build. It uses the PoB2 already on
+your computer (on Linux, [Rusty Path of Building](https://github.com/meehl/rusty-path-of-building) from Flathub), with no
+login, also with the game in Portuguese; not yet used in-game (how it works, in Portuguese:
+[comparador.md](docs/funcionalidades/comparador.md)).
 
 **Download:** from this repository's Releases page. The AppImage updates itself (size and SHA-256 checked); the `.deb`, `.rpm`
 and `.tar.gz` only tell you there is a new version. Needs glibc 2.35+ and a Wayland desktop with `wlr-layer-shell` for the
@@ -129,13 +133,10 @@ only with the game in the foreground, and never records anything).
 **Will I get banned?** The app follows GGG's rules: one key press = one action, no memory reading, no injection, no OCR.
 Everything it does is listed in [SEGURANCA.md](docs/SEGURANCA.md); privacy in [PRIVACIDADE.md](docs/PRIVACIDADE.md).
 
-**Next steps** (planned, not started; the plan, in Portuguese, is in [PLANO_COMPARADOR_POB2.md](docs/PLANO_COMPARADOR_POB2.md)):
-compare an item against your Path of Building 2 build with one key (better or worse, and how DPS, EHP, life, energy shield
-and resistances change; also with the game in Portuguese) · search the trade site for upgrades, simulating each listing in
-PoB2 and sorting by real gain or gain per price · build profiles (the PoB2 file, reloaded when you save it, a code or a
-pobb.in link), item set, tree and loadout switching, and comparison in every slot the item fits. It will use the Path of
-Building 2 already on your computer (on Linux, [Rusty Path of Building](https://github.com/meehl/rusty-path-of-building) or
-PoB2 through Wine), with no login.
+**Next steps** in the PoB2 comparator (the plan, in Portuguese, is in [PLANO_COMPARADOR_POB2.md](docs/PLANO_COMPARADOR_POB2.md)):
+check it in-game · switch the build's item set, tree and loadout from the app, and build profiles from a code or a pobb.in
+link · in the upgrade search, require or forbid a modifier, evaluate a search of your own, and flasks, charms and jewels in
+the slot list.
 
 **Development:** stable Rust (1.88+); `cargo run`, `cargo test --workspace --tests`, `cargo clippy --workspace --all-targets`.
 See [ARQUITETURA.md](docs/ARQUITETURA.md).

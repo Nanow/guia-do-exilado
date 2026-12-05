@@ -138,6 +138,10 @@ os arquivos foram de 5,98 MB para 4,73 MB, com os mesmos pixels (conferido com o
 arquivo), e o executável de release caiu 1.105.920 bytes (de 51.168.856 para 50.062.936). A queda no executável é
 menor que a dos arquivos porque 53 ícones são cópias idênticas de outros, e o ligador guarda cada conteúdo uma vez só.
 
+Em 04/12/2026 entraram as figuras do PoE2DB (comando `figuras` do `gde-importar`): 1.346 arquivos WebP, 10,48 MB, como o
+site entrega. Os arquivos entram no executável byte a byte, então ele deve crescer perto disso. **Não medido**: nem o
+executável de release nem os pacotes foram refeitos com elas.
+
 Refeitos na madrugada de 03/12/2026, do zero (3 min 14 s): `.deb` **22,9 MB** e `.tar.gz` **26,5 MB**; o executável, 50,1 MB
 (22,5 MB de código e 20,1 MB de dados, quase todos imagens e fontes). Nenhum caminho pessoal dentro, e ele só se liga à
 glibc. O `.rpm` e o AppImage não foram gerados (faltam as ferramentas nesta máquina).

@@ -30,6 +30,8 @@ cargo run -p gde-platform --example log                     # o Client.txt desta
 - [ ] O mesmo com o cliente do jogo em português. Desde 02/12/2026 a janela mostra os nomes do jogo em português (moeda,
       item, base, classe, modificadores, propriedades): algum ficou em inglês ou diferente do que o jogo escreve? O ícone da
       moeda aparece ao lado do preço?
+- [ ] A figura do item no topo da janela (04/12/2026): num único, num raro, numa gema, num frasco, num charm e numa waystone,
+      a figura aparece e é a do item que o jogo mostra? E com o cliente em português? Só foi conferida em captura, sem o jogo.
 - [ ] A janela de preço por cima do jogo: posição ao lado do painel, clique, roda nos números, a prévia do anúncio, fechar ao
       afastar o mouse, Ctrl segurado mantendo aberta. **Em parte, 03/12/2026:** a do `Ctrl+D` fechou ao afastar o mouse; a do
       `Ctrl+Alt+D` ficou aberta e fez duas buscas novas (filtro mexido e Pesquisar). Posição, roda e prévia não conferidas.

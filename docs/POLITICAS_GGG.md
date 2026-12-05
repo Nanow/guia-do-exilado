@@ -147,7 +147,8 @@ Nenhum viola o texto das regras, mas são os mais próximos do limite.
 
 - **29/11/2026: ícones e imagens da GGG e do PoE 2 podem ser usados** (o app é gratuito, sem assinatura, pagamento ou
   monetização; a regra da GGG é contra receita comercial com a propriedade intelectual). Hoje são os ícones dos itens em
-  `assets/icons/` (os do poe.ninja e as figuras das bases, do PoE2DB) e a arte oficial das ascendências em `assets/builds/`
+  `assets/icons/` (os do poe.ninja, as figuras das bases e, desde 04/12/2026, as dos únicos, gemas, frascos e do resto
+  que o site de trade negocia, do PoE2DB) e a arte oficial das ascendências em `assets/builds/`
   (aba Builds), tudo dentro do executável. Continua valendo: manter o aviso de não afiliação e nunca monetizar.
 - **29/11/2026: pedidos automáticos de dados públicos aceitos** (ponto 4).
 - **30/11/2026: o colar automático do menu de regex fica**, com a opção de desligar (ponto 2).

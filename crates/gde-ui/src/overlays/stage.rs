@@ -1375,6 +1375,7 @@ mod testes {
             motion: Motion::Full,
             spot: lugar(),
             clicks_blocked: false,
+            build: None,
         }
     }
 

@@ -183,6 +183,7 @@ mod testes {
                         motion: Motion::Off,
                         spot: lugar(),
                         clicks_blocked: expanded,
+                        build: expanded.then(|| crate::overlays::BuildTiles { key: "F7".into() }),
                     })));
                     assert_eq!(volta(&request), request);
                 }

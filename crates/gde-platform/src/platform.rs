@@ -298,6 +298,8 @@ pub fn bindings_from_config(config: &gde_core::AppConfig) -> Vec<Binding> {
         lista.push(Binding::in_game("priceLocked", &hk.price_locked));
         lista.push(Binding::in_game("priceCheck", &hk.price_check));
     }
+    // O card do PoB2 (nasce sem tecla: vazio não entra).
+    lista.push(Binding::in_game("pobCompare", &hk.pob_compare));
 
     // Andar no guia e pausar o cronômetro valem com a janela do Guia na frente também.
     lista.push(Binding::anywhere("prev", &hk.prev));

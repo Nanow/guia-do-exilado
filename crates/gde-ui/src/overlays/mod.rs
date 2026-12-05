@@ -39,6 +39,7 @@ mod layer;
 pub mod macros;
 pub mod measure;
 pub mod menu;
+pub mod pob_card;
 mod popup;
 pub mod process;
 pub mod price;
@@ -202,6 +203,16 @@ pub struct ItemFrame {
     pub spot: Spot,
     /// O jogo está num modo em que o clique não chega aqui.
     pub clicks_blocked: bool,
+    /// Os botões "Na sua build" (comparar no PoB2, buscar upgrade): só em equipamento.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build: Option<BuildTiles>,
+}
+
+/// Os botões "Na sua build" do popup (desenho A da C3).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BuildTiles {
+    /// A tecla do comparador (`pobCompare`), já escrita; vazia sem tecla.
+    pub key: String,
 }
 
 impl ItemFrame {

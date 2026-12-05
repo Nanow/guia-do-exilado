@@ -264,7 +264,12 @@ fn read_comparison(table: &Table) -> mlua::Result<Comparison> {
         });
     }
     Ok(Comparison {
-        item: ItemInfo { name: text(&item, "name")?, base: text(&item, "base")?, rarity: text(&item, "rarity")? },
+        item: ItemInfo {
+            name: text(&item, "name")?,
+            base: text(&item, "base")?,
+            rarity: text(&item, "rarity")?,
+            unread: item.get::<Option<u32>>("unread")?.unwrap_or(0),
+        },
         before: read_stats(table.get::<Option<Table>>("before")?)?,
         slots,
     })

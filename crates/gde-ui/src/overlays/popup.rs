@@ -210,6 +210,7 @@ mod testes {
             motion: Motion::Full,
             spot: spot(x, y),
             clicks_blocked: false,
+            build: None,
         }
     }
 

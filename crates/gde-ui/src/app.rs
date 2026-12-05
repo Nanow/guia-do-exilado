@@ -54,7 +54,7 @@ use crate::machine;
 use crate::map_log::MapLog;
 use crate::overlays::{self, HudFrame, ItemFrame, MenuFrame, Overlays};
 use crate::progress::{now_ms, Progress};
-use crate::screens::{builds, campaign, coming_soon, craft, economy, guides, help, maps, regex, settings, tools};
+use crate::screens::{builds, campaign, coming_soon, craft, economy, guides, help, maps, pob, regex, settings, tools};
 use crate::shell;
 use crate::theme::{self as tk, Theme};
 use crate::updates;
@@ -105,6 +105,8 @@ pub enum Tab {
     Builds,
     /// A bancada de craft: até 02/12/2026 morava nas Ferramentas, como "Craft (BETA)".
     Craft,
+    /// O comparador com o Path of Building 2 (Fase C4): até a C2 morava nas Ferramentas, como "PoB2 (Alpha)".
+    Pob,
     Economy,
     Tools,
     /// Fica na engrenagem, fora da fila de abas.
@@ -113,7 +115,8 @@ pub enum Tab {
 
 impl Tab {
     /// As abas que aparecem no cabeçalho. Guias e Builds estão em [`Tab::HIDDEN`].
-    pub const NAV: [Self; 6] = [Self::Campaign, Self::Regex, Self::Maps, Self::Craft, Self::Economy, Self::Tools];
+    pub const NAV: [Self; 7] =
+        [Self::Campaign, Self::Regex, Self::Maps, Self::Craft, Self::Pob, Self::Economy, Self::Tools];
 
     /// Abas ocultas a pedido do autor (02/12/2026): saem do cabeçalho, mas o código, os dados e o que o jogador
     /// guardou (favoritos, guias lidos) ficam. Voltar = devolver a aba ao [`Tab::NAV`], na posição de antes
@@ -128,6 +131,7 @@ impl Tab {
             Self::Guides => "nav.guides",
             Self::Builds => "nav.builds",
             Self::Craft => "nav.craft",
+            Self::Pob => "nav.pob",
             Self::Economy => "nav.economy",
             Self::Tools => "nav.tools",
             Self::Settings => "nav.settings",
@@ -144,6 +148,7 @@ impl Tab {
             Self::Guides,
             Self::Builds,
             Self::Craft,
+            Self::Pob,
             Self::Economy,
             Self::Tools,
             Self::Settings,
@@ -161,6 +166,7 @@ impl Tab {
             Self::Guides => "soon.tab.guides",
             Self::Builds => "soon.tab.builds",
             Self::Craft => "soon.tab.craft",
+            Self::Pob => "pob.intro",
             Self::Economy => "soon.tab.economy",
             Self::Tools => "soon.tab.tools",
             Self::Settings => "soon.hint",
@@ -176,6 +182,7 @@ impl Tab {
             Self::Guides => Icon::Scroll,
             Self::Builds => Icon::Shield,
             Self::Craft => Icon::Hammer,
+            Self::Pob => Icon::Layers,
             Self::Economy => Icon::Coins,
             Self::Tools => Icon::Timer,
             Self::Settings => Icon::Gear,
@@ -186,6 +193,7 @@ impl Tab {
     fn phase(self) -> u8 {
         match self {
             Self::Campaign | Self::Regex | Self::Maps | Self::Guides | Self::Builds | Self::Craft | Self::Tools => 5,
+            Self::Pob => 5,
             Self::Economy => 6,
             Self::Settings => 1,
         }
@@ -218,13 +226,15 @@ pub enum Outside {
     PriceCheck,
     /// Checagem de preço que fica aberta; de novo, fecha (o atalho `priceLocked`).
     PriceLocked,
+    /// Compara o item debaixo do mouse com a build no PoB2 (o atalho `pobCompare`).
+    PobCompare,
     /// O que um overlay contou: clique num botão, posição nova.
     Overlay(overlays::Event),
 }
 
 impl Outside {
     /// Todos os pedidos, para o teste da saída conseguir percorrê-los.
-    pub const ALL: [Self; 29] = [
+    pub const ALL: [Self; 30] = [
         Self::Toggle,
         Self::Show,
         Self::Quit,
@@ -240,6 +250,7 @@ impl Outside {
         Self::Item(ItemLink::Craft),
         Self::PriceCheck,
         Self::PriceLocked,
+        Self::PobCompare,
         Self::Overlay(overlays::Event::Price(overlays::price::PriceCommand::Close)),
         Self::Overlay(overlays::Event::PricePlaced(overlay::Rect { x: 0, y: 6, width: 518, height: 700 })),
         Self::Overlay(overlays::Event::Item(ItemCommand::Fold)),
@@ -275,6 +286,7 @@ impl Outside {
             "itemCraft" => Some(Self::Item(ItemLink::Craft)),
             "priceCheck" => Some(Self::PriceCheck),
             "priceLocked" => Some(Self::PriceLocked),
+            "pobCompare" => Some(Self::PobCompare),
             _ => {
                 let row: usize = id.strip_prefix("macro")?.parse().ok()?;
                 (1..=macros::MAX_ITEMS).contains(&row).then(|| Self::Macro(row - 1))
@@ -301,6 +313,7 @@ impl Outside {
             | Self::Item(_)
             | Self::PriceCheck
             | Self::PriceLocked
+            | Self::PobCompare
             | Self::Overlay(_) => false,
         }
     }
@@ -352,6 +365,12 @@ pub enum Message {
     Tools(tools::Message),
     /// Resposta da rede para a checagem de preço (ou o clique na janela dela, pelo app).
     Price(crate::price::Message),
+    /// Mensagem da aba PoB2.
+    Pob(pob::Message),
+    /// A resposta do PoB2: do card no jogo (`card` = o número do pedido) ou do item colado na aba (`None`).
+    PobAnswer { card: Option<u64>, answer: Option<crate::comparator::Answer> },
+    /// O PoB2 parado fechou (ou não, porque voltou a ser usado).
+    PobClosed(bool),
     /// A busca de pedras-guia da aba Mapas voltou do site de trade: o endereço para abrir, ou o erro.
     MapTrade(Result<String, gde_net::NetError>),
     /// Mensagem do atualizador (Fase 6).
@@ -402,6 +421,16 @@ pub struct App {
     craft: craft::State,
     /// O estado da aba Ferramentas.
     tools: tools::State,
+    /// O estado da aba PoB2.
+    pob: pob::State,
+    /// O card do comparador por cima do jogo (mora na janela de preço).
+    card: crate::comparator::Card,
+    /// O motor do PoB2 (o processo `--pob`), dividido entre as threads dos pedidos.
+    motor: crate::comparator::Motor,
+    /// A última vez que o motor foi usado; `None` = fechado.
+    motor_used: Option<Instant>,
+    /// Um pedido para fechar o motor parado está a caminho.
+    motor_closing: bool,
     /// A rede (Fase 6): site de trade e poe.ninja, pelo contrato. Bloqueante — os pedidos saem por
     /// [`crate::net_task::blocking`], fora da thread da interface.
     net: std::sync::Arc<dyn gde_net::TradeApi>,
@@ -767,6 +796,7 @@ impl App {
     fn quick(&mut self) {
         self.play(|ingame, platform, scene| ingame.tick(platform, scene));
         self.price_tick();
+        self.card_tick();
         self.sync_overlays();
     }
 
@@ -792,12 +822,177 @@ impl App {
             }
             Effect::Log(line) => self.log.line(line),
             Effect::Price { text, locked, spot, blocked } => {
+                // A checagem de preço e o card do PoB2 dividem a janela: um nunca aparece junto com o outro.
+                self.card.close();
                 let names = self.progress.view(&self.config).data.names_reverse.clone();
                 let ask = crate::price::Ask { text, locked, spot, blocked };
                 let effects = self.price.start(ask, &self.config, &names, Instant::now());
                 self.log.line(if locked { "checagem de preço aberta (sem fechar sozinha)" } else { "checagem de preço aberta" });
                 self.price_effects(effects);
             }
+            Effect::Pob { text, spot, blocked } => {
+                self.price.close();
+                self.pob.ensure_scanned(&self.config);
+                let setup = self.pob.compare.setup();
+                let warm = self.motor_used.is_some() && self.motor.running();
+                self.card.start(&text, spot, blocked, setup, warm, Instant::now());
+                self.log.line("comparador: card do PoB2 aberto");
+            }
+            Effect::Upgrade { text } => {
+                self.card.close();
+                self.tab = Tab::Pob;
+                self.pob.ensure_scanned(&self.config);
+                self.pob.upgrade_item(text);
+                self.log.line("comparador: busca de upgrade pedida pelo popup");
+            }
+        }
+    }
+
+    // ── o comparador com o PoB2 ──
+
+    /// O atalho do comparador: copia o item debaixo do mouse; o card abre quando a cópia chegar (`Effect::Pob`).
+    fn pob_key(&mut self) -> Task<Message> {
+        if self.overlays.is_none() || self.card.just_opened(Instant::now()) {
+            return Task::none();
+        }
+        self.play(|ingame, platform, scene| ingame.pob_compare(platform, scene));
+        Task::none()
+    }
+
+    /// O pedido ao motor, com o que ele precisa para traduzir o item em português.
+    fn pob_ask(&self, program: std::path::PathBuf, build: std::path::PathBuf, text: String) -> crate::comparator::Ask {
+        let names = if gde_core::item_lang::is_pt_item_text(&text) {
+            self.progress.view(&self.config).data.names_reverse.clone()
+        } else {
+            gde_core::data::ReverseNames::default()
+        };
+        crate::comparator::Ask {
+            program,
+            build,
+            text,
+            pt: self.price.pt_dicts(),
+            api: self.net.clone(),
+            names: std::sync::Arc::new(names),
+        }
+    }
+
+    /// O pedido que o card deixou, numa thread. A resposta volta como mensagem.
+    fn pob_jobs(&mut self) -> Task<Message> {
+        let Some(job) = self.card.take_job() else { return Task::none() };
+        let (program, build) = job.setup;
+        let ask = self.pob_ask(program, build, job.text);
+        let motor = self.motor.clone();
+        let token = job.token;
+        self.motor_used = Some(Instant::now());
+        crate::net_task::blocking(move || motor.compare(ask), move |answer| Message::PobAnswer { card: Some(token), answer })
+    }
+
+    /// O item colado na aba PoB2: o mesmo motor, a resposta vai para a aba.
+    fn pob_test(&mut self, text: String) -> Task<Message> {
+        use crate::comparator::{Problem, Setup};
+        match self.pob.compare.setup() {
+            Setup::NoPob => {
+                self.pob.compare.show(Err(Problem::NoPob), None);
+                Task::none()
+            }
+            Setup::NoBuild(count) => {
+                self.pob.compare.show(Err(Problem::NoBuild(count)), None);
+                Task::none()
+            }
+            Setup::Ready { program, build } => {
+                let ask = self.pob_ask(program, build, text);
+                let motor = self.motor.clone();
+                self.motor_used = Some(Instant::now());
+                crate::net_task::blocking(move || motor.compare(ask), |answer| Message::PobAnswer { card: None, answer })
+            }
+        }
+    }
+
+    /// A resposta do PoB2.
+    fn pob_answer(&mut self, card: Option<u64>, answer: Option<crate::comparator::Answer>) {
+        use crate::comparator::{Answer, Problem};
+        self.motor_used = Some(Instant::now());
+        let answer = answer.unwrap_or_else(|| Answer {
+            result: Err(Problem::Failed(gde_pob::Failure::new(gde_pob::Code::WorkerDied, "a thread do pedido caiu"))),
+            pt: None,
+        });
+        if let Some(pt) = answer.pt {
+            self.price.keep_pt(pt);
+        }
+        // Só o código vai para o registro: a mensagem do motor pode trazer caminhos da máquina.
+        if let Err(Problem::Failed(failure)) = &answer.result {
+            self.log.line(&format!("comparador: o PoB2 não comparou ({:?})", failure.code));
+        }
+        match card {
+            Some(token) => {
+                if self.card.done(token, answer.result.clone()) {
+                    self.pob.compare.show(answer.result, Some(now_ms()));
+                }
+                self.sync_overlays();
+            }
+            None => self.pob.compare.show(answer.result, None),
+        }
+    }
+
+    /// O PoB2 parado há [`crate::comparator::IDLE`] fecha sozinho, numa thread (o fechamento espera o processo sair).
+    fn pob_idle(&mut self) -> Task<Message> {
+        let Some(used) = self.motor_used else { return Task::none() };
+        if self.motor_closing || used.elapsed() < crate::comparator::IDLE || self.card.busy() {
+            return Task::none();
+        }
+        self.motor_closing = true;
+        let motor = self.motor.clone();
+        crate::net_task::blocking(
+            move || motor.close_if_idle(crate::comparator::IDLE),
+            |closed| Message::PobClosed(closed.unwrap_or(false)),
+        )
+    }
+
+    /// Em quantos minutos o PoB2 fecha sozinho (`None`: fechado).
+    fn pob_closes_in(&self) -> Option<u64> {
+        let used = self.motor_used?;
+        let left = crate::comparator::IDLE.saturating_sub(used.elapsed());
+        Some(left.as_secs().div_ceil(60))
+    }
+
+    /// Um clique no card (o ×, um slot, todas as diferenças, abrir a janela).
+    fn card_command(&mut self, command: overlays::price::PriceCommand) -> Task<Message> {
+        use overlays::price::PriceCommand;
+        let task = match command {
+            PriceCommand::Close => {
+                self.card.close();
+                Task::none()
+            }
+            PriceCommand::Pob(command) => match self.card.command(command) {
+                Some(crate::comparator::CardEffect::OpenWindow) => {
+                    if let Some(outcome) = self.card.outcome() {
+                        self.pob.compare.show(Ok(outcome.clone()), Some(now_ms()));
+                    }
+                    self.card.close();
+                    self.tab = Tab::Pob;
+                    self.pob.show(pob::Sub::Compare);
+                    self.pob.opened(&self.config);
+                    self.show()
+                }
+                None => Task::none(),
+            },
+            _ => Task::none(),
+        };
+        self.sync_overlays();
+        task
+    }
+
+    /// O card some sozinho? O mesmo da janela de preço que fecha sozinha.
+    fn card_tick(&mut self) {
+        if !self.card.is_open() {
+            return;
+        }
+        let cursor = self.platform.as_mut().and_then(|platform| platform.cursor());
+        let focused = !self.foreground.available || self.foreground.poe_focused;
+        let accel = &self.config.hotkeys.pob_compare;
+        let holding = self.platform.as_mut().is_some_and(|platform| platform.holding(accel));
+        if self.card.tick(Instant::now(), cursor, focused, holding) {
+            self.log.line("comparador: card fechado (mouse longe ou outra janela na frente)");
         }
     }
 
@@ -966,7 +1161,12 @@ impl App {
         if menu != self.menu_sent.as_ref() && overlays.menu(menu.cloned()) {
             self.menu_sent = menu.cloned();
         }
-        let price = self.price.frame(&self.config, self.progress.data(), now_ms()).filter(|_| !self.quitting);
+        // O card do PoB2 mora na janela de preço: aberto, é ele que vai.
+        let price = self
+            .card
+            .frame(&self.config)
+            .or_else(|| self.price.frame(&self.config, self.progress.data(), now_ms()))
+            .filter(|_| !self.quitting);
         if price != self.price_sent && overlays.price(price.clone()) {
             self.price_sent = price;
         }
@@ -1123,7 +1323,9 @@ impl App {
                     self.save();
                 }
                 self.play(|ingame, _, scene| ingame.item_command(&command, scene));
-                return Task::none();
+                // "Comparar no PoB2" deixa o pedido do card; "Buscar upgrade" pede a janela do Guia.
+                let reveal = if self.pob.take_reveal() { self.show() } else { Task::none() };
+                return Task::batch([self.pob_jobs(), reveal]);
             }
             overlays::Event::ItemPlaced(rect) => {
                 self.ingame.item_placed(rect);
@@ -1141,11 +1343,16 @@ impl App {
                 self.play(|ingame, _, scene| ingame.close_menu(scene.now));
                 return Task::none();
             }
+            overlays::Event::Price(command) if self.card.is_open() => return self.card_command(command),
             overlays::Event::Price(command) => {
                 return update(self, Message::Price(crate::price::Message::Command(command)));
             }
             overlays::Event::PricePlaced(rect) => {
-                self.price.placed(rect);
+                if self.card.is_open() {
+                    self.card.placed(rect);
+                } else {
+                    self.price.placed(rect);
+                }
                 return Task::none();
             }
             overlays::Event::Lost => {
@@ -1156,6 +1363,7 @@ impl App {
                 self.menu_sent = None;
                 self.price_sent = None;
                 self.price.close();
+                self.card.close();
                 self.desk.sent = None;
                 self.ingame.lost(Instant::now());
                 return Task::none();
@@ -1438,6 +1646,10 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 Tab::Guides => app.guides.load_art().map(Message::Guides),
                 Tab::Builds => app.builds.load_art().map(Message::Builds),
                 Tab::Economy => update(app, Message::Economy(economy::Message::Opened)),
+                Tab::Pob => {
+                    app.pob.opened(&app.config);
+                    Task::none()
+                }
                 // Como o `loadPrices()` do Craft de lá: na primeira vez que a bancada abre, as cotações do gasto.
                 Tab::Craft if app.craft.wants_prices() => app.craft_prices(),
                 _ => Task::none(),
@@ -1665,6 +1877,29 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         }
         Message::Outside(Outside::PriceCheck) => app.price_key(false),
         Message::Outside(Outside::PriceLocked) => app.price_key(true),
+        Message::Outside(Outside::PobCompare) => app.pob_key(),
+        Message::Pob(message) => match app.pob.update(message, &mut app.config) {
+            pob::Action::None | pob::Action::Upgrade(_) => Task::none(),
+            pob::Action::SaveConfig => {
+                app.save();
+                Task::none()
+            }
+            pob::Action::Compare(text) => app.pob_test(text),
+        },
+        Message::PobAnswer { card, answer } => {
+            app.pob_answer(card, answer);
+            Task::none()
+        }
+        Message::PobClosed(closed) => {
+            app.motor_closing = false;
+            if closed || !app.motor.running() {
+                if closed {
+                    app.log.line("comparador: PoB2 fechado (parado)");
+                }
+                app.motor_used = None;
+            }
+            Task::none()
+        }
         Message::Price(message) => {
             let effects = app.price.update(message, &app.config);
             app.price_effects(effects);
@@ -1674,7 +1909,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::Outside(Outside::Overlay(event)) => app.overlay_event(event),
         Message::Quick => {
             app.quick();
-            app.price_jobs()
+            Task::batch([app.price_jobs(), app.pob_jobs()])
         }
         // Saindo, só falta a janela que está nascendo. Se ela não nascer, o prazo acaba aqui.
         Message::Pulse if app.quitting => app.leave(),
@@ -1686,7 +1921,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             app.guides.tick(Instant::now());
             app.craft.tick(Instant::now());
             app.desk.tick(now_ms() as f64);
-            Task::batch([app.follow(), app.price_jobs()])
+            Task::batch([app.follow(), app.price_jobs(), app.pob_jobs(), app.pob_idle()])
         }
         // Modo captura: espera a tela assentar (fontes e primeiro desenho) e salva o PNG.
         Message::Frame => {
@@ -1786,6 +2021,11 @@ fn main_view(app: &App) -> Element<'_, Message> {
             let view = app.progress.view(&app.config);
             let scene = craft::Scene { theme, dict, pace, view };
             app.craft.view(scene).map(Message::Craft)
+        }
+        Tab::Pob => {
+            let scene =
+                pob::Scene { theme, dict, pace, config: &app.config, closes_in: app.pob_closes_in() };
+            app.pob.view(scene).map(Message::Pob)
         }
         Tab::Tools => {
             let view = app.progress.view(&app.config);
@@ -1898,7 +2138,7 @@ fn subscription(app: &App) -> Subscription<Message> {
     if app.config.updates.auto_check && app.snapshot.is_none() {
         subscriptions.push(iced::time::every(updates::EVERY).map(|_| Message::Updates(updates::Message::Check)));
     }
-    if app.ingame.busy() || app.price.is_open() {
+    if app.ingame.busy() || app.price.is_open() || app.card.is_open() {
         subscriptions.push(iced::time::every(QUICK).map(|_| Message::Quick));
     }
     if app.snapshot.is_some() {
@@ -2110,6 +2350,11 @@ pub fn run() -> iced::Result {
             economy: economy::State::open(economy_store.clone()),
             craft: craft::State::default(),
             tools: tools::State::from_env(&config),
+            pob: pob::State::from_env(),
+            card: crate::comparator::Card::default(),
+            motor: crate::comparator::Motor::default(),
+            motor_used: None,
+            motor_closing: false,
             net: std::sync::Arc::clone(&net),
             updates: updates::State::new(gde_net::updater::Updater::new(system::version())),
             map_log,
@@ -2155,6 +2400,9 @@ pub fn run() -> iced::Result {
             forced_pace: Pace::from_env(),
             frames: 0,
         };
+        if app.tab == Tab::Pob {
+            app.pob.opened(&app.config);
+        }
 
         // Com o `daemon`, "abrir escondido" é **não abrir janela** — sem a piscada de abrir e
         // esconder que o `iced::application` obrigava. Aí ninguém mandaria `Ready` e o `Client.txt`
@@ -2255,6 +2503,11 @@ mod tests {
             economy: economy::State::default(),
             craft: craft::State::default(),
             tools: tools::State::default(),
+            pob: pob::State::default(),
+            card: crate::comparator::Card::default(),
+            motor: crate::comparator::Motor::default(),
+            motor_used: None,
+            motor_closing: false,
             // Nenhum pedido de verdade sai do `cargo test`.
             net: std::sync::Arc::new(gde_net::TradeClient::offline()),
             updates: updates::State::new(gde_net::updater::Updater::offline(system::version())),
@@ -2792,6 +3045,7 @@ mod tests {
             ("itemCraft", Outside::Item(ItemLink::Craft)),
             ("priceCheck", Outside::PriceCheck),
             ("priceLocked", Outside::PriceLocked),
+            ("pobCompare", Outside::PobCompare),
         ] {
             assert_eq!(Outside::from_action(id), Some(esperado), "{id}");
         }
@@ -2848,8 +3102,8 @@ mod tests {
     fn guias_e_builds_ficam_fora_do_cabecalho() {
         assert_eq!(
             Tab::NAV,
-            [Tab::Campaign, Tab::Regex, Tab::Maps, Tab::Craft, Tab::Economy, Tab::Tools],
-            "o Craft fica onde estava, depois de Mapas"
+            [Tab::Campaign, Tab::Regex, Tab::Maps, Tab::Craft, Tab::Pob, Tab::Economy, Tab::Tools],
+            "o Craft fica onde estava, depois de Mapas; o PoB2 (C4), entre o Craft e a Economia"
         );
         assert!(Tab::HIDDEN.iter().all(|tab| !Tab::NAV.contains(tab)));
         for lang in UiLang::ALL {

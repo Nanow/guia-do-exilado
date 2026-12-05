@@ -7,6 +7,7 @@
 
 pub mod app;
 mod art;
+pub mod comparator;
 mod game_icons;
 mod icon_mark;
 mod ingame;

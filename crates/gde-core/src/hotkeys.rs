@@ -39,7 +39,7 @@ pub struct Field {
 }
 
 /// Todos os atalhos que o jogador escolhe, na ordem das Configurações do app atual.
-pub const FIELDS: [Field; 10] = [
+pub const FIELDS: [Field; 11] = [
     Field { id: "next", label_key: "settings.hk.next", group: Group::Campaign },
     Field { id: "prev", label_key: "settings.hk.prev", group: Group::Campaign },
     Field { id: "pause", label_key: "settings.hk.pause", group: Group::Campaign },
@@ -48,6 +48,7 @@ pub const FIELDS: [Field; 10] = [
     Field { id: "regexMenu", label_key: "settings.hk.regexMenu", group: Group::Game },
     Field { id: "macroMenu", label_key: "settings.hk.macroMenu", group: Group::Game },
     Field { id: "hideout", label_key: "settings.hk.hideout", group: Group::Game },
+    Field { id: "pobCompare", label_key: "settings.hk.pobCompare", group: Group::Game },
     Field { id: "priceCheck", label_key: "settings.hk.priceCheck", group: Group::Price },
     Field { id: "priceLocked", label_key: "settings.hk.priceLocked", group: Group::Price },
 ];
@@ -70,6 +71,7 @@ pub fn value<'a>(hotkeys: &'a Hotkeys, id: &str) -> Option<&'a str> {
         "regexMenu" => &hotkeys.regex_menu,
         "priceCheck" => &hotkeys.price_check,
         "priceLocked" => &hotkeys.price_locked,
+        "pobCompare" => &hotkeys.pob_compare,
         _ => return None,
     };
     Some(text.as_str())
@@ -88,6 +90,7 @@ pub fn set(hotkeys: &mut Hotkeys, id: &str, accel: &str) -> bool {
         "regexMenu" => &mut hotkeys.regex_menu,
         "priceCheck" => &mut hotkeys.price_check,
         "priceLocked" => &mut hotkeys.price_locked,
+        "pobCompare" => &mut hotkeys.pob_compare,
         _ => return false,
     };
     accel.clone_into(slot);

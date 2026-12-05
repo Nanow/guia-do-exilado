@@ -84,6 +84,7 @@ const PT_BR_APP: &[&str] = &[
     include_str!("../../../assets/i18n/app/config.pt-BR.lang"),
     include_str!("../../../assets/i18n/app/rede.pt-BR.lang"),
     include_str!("../../../assets/i18n/app/preco.pt-BR.lang"),
+    include_str!("../../../assets/i18n/app/pob.pt-BR.lang"),
 ];
 const EN_APP: &[&str] = &[
     include_str!("../../../assets/i18n/app/en.lang"),
@@ -93,6 +94,7 @@ const EN_APP: &[&str] = &[
     include_str!("../../../assets/i18n/app/config.en.lang"),
     include_str!("../../../assets/i18n/app/rede.en.lang"),
     include_str!("../../../assets/i18n/app/preco.en.lang"),
+    include_str!("../../../assets/i18n/app/pob.en.lang"),
 ];
 
 /// Uma linha `chave = valor`. `\n` escapado volta a ser quebra de linha; `#` no começo é comentário.
@@ -203,6 +205,19 @@ const GAME_WORDS: &[(&str, &str, &str)] = &[
     ("cold", "cold", "frio"),
     ("lightning", "lightning", "elétrico"),
     ("minions", "minions", "lacaios"),
+    // O card do comparador (aba PoB2), encurtado dos modificadores oficiais (`modificadores.tsv`): "+#% to Fire
+    // Resistance" = "+#% à resistência a dano de fogo" (frio, elétrico, caos), "+# to Strength" = "+# à Força" (Destreza,
+    // Inteligência, com a maiúscula do jogo nos dois idiomas), "+# to Armour" = "+# de armadura", "+# to Evasion Rating" =
+    // "+# de evasão".
+    ("fire resistance", "fire resistance", "resistência a dano de fogo"),
+    ("cold resistance", "cold resistance", "resistência a dano de frio"),
+    ("lightning resistance", "lightning resistance", "resistência a dano elétrico"),
+    ("chaos resistance", "chaos resistance", "resistência a dano de caos"),
+    ("strength", "Strength", "Força"),
+    ("dexterity", "Dexterity", "Destreza"),
+    ("intelligence", "Intelligence", "Inteligência"),
+    ("armour", "armour", "armadura"),
+    ("evasion", "evasion", "evasão"),
 ];
 
 /// Onde começa um termo do jogo no texto do dicionário.

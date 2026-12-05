@@ -86,11 +86,17 @@ pub enum Effect {
     Log(&'static str),
     /// O item que a checagem de preço pediu chegou: abra a janela de preço com ele, junto a este lugar.
     Price { text: String, locked: bool, spot: Spot, blocked: bool },
+    /// O item que o comparador com o PoB2 pediu chegou: abra o card com ele, junto a este lugar.
+    Pob { text: String, spot: Spot, blocked: bool },
+    /// O "Buscar upgrade" do popup: abra a janela do Guia na busca de upgrades, com este item.
+    Upgrade { text: String },
 }
 
 /// O popup à vista.
 struct OpenItem {
     item: CopiedItem,
+    /// O texto como o jogo copiou (no idioma do jogo): é o que o comparador recebe.
+    raw: String,
     expanded: bool,
     since: Instant,
     /// Onde ele está, quando o overlay disser.
@@ -159,6 +165,8 @@ pub struct InGame {
     effects: Vec<Effect>,
     /// A checagem de preço pediu a cópia: o próximo item lido vai para ela (`travada`, até quando).
     price: Option<(bool, Instant)>,
+    /// O comparador com o PoB2 pediu a cópia: o próximo item lido vai para o card (até quando).
+    pob: Option<Instant>,
 }
 
 /// O instante já chegou?
@@ -219,6 +227,7 @@ impl InGame {
     pub fn busy(&self) -> bool {
         self.reading.is_some()
             || self.price.is_some()
+            || self.pob.is_some()
             || self.expecting.is_some()
             || self.item.is_some()
             || self.menu.is_some()
@@ -284,7 +293,7 @@ impl InGame {
             return;
         }
         let muted = self.mute.is_some_and(|until| scene.now < until);
-        if !muted && scene.focused && (scene.config.item_info.enabled || self.price.is_some()) {
+        if !muted && scene.focused && (scene.config.item_info.enabled || self.price.is_some() || self.pob.is_some()) {
             self.reading = Some(Reading { at: scene.now + CROSS, again: false });
         }
     }
@@ -317,6 +326,19 @@ impl InGame {
             // O jogo não copiou um item (mouse em lugar vazio): o pedido acaba aqui, e nada abre.
             return;
         }
+        // O comparador com o PoB2 pediu: o item vai para o card, que mora na janela de preço.
+        if self.pob.take().is_some() {
+            if item_card::looks_like_item(&text) {
+                if item_card::reveals_portuguese(&text, &scene.config.ui) {
+                    self.effects.push(Effect::Portuguese);
+                }
+                self.expecting = None;
+                self.item = None;
+                let spot = spot(platform, scene);
+                self.effects.push(Effect::Pob { text, spot, blocked: scene.fullscreen });
+            }
+            return;
+        }
         if !scene.config.item_info.enabled {
             return;
         }
@@ -325,12 +347,14 @@ impl InGame {
             self.effects.push(Effect::Portuguese);
         }
         self.expecting = None;
-        self.show_item(item, platform, scene);
+        self.show_item(item, text, platform, scene);
     }
 
-    fn show_item(&mut self, item: CopiedItem, platform: &mut dyn Platform, scene: &Scene<'_>) {
+    fn show_item(&mut self, item: CopiedItem, raw: String, platform: &mut dyn Platform, scene: &Scene<'_>) {
         self.serial += 1;
         let expanded = !scene.config.map_info.compact;
+        let build = (item.is_equipment() && !item.is_waystone())
+            .then(|| crate::overlays::BuildTiles { key: scene.config.hotkeys.pob_compare.trim().to_owned() });
         let frame = ItemFrame {
             serial: self.serial,
             card: item.card(scene.config, scene.view, expanded),
@@ -339,8 +363,9 @@ impl InGame {
             motion: scene.config.motion(),
             spot: spot(platform, scene),
             clicks_blocked: scene.fullscreen,
+            build,
         };
-        self.item = Some(OpenItem { item, expanded, since: scene.now, rect: None, frame });
+        self.item = Some(OpenItem { item, raw, expanded, since: scene.now, rect: None, frame });
     }
 
     /// Um ajuste mudou (idioma, notas, ligar e desligar): o que está à vista acompanha.
@@ -353,6 +378,9 @@ impl InGame {
             open.frame.lang = scene.config.ui.lang;
             open.frame.names = scene.config.ui.game_names;
             open.frame.motion = scene.config.motion();
+            if let Some(build) = &mut open.frame.build {
+                scene.config.hotkeys.pob_compare.trim().clone_into(&mut build.key);
+            }
         }
         let (lang, motion) = (scene.config.ui.lang, scene.config.motion());
         match self.menu.as_mut().map(|menu| &mut menu.frame) {
@@ -380,6 +408,18 @@ impl InGame {
                 self.refresh(scene);
             }
             ItemCommand::Rank(_) => self.refresh(scene),
+            // Os botões "Na sua build": o item já foi copiado, então não há nova cópia; o popup sai da frente.
+            ItemCommand::Compare => {
+                if let Some(open) = self.item.take() {
+                    let spot = open.frame.spot.clone();
+                    self.effects.push(Effect::Pob { text: open.raw, spot, blocked: open.frame.clicks_blocked });
+                }
+            }
+            ItemCommand::Upgrade => {
+                if let Some(open) = self.item.take() {
+                    self.effects.push(Effect::Upgrade { text: open.raw });
+                }
+            }
         }
     }
 
@@ -410,6 +450,24 @@ impl InGame {
         if platform.copy_item_for_price(accel, keep) {
             self.price = Some((locked, scene.now + EXPECT));
             // Como no app atual: o popup de item sai da frente.
+            self.item = None;
+            if self.seen.is_none() {
+                self.reading = Some(Reading { at: scene.now + CROSS + CROSS_AGAIN, again: true });
+            }
+        }
+    }
+
+    /// O atalho do comparador com o PoB2: copia o item debaixo do mouse, como a checagem de preço que fecha sozinha.
+    /// O card abre quando a cópia chegar (`Effect::Pob`). Uma tecla do jogador, uma cópia: é a única ação no jogo.
+    pub fn pob_compare(&mut self, platform: &mut dyn Platform, scene: &Scene<'_>) {
+        if self.pob.is_some() || self.price.is_some() || self.errand.is_some() || self.menu.is_some() {
+            return;
+        }
+        self.look(platform, scene);
+        let accel = &scene.config.hotkeys.pob_compare;
+        let keep = platform.holding(accel);
+        if platform.copy_item_for_price(accel, keep) {
+            self.pob = Some(scene.now + EXPECT);
             self.item = None;
             if self.seen.is_none() {
                 self.reading = Some(Reading { at: scene.now + CROSS + CROSS_AGAIN, again: true });
@@ -666,6 +724,7 @@ impl InGame {
         let now = scene.now;
         self.expecting.take_if(|until| due(*until, now));
         self.price.take_if(|(_, until)| due(*until, now));
+        self.pob.take_if(|until| due(*until, now));
         self.returning.take_if(|until| due(*until, now));
 
         self.look(platform, scene);

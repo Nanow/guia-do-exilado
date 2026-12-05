@@ -77,6 +77,12 @@ impl CopiedItem {
         maps::is_map(&self.item)
     }
 
+    /// É equipamento que a build veste (arma, armadura, joia, adorno)? É o que o comparador com o PoB2 compara: frasco,
+    /// patuá (o charm), gema e moeda ficam de fora, como no PoB2 (que compara frascos e patuás pelo efeito, não pela troca).
+    pub fn is_equipment(&self) -> bool {
+        EQUIPMENT.contains(&self.item.item_class.as_str())
+    }
+
     /// O nome que vale para procurar o item: o do único, ou a base dos outros.
     fn main_name(&self) -> &str {
         if self.item.rarity == "Unique" || self.item.base.is_empty() {
@@ -338,6 +344,40 @@ pub struct Waystone {
     pub unknown: Vec<String>,
 }
 
+/// As classes de equipamento, como o jogo as escreve em inglês (a linha `Item Class:`).
+const EQUIPMENT: [&str; 30] = [
+    "Body Armours",
+    "Helmets",
+    "Gloves",
+    "Boots",
+    "Shields",
+    "Bucklers",
+    "Foci",
+    "Quivers",
+    "Amulets",
+    "Rings",
+    "Belts",
+    "Jewels",
+    "Claws",
+    "Daggers",
+    "Wands",
+    "One Hand Swords",
+    "One Hand Axes",
+    "One Hand Maces",
+    "Sceptres",
+    "Spears",
+    "Flails",
+    "Bows",
+    "Staves",
+    "Two Hand Swords",
+    "Two Hand Axes",
+    "Two Hand Maces",
+    "Quarterstaves",
+    "Crossbows",
+    "Traps",
+    "Talismans",
+];
+
 // ───────────────────────── o que o jogador pede ─────────────────────────
 
 /// O clique num pedaço do popup.
@@ -348,6 +388,10 @@ pub enum ItemCommand {
     Fold,
     /// Passar este modificador para a próxima nota (0 a 4, e volta).
     Rank(String),
+    /// Comparar o item com a build no PoB2 (o card por cima do jogo).
+    Compare,
+    /// Buscar upgrade para o slot deste item no site de trade, pela janela do Guia.
+    Upgrade,
 }
 
 /// Sobe a nota de um modificador em um, voltando ao zero depois da última.

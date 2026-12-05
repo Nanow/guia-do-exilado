@@ -186,13 +186,58 @@ local function runQuery(gen, slot, weights, opts)
 	}
 end
 
--- Os pesos da busca de upgrades para o slot (`Helmet`, `Ring 1`, `Jewel 26725`). Com `raw` (o texto do Ctrl+C do jogo,
--- em inglês), esse item fica no slot durante a conta. `weights`: `{ { stat, weight } }`; `opts`: `include_corrupted`,
--- `include_runes`. Devolve a tabela da resposta ou `nil, código, mensagem`.
+-- As mãos do conjunto de armas em uso, como a comparação (`gde_evaluate`) as escolhe: no segundo conjunto, `Weapon 1`
+-- vira `Weapon 1 Swap`. O resto passa igual.
+local function inUse(tab, slotName)
+	if (slotName == "Weapon 1" or slotName == "Weapon 2")
+		and tab.activeItemSet and tab.activeItemSet.useSecondWeaponSet then
+		return slotName .. " Swap"
+	end
+	return slotName
+end
+
+-- A outra mão do mesmo conjunto (`nil` fora das armas).
+local function otherHand(slotName)
+	local hand, swap = slotName:match("^Weapon ([12])(.*)$")
+	if not hand then
+		return nil
+	end
+	return "Weapon " .. (hand == "1" and "2" or "1") .. swap
+end
+
+-- A mão para o item copiado: a outra, se ele cabe lá e não cabe na pedida, ou se cabe nas duas e só a outra tem um item
+-- do mesmo tipo; senão, a pedida. Um cetro copiado vai para a mão do cetro, a varinha que só cabe na mão principal volta
+-- para ela, e com o mesmo tipo nas duas mãos (duas maças) fica a pedida.
+local function handFor(tab, item, slotName)
+	local other = otherHand(slotName)
+	if not other or not tab.slots[other] then
+		return slotName
+	end
+	local function holdsSame(name)
+		local held = tab.items[tab.slots[name].selItemId or 0]
+		return held ~= nil and item.type ~= nil and held.type == item.type
+	end
+	local fitsHere = tab:IsItemValidForSlot(item, slotName)
+	local fitsThere = tab:IsItemValidForSlot(item, other)
+	if fitsThere and (not fitsHere or (holdsSame(other) and not holdsSame(slotName))) then
+		return other
+	end
+	return slotName
+end
+
+-- Os pesos da busca de upgrades para o slot (`Helmet`, `Ring 1`, `Weapon 1`, `Jewel 26725`). Com `raw` (o texto do Ctrl+C
+-- do jogo, em inglês), esse item fica no slot durante a conta. `weights`: `{ { stat, weight } }`; `opts`:
+-- `include_corrupted`, `include_runes`. Devolve a tabela da resposta ou `nil, código, mensagem`.
+--
+-- Arma: a mão do conjunto em uso (`inUse`), e o item copiado pode trocar de mão (`handFor`). A resposta diz o slot
+-- de verdade (`Weapon 1 Swap`), que é o que a comparação de cada anúncio devolve. A mão vazia não tem busca
+-- (`SLOT_EMPTY`): o PoB2 tiraria a categoria de um item que não existe e faria a conta com uma joia (`Diamond`) no lugar
+-- da arma.
 function gde_trade_query(slotName, raw, weights, opts)
 	local b = gde_main().main.modes["BUILD"]
 	local tab = b.itemsTab
 	tab:UpdateSockets()
+	slotName = inUse(tab, slotName)
 	local slot = tab.slots[slotName]
 	if not slot then
 		return nil, "SLOT_INVALID", "o PoB2 não tem o slot " .. tostring(slotName)
@@ -206,10 +251,15 @@ function gde_trade_query(slotName, raw, weights, opts)
 		if type(item) ~= "table" or not item.base then
 			return nil, "ITEM_PARSE_FAILED", "o PoB2 não reconheceu a base do item"
 		end
+		slotName = handFor(tab, item, slotName)
+		slot = tab.slots[slotName]
 		if not tab:IsItemValidForSlot(item, slotName) then
 			return nil, "BASELINE_INVALID", "o item não cabe no slot " .. slotName
 		end
 		temp = item
+	end
+	if not temp and otherHand(slotName) and not tab.items[slot.selItemId or 0] then
+		return nil, "SLOT_EMPTY", "não há item no slot " .. slotName
 	end
 	local gen, code, message = getGenerator(tab)
 	if not gen then

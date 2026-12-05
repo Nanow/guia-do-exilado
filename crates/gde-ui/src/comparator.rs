@@ -605,6 +605,7 @@ pub fn problem_view(problem: &Problem, dict: Dictionary, clicks: bool) -> StateV
             Code::SlotInvalid | Code::SlotUnsupported | Code::BaselineInvalid => {
                 state("pob.card.noSlot", Vec::new(), Tone::Warn, None)
             }
+            Code::SlotEmpty => state("pob.trade.slotEmpty", vec![dict.t("pob.trade.slotEmpty.d")], Tone::Warn, None),
             Code::QueryModsMissing => state("pob.card.failed", vec![dict.t("pob.trade.noQueryMods")], Tone::Warn, None),
             Code::CalcFailed | Code::InvalidInput | Code::UnknownMethod | Code::Unknown => {
                 state("pob.card.failed", vec![dict.t("pob.card.crashed.d")], Tone::Danger, None)

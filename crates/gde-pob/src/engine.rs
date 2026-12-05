@@ -207,6 +207,7 @@ impl Engine {
                 let code = match code.as_deref() {
                     Some("SLOT_INVALID") => Code::SlotInvalid,
                     Some("SLOT_UNSUPPORTED") => Code::SlotUnsupported,
+                    Some("SLOT_EMPTY") => Code::SlotEmpty,
                     Some("BASELINE_INVALID") => Code::BaselineInvalid,
                     Some("ITEM_PARSE_FAILED") => Code::ItemParseFailed,
                     Some("QUERY_MODS_MISSING") => Code::QueryModsMissing,
@@ -777,6 +778,51 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_arma_e_a_da_mao_do_conjunto_em_uso() {
+        let falso = Falso::novo("busca-arma");
+        let mut engine = Engine::open(&falso.programa()).unwrap();
+        engine.load_build(&falso.build(BUILD)).unwrap();
+        let padrao = WeightOptions::default();
+        let maca = "Item Class: One Hand Maces\nRarity: Rare\nMaça Teste\nWooden Club\n--------\n+10 to maximum Life\n";
+
+        assert_eq!(engine.trade_query("Weapon 1", None, &[], padrao).unwrap_err().code, Code::SlotEmpty, "mão vazia");
+        let pesos = engine.trade_query("Weapon 1", Some(maca), &[], padrao).unwrap();
+        assert_eq!((pesos.slot.as_str(), pesos.category.as_str(), pesos.pob_category.as_str()), ("Weapon 1", "weapon.onemace", "1HMace"));
+        assert!(pesos.temporary, "com o item copiado, a mão vazia tem busca");
+        assert_eq!(pesos.mods.iter().map(|m| (m.id.as_str(), m.gain)).collect::<Vec<_>>(), vec![("explicit.stat_3299347043", 45.0)]);
+        let elmo = "Item Class: Helmets\nRarity: Rare\nElmo\nKnight Armet\n";
+        assert_eq!(engine.trade_query("Weapon 1", Some(elmo), &[], padrao).unwrap_err().code, Code::BaselineInvalid);
+
+        // A mão do item copiado: o foco só cabe na segunda; a maça vai para a mão que já tem maça; com maça nas duas, fica
+        // a pedida.
+        engine.lua.load("local s = build.itemsTab.slots
+            s['Weapon 2'] = setmetatable({ slotName = 'Weapon 2', selItemId = 0, weaponSet = 1, shown = s['Weapon 1'].shown }, getmetatable(s['Weapon 1']))
+            build.itemsTab.items[2] = { id = 2, name = 'Maça Velha', baseName = 'Wooden Club', type = 'One Hand Maces', rarity = 'RARE', vida = 0 }
+            table.insert(build.itemsTab.itemOrderList, 2)").exec().unwrap();
+        let foco = "Item Class: Foci\nRarity: Rare\nFoco Teste\nTwig Focus\n";
+        let pesos = engine.trade_query("Weapon 1", Some(foco), &[], padrao).unwrap();
+        assert_eq!((pesos.slot.as_str(), pesos.category.as_str()), ("Weapon 2", "armour.focus"), "só cabe na segunda mão");
+        assert_eq!(engine.trade_query("Weapon 1", Some(maca), &[], padrao).unwrap().slot, "Weapon 1", "cabe nas duas, nenhuma tem maça");
+        engine.lua.load("build.itemsTab.slots['Weapon 2'].selItemId = 2").exec().unwrap();
+        assert_eq!(engine.trade_query("Weapon 1", Some(maca), &[], padrao).unwrap().slot, "Weapon 2", "a mão que tem maça");
+        engine.lua.load("build.itemsTab.slots['Weapon 1'].selItemId = 2").exec().unwrap();
+        assert_eq!(engine.trade_query("Weapon 1", Some(maca), &[], padrao).unwrap().slot, "Weapon 1", "maça nas duas: fica a pedida");
+        assert_eq!(engine.trade_query("Weapon 2", None, &[], padrao).unwrap().slot, "Weapon 2", "sem item copiado, a mão pedida");
+
+        // O segundo conjunto em uso: a mesma "Weapon 1" do menu é a "Weapon 1 Swap" da build.
+        engine.lua.load("build.itemsTab.activeItemSet.useSecondWeaponSet = true").exec().unwrap();
+        assert_eq!(engine.trade_query("Weapon 1", None, &[], padrao).unwrap_err().code, Code::SlotEmpty);
+        engine.lua.load("build.itemsTab.items[3] = { id = 3, name = 'Maça Velha', baseName = 'Wooden Club', rarity = 'RARE', vida = 0 }
+            table.insert(build.itemsTab.itemOrderList, 3)
+            build.itemsTab.slots['Weapon 1 Swap'].selItemId = 3").exec().unwrap();
+        let swap = engine.trade_query("Weapon 1", None, &[], padrao).unwrap();
+        assert_eq!(swap.slot, "Weapon 1 Swap");
+        assert_eq!(swap.item.as_ref().map(|i| i.name.as_str()), Some("Maça Velha"), "a arma que está na mão");
+        assert!(!swap.temporary);
+        assert_eq!(engine.trade_query("Weapon 1", Some(maca), &[], padrao).unwrap().slot, "Weapon 1 Swap");
+    }
+
+    #[test]
     fn o_item_copiado_fica_no_slot_so_durante_a_busca() {
         let falso = Falso::novo("busca-item");
         let mut engine = Engine::open(&falso.programa()).unwrap();
@@ -798,7 +844,7 @@ pub(crate) mod tests {
         let anel = "Item Class: Rings\nRarity: Magic\nAnel Teste\nGold Ring\n--------\n+30 to maximum Life\n";
         assert_eq!(engine.trade_query("Helmet", Some(anel), &[], padrao).unwrap_err().code, Code::BaselineInvalid);
         assert_eq!(engine.trade_query("Helmet", Some("qualquer coisa"), &[], padrao).unwrap_err().code, Code::ItemParseFailed);
-        assert_eq!(engine.trade_query("Weapon 1", None, &[], padrao).unwrap_err().code, Code::SlotUnsupported);
+        assert_eq!(engine.trade_query("Weapon 1", None, &[], padrao).unwrap_err().code, Code::SlotEmpty);
         assert_eq!(engine.trade_query("Bolso", None, &[], padrao).unwrap_err().code, Code::SlotInvalid);
         assert_eq!(engine.trade_query("  ", None, &[], padrao).unwrap_err().code, Code::InvalidInput);
         assert_eq!(engine.trade_query(&"x".repeat(65), None, &[], padrao).unwrap_err().code, Code::InvalidInput);
@@ -867,9 +913,16 @@ pub(crate) mod tests {
             let minimo = pesos.query.as_ref().and_then(|q| q.pointer("/query/stats/0/value/min")).cloned();
             println!("  JSON do PoB2: {:?} filtros no grupo de pesos, mínimo {:?}", filtros, minimo);
         };
-        for slot in ["Helmet", "Ring 1"] {
+        for slot in ["Helmet", "Ring 1", "Weapon 1", "Weapon 2"] {
             let inicio = Instant::now();
-            let pesos = engine.trade_query(slot, None, &[], WeightOptions::default()).unwrap();
+            let pesos = match engine.trade_query(slot, None, &[], WeightOptions::default()) {
+                // A mão sem arma na build (a segunda, com uma arma de duas mãos) não tem busca.
+                Err(falha) if falha.code == Code::SlotEmpty && slot.starts_with("Weapon") => {
+                    println!("\n== {slot}: mão vazia na build");
+                    continue;
+                }
+                resultado => resultado.unwrap(),
+            };
             mostrar(&pesos, inicio.elapsed().as_secs_f64());
             assert!(!pesos.mods.is_empty(), "{slot}: nenhum modificador com ganho");
             assert!(pesos.query.is_some(), "{slot}: o PoB2 não montou o JSON");

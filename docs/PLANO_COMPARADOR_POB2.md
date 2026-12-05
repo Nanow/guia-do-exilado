@@ -192,8 +192,18 @@ conferir no jogo, é do mantenedor):
   tiaras que a build não veste). Com 12 + categoria + raridade + preço + 3 atributos, o site aceitou. Capacete até 50 ex:
   62 achados (depois de 1 ajuste), 10 simulados, 10 melhoram; anel: 10.000 achados, 20 simulados, 20 melhoram. Quem ordena
   de verdade é a simulação no PoB2.
+- **Armas na busca (05/12/2026):** `Weapon 1` e `Weapon 2` na lista de slots, sempre as do **conjunto em uso** (no segundo
+  conjunto, o motor troca pela `Weapon 1 Swap`, como a comparação faz; a simulação de cada anúncio procura o slot que o
+  motor devolveu). A categoria vem do `getTradeCategory` do PoB2, pelo item da mão (`weapon.wand`, `armour.focus`). A mão
+  vazia não tem busca (`SLOT_EMPTY`, com aviso na tela): sem item, o PoB2 faria a conta com uma joia (`Diamond`) no lugar da
+  arma. O item copiado no jogo troca de mão se só cabe na outra, ou se cabe nas duas e a outra tem um item do mesmo tipo (o
+  cetro na mão do cetro). **Sem a regra da PR para arma** (só os filtros "E"/"Não", ordenado pelo DPS da arma): o DPS da
+  arma só serve para build de ataque, e a busca de contagem com a simulação vale para todas. Medido com o site, com a build
+  de teste (Druid nível 12, varinha e foco): foco, 12 modificadores, 36 achados, 10 simulados, 10 melhoram; varinha, só 4
+  modificadores com ganho e 0 achados com o filtro de requisitos (10.000 sem ele: as varinhas que dão mais dano pedem de 23 a
+  114 de Inteligência, e a build tem 16).
 - **Ficou para depois (o canvas tem):** "Outra conta do PoB2", "Exigir ou proibir um modificador" (o núcleo já monta os
-  grupos "E" e "Não"), "Avaliar uma busca sua", armas, frascos, patuás e joias na lista de slots, e as linhas do anúncio no
+  grupos "E" e "Não"), "Avaliar uma busca sua", frascos, patuás e joias na lista de slots, e as linhas do anúncio no
   idioma do jogo (hoje saem em inglês, como o site manda para o PoB2).
 
 **Falta:** a C6 (o mantenedor no jogo; ver [TESTES_PENDENTES.md](TESTES_PENDENTES.md)), o que ficou para depois acima e,

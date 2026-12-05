@@ -87,10 +87,21 @@ pub enum Group {
     Count,
 }
 
-/// Os slots que a busca oferece, pelo nome do PoB2. Armas, frascos, patuás e joias ficam para depois.
-pub const SLOTS: [&str; 8] = ["Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Belt"];
+/// Os slots que a busca oferece, pelo nome e na ordem do PoB2. Frascos, patuás e joias ficam para depois.
+///
+/// As armas são as do conjunto em uso: com o segundo conjunto ligado na build, o motor troca `Weapon 1` por
+/// `Weapon 1 Swap` (como a comparação, que só olha o conjunto em uso). A categoria da busca sai do item que está na mão
+/// (uma varinha busca varinhas; um escudo, escudos), e a mão vazia não tem busca: sem item, o PoB2 faria a conta com uma
+/// joia no lugar da arma.
+pub const SLOTS: [&str; 10] =
+    ["Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Belt"];
 
-/// O slot do PoB2 onde entra um item desta classe (a linha `Item Class:` do jogo, em inglês). Anel vai para o `Ring 1`.
+/// O slot que a busca abre de fábrica.
+pub const DEFAULT_SLOT: &str = "Helmet";
+
+/// O slot do PoB2 onde entra um item desta classe (a linha `Item Class:` do jogo, em inglês). Anel vai para o `Ring 1`;
+/// arma, para a `Weapon 1`; escudo, broquel, foco e aljava, para a `Weapon 2`. O motor ainda troca de mão a arma que só
+/// cabe na outra, ou que cabe nas duas e tem um item do mesmo tipo na outra (o cetro na mão do cetro).
 pub fn slot_of_class(class: &str) -> Option<&'static str> {
     Some(match class {
         "Helmets" => "Helmet",
@@ -100,8 +111,18 @@ pub fn slot_of_class(class: &str) -> Option<&'static str> {
         "Amulets" => "Amulet",
         "Rings" => "Ring 1",
         "Belts" => "Belt",
+        "Wands" | "Sceptres" | "Staves" | "Bows" | "Crossbows" | "One Hand Maces" | "Two Hand Maces" | "Quarterstaves"
+        | "Spears" | "Flails" | "Daggers" | "Claws" | "One Hand Swords" | "Two Hand Swords" | "One Hand Axes"
+        | "Two Hand Axes" | "Talismans" => "Weapon 1",
+        "Shields" | "Bucklers" | "Foci" | "Quivers" => "Weapon 2",
         _ => return None,
     })
+}
+
+/// O slot como a busca o mostra: o do segundo conjunto de armas vira o do primeiro (`Weapon 1 Swap` → `Weapon 1`), porque
+/// o motor escolhe o conjunto em uso sozinho.
+pub fn menu_slot(slot: &str) -> &str {
+    slot.strip_suffix(" Swap").unwrap_or(slot)
 }
 
 /// Como ordenar os candidatos.
@@ -805,9 +826,28 @@ mod tests {
     fn o_slot_sai_da_classe_do_item() {
         assert_eq!(slot_of_class("Rings"), Some("Ring 1"));
         assert_eq!(slot_of_class("Body Armours"), Some("Body Armour"));
-        assert_eq!(slot_of_class("Wands"), None);
-        for class in ["Helmets", "Body Armours", "Gloves", "Boots", "Amulets", "Rings", "Belts"] {
-            assert!(SLOTS.contains(&slot_of_class(class).unwrap()), "{class}");
+        assert_eq!(slot_of_class("Wands"), Some("Weapon 1"));
+        assert_eq!(slot_of_class("Two Hand Maces"), Some("Weapon 1"));
+        assert_eq!(slot_of_class("Foci"), Some("Weapon 2"));
+        assert_eq!(slot_of_class("Quivers"), Some("Weapon 2"));
+        assert_eq!(slot_of_class("Jewels"), None, "joia fica para depois");
+        assert_eq!(slot_of_class("Life Flasks"), None, "frasco também");
+        // Toda classe de equipamento da checagem de preço que não é joia, frasco nem patuá tem slot.
+        for (class, category) in crate::price::CLASS_TO_CATEGORY {
+            let equipment = ["armour.", "accessory.", "weapon."].iter().any(|kind| category.starts_with(kind));
+            if equipment {
+                let slot = slot_of_class(class).unwrap_or_else(|| panic!("{class} sem slot"));
+                assert!(SLOTS.contains(&slot), "{class}");
+            }
         }
+        assert!(SLOTS.contains(&DEFAULT_SLOT));
+    }
+
+    #[test]
+    fn o_menu_mostra_a_arma_do_primeiro_conjunto() {
+        assert_eq!(menu_slot("Weapon 1 Swap"), "Weapon 1");
+        assert_eq!(menu_slot("Weapon 2 Swap"), "Weapon 2");
+        assert_eq!(menu_slot("Ring 2"), "Ring 2");
+        assert_eq!(menu_slot("Jewel 26725"), "Jewel 26725");
     }
 }

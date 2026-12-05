@@ -163,6 +163,8 @@ pub enum Code {
     SlotInvalid,
     /// O PoB2 não monta busca para o slot (charm, o item do slot sem categoria no site).
     SlotUnsupported,
+    /// A busca pediu uma mão sem arma e sem item copiado: a categoria da busca sai do item da mão.
+    SlotEmpty,
     /// O item copiado não cabe no slot da busca.
     BaselineInvalid,
     /// O PoB2 não tem o `Data/QueryMods.lua`, a lista de modificadores do site de trade (o Guia não deixa o PoB2 baixar).

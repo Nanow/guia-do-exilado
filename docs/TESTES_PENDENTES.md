@@ -149,6 +149,10 @@ Antes de começar: na aba **PoB2 → Comparar**, escolher a build (o PoB2 do Fla
 - [ ] **A subaba Buscar upgrade:** uma busca de capacete e uma de anel pelo botão **Buscar upgrades**, com preço máximo. O
       progresso anda, o **Parar** no meio guarda o que chegou, a lista traz o veredito, e o `debug.log` não tem 429. A liga
       é a de Configurações → Preço.
+- [ ] **Armas na subaba:** uma busca na **Weapon 1** e uma na **Weapon 2** (o menu de slot começa por elas). Os anúncios são
+      do mesmo tipo do item da mão (varinha com varinha, foco com foco) e trazem o veredito. Com o segundo conjunto de
+      armas em uso no PoB2, a busca usa as armas dele (o resumo diz `Weapon 1 Swap`)? Uma mão vazia mostra o aviso "Este
+      slot está vazio na build"? No popup, "Buscar upgrade" numa arma ou num foco copiado abre na mão certa?
 - [ ] **Os resultados:** o preço vem com o ícone da moeda (exalted, divine, chaos e as outras que o site mandar);
       **Mudar filtros**, na ponta do resumo, volta aos filtros sem perder a busca; as setas de DPS e EHP ficam pequenas e
       legíveis no tamanho de texto que você usa.

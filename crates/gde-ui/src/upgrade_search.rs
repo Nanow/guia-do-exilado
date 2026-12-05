@@ -244,8 +244,10 @@ pub fn run(motor: &Motor, request: Request, shared: &Shared, sleep: &dyn Fn(Dura
         let values = currency(api.as_ref(), &league);
 
         shared.step(Step::Simulate);
+        // O slot que o motor usou, e não o pedido: no segundo conjunto de armas, a "Weapon 1" é a "Weapon 1 Swap", que é o
+        // nome que a comparação de cada anúncio devolve.
         let (candidates, motor_error, stopped_in_sim) =
-            simulate(motor, &program, &build, &slot, &weights.category, &lot.listings, &values, shared);
+            simulate(motor, &program, &build, &weights.slot, &weights.category, &lot.listings, &values, shared);
         let coins = coin_names(api.as_ref(), &candidates);
         Ok(Found {
             league,

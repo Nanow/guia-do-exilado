@@ -17,8 +17,8 @@ próprio, listado em "Onde está cada coisa".
 3. **Pouco foi usado dentro do jogo:** o HUD, em 01/12/2026 (aparecer por cima do jogo, as setas, fechar e religar,
    arrastar, o foco indo e voltando), e em 03/12/2026 duas checagens de preço, o menu de regex e os atalhos do sistema
    chegando ao Guia. O que falta conferir: [TESTES_PENDENTES.md](TESTES_PENDENTES.md).
-4. **Testes:** `cargo test --workspace --tests` com 1.489 testes passando (3 ignorados), e `cargo clippy --workspace --all-targets -- -D
-   warnings` limpo (05/12/2026, nesta máquina, no ramo `busca-upgrade-ajustes`).
+4. **Testes:** `cargo test --workspace --tests` com 1.492 testes passando (3 ignorados), e `cargo clippy --workspace --all-targets -- -D
+   warnings` limpo (05/12/2026, nesta máquina, no ramo `busca-upgrade-armas`).
 5. **Mantido por Nanow desde 02/12/2026**, em `github.com/Nanow/guia-do-exilado`. O atualizador lê as Releases daqui, e não
    as do app 0.6.0 em Electron: publicar aqui não afeta quem usa aquele app no Windows. Subir só quando o mantenedor mandar.
 
@@ -69,9 +69,11 @@ O PoB2 saiu de Ferramentas e virou uma aba própria, entre Craft e Economia, com
   parar, lista com o veredito, "Buscar por <preço>" e "Abrir em Comparar". Conferido com buscas de verdade (capacete e
   anel, sem 429) e em captura nos dois idiomas. Ajustes do mesmo dia: o preço com o ícone da moeda, o resumo dos filtros
   numa faixa com o botão "Mudar filtros", as setas de DPS e EHP pequenas e de traço, e os links da tela em cobre.
+  **Armas** entraram no mesmo dia: as duas mãos do conjunto em uso, com a categoria tirada do item da mão (varinha busca
+  varinhas; foco, focos). Conferido com o site (foco: 36 achados, 10 simulados, 10 melhoram).
 
 Ficou para depois: a configuração da build (Item set, Tree set, Loadout), os perfis com código e o `pobb.in`, "Outra conta
-do PoB2", exigir ou proibir modificador, "Avaliar uma busca sua", e armas, frascos, patuás e joias na busca. **Nada foi
+do PoB2", exigir ou proibir modificador, "Avaliar uma busca sua", e frascos, patuás e joias na busca. **Nada foi
 usado dentro do jogo** (a C6, com o mantenedor: [TESTES_PENDENTES.md](TESTES_PENDENTES.md), seção 9).
 
 ## PoB2 (Alpha), 04/12/2026, sem teste no jogo

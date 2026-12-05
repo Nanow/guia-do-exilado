@@ -150,5 +150,5 @@ fn a_busca_de_upgrades_pelo_processo() {
     assert_eq!(elmo.item.map(|i| i.name), Some("Teste Elmo".to_owned()));
     let comparacao = cliente.evaluate(ELMO).unwrap();
     assert_eq!(comparacao.slots[0].replacing.as_deref(), Some("Elmo Velho"), "o item copiado não ficou no slot");
-    assert_eq!(cliente.trade_query("Weapon 1", None, &[], padrao).unwrap_err().code, Code::SlotUnsupported);
+    assert_eq!(cliente.trade_query("Weapon 1", None, &[], padrao).unwrap_err().code, Code::SlotEmpty);
 }

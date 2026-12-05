@@ -5,6 +5,7 @@ return {
 		["3299347043"] = {
 			Helmet = { min = 10, max = 30 },
 			Ring = { min = 5, max = 15 },
+			["1HMace"] = { min = 20, max = 40 },
 			specialCaseData = {},
 			tradeMod = { id = "explicit.stat_3299347043", text = "+# to maximum Life", type = "explicit" },
 		},

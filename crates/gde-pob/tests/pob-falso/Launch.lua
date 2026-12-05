@@ -49,7 +49,7 @@ local function vida(texto)
 end
 
 -- A classe Item do PoB2: só o que a ponte e a busca olham.
-local CLASSES = { Helmets = "Helmet", Rings = "Ring", ["One Hand Maces"] = "Weapon", ["Life Flasks"] = "Flask" }
+local CLASSES = { Helmets = "Helmet", Rings = "Ring", ["One Hand Maces"] = "Weapon", Foci = "Weapon 2", ["Life Flasks"] = "Flask" }
 local function novoItem(raw)
 	local linhas = {}
 	for linha in raw:gmatch("[^\n]+") do
@@ -57,6 +57,7 @@ local function novoItem(raw)
 	end
 	local slot = CLASSES[raw:match("Item Class: ([^\n]+)") or ""]
 	local item = {
+		type = raw:match("Item Class: ([^\n]+)"),
 		rarity = (raw:match("Rarity: (%a+)") or ""):upper(),
 		name = linhas[3],
 		baseName = linhas[4],
@@ -82,6 +83,10 @@ local CATEGORIAS = {
 	Helmet = { "armour.helmet", "Helmet" },
 	["Ring 1"] = { "accessory.ring", "Ring" },
 	["Ring 2"] = { "accessory.ring", "Ring" },
+	-- Arma: no PoB2 a categoria sai do item da mão; aqui, toda arma de mentira é maça de uma mão.
+	["Weapon 1"] = { "weapon.onemace", "1HMace" },
+	["Weapon 1 Swap"] = { "weapon.onemace", "1HMace" },
+	["Weapon 2"] = { "armour.focus", "Focus" },
 }
 
 local function novoGerador(queryTab)

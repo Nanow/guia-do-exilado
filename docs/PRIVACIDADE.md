@@ -31,13 +31,21 @@ Two things, both can be turned off:
   or want, the property minimums, the league and the listing type) are sent to the GGG trade website, which answers with a
   search id; the app then opens that search page in your browser. One search per click, with the same rate limits as the
   price check.
+- **PoB2 → Search upgrade** (the Search upgrades button): the search criteria (the slot's item category, the ids of the
+  modifiers your build gains the most from, the maximum price, and, with "Only what the build can use", your build's
+  Strength, Dexterity, Intelligence and level as requirement limits) go to the GGG trade website; then up to 5 pages of
+  10 listings are read, waiting whenever the site asks. **Search for <price>** sends the trade site one search with the
+  seller's account name, the base type and the price of that listing, all of which the site itself sent, and opens it in
+  your browser. Your build itself, your account and the item texts are not sent; the listings are compared with your
+  build by PoB2, on this computer.
 - **Economy tab**: opening it, filtering and the Refresh button read the league list (trade site and poe.ninja) and prices
   from poe.ninja.
 - **Craft bench** (Tools → Craft): the first time it opens, it reads current prices from poe.ninja and, if no league was
   chosen in Settings → Price, the league list (trade site and poe.ninja).
 - **Settings → Price check**: opening it reads the league list.
 
-The item text itself, account names, the game log and any personal data are **never** sent by these requests.
+The item text itself, your account name, the game log and any personal data are **never** sent by these requests (the
+only account name that goes is a seller's, in Search for <price>, taken from the site's own listing).
 
 ### The only hosts the app talks to
 
@@ -59,13 +67,13 @@ something with the game in the foreground. In the optional keyboard-reading mode
 reacts only to the shortcuts you configured, only with the game in the foreground, and never writes any key anywhere. It
 does not read game memory, inject code or capture the screen. See [SEGURANCA.md](SEGURANCA.md).
 
-When you open Tools → PoB2 (Alpha), the app looks for Path of Building 2 on this computer and reads only two things from
+When you open the PoB2 tab, the app looks for Path of Building 2 on this computer and reads only two things from
 it: the start of its `manifest.xml` (the version) and the builds (`.xml`) in its `Builds` folder. It never opens PoB2's
 `Settings.xml`, which holds your login to the game's site, nor any other file of it, and it changes nothing there. If
 you type a folder in the **PoB2 folder** field, the same applies to that folder: the app checks that it has PoB2's
 `Launch.lua` and reads only the version and the builds.
 
-The engine that will compare items with your build (still without a screen) runs PoB2's own code in a separate process of
+The engine that compares items with your build (the card over the game and the PoB2 tab) runs PoB2's own code in a separate process of
 the app. That code can read only PoB2's program files (its `.lua` and data files), never anything inside `userdata/` nor
 `Settings.xml`, and it cannot write, delete or rename files, run programs or use the network.
 
@@ -97,13 +105,21 @@ Duas coisas, e as duas podem ser desligadas:
   waystone a evitar ou a querer, os mínimos das propriedades, a liga e o tipo de anúncio) vão para o site de trade da GGG,
   que responde com o id da busca; o app então abre a página dessa busca no navegador. Uma busca por clique, com os mesmos
   limites da checagem de preço.
+- **PoB2 → Buscar upgrade** (o botão Buscar upgrades): os critérios da busca (a categoria de item do slot, os ids dos
+  modificadores com que a sua build mais ganha, o preço máximo e, com "Só o que a build consegue usar", a Força, a
+  Destreza, a Inteligência e o nível da build como limite de requisito) vão para o site de trade da GGG; depois, até 5
+  páginas de 10 anúncios são lidas, esperando sempre que o site pede. **Buscar por <preço>** manda ao site de trade uma
+  busca com o nome da conta do vendedor, a base e o preço daquele anúncio, tudo vindo do próprio site, e a abre no
+  navegador. A sua build, a sua conta e o texto dos itens não vão; quem compara os anúncios com a sua build é o PoB2,
+  neste computador.
 - **Aba Economia**: abrir, filtrar e o botão Atualizar leem a lista de ligas (site de trade e poe.ninja) e os preços do
   poe.ninja.
 - **Bancada de Craft** (Ferramentas → Craft): na primeira vez que abre, lê os preços atuais no poe.ninja e, se nenhuma liga
   foi escolhida em Configurações → Preço, a lista de ligas (site de trade e poe.ninja).
 - **Configurações → Preço**: abrir a seção lê a lista de ligas.
 
-O texto do item, nomes de conta, o log do jogo e dados pessoais **nunca** são enviados nesses pedidos.
+O texto do item, o nome da sua conta, o log do jogo e dados pessoais **nunca** são enviados nesses pedidos (o único nome
+de conta que vai é o de um vendedor, no Buscar por <preço>, tirado do anúncio do próprio site).
 
 ### Os únicos endereços com que o app conversa
 
@@ -125,11 +141,11 @@ algo com o jogo na frente. No modo opcional de leitura do teclado (evdev), ele f
 atalhos configurados, só com o jogo na frente, e nunca grava tecla nenhuma. Não lê a memória do jogo, não injeta código e
 não captura a tela. Ver [SEGURANCA.md](SEGURANCA.md).
 
-Ao abrir Ferramentas → PoB2 (Alpha), o app procura o Path of Building 2 neste computador e lê só duas coisas dele: o começo
+Ao abrir a aba PoB2, o app procura o Path of Building 2 neste computador e lê só duas coisas dele: o começo
 do `manifest.xml` (a versão) e as builds (`.xml`) da pasta `Builds`. Nunca abre o `Settings.xml` do PoB2, que guarda o seu
 login no site do jogo, nem outro arquivo dele, e não muda nada lá. Se você informar uma pasta no campo **Pasta do PoB2**,
 vale o mesmo para ela: o app confere se ali está a `Launch.lua` do PoB2 e lê só a versão e as builds.
 
-O motor que vai comparar itens com a sua build (ainda sem tela) roda o código do próprio PoB2 num processo à parte do app.
+O motor que compara itens com a sua build (o card por cima do jogo e a aba PoB2) roda o código do próprio PoB2 num processo à parte do app.
 Esse código só lê os arquivos do programa do PoB2 (os `.lua` e os dados dele), nunca o que está em `userdata/` nem o
 `Settings.xml`, e não grava, não apaga, não renomeia arquivo, não roda programa e não usa a rede.

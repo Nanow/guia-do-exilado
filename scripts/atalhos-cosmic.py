@@ -40,7 +40,7 @@ PADRAO = {
 # Tudo o que o Guia entende hoje (`Outside::from_action`, em crates/gde-ui/src/app.rs).
 ACOES = (
     *PADRAO, "prev", "next", "pause",
-    "itemWiki", "itemDb", "itemMods", "itemCraft",
+    "itemWiki", "itemDb", "itemMods", "itemCraft", "pobCompare",
     *(f"macro{n}" for n in range(1, 10)),
 )
 
@@ -134,11 +134,14 @@ def t(chave: str, *partes) -> str:
 def nomes_das_acoes() -> dict[str, str]:
     """Os nomes que a tela do Guia usa, para não haver dois nomes para a mesma coisa."""
     nomes = {f"macro{n}": t("macro", n) for n in range(1, 10)}
-    arquivo = PROJETO / "assets/i18n" / ("pt-BR.lang" if LINGUA == "pt" else "en.lang")
-    try:
-        linhas = arquivo.read_text("utf-8").splitlines()
-    except OSError:
-        linhas = []
+    tag = "pt-BR" if LINGUA == "pt" else "en"
+    pasta = PROJETO / "assets/i18n"
+    linhas = []
+    for arquivo in [pasta / f"{tag}.lang", *sorted((pasta / "app").glob(f"*{tag}.lang"))]:
+        try:
+            linhas += arquivo.read_text("utf-8").splitlines()
+        except OSError:
+            pass
     for linha in linhas:
         chave, sinal, valor = linha.partition(" = ")
         if sinal and chave.startswith("settings.hk."):

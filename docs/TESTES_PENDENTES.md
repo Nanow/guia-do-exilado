@@ -128,3 +128,31 @@ cargo run -p gde-platform --example log                     # o Client.txt desta
       e link pelo `ShellExecuteW`, o fuso do sistema, e o `.exe` de release abrindo sem console.
 - [ ] Num Windows com a 0.6.0 instalada: qual pasta ela usa (`%APPDATA%\guia-do-exilado` ou `%APPDATA%\Guia do Exilado`), e
       que o app em Rust lê a mesma config.
+
+## 9. Comparador e busca de upgrades com o PoB2 (Fase C6, a partir de 05/12/2026)
+
+Nada da aba PoB2 foi usado dentro do jogo: o card, o popup e a subaba foram conferidos em captura, e a busca de upgrades
+com o site de verdade pelo exemplo `buscar_upgrade` (um capacete e um anel, sem 429), sem a janela do app.
+
+Antes de começar: na aba **PoB2 → Comparar**, escolher a build (o PoB2 do Flathub é achado sozinho). Escolher a tecla em
+**Configurações → Atalhos → Comparar no PoB2** (vem sem tecla). No modo atalho do sistema, registrar também no COSMIC:
+`python3 -I scripts/atalhos-cosmic.py pobCompare=F11` (ou outra tecla livre).
+
+- [ ] **O card, em janela comum:** com o mouse num item, a tecla. O card aparece no lugar da janela de preço, com a faixa
+      (melhora, troca, quase igual, piora) e os números, e fecha do mesmo jeito que ela. A tecla de novo no mesmo anel (ou
+      outro item que cabe em dois slots) mostra o outro slot. Os números batem com os do PoB2 aberto, com o mesmo item?
+- [ ] **A primeira comparação da sessão:** o PoB2 leva alguns segundos para abrir e carregar a build. O card espera sem
+      travar o jogo? Quanto tempo levou?
+- [ ] **O card em tela cheia sem bordas:** aparece com a tecla (o clique não chega, como no HUD).
+- [ ] **O popup da omnikey, "Na sua build":** "Comparar no PoB2" mostra o card; "Buscar upgrade" abre a janela do Guia na
+      subaba, com o slot do item. Em tela cheia, aparece o aviso com a tecla?
+- [ ] **A subaba Buscar upgrade:** uma busca de capacete e uma de anel pelo botão **Buscar upgrades**, com preço máximo. O
+      progresso anda, o **Parar** no meio guarda o que chegou, a lista traz o veredito, e o `debug.log` não tem 429. A liga
+      é a de Configurações → Preço.
+- [ ] **Os botões do candidato:** **Buscar por <preço>** abre no navegador a busca daquele anúncio (o vendedor aparece);
+      **Abrir em Comparar** leva o item à subaba Comparar; **Copiar o item** copia o texto (colado no PoB2, em "Create custom
+      item from text", sai o mesmo item?).
+- [ ] **Item do cliente em português:** um raro copiado, no card e no "Testar um item". As linhas que o PoB2 não leu
+      aparecem contadas no card: quantas, e quais?
+- [ ] **O motor fecha sozinho:** 5 minutos depois da última comparação ou busca, o processo do PoB2 some
+      (`pgrep -af -- '--pob'` não mostra nada).

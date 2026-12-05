@@ -172,11 +172,33 @@ jogo" e "Onde fica a tela" (seção 2.4). Os textos, com a origem de cada nome d
 mostra o outro slot ("sim, mostra o outro slot", 04/12/2026; registrado em "Entrada no jogo"). **O canvas foi aprovado
 em 04/12/2026 ("Sim, aprovado"): a C3 está feita**, e o desenho vai para o Rust na C4 e na C5.
 
-**Falta, na ordem:** o resto da C2 (perfis com o código Base64 e o `pobb.in`, se aprovado; os presets de contexto
-Mapa/Chefe, conjunto de itens, árvore e loadout; o `hotkeys.pobCompare`; abrir de novo o processo quando a versão do PoB2
-mudar), comparar um item colado na subaba (com a thread que conversa com o cliente e fecha o processo parado), o card no
-jogo (C4, com o desenho da C3) e a busca no trade (C5). Para o Windows: rodar o motor lá e conferir as pastas do oficial (o PoB2 portátil
-e o do Wine já entram pela pasta escolhida à mão).
+**C4 e C5 feitas em 05/12/2026** (ramo `comparador-c4-c5`, a pedido: "pode iniciar o desenvolvimento da c4 e c5"; a C6,
+conferir no jogo, é do mantenedor):
+
+- **C4, o comparador:** a regra do veredito em `gde-core/src/pob_verdict.rs` (as 4 faixas, os limiares numa tabela só); o
+  card na janela de preço (`overlays/pob_card.rs`; o mesmo lugar e o mesmo jeito de fechar; a tecla de novo no mesmo item
+  mostra o outro slot); o atalho `hotkeys.pobCompare` (copia com Ctrl+Alt+C, e o `pob::plain_item_text` deixa o texto como
+  o do Ctrl+C); o popup com "Na sua build" (Comparar no PoB2, Buscar upgrade); a aba PoB2 entre Craft e Economia, com as
+  subabas Comparar (a pasta, as builds, o resumo e o "Testar um item" com o desenho do card) e Buscar upgrade. O item em
+  português passa pelo `item_lang`, e as linhas que o PoB2 não leu são contadas no card. **Ficou para depois:** a
+  configuração da build (Item set, Tree set, Loadout), os perfis com o código Base64 e o `pobb.in`.
+- **C5, a busca de upgrades:** o motor calcula os pesos do slot com o `TradeQueryGenerator` do próprio PoB2, pilotado sem
+  tela (`gde-pob/src/lua/busca.lua`); `gde-core/src/pob_upgrade.rs` monta a busca, corta e afrouxa; `gde-net/src/batch.rs`
+  faz o lote com paciência; `gde-ui/src/upgrade_search.rs` junta motor, site e motor numa thread; a subaba segue o canvas.
+- **Medido no site em 05/12/2026 (cerca de 10 buscas, nenhum 429):** **sem login, o site recusa o grupo de pesos** ("Query is
+  too complex... Logging in will increase this limit") com 33, 16, 12 e até 6 modificadores. A busca anônima vai então com
+  um grupo de **contagem** com os 12 modificadores de maior ganho (pelo menos 3 no item, como a PR fazia), mais o **filtro de
+  requisitos** com a Força, a Destreza e a Inteligência da build (sem ele, o capacete da build de teste trouxe 10 de 10
+  tiaras que a build não veste). Com 12 + categoria + raridade + preço + 3 atributos, o site aceitou. Capacete até 50 ex:
+  62 achados (depois de 1 ajuste), 10 simulados, 10 melhoram; anel: 10.000 achados, 20 simulados, 20 melhoram. Quem ordena
+  de verdade é a simulação no PoB2.
+- **Ficou para depois (o canvas tem):** "Outra conta do PoB2", "Exigir ou proibir um modificador" (o núcleo já monta os
+  grupos "E" e "Não"), "Avaliar uma busca sua", armas, frascos, patuás e joias na lista de slots, e as linhas do anúncio no
+  idioma do jogo (hoje saem em inglês, como o site manda para o PoB2).
+
+**Falta:** a C6 (o mantenedor no jogo; ver [TESTES_PENDENTES.md](TESTES_PENDENTES.md)), o que ficou para depois acima e,
+para o Windows, rodar o motor lá e conferir as pastas do oficial (o PoB2 portátil e o do Wine já entram pela pasta
+escolhida à mão).
 
 ---
 
@@ -1171,13 +1193,15 @@ item mostra o outro slot. A lista de textos é o [Apêndice B](#apêndice-b--os-
 
 ### Fase C4 — O comparador: a tela e o card no jogo · M
 
-- [ ] A regra do veredito no `gde-core`: números antes/depois por slot → faixa, motivos e alertas (resistência abaixo do
+- [x] A regra do veredito no `gde-core`: números antes/depois por slot → faixa, motivos e alertas (resistência abaixo do
       máximo, requisito não atendido, linhas do item não lidas). Limiares numa tabela só.
-- [ ] Item em português pelo `item_lang.rs`, com as linhas não traduzidas contadas e mostradas no card.
-- [ ] O card como overlay novo no `--overlays` (pelo `wire.rs`), com o desenho da C3.
-- [ ] A entrada escolhida na C3. Uma tecla do jogador = uma ação: copiar o item é a única ação no jogo.
-- [ ] A tela: pasta do PoB2, perfis, configuração ativa, resumo da build, testar item colado.
-- [ ] Textos em `assets/i18n/pt-BR.lang` e `en.lang`, a mesma chave nos dois.
+- [x] Item em português pelo `item_lang.rs`, com as linhas não traduzidas contadas e mostradas no card.
+- [x] O card no `--overlays` (pelo `wire.rs`), com o desenho da C3: mora na janela de preço (o mesmo lugar e o mesmo jeito
+      de fechar), em vez de um overlay novo.
+- [x] A entrada escolhida na C3. Uma tecla do jogador = uma ação: copiar o item é a única ação no jogo.
+- [x] A tela: pasta do PoB2, builds, resumo da build, testar item colado. **Os perfis e a configuração ativa (Item set, Tree
+      set, Loadout) ficaram para depois.**
+- [x] Textos em `assets/i18n/app/pob.*.lang`, a mesma chave nos dois.
 
 **Testes:** `cargo test -p gde-core veredito`, os itens em português de `crates/gde-core/tests/itens/` passando pela
 tradução, e capturas (`GDE_SNAPSHOT_DIR` + `GDE_TAB`) do card e da tela nos dois idiomas.
@@ -1187,20 +1211,25 @@ jogo.
 
 ### Fase C5 — A busca de upgrades no trade · M a G
 
-- [ ] No motor: o piloto do gerador de busca (pesos por slot, item sob o mouse equipado só na memória e desfeito depois) e a
+- [x] No motor: o piloto do gerador de busca (pesos por slot, item sob o mouse equipado só na memória e desfeito depois) e a
       avaliação dos anúncios (anúncio → texto de item do PoB2 → antes/depois).
-- [ ] No `gde-core`: a montagem da busca anônima, a estimativa de complexidade, o recuo (no máximo uma nova tentativa), a
-      ordenação (ganho, ganho por preço, menor preço, maior DPS, maior EHP) e a conversão de preço pelos preços do
-      poe.ninja.
-- [ ] No `gde-net`: o lote pelo `RateGate`, com progresso, botão de parar e o limite de páginas.
-- [ ] A subtela com o desenho da C3: filtros, progresso, lista, card do candidato, "Buscar por <preço>" (abre a busca exata
-      no site, como a checagem de preço já abre) e "Testar no Comparador".
-- [ ] O botão "Buscar upgrade" no popup da omnikey.
+- [x] No `gde-core`: a montagem da busca anônima (contagem, não pesos: ver o Andamento), o orçamento de filtros, o recuo (no
+      máximo uma nova tentativa), o ajuste (no máximo 2), a ordenação (ganho, ganho por preço, menor preço, maior DPS, maior
+      EHP) e a conversão de preço pelos preços do poe.ninja.
+- [x] No `gde-net`: o lote pelos mesmos limites da checagem de preço, esperando o que o site manda (até 60 s), com
+      progresso, botão de parar e o limite de páginas; 429 encerra com o que chegou.
+- [x] A subtela com o desenho da C3: filtros, progresso, lista, card do candidato, "Buscar por <preço>" (uma busca do mesmo
+      vendedor, base e preço, aberta no site) e "Abrir em Comparar". **Fora:** "Outra conta do PoB2", "Exigir ou proibir
+      um modificador" e "Avaliar uma busca sua".
+- [x] O botão "Buscar upgrade" no popup da omnikey (o slot sai da classe do item).
 
-**Testes:** `cargo test -p gde-core busca_upgrade` (montagem, complexidade, recuo, ordenação) e `cargo test -p gde-net lote`
-com transporte de mentira (limites, 429, parar no meio).
+**Testes:** `cargo test -p gde-core pob_upgrade` (montagem, orçamento, recuo, ajuste, ordenação) e `cargo test -p gde-net
+lote` com um site de mentira (páginas, espera, 429, parar no meio). A tela: `cargo run -p gde-ui --example pob_upgrade`. A
+busca de verdade, sem tela: `cargo run -p gde-ui --example buscar_upgrade -- <pasta do PoB2> <build.xml> Helmet`.
 
-**Aceite:** uma busca de capacete e uma de anel no site de verdade, sem 429, com os candidatos simulados batendo com o PoB2.
+**Aceite:** uma busca de capacete e uma de anel no site de verdade, sem 429 (feitas em 05/12/2026 pelo exemplo
+`buscar_upgrade`; resultado no Andamento). **Não conferido:** os números de um candidato contra o tooltip do PoB2 aberto
+(cada candidato passa pelo mesmo `evaluate` da C4).
 
 ### Fase C6 — Conferir no jogo, documentar e creditar · P
 

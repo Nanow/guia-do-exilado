@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Última atualização: 04/12/2026 · app em **Rust**, só Linux · versão **0.8.0** (04/12/2026: tag `v0.8.0`,
+Última atualização: 05/12/2026 · app em **Rust**, só Linux · versão **0.8.0** (04/12/2026: tag `v0.8.0`,
 Release pelo `release.yml`; a primeira do app em Rust foi a 0.7.0, em 03/12/2026).
 
 Ponto de partida para retomar o trabalho, inclusive num chat novo. **Mantenha-o curto**: o que não for estado atual tem lugar
@@ -17,8 +17,8 @@ próprio, listado em "Onde está cada coisa".
 3. **Pouco foi usado dentro do jogo:** o HUD, em 01/12/2026 (aparecer por cima do jogo, as setas, fechar e religar,
    arrastar, o foco indo e voltando), e em 03/12/2026 duas checagens de preço, o menu de regex e os atalhos do sistema
    chegando ao Guia. O que falta conferir: [TESTES_PENDENTES.md](TESTES_PENDENTES.md).
-4. **Testes:** `cargo test --workspace --tests` com 1.395 testes passando (33 do `gde-importar`), e `cargo clippy --workspace --all-targets -- -D warnings`
-   limpo (04/12/2026, num contêiner `rust:1.100.1` com os pacotes da CI).
+4. **Testes:** `cargo test --workspace --tests` com 1.490 testes passando, e `cargo clippy --workspace --all-targets -- -D
+   warnings` limpo (05/12/2026, nesta máquina, no ramo `comparador-c4-c5`).
 5. **Mantido por Nanow desde 02/12/2026**, em `github.com/Nanow/guia-do-exilado`. O atualizador lê as Releases daqui, e não
    as do app 0.6.0 em Electron: publicar aqui não afeta quem usa aquele app no Windows. Subir só quando o mantenedor mandar.
 
@@ -55,7 +55,25 @@ avançar a etapa vão no retrato do HUD (`prev_key`, `next_key`), para o aviso d
 waystone, os modificadores de atenção também mudam de nota com um clique (antes ficavam fora dela). Conferido em captura, nos
 dois idiomas; **nada foi usado dentro do jogo.**
 
-## PoB2 (Alpha) em Ferramentas, 04/12/2026, sem teste no jogo
+## Aba PoB2: o comparador (C4) e a busca de upgrades (C5), 05/12/2026, sem teste no jogo
+
+O PoB2 saiu de Ferramentas e virou uma aba própria, entre Craft e Economia, com duas subabas
+([PLANO_COMPARADOR_POB2.md](PLANO_COMPARADOR_POB2.md), "Andamento"):
+
+- **Comparar:** a pasta do PoB2, as builds, o resumo e o "Testar um item" (colar o Ctrl+C do jogo). No jogo, o atalho
+  `hotkeys.pobCompare` copia o item sob o mouse e mostra o **card** no lugar da janela de preço, com uma das quatro faixas
+  (melhora, troca, quase igual, piora) e os números do PoB2; a tecla de novo no mesmo item mostra o outro slot. O popup de
+  item ganhou "Na sua build" (Comparar no PoB2, Buscar upgrade).
+- **Buscar upgrade:** o PoB2 calcula os pesos do slot, o site de trade devolve os anúncios (sem login: até 12
+  modificadores numa busca de contagem, mais os atributos da build) e cada anúncio volta ao PoB2. Progresso, botão de
+  parar, lista com o veredito, "Buscar por <preço>" e "Abrir em Comparar". Conferido com buscas de verdade (capacete e
+  anel, sem 429) e em captura nos dois idiomas.
+
+Ficou para depois: a configuração da build (Item set, Tree set, Loadout), os perfis com código e o `pobb.in`, "Outra conta
+do PoB2", exigir ou proibir modificador, "Avaliar uma busca sua", e armas, frascos, patuás e joias na busca. **Nada foi
+usado dentro do jogo** (a C6, com o mantenedor: [TESTES_PENDENTES.md](TESTES_PENDENTES.md), seção 9).
+
+## PoB2 (Alpha), 04/12/2026, sem teste no jogo
 
 Começo do comparador com o Path of Building 2 ([PLANO_COMPARADOR_POB2.md](PLANO_COMPARADOR_POB2.md), "Andamento"), no
 "modo ponte": o Guia usa o PoB2 que o jogador instalou. A subaba nova acha o PoB2 (no Linux, o Rusty PoB do Flathub ou o
@@ -67,9 +85,8 @@ vale no lugar da procura.
 **O motor (Fase C2):** o crate `gde-pob` roda o PoB2 instalado num LuaJIT embutido (`mlua`, modo seguro), no processo
 `guia-do-exilado --pob`, aberto só quando pedido, com prazo, reabertura depois de queda e fechamento quando parado. Carrega
 uma build e compara um item (texto do jogo em inglês) em cada slot onde ele cabe, com os mesmos números do PoB2. O Lua só
-lê arquivos pela cerca: a pasta do PoB2, sem `userdata/` e sem o `Settings.xml`; não grava nada. **Ainda não tem tela:**
-só o exemplo `cargo run -p gde-pob --example avaliar`, conferido com o PoB2 0.23.1 desta máquina. O `.exe` do motor
-compila para Windows; não foi rodado.
+lê arquivos pela cerca: a pasta do PoB2, sem `userdata/` e sem o `Settings.xml`; não grava nada. Conferido com o PoB2
+0.23.1 desta máquina (`cargo run -p gde-pob --example avaliar`). O `.exe` do motor compila para Windows; não foi rodado.
 
 ## Corrigido em 02/12/2026, sem teste no jogo
 
@@ -108,10 +125,8 @@ vez da "(Local)". Hoje 856 de 858 linhas acham; as duas que sobram o site não t
   janela comum, que também é a reserva do GNOME), o `cargo xtask pacotes` no lugar do script bash (com o `.exe` portátil e
   o instalador NSIS), e os pequenos (`.gitattributes`, `.exe` sem console, a pasta da 0.6.0 no Windows com os dois nomes).
   A bateria inteira compilada para Windows passa no Wine (1.311 testes); nada disso foi aberto num Windows de verdade.
-- **Comparador com o PoB2:** o resto da C2 (perfis por código Base64 e `pobb.in`, presets, `hotkeys.pobCompare`) e
-  comparar um item colado na subaba PoB2 (Alpha); depois o card no jogo e a busca no trade, com o desenho da C3, aprovado em
-  04/12/2026 (aba própria "PoB2", quatro faixas de veredito; textos no Apêndice B do
-  [PLANO_COMPARADOR_POB2.md](PLANO_COMPARADOR_POB2.md)).
+- **Comparador com o PoB2:** a C6 (o mantenedor no jogo, [TESTES_PENDENTES.md](TESTES_PENDENTES.md), seção 9) e o que
+  ficou para depois da C4 e da C5 ([PLANO_COMPARADOR_POB2.md](PLANO_COMPARADOR_POB2.md), "Andamento").
 - Profit Calculator (hoje "em breve" em Ferramentas), o resto do Craft e as próximas fases da checagem de preço.
 
 ## Onde está cada coisa

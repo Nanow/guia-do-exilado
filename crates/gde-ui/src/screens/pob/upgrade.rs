@@ -69,7 +69,7 @@ pub enum Message {
     ClearItem,
     Start,
     Stop,
-    /// "mudar filtros": volta aos filtros sem perder os resultados.
+    /// "Mudar filtros": volta aos filtros sem perder os resultados.
     Edit,
     Select(usize),
     ShowAll,
@@ -613,12 +613,19 @@ impl State {
             summary.push(dict.tp("pob.trade.res.upTo", &[("price", &price_text(&price, lang))]));
         }
         summary.push(plural(dict, "pob.trade.res.pages", usize::from(found.pages)));
-        let line = row![
-            text(summary.join(" · ")).font(tk::body_font()).size(theme.fs(Fs::Md)).color(tk::MUTED),
-            widgets::link(theme, dict.t("pob.trade.res.change"), Message::Edit),
-        ]
-        .spacing(theme.px(10.0))
-        .align_y(Alignment::Center);
+        // O resumo dos filtros numa faixa, com o botão de mudá-los na ponta (canvas "Buscar upgrade — resultados,
+        // ajustes", proposta A): o link apagado no fim do texto apagado se perdia nele.
+        let line = container(
+            row![
+                text(summary.join(" · ")).font(tk::body_font()).size(theme.fs(Fs::Md)).color(tk::TEXT_2).width(Length::Fill),
+                widgets::small_action_btn(theme, Icon::Sliders, dict.t("pob.trade.res.change"), Message::Edit),
+            ]
+            .spacing(theme.px(12.0))
+            .align_y(Alignment::Center),
+        )
+        .padding(Padding { top: theme.px(6.0), right: theme.px(6.0), bottom: theme.px(6.0), left: theme.px(16.0) })
+        .width(Length::Fill)
+        .style(tile_style);
 
         let tally = counts(&found.candidates);
         let sorts = sort_choices(dict);
@@ -688,7 +695,7 @@ impl State {
                     .font(tk::body_font())
                     .size(theme.fs(Fs::Sm))
                     .color(tk::MUTED),
-                    widgets::link(theme, dict.t("pob.trade.res.showAll"), Message::ShowAll),
+                    widgets::accent_link(theme, dict.t("pob.trade.res.showAll"), Message::ShowAll),
                 ]
                 .spacing(theme.px(8.0))
                 .align_y(Alignment::Center),
@@ -851,8 +858,16 @@ fn presence_text(dict: Dictionary, presence: Presence) -> String {
     })
 }
 
-fn chip<'a>(theme: Theme, label: String, color: Color) -> Element<'a, Message> {
-    container(text(label).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(color).wrapping(text::Wrapping::None))
+/// Um selo da lista; `up` põe a seta de uma diferença depois do texto (`Some(true)`: subiu).
+fn chip<'a>(theme: Theme, label: String, color: Color, up: Option<bool>) -> Element<'a, Message> {
+    let mut face = Row::new()
+        .spacing(theme.px(4.0))
+        .align_y(Alignment::Center)
+        .push(text(label).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(color).wrapping(text::Wrapping::None));
+    if let Some(up) = up {
+        face = face.push(widgets::delta_mark(theme, up, color));
+    }
+    container(face)
         .padding(Padding::from([0.0, theme.px(10.0)]))
         .style(|_| container::Style {
             border: Border { color: tk::LINE_2, width: 1.0, radius: Radius::new(999.0) },
@@ -941,14 +956,14 @@ fn list_item<'a>(
     match &candidate.verdict {
         Some(verdict) => {
             let gain = dict.tp("pob.trade.res.gain", &[("pct", &pct(verdict.score, lang))]);
-            chips = chips.push(chip(theme, format!("{band} · {gain}"), band_color));
+            chips = chips.push(chip(theme, format!("{band} · {gain}"), band_color, None));
             for (key, value) in [("pob.stat.dps", verdict.damage_pct), ("pob.stat.ehp", verdict.defence_pct)] {
                 if let Some(value) = value.filter(|v| v.abs() >= 0.05) {
-                    let arrow = if value > 0.0 { "▲" } else { "▼" };
                     chips = chips.push(chip(
                         theme,
-                        format!("{} {} {arrow}", dict.t(key), pct(value, lang)),
+                        format!("{} {}", dict.t(key), pct(value, lang)),
                         delta_color(value),
+                        Some(value > 0.0),
                     ));
                 }
             }
@@ -957,10 +972,11 @@ fn list_item<'a>(
                     theme,
                     dict.tp("pob.trade.res.capLost", &[("stat", &dict.t(cap_label(row.stat)))]),
                     tk::WARN,
+                    None,
                 ));
             }
         }
-        None => chips = chips.push(chip(theme, band, band_color)),
+        None => chips = chips.push(chip(theme, band, band_color, None)),
     }
     let content = column![
         row![

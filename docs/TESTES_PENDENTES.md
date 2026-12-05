@@ -149,6 +149,9 @@ Antes de começar: na aba **PoB2 → Comparar**, escolher a build (o PoB2 do Fla
 - [ ] **A subaba Buscar upgrade:** uma busca de capacete e uma de anel pelo botão **Buscar upgrades**, com preço máximo. O
       progresso anda, o **Parar** no meio guarda o que chegou, a lista traz o veredito, e o `debug.log` não tem 429. A liga
       é a de Configurações → Preço.
+- [ ] **Os resultados:** o preço vem com o ícone da moeda (exalted, divine, chaos e as outras que o site mandar);
+      **Mudar filtros**, na ponta do resumo, volta aos filtros sem perder a busca; as setas de DPS e EHP ficam pequenas e
+      legíveis no tamanho de texto que você usa.
 - [ ] **Os botões do candidato:** **Buscar por <preço>** abre no navegador a busca daquele anúncio (o vendedor aparece);
       **Abrir em Comparar** leva o item à subaba Comparar; **Copiar o item** copia o texto (colado no PoB2, em "Create custom
       item from text", sai o mesmo item?).

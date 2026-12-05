@@ -811,6 +811,13 @@ pub fn emblem<'a, M: 'a>(theme: Theme, name: Icon, size: f32, color: Color) -> E
     traced(theme, name, size, 0.9, color)
 }
 
+/// A seta de uma diferença, ao lado do número (`up`: subiu): o chevron de traço com uns 60% da altura do texto.
+/// O triângulo cheio (▲▼) não existe nas fontes do app; vinha de outra, da altura das letras, e pesava mais que o
+/// número. O traço é mais grosso que o dos ícones porque, neste tamanho, o normal some.
+pub fn delta_mark<'a, M: 'a>(theme: Theme, up: bool, color: Color) -> Element<'a, M> {
+    traced(theme, if up { Icon::ChevronUp } else { Icon::ChevronDown }, theme.px(11.0), 2.6, color)
+}
+
 fn traced<'a, M: 'a>(
     theme: Theme,
     name: Icon,
@@ -1276,6 +1283,34 @@ pub fn link<'a, M: Clone + 'a>(theme: Theme, label: String, message: M) -> Eleme
             text_color: if Touch::of(status).lit() { tk::EMBER } else { tk::MUTED },
             ..Default::default()
         })
+        .into()
+}
+
+/// O link que precisa ser visto: cobre claro, brasa com o mouse em cima (a cor de link do design system). Para a
+/// ação no fim de uma linha de texto apagado, como o "Mostrar todos" da busca de upgrades, que no [`link`] apagado
+/// se perdia no texto. O [`link`] fica para o que é secundário (limpar, fechar).
+pub fn accent_link<'a, M: Clone + 'a>(theme: Theme, label: String, message: M) -> Element<'a, M> {
+    button(text(label).font(tk::body_font()).size(theme.fs(Fs::Sm)))
+        .padding(0)
+        .on_press(message)
+        .style(|_, status| button::Style {
+            background: None,
+            text_color: if Touch::of(status).lit() { tk::EMBER } else { tk::COPPER_2 },
+            ..Default::default()
+        })
+        .into()
+}
+
+/// O botão comum, mais baixo, com um ícone na frente: cabe dentro de uma faixa (o "Mudar filtros" na ponta do
+/// resumo da busca de upgrades).
+pub fn small_action_btn<'a, M: Clone + 'a>(theme: Theme, icon: Icon, label: String, message: M) -> Element<'a, M> {
+    let face = row![glyph(theme, icon, theme.px(16.0), tk::TEXT_2), text(label).font(tk::body_font()).size(theme.fs(Fs::Md))]
+        .spacing(theme.px(8.0))
+        .align_y(iced::Alignment::Center);
+    button(face)
+        .padding(Padding::from([theme.px(6.0), theme.px(16.0)]))
+        .on_press(message)
+        .style(|_, status| surface_skin(Touch::of(status)))
         .into()
 }
 

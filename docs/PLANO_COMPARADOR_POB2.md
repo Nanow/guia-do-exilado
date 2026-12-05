@@ -1171,7 +1171,8 @@ lote, lista, card do candidato).
       (`ornaments::sweep`) e a borda na cor do veredito, com os tokens que já existem (`OK`, `EDGE`, `WARN`, `DANGER`,
       `MUTED`).
 - [x] Poucas faixas de veredito no lugar dos 23 níveis, com o motivo escrito embaixo.
-- [x] Diferença com sinal e seta, não só cor (`+12% ▲`, `−4% ▼`), números alinhados.
+- [x] Diferença com sinal e seta, não só cor (`+12% ▲`, `−4% ▼`), números alinhados. Na tela, a seta é o chevron de traço
+      pequeno (`widgets::delta_mark`), não o caractere: ver o ajuste dos resultados na C5.
 - [x] Nada que dependa de clique para o essencial: em tela cheia o clique não chega. Veredito, as três maiores diferenças e o
       slot aparecem sem clicar; trocar de slot e abrir detalhes também pela tecla.
 - [x] Onde fica a tela (aba própria ou Ferramentas): desenhar as duas. Escolhida a aba própria.
@@ -1222,6 +1223,11 @@ jogo.
       vendedor, base e preço, aberta no site) e "Abrir em Comparar". **Fora:** "Outra conta do PoB2", "Exigir ou proibir
       um modificador" e "Avaliar uma busca sua".
 - [x] O botão "Buscar upgrade" no popup da omnikey (o slot sai da classe do item).
+- [x] Ajuste dos resultados (05/12/2026, a pedido, escolhido no canvas "Buscar upgrade — resultados, ajustes"): o resumo
+      dos filtros numa faixa com o botão "Mudar filtros" (ícone de ajustes) na ponta, no lugar do link apagado no fim do
+      texto apagado; as setas dos selos de DPS e EHP viram o chevron de traço pequeno (`widgets::delta_mark`), porque o
+      ▲▼ não existe nas fontes do app e vinha de outra, da altura das letras; "Mostrar todos" e "Todas as diferenças" (este
+      no veredito, que serve também ao card no jogo e à subaba Comparar) em cobre claro (`widgets::accent_link`).
 
 **Testes:** `cargo test -p gde-core pob_upgrade` (montagem, orçamento, recuo, ajuste, ordenação) e `cargo test -p gde-net
 lote` com um site de mentira (páginas, espera, 429, parar no meio). A tela: `cargo run -p gde-ui --example pob_upgrade`. A
@@ -1751,7 +1757,7 @@ os `{game:exalted orb}`, `{game:divine orb}` e `{game:chaos orb}` que já existe
 | `pob.trade.res.title.1` / `.n` | 1 anúncio simulado / {n} anúncios simulados | 1 listing simulated / {n} listings simulated | novo |
 | `pob.trade.res.found` | de {n} encontrados | of {n} found | novo |
 | `pob.trade.res.better.1` / `.n` | 1 melhora a build / {n} melhoram a build | 1 improves the build / {n} improve the build | novo |
-| `pob.trade.res.change` | mudar filtros | change filters | novo |
+| `pob.trade.res.change` | Mudar filtros | Change filters | novo |
 | `pob.trade.res.upTo` | até {price} | up to {price} | novo |
 | `pob.trade.res.pages.1` / `.n` | 1 página / {n} páginas | 1 page / {n} pages | novo |
 | `pob.trade.res.openSite` | Abrir a busca no site | Open the search on the site | novo |

@@ -324,7 +324,7 @@ pub fn verdict_view<'a, M: Clone + 'a>(theme: Theme, v: &VerdictView, on: fn(Pob
         changes = changes.push(change_row(theme, change));
     }
     if let Some(more) = &v.more {
-        changes = changes.push(container(widgets::link(theme, more.clone(), on(PobCommand::More))).padding([2, 0]));
+        changes = changes.push(container(widgets::accent_link(theme, more.clone(), on(PobCommand::More))).padding([2, 0]));
     }
     for note in &v.notes {
         changes = changes.push(say(theme, note.clone(), Fs::Xs, tk::MUTED));

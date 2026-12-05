@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/gde-core", "crates/gde-platform", "crates/gde-net", "crates/gde-ui", "crates/gde-importar", "xtask"]
+members = ["crates/gde-core", "crates/gde-platform", "crates/gde-net", "crates/gde-ui", "crates/gde-pob", "crates/gde-importar", "xtask"]
 # Os pacotes corrigidos à mão não são nossos: ficam fora dos lints do workspace (ver `vendor/LEIA.md`).
 exclude = ["vendor"]
 resolver = "2"
@@ -17,6 +17,7 @@ gde-core = { path = "crates/gde-core" }
 gde-platform = { path = "crates/gde-platform" }
 gde-net = { path = "crates/gde-net" }
 gde-ui = { path = "crates/gde-ui" }
+gde-pob = { path = "crates/gde-pob" }
 # Mesmos padrões do app atual, para o porte ser mecânico. Sem olhar-adiante: onde o TypeScript usa
 # `(?!...)`, a borda é conferida à mão.
 regex = "1"
@@ -57,6 +58,10 @@ interprocess = "2"
 # projeto pelo SVG do iced (`usvg`), então não entra crate novo.
 roxmltree = "0.20"
 open = { version = "5", features = ["shellexecute-on-windows"] }
+# O motor do Path of Building 2 (`gde-pob`): o código Lua do PoB2 instalado rodando num LuaJIT embutido (`vendored`, compilado
+# junto, sem depender do LuaJIT do sistema), no modo seguro (`Lua::new`, sem `unsafe`). MIT, como o LuaJIT; medido na sonda
+# da Fase C1 (`docs/PLANO_COMPARADOR_POB2.md`, "Andamento").
+mlua = { version = "0.12.3", features = ["luajit", "vendored"] }
 
 # ─────────────────────────── lints do workspace ───────────────────────────
 # O clippy já passava limpo por disciplina de quem escreve. Daqui em diante é a máquina que cobra:
@@ -92,6 +97,7 @@ test = false
 [dependencies]
 gde-core.workspace = true
 gde-platform.workspace = true
+gde-pob.workspace = true
 gde-ui.workspace = true
 iced.workspace = true
 

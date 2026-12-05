@@ -1,13 +1,19 @@
-//! Path of Building 2: o que o Guia lê dos arquivos dele.
+//! Path of Building 2: o que o Guia lê dos arquivos dele e o que o motor devolve.
 //!
-//! A "ponte" do comparador ([`docs/PLANO_COMPARADOR_POB2.md`]): o resumo da build salva (`.xml`) e a versão do PoB2
-//! (`manifest.xml`). Os números do resumo são os que o próprio PoB2 gravou ao salvar a build (os `PlayerStat` e
-//! `MinionStat`); recalcular, para comparar um item, é do motor, que vem depois.
+//! A "ponte" do comparador ([`docs/PLANO_COMPARADOR_POB2.md`]): o resumo da build salva (`.xml`), a versão do PoB2
+//! (`manifest.xml`) e os tipos do que o motor calcula ([`Comparison`], [`Stats`]). Os números do resumo lido do arquivo
+//! são os que o próprio PoB2 gravou ao salvar a build (os `PlayerStat` e `MinionStat`); recalcular, para comparar um item,
+//! é do motor (o crate `gde-pob`, num processo à parte), que devolve os mesmos tipos daqui. Assim a regra do veredito, que
+//! vem depois, fica neste crate e se testa sem PoB2.
 //!
 //! Nada de disco aqui: quem acha e lê os arquivos é o `gde-platform` (`pob_paths`). Os nomes de classe e ascendência
 //! ficam em inglês, como o PoB2 os grava e como a aba Builds os mostra.
 //!
 //! [`docs/PLANO_COMPARADOR_POB2.md`]: ../../../docs/PLANO_COMPARADOR_POB2.md
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
 
 use crate::UiLang;
 
@@ -29,8 +35,9 @@ pub enum BuildError {
     TooBig,
 }
 
-/// O resumo de uma build, como o PoB2 a gravou no `.xml` ([`BuildSummary::parse`]).
-#[derive(Debug, Clone, PartialEq)]
+/// O resumo de uma build: o que o PoB2 gravou no `.xml` ([`BuildSummary::parse`]) ou o que o motor acabou de calcular
+/// ([`BuildSummary::from_stats`]).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BuildSummary {
     /// A classe (`Witch`), como o PoB2 grava.
     pub class: String,
@@ -87,6 +94,18 @@ impl BuildSummary {
         })
     }
 
+    /// O resumo com os números que o motor calculou (as chaves de [`PLAYER_STATS`] e [`MINION_STATS`]).
+    pub fn from_stats(class: &str, ascendancy: &str, level: u32, stats: &Stats) -> Self {
+        let pairs = |map: &BTreeMap<String, f64>| map.iter().map(|(k, v)| (k.clone(), *v)).collect();
+        Self {
+            class: class.trim().to_owned(),
+            ascendancy: no_none(ascendancy.trim().to_owned()),
+            level,
+            player: pairs(&stats.player),
+            minion: pairs(&stats.minion),
+        }
+    }
+
     /// Um número do personagem, pela chave do PoB2 (`Life`, `EnergyShield`, `TotalEHP`, `FireResist`...).
     pub fn player(&self, stat: &str) -> Option<f64> {
         find(&self.player, stat)
@@ -117,6 +136,77 @@ fn no_none(ascendancy: String) -> String {
         String::new()
     } else {
         ascendancy
+    }
+}
+
+// ─────────────────────────── o que o motor devolve ───────────────────────────
+
+/// Os números do personagem que o motor devolve, pela chave da saída do PoB2 (`build.calcsTab.mainOutput`). A mesma
+/// lista vale para o resumo da build e para o antes/depois de um item.
+pub const PLAYER_STATS: [&str; 12] = [
+    "Life",
+    "EnergyShield",
+    "Mana",
+    "Spirit",
+    "TotalEHP",
+    "Armour",
+    "Evasion",
+    "FireResist",
+    "ColdResist",
+    "LightningResist",
+    "ChaosResist",
+    "CombinedDPS",
+];
+
+/// Os números dos lacaios (`mainOutput.Minion`), quando a habilidade principal é de lacaio.
+pub const MINION_STATS: [&str; 2] = ["CombinedDPS", "Life"];
+
+/// Um conjunto de números da saída do PoB2. O que o PoB2 não calculou fica de fora (não vira zero).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Stats {
+    pub player: BTreeMap<String, f64>,
+    pub minion: BTreeMap<String, f64>,
+}
+
+impl Stats {
+    pub fn get(&self, stat: &str, minion: bool) -> Option<f64> {
+        if minion { self.minion.get(stat) } else { self.player.get(stat) }.copied()
+    }
+}
+
+/// O item comparado, como o PoB2 o leu.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ItemInfo {
+    pub name: String,
+    pub base: String,
+    /// A raridade como o PoB2 a guarda (`NORMAL`, `MAGIC`, `RARE`, `UNIQUE`, `RELIC`).
+    pub rarity: String,
+}
+
+/// O item num slot: os números da build com ele no lugar do que está lá.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SlotChange {
+    /// O nome do slot no PoB2 (`Helmet`, `Ring 1`, `Weapon 1`, `Jewel 26725`).
+    pub slot: String,
+    /// O item que sairia do slot; `None` com o slot vazio.
+    pub replacing: Option<String>,
+    pub after: Stats,
+}
+
+/// O antes e depois de um item em cada slot onde ele cabe, pela conta do tooltip do PoB2.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Comparison {
+    pub item: ItemInfo,
+    /// A build como está (é o mesmo antes para todos os slots).
+    pub before: Stats,
+    /// Na ordem do PoB2; vazia quando o item não cabe em nenhum slot ativo.
+    pub slots: Vec<SlotChange>,
+}
+
+impl Comparison {
+    /// Quanto um número muda com o item num slot (`depois - antes`); `None` se o PoB2 não calculou um dos dois.
+    pub fn delta(&self, slot: &SlotChange, stat: &str, minion: bool) -> Option<f64> {
+        Some(slot.after.get(stat, minion)? - self.before.get(stat, minion)?)
     }
 }
 
@@ -218,6 +308,32 @@ Ancestral Tiara</Item></Items>
         assert_eq!((ok.class.as_str(), ok.level), ("Witch", 0), "a raiz do PoB 1 também serve; nível sem número é 0");
         let enorme = format!("<PathOfBuilding2>{}</PathOfBuilding2>", " ".repeat(MAX_BUILD_BYTES as usize));
         assert_eq!(BuildSummary::parse(&enorme), Err(BuildError::TooBig));
+    }
+
+    #[test]
+    fn o_resumo_do_motor_e_o_antes_depois() {
+        let mut stats = Stats::default();
+        stats.player.insert("Life".into(), 1854.0);
+        stats.player.insert("CombinedDPS".into(), 0.0);
+        stats.minion.insert("CombinedDPS".into(), 19326.6);
+        let build = BuildSummary::from_stats(" Witch ", "None", 96, &stats);
+        assert_eq!((build.class.as_str(), build.ascendancy.as_str(), build.level), ("Witch", "", 96));
+        assert_eq!(build.player("Life"), Some(1854.0));
+        assert_eq!(build.dps(), vec![Dps { value: 19326.6, minion: true }]);
+
+        let mut after = stats.clone();
+        after.player.insert("Life".into(), 1974.0);
+        after.minion.remove("CombinedDPS");
+        let slot = SlotChange { slot: "Helmet".into(), replacing: Some("Old Helm".into()), after };
+        let comparison = Comparison { item: ItemInfo::default(), before: stats, slots: vec![slot.clone()] };
+        assert_eq!(comparison.delta(&slot, "Life", false), Some(120.0));
+        assert_eq!(comparison.delta(&slot, "CombinedDPS", true), None, "sem o número depois, sem diferença");
+        assert_eq!(comparison.delta(&slot, "Mana", false), None);
+        // O que vai pelo processo do motor volta igual.
+        let json = serde_json::to_string(&comparison).unwrap();
+        assert_eq!(serde_json::from_str::<Comparison>(&json).unwrap(), comparison);
+        let json = serde_json::to_string(&build).unwrap();
+        assert_eq!(serde_json::from_str::<BuildSummary>(&json).unwrap(), build);
     }
 
     #[test]

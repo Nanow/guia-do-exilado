@@ -9,6 +9,10 @@
 //! Com `--overlays` (interno: quem passa é o próprio app) este processo só desenha o HUD por cima do
 //! jogo. É separado para uma queda do driver de vídeo lá não derrubar o Guia.
 //!
+//! Com `--pob` (interno também) este processo é o motor do Path of Building 2 (`gde-pob`): roda o PoB2 instalado e conversa
+//! com o app pelo stdin e pelo stdout, sem janela e sem placa de vídeo. É separado porque o PoB2 ocupa uns 350 MB, que
+//! voltam ao sistema quando ele fecha, e uma queda do LuaJIT não derruba o Guia.
+//!
 //! No Windows, o `.exe` de release é um programa de janela, e não de console: sem isso, abrir o Guia (ou o atalho que
 //! chama `--acao`) abriria junto uma janela preta de terminal. O de depuração (`cargo run`) continua com o console,
 //! onde aparecem os erros. O que o app tem a dizer vai para o `debug.log` nos dois.
@@ -25,6 +29,10 @@ fn main() -> iced::Result {
             Err(err) => log.line(&format!("ação '{id}' não foi entregue: {err}")),
         }
         return Ok(());
+    }
+    // O motor do PoB2 não desenha nada: sai antes do preparo da placa de vídeo, que pode recomeçar o processo.
+    if gde_pob::server::is_child() {
+        std::process::exit(gde_pob::server::run_stdio());
     }
     // Daqui em diante há placa de vídeo. Antes de qualquer thread: pode recomeçar o processo.
     gde_platform::prepare_process();

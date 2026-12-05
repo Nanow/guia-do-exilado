@@ -1,0 +1,586 @@
+//! O PoB2 dentro do Rust: o código Lua da instalação do jogador num LuaJIT embutido (`mlua`, modo seguro: sem `debug`, sem
+//! `ffi`, sem módulo em C), com as funções sem tela do `lua/hospede.lua` e a ponte do `lua/ponte.lua`.
+//!
+//! **A cerca** ([`Fence`]): tudo o que o Lua abre passa por ela. Só lê arquivos da pasta do PoB2 (e da pasta de cima, no
+//! código-fonte, onde ficam o `manifest.xml` e o `runtime/lua/`); nunca a `userdata/` (as builds e o `Settings.xml`, que
+//! guarda o login do jogador na GGG), nunca um `Settings.xml`, `poe_api_response.json` ou `first.run` em lugar nenhum, e
+//! nunca grava, apaga ou renomeia. A build não é lida pelo Lua: o Rust a lê (conferindo o tamanho) e entrega o texto.
+//! O motor não muda a pasta do processo: caminho relativo do PoB2 é resolvido contra a pasta dele.
+//!
+//! Medido na sonda da Fase C1 com o PoB2 0.23.1: subir leva 1,4 s, carregar uma build 0,6 s, comparar um item 0,01 s, e o
+//! processo fica com uns 357 MB.
+
+use std::cell::Cell;
+use std::fs;
+use std::io::{Read, Write};
+use std::path::{Component, Path, PathBuf};
+use std::rc::Rc;
+use std::time::SystemTime;
+
+use mlua::chunk::ChunkMode;
+use mlua::{Function, Lua, Table, Value};
+
+use gde_core::pob::{
+    BuildSummary, Comparison, ItemInfo, SlotChange, Stats, MANIFEST_HEAD_BYTES, MAX_BUILD_BYTES, MINION_STATS, PLAYER_STATS,
+};
+
+use crate::protocol::{Code, Failure, Status};
+
+/// As funções sem tela e a cerca, do lado do Lua.
+const HOST: &str = include_str!("lua/hospede.lua");
+/// A carga da build e a comparação.
+const BRIDGE: &str = include_str!("lua/ponte.lua");
+
+/// O maior texto de item aceito. Um item copiado do jogo tem 1 a 3 KB.
+pub const MAX_ITEM_BYTES: usize = 64 * 1024;
+
+/// Quanto de cada mensagem de erro do Lua vai adiante (o rastro inteiro fica no stderr).
+const MAX_MESSAGE: usize = 600;
+
+/// O PoB2 aberto.
+pub struct Engine {
+    lua: Lua,
+    program: PathBuf,
+    version: Option<String>,
+    build: Option<Loaded>,
+    fence: Rc<Fence>,
+}
+
+/// A build carregada e o selo do arquivo quando foi lida (para recarregar se ele mudar).
+struct Loaded {
+    path: PathBuf,
+    stamp: Stamp,
+}
+
+type Stamp = (Option<SystemTime>, u64);
+
+impl Engine {
+    /// Sobe o PoB2 da pasta (a da `Launch.lua`).
+    pub fn open(program: &Path) -> Result<Self, Failure> {
+        let program = std::path::absolute(program).unwrap_or_else(|_| program.to_path_buf());
+        if !program.join("Launch.lua").is_file() {
+            return Err(Failure::new(Code::PobPathInvalid, format!("sem a Launch.lua em {}", program.display())));
+        }
+        let fence = Rc::new(Fence::new(&program));
+        let lua = Lua::new();
+        install(&lua, &fence).map_err(|err| lua_failure(Code::PobBootFailed, &err))?;
+        lua.load(HOST).set_name("@gde/hospede.lua").exec().map_err(|err| lua_failure(Code::PobBootFailed, &err))?;
+        lua.load(BRIDGE).set_name("@gde/ponte.lua").exec().map_err(|err| lua_failure(Code::PobBootFailed, &err))?;
+        let version = fence.roots.iter().find_map(|root| read_version(&root.join("manifest.xml")));
+        Ok(Self { lua, program, version, build: None, fence })
+    }
+
+    pub fn program(&self) -> &Path {
+        &self.program
+    }
+
+    pub fn status(&self) -> Status {
+        Status {
+            program: Some(self.program.clone()),
+            version: self.version.clone(),
+            build: self.build.as_ref().map(|b| b.path.clone()),
+        }
+    }
+
+    /// Quantas aberturas de arquivo a cerca recusou desde que o PoB2 subiu (para o registro e os testes).
+    pub fn denied(&self) -> usize {
+        self.fence.denied.get()
+    }
+
+    /// Carrega a build `.xml` e devolve o resumo calculado agora pelo PoB2.
+    pub fn load_build(&mut self, path: &Path) -> Result<BuildSummary, Failure> {
+        self.build = None;
+        let xml = read_build(path)?;
+        // Antes do PoB2: recusa o que nem é build, com a mensagem do Guia.
+        BuildSummary::parse(&xml).map_err(|err| Failure::new(Code::BuildParseFailed, format!("{err:?}")))?;
+        let name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let load: Function = self.global("gde_load_build")?;
+        let (ok, message): (Option<bool>, Option<String>) =
+            load.call((xml, name)).map_err(|err| lua_failure(Code::BuildParseFailed, &err))?;
+        if ok != Some(true) {
+            return Err(Failure::new(Code::BuildParseFailed, short(message.as_deref().unwrap_or("o PoB2 recusou a build"))));
+        }
+        self.build = Some(Loaded { path: path.to_path_buf(), stamp: stamp(path) });
+        self.summary()
+    }
+
+    /// Garante a build carregada: carrega se for outra, se ainda não houver, ou se o arquivo mudou desde a carga (o
+    /// jogador salvou no PoB2). Devolve o resumo quando recarregou.
+    pub fn ensure_build(&mut self, path: &Path) -> Result<Option<BuildSummary>, Failure> {
+        let fresh = self.build.as_ref().is_some_and(|b| b.path == path && b.stamp == stamp(path));
+        if fresh { Ok(None) } else { self.load_build(path).map(Some) }
+    }
+
+    /// O resumo da build carregada.
+    pub fn summary(&self) -> Result<BuildSummary, Failure> {
+        if self.build.is_none() {
+            return Err(Failure::new(Code::NoBuildLoaded, "nenhuma build carregada"));
+        }
+        let read = || -> mlua::Result<BuildSummary> {
+            let table: Table = self.lua.globals().get::<Function>("gde_summary")?.call(())?;
+            let class = table.get::<Option<String>>("class")?.unwrap_or_default();
+            let ascendancy = table.get::<Option<String>>("ascendancy")?.unwrap_or_default();
+            let level = table.get::<Option<f64>>("level")?.unwrap_or(0.0).clamp(0.0, 100.0) as u32;
+            let stats = read_stats(table.get::<Option<Table>>("stats")?)?;
+            Ok(BuildSummary::from_stats(&class, &ascendancy, level, &stats))
+        };
+        read().map_err(|err| lua_failure(Code::CalcFailed, &err))
+    }
+
+    /// Compara um item copiado (em inglês) com a build carregada, em cada slot onde ele cabe.
+    pub fn evaluate(&mut self, item: &str) -> Result<Comparison, Failure> {
+        if self.build.is_none() {
+            return Err(Failure::new(Code::NoBuildLoaded, "nenhuma build carregada"));
+        }
+        if item.trim().is_empty() || item.len() > MAX_ITEM_BYTES {
+            return Err(Failure::new(Code::InvalidInput, "texto de item vazio ou grande demais"));
+        }
+        let text = item.replace("\r\n", "\n");
+        let evaluate: Function = self.global("gde_evaluate")?;
+        let (value, code, message): (Value, Option<String>, Option<String>) =
+            evaluate.call(text).map_err(|err| lua_failure(Code::CalcFailed, &err))?;
+        let Value::Table(table) = value else {
+            let code = match code.as_deref() {
+                Some("ITEM_PARSE_FAILED") => Code::ItemParseFailed,
+                Some("ITEM_UNSUPPORTED") => Code::ItemUnsupported,
+                _ => Code::CalcFailed,
+            };
+            return Err(Failure::new(code, short(message.as_deref().unwrap_or("sem resposta da ponte"))));
+        };
+        read_comparison(&table).map_err(|err| lua_failure(Code::CalcFailed, &err))
+    }
+
+    fn global(&self, name: &str) -> Result<Function, Failure> {
+        self.lua.globals().get::<Function>(name).map_err(|err| lua_failure(Code::PobBootFailed, &err))
+    }
+}
+
+/// Lê a build do disco conferindo o tamanho antes.
+fn read_build(path: &Path) -> Result<String, Failure> {
+    let missing = || Failure::new(Code::BuildNotFound, format!("não abriu {}", path.display()));
+    let size = fs::metadata(path).map_err(|_| missing())?.len();
+    if size > MAX_BUILD_BYTES {
+        return Err(Failure::new(Code::BuildTooBig, format!("{size} bytes")));
+    }
+    fs::read_to_string(path).map_err(|_| missing())
+}
+
+fn stamp(path: &Path) -> Stamp {
+    fs::metadata(path).map(|m| (m.modified().ok(), m.len())).unwrap_or((None, 0))
+}
+
+/// A versão do começo do `manifest.xml`.
+fn read_version(path: &Path) -> Option<String> {
+    let mut head = Vec::with_capacity(MANIFEST_HEAD_BYTES);
+    fs::File::open(path).ok()?.take(MANIFEST_HEAD_BYTES as u64).read_to_end(&mut head).ok()?;
+    gde_core::pob::manifest_version(&String::from_utf8_lossy(&head))
+}
+
+/// As funções que o Rust dá ao Lua antes do `hospede.lua`.
+fn install(lua: &Lua, fence: &Rc<Fence>) -> mlua::Result<()> {
+    let globals = lua.globals();
+
+    let gate = fence.clone();
+    globals.set(
+        "gde_allow",
+        lua.create_function(move |_, (path, mode): (String, Option<String>)| {
+            let write = mode.as_deref().is_some_and(|m| m.contains(['w', 'a', '+']));
+            Ok(match gate.check(&path, write) {
+                Ok(real) => (Some(real.to_string_lossy().into_owned()), None),
+                Err(why) => (None, Some(format!("{path}: {why}"))),
+            })
+        })?,
+    )?;
+
+    // O `loadfile` com a cerca e sem a linha "#@" do começo (mantendo a quebra, para os números de linha baterem). Só
+    // texto: nada de bytecode.
+    let gate = fence.clone();
+    globals.set(
+        "loadfile",
+        lua.create_function(move |lua, path: String| {
+            let real = match gate.check(&path, false) {
+                Ok(real) => real,
+                Err(why) => return Ok((None, Some(format!("{path}: {why}")))),
+            };
+            let mut source = match fs::read(&real) {
+                Ok(bytes) => bytes,
+                Err(err) => return Ok((None, Some(format!("{path}: {err}")))),
+            };
+            if source.first() == Some(&b'#') {
+                let end = source.iter().position(|&b| b == b'\n').unwrap_or(source.len());
+                source.drain(..end);
+            }
+            match lua.load(source).set_name(format!("@{path}")).set_mode(ChunkMode::Text).into_function() {
+                Ok(function) => Ok((Some(function), None::<String>)),
+                Err(err) => Ok((None, Some(err.to_string()))),
+            }
+        })?,
+    )?;
+
+    globals.set(
+        "gde_log",
+        lua.create_function(|_, text: String| {
+            let mut err = std::io::stderr().lock();
+            for line in text.lines().filter(|l| !l.trim().is_empty()) {
+                let _ = writeln!(err, "[pob] {line}");
+            }
+            Ok(())
+        })?,
+    )?;
+
+    globals.set("GDE_PACKAGE_PATH", fence.package_path())?;
+    let stats = lua.create_table()?;
+    stats.set("player", lua.create_sequence_from(PLAYER_STATS)?)?;
+    stats.set("minion", lua.create_sequence_from(MINION_STATS)?)?;
+    globals.set("GDE_STATS", stats)?;
+    Ok(())
+}
+
+fn read_stats(table: Option<Table>) -> mlua::Result<Stats> {
+    let mut stats = Stats::default();
+    let Some(table) = table else { return Ok(stats) };
+    for (side, map) in [("player", &mut stats.player), ("minion", &mut stats.minion)] {
+        let Some(values) = table.get::<Option<Table>>(side)? else { continue };
+        for pair in values.pairs::<String, f64>() {
+            let (key, value) = pair?;
+            if value.is_finite() {
+                map.insert(key, value);
+            }
+        }
+    }
+    Ok(stats)
+}
+
+fn read_comparison(table: &Table) -> mlua::Result<Comparison> {
+    let item = table.get::<Table>("item")?;
+    let text = |t: &Table, key: &str| -> mlua::Result<String> { Ok(t.get::<Option<String>>(key)?.unwrap_or_default()) };
+    let mut slots = Vec::new();
+    for slot in table.get::<Table>("slots")?.sequence_values::<Table>() {
+        let slot = slot?;
+        slots.push(SlotChange {
+            slot: text(&slot, "slot")?,
+            replacing: slot.get::<Option<String>>("replacing")?,
+            after: read_stats(slot.get::<Option<Table>>("after")?)?,
+        });
+    }
+    Ok(Comparison {
+        item: ItemInfo { name: text(&item, "name")?, base: text(&item, "base")?, rarity: text(&item, "rarity")? },
+        before: read_stats(table.get::<Option<Table>>("before")?)?,
+        slots,
+    })
+}
+
+fn lua_failure(code: Code, err: &mlua::Error) -> Failure {
+    let text = err.to_string();
+    let _ = writeln!(std::io::stderr().lock(), "[pob] {text}");
+    Failure::new(code, short(&text))
+}
+
+/// A mensagem cortada (no limite de caractere, não de byte).
+fn short(text: &str) -> String {
+    let text = text.trim();
+    match text.char_indices().nth(MAX_MESSAGE) {
+        Some((cut, _)) => format!("{}…", &text[..cut]),
+        None => text.to_owned(),
+    }
+}
+
+// ─────────────────────────────── a cerca ───────────────────────────────
+
+/// O que o Lua pode abrir.
+struct Fence {
+    /// A pasta do PoB2 (a da `Launch.lua`): caminho relativo é dela.
+    base: PathBuf,
+    /// Onde o Lua pode ler: a pasta do PoB2 e, no código-fonte (`.../src`), a de cima.
+    roots: Vec<PathBuf>,
+    denied: Cell<usize>,
+}
+
+/// Arquivos que o Lua nunca abre, em pasta nenhuma: o login do jogador, a resposta da API da conta e o marcador de
+/// instalação nova (que faria o PoB2 tentar se atualizar).
+const RESERVED: [&str; 3] = ["settings.xml", "poe_api_response.json", "first.run"];
+
+/// A pasta das coisas do jogador no Rusty PoB (as builds e o `Settings.xml`): o motor não precisa de nada dela.
+const PRIVATE_DIR: &str = "userdata";
+
+/// O que o Lua ouve quando a cerca recusa: o mesmo que ouviria de um arquivo que não existe (ou sem permissão, para
+/// gravar), para o PoB2 seguir o caminho dele de "arquivo ausente".
+const NOT_FOUND: &str = "No such file or directory";
+const NO_WRITE: &str = "Permission denied";
+
+impl Fence {
+    fn new(program: &Path) -> Self {
+        let mut roots = vec![program.to_path_buf()];
+        if program.file_name().is_some_and(|name| name.eq_ignore_ascii_case("src")) {
+            roots.extend(program.parent().map(Path::to_path_buf));
+        }
+        Self { base: program.to_path_buf(), roots, denied: Cell::new(0) }
+    }
+
+    /// O caminho de verdade que o Lua pode abrir, ou o motivo da recusa (contada em [`Fence::denied`]).
+    fn check(&self, path: &str, write: bool) -> Result<PathBuf, &'static str> {
+        let verdict = self.decide(path, write);
+        if let Err(why) = verdict {
+            self.denied.set(self.denied.get() + 1);
+            // Só o caminho pedido pelo PoB2, nunca conteúdo: para saber o que ele tentou.
+            let _ = writeln!(std::io::stderr().lock(), "[pob] cerca recusou {path:?} ({why})");
+        }
+        verdict
+    }
+
+    fn decide(&self, path: &str, write: bool) -> Result<PathBuf, &'static str> {
+        if write {
+            return Err(NO_WRITE);
+        }
+        if path.is_empty() || path.contains('\0') {
+            return Err(NOT_FOUND);
+        }
+        let raw = Path::new(path);
+        let full = normalize(&if raw.is_absolute() { raw.to_path_buf() } else { self.base.join(raw) });
+        let Some(root) = self.roots.iter().find(|root| full.starts_with(root)) else { return Err(NOT_FOUND) };
+        let inside = full.strip_prefix(root).unwrap_or(&full);
+        let private =
+            inside.components().any(|c| matches!(c, Component::Normal(name) if name.eq_ignore_ascii_case(PRIVATE_DIR)));
+        let reserved = full.file_name().is_some_and(|name| RESERVED.iter().any(|r| name.eq_ignore_ascii_case(r)));
+        if private || reserved {
+            return Err(NOT_FOUND);
+        }
+        Ok(full)
+    }
+
+    /// Onde o `require` procura: as bibliotecas Lua do PoB2 (`lua/` na instalação, `runtime/lua/` no código-fonte).
+    fn package_path(&self) -> String {
+        let mut dirs = vec![self.base.join("lua"), self.base.clone()];
+        if self.roots.len() > 1 {
+            dirs.extend(self.roots[1..].iter().map(|root| root.join("runtime").join("lua")));
+        }
+        let mut parts = Vec::new();
+        for dir in dirs {
+            let dir = dir.to_string_lossy().into_owned();
+            let sep = std::path::MAIN_SEPARATOR;
+            parts.push(format!("{dir}{sep}?.lua"));
+            parts.push(format!("{dir}{sep}?{sep}init.lua"));
+        }
+        parts.join(";")
+    }
+}
+
+/// O caminho sem `.` e `..`, sem olhar o disco (o `..` além da raiz fica na raiz).
+fn normalize(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    /// O PoB2 de mentira (`tests/pob-falso`), copiado para uma pasta de teste: se a cerca falhar, o estrago fica lá.
+    pub(crate) struct Falso {
+        pub dir: PathBuf,
+    }
+
+    impl Falso {
+        pub fn novo(nome: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!("gde-pob-falso-{nome}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&dir);
+            copiar(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/pob-falso"), &dir.join("PoB2"));
+            // Existe, para a recusa ser da cerca e não de arquivo ausente.
+            fs::write(dir.join("fora.txt"), "fora da pasta do PoB2").unwrap();
+            Self { dir }
+        }
+
+        pub fn programa(&self) -> PathBuf {
+            self.dir.join("PoB2")
+        }
+
+        pub fn build(&self, xml: &str) -> PathBuf {
+            let path = self.dir.join("builds").join("minha.xml");
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, xml).unwrap();
+            path
+        }
+    }
+
+    impl Drop for Falso {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    fn copiar(de: &Path, para: &Path) {
+        fs::create_dir_all(para).unwrap();
+        for entrada in fs::read_dir(de).unwrap() {
+            let entrada = entrada.unwrap();
+            let destino = para.join(entrada.file_name());
+            if entrada.file_type().unwrap().is_dir() {
+                copiar(&entrada.path(), &destino);
+            } else {
+                fs::copy(entrada.path(), destino).unwrap();
+            }
+        }
+    }
+
+    pub(crate) const BUILD: &str = r#"<PathOfBuilding2><Build level="90" className="Witch" ascendClassName="Infernalist">
+        <PlayerStat stat="Life" value="1000"/></Build></PathOfBuilding2>"#;
+
+    pub(crate) const ELMO: &str = "Item Class: Helmets\nRarity: Rare\nTeste Elmo\nKnight Armet\n--------\n\
+                                   Item Level: 80\n--------\n+120 to maximum Life\n";
+
+    #[test]
+    fn a_cerca_so_deixa_ler_a_pasta_do_pob2() {
+        let fence = Fence::new(Path::new("/jogos/PoB2"));
+        assert_eq!(fence.check("Modules/Main.lua", false), Ok(PathBuf::from("/jogos/PoB2/Modules/Main.lua")));
+        assert_eq!(fence.check("./Data/../Data/Gems.lua", false), Ok(PathBuf::from("/jogos/PoB2/Data/Gems.lua")));
+        assert_eq!(fence.check("/jogos/PoB2/lua/xml.lua", false), Ok(PathBuf::from("/jogos/PoB2/lua/xml.lua")));
+        for fora in ["../outro/arquivo", "/etc/passwd", "/Settings.xml", "Data/../../PoB2-copia/x.lua", ""] {
+            assert_eq!(fence.check(fora, false), Err(NOT_FOUND), "{fora}");
+        }
+        for privado in [
+            "userdata/Path of Building (PoE2)/Settings.xml",
+            "userdata/Path of Building (PoE2)/Builds/minha.xml",
+            "UserData/qualquer.txt",
+            "Settings.xml",
+            "Data/SETTINGS.XML",
+            "poe_api_response.json",
+            "first.run",
+        ] {
+            assert_eq!(fence.check(privado, false), Err(NOT_FOUND), "{privado}");
+        }
+        assert_eq!(fence.check("Modules/Main.lua", true), Err(NO_WRITE), "nada de gravar, nem dentro da pasta");
+        assert_eq!(fence.denied.get(), 13);
+        // Uma pasta pessoal chamada "userdata" acima do PoB2 não tranca tudo: só a de dentro dele conta.
+        let acima = Fence::new(Path::new("/home/userdata/PoB2"));
+        assert!(acima.check("Launch.lua", false).is_ok());
+    }
+
+    #[test]
+    fn no_codigo_fonte_le_a_pasta_de_cima() {
+        let fence = Fence::new(Path::new("/git/PathOfBuilding-PoE2/src"));
+        assert_eq!(fence.check("../manifest.xml", false), Ok(PathBuf::from("/git/PathOfBuilding-PoE2/manifest.xml")));
+        assert!(fence.check("../runtime/lua/xml.lua", false).is_ok());
+        assert_eq!(fence.check("../../fora.txt", false), Err(NOT_FOUND));
+        let path = fence.package_path();
+        assert!(path.contains("/git/PathOfBuilding-PoE2/src/lua/?.lua"), "{path}");
+        assert!(path.contains("/git/PathOfBuilding-PoE2/runtime/lua/?/init.lua"), "{path}");
+    }
+
+    #[test]
+    fn sobe_o_pob2_falso_e_recusa_o_que_ele_tenta_fora_da_cerca() {
+        let falso = Falso::novo("cerca");
+        let engine = Engine::open(&falso.programa()).unwrap();
+        assert_eq!(engine.status().version.as_deref(), Some("9.9.9"));
+        // O falso tenta, ao subir: ler o Settings.xml da userdata, ler fora da pasta, gravar, apagar, renomear, abrir o
+        // first.run e o `require` de um módulo da userdata, que conta uma vez em cada um dos 4 lugares onde procura (ver
+        // `tests/pob-falso/Launch.lua`).
+        assert_eq!(engine.denied(), 10);
+        let lua_resultados: Table = engine.lua.globals().get("TENTATIVAS").unwrap();
+        for chave in ["settings", "fora", "escrita", "apagar", "renomear", "primeira", "modulo_privado"] {
+            assert_eq!(lua_resultados.get::<Value>(chave).unwrap(), Value::Nil, "{chave}");
+        }
+        assert_eq!(lua_resultados.get::<String>("dados").unwrap(), "lido de dentro da pasta\n", "dentro da pasta lê");
+        assert!(lua_resultados.get::<bool>("require").unwrap(), "o require acha o lua/ do PoB2");
+        assert!(!falso.programa().join("escrito.txt").exists(), "nada gravado");
+        assert!(!Path::new("escrito.txt").exists(), "nem na pasta do processo");
+        assert!(falso.programa().join("Launch.lua").exists(), "nada apagado");
+    }
+
+    #[test]
+    fn carrega_a_build_e_compara_o_item_em_cada_slot() {
+        let falso = Falso::novo("compara");
+        let mut engine = Engine::open(&falso.programa()).unwrap();
+        assert_eq!(engine.evaluate(ELMO).unwrap_err().code, Code::NoBuildLoaded);
+        let build = falso.build(BUILD);
+        let resumo = engine.load_build(&build).unwrap();
+        assert_eq!((resumo.class.as_str(), resumo.ascendancy.as_str(), resumo.level), ("Witch", "Infernalist", 90));
+        assert_eq!(resumo.player("Life"), Some(1000.0));
+        assert_eq!(resumo.player("FireResist"), Some(75.0));
+        assert_eq!(resumo.player("Estranho"), None, "só as chaves pedidas");
+        assert_eq!(resumo.minion("CombinedDPS"), Some(5000.0));
+
+        let elmo = engine.evaluate(ELMO).unwrap();
+        assert_eq!((elmo.item.name.as_str(), elmo.item.base.as_str(), elmo.item.rarity.as_str()), ("Teste Elmo", "Knight Armet", "RARE"));
+        assert_eq!(elmo.slots.len(), 1);
+        let slot = &elmo.slots[0];
+        assert_eq!((slot.slot.as_str(), slot.replacing.as_deref()), ("Helmet", Some("Elmo Velho")));
+        assert_eq!(elmo.delta(slot, "Life", false), Some(70.0), "+120 do novo, -50 do velho");
+        assert_eq!(elmo.delta(slot, "CombinedDPS", true), Some(70.0));
+        assert!(!elmo.before.player.contains_key("Armour"), "NaN fica de fora");
+        assert!(!elmo.before.player.contains_key("Evasion"), "infinito fica de fora");
+
+        let anel = "Item Class: Rings\r\nRarity: Magic\r\nAnel Teste\r\nGold Ring\r\n--------\r\n+30 to maximum Life\r\n";
+        let anel = engine.evaluate(anel).unwrap();
+        let nomes: Vec<(&str, Option<&str>)> = anel.slots.iter().map(|s| (s.slot.as_str(), s.replacing.as_deref())).collect();
+        assert_eq!(nomes, vec![("Ring 1", None), ("Ring 2", None)], "o slot escondido e o da outra arma ficam de fora");
+        assert_eq!(anel.delta(&anel.slots[0], "Life", false), Some(30.0));
+    }
+
+    #[test]
+    fn os_erros_tem_o_codigo_certo() {
+        let falso = Falso::novo("erros");
+        assert_eq!(Engine::open(&falso.dir).err().map(|f| f.code), Some(Code::PobPathInvalid), "pasta sem a Launch.lua");
+        let mut engine = Engine::open(&falso.programa()).unwrap();
+        assert_eq!(engine.load_build(&falso.dir.join("sumiu.xml")).unwrap_err().code, Code::BuildNotFound);
+        let quebrada = falso.build("<PathOfBuilding2><Build className=\"Quebrada\"/></PathOfBuilding2>");
+        let erro = engine.load_build(&quebrada).unwrap_err();
+        assert_eq!(erro.code, Code::BuildParseFailed);
+        assert!(erro.message.contains("build quebrada"), "a mensagem do PoB2: {}", erro.message);
+        assert_eq!(engine.load_build(&falso.build("não é xml")).unwrap_err().code, Code::BuildParseFailed);
+        assert_eq!(engine.evaluate(ELMO).unwrap_err().code, Code::NoBuildLoaded, "build que falhou não fica carregada");
+
+        engine.load_build(&falso.build(BUILD)).unwrap();
+        assert_eq!(engine.evaluate("qualquer coisa").unwrap_err().code, Code::ItemParseFailed);
+        let frasco = "Item Class: Life Flasks\nRarity: Normal\nUltimate Life Flask\n";
+        assert_eq!(engine.evaluate(frasco).unwrap_err().code, Code::ItemUnsupported);
+        assert_eq!(engine.evaluate("  ").unwrap_err().code, Code::InvalidInput);
+        assert_eq!(engine.evaluate(&"x".repeat(MAX_ITEM_BYTES + 1)).unwrap_err().code, Code::InvalidInput);
+        let erro = engine.evaluate("Item Class: Helmets\nRarity: Rare\nERRO NA CONTA\nKnight Armet\n").unwrap_err();
+        assert_eq!(erro.code, Code::CalcFailed, "{erro}");
+        assert!(engine.evaluate(ELMO).is_ok(), "um erro numa conta não derruba o motor");
+    }
+
+    /// Com o PoB2 desta máquina: `GDE_POB_DIR=<pasta da Launch.lua> GDE_POB_BUILD=<build.xml> cargo test -p gde-pob
+    /// de_verdade -- --ignored`. Confere que os números calculados agora batem com os que o PoB2 gravou na build e que
+    /// um anel cabe em algum slot. Não grava nada na instalação (a cerca recusa).
+    #[test]
+    #[ignore = "precisa do PoB2 instalado (GDE_POB_DIR) e de uma build salva nele (GDE_POB_BUILD)"]
+    fn com_o_pob2_de_verdade() {
+        let programa = std::env::var_os("GDE_POB_DIR").expect("GDE_POB_DIR");
+        let build = PathBuf::from(std::env::var_os("GDE_POB_BUILD").expect("GDE_POB_BUILD"));
+        let mut engine = Engine::open(Path::new(&programa)).unwrap();
+        let agora = engine.load_build(&build).unwrap();
+        let gravado = BuildSummary::parse(&fs::read_to_string(&build).unwrap()).unwrap();
+        for stat in ["Life", "EnergyShield", "Mana", "TotalEHP", "FireResist", "ChaosResist"] {
+            if let (Some(a), Some(g)) = (agora.player(stat), gravado.player(stat)) {
+                assert!((a - g).abs() < 1.0, "{stat}: calculado {a}, gravado {g}");
+            }
+        }
+        let anel = "Item Class: Rings\nRarity: Rare\nGuia Anel\nRuby Ring\n--------\nItem Level: 80\n--------\n\
+                    +80 to maximum Life\n+30% to Fire Resistance\n";
+        let comparacao = engine.evaluate(anel).unwrap();
+        assert!(comparacao.slots.iter().any(|s| s.slot.starts_with("Ring")), "{comparacao:?}");
+        println!("{} {} {} · cerca recusou {}", agora.class, agora.ascendancy, agora.level, engine.denied());
+    }
+
+    #[test]
+    fn recarrega_a_build_quando_o_arquivo_muda() {
+        let falso = Falso::novo("recarrega");
+        let mut engine = Engine::open(&falso.programa()).unwrap();
+        let build = falso.build(BUILD);
+        assert!(engine.ensure_build(&build).unwrap().is_some(), "a primeira vez carrega");
+        assert!(engine.ensure_build(&build).unwrap().is_none(), "sem mudança, não recarrega");
+        fs::write(&build, BUILD.replace("1000", "25000")).unwrap();
+        let resumo = engine.ensure_build(&build).unwrap().expect("o arquivo mudou de tamanho: recarrega");
+        assert_eq!(resumo.player("Life"), Some(25000.0));
+        assert_eq!(engine.status().build.as_deref(), Some(build.as_path()));
+    }
+}

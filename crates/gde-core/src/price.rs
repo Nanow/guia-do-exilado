@@ -19,7 +19,7 @@ pub use crate::config::Listing;
 // ─────────────────────────────── tabelas ───────────────────────────────
 
 /// Classe do item (linha `Item Class:`) → categoria do site de trade.
-const CLASS_TO_CATEGORY: &[(&str, &str)] = &[
+pub(crate) const CLASS_TO_CATEGORY: &[(&str, &str)] = &[
     ("Helmets", "armour.helmet"),
     ("Body Armours", "armour.chest"),
     ("Gloves", "armour.gloves"),

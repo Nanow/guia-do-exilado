@@ -19,8 +19,8 @@ use gde_core::config::{AppConfig, GameNames, Listing};
 use gde_core::pob;
 use gde_core::pob_trade::{ListingPrice, StatWeight, WeightOptions, DEFAULT_STAT_WEIGHTS};
 use gde_core::pob_upgrade::{
-    self, counts, price_text, slot_of_class, sort_candidates, Candidate, ItemHead, PriceUnit, Side, Sort,
-    UpgradeFilters, ANON_MODS, DEFAULT_PAGES, MAX_PAGES, SLOTS,
+    self, counts, menu_slot, price_text, slot_of_class, sort_candidates, Candidate, ItemHead, PriceUnit, Side, Sort,
+    UpgradeFilters, ANON_MODS, DEFAULT_PAGES, DEFAULT_SLOT, MAX_PAGES, SLOTS,
 };
 use gde_core::price_check::{trade_url, Presence};
 use gde_core::{Dictionary, UiLang};
@@ -135,7 +135,7 @@ pub struct State {
 impl Default for State {
     fn default() -> Self {
         Self {
-            slot: SLOTS[0].to_owned(),
+            slot: DEFAULT_SLOT.to_owned(),
             item: None,
             item_name: None,
             listing: None,
@@ -171,9 +171,10 @@ pub struct Scene<'a> {
 }
 
 impl State {
-    /// Abre a busca para este slot (do "Buscar upgrade para…" da subaba Comparar).
+    /// Abre a busca para este slot (do "Buscar upgrade para…" da subaba Comparar). A arma do segundo conjunto vira a do
+    /// primeiro no menu: o motor escolhe o conjunto em uso.
     pub fn pick_slot(&mut self, slot: &str) {
-        slot.clone_into(&mut self.slot);
+        menu_slot(slot).clone_into(&mut self.slot);
         self.item = None;
         self.item_name = None;
         self.editing = true;
@@ -222,6 +223,13 @@ impl State {
             sort_candidates(&mut found.candidates, self.sort);
             found
         }));
+        // O motor pode ter levado o item copiado para a outra mão (o cetro na mão do cetro): o menu acompanha.
+        if let Some(Ok(found)) = &self.result {
+            let slot = menu_slot(&found.weights.slot);
+            if SLOTS.contains(&slot) {
+                slot.clone_into(&mut self.slot);
+            }
+        }
         self.editing = !matches!(self.result, Some(Ok(_)));
     }
 
@@ -1114,6 +1122,8 @@ fn item_box<'a>(theme: Theme, item_text: &str) -> Element<'a, Message> {
 mod tests {
     use super::*;
 
+    use gde_core::pob_trade::TradeWeights;
+
     #[test]
     fn o_item_do_popup_escolhe_o_slot_e_comeca_pelos_filtros() {
         let mut state = State::default();
@@ -1123,6 +1133,48 @@ mod tests {
         assert!(state.editing);
         state.update(Message::ClearItem, &AppConfig::default());
         assert_eq!(state.item, None);
+    }
+
+    #[test]
+    fn a_arma_vai_para_a_mao_do_menu() {
+        let mut state = State::default();
+        assert_eq!(state.slot, DEFAULT_SLOT);
+        state.from_item("Item Class: Wands\nRarity: Rare\nDoom Song\nAttuned Wand\n--------\nx".into(), "Wands");
+        assert_eq!(state.slot, "Weapon 1");
+        state.from_item("Item Class: Foci\nRarity: Rare\nRune Ward\nCrystal Focus\n--------\nx".into(), "Foci");
+        assert_eq!(state.slot, "Weapon 2");
+        state.pick_slot("Weapon 1 Swap");
+        assert_eq!(state.slot, "Weapon 1", "o segundo conjunto aparece como o primeiro: o motor escolhe o conjunto em uso");
+
+        // O motor levou o item copiado para a outra mão: o menu acompanha.
+        let weights = TradeWeights {
+            slot: "Weapon 2 Swap".into(),
+            category: "weapon.sceptre".into(),
+            pob_category: "Sceptre".into(),
+            item: None,
+            temporary: true,
+            stats: Vec::new(),
+            min_weight: 0.0,
+            mods: Vec::new(),
+            query: None,
+        };
+        state.finished(Ok(Found {
+            weights,
+            league: "Standard".into(),
+            body: serde_json::Value::Null,
+            search_id: String::new(),
+            total: 0,
+            candidates: Vec::new(),
+            fetched: 0,
+            pages: 1,
+            stopped: false,
+            net_error: None,
+            motor_error: None,
+            shrunk: false,
+            adjusted: 0,
+            coins: HashMap::new(),
+        }));
+        assert_eq!(state.slot, "Weapon 2");
     }
 
     #[test]

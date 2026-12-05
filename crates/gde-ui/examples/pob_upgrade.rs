@@ -6,6 +6,7 @@
 //! cargo run -p gde-ui --example pob_upgrade -- /tmp/pob-upgrade
 //! ```
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -16,7 +17,7 @@ use gde_core::pob_trade::{ListingPrice, ListingSeller, StatWeight, TradeListing,
 use gde_core::pob_upgrade::{Candidate, UpgradeFilters};
 use gde_core::pob_verdict::{Band, Reason, Row, SlotVerdict, StatKey};
 use gde_core::price_check::{CurrencyValues, Presence};
-use gde_core::{Dictionary, UiLang};
+use gde_core::{Dictionary, GameData, UiLang};
 use gde_net::batch::Watch;
 use gde_ui::motion::Pace;
 use gde_ui::overlays::headless;
@@ -27,6 +28,7 @@ use gde_ui::upgrade_search::{Found, Shared, Step};
 fn main() {
     let dir = std::env::args().nth(1).map_or_else(|| std::env::temp_dir().join("pob-upgrade"), PathBuf::from);
     std::fs::create_dir_all(&dir).expect("a pasta das capturas");
+    let data = GameData::load().expect("os dados do jogo");
     for (lang, names) in [(UiLang::PtBr, GameNames::Pt), (UiLang::En, GameNames::En)] {
         let mut config = gde_core::config::prepare(None, lang).config;
         config.ui.game_names = names;
@@ -38,7 +40,8 @@ fn main() {
         let mut state = pob::State::default();
         state.show(pob::Sub::Upgrade);
         let draw = |state: &pob::State, name: &str| {
-            let scene = pob::Scene { theme, dict, pace: Pace::POSED, config: &config, closes_in: Some(4) };
+            let scene =
+                pob::Scene { theme, dict, pace: Pace::POSED, config: &config, closes_in: Some(4), icons: &data.icons };
             save(&dir, &format!("{name}-{}", lang.tag()), state.view(scene), units, scale);
         };
 
@@ -102,7 +105,7 @@ fn verdict(band: Band, reason: Reason, damage: f64, defence: f64, rows: Vec<Row>
     }
 }
 
-fn listing(name: &str, base: &str, amount: f64, presence: Presence, mods: &[&str]) -> TradeListing {
+fn listing(name: &str, base: &str, (amount, currency): (f64, &str), presence: Presence, mods: &[&str]) -> TradeListing {
     let text = format!(
         "Item Class: Body Armours\nRarity: Rare\n{name}\n{base}\n--------\nEnergy Shield: 412\n--------\nRequires: Level 80, 140 Int\n--------\nItem Level: 81\n--------\n{}",
         mods.join("\n")
@@ -110,7 +113,7 @@ fn listing(name: &str, base: &str, amount: f64, presence: Presence, mods: &[&str
     TradeListing {
         id: name.to_lowercase(),
         item_text: text,
-        price: Some(ListingPrice { amount, currency: "exalted".into(), kind: "~price".into() }),
+        price: Some(ListingPrice { amount, currency: currency.into(), kind: "~price".into() }),
         seller: ListingSeller { account: "Vendedor#1234".into(), character: "Exilado".into(), presence, instant: false },
         indexed: None,
         weight_sum: None,
@@ -124,7 +127,7 @@ fn found() -> Found {
     capped.capped_after = Some(false);
     let candidates = vec![
         Candidate::new(
-            listing("Rapture Shell", "Sacramental Robe", 40.0, Presence::Online, &[
+            listing("Rapture Shell", "Sacramental Robe", (40.0, "exalted"), Presence::Online, &[
                 "+112 to maximum Energy Shield",
                 "42% increased Energy Shield",
                 "+84 to maximum Life",
@@ -140,17 +143,17 @@ fn found() -> Found {
             &values,
         ),
         Candidate::new(
-            listing("Corpse Wrap", "Sacramental Robe", 22.0, Presence::Online, &["+96 to maximum Energy Shield"]),
+            listing("Corpse Wrap", "Sacramental Robe", (1.0, "divine"), Presence::Online, &["+96 to maximum Energy Shield"]),
             Some(verdict(Band::Better, Reason::BothUp, 11.0, 3.1, vec![row(StatKey::Dps, 12_480.0, 13_853.0)])),
             &values,
         ),
         Candidate::new(
-            listing("Wrath Coat", "Votive Raiment", 8.0, Presence::Afk, &["+40 to maximum Life"]),
+            listing("Wrath Coat", "Votive Raiment", (8.0, "chaos"), Presence::Afk, &["+40 to maximum Life"]),
             Some(verdict(Band::Tradeoff, Reason::DamageForDefence, 9.2, -3.8, vec![row(StatKey::Dps, 12_480.0, 13_628.0)])),
             &values,
         ),
         Candidate::new(
-            listing("Gale Shell", "Sacramental Robe", 15.0, Presence::Online, &["+20% to Cold Resistance"]),
+            listing("Gale Shell", "Sacramental Robe", (2.0, "annul"), Presence::Online, &["+20% to Cold Resistance"]),
             Some(verdict(Band::Worse, Reason::Cap(StatKey::FireRes), -2.1, 0.4, vec![capped])),
             &values,
         ),
@@ -158,7 +161,9 @@ fn found() -> Found {
     let mut more: Vec<Candidate> = (0..6)
         .map(|i| {
             Candidate::new(
-                listing(&format!("Doom Loop {i}"), "Silk Robe", 3.0 + f64::from(i), Presence::Online, &["+10 to Intelligence"]),
+                listing(&format!("Doom Loop {i}"), "Silk Robe", (3.0 + f64::from(i), "exalted"), Presence::Online, &[
+                    "+10 to Intelligence",
+                ]),
                 Some(verdict(Band::Worse, Reason::BothDown, -1.0, -2.0, Vec::new())),
                 &values,
             )
@@ -190,5 +195,7 @@ fn found() -> Found {
         motor_error: None,
         shrunk: false,
         adjusted: 0,
+        // O que a lista do site daria; a moeda sem nome aqui (nenhuma) cairia no texto curto.
+        coins: HashMap::from([("annul".to_owned(), "Orb of Annulment".to_owned())]),
     }
 }

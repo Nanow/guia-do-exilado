@@ -8,10 +8,11 @@
 //! Fica para depois (o canvas tem): "Outra conta do PoB2" (somar contas além do DPS e do EHP), "Exigir ou proibir um
 //! modificador" e "Avaliar uma busca sua" (um link do site).
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use iced::border::Radius;
-use iced::widget::{button, column, container, row, text, Column, Row, Space};
+use iced::widget::{button, column, container, image, row, text, Column, Row, Space};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
 
 use gde_core::config::{AppConfig, GameNames, Listing};
@@ -165,6 +166,8 @@ pub struct Scene<'a> {
     pub config: &'a AppConfig,
     /// O nome da build escolhida na subaba Comparar (`None`: nenhuma).
     pub build: Option<String>,
+    /// Os ícones do jogo (nome em inglês, minúsculo → arquivo), para as moedas dos preços.
+    pub icons: &'a HashMap<String, String>,
 }
 
 impl State {
@@ -329,11 +332,11 @@ impl State {
     }
 
     pub fn view<'a>(&'a self, scene: Scene<'a>) -> Element<'a, Message> {
-        let Scene { theme, dict, pace, config, build } = scene;
+        let Scene { theme, dict, pace, config, build, icons } = scene;
         let mut page = Column::new().spacing(theme.px(16.0));
         let show_results = !self.editing && self.found().is_some();
         if show_results {
-            page = page.push(self.results(theme, dict, config));
+            page = page.push(self.results(theme, dict, config, icons));
         } else {
             page = page.push(self.form(theme, dict, pace, config, build.as_deref()));
             if self.advanced {
@@ -589,7 +592,13 @@ impl State {
 
     // ── os resultados ──
 
-    fn results<'a>(&'a self, theme: Theme, dict: Dictionary, config: &'a AppConfig) -> Element<'a, Message> {
+    fn results<'a>(
+        &'a self,
+        theme: Theme,
+        dict: Dictionary,
+        config: &'a AppConfig,
+        icons: &HashMap<String, String>,
+    ) -> Element<'a, Message> {
         let Some(found) = self.found() else { return Space::new().into() };
         let game = config.ui.game_names;
         let lang = config.ui.lang;
@@ -653,7 +662,8 @@ impl State {
         let shown = if self.all { found.candidates.len() } else { found.candidates.len().min(LIST_TOP) };
         let mut list = Column::new().spacing(theme.px(6.0));
         for (index, candidate) in found.candidates.iter().take(shown).enumerate() {
-            list = list.push(list_item(theme, dict, lang, candidate, index, index == self.selected));
+            let coin = coin_of(found, icons, candidate);
+            list = list.push(list_item(theme, dict, lang, candidate, coin, index, index == self.selected));
         }
         if shown < found.candidates.len() {
             let rest = counts(&found.candidates[shown..]);
@@ -872,8 +882,39 @@ fn band_label(dict: Dictionary, candidate: &Candidate) -> (String, Color) {
     }
 }
 
-fn price_of(dict: Dictionary, lang: UiLang, candidate: &Candidate) -> String {
-    candidate.listing.price.as_ref().map_or_else(|| dict.t("pob.trade.res.noPrice"), |price| price_text(price, lang))
+/// O ícone da moeda do preço: pelo nome que a lista do site deu, ou pelas três de sempre. `None` sem preço ou sem o
+/// ícone embutido.
+fn coin_of(found: &Found, icons: &HashMap<String, String>, candidate: &Candidate) -> Option<image::Handle> {
+    let id = candidate.listing.price.as_ref()?.currency.as_str();
+    let english = found.coins.get(id).map(String::as_str).or(match id {
+        "exalted" => Some("Exalted Orb"),
+        "divine" => Some("Divine Orb"),
+        "chaos" => Some("Chaos Orb"),
+        _ => None,
+    })?;
+    crate::game_icons::by_name(icons, english)
+}
+
+/// O preço do anúncio: o número e o ícone da moeda, como na janela de preço; sem o ícone, o texto curto ("70 ex").
+fn price_view<'a>(
+    theme: Theme,
+    dict: Dictionary,
+    lang: UiLang,
+    candidate: &Candidate,
+    coin: Option<image::Handle>,
+) -> Element<'a, Message> {
+    let say = |words: String| text(words).font(tk::body_font()).size(theme.fs(Fs::Md)).color(tk::TEXT);
+    let Some(price) = &candidate.listing.price else { return say(dict.t("pob.trade.res.noPrice")).into() };
+    match coin {
+        Some(handle) => {
+            let side = Length::Fixed(theme.px(20.0));
+            row![say(gde_core::price_check::num(price.amount, lang)), image(handle).width(side).height(side)]
+                .spacing(theme.px(4.0))
+                .align_y(Alignment::Center)
+                .into()
+        }
+        None => say(price_text(price, lang)).into(),
+    }
 }
 
 /// Uma linha da lista: nome e base, preço, a faixa com o ganho, o DPS e o EHP, e se o vendedor está on-line.
@@ -882,6 +923,7 @@ fn list_item<'a>(
     dict: Dictionary,
     lang: UiLang,
     candidate: &Candidate,
+    coin: Option<image::Handle>,
     index: usize,
     selected: bool,
 ) -> Element<'a, Message> {
@@ -923,7 +965,7 @@ fn list_item<'a>(
     let content = column![
         row![
             container(name).width(Length::Fill),
-            text(price_of(dict, lang, candidate)).font(tk::body_font()).size(theme.fs(Fs::Md)).color(tk::TEXT),
+            price_view(theme, dict, lang, candidate, coin),
         ]
         .align_y(Alignment::Center),
         row![

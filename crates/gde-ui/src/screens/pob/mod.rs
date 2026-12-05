@@ -8,6 +8,8 @@
 pub mod compare;
 pub mod upgrade;
 
+use std::collections::HashMap;
+
 use iced::widget::{column, container, row, scrollable, text, Space};
 use iced::{Alignment, Element, Length, Padding};
 
@@ -81,6 +83,8 @@ pub struct Scene<'a> {
     pub config: &'a AppConfig,
     /// Quantos minutos faltam para o PoB2 fechar sozinho (`None`: fechado).
     pub closes_in: Option<u64>,
+    /// Os ícones do jogo (o `icons.json`: nome em inglês, minúsculo → arquivo), para as moedas dos preços.
+    pub icons: &'a HashMap<String, String>,
 }
 
 impl State {
@@ -155,7 +159,7 @@ impl State {
     }
 
     pub fn view<'a>(&'a self, scene: Scene<'a>) -> Element<'a, Message> {
-        let Scene { theme, dict, pace, config, closes_in } = scene;
+        let Scene { theme, dict, pace, config, closes_in, icons } = scene;
         let mut title = row![
             column![
                 text(dict.t("pob.title")).font(tk::title_font()).size(theme.fs(Fs::X2l)).color(tk::TITLE),
@@ -192,7 +196,7 @@ impl State {
                     }
                     _ => None,
                 };
-                let scene = upgrade::Scene { theme, dict, pace, config, build };
+                let scene = upgrade::Scene { theme, dict, pace, config, build, icons };
                 self.upgrade.view(scene).map(Message::Upgrade)
             }
         };

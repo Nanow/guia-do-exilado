@@ -5,6 +5,7 @@
 //! lido a cada pulso do app. O motor é o mesmo do card ([`Motor`]): ele fica preso só enquanto calcula (os pesos e
 //! cada anúncio), nunca durante a espera pelo site, então o card no jogo continua respondendo no meio de uma busca.
 
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -17,6 +18,7 @@ use gde_core::pob_upgrade::{
     self, build_search, is_complex, loosen, shrink, Candidate, Requirements, UpgradeFilters, MAX_ADJUST,
 };
 use gde_core::pob_verdict;
+use gde_core::price::RawStaticGroup;
 use gde_core::price_check::CurrencyValues;
 use gde_net::batch::{self, Watch};
 use gde_net::{NetError, NetErrorKind, SearchResult, TradeApi};
@@ -146,6 +148,9 @@ pub struct Found {
     pub shrunk: bool,
     /// Quantas buscas de ajuste do peso saíram.
     pub adjusted: u8,
+    /// O nome em inglês de cada moeda dos preços, pela lista do site (`exalted` → `Exalted Orb`): a tela acha o ícone
+    /// por ele. Pode faltar (a lista não carregou): a tela tem as três de sempre e, sem ícone, escreve o preço.
+    pub coins: HashMap<String, String>,
 }
 
 /// Por que a busca não saiu.
@@ -241,6 +246,7 @@ pub fn run(motor: &Motor, request: Request, shared: &Shared, sleep: &dyn Fn(Dura
         shared.step(Step::Simulate);
         let (candidates, motor_error, stopped_in_sim) =
             simulate(motor, &program, &build, &slot, &weights.category, &lot.listings, &values, shared);
+        let coins = coin_names(api.as_ref(), &candidates);
         Ok(Found {
             league,
             search_id: found.id.clone(),
@@ -253,6 +259,7 @@ pub fn run(motor: &Motor, request: Request, shared: &Shared, sleep: &dyn Fn(Dura
             shrunk,
             adjusted,
             candidates,
+            coins,
             body,
             weights,
         })
@@ -268,6 +275,28 @@ fn requirements_of(summary: &gde_core::pob::BuildSummary) -> Option<Requirements
         dex: summary.player("Dex")?,
         int: summary.player("Int")?,
     })
+}
+
+/// O nome em inglês das moedas que aparecem nos preços, pela lista do site (a mesma da checagem de preço, guardada no
+/// disco). Sem a lista, nada: a tela se vira.
+fn coin_names(api: &dyn TradeApi, candidates: &[Candidate]) -> HashMap<String, String> {
+    let wanted: HashSet<&str> =
+        candidates.iter().filter_map(|c| c.listing.price.as_ref()).map(|price| price.currency.as_str()).collect();
+    if wanted.is_empty() {
+        return HashMap::new();
+    }
+    api.data().map_or_else(|_| HashMap::new(), |data| names_in(&data.statics, &wanted))
+}
+
+/// Os nomes dos ids pedidos, na lista de moedas e itens avulsos do site (`/data/static`).
+fn names_in(statics: &serde_json::Value, wanted: &HashSet<&str>) -> HashMap<String, String> {
+    let Ok(groups) = <Vec<RawStaticGroup> as serde::Deserialize>::deserialize(statics) else { return HashMap::new() };
+    groups
+        .iter()
+        .flat_map(|group| &group.entries)
+        .filter(|entry| wanted.contains(entry.id.as_str()) && !entry.text.is_empty())
+        .map(|entry| (entry.id.clone(), entry.text.clone()))
+        .collect()
 }
 
 /// Os preços do poe.ninja (sem eles, os candidatos ficam sem preço convertido).
@@ -334,6 +363,25 @@ pub fn listing_url(api: &dyn TradeApi, league: &str, body: &serde_json::Value) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn o_nome_das_moedas_sai_da_lista_do_site() {
+        let statics = serde_json::json!([
+            { "id": "Currency", "entries": [
+                { "id": "exalted", "text": "Exalted Orb", "image": "/a.png" },
+                { "id": "annul", "text": "Orb of Annulment" },
+                { "id": "chaos", "text": "Chaos Orb" }
+            ]},
+            { "id": "Fragments", "entries": [{ "id": "sep", "text": "" }] }
+        ]);
+        let wanted = HashSet::from(["exalted", "annul", "mirror", "sep"]);
+        let names = names_in(&statics, &wanted);
+        assert_eq!(names.get("exalted").map(String::as_str), Some("Exalted Orb"));
+        assert_eq!(names.get("annul").map(String::as_str), Some("Orb of Annulment"));
+        assert!(!names.contains_key("chaos"), "só as moedas dos preços");
+        assert!(!names.contains_key("mirror") && !names.contains_key("sep"), "sem nome, nada");
+        assert!(names_in(&serde_json::json!({ "erro": 1 }), &wanted).is_empty(), "a lista estranha não derruba a busca");
+    }
 
     #[test]
     fn as_etapas_contam_de_um_a_quatro() {

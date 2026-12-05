@@ -1,7 +1,6 @@
-//! Desenha a aba Ferramentas (Macros, Alarmes, Notas, Trocas, Profit e PoB2 upgrades) e os dois widgets por cima do
-//! jogo (alarme e nota) em PNG, **sem abrir janela**, nos dois idiomas, com alarmes, notas e trocas de exemplo. O PoB2
-//! upgrades mostra o Path of Building 2 desta máquina, se houver (só lê a pasta do programa e as builds), e de novo com
-//! um caminho pela metade no campo da pasta (`pob-pasta-*.png`).
+//! Desenha a aba Ferramentas (Macros, Alarmes, Notas, Trocas e Profit) e os dois widgets por cima do jogo (alarme e
+//! nota) em PNG, **sem abrir janela**, nos dois idiomas, com alarmes, notas e trocas de exemplo. O PoB2 saiu daqui na
+//! C4 (virou aba própria; a captura dela é o exemplo `pob_upgrade`).
 //!
 //! ```bash
 //! cargo run -p gde-ui --example ferramentas -- /tmp/ferramentas
@@ -99,15 +98,6 @@ fn main() {
                 now: T0,
             };
             save(&dir, &format!("{}-{}", tab.label_key().replace("tools.tab.", ""), lang.tag()), state.view(scene), units, scale);
-            if tab == tools::Tab::Pob {
-                // O campo da pasta com um caminho pela metade: o aviso de por que não gravou.
-                for message in [tools::pob::Message::Folder("Path of Building".into()), tools::pob::Message::SaveFolder] {
-                    send(&mut state, tools::Message::Pob(message), &mut config, &mut desk);
-                }
-                let dict = Dictionary::new(lang).with_game(names);
-                let scene = tools::Scene { theme, dict, pace: Pace::POSED, config: &config, view, desk: &desk, now: T0 };
-                save(&dir, &format!("pob-pasta-{}", lang.tag()), state.view(scene), units, scale);
-            }
         }
 
         // Os widgets, como o processo dos overlays os desenha, num 1440p.

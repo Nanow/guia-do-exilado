@@ -191,6 +191,11 @@ impl State {
     }
 
     /// Já procurou o PoB2 alguma vez.
+    /// Põe um item no "Testar um item" (o "Abrir em Comparar" da busca de upgrades).
+    pub fn load_test(&mut self, text: &str) {
+        self.test = text_editor::Content::with_text(text);
+    }
+
     pub fn scanned(&self) -> bool {
         self.scanned
     }

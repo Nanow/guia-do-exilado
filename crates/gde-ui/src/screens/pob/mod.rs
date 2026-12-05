@@ -14,6 +14,7 @@ use iced::{Alignment, Element, Length, Padding};
 use gde_core::config::AppConfig;
 use gde_core::Dictionary;
 
+use crate::comparator;
 use crate::motion::{self, Pace};
 use crate::theme::{self as tk, Fs, Theme};
 use crate::widgets;
@@ -108,10 +109,11 @@ impl State {
         self.sub = sub;
     }
 
-    /// O "Buscar upgrade" do popup: a subaba abre com o item copiado, e a janela do Guia aparece.
-    pub fn upgrade_item(&mut self, text: String) {
+    /// O "Buscar upgrade" do popup: a subaba abre com o item copiado (o slot sai da classe, em inglês), e a janela do
+    /// Guia aparece.
+    pub fn upgrade_item(&mut self, text: String, class: &str) {
         self.sub = Sub::Upgrade;
-        self.upgrade.from_item(text);
+        self.upgrade.from_item(text, class);
         self.reveal = true;
     }
 
@@ -141,7 +143,12 @@ impl State {
             },
             Message::Upgrade(message) => match self.upgrade.update(message, config) {
                 upgrade::Action::None => Action::None,
-                upgrade::Action::SaveConfig => Action::SaveConfig,
+                // "Abrir em Comparar": o anúncio vai para o "Testar um item" e passa pelo motor.
+                upgrade::Action::Compare(text) => {
+                    self.sub = Sub::Compare;
+                    self.compare.load_test(&text);
+                    Action::Compare(text)
+                }
                 other => Action::Upgrade(other),
             },
         }
@@ -178,7 +185,16 @@ impl State {
         let game = config.ui.game_names;
         let body: Element<'a, Message> = match self.sub {
             Sub::Compare => self.compare.view(theme, dict, pace, game, key).map(Message::Compare),
-            Sub::Upgrade => self.upgrade.view(theme, dict, pace, config).map(Message::Upgrade),
+            Sub::Upgrade => {
+                let build = match self.compare.setup() {
+                    comparator::Setup::Ready { build, .. } => {
+                        build.file_stem().map(|name| name.to_string_lossy().into_owned())
+                    }
+                    _ => None,
+                };
+                let scene = upgrade::Scene { theme, dict, pace, config, build };
+                self.upgrade.view(scene).map(Message::Upgrade)
+            }
         };
         let body = motion::reveal(pace, motion::key(self.sub.label_key()), body).rise(theme.px(12.0)).veil(tk::BG);
         let page = column![title, tabs, Space::new().height(theme.px(2.0)), body].spacing(theme.px(16.0));

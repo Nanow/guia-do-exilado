@@ -36,6 +36,8 @@ pub struct Request {
     pub weights: Vec<StatWeight>,
     pub options: WeightOptions,
     pub filters: UpgradeFilters,
+    /// Só o que a build consegue usar: o filtro de requisitos com o nível e os atributos da build.
+    pub wearable: bool,
     /// A liga; vazia é a sugerida pelo site.
     pub league: String,
     pub pt: Option<Arc<PtDicts>>,
@@ -97,7 +99,8 @@ impl Shared {
         self.progress.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    fn step(&self, step: Step) {
+    /// A busca entrou nesta etapa (a thread avisa; o exemplo de captura também usa).
+    pub fn step(&self, step: Step) {
         self.lock().step = step;
     }
 }
@@ -167,7 +170,7 @@ pub struct Outcome {
 
 /// A busca inteira. **Bloqueante**: roda numa thread, com `sleep` para as esperas (o `std::thread::sleep` no app).
 pub fn run(motor: &Motor, request: Request, shared: &Shared, sleep: &dyn Fn(Duration)) -> Outcome {
-    let Request { program, build, slot, item, weights, options, filters, league, pt, api, names } = request;
+    let Request { program, build, slot, item, weights, options, filters, wearable, league, pt, api, names } = request;
     let mut loaded_pt = None;
     let item = match item {
         Some(text) => match english_text(text, pt, api.as_ref(), &names) {
@@ -188,7 +191,7 @@ pub fn run(motor: &Motor, request: Request, shared: &Shared, sleep: &dyn Fn(Dura
                 Ok((weights, session.summary.and_then(requirements_of)))
             })
             .map_err(|failure| SearchProblem::Motor(Problem::Failed(failure)))?;
-        if filters.requirements.is_none() {
+        if wearable && filters.requirements.is_none() {
             filters.requirements = requirements;
         }
         let league = if league.trim().is_empty() {

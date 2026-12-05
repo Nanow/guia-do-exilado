@@ -18,7 +18,7 @@ use gde_core::regex_saved::QuickItem;
 use gde_core::overlay::{Point, Screen};
 use gde_core::{Dictionary, GameData, UiLang};
 use gde_ui::motion::Pace;
-use gde_ui::overlays::{headless, item, macros, quick, ItemFrame, MacroFrame, MenuFrame, PopupFrame, RegexFrame, Spot};
+use gde_ui::overlays::{headless, item, macros, quick, BuildTiles, ItemFrame, MacroFrame, MenuFrame, PopupFrame, RegexFrame, Spot};
 use gde_ui::theme::{self as tk, Theme};
 
 const WAYSTONE: &str = include_str!("../../gde-core/tests/itens/waystone-t15-barren-frontier.txt");
@@ -139,6 +139,8 @@ impl Shot<'_> {
             motion: Default::default(),
             spot: self.spot.clone(),
             clicks_blocked,
+            // Os botões "Na sua build" (C4), com o atalho de fábrica do comparador vazio.
+            build: Some(BuildTiles { key: String::new() }),
         };
         let draw = |theme| item::view(theme, Dictionary::new(self.lang), Pace::STILL, &frame);
         self.save(name, &frame, draw);

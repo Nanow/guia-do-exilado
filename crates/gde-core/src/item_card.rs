@@ -77,6 +77,11 @@ impl CopiedItem {
         maps::is_map(&self.item)
     }
 
+    /// A classe do item, em inglês (`Helmets`, `Rings`), mesmo com o jogo em português.
+    pub fn item_class(&self) -> &str {
+        &self.item.item_class
+    }
+
     /// É equipamento que a build veste (arma, armadura, joia, adorno)? É o que o comparador com o PoB2 compara: frasco,
     /// patuá (o charm), gema e moeda ficam de fora, como no PoB2 (que compara frascos e patuás pelo efeito, não pela troca).
     pub fn is_equipment(&self) -> bool {

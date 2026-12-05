@@ -76,6 +76,20 @@ function gde_summary()
 	}
 end
 
+-- Quantas linhas de modificador o PoB2 não reconheceu: as que ele guarda com `extra` (o texto que sobrou da leitura) e
+-- que o tooltip dele mostra em vermelho. Ficam fora da conta.
+local function unread(item)
+	local n = 0
+	for _, list in ipairs({ item.enchantModLines, item.runeModLines, item.implicitModLines, item.explicitModLines }) do
+		for _, modLine in ipairs(list or {}) do
+			if modLine.extra then
+				n = n + 1
+			end
+		end
+	end
+	return n
+end
+
 -- Compara um item (o texto do Ctrl+C do jogo, em inglês). Devolve a tabela da comparação ou `nil, código, mensagem`.
 function gde_evaluate(raw)
 	local b = currentBuild()
@@ -106,7 +120,7 @@ function gde_evaluate(raw)
 
 	local calcFunc, calcBase = b.calcsTab:GetMiscCalculator()
 	local out = {
-		item = { name = item.name or "", base = item.baseName or "", rarity = item.rarity or "" },
+		item = { name = item.name or "", base = item.baseName or "", rarity = item.rarity or "", unread = unread(item) },
 		before = pick(calcBase),
 		slots = {},
 	}

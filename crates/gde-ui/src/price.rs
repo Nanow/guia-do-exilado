@@ -101,6 +101,13 @@ fn pt_dicts(api: &dyn TradeApi, en: &gde_net::TradeData, names: &ReverseNames) -
     Ok(PtDicts::new(names, stat_map, trade_names).with_stat_texts(stat_texts))
 }
 
+/// Os dicionários do item em português, do zero (as listas em inglês do disco e as em português do site). **Bloqueante.**
+/// O comparador com o PoB2 usa quando a checagem de preço ainda não os carregou.
+pub fn load_pt(api: &dyn TradeApi, names: &ReverseNames) -> Result<PtDicts, NetError> {
+    let en = api.data()?;
+    pt_dicts(api, &en, names)
+}
+
 /// Roda um pedido. **Bloqueante**: o app chama numa thread; os testes, direto.
 pub fn run(job: Job, api: &dyn TradeApi) -> Message {
     match job {
@@ -303,6 +310,18 @@ impl State {
     /// Acabou de abrir: o atalho que chega agora é a tecla se repetindo, e não um pedido novo.
     pub fn just_opened(&self, now: Instant) -> bool {
         self.check.as_ref().is_some_and(|check| now.saturating_duration_since(check.since) < REPEAT)
+    }
+
+    /// Os dicionários do item em português, se já vieram (o comparador com o PoB2 divide com a checagem).
+    pub fn pt_dicts(&self) -> Option<Arc<PtDicts>> {
+        self.pt.clone()
+    }
+
+    /// Guarda os dicionários que o comparador carregou.
+    pub fn keep_pt(&mut self, pt: Arc<PtDicts>) {
+        if self.pt.is_none() {
+            self.pt = Some(pt);
+        }
     }
 
     /// Os pedidos que a última chamada deixou para o app rodar.
@@ -805,6 +824,7 @@ impl State {
             clicks_blocked: check.clicks_blocked,
             locked: check.locked,
             view: self.view(check, config, data, dict, now_ms),
+            pob: None,
         })
     }
 

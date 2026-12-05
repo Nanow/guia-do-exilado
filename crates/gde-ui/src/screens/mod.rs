@@ -12,6 +12,7 @@ pub mod economy;
 pub mod guides;
 pub mod help;
 pub mod maps;
+pub mod pob;
 pub mod regex;
 pub mod settings;
 pub mod tools;

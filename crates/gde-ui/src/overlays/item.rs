@@ -31,7 +31,13 @@ pub type Message = ItemCommand;
 pub fn view<'a>(theme: Theme, dict: Dictionary, pace: Pace, frame: &'a ItemFrame) -> Element<'a, Message> {
     let blocked = frame.clicks_blocked;
     let (body, edge) = match &frame.card {
-        ItemCard::Links(links) => (tiles(theme, dict, links, blocked), tk::LINE_2),
+        ItemCard::Links(links) => {
+            let body = match &frame.build {
+                Some(build) => column![tiles(theme, dict, links, blocked), build_tiles(theme, dict, build, blocked)].into(),
+                None => tiles(theme, dict, links, blocked),
+            };
+            (body, tk::LINE_2)
+        }
         ItemCard::Waystone(card) => (waystone(theme, dict, card), tint(&card.risk)),
     };
     let mut card = column![ornaments::sweep(pace, motion::key(frame.serial), 2.0)];
@@ -161,6 +167,77 @@ fn tile<'a>(
                     } else {
                         tk::LINE
                     },
+                    width: 1.0,
+                    radius: Radius::new(tk::RADIUS_SM),
+                },
+                ..Default::default()
+            }
+        })
+        .into()
+}
+
+// ───────────────────────── na sua build (o comparador com o PoB2) ─────────────────────────
+
+/// "Na sua build": comparar no PoB2 (o card por cima do jogo) e buscar upgrade (na janela do Guia). Desenho A da C3.
+/// Em tela cheia os dois apagam, e o aviso diz a tecla que compara mesmo assim.
+fn build_tiles<'a>(theme: Theme, dict: Dictionary, build: &crate::overlays::BuildTiles, blocked: bool) -> Element<'a, Message> {
+    let label = text(tk::spaced(&dict.t("item.tiles.build").to_uppercase()))
+        .font(tk::title_font())
+        .size(theme.fs(Fs::Xs))
+        .color(tk::COPPER);
+    let key = (!build.key.is_empty()).then(|| build.key.clone());
+    let buttons = row![
+        build_tile(theme, Icon::Layers, dict.t("item.tile.compare"), dict.t("item.tile.compare.d"), key, ItemCommand::Compare, blocked),
+        build_tile(theme, Icon::Search, dict.t("item.tile.upgrade"), dict.t("item.tile.upgrade.d"), None, ItemCommand::Upgrade, blocked),
+    ]
+    .spacing(8)
+    .width(Length::Fill);
+    let mut body = Column::new().spacing(8).push(label).push(measure::hit(buttons));
+    if blocked {
+        let note = match &build.key {
+            key if key.is_empty() => dict.t("item.fullscreen.nokey"),
+            key => dict.tp("item.fullscreen", &[("key", key)]),
+        };
+        body = body.push(say(theme, note, Fs::Sm, tk::TEXT_2));
+    }
+    container(body).padding(Padding { top: 0.0, right: 10.0, bottom: 10.0, left: 10.0 }).into()
+}
+
+fn build_tile<'a>(
+    theme: Theme,
+    icon: Icon,
+    title: String,
+    detail: String,
+    key: Option<String>,
+    command: ItemCommand,
+    blocked: bool,
+) -> Element<'a, Message> {
+    let lit = !blocked;
+    let faded = move |color: Color| if lit { color } else { tk::faded(color) };
+    let mut head = Row::new()
+        .spacing(8)
+        .align_y(iced::Alignment::Center)
+        .push(widgets::glyph(theme, icon, 18.0, faded(tk::COPPER_2)))
+        .push(say(theme, title, Fs::Md, faded(tk::TEXT)).width(Length::Fill));
+    if let Some(key) = key {
+        head = head.push(widgets::keycap(theme, key, Fs::Xs, false));
+    }
+    let face = column![head, say(theme, detail, Fs::Sm, faded(tk::MUTED))].spacing(3).width(Length::Fill);
+    button(face)
+        .width(Length::FillPortion(1))
+        .padding(Padding::from([10, 12]))
+        .on_press_maybe(lit.then_some(command))
+        .style(move |_, status| {
+            let touch = widgets::Touch::of(status);
+            let heat = match touch {
+                widgets::Touch::Hover => tk::with_alpha(tk::COPPER, 0.16),
+                widgets::Touch::Down => tk::with_alpha(tk::COPPER, 0.28),
+                widgets::Touch::Rest | widgets::Touch::Off => tk::with_alpha(Color::WHITE, 0.02),
+            };
+            button::Style {
+                background: Some(Background::Color(heat)),
+                border: Border {
+                    color: if touch.lit() { tk::COPPER_DIM } else if lit { tk::LINE_2 } else { tk::LINE },
                     width: 1.0,
                     radius: Radius::new(tk::RADIUS_SM),
                 },
@@ -525,6 +602,7 @@ mod testes {
                 cursor: Point::default(),
             },
             clicks_blocked: false,
+            build: None,
         }
     }
 

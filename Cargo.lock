@@ -1352,6 +1352,7 @@ dependencies = [
  "gde-core",
  "gde-net",
  "gde-platform",
+ "gde-pob",
  "iced",
  "iced_layershell",
  "iced_runtime",

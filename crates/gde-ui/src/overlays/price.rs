@@ -83,6 +83,8 @@ pub enum PriceCommand {
     AugKind(String),
     /// Encaixa (ou tira) a runa desta linha do editor.
     AugPick(usize),
+    /// Um clique no card do PoB2, que mora nesta janela.
+    Pob(crate::overlays::pob_card::PobCommand),
 }
 
 /// O editor de runas: simula encaixar uma runa nos soquetes vazios.
@@ -307,6 +309,10 @@ pub struct PriceFrame {
     /// Aberta pelo atalho "sem fechar sozinho".
     pub locked: bool,
     pub view: PriceView,
+    /// O card do comparador com o PoB2: com ele, a janela mostra o card e não a checagem de preço (os dois nunca
+    /// aparecem juntos).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pob: Option<Box<crate::overlays::pob_card::CardView>>,
 }
 
 impl PriceFrame {
@@ -403,7 +409,7 @@ fn caption<'a>(theme: Theme, label: &str) -> Element<'a, Message> {
 }
 
 /// A cor do nome do item pela raridade (as do jogo, nos tokens do design system).
-fn rarity_color(rarity: &str) -> Color {
+pub(crate) fn rarity_color(rarity: &str) -> Color {
     match rarity {
         "Magic" => tk::BLUE,
         "Rare" => tk::EDGE,
@@ -571,6 +577,9 @@ fn num<'a>(
 
 /// A janela de preço. A altura é a do conteúdo, e ela inteira recebe clique.
 pub fn view<'a>(theme: Theme, dict: Dictionary, pace: Pace, frame: &'a PriceFrame) -> Element<'a, Message> {
+    if let Some(card) = &frame.pob {
+        return crate::overlays::pob_card::view(theme, pace, frame, card);
+    }
     let v = &frame.view;
     let mut body = Column::new().spacing(14).push(head(theme, dict, frame));
     if let Some(note) = &v.note {
@@ -1991,6 +2000,7 @@ mod testes {
                 }),
                 result: ResultView { total: 3, can_open_site: true, ilvl_col: true, ..Default::default() },
             },
+            pob: None,
         }
     }
 

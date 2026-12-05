@@ -1,8 +1,10 @@
-//! Ferramentas → PoB2 upgrades (Alpha): a ponte com o Path of Building 2 instalado.
+//! PoB2 → Comparar: o Path of Building 2 instalado, a build que o card compara e o "Testar um item".
 //!
-//! Primeira entrega do comparador ([`docs/PLANO_COMPARADOR_POB2.md`], "modo ponte"): o Guia acha o PoB2 instalado,
-//! lista as builds salvas nele e mostra o resumo que o próprio PoB2 gravou em cada uma. Não roda o motor ainda: comparar
-//! um item e buscar upgrades no trade vêm depois, e a tela diz isso.
+//! Nasceu na Fase C2 como Ferramentas → PoB2 upgrades (Alpha), a ponte com o PoB2 ([`docs/PLANO_COMPARADOR_POB2.md`]):
+//! o Guia acha o PoB2 instalado, lista as builds salvas nele e mostra o resumo que o próprio PoB2 gravou em cada uma. Na
+//! C4 virou a subaba Comparar da aba PoB2: a build escolhida fica na config (`pob.buildPath`) e é a que o card no jogo
+//! compara; o item colado aqui passa pelo mesmo motor e aparece com o mesmo desenho do card, e a última comparação feita
+//! no jogo também aparece aqui ("Abrir na janela do Guia").
 //!
 //! Quem procura e lê os arquivos é o `gde_platform::pob_paths`, que nunca abre o `Settings.xml` do PoB2 (o login do
 //! jogador). A procura roda ao abrir o item e no "Procurar de novo": é rápida (poucas pastas) e pega a build que o
@@ -17,22 +19,25 @@
 use std::path::{Path, PathBuf};
 
 use iced::border::Radius;
-use iced::widget::{button, column, container, row, text, Column, Row, Space};
+use iced::widget::{button, column, container, row, text, text_editor, Column, Row, Space};
 use iced::{Background, Border, Element, Length, Padding};
 
-use gde_core::config;
+use gde_core::config::{self, GameNames};
 use gde_core::pob::{self, BuildError, BuildSummary, RESISTANCES};
 use gde_core::{Dictionary, UiLang};
 use gde_platform::pob_paths::{self, BuildFile, PickError, Places, PobInstall, PobKind, ReadError};
 
-use super::{card, card_head, tile_style};
+use crate::comparator::{self, Outcome, Setup};
+use crate::motion::Pace;
+use crate::overlays::pob_card::{self, PobCommand};
+use crate::screens::tools::{card, card_head, tile_style};
 use crate::theme::{self as tk, Fs, Theme};
 use crate::widgets::{self, Icon, Touch};
 
 /// Quantas builds a lista mostra antes do "mostrar todas".
 const SHORT_LIST: usize = 12;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub enum Message {
     /// Procura o PoB2 e as builds de novo.
     Rescan,
@@ -46,6 +51,38 @@ pub enum Message {
     SaveFolder,
     /// Esquece a pasta escolhida: o Guia volta a procurar sozinho.
     ClearFolder,
+    /// Mostra o campo da pasta (escondido enquanto o PoB2 é achado sozinho).
+    OtherFolder,
+    /// O texto do item colado.
+    Test(text_editor::Action),
+    /// Compara o item colado.
+    Run,
+    /// Um clique no resultado (o slot, todas as diferenças).
+    Card(PobCommand),
+    /// Buscar upgrade para o slot mostrado (abre a subaba Buscar upgrade).
+    Upgrade(String),
+}
+
+/// O que a subaba não resolve sozinha.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Action {
+    None,
+    /// A config mudou (a pasta, a build): grave.
+    SaveConfig,
+    /// Compare este item no motor.
+    Compare(String),
+    /// Buscar upgrade para este slot (o nome do PoB2).
+    Upgrade(String),
+}
+
+/// O resultado mostrado no "Testar um item".
+#[derive(Debug, Clone)]
+struct Tested {
+    result: Result<Outcome, comparator::Problem>,
+    /// Veio do jogo (o card): a hora, em milissegundos desde a época.
+    from_game: Option<i64>,
+    slot: Option<usize>,
+    all: bool,
 }
 
 /// Por que o resumo não saiu.
@@ -75,11 +112,25 @@ pub struct State {
     draft_error: Option<PickError>,
     /// A pasta gravada deixou de ter o PoB2 (desinstalado, movido): a procura voltou a ser a automática.
     saved_broken: Option<PickError>,
+    /// O campo da pasta à vista.
+    folder_open: bool,
+    /// A build escolhida na config (`pob.buildPath`).
+    wanted: String,
+    /// O item colado.
+    test: text_editor::Content,
+    /// Comparando o item colado.
+    testing: bool,
+    tested: Option<Tested>,
 }
 
 impl State {
     /// Procura o PoB2 e recarrega a lista e o resumo, mantendo a build escolhida se ela ainda existir. `saved` é a pasta
     /// da config: com ela, só o PoB2 de lá; vazia ou sem o PoB2, a procura automática.
+    pub fn scan_config(&mut self, config: &config::Pob) {
+        self.wanted.clone_from(&config.build_path);
+        self.scan(&config.pob_path);
+    }
+
     pub fn scan(&mut self, saved: &str) {
         self.saved = saved.trim().to_owned();
         self.saved_broken = None;
@@ -115,8 +166,11 @@ impl State {
     fn load_builds(&mut self) {
         self.builds = self.installs.get(self.install).map(|i| pob_paths::list_builds(&i.builds)).unwrap_or_default();
         let kept = self.chosen.take().filter(|path| self.builds.iter().any(|b| &b.path == path));
-        // Sem escolha, a mais recente: é a que o jogador acabou de salvar no PoB2.
-        self.chosen = kept.or_else(|| self.builds.first().map(|b| b.path.clone()));
+        // A escolhida na config vale primeiro; sem ela, a mais recente, que é a que o jogador acabou de salvar no PoB2.
+        let wanted = (!self.wanted.is_empty())
+            .then(|| self.builds.iter().find(|b| b.path.as_os_str() == self.wanted.as_str()).map(|b| b.path.clone()))
+            .flatten();
+        self.chosen = kept.or(wanted).or_else(|| self.builds.first().map(|b| b.path.clone()));
         self.load_summary();
     }
 
@@ -127,32 +181,93 @@ impl State {
         });
     }
 
-    /// `true`: a pasta da config mudou, e a config precisa ser gravada.
-    pub fn update(&mut self, message: Message, config: &mut config::Pob) -> bool {
-        match message {
-            Message::Rescan => self.scan(&config.pob_path),
+    /// Por onde o card compara: o PoB2 achado e a build escolhida, ou o que falta.
+    pub fn setup(&self) -> Setup {
+        let Some(install) = self.installs.get(self.install) else { return Setup::NoPob };
+        match &self.chosen {
+            Some(build) => Setup::Ready { program: install.program.clone(), build: build.clone() },
+            None => Setup::NoBuild(self.builds.len()),
+        }
+    }
+
+    /// Já procurou o PoB2 alguma vez.
+    pub fn scanned(&self) -> bool {
+        self.scanned
+    }
+
+    /// A comparação que chegou (do item colado ou do card no jogo, com a hora).
+    pub fn show(&mut self, result: Result<Outcome, comparator::Problem>, from_game: Option<i64>) {
+        self.testing = false;
+        self.tested = Some(Tested { result, from_game, slot: None, all: false });
+    }
+
+    pub fn update(&mut self, message: Message, config: &mut config::Pob) -> Action {
+        let changed = match message {
+            Message::Rescan => {
+                self.scan_config(config);
+                false
+            }
             Message::PickInstall(index) => {
                 if index < self.installs.len() && index != self.install {
                     self.install = index;
                     self.chosen = None;
                     self.load_builds();
                 }
+                false
             }
             Message::PickBuild(path) => {
                 if self.builds.iter().any(|b| b.path == path) {
+                    let text = path.to_string_lossy().into_owned();
                     self.chosen = Some(path);
                     self.load_summary();
+                    self.wanted.clone_from(&text);
+                    let changed = config.build_path != text;
+                    config.build_path = text;
+                    changed
+                } else {
+                    false
                 }
             }
-            Message::ShowAll(on) => self.show_all = on,
+            Message::ShowAll(on) => {
+                self.show_all = on;
+                false
+            }
             Message::Folder(text) => {
                 self.draft = Some(text);
                 self.draft_error = None;
+                false
             }
-            Message::SaveFolder => return self.save_folder(config),
-            Message::ClearFolder => return self.forget_folder(config),
-        }
-        false
+            Message::SaveFolder => self.save_folder(config),
+            Message::ClearFolder => self.forget_folder(config),
+            Message::OtherFolder => {
+                self.folder_open = !self.folder_open;
+                false
+            }
+            Message::Test(action) => {
+                self.test.perform(action);
+                false
+            }
+            Message::Run => {
+                let text = self.test.text();
+                if text.trim().is_empty() || self.testing {
+                    return Action::None;
+                }
+                self.testing = true;
+                return Action::Compare(text);
+            }
+            Message::Card(command) => {
+                if let Some(tested) = &mut self.tested {
+                    match command {
+                        PobCommand::Slot(index) => tested.slot = Some(index),
+                        PobCommand::More => tested.all = !tested.all,
+                        PobCommand::OpenWindow => {}
+                    }
+                }
+                false
+            }
+            Message::Upgrade(slot) => return Action::Upgrade(slot),
+        };
+        if changed { Action::SaveConfig } else { Action::None }
     }
 
     /// Grava a pasta digitada, se ela tiver o PoB2.
@@ -194,28 +309,78 @@ impl State {
         changed
     }
 
-    pub fn view<'a>(&'a self, theme: Theme, dict: Dictionary, lang: UiLang) -> Element<'a, Message> {
-        let mut page = Column::new().spacing(theme.px(16.0)).push(self.head(theme, dict)).push(self.install_card(theme, dict));
+    pub fn view<'a>(&'a self, theme: Theme, dict: Dictionary, pace: Pace, game: GameNames, key: &str) -> Element<'a, Message> {
+        let lang = dict.lang();
+        let mut page = Column::new().spacing(theme.px(16.0)).push(self.install_card(theme, dict));
         if let Some(install) = self.installs.get(self.install) {
             page = page.push(self.builds_card(theme, dict, lang, install));
             if self.chosen.is_some() {
                 page = page.push(self.summary_card(theme, dict, lang));
+                page = page.push(self.test_card(theme, dict, pace, game, key));
             }
         }
-        page.push(self.next_card(theme, dict)).into()
+        page.into()
     }
 
-    /// O título, o selo de Alpha e o que a tela faz nesta versão.
-    fn head<'a>(&self, theme: Theme, dict: Dictionary) -> Element<'a, Message> {
-        let title = row![
-            text(dict.t("pob.title")).font(tk::title_font()).size(theme.fs(Fs::Xl)).color(tk::TITLE),
-            widgets::state_pill(theme, dict.t("pob.alpha"), Fs::Sm, tk::WARN),
-        ]
-        .spacing(theme.px(12.0))
-        .align_y(iced::Alignment::Center);
-        column![title, text(dict.t("pob.intro")).font(tk::body_font()).size(theme.fs(Fs::Md)).color(tk::TEXT_2)]
-            .spacing(theme.px(6.0))
-            .into()
+    /// O "Testar um item": o campo, o Comparar e o resultado com o desenho do card.
+    fn test_card<'a>(&'a self, theme: Theme, dict: Dictionary, pace: Pace, game: GameNames, key: &str) -> Element<'a, Message> {
+        let lang = dict.lang();
+        let last = self.tested.as_ref().and_then(|tested| tested.from_game).map(|ms| {
+            let moment = gde_platform::local_time::local(ms);
+            let time = format!("{:02}:{:02}", moment.hour, moment.minute);
+            let key = if key.is_empty() { "—".to_owned() } else { key.to_owned() };
+            small(theme, dict.tp("pob.test.last", &[("time", &time), ("key", &key)]))
+        });
+        let mut body = Column::new().spacing(theme.px(10.0)).push(card_head(theme, Icon::Gem, dict.t("pob.test.title"), last));
+        body = body.push(
+            container(
+                text_editor(&self.test)
+                    .placeholder(dict.t("pob.test.ph"))
+                    .on_action(Message::Test)
+                    .font(tk::code_font())
+                    .size(theme.fs(Fs::Sm))
+                    .height(Length::Fixed(theme.px(120.0)))
+                    .padding(Padding::from([theme.px(9.0), theme.px(14.0)])),
+            )
+            .width(Length::Fill),
+        );
+        let run = (!self.testing && !self.test.text().trim().is_empty()).then_some(Message::Run);
+        body = body.push(widgets::small_btn_maybe(theme, dict.t("pob.test.run"), run, true));
+        if self.testing {
+            body = body.push(small(theme, dict.t("pob.card.loading")));
+        }
+        if let Some(tested) = &self.tested {
+            let block: Element<'a, Message> = match &tested.result {
+                Ok(outcome) if !outcome.verdict.slots.is_empty() => {
+                    let shown = tested.slot.or(outcome.verdict.best).unwrap_or(0);
+                    let view = comparator::verdict_view(outcome, shown, tested.all, true, dict, game, lang);
+                    let slot = outcome.verdict.slots.get(shown).map(|s| s.slot.clone()).unwrap_or_default();
+                    let mut col = Column::new().spacing(theme.px(10.0));
+                    let mut name = Column::new().spacing(theme.px(1.0));
+                    if !outcome.comparison.item.name.is_empty() {
+                        name = name.push(
+                            text(outcome.comparison.item.name.clone()).font(tk::title_font()).size(theme.fs(Fs::Lg)).color(tk::TITLE),
+                        );
+                    }
+                    if !outcome.comparison.item.base.is_empty() && outcome.comparison.item.base != outcome.comparison.item.name {
+                        name = name.push(small(theme, outcome.comparison.item.base.clone()));
+                    }
+                    col = col.push(name);
+                    col = col.push(pob_card::verdict_view(theme, &view, Message::Card));
+                    col = col.push(widgets::small_btn(
+                        theme,
+                        dict.tp("pob.test.upgrade", &[("slot", &pob::slot_name(&slot, game))]),
+                        Message::Upgrade(slot),
+                        false,
+                    ));
+                    col.into()
+                }
+                Ok(_) => small(theme, dict.t("pob.card.noSlot")),
+                Err(problem) => pob_card::state_view(theme, pace, 0, &comparator::problem_view(problem, dict, false), Message::Card),
+            };
+            body = body.push(block);
+        }
+        card(theme, body)
     }
 
     /// O PoB2 achado (ou o aviso de que não achou) e o "Procurar de novo".
@@ -234,10 +399,17 @@ impl State {
                 Some(version) => dict.tp("pob.install.version", &[("version", version)]),
                 None => dict.t("pob.install.noVersion"),
             };
+            let tested = install.version.as_deref() == Some(comparator::TESTED);
+            let badge = if tested {
+                widgets::state_pill(theme, dict.t("pob.install.tested"), Fs::Xs, tk::OK)
+            } else {
+                widgets::state_pill(theme, dict.t("pob.install.untested"), Fs::Xs, tk::WARN)
+            };
             let line = column![
                 row![
                     text(dict.t(kind_key(install.kind))).font(tk::title_font()).size(theme.fs(Fs::Md)).color(tk::TITLE),
                     text(version).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::TEXT_2),
+                    badge,
                 ]
                 .spacing(theme.px(10.0))
                 .align_y(iced::Alignment::Center),
@@ -250,7 +422,14 @@ impl State {
                 container(line).padding(Padding::from([theme.px(6.0), theme.px(10.0)])).width(Length::Fill).style(tile_style).into()
             });
         }
-        card(theme, body.push(Space::new().height(theme.px(2.0))).push(self.folder_block(theme, dict)))
+        // O campo da pasta só aparece quando é preciso: o PoB2 não foi achado, há uma pasta escolhida, ou o jogador
+        // pediu ("Usar outra pasta…").
+        let folder = self.folder_open || self.installs.is_empty() || !self.saved.is_empty() || self.draft_error.is_some();
+        if folder {
+            card(theme, body.push(Space::new().height(theme.px(2.0))).push(self.folder_block(theme, dict)))
+        } else {
+            card(theme, body.push(widgets::link(theme, dict.t("pob.folder.other"), Message::OtherFolder)))
+        }
     }
 
     /// A pasta escolhida à mão: o campo, o Salvar, o "procurar sozinho" e o porquê de não ter gravado.
@@ -285,9 +464,9 @@ impl State {
 
     /// As builds salvas, da mais recente para a mais antiga.
     fn builds_card<'a>(&'a self, theme: Theme, dict: Dictionary, lang: UiLang, install: &PobInstall) -> Element<'a, Message> {
-        let count = (!self.builds.is_empty()).then(|| widgets::chip(theme, self.builds.len().to_string()));
+        let count = (!self.builds.is_empty()).then(|| small(theme, counted(dict, "pob.build.saved", self.builds.len())));
         let mut body =
-            Column::new().spacing(theme.px(8.0)).push(card_head(theme, Icon::Folder, dict.t("pob.builds.title"), count));
+            Column::new().spacing(theme.px(8.0)).push(card_head(theme, Icon::Folder, dict.t("pob.build.title"), count));
         if self.builds.is_empty() {
             body = body.push(small(theme, dict.tp("pob.builds.none", &[("path", &home_short(&install.builds))])));
             return card(theme, body);
@@ -312,6 +491,9 @@ impl State {
                 line = line.push(widgets::chip(theme, widgets::ellipsis(&build.folder, 24)));
             }
             let chosen = self.chosen.as_ref() == Some(&build.path);
+            if chosen {
+                line = line.push(widgets::state_pill(theme, dict.t("pob.build.using"), Fs::Xs, tk::COPPER_2));
+            }
             body = body.push(choice(theme, line.into(), chosen, Message::PickBuild(build.path.clone())));
         }
         if self.builds.len() > SHORT_LIST {
@@ -322,7 +504,7 @@ impl State {
             };
             body = body.push(widgets::link(theme, label, Message::ShowAll(on)));
         }
-        card(theme, body)
+        card(theme, body.push(small(theme, dict.t("pob.build.note"))))
     }
 
     /// O resumo da build escolhida: os números que o PoB2 gravou ao salvar.
@@ -390,30 +572,16 @@ impl State {
             );
         }
         body = body.push(res.wrap().vertical_spacing(theme.px(6.0)));
-        body = body.push(small(theme, dict.t("pob.summary.note")));
         card(theme, body)
     }
+}
 
-    /// O que vem nas próximas versões.
-    fn next_card<'a>(&self, theme: Theme, dict: Dictionary) -> Element<'a, Message> {
-        let item = |key: &str| {
-            row![
-                widgets::glyph(theme, Icon::ChevronRight, theme.px(14.0), tk::COPPER_DIM),
-                text(dict.t(key)).font(tk::body_font()).size(theme.fs(Fs::Md)).color(tk::TEXT_2),
-            ]
-            .spacing(theme.px(8.0))
-            .align_y(iced::Alignment::Center)
-        };
-        card(
-            theme,
-            column![
-                card_head(theme, Icon::Spark, dict.t("pob.next.title"), None),
-                item("pob.next.compare"),
-                item("pob.next.trade"),
-                Space::new().height(theme.px(2.0)),
-            ]
-            .spacing(theme.px(8.0)),
-        )
+/// O texto no singular ou no plural (`chave.1` e `chave.n`).
+fn counted(dict: Dictionary, key: &str, n: usize) -> String {
+    if n == 1 {
+        dict.t(&format!("{key}.1"))
+    } else {
+        dict.tp(&format!("{key}.n"), &[("n", &n.to_string())])
     }
 }
 
@@ -613,8 +781,8 @@ mod testes {
         assert!(state.installs.is_empty(), "nada nas pastas conhecidas da casa de teste");
 
         // Caminho pela metade: não grava, diz por quê, e o campo continua com o que foi digitado.
-        assert!(!state.update(Message::Folder("RustyPathOfBuilding2".into()), &mut config));
-        assert!(!state.update(Message::SaveFolder, &mut config));
+        assert_eq!(state.update(Message::Folder("RustyPathOfBuilding2".into()), &mut config), Action::None);
+        assert_eq!(state.update(Message::SaveFolder, &mut config), Action::None);
         assert_eq!((state.draft_error, config.pob_path.as_str()), (Some(PickError::Relative), ""));
         assert_eq!(state.draft.as_deref(), Some("RustyPathOfBuilding2"));
         // Digitar de novo apaga o aviso.
@@ -622,7 +790,7 @@ mod testes {
         assert_eq!(state.draft_error, None);
 
         // A pasta certa (com aspas, como sai do "copiar caminho"): grava limpa, e a lista é a de lá.
-        assert!(state.update(Message::SaveFolder, &mut config), "a config mudou: grave");
+        assert_eq!(state.update(Message::SaveFolder, &mut config), Action::SaveConfig, "a config mudou: grave");
         assert_eq!(config.pob_path, onde.program.to_str().unwrap());
         assert_eq!((state.draft.as_deref(), state.saved.as_str()), (None, config.pob_path.as_str()));
         assert_eq!(state.installs.len(), 1);
@@ -631,17 +799,17 @@ mod testes {
         assert!(matches!(state.summary, Some(Ok(_))));
         // Salvar a mesma pasta de novo não pede gravação.
         state.update(Message::Folder(config.pob_path.clone()), &mut config);
-        assert!(!state.update(Message::SaveFolder, &mut config));
+        assert_eq!(state.update(Message::SaveFolder, &mut config), Action::None);
 
         // "Procurar sozinho": esquece a pasta e volta à procura automática.
-        assert!(state.update(Message::ClearFolder, &mut config));
+        assert_eq!(state.update(Message::ClearFolder, &mut config), Action::SaveConfig);
         assert_eq!((config.pob_path.as_str(), state.saved.as_str()), ("", ""));
         assert!(state.installs.is_empty() && state.builds.is_empty());
-        assert!(!state.update(Message::ClearFolder, &mut config), "já estava no automático");
+        assert_eq!(state.update(Message::ClearFolder, &mut config), Action::None, "já estava no automático");
         // Campo apagado e salvo é o mesmo que procurar sozinho.
         config.pob_path = onde.program.display().to_string();
         state.update(Message::Folder("   ".into()), &mut config);
-        assert!(state.update(Message::SaveFolder, &mut config));
+        assert_eq!(state.update(Message::SaveFolder, &mut config), Action::SaveConfig);
         assert_eq!(config.pob_path, "");
     }
 
@@ -694,18 +862,20 @@ mod testes {
         for lang in UiLang::ALL {
             let dict = Dictionary::new(lang);
             for state in [&State::default(), &nada, &estragada, &cheia, &com_erro, &sumiu, &escolhida] {
-                let _ = state.view(Theme::default(), dict, lang);
+                let _ = state.view(Theme::default(), dict, Pace::STILL, GameNames::En, "F7");
             }
         }
         let chaves = [
-            "tools.tab.pob", "pob.title", "pob.alpha", "pob.intro", "pob.install.title", "pob.install.rescan",
+            "nav.pob", "pob.title", "pob.intro", "pob.install.tested", "pob.install.untested", "pob.folder.other",
+            "pob.build.title", "pob.build.saved.1", "pob.build.saved.n", "pob.build.using", "pob.build.note",
+            "pob.test.title", "pob.test.last", "pob.test.ph", "pob.test.run", "pob.test.upgrade", "pob.install.title", "pob.install.rescan",
             "pob.install.none", "pob.install.hint", "pob.install.hint.windows", "pob.install.version",
             "pob.install.noVersion", "pob.install.builds", "pob.kind.flatpak", "pob.kind.rusty", "pob.kind.official",
             "pob.builds.title", "pob.builds.none", "pob.builds.all", "pob.builds.fewer", "pob.summary.title",
-            "pob.summary.level", "pob.summary.note", "pob.summary.unreadable", "pob.summary.notPob", "pob.summary.tooBig",
+            "pob.summary.level", "pob.summary.unreadable", "pob.summary.notPob", "pob.summary.tooBig",
             "pob.stat.life", "pob.stat.es", "pob.stat.mana", "pob.stat.spirit", "pob.stat.ehp", "pob.stat.dps",
             "pob.stat.minionDps", "pob.res.title", "pob.res.fire", "pob.res.cold", "pob.res.lightning", "pob.res.chaos",
-            "pob.next.title", "pob.next.compare", "pob.next.trade", "pob.kind.chosen", "pob.folder.title", "pob.folder.ph",
+            "pob.kind.chosen", "pob.folder.title", "pob.folder.ph",
             "pob.folder.auto", "pob.folder.hint", "pob.folder.relative", "pob.folder.notFound", "pob.folder.notPob",
             "pob.folder.broken", "tools.save",
         ];
@@ -718,7 +888,6 @@ mod testes {
 
     #[test]
     fn os_numeros_e_os_termos_do_jogo_seguem_os_idiomas() {
-        use gde_core::config::GameNames;
         let pt = Dictionary::new(UiLang::PtBr).with_game(GameNames::Pt);
         let en = Dictionary::new(UiLang::PtBr).with_game(GameNames::En);
         assert_eq!(pt.t("pob.stat.es"), "Escudo de energia");

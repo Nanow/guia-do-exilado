@@ -169,6 +169,10 @@ pub struct Hotkeys {
     pub regex_menu: String,
     pub price_check: String,
     pub price_locked: String,
+    /// Comparar o item debaixo do mouse com a build no PoB2 (o card). A chave da PR do `upstream`; nasce sem tecla e só
+    /// vai para o arquivo quando o jogador escolhe uma.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub pob_compare: String,
     /// Como o porte recebe os atalhos no Linux (Configurações → Atalhos). Chave só do porte: ausente vale o
     /// atalho do sistema, e só vai para o arquivo quando o jogador escolhe.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -191,6 +195,7 @@ impl Default for Hotkeys {
             regex_menu: "F6".into(),
             price_check: "Ctrl+D".into(),
             price_locked: "Ctrl+Alt+D".into(),
+            pob_compare: String::new(),
             linux_mode: None,
             extra: Map::new(),
         }
@@ -590,6 +595,10 @@ impl Default for QuickRegex {
 pub struct Pob {
     /// A pasta do PoB2 escolhida à mão (a da `Launch.lua`). Vazia: o Guia procura sozinho.
     pub pob_path: String,
+    /// A build escolhida na aba PoB2 (o `.xml`), a que o card compara. Chave só deste app (a PR guardava perfis); vazia:
+    /// a build salva mais recente.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub build_path: String,
     /// Chaves que este app não conhece: voltam para o arquivo como estavam.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -598,7 +607,7 @@ pub struct Pob {
 impl Pob {
     /// Nenhuma pasta escolhida e nenhuma chave da PR guardada.
     pub fn is_unset(&self) -> bool {
-        self.pob_path.is_empty() && self.extra.is_empty()
+        self.pob_path.is_empty() && self.build_path.is_empty() && self.extra.is_empty()
     }
 }
 

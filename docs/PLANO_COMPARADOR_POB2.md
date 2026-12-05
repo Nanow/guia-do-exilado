@@ -151,10 +151,31 @@ o caminho único é o `mlua` (opção A)**, no Linux e no Windows; o `luajit` do
   copiado em português pede os dicionários da checagem de preço, que estão na interface (as listas do site de trade), e
   entra na C4, quando a tela chamar o motor.
 
+**C3, o design (04/12/2026, a pedido: "inicia o C3 usando /design"):** o canvas "Comparador PoB2 — design (C3)", no modo
+design (o link fica fora do repositório, na memória do assistente). Cada fileira tem o print de hoje do app à esquerda (o
+popup de item e Ferramentas → PoB2 (Alpha)) e as propostas à direita, com a nota laranja "o que mudou". As capturas da PR
+ficaram de fora, a pedido: o que elas mostram está na seção 1.11.
+
+- **O card no jogo:** melhora (um slot); dois slots (anel), com o recomendado marcado; piora com os detalhes abertos
+  (resistência abaixo do máximo, requisito não atendido); tela cheia, sem clique; e seis estados (calculando, nenhuma build,
+  PoB2 não encontrado, item em português com linhas não lidas, motor parado, versão do PoB2 não testada).
+- **O popup da omnikey:** A, dois botões novos; B, o veredito no próprio popup.
+- **A tela:** A, aba própria no cabeçalho; B, dentro de Ferramentas. As duas com o mesmo conteúdo: o PoB2 achado, as builds,
+  a configuração da build (Item Set, Tree Set e Loadout, sem o "Contexto Mapa/Chefe" da PR, que vinha do ExileLens), o
+  resumo e testar um item, com o resultado no mesmo desenho do card.
+- **A busca de upgrades:** os filtros com o lote andando ("página 2 de 3", Parar) e os resultados (a lista e o card do
+  anúncio escolhido, com o mesmo veredito).
+
+**Escolhas do mantenedor (04/12/2026):** "aba própria, popup A e as 4 faixas". Ficam registradas em "Veredito", "Entrada no
+jogo" e "Onde fica a tela" (seção 2.4). Os textos, com a origem de cada nome do jogo, estão no
+[Apêndice B](#apêndice-b--os-textos-do-app-c3). E, no item que cabe em dois slots, apertar o atalho de novo no mesmo item
+mostra o outro slot ("sim, mostra o outro slot", 04/12/2026; registrado em "Entrada no jogo"). **O canvas foi aprovado
+em 04/12/2026 ("Sim, aprovado"): a C3 está feita**, e o desenho vai para o Rust na C4 e na C5.
+
 **Falta, na ordem:** o resto da C2 (perfis com o código Base64 e o `pobb.in`, se aprovado; os presets de contexto
 Mapa/Chefe, conjunto de itens, árvore e loadout; o `hotkeys.pobCompare`; abrir de novo o processo quando a versão do PoB2
 mudar), comparar um item colado na subaba (com a thread que conversa com o cliente e fecha o processo parado), o card no
-jogo (C3 e C4) e a busca no trade (C5). Para o Windows: rodar o motor lá e conferir as pastas do oficial (o PoB2 portátil
+jogo (C4, com o desenho da C3) e a busca no trade (C5). Para o Windows: rodar o motor lá e conferir as pastas do oficial (o PoB2 portátil
 e o do Wine já entram pela pasta escolhida à mão).
 
 ---
@@ -984,6 +1005,19 @@ ter.
 | Portar a decisão do ExileLens (MIT) | Os 23 níveis e as explicações da PR | ~1,3 MB de Python em `exilelens/items/`; muda a cada versão dele |
 | Só os números, sem veredito | O mais simples | O jogador tem que interpretar |
 
+**Decidido na C3 (04/12/2026): a regra própria, com quatro faixas**, cada uma com o motivo numa frase embaixo e a borda do
+card na cor dela. Os 23 níveis da PR (Apêndice A) caem assim:
+
+| Faixa | Token | Quando | Os níveis da PR que ela cobre |
+| --- | --- | --- | --- |
+| Melhora | `OK` | A build ganha sem perder nada que importe | os oito verdes, de `STRONG_UPGRADE` a `BUILD_FIX` |
+| Troca | `EDGE` | Ganha numa coisa e perde em outra | `TRADEOFF`, `POTENTIAL_UPGRADE`, `POTENTIAL_DOWNGRADE` |
+| Quase igual | `MUTED` | Diferença pequena demais para importar (menos de 1% no canvas) | `SIDEGRADE`, `NO_CHANGE` |
+| Piora | `DANGER` | A build perde, fica abaixo do máximo de resistência ou não atende o requisito | `MINOR_DOWNGRADE` a `STRONG_DOWNGRADE`, `UNSAFE`, `BLOCKED`, `NOT_VIABLE` |
+
+`UNCERTAIN`, `UNRESOLVED` e `NOT_EVALUATED` não viram faixa: viram os estados do card (linhas do item não lidas, PoB2 sem
+resposta, nenhuma build). Os limiares ficam numa tabela só, na C4.
+
 ### Pesos da busca
 
 | Opção | A favor | Contra |
@@ -1022,9 +1056,20 @@ omnikey apagam, porque o clique não chega.
 | **Atalho sem tecla de fábrica + botões novos no popup da omnikey** (recomendada) | Igual à PR, sem roubar tecla | Em tela cheia, só o atalho funciona |
 | Faixa de veredito no próprio popup da omnikey, para equipamento | Funciona em tela cheia sem tecla nova | Roda o PoB2 a cada omnikey em equipamento: medir na C1 |
 
-### Onde fica a tela **(decidir na C3)**
+**Decidido na C3 (04/12/2026): a primeira.** O atalho "Comparar no PoB2" vem sem tecla de fábrica, e o popup da omnikey
+ganha uma segunda linha de botões, sob o rótulo "Na sua build": "Comparar no PoB2" (abre o card) e "Buscar upgrade" (abre a
+janela do Guia na busca, já rodando para o slot do item). Só para equipamento e só com a função ligada. Em tela cheia os
+dois apagam, como os de site, e o aviso do topo diz a tecla do card. A faixa de veredito no popup fica de fora.
 
-Aba própria no cabeçalho, como o Craft (recomendada: são duas subtelas grandes), ou item de Ferramentas, como na PR.
+**Item que cabe em mais de um slot** (anel, joia, arma de uma mão; decidido em 04/12/2026): o card abre no slot recomendado,
+com uma linha por slot e o veredito de cada um. Apertar o atalho de novo, com o mouse no mesmo item, mostra os detalhes do
+próximo slot (Ring 2 → Ring 1 → Ring 2). Em outro item, o atalho compara o item novo. É uma tecla para uma ação, e funciona
+em tela cheia, onde o clique não chega.
+
+### Onde fica a tela **(decidido na C3)**
+
+**Aba própria no cabeçalho, "PoB2", entre Craft e Economia** (escolhida em 04/12/2026), com as subabas Comparar e Buscar
+upgrade, como o Craft. A subaba Ferramentas → PoB2 (Alpha) da C2 sai de Ferramentas quando a aba nascer, na C4.
 
 ### Recarregar a build
 
@@ -1100,26 +1145,29 @@ lote, lista, card do candidato).
 
 **Propostas, decididas no canvas:**
 
-- [ ] O card é da mesma família da janela de preço e do popup de item: a mesma moldura, a varredura de abertura
+- [x] O card é da mesma família da janela de preço e do popup de item: a mesma moldura, a varredura de abertura
       (`ornaments::sweep`) e a borda na cor do veredito, com os tokens que já existem (`OK`, `EDGE`, `WARN`, `DANGER`,
       `MUTED`).
-- [ ] Poucas faixas de veredito no lugar dos 23 níveis, com o motivo escrito embaixo.
-- [ ] Diferença com sinal e seta, não só cor (`+12% ▲`, `−4% ▼`), números alinhados.
-- [ ] Nada que dependa de clique para o essencial: em tela cheia o clique não chega. Veredito, as três maiores diferenças e o
+- [x] Poucas faixas de veredito no lugar dos 23 níveis, com o motivo escrito embaixo.
+- [x] Diferença com sinal e seta, não só cor (`+12% ▲`, `−4% ▼`), números alinhados.
+- [x] Nada que dependa de clique para o essencial: em tela cheia o clique não chega. Veredito, as três maiores diferenças e o
       slot aparecem sem clicar; trocar de slot e abrir detalhes também pela tecla.
-- [ ] Onde fica a tela (aba própria ou Ferramentas): desenhar as duas.
-- [ ] Textos: o que tem equivalente no site de trade usa o texto do site (tipos de anúncio etc.; conferir no `data/filters`
+- [x] Onde fica a tela (aba própria ou Ferramentas): desenhar as duas. Escolhida a aba própria.
+- [x] Textos: o que tem equivalente no site de trade usa o texto do site (tipos de anúncio etc.; conferir no `data/filters`
       em PT e EN); nome do jogo segue o PoE2DB e vai marcado com `{game:...}` dentro de texto da interface; termos que só
       existem no PoB2 (DPS, EHP, Item Set, Tree Set, Loadout) ficam com o nome do PoB2 entre parênteses, porque o jogador vai
       procurá-los no PoB2, que só tem inglês; o "PERDA DE CAP" vira uma frase com as palavras do jogo; "Fetch Pages" e
       "Stat Value" saem.
-- [ ] Só tokens: nenhuma das 83 cores e 325 medidas da PR vem para o Rust (`Theme::px` e `theme.rs`). Faltando um token, ele
+- [x] Só tokens: nenhuma das 83 cores e 325 medidas da PR vem para o Rust (`Theme::px` e `theme.rs`). Faltando um token, ele
       nasce no `theme.rs` e no design system juntos.
-- [ ] Movimento só como acontecimento (o card aparecendo, o veredito chegando); enquanto calcula, uma nota no topo, como a de
+- [x] Movimento só como acontecimento (o card aparecendo, o veredito chegando); enquanto calcula, uma nota no topo, como a de
       "carregando" da janela de preço.
-- [ ] A mesma régua de escala do HUD (`BASE_SCALE` e `DESIGN_SCALE`).
+- [x] A mesma régua de escala do HUD (`BASE_SCALE` e `DESIGN_SCALE`).
 
 **Aceite:** o canvas aprovado, com a lista de chaves de texto (PT e EN) e, para cada nome do jogo, de onde ele veio.
+
+**Feita: canvas aprovado em 04/12/2026.** As escolhas: aba própria, popup A, as quatro faixas, e o atalho de novo no mesmo
+item mostra o outro slot. A lista de textos é o [Apêndice B](#apêndice-b--os-textos-do-app-c3).
 
 ### Fase C4 — O comparador: a tela e o card no jogo · M
 
@@ -1189,7 +1237,7 @@ com transporte de mentira (limites, 429, parar no meio).
 - O que a PR diz da busca anônima (12 filtros, armas pelo DPS do site) e da busca com login não foi testado no site.
 - A pasta do Rusty PoB no Flatpak é dedução pelo jeito que o Flatpak troca as pastas.
 - Os nomes do jogo citados (vida, escudo de energia, Anel) batem com `assets/data/` (`modificadores.tsv`, `names-pt.json`);
-  os termos novos das telas serão conferidos na C3.
+  os das telas foram conferidos na C3 (Apêndice B, seção B.6).
 
 ---
 
@@ -1498,3 +1546,225 @@ São fixos no código, em um idioma só, ou vêm do processo principal:
 | Seletores de arquivo (português e inglês) | "Selecione a pasta do Path of Building (PoE2)" / "Select the Path of Building (PoE2) folder"; "Selecione a build (.xml) do Path of Building 2" / "Select the Path of Building 2 build (.xml)"; filtro "Build PoB2 (XML)" / "PoB2 Build (XML)" |
 | Erros de sessão (português e inglês) | "POESESSID inválido. Cole apenas o valor do cookie sem espaços." / "Invalid POESESSID. Paste only the cookie value with no spaces."; "Criptografia local indisponível neste sistema." / "Local encryption is unavailable on this system."; "Sessão POESESSID inválida ou expirada." / "POESESSID session invalid or expired."; "Cookie POESESSID expirado ou inválido." / "POESESSID cookie expired or invalid."; "Consulta muito complexa para a API de Trade." / "Query is too complex for the Trade API." |
 | Linhas da comparação no trade e nomes de slot | Vêm prontos do PoB2 ou do ExileLens, em inglês; o app não traduz |
+
+# Apêndice B — Os textos do app (C3)
+
+Os textos das telas escolhidas na C3 (aba própria, popup A, as quatro faixas), chave por chave, para entrarem em
+`assets/i18n/pt-BR.lang` e `en.lang` na C4 (card, popup, aba Comparar) e na C5 (Buscar upgrade). São os do canvas, com
+os acertos que a lista pediu (o canvas foi atualizado junto). Como ler:
+
+- **reusa**: a chave já existe no app e fica como está.
+- `{game:...}`: termo do jogo, que segue o idioma do **jogo** pela tabela `GAME_WORDS` (`gde-core/src/i18n.rs`). "Novo na
+  tabela" quer dizer que a palavra entra lá na C4.
+- `{stat}`, `{slot}`, `{item}`, `{class}`: chegam prontos, no idioma do jogo (de onde vem cada um está na seção B.6).
+- `.1` e `.n`: singular e plural, como o `counted` de `gde-ui/src/overlays/item.rs`.
+- Nenhuma frase põe artigo antes de termo do jogo ou de `{slot}` ("Veredito · {slot}", não "Veredito no {slot}").
+- Os motivos do veredito falam de **dano** e **defesa** (o DPS e o EHP do PoB2), palavras da interface, para não misturar
+  idiomas na frase. O nome do jogo aparece só onde é um número da build (`{stat}`).
+- A coluna en é proposta minha, sem revisão de quem fala inglês.
+
+## B.1 Cabeçalho, subabas e atalho
+
+| chave | pt-BR | en | nota |
+| --- | --- | --- | --- |
+| `nav.pob` | PoB2 | PoB2 | novo; a aba fica entre `nav.craft` e `nav.economy` |
+| `pob.tab.compare` | Comparar | Compare | novo |
+| `pob.tab.upgrade` | Buscar upgrade | Find upgrades | novo |
+| `pob.title` | Comparar com a sua build | Compare with your build | muda (hoje "PoB2 upgrades") |
+| `pob.intro` | O PoB2 que você instalou faz as contas; o Guia mostra o resultado aqui e por cima do jogo. | The PoB2 you installed does the math; the Guide shows the result here and over the game. | muda |
+| `pob.status.open` | PoB2 aberto · fecha sozinho em {min} min | PoB2 open · closes by itself in {min} min | novo; barra de baixo |
+| `settings.hk.pobCompare` | Comparar no PoB2 | Compare in PoB2 | a chave da PR (`hotkeys.pobCompare`); sem tecla de fábrica |
+| `tools.tab.pob`, `pob.alpha`, `pob.next.title`, `pob.next.compare`, `pob.next.trade` | — | — | saem quando a aba nascer |
+
+## B.2 Popup da omnikey
+
+| chave | pt-BR | en | nota |
+| --- | --- | --- | --- |
+| `item.tiles.build` | Na sua build | In your build | novo; em versal pelo estilo, como os rótulos de hoje |
+| `item.tile.compare` | Comparar no PoB2 | Compare in PoB2 | novo |
+| `item.tile.compare.d` | o card por cima do jogo | the card over the game | novo; a tecla vem ao lado, quando houver |
+| `item.tile.upgrade` | Buscar upgrade | Find upgrades | a chave da PR, com texto novo |
+| `item.tile.upgrade.d` | no site de trade, pela janela do Guia | on the trade site, in the Guide window | novo |
+| `item.fullscreen` | Em tela cheia o jogo prende o mouse: os botões não recebem clique. Para comparar, use {key}. | In fullscreen the game holds the mouse: the buttons get no clicks. To compare, use {key}. | novo |
+| `item.fullscreen.nokey` | Em tela cheia o jogo prende o mouse: os botões não recebem clique. Para comparar, escolha uma tecla em Configurações → Atalhos. | In fullscreen the game holds the mouse: the buttons get no clicks. To compare, pick a key in Settings → Hotkeys. | novo; "Configurações → Atalhos" são `nav.settings` e `settings.hotkeys` |
+
+## B.3 O card no jogo
+
+| chave | pt-BR | en | nota |
+| --- | --- | --- | --- |
+| `pob.card.label` | PoB2 · {class} | PoB2 · {class} | novo; `{class}` vem da build |
+| `pob.card.verdict` | Veredito | Verdict | novo |
+| `pob.card.verdictIn` | Veredito · {slot} | Verdict · {slot} | novo; item de dois slots |
+| `pob.verdict.better` | Melhora | Upgrade | novo; token `OK` |
+| `pob.verdict.tradeoff` | Troca | Trade-off | novo; token `EDGE` |
+| `pob.verdict.same` | Quase igual | About the same | novo; token `MUTED` |
+| `pob.verdict.worse` | Piora | Downgrade | novo; token `DANGER` |
+| `pob.why.bothUp` | Mais dano e mais defesa. | More damage and more defence. | novo |
+| `pob.why.dmgUp` | Mais dano, a mesma defesa. | More damage, same defence. | novo |
+| `pob.why.defUp` | Mais defesa, o mesmo dano. | More defence, same damage. | novo |
+| `pob.why.dmgForDef` | Mais dano, menos defesa. | More damage, less defence. | novo; Troca |
+| `pob.why.defForDmg` | Mais defesa, menos dano. | More defence, less damage. | novo; Troca |
+| `pob.why.dmgDown` | Menos dano, a mesma defesa. | Less damage, same defence. | novo |
+| `pob.why.defDown` | Menos defesa, o mesmo dano. | Less defence, same damage. | novo |
+| `pob.why.bothDown` | Menos dano e menos defesa. | Less damage and less defence. | novo |
+| `pob.why.same` | Quase nada muda: menos de {pct} em dano e em defesa. | Hardly anything changes: under {pct} in damage and defence. | novo |
+| `pob.why.dmgButCap` | Mais dano, mas {stat} sai do máximo. | More damage, but {stat} drops below the maximum. | novo |
+| `pob.why.cap` | {stat} sai do máximo. | {stat} drops below the maximum. | novo |
+| `pob.why.req` | A build não atende o requisito de {stat}. | The build does not meet the {stat} requirement. | novo |
+| `pob.card.replaces` | Substitui | Replaces | novo; rótulo, com `{item}` embaixo |
+| `pob.card.replacesShort` | substitui {item} | replaces {item} | novo; nas linhas de slot |
+| `pob.card.emptySlot` | Slot vazio | Empty slot | novo |
+| `pob.card.where` | Onde equipar | Where to equip | novo |
+| `pob.card.best` | recomendado | best | novo |
+| `pob.card.showing` | mostrando | showing | novo; tela cheia |
+| `pob.card.changes` | O que muda | What changes | novo |
+| `pob.card.shown` | {shown} de {total} | {shown} of {total} | novo |
+| `pob.card.all` | Todas as diferenças ({n}) | All differences ({n}) | novo |
+| `pob.card.fewer` | Só as maiores | Only the biggest | novo |
+| `pob.card.equal` | igual | same | novo |
+| `pob.card.atCap` | no máximo | at maximum | novo |
+| `pob.card.capKept` | {stat} cai de {from} para {to}: continua no máximo. | {stat} drops from {from} to {to}: still at the maximum. | novo |
+| `pob.card.capLost` | {stat} fica abaixo do máximo ({from} → {to}). | {stat} drops below the maximum ({from} → {to}). | novo; no lugar do "PERDA DE CAP" |
+| `pob.card.req` | Pede {need} de {stat}; a build tem {have}. | Requires {need} {stat}; the build has {have}. | novo |
+| `pob.card.stamp` | Contas do PoB2 {version} com a build salva às {time}. Mudou algo no PoB2? Salve a build: o Guia confere a data antes de cada comparação. | PoB2 {version} math, with the build saved at {time}. Changed something in PoB2? Save the build: the Guide checks the date before each comparison. | novo |
+| `pob.card.keyNext` | outro item | another item | novo; ao lado da tecla |
+| `pob.card.keyAgain` | de novo: {slot} | again: {slot} | novo; o próximo slot do mesmo item |
+| `pob.card.keyAgainSame` | de novo no mesmo item: {slot} | again on the same item: {slot} | novo; tela cheia |
+| `pob.card.keyOther` | em outro item: compara esse | on another item: compares that one | novo; tela cheia |
+| `pob.card.fullscreen` | Em tela cheia o jogo prende o mouse: o card só responde às teclas. | In fullscreen the game holds the mouse: the card only answers keys. | novo |
+| `pob.card.inWindow.1` / `.n` | A diferença fica na janela do Guia, em PoB2 → Comparar. / As {n} diferenças ficam na janela do Guia, em PoB2 → Comparar. | The difference is in the Guide window, under PoB2 → Compare. / The {n} differences are in the Guide window, under PoB2 → Compare. | novo |
+
+Os estados:
+
+| chave | pt-BR | en | nota |
+| --- | --- | --- | --- |
+| `pob.card.opening` | Abrindo o PoB2… a primeira comparação leva uns {s} segundos; as próximas, um instante. | Opening PoB2… the first comparison takes about {s} seconds; the next ones, a moment. | novo |
+| `pob.card.loading` | Calculando… | Calculating… | novo |
+| `pob.card.noBuild` | Nenhuma build escolhida | No build chosen | novo |
+| `pob.card.noBuild.d` | Escolha a build na janela do Guia, em PoB2 → Comparar. | Choose the build in the Guide window, under PoB2 → Compare. | novo |
+| `pob.card.found.1` / `.n` | O PoB2 já foi achado e tem 1 build salva. / O PoB2 já foi achado e tem {n} builds salvas. | PoB2 was found and has 1 saved build. / PoB2 was found and has {n} saved builds. | novo |
+| `pob.card.openWindow` | Abrir na janela do Guia | Open in the Guide window | novo |
+| `pob.card.noPob` | Path of Building 2 não encontrado | Path of Building 2 not found | novo |
+| `pob.card.noPob.d` | Instale o Path of Building pelo Flathub (o Rusty PoB), salve uma build e tente de novo. Se ele está em outra pasta, informe-a em PoB2 → Comparar. | Install Path of Building from Flathub (Rusty PoB), save a build and try again. If it is in another folder, enter it under PoB2 → Compare. | novo; o começo é o de `pob.install.hint` |
+| `pob.card.noPob.d.windows` | Instale o Path of Building 2, salve uma build e tente de novo. Se ele está em outra pasta, informe-a em PoB2 → Comparar. | Install Path of Building 2, save a build and try again. If it is in another folder, enter it under PoB2 → Compare. | novo |
+| `pob.card.unread.1` / `.n` | 1 linha do item não foi reconhecida e ficou fora da conta. O resultado pode mudar. / {n} linhas do item não foram reconhecidas e ficaram fora da conta. O resultado pode mudar. | 1 item line was not recognised and was left out. The result may change. / {n} item lines were not recognised and were left out. The result may change. | novo |
+| `pob.card.crashed` | O PoB2 parou de responder | PoB2 stopped responding | novo |
+| `pob.card.crashed.d` | O Guia abre o PoB2 de novo na próxima comparação. Se continuar, os detalhes ficam no debug.log do Guia. | The Guide opens PoB2 again on the next comparison. If it keeps happening, the details are in the Guide's debug.log. | novo; o código do motor vai só para o `debug.log` |
+| `pob.card.untested` | PoB2 {version}: o Guia foi testado com a {tested}. Confira no PoB2 se o número bate. | PoB2 {version}: the Guide was tested with {tested}. Check in PoB2 that the number matches. | novo |
+| `pob.card.unsupported` | O PoB2 não compara este tipo de item. | PoB2 does not compare this kind of item. | novo; fora do canvas (frascos e amuletos de carga, o código de erro da C2) |
+| `pob.card.noSlot` | A build não tem onde equipar este item. | The build has nowhere to equip this item. | novo; fora do canvas (o `UNRESOLVED` da PR) |
+
+## B.4 A aba, subaba Comparar
+
+Reusa: `pob.install.title`, `pob.install.rescan`, `pob.install.version`, `pob.install.builds`, `pob.kind.*`, `pob.folder.*`,
+`pob.builds.*`, `pob.summary.title`, `pob.summary.level`, `pob.stat.*` e `pob.res.*` (os termos do jogo já marcados na C2).
+
+| chave | pt-BR | en | nota |
+| --- | --- | --- | --- |
+| `pob.install.tested` | versão testada | tested version | novo |
+| `pob.install.untested` | versão não testada | untested version | novo |
+| `pob.folder.other` | Usar outra pasta… | Use another folder… | novo; abre o campo de `pob.folder.*` |
+| `pob.build.title` | Build | Build | novo |
+| `pob.build.saved.1` / `.n` | 1 salva no PoB2 / {n} salvas no PoB2 | 1 saved in PoB2 / {n} saved in PoB2 | novo |
+| `pob.build.using` | usando | in use | novo |
+| `pob.build.note` | Salvou a build no PoB2? O Guia confere a data do arquivo antes de cada comparação; não precisa recarregar. | Saved the build in PoB2? The Guide checks the file date before each comparison; no need to reload. | novo; substitui `pob.summary.note` |
+| `pob.config.title` | Configuração da build | Build setup | novo |
+| `pob.config.itemSet` | Conjunto de itens (Item set) | Item set | novo |
+| `pob.config.treeSet` | Árvore (Tree set) | Tree set | novo |
+| `pob.config.loadout` | Loadout | Loadout | novo |
+| `pob.config.note` | Os nomes são os que você deu no PoB2. Cada lista só aparece quando a build tem mais de uma opção. | The names are the ones you gave in PoB2. Each list only shows when the build has more than one option. | novo |
+| `pob.test.title` | Testar um item | Test an item | novo |
+| `pob.test.last` | último do jogo: {time} ({key}) | last from the game: {time} ({key}) | novo |
+| `pob.test.ph` | Cole o item copiado do jogo (Ctrl+C em cima dele), em inglês ou em português | Paste the item copied from the game (Ctrl+C over it), in English or Portuguese | novo |
+| `pob.test.upgrade` | Buscar upgrade para {slot} | Find upgrades for {slot} | novo |
+
+## B.5 A aba, subaba Buscar upgrade (C5)
+
+Reusa: `price.league` (Liga), `price.listing` e `price.listing.*` (os tipos de anúncio do site), `price.reqLevel` (Requer
+nível), `price.corrupted` (Corrompido), `price.yes` e `price.no`, `price.status.online` e `price.status.afk`. As moedas são
+os `{game:exalted orb}`, `{game:divine orb}` e `{game:chaos orb}` que já existem.
+
+| chave | pt-BR | en | nota |
+| --- | --- | --- | --- |
+| `pob.trade.title` | Buscar upgrade no site de trade | Find upgrades on the trade site | novo |
+| `pob.trade.intro` | O Guia busca anúncios no site público e simula cada um na sua build ({build}). | The Guide searches listings on the public site and simulates each one on your build ({build}). | novo |
+| `pob.trade.slot` | Slot | Slot | a chave da PR, com texto novo |
+| `pob.trade.maxPrice` | Preço máximo | Max price | a chave da PR; não conferido no site |
+| `pob.trade.pages` | Páginas (10 anúncios cada) | Pages (10 listings each) | novo; no lugar de "Fetch Pages" |
+| `pob.trade.sortBy` | Ordenar por | Sort by | a chave da PR |
+| `pob.trade.sort.gain` | Maior ganho | Biggest gain | novo; no lugar de "Stat Value" |
+| `pob.trade.sort.gainPrice` | Ganho por preço | Gain per price | novo |
+| `pob.trade.sort.price` | Menor preço | Lowest price | a chave da PR |
+| `pob.trade.sort.dps` | Mais DPS | Most DPS | a chave da PR |
+| `pob.trade.sort.ehp` | Mais EHP | Most EHP | a chave da PR |
+| `pob.trade.adv.toggle` | Filtros avançados | Advanced filters | a chave da PR |
+| `pob.trade.searchBtn` | Buscar upgrades | Find upgrades | a chave da PR |
+| `pob.trade.prog.title` | Buscando · etapa {step} de {steps} | Searching · step {step} of {steps} | novo |
+| `pob.trade.prog.fetching` | Baixando os anúncios: página {page} de {pages} | Fetching the listings: page {page} of {pages} | a chave da PR |
+| `pob.trade.step.weights` / `.weightsDone` | Calcular os pesos no PoB2 / Pesos calculados no PoB2 | Calculate the weights in PoB2 / Weights calculated in PoB2 | novo |
+| `pob.trade.step.search` | Buscar no site | Search the site | novo |
+| `pob.trade.step.searchDone.1` / `.n` | Busca no site: 1 anúncio / Busca no site: {n} anúncios | Site search: 1 listing / Site search: {n} listings | novo |
+| `pob.trade.step.fetch` | Baixando: {got} de {total} | Fetching: {got} of {total} | novo |
+| `pob.trade.step.simulate` | Simular na sua build | Simulate on your build | novo |
+| `pob.trade.stop` | Parar | Stop | novo |
+| `pob.trade.wait` | O site de trade pede uma pausa entre os pedidos; o Guia espera o tempo que ele manda (agora, {s} s). Parar guarda o que já chegou. | The trade site asks for a pause between requests; the Guide waits as long as it says (now, {s} s). Stop keeps what has arrived. | novo |
+| `pob.trade.adv.weightsTitle` | O que a busca valoriza | What the search values | a chave da PR, com texto novo |
+| `pob.trade.adv.reset` | Voltar ao padrão | Back to default | novo |
+| `pob.trade.weight.fullDps` | DPS total (Full DPS) | Full DPS | novo |
+| `pob.trade.weight.ehp` | EHP (Effective Hit Pool) | EHP (Effective Hit Pool) | novo |
+| `pob.trade.adv.addBtn` | Outra conta do PoB2 | Another PoB2 stat | a chave da PR, com texto novo |
+| `pob.trade.adv.optionsTitle` | Restrições | Constraints | a chave da PR, com texto novo |
+| `pob.trade.adv.modFilters` | Exigir ou proibir um modificador | Require or forbid a modifier | a chave da PR, com texto novo |
+| `pob.trade.mod.require` / `.forbid` | exige / proíbe | requires / forbids | novo; o modificador vem do site, no idioma do jogo |
+| `pob.trade.adv.pasteUrlTitle` | Avaliar uma busca sua | Evaluate your own search | a chave da PR, com texto novo |
+| `pob.trade.adv.pasteUrlPh` | Link de uma busca do site de trade | Link to a trade site search | novo |
+| `pob.trade.adv.pasteUrlSub` | O Guia baixa os anúncios dessa busca e simula cada um na sua build, sem mudar os filtros dela. | The Guide fetches that search's listings and simulates each one on your build, without changing its filters. | a chave da PR, com texto novo |
+| `pob.trade.res.title.1` / `.n` | 1 anúncio simulado / {n} anúncios simulados | 1 listing simulated / {n} listings simulated | novo |
+| `pob.trade.res.found` | de {n} encontrados | of {n} found | novo |
+| `pob.trade.res.better.1` / `.n` | 1 melhora a build / {n} melhoram a build | 1 improves the build / {n} improve the build | novo |
+| `pob.trade.res.change` | mudar filtros | change filters | novo |
+| `pob.trade.res.upTo` | até {price} | up to {price} | novo |
+| `pob.trade.res.pages.1` / `.n` | 1 página / {n} páginas | 1 page / {n} pages | novo |
+| `pob.trade.res.openSite` | Abrir a busca no site | Open the search on the site | novo |
+| `pob.trade.res.gain` | ganho {pct} | gain {pct} | novo |
+| `pob.trade.res.capLost` | {stat} abaixo do máximo | {stat} below the maximum | novo |
+| `pob.trade.res.more` | Mais {n} anúncios: | {n} more listings: | novo; seguido das três contagens abaixo |
+| `pob.trade.count.better.1` / `.n` | 1 melhora / {n} melhoram | 1 improves / {n} improve | novo |
+| `pob.trade.count.same.1` / `.n` | 1 quase igual / {n} quase iguais | 1 about the same / {n} about the same | novo |
+| `pob.trade.count.worse.1` / `.n` | 1 piora / {n} pioram | 1 is worse / {n} are worse | novo |
+| `pob.trade.res.showAll` | Mostrar todos | Show all | novo |
+| `pob.trade.res.empty` | Nenhum anúncio encontrado com estes filtros. | No listings found with these filters. | a chave da PR, com texto novo; fora do canvas |
+| `pob.trade.buyFor` | Buscar por {price} | Search for {price} | a chave da PR |
+| `pob.trade.buyFor.d` | "Buscar por" abre no site a busca exata deste anúncio, onde dá para falar com o vendedor. | "Search for" opens this listing's exact search on the site, where you can contact the seller. | novo |
+| `pob.trade.testComp` | Abrir em Comparar | Open in Compare | a chave da PR, com texto novo |
+| `pob.trade.copyItem` | Copiar o item | Copy the item | a chave da PR, com texto novo |
+
+As linhas do anúncio (propriedades, requisitos, modificadores) vêm do site de trade no idioma do jogo, como na janela de
+preço: não têm chave.
+
+## B.6 De onde vem cada nome do jogo
+
+Conferidos em 04/12/2026 nos dados do app (`assets/data/`), na lista de itens do site de trade em inglês que o app guarda e
+no código do PoB2 0.23.1 instalado.
+
+| No canvas (en) | pt-BR | De onde | Situação |
+| --- | --- | --- | --- |
+| Sacramental Robe, Votive Raiment, Silk Robe | Traje Sacramental, Indumentária Devocional, Traje de Seda | `names-pt.json`, `bases` | literal |
+| Solid Mask, Hunter Hood | Máscara Sólida, Capuz de Caçador | `names-pt.json`, `bases`; a Solid Mask é de Dexterity e Intelligence (`craft/Helmets_dex_int.json`) | literal |
+| Ruby Ring, Sapphire Ring, Amethyst Ring | Anel de Rubi, Anel de Safira, Anel de Ametista | `names-pt.json`, `bases` | literal |
+| Crown of Thorns (Twig Circlet) | Coroa de Espinhos (Coroa de Galhos) | `names-pt.json`, `uniques` e `bases`; a base, pela lista de itens do site de trade | literal |
+| Cloak of Flame (Silk Robe) | Manto das Chamas (Traje de Seda) | `names-pt.json`, `uniques` e `bases`; a base, pela lista do site | literal |
+| Life, Mana, Spirit, Energy Shield, Resistances, Fire, Cold, Lightning, Chaos | vida, mana, espírito, escudo de energia, resistências, fogo, frio, elétrico, caos | `GAME_WORDS`, já usados no resumo da C2 | encurtado dos modificadores oficiais |
+| Fire Resistance, Cold Resistance | resistência a dano de fogo, resistência a dano de frio | `modificadores.tsv` ("+#% to Fire Resistance" = "+#% à resistência a dano de fogo") | encurtado; novo na tabela |
+| Strength, Dexterity, Intelligence | Força, Destreza, Inteligência | `modificadores.tsv` ("+# to Strength" = "+# à Força") | encurtado; novo na tabela |
+| Exalted Orb, Divine Orb, Chaos Orb | Orbe Exaltado, Orbe Divino, Orbe do Caos | `GAME_WORDS` (de `names-pt.json`, `items`) | literal, já existe |
+| Corrupted | Corrompido | `price.corrupted` (o texto do site de trade) | já existe |
+| Body Armour, Helmet, Ring 1, Ring 2 (os slots) | Peitoral, Elmo, Anel 1, Anel 2 | o nome do slot vem do PoB2, em inglês (`gde-core/src/pob.rs`); em português, pela classe do item em `names-pt.json`, `classes` (Body Armours = Peitorais, Helmets = Elmos, Rings = Anéis) | o plural é literal; **o singular não foi conferido** |
+| Druid, Witch | — | a classe vem da build do PoB2, em inglês; o app hoje não a traduz | **não conferido**: o nome da classe em português |
+| DPS, EHP, Full DPS, Effective Hit Pool | — | o PoB2, que só tem inglês (`Classes/SkillsTab.lua` e `Classes/TradeQuery.lua`) | literal do PoB2; entre parênteses no texto em português |
+| Item set, Tree set, Loadout | — | os rótulos do PoB2 ("Item set:", "Tree set:", "Loadouts:"; `Modules/Build.lua`) | literal do PoB2, entre parênteses; o "Loadout" fica sem tradução |
+| Rapture Shell, Vile Mantle, Doom Loop, Gloom Band, Woe Coil, Grim Visage, Storm Crown, Corpse Wrap, Wrath Coat, Gale Shell | — | inventados para o exemplo: o nome de item raro é sorteado pelo jogo, e o card mostra o que vem no item | não se aplica |
+| Fate of the Vaal | — | liga de exemplo; a lista vem do site de trade | não se aplica |
+
+**Não conferido:** "Preço máximo" no site de trade em português (o app guarda só a lista em inglês nesta máquina); o
+singular dos slots; o nome da classe em português; e a coluna en inteira, que é proposta.

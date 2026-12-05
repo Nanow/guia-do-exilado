@@ -109,8 +109,9 @@ vez da "(Local)". Hoje 856 de 858 linhas acham; as duas que sobram o site não t
   o instalador NSIS), e os pequenos (`.gitattributes`, `.exe` sem console, a pasta da 0.6.0 no Windows com os dois nomes).
   A bateria inteira compilada para Windows passa no Wine (1.311 testes); nada disso foi aberto num Windows de verdade.
 - **Comparador com o PoB2:** o resto da C2 (perfis por código Base64 e `pobb.in`, presets, `hotkeys.pobCompare`) e
-  comparar um item colado na subaba PoB2 (Alpha); depois o card no jogo e a busca no trade
-  ([PLANO_COMPARADOR_POB2.md](PLANO_COMPARADOR_POB2.md)).
+  comparar um item colado na subaba PoB2 (Alpha); depois o card no jogo e a busca no trade, com o desenho da C3, aprovado em
+  04/12/2026 (aba própria "PoB2", quatro faixas de veredito; textos no Apêndice B do
+  [PLANO_COMPARADOR_POB2.md](PLANO_COMPARADOR_POB2.md)).
 - Profit Calculator (hoje "em breve" em Ferramentas), o resto do Craft e as próximas fases da checagem de preço.
 
 ## Onde está cada coisa

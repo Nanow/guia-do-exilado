@@ -12,9 +12,13 @@
 //! [`docs/PLANO_COMPARADOR_POB2.md`]: ../../../docs/PLANO_COMPARADOR_POB2.md
 
 use std::collections::BTreeMap;
+use std::sync::LazyLock;
+
+use regex::Regex;
 
 use serde::{Deserialize, Serialize};
 
+use crate::config::GameNames;
 use crate::UiLang;
 
 /// Até onde se lê uma build. O PoB2 grava dezenas de KB; o limite é o mesmo que a PR do `upstream` usava para o código
@@ -143,7 +147,11 @@ fn no_none(ascendancy: String) -> String {
 
 /// Os números do personagem que o motor devolve, pela chave da saída do PoB2 (`build.calcsTab.mainOutput`). A mesma
 /// lista vale para o resumo da build e para o antes/depois de um item.
-pub const PLAYER_STATS: [&str; 12] = [
+///
+/// As da regra do veredito (`pob_verdict`): `Missing<X>Resist` é quanto falta para o máximo daquela resistência (0 = no
+/// máximo; `Modules/CalcDefence.lua`), e `Req<Atributo>` é o maior requisito de atributo entre os itens e gemas da
+/// build, que o PoB2 só grava quando passa de zero (`Modules/CalcPerform.lua`).
+pub const PLAYER_STATS: [&str; 22] = [
     "Life",
     "EnergyShield",
     "Mana",
@@ -156,6 +164,16 @@ pub const PLAYER_STATS: [&str; 12] = [
     "LightningResist",
     "ChaosResist",
     "CombinedDPS",
+    "MissingFireResist",
+    "MissingColdResist",
+    "MissingLightningResist",
+    "MissingChaosResist",
+    "Str",
+    "Dex",
+    "Int",
+    "ReqStr",
+    "ReqDex",
+    "ReqInt",
 ];
 
 /// Os números dos lacaios (`mainOutput.Minion`), quando a habilidade principal é de lacaio.
@@ -181,6 +199,9 @@ pub struct ItemInfo {
     pub base: String,
     /// A raridade como o PoB2 a guarda (`NORMAL`, `MAGIC`, `RARE`, `UNIQUE`, `RELIC`).
     pub rarity: String,
+    /// Quantas linhas de modificador o PoB2 não reconheceu (ficaram fora da conta). Motor antigo, que não conta: 0.
+    #[serde(default)]
+    pub unread: u32,
 }
 
 /// O item num slot: os números da build com ele no lugar do que está lá.
@@ -247,6 +268,68 @@ pub fn whole(value: f64, lang: UiLang) -> String {
     out
 }
 
+static FAIXA: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(\d)\((-?\d+(?:\.\d+)?)[-–—](-?\d+(?:\.\d+)?)\)").expect("padrão fixo"));
+
+/// O texto detalhado do jogo (o Ctrl+Alt+C, que o atalho copia) no formato do Ctrl+C comum, que é o que o PoB2 lê: sem
+/// as linhas `{ Prefix Modifier ... }` e sem as faixas de cada número (`42(39-42)%` vira `42%`). O implícito, que no
+/// texto detalhado vem só no cabeçalho, ganha o ` (implicit)` do Ctrl+C comum, senão o PoB2 o leria como explícito.
+pub fn plain_item_text(text: &str) -> String {
+    let mut out = Vec::new();
+    let mut implicit = false;
+    for line in text.replace('\r', "").lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('{') && trimmed.ends_with('}') {
+            implicit = trimmed.contains("Implicit Modifier");
+            continue;
+        }
+        if trimmed.starts_with("--------") {
+            implicit = false;
+            out.push(line.to_owned());
+            continue;
+        }
+        let mut clean = FAIXA.replace_all(line, "$1").into_owned();
+        if implicit && !clean.trim().is_empty() && !clean.contains("(implicit)") {
+            clean.push_str(" (implicit)");
+        }
+        out.push(clean);
+    }
+    out.join("\n")
+}
+
+/// O nome do slot do PoB2 no idioma do jogo: `Helmet` ou `Elmo`, `Ring 2` ou `Anel 2`.
+///
+/// Em português, o singular das classes de item do jogo (`names-pt.json`, `classes`: Helmets = Elmos, Body Armours =
+/// Peitorais, Rings = Anéis; Anel, Frasco e Patuá aparecem no singular nos próprios dados). Slot sem nome conferido (as
+/// armas, as joias da árvore) fica como o PoB2 escreve.
+pub fn slot_name(slot: &str, game: GameNames) -> String {
+    if game != GameNames::Pt {
+        return slot.to_owned();
+    }
+    const NAMES: [(&str, &str); 9] = [
+        ("Helmet", "Elmo"),
+        ("Body Armour", "Peitoral"),
+        ("Gloves", "Luvas"),
+        ("Boots", "Botas"),
+        ("Amulet", "Amuleto"),
+        ("Belt", "Cinto"),
+        ("Ring", "Anel"),
+        ("Flask", "Frasco"),
+        ("Charm", "Patuá"),
+    ];
+    for (en, pt) in NAMES {
+        if slot == en {
+            return pt.to_owned();
+        }
+        if let Some(number) = slot.strip_prefix(en).and_then(|rest| rest.strip_prefix(' ')) {
+            if !number.is_empty() && number.chars().all(|c| c.is_ascii_digit()) {
+                return format!("{pt} {number}");
+            }
+        }
+    }
+    slot.to_owned()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -274,6 +357,35 @@ mod tests {
 Carrion Salvation
 Ancestral Tiara</Item></Items>
 </PathOfBuilding2>"#;
+
+    #[test]
+    fn o_texto_detalhado_vira_o_do_ctrl_c_comum() {
+        let detalhado = "Item Class: Body Armours\nRarity: Rare\nPain Guardian\nSacramental Robe\n--------\n\
+            Requires: Level 75, 84 (augmented) Int\n--------\n+25 to maximum Runic Ward (rune)\n--------\n\
+            { Implicit Modifier — Energy Shield }\n20(20-25)% increased Energy Shield Recharge Rate\n--------\n\
+            { Prefix Modifier \"Archon's\" (Tier: 2) — Energy Shield }\n+24(21-25) to maximum Energy Shield\n\
+            Adds 3(2-4) to 7(6—8) Fire Damage\n-10(-12--8)% to Chaos Resistance";
+        let comum = plain_item_text(detalhado);
+        assert!(!comum.contains('{'), "{comum}");
+        assert!(comum.contains("\n20% increased Energy Shield Recharge Rate (implicit)\n"), "{comum}");
+        assert!(comum.contains("\n+24 to maximum Energy Shield\n"), "{comum}");
+        assert!(comum.contains("\nAdds 3 to 7 Fire Damage\n"), "{comum}");
+        assert!(comum.ends_with("\n-10% to Chaos Resistance"), "{comum}");
+        assert!(comum.contains("+25 to maximum Runic Ward (rune)"));
+        assert!(comum.contains("84 (augmented) Int"), "o que não é faixa fica");
+        let ja_comum = "Item Class: Rings\nRarity: Rare\nX\nRuby Ring\n--------\n+10% to Fire Resistance (implicit)";
+        assert_eq!(plain_item_text(ja_comum), ja_comum);
+    }
+
+    #[test]
+    fn o_slot_segue_o_idioma_do_jogo() {
+        assert_eq!(slot_name("Ring 2", GameNames::Pt), "Anel 2");
+        assert_eq!(slot_name("Body Armour", GameNames::Pt), "Peitoral");
+        assert_eq!(slot_name("Body Armour", GameNames::En), "Body Armour");
+        assert_eq!(slot_name("Weapon 1", GameNames::Pt), "Weapon 1", "sem nome conferido, fica como o PoB2 escreve");
+        assert_eq!(slot_name("Ringo", GameNames::Pt), "Ringo");
+        assert_eq!(slot_name("Ring x", GameNames::Pt), "Ring x");
+    }
 
     #[test]
     fn le_a_build_de_lacaios_como_o_pob2_grava() {

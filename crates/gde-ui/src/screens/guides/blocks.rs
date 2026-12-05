@@ -1,8 +1,8 @@
 //! O desenho de cada tipo de bloco de um capítulo.
 //!
 //! As cores de raridade usam os tokens que já existem: mágico no azul do HUD, raro no dourado do `EDGE`, único no
-//! cobre. Os três quadros que no app atual eram SVG com o texto em português dentro (as camadas, o gráfico dos arcos
-//! e o stash) são desenhados aqui, com o texto dos dados — assim existem nos dois idiomas.
+//! cobre. Os três quadros que no app em Electron eram SVG com o texto em português dentro (as camadas, o gráfico dos
+//! arcos e o stash) são desenhados aqui, com o texto dos dados — assim existem nos dois idiomas.
 
 use iced::widget::text::Span;
 use iced::widget::{column, container, image, rich_text, row, span, text, Column, Row, Space};

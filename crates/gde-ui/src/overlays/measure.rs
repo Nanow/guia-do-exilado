@@ -4,7 +4,7 @@
 //! pode roubar o mouse em cima dos botões: no resto o clique é do jogo. As duas coisas só existem
 //! depois do layout, então quem as mede é um widget em volta do overlay, que avisa quando elas mudam.
 //!
-//! É o `hud:rects` do app atual. Lá a página mandava os retângulos e o app conferia o cursor várias
+//! É o `hud:rects` do app em Electron. Lá a página mandava os retângulos e o app conferia o cursor várias
 //! vezes por segundo; aqui a região vai para o compositor, que faz essa conta sozinho.
 
 use iced::advanced::widget::{tree, Operation, Tree};

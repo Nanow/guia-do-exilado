@@ -6,7 +6,7 @@
 //!   script `scripts/atalhos-cosmic.py` faz isso. O Guia não lê o teclado, e o sistema consome a tecla;
 //! - **ler o teclado** (evdev): o Guia lê `/dev/input`, com o filtro de privacidade. Vem com o quadro que explica isso.
 //!
-//! O equivalente do "aviso de administrador" do app atual é o acesso aos dispositivos: `/dev/input` legível (para ler os
+//! O equivalente do "aviso de administrador" do app em Electron é o acesso aos dispositivos: `/dev/input` legível (para ler os
 //! atalhos) e `/dev/uinput` gravável (para mandar a tecla ao jogo).
 
 use gde_core::config::{AppConfig, LinuxHotkeys};

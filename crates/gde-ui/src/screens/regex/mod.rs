@@ -349,7 +349,7 @@ mod testes {
         Dictionary::new(UiLang::PtBr)
     }
 
-    /// Os rótulos que estão nos dois dicionários, vindos do app atual ou escritos para o porte.
+    /// Os rótulos que estão nos dois dicionários, vindos do app em Electron ou escritos para o porte.
     const CHAVES: &[&str] = &[
         "regex.copied", "regex.copyFail", "regex.lib.savedOk", "regex.tab.create", "regex.tab.library",
         "regex.tab.saved", "regex.tab.settings", "regex.sec.equip", "regex.sec.mods", "regex.vendor.any",

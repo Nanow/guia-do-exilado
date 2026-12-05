@@ -9,7 +9,7 @@ const ACT_1: &[u8] = include_bytes!("../../../assets/arte/ato-1.webp");
 const ACT_2: &[u8] = include_bytes!("../../../assets/arte/ato-2.webp");
 const ACT_3: &[u8] = include_bytes!("../../../assets/arte/ato-3.webp");
 const ACT_4: &[u8] = include_bytes!("../../../assets/arte/ato-4.webp");
-/// Os três interlúdios usam a mesma ilustração, como no app atual (lá são três cópias do arquivo).
+/// Os três interlúdios usam a mesma ilustração, como no app em Electron (lá são três cópias do arquivo).
 const INTERLUDE: &[u8] = include_bytes!("../../../assets/arte/interludio.webp");
 
 /// Qual ilustração vale para um ato. Dois atos com a mesma não abrem o arquivo de novo.

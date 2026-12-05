@@ -1,8 +1,8 @@
 //! Sobre e créditos: o nome, o autor público, a licença, a segurança, as fontes e os avisos de marca e de cópia.
 //!
-//! Tudo em texto, **sem link nenhum** (§1 do plano): o botão "Open source · MIT" do app atual abria o repositório e
-//! vira só a licença escrita; as fontes aparecem com o nome e o que cada uma deu ao projeto. O aviso de copyright do
-//! Exile-UI fica, porque a licença MIT dele pede.
+//! Tudo em texto, **sem link nenhum** (fora do escopo: docs/MIGRACAO_RUST.md): o botão "Open source · MIT" do app em
+//! Electron abria o repositório e vira só a licença escrita; as fontes aparecem com o nome e o que cada uma deu ao
+//! projeto. O aviso de copyright do Exile-UI fica, porque a licença MIT dele pede.
 
 use iced::widget::{column, row, Column};
 use iced::{Alignment, Element};
@@ -11,8 +11,8 @@ use super::{Message, Scene};
 use crate::theme::{self as tk, Fs};
 use crate::widgets::{self, Icon};
 
-/// As fontes do projeto, na ordem do app atual: o nome (que é nome próprio, igual nos dois idiomas) e a chave do que
-/// cada uma deu.
+/// As fontes do projeto, na ordem do app em Electron: o nome (que é nome próprio, igual nos dois idiomas) e a chave do
+/// que cada uma deu.
 pub(super) const SOURCES: [(&str, &str); 5] = [
     ("Exile-UI", "about.src.exileui"),
     ("Path of Building", "about.src.pob"),
@@ -108,7 +108,7 @@ mod testes {
         }
     }
 
-    /// Nada de endereço na tela Sobre (§1 do plano): nem nos textos que ela usa.
+    /// Nada de endereço na tela Sobre (fora do escopo): nem nos textos que ela usa.
     #[test]
     fn o_sobre_nao_tem_endereco_nenhum() {
         for lang in UiLang::ALL {

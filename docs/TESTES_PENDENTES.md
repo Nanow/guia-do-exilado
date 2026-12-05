@@ -108,13 +108,15 @@ cargo run -p gde-platform --example log                     # o Client.txt desta
 
 - [ ] O `.deb`, o `.rpm`, o AppImage e o `.tar.gz` instalados **nesta** máquina, com o jogo. (Em máquina limpa, sem jogo, os
       três primeiros abriram e fecharam sem erro.)
-- [ ] O atualizador de ponta a ponta: pede uma Release com AppImage neste repositório (`Nanow/guia-do-exilado`).
-- [ ] A CI no GitHub: o `linux.yml` (à mão) e o `release.yml` (com uma tag) nunca rodaram lá. Os passos de conferência do
-      `release.yml` só foram rodados nesta máquina, com um `gh` de mentira.
+- [ ] O atualizador de ponta a ponta: abrir o AppImage da 0.7.0 e ver se ele acha a 0.8.0, baixa, confere o SHA-256 e
+      se troca (as duas Releases têm AppImage).
+- [x] A CI no GitHub: o `release.yml`, com o `linux.yml` dentro, rodou com sucesso nas tags `v0.7.0` (03/12/2026) e
+      `v0.8.0` (04/12/2026), e as duas Releases saíram com os quatro pacotes e o `SHA256SUMS`. As Actions subiram de versão
+      em 05/12/2026 (Fase 1 do plano): a próxima tag confere as versões novas.
 - [ ] O `windows.yml` (à mão) nunca rodou. Os testes nunca rodaram num Windows de verdade: só o clippy, de forma cruzada, e
       os testes compilados para Windows no Wine, nesta máquina (03/12/2026).
 - [ ] O `cargo xtask pacotes` (03/12/2026) gerou aqui o `.deb`, o `.tar.gz` e o `-portatil.exe`; o `.rpm` e o AppImage
-      ficaram sem gerar (sem `rpmbuild` nem `appimagetool` nesta máquina) e só rodam na CI, que nunca rodou no GitHub. O
+      ficaram sem gerar (sem `rpmbuild` nem `appimagetool` nesta máquina) e só saem na CI, como saíram nas Releases. O
       instalador NSIS nunca foi gerado nem aberto.
 
 ## 8. Windows e overlays em janela comum (revisão para o Windows, 03/12/2026)

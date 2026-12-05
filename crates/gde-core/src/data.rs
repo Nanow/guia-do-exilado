@@ -5,7 +5,7 @@
 //! uma vez em [`GameData::load`]; o que depende do idioma fica em [`GameView`], que é só um punhado
 //! de ponteiros e pode ser montado à vontade.
 //!
-//! O app atual recalcula o guia e os bônus em inglês a cada mudança de idioma (`computed`). Aqui as
+//! O app em Electron recalcula o guia e os bônus em inglês a cada mudança de idioma (`computed`). Aqui as
 //! duas versões nascem prontas no `load`, então trocar de idioma não reconstrói nada.
 
 use std::collections::HashMap;
@@ -22,7 +22,7 @@ pub use crate::i18n::UiLang;
 
 /// Área da campanha (`areas.json`).
 ///
-/// Os níveis são `f64` porque 15 áreas têm meio nível (`16.5`), como no app atual.
+/// Os níveis são `f64` porque 15 áreas têm meio nível (`16.5`), como no app em Electron.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AreaInfo {
@@ -305,7 +305,7 @@ struct StepEn {
     notes: Option<Vec<String>>,
 }
 
-/// Passo com o ato já junto, como o `FlatStep` do app atual — só que por referência, sem copiar.
+/// Passo com o ato já junto, como o `FlatStep` do app em Electron — só que por referência, sem copiar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FlatStep<'a> {
     pub step: &'a GuideStep,
@@ -382,7 +382,7 @@ pub struct Names {
 /// Os mesmos nomes ao contrário (português → inglês), na ordem do arquivo.
 ///
 /// É o que traduz item copiado de um cliente em português. Doze bases diferentes compartilham a
-/// mesma tradução; nesses casos vence a última do arquivo, como no `new Map(...)` do app atual —
+/// mesma tradução; nesses casos vence a última do arquivo, como no `new Map(...)` do app em Electron —
 /// por isso a ordem importa e a volta é montada aqui, onde ela ainda existe.
 #[derive(Debug, Clone, Default)]
 pub struct ReverseNames {
@@ -669,7 +669,7 @@ impl GameData {
         !id.is_empty() && (id.ends_with("_town") || id.starts_with("hideout"))
     }
 
-    /// Hideout. Aceita maiúscula, como no app atual (o `isTown` de lá não aceita; mantido igual).
+    /// Hideout. Aceita maiúscula, como no app em Electron (o `isTown` de lá não aceita; mantido igual).
     pub fn is_hideout(&self, id: &str) -> bool {
         !id.is_empty() && id.to_lowercase().starts_with("hideout")
     }
@@ -693,7 +693,7 @@ impl GameData {
 
     /// Nome em português de um nome do jogo, se existir.
     ///
-    /// Sem `kind`, procura na mesma ordem do app atual: únicos, itens, monstros, bases, classes,
+    /// Sem `kind`, procura na mesma ordem do app em Electron: únicos, itens, monstros, bases, classes,
     /// áreas — do mais específico para o mais genérico.
     pub fn pt_name(&self, en: &str, kind: Option<NameKind>) -> Option<&str> {
         if en.is_empty() {
@@ -792,7 +792,7 @@ fn read_names(raw: &Value) -> (Names, Vec<(String, String)>, ReverseNames) {
         }
     }
     // Do maior para o menor, para "Clearfell Encampment" ganhar de "Clearfell". A ordenação é
-    // estável, então nomes do mesmo tamanho mantêm a ordem do arquivo, como no app atual.
+    // estável, então nomes do mesmo tamanho mantêm a ordem do arquivo, como no app em Electron.
     pares.sort_by_key(|(en, _)| std::cmp::Reverse(en.chars().count()));
     (names, pares, reverse)
 }
@@ -930,7 +930,7 @@ impl<'a> GameView<'a> {
     /// idioma do jogo, `{game:...}` o termo do jogo) e, no modo português, troca os nomes do jogo citados.
     ///
     /// Só troca nome inteiro: `Clearfell` dentro de `Clearfellian` fica como está. A troca é
-    /// sequencial, do nome mais longo para o mais curto, como no app atual.
+    /// sequencial, do nome mais longo para o mais curto, como no app em Electron.
     pub fn localize(&self, text: &str) -> String {
         if text.is_empty() {
             return String::new();
@@ -956,7 +956,7 @@ impl<'a> GameView<'a> {
 
 /// Troca `de` por `para` só quando `de` não está encostado em letra dos dois lados.
 ///
-/// É o que o app atual faz com `(^|[^\p{L}])nome(?![\p{L}])`. A pesquisa de regex em Rust não tem
+/// É o que o app em Electron faz com `(^|[^\p{L}])nome(?![\p{L}])`. A pesquisa de regex em Rust não tem
 /// olhar-adiante, então a conferência das bordas é feita à mão — e fica mais barata.
 fn replace_whole_words(text: &str, de: &str, para: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -1100,7 +1100,7 @@ mod testes {
         assert_eq!(dados.act_of("G1_1"), Some(1));
     }
 
-    /// O app atual aceita maiúscula em `isHideout` e não aceita em `isTown`. Parece descuido, mas os
+    /// O app em Electron aceita maiúscula em `isHideout` e não aceita em `isTown`. Parece descuido, mas os
     /// dois leem o mesmo id do log (sempre minúsculo), então o porte mantém igual em vez de
     /// "consertar" e divergir.
     #[test]
@@ -1279,7 +1279,7 @@ mod testes {
         let dados = dados();
         assert_eq!(dados.view(UiLang::PtBr, GameNames::En).term("rarity.rare"), "Rare");
         assert_eq!(dados.view(UiLang::PtBr, GameNames::Pt).term("rarity.rare"), "Raro");
-        // Termo que não existe: devolve a própria chave, como no app atual.
+        // Termo que não existe: devolve a própria chave, como no app em Electron.
         assert_eq!(dados.view(UiLang::PtBr, GameNames::Pt).term("nao.existe"), "nao.existe");
     }
 

@@ -4,7 +4,7 @@
 //! Tudo é do jogador e fica só no computador dele: nada aqui toca no jogo. O relógio entra de fora
 //! (`now`, em milissegundos desde 1970), então as contas se testam sem esperar o tempo passar.
 //!
-//! **O que muda do app atual:** lá isto morava no `localStorage` do navegador embutido (`gde.tools.v1` e
+//! **O que muda do app em Electron:** lá isto morava no `localStorage` do navegador embutido (`gde.tools.v1` e
 //! `gde.trades.v1`), que o porte não alcança. Aqui o formato é o mesmo, num arquivo próprio da pasta de dados
 //! — quem grava é o `gde-ui`.
 
@@ -19,7 +19,7 @@ use crate::i18n::UiLang;
 pub const RING_MS: f64 = 12_000.0;
 /// O intervalo entre um aviso e outro enquanto o alarme toca.
 pub const RING_EVERY: f64 = 2_000.0;
-/// O seletor de tempo vai até 999 minutos, como no app atual.
+/// O seletor de tempo vai até 999 minutos, como no app em Electron.
 pub const MAX_MINUTES: u32 = 999;
 /// O HUD mostra até três alarmes.
 pub const HUD_ALARMS: usize = 3;
@@ -111,7 +111,7 @@ pub struct AlarmPreset {
     pub icon: String,
 }
 
-/// Os desenhos que um alarme salvo pode ter, na ordem do app atual.
+/// Os desenhos que um alarme salvo pode ter, na ordem do app em Electron.
 pub const PRESET_ICONS: [&str; 10] =
     ["coffee", "bag", "swords", "moon", "flame", "timer", "gem", "heart", "star", "map"];
 
@@ -122,7 +122,7 @@ fn default_presets() -> Vec<AlarmPreset> {
         secs,
         icon: icon.into(),
     };
-    // O nome gravado é o português, como no app atual; quem mostra traduz ([`Tools::preset_label`]).
+    // O nome gravado é o português, como no app em Electron; quem mostra traduz ([`Tools::preset_label`]).
     vec![
         preset("p1", "Pausa rápida", 300.0, "coffee"),
         preset("p2", "Verificar trade", 900.0, "bag"),
@@ -191,7 +191,7 @@ impl Note {
     }
 }
 
-/// Os desenhos que uma nota pode ter, na ordem do app atual.
+/// Os desenhos que uma nota pode ter, na ordem do app em Electron.
 pub const NOTE_ICONS: [&str; 12] =
     ["target", "shield", "map", "hammer", "edit", "gem", "skull", "swords", "flame", "star", "book", "bag"];
 
@@ -206,7 +206,7 @@ pub struct NoteTemplate {
     pub tasks: &'static [&'static str],
 }
 
-/// Os modelos de nota pensados para o PoE, na ordem do app atual.
+/// Os modelos de nota pensados para o PoE, na ordem do app em Electron.
 pub const NOTE_TEMPLATES: [NoteTemplate; 5] = [
     NoteTemplate {
         id: "league",
@@ -235,7 +235,7 @@ pub const NOTE_TEMPLATES: [NoteTemplate; 5] = [
 
 // ───────────────────────────── o estado inteiro ─────────────────────────────
 
-/// Alarmes, cronômetro e notas. É o `Persisted` do app atual, com os mesmos nomes de campo.
+/// Alarmes, cronômetro e notas. É o `Persisted` do app em Electron, com os mesmos nomes de campo.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Tools {
@@ -649,7 +649,7 @@ impl Tools {
 // ───────────────────────────── o aviso sonoro ─────────────────────────────
 
 /// Quando o aviso toca: ao começar a tocar e de novo a cada [`RING_EVERY`], por até [`RING_MS`], enquanto
-/// houver alarme tocando. Porte do `startRinging` do app atual.
+/// houver alarme tocando. Porte do `startRinging` do app em Electron.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Ringer {
     /// Quando começou e quando foi o último aviso.
@@ -686,7 +686,7 @@ impl Ringer {
 }
 
 /// O aviso em WAV (mono, 16 bits, 22 050 Hz): três toques curtos subindo (mi, sol e si da quinta oitava),
-/// como o do app atual, que era feito pelo navegador. `volume` de 0 a 1.
+/// como o do app em Electron, que era feito pelo navegador. `volume` de 0 a 1.
 pub fn chime_wav(volume: f64) -> Vec<u8> {
     const RATE: u32 = 22_050;
     const NOTES: [f64; 3] = [659.25, 783.99, 987.77];
@@ -745,7 +745,7 @@ pub enum WidgetKind {
 }
 
 impl WidgetKind {
-    /// O nome no `widgets.json` do app atual.
+    /// O nome no `widgets.json` do app em Electron.
     pub const fn key(self) -> &'static str {
         match self {
             Self::Alarm => "alarm",
@@ -1146,7 +1146,7 @@ mod testes {
         assert_eq!(tools.volume, 1.0);
         assert!(tools.presets.is_empty(), "o jogador apagou os prontos: continuam apagados");
         assert_eq!(tools.sw.acc, 5.0);
-        // Ida e volta com o mesmo formato do app atual.
+        // Ida e volta com o mesmo formato do app em Electron.
         let gravado = serde_json::to_value(&tools).unwrap();
         assert_eq!(gravado["alarms"][0]["endsAt"], serde_json::Value::Null);
         assert_eq!(Tools::from_value(&gravado), tools);

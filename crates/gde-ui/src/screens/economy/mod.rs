@@ -989,8 +989,8 @@ fn item_icon<'a>(game: GameView<'_>, english: &str, side: f32) -> Option<Element
         .map(|handle| image(handle).width(Length::Fixed(side)).height(Length::Fixed(side)).into())
 }
 
-/// O lugar do ícone numa lista: a imagem, ou um quadrado vazio do mesmo tamanho (o `.ph` do app atual), para os nomes
-/// ficarem alinhados.
+/// O lugar do ícone numa lista: a imagem, ou um quadrado vazio do mesmo tamanho (o `.ph` do app em Electron), para os
+/// nomes ficarem alinhados.
 fn icon_slot<'a>(game: GameView<'_>, english: &str, side: f32) -> Element<'a, Message> {
     item_icon(game, english, side).unwrap_or_else(|| {
         container(Space::new())

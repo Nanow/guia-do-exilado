@@ -3,7 +3,7 @@
 //!
 //! Porte de `regex-library.ts`. Os trechos são os mesmos do gerador ([`crate::regex_tools`]), e cada busca
 //! guarda a seleção equivalente nele, para o botão "Personalizar". O nome e a descrição vêm nos dois idiomas
-//! e seguem o idioma do **jogo**, como no app atual.
+//! e seguem o idioma do **jogo**, como no app em Electron.
 
 use serde::{Deserialize, Serialize};
 
@@ -172,7 +172,7 @@ const fn spell(
     }
 }
 
-/// As buscas, na ordem do app atual.
+/// As buscas, na ordem do app em Electron.
 pub const REGEX_LIBRARY: &[LibraryEntry] = &[
     LibraryEntry {
         id: "lib-ms",
@@ -344,7 +344,7 @@ mod testes {
         }
     }
 
-    /// As escritas à mão e as que saem do gerador, conferidas com o que o app atual produz.
+    /// As escritas à mão e as que saem do gerador, conferidas com o que o app em Electron produz.
     #[test]
     fn os_textos_sao_os_do_app_atual() {
         let text = |id| library_entry(id).unwrap().text();

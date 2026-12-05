@@ -3,7 +3,7 @@
 use gde_core::UiLang;
 
 /// Idioma do sistema, para a 1ª abertura. Equivale ao `navigator.language` / `app.getLocale()`
-/// do app atual: português se o código começar com `pt`, inglês caso contrário.
+/// do app em Electron: português se o código começar com `pt`, inglês caso contrário.
 pub fn system_lang() -> UiLang {
     for chave in ["LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE"] {
         if let Some(valor) = std::env::var_os(chave) {

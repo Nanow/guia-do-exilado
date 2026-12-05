@@ -1,15 +1,15 @@
 //! Os arquivos que o app entrega ao jogador: hoje, o CSV das campanhas.
 //!
-//! Ficam na pasta de sempre do app atual, `Documentos/Guia do Exilado`, e não na pasta de dados: são do jogador,
+//! Ficam na pasta de sempre do app em Electron, `Documentos/Guia do Exilado`, e não na pasta de dados: são do jogador,
 //! para abrir numa planilha.
 
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// O nome do arquivo das campanhas, o mesmo do app atual.
+/// O nome do arquivo das campanhas, o mesmo do app em Electron.
 pub const CAMPAIGNS: &str = "campanhas-poe2.csv";
 
-/// A pasta, pelo nome que o app atual usa.
+/// A pasta, pelo nome que o app em Electron usa.
 const FOLDER: &str = "Guia do Exilado";
 
 /// Onde os arquivos ficam. Com `GDE_USER_DATA` (perfil de teste) vão para dentro dele, e não para os Documentos

@@ -34,7 +34,7 @@ impl Moment {
         Self { year, month, day, hour: clock / 3600, minute: clock / 60 % 60, second: clock % 60 }
     }
 
-    /// Como o `toLocaleString()` do app atual: `01/12/2026, 18:11:43` ou `12/1/2026, 6:11:43 PM`.
+    /// Como o `toLocaleString()` do app em Electron: `01/12/2026, 18:11:43` ou `12/1/2026, 6:11:43 PM`.
     pub fn full(&self, lang: UiLang) -> String {
         let Self { year, month, day, hour, minute, second } = *self;
         match lang {

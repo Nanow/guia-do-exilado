@@ -1,12 +1,12 @@
 //! Contrato da camada de sistema: o que o app precisa do sistema operacional, e nada mais.
 //!
-//! O app atual tem esse contrato espalhado em `electron/win32.cjs` (foco, teclas, área de
+//! O app em Electron tem esse contrato espalhado em `electron/win32.cjs` (foco, teclas, área de
 //! transferência) e no `globalShortcut` do Electron (atalhos). Aqui ele vira um trait, para o
 //! Windows entrar pelo mesmo caminho sem mexer nas telas.
 //!
-//! Correspondência com o app atual, para o porte continuar mecânico:
+//! Correspondência com o app em Electron, para o porte continuar mecânico:
 //!
-//! | App atual | Porte |
+//! | App em Electron | Porte |
 //! | --- | --- |
 //! | `win32.cjs` → `matchGame`, `matchByExe` (a regra, sem sistema) | [`game_window`](crate::game_window) |
 //! | `win32.cjs` → `foregroundInfo`, `gameWindowExists` | [`linux::focus`](crate::linux::focus) |
@@ -31,7 +31,7 @@ pub trait TrayIcon: Send {
     fn set_lang(&self, lang: UiLang);
 }
 
-/// Qual regra reconheceu a janela do jogo — o campo `via` do app atual.
+/// Qual regra reconheceu a janela do jogo — o campo `via` do app em Electron.
 ///
 /// Vai para o `debug.log` com o mesmo rótulo de hoje, para os relatos de problema continuarem
 /// comparáveis entre as duas versões. Não é texto de interface.
@@ -56,7 +56,7 @@ pub enum Strategy {
 }
 
 impl Strategy {
-    /// Rótulo do `debug.log`, igual ao do app atual.
+    /// Rótulo do `debug.log`, igual ao do app em Electron.
     pub fn log_label(self) -> &'static str {
         match self {
             Self::None => "",
@@ -75,8 +75,8 @@ impl Strategy {
     }
 }
 
-/// Qual camada do sistema respondeu quem está em foco. O Linux tenta na ordem medida em §6 do
-/// plano: XWayland primeiro, porque é o que o jogo usa sob Proton.
+/// Qual camada do sistema respondeu quem está em foco. O Linux tenta na ordem medida na prova de
+/// conceito: XWayland primeiro, porque é o que o jogo usa sob Proton.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum FocusSource {
     /// Ninguém respondeu: o app segue sem detecção de foco (como o Windows sem o `user32`).
@@ -105,7 +105,7 @@ impl FocusSource {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Foreground {
     /// Deu para consultar o sistema. `false` = o app não sabe, e aí **assume o jogo em foco**,
-    /// como o app atual faz quando o `user32` não carrega: melhor agir do que travar tudo.
+    /// como o app em Electron faz quando o `user32` não carrega: melhor agir do que travar tudo.
     pub available: bool,
     pub poe_focused: bool,
     pub via: Strategy,
@@ -143,7 +143,7 @@ pub struct GamePlace {
     /// O retângulo do monitor, em pixels da área de trabalho.
     pub screen: Screen,
     /// O jogo cobre o monitor inteiro. No Linux é quando o clique **não chega** aos overlays: o Wine
-    /// prende o ponteiro (medido, §2 do plano).
+    /// prende o ponteiro (medido em 30/11/2026).
     pub fullscreen: bool,
 }
 
@@ -161,7 +161,7 @@ pub struct Copies {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum HotkeyMode {
     /// Lendo `/dev/input` com evdev. Único caminho que funciona no Wayland hoje (o portal
-    /// `GlobalShortcuts` não existe no COSMIC) e vem com as regras de privacidade de §6.
+    /// `GlobalShortcuts` não existe no COSMIC) e vem com as regras de privacidade do evdev.
     #[default]
     Evdev,
     /// O jogador registra o atalho no próprio compositor, que chama `guia-do-exilado --acao <id>`.
@@ -176,7 +176,7 @@ pub struct Binding {
     pub id: String,
     /// Como está no `config.json`: `"Ctrl+Alt+D"`, `"F6"`, `"Capslock"`.
     pub accel: String,
-    /// Só vale com o PoE 2 em foco. Vem ligado: é a regra de §6, e desligar é exceção
+    /// Só vale com o PoE 2 em foco. Vem ligado: é a regra do evdev, e desligar é exceção
     /// (o Guia tem ações que valem com a janela dele na frente).
     pub only_with_game: bool,
     /// Também avisar quando o jogador soltar a tecla (o ESC de hoje precisa saber se foi toque
@@ -279,13 +279,13 @@ pub struct HotkeyFired {
 /// A lista de atalhos que o app registra, montada da config — porte do `registerHotkeys()` do
 /// `main.cjs`, inclusive quais atalhos só valem dentro do jogo.
 ///
-/// Os `id` são os nomes dos campos em `config.hotkeys` (mais `escMenu`, que no app atual é um
+/// Os `id` são os nomes dos campos em `config.hotkeys` (mais `escMenu`, que no app em Electron é um
 /// `Escape` fixo). Quem **age** sobre cada um é o app; esta camada só entrega.
 pub fn bindings_from_config(config: &gde_core::AppConfig) -> Vec<Binding> {
     let hk = &config.hotkeys;
     let mut lista = Vec::new();
 
-    // Macro de chat e menus: o app atual confere o foco dentro do próprio tratador.
+    // Macro de chat e menus: o app em Electron confere o foco dentro do próprio tratador.
     lista.push(Binding::in_game("hideout", &hk.hideout));
     if config.window.esc_menu {
         // O ESC precisa das duas pontas: toque rápido devolve a tecla ao jogo, segurar abre o Guia.
@@ -360,7 +360,7 @@ pub trait Platform: Send {
     fn copy_item_for_price(&mut self, accel: &str, keep: bool) -> bool;
 
     /// O jogador segura agora algum modificador deste atalho (Ctrl, Alt, Shift, Super)? É o que mantém a
-    /// janela de preço aberta no modo que fecha sozinho, como no app atual (`holdMods`). Só o estado dos
+    /// janela de preço aberta no modo que fecha sozinho, como no app em Electron (`holdMods`). Só o estado dos
     /// modificadores, nunca uma tecla, e nada é guardado. `false` = não segura, ou não dá para saber.
     fn holding(&mut self, accel: &str) -> bool {
         let _ = accel;
@@ -391,7 +391,7 @@ mod tests {
 
     #[test]
     fn sem_deteccao_de_foco_o_app_assume_o_jogo_em_foco() {
-        // É o que o app atual faz quando o user32 não carrega: `{available:false, poeFocused:true}`.
+        // É o que o app em Electron faz quando o user32 não carrega: `{available:false, poeFocused:true}`.
         let f = Foreground::default();
         assert!(!f.available);
         assert!(f.poe_focused);
@@ -424,7 +424,7 @@ mod tests {
         );
         let omnikey = lista.iter().find(|b| b.id == "omnikey").unwrap();
         assert_eq!(omnikey.accel, "Capslock");
-        assert!(omnikey.only_with_game, "a regra de §6");
+        assert!(omnikey.only_with_game, "a regra do evdev");
         assert!(lista.iter().find(|b| b.id == "escMenu").unwrap().watch_release);
 
         // Desligar a omnikey e a checagem de preço tira os atalhos, como nas Configurações.

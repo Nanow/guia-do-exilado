@@ -1,11 +1,11 @@
-//! Config do jogador, no **mesmo formato do app atual** (`config.json`).
+//! Config do jogador, no **mesmo formato do app em Electron** (`config.json`).
 //!
 //! Os nomes dos campos são os de hoje (`leagueStart`, `showOptionals`…): `rename_all = "camelCase"`
 //! faz a ponte, então o arquivo gravado aqui é lido pelo app em Electron e vice-versa — os dois
 //! convivem (quem joga no Windows continua no app em Electron).
 //!
 //! O que não está descrito aqui (seções de versões futuras, e a seção `obs` que saiu do escopo)
-//! fica guardado em `extra` e volta para o arquivo intacto, para o app atual não perder ajustes.
+//! fica guardado em `extra` e volta para o arquivo intacto, para o app em Electron não perder ajustes.
 
 use std::collections::BTreeMap;
 
@@ -104,7 +104,7 @@ pub struct Hud {
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "tolerant::optional_number")]
     pub pos_h: Option<i32>,
     /// Versão do formato da posição. Só `3` é aproveitada; posição guardada com o HUD antigo é
-    /// descartada, como no app atual.
+    /// descartada, como no app em Electron.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "tolerant::optional_number")]
     pub pos_v: Option<u32>,
     /// Chaves desta seção que este app não conhece — voltam para o arquivo como estavam.
@@ -202,7 +202,8 @@ impl Default for Hotkeys {
     }
 }
 
-/// Como os atalhos chegam ao porte no Linux, onde o Wayland não deixa um app registrar atalho global (§6 do plano).
+/// Como os atalhos chegam ao porte no Linux, onde o Wayland não deixa um app registrar atalho global
+/// (docs/SEGURANCA.md).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum LinuxHotkeys {
@@ -210,7 +211,8 @@ pub enum LinuxHotkeys {
     /// não lê o teclado. É o padrão: ler o teclado inteiro é escolha do jogador, nunca de fábrica.
     #[default]
     Compositor,
-    /// O Guia lê `/dev/input` (evdev), com o filtro do §6: só as combinações configuradas, só com o jogo em foco.
+    /// O Guia lê `/dev/input` (evdev), com o filtro da regra de privacidade: só as combinações configuradas, só com o
+    /// jogo em foco.
     Evdev,
 }
 
@@ -646,7 +648,7 @@ pub struct AppConfig {
     /// Só vai para o arquivo quando tem algo: o config de quem nunca abriu o PoB2 fica igual ao da 0.6.0.
     #[serde(skip_serializing_if = "Pob::is_unset")]
     pub pob: Pob,
-    /// Chaves que este app não conhece (seções de versões futuras, `obs` do app atual).
+    /// Chaves que este app não conhece (seções de versões futuras, `obs` do app em Electron).
     /// Voltam para o arquivo como estavam.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -655,7 +657,7 @@ pub struct AppConfig {
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
-            // Igual ao app atual: config sem `version` é tratada como a versão atual, porque o
+            // Igual ao app em Electron: config sem `version` é tratada como a versão atual, porque o
             // `merge` sobre os padrões já traz este número. Não é a 1ª versão.
             version: CONFIG_VERSION,
             log: Log::default(),
@@ -688,7 +690,7 @@ impl AppConfig {
         self.ui.motion.unwrap_or_default()
     }
 
-    /// Tamanho do texto do app. Porte do `appZoom()` do app atual: ausente ou 0 vira 1,1.
+    /// Tamanho do texto do app. Porte do `appZoom()` do app em Electron: ausente ou 0 vira 1,1.
     pub fn app_scale(&self) -> f64 {
         self.ui
             .app_scale
@@ -804,13 +806,13 @@ pub struct Prepared {
 
 /// Abre a config gravada (ou `None` na 1ª vez), aplica os padrões, o idioma e as migrações.
 ///
-/// Porte de `ConfigService.load()` do app atual, na mesma ordem: idioma → v2…v8 → buscas iniciais.
+/// Porte de `ConfigService.load()` do app em Electron, na mesma ordem: idioma → v2…v8 → buscas iniciais.
 pub fn prepare(stored: Option<&Value>, system_lang: UiLang) -> Prepared {
     let mut applied = Vec::new();
     let empty = Map::new();
     let stored_obj = stored.and_then(Value::as_object);
 
-    // Padrões + o que estava gravado, campo por campo: porte literal do `merge()` do app atual.
+    // Padrões + o que estava gravado, campo por campo: porte literal do `merge()` do app em Electron.
     // Seção ausente no arquivo mantém o padrão inteiro — e é disso que as migrações dependem.
     let mut defaults = serde_json::to_value(AppConfig::default()).expect("padrões viram JSON");
     // A seção `pob` vazia não é gravada, mas o conserto de valor estranho (`fit`) precisa do modelo dela.
@@ -1202,7 +1204,7 @@ mod tests {
 
     #[test]
     fn config_sem_version_nao_migra() {
-        // Mesmo comportamento do app atual: o `merge` sobre os padrões já traz a versão atual.
+        // Mesmo comportamento do app em Electron: o `merge` sobre os padrões já traz a versão atual.
         let stored = json!({ "ui": { "lang": "en" }, "hud": { "scale": 0.8 }, "regex": { "seeded": true } });
         let out = prepare(Some(&stored), UiLang::PtBr);
         assert_eq!(out.config.version, CONFIG_VERSION);
@@ -1245,7 +1247,7 @@ mod tests {
 
     #[test]
     fn secoes_desconhecidas_voltam_intactas() {
-        // `obs` saiu do escopo da migração, mas o app atual ainda lê essa chave.
+        // `obs` saiu do escopo da migração, mas o app em Electron ainda lê essa chave.
         let primeira = prepare(None, UiLang::PtBr);
         let mut stored = serde_json::to_value(&primeira.config).unwrap();
         let obj = stored.as_object_mut().unwrap();

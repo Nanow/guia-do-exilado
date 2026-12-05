@@ -250,7 +250,7 @@ fn mod_line<'a>(state: &'a State, bench: &Bench, theme: Theme, dict: Dictionary,
     let range = bench.item.mods.iter().find(|m| m.uid == line.uid).map(|m| craft_bench::row_text(&m.row, mod_lang(view)));
     let pill = tier_pill(theme, tier, tint);
     right = right.push(match range {
-        Some(range) => tooltip(pill, tip(theme, range), tooltip::Position::Top).gap(theme.px(4.0)).into(),
+        Some(range) => tooltip(pill, widgets::tip(theme, range, 320.0), tooltip::Position::Top).gap(theme.px(4.0)).into(),
         None => pill,
     });
     container(
@@ -270,19 +270,6 @@ fn mod_line<'a>(state: &'a State, bench: &Bench, theme: Theme, dict: Dictionary,
         ..Default::default()
     })
     .into()
-}
-
-/// A caixinha de dica, como a das ferramentas.
-fn tip<'a>(theme: Theme, label: String) -> Element<'a, Message> {
-    container(text(label).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(tk::TEXT))
-        .padding(Padding::from([theme.px(4.0), theme.px(10.0)]))
-        .max_width(theme.px(320.0))
-        .style(|_| container::Style {
-            background: Some(Background::Color(tk::PANEL_2)),
-            border: Border { color: tk::LINE_2, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
-            ..Default::default()
-        })
-        .into()
 }
 
 /// Um soquete. Cheio e sem material na mão, clicar tira a runa; com material, o clique é do item.
@@ -316,7 +303,7 @@ fn socket<'a>(theme: Theme, dict: Dictionary, view: GameView<'_>, index: usize, 
             },
             ..Default::default()
         });
-    tooltip(face, tip(theme, label), tooltip::Position::Top).into()
+    tooltip(face, widgets::tip(theme, label, 320.0), tooltip::Position::Top).into()
 }
 
 /// A faixa "na mão", embaixo do item: o material escolhido (ou a dica), o presságio, o "manter na mão", o soltar e,

@@ -2,9 +2,9 @@
 //!
 //! Faz o papel do `globalShortcut` do Electron (`registerHotkeys()` em `main.cjs`). No Wayland não
 //! existe "registrar atalho": o compositor não oferece isso a um app comum, e o portal
-//! `GlobalShortcuts` **não existe no COSMIC** (medido, §2). Sobra ler `/dev/input`.
+//! `GlobalShortcuts` **não existe no COSMIC** (medido na prova de conceito). Sobra ler `/dev/input`.
 //!
-//! # As regras de privacidade de §6, aqui no código
+//! # As regras de privacidade do evdev (docs/SEGURANCA.md), aqui no código
 //!
 //! Ler `/dev/input` é ler o teclado inteiro do sistema. Isso tem forma de keylogger, e por isso:
 //!
@@ -83,7 +83,7 @@ struct Shared {
 impl Shared {
     /// Um evento de tecla chegou de um dos nós abertos.
     ///
-    /// Esta função é o filtro de que fala §6: ela decide em quatro linhas se o evento interessa, e
+    /// Esta função é o filtro de que fala a regra do evdev: ela decide em quatro linhas se o evento interessa, e
     /// descarta tudo o mais sem guardar nada.
     fn on_event(&self, event: InputEvent) {
         if event.event_type() != EventType::KEY {
@@ -118,7 +118,7 @@ impl Shared {
         if phase == Phase::Release && !atalho.watch_release {
             return;
         }
-        // A regra de §6: só com o PoE 2 em foco.
+        // A regra do evdev: só com o PoE 2 em foco.
         if atalho.only_with_game && !self.game_focused.load(Ordering::Relaxed) {
             return;
         }
@@ -499,7 +499,7 @@ mod tests {
         listener.set_game_focused(false);
 
         listener.shared.on_event(tecla(KeyCode::KEY_CAPSLOCK, 1));
-        assert!(recebidos.try_recv().is_err(), "a regra de §6: só com o PoE 2 em foco");
+        assert!(recebidos.try_recv().is_err(), "a regra do evdev: só com o PoE 2 em foco");
 
         // O que vale em qualquer lugar passa (mostrar/esconder o HUD).
         listener.shared.on_event(tecla(KeyCode::KEY_F8, 1));

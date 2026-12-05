@@ -1,6 +1,6 @@
 //! Comportamento: o ESC que abre o Guia por cima do jogo e o começo escondido na bandeja.
 //!
-//! O "Desenhar o app sem a placa de vídeo" do app atual não vem: o porte desenha sempre com a placa de vídeo
+//! O "Desenhar o app sem a placa de vídeo" do app em Electron não vem: o porte desenha sempre com a placa de vídeo
 //! (decisão do autor, 01/12/2026), e a chave `window.disableGpu` continua no arquivo, intacta, para o app em Electron.
 
 use iced::Element;

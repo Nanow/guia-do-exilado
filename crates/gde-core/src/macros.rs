@@ -35,7 +35,7 @@ pub enum MacroIcon {
 }
 
 impl MacroIcon {
-    /// Os que o jogador pode escolher, na ordem do app atual.
+    /// Os que o jogador pode escolher, na ordem do app em Electron.
     pub const ALL: [Self; 12] = [
         Self::House, Self::Logout, Self::BellOff, Self::Moon, Self::Timer, Self::Skull, Self::Chat,
         Self::Star, Self::Sword, Self::Heart, Self::Gem, Self::Compass,
@@ -132,7 +132,7 @@ pub fn can_commit(draft: &ChatMacro) -> bool {
     !draft.label.trim().is_empty() && draft.command.trim().starts_with('/')
 }
 
-/// Corta cada campo no limite do chat, como o `patch` do app atual.
+/// Corta cada campo no limite do chat, como o `patch` do app em Electron.
 pub fn clip(value: &str) -> String {
     value.chars().take(MAX_CHARS).collect()
 }
@@ -245,7 +245,7 @@ mod testes {
         assert_eq!(rows[0].label, "/played");
     }
 
-    /// As macros que vêm de fábrica, como no app atual.
+    /// As macros que vêm de fábrica, como no app em Electron.
     #[test]
     fn as_macros_de_fabrica_tem_o_desenho_certo() {
         let icons: Vec<_> = menu_rows(&Macros::default()).into_iter().map(|row| row.icon).collect();
@@ -265,7 +265,7 @@ mod testes {
         assert_eq!(MacroIcon::of(&item("", "/age", None)), MacroIcon::Timer);
         assert_eq!(MacroIcon::of(&item("", "/death", None)), MacroIcon::Skull);
         assert_eq!(MacroIcon::of(&item("", "/oi", None)), MacroIcon::Chat);
-        // Vazio (o "Auto" do app atual) e nome desconhecido caem no palpite.
+        // Vazio (o "Auto" do app em Electron) e nome desconhecido caem no palpite.
         assert_eq!(MacroIcon::of(&item("", "/dnd", Some(""))), MacroIcon::BellOff);
         assert_eq!(MacroIcon::of(&item("", "/dnd", Some("foguete"))), MacroIcon::BellOff);
     }

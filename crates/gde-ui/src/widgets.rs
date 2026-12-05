@@ -412,7 +412,7 @@ pub fn side_item<'a, M: Clone + 'a>(
 
 // ── ícones ──
 
-/// Os ícones da interface: os mesmos SVG de traço do app atual (`icon.component.ts`), um arquivo
+/// Os ícones da interface: os mesmos SVG de traço do app em Electron (`icon.component.ts`), um arquivo
 /// por ícone em `assets/icones/ui`.
 ///
 /// Nada de glifo de fonte aqui. A engrenagem (U+2699), o xis (U+2715) e a seta circular (U+21BA)
@@ -451,7 +451,7 @@ pub enum Icon {
     Skull,
     /// Passo de caminho (`kind: travel`).
     Route,
-    /// Passo de missão e os outros (o ícone neutro do app atual).
+    /// Passo de missão e os outros (o ícone neutro do app em Electron).
     Diamond,
     /// Alça de arrasto dos overlays (os 9 pontos).
     Grip,
@@ -801,7 +801,7 @@ pub fn ghost_btn<'a, M: Clone + 'a>(
 }
 
 /// Um ícone parado, sem folga em volta, para ficar ao lado de um texto (o `app-icon` com `size` do
-/// app atual). `size` é o tamanho do desenho, em unidades de interface.
+/// app em Electron). `size` é o tamanho do desenho, em unidades de interface.
 pub fn glyph<'a, M: 'a>(theme: Theme, name: Icon, size: f32, color: Color) -> Element<'a, M> {
     traced(theme, name, size, STROKE, color)
 }
@@ -1324,15 +1324,31 @@ pub fn tool<'a, M: Clone + 'a>(
 ) -> Element<'a, M> {
     let side = theme.px(36.0);
     let face = ghost_btn(theme, icon, theme.px(17.0), iced::Size::new(side, side), tint, message);
-    let name = container(text(label).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(tk::TEXT))
+    hint(theme, face, label, tooltip::Position::Top)
+}
+
+/// O balão de uma dica: o nome de um controle, ou o que ele faz, ao passar o mouse. `max_width` na medida de
+/// [`Theme::px`].
+pub fn tip<'a, M: 'a>(theme: Theme, label: String, max_width: f32) -> Element<'a, M> {
+    container(text(label).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(tk::TEXT))
         .padding(Padding::from([theme.px(4.0), theme.px(10.0)]))
-        .max_width(theme.px(260.0))
+        .max_width(theme.px(max_width))
         .style(|_| container::Style {
             background: Some(Background::Color(tk::PANEL_2)),
             border: Border { color: tk::LINE_2, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
             ..Default::default()
-        });
-    tooltip(face, name, tooltip::Position::Top)
+        })
+        .into()
+}
+
+/// Um controle com o nome dele ao passar o mouse, depois de um instante (o `title` do app em Electron).
+pub fn hint<'a, M: 'a>(
+    theme: Theme,
+    face: impl Into<Element<'a, M>>,
+    label: String,
+    position: tooltip::Position,
+) -> Element<'a, M> {
+    tooltip(face, tip(theme, label, 260.0), position)
         .gap(theme.px(4.0))
         .delay(std::time::Duration::from_millis(350))
         .into()

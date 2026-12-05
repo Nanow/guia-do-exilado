@@ -1,4 +1,4 @@
-//! Acompanha o `Client.txt` que o jogo grava no disco — o "tail" do app atual.
+//! Acompanha o `Client.txt` que o jogo grava no disco — o "tail" do app em Electron.
 //!
 //! Porte de `electron/log-watcher.cjs`: os mesmos quatro padrões de linha, a mesma leitura dos
 //! últimos 3 MiB ao abrir (para recuperar área e nível), a mesma checagem a cada 500 ms, o mesmo
@@ -7,7 +7,7 @@
 //! **Só lê o arquivo de log**, que é prática aceita pela GGG. Nada é escrito, nada é injetado e o
 //! processo do jogo não é tocado.
 //!
-//! Os quatro padrões foram conferidos contra o log de uma sessão real em Linux (§2 do plano):
+//! Os quatro padrões foram conferidos contra o log de uma sessão real em Linux:
 //! casam sem alteração nenhuma. O único cuidado novo é o fim de linha CRLF.
 
 use std::fs::File;
@@ -40,7 +40,7 @@ pub enum LogEventKind {
     Area { area_id: String, area_level: i64, seed: Option<String> },
     /// Subiu de nível.
     Level { character: String, class_name: String, level: i64 },
-    /// Morreu (abatido ou suicídio, como no app atual).
+    /// Morreu (abatido ou suicídio, como no app em Electron).
     Death { character: String },
     /// Entrou na tela de login/seleção de personagem, ou o log acabou de abrir.
     Login,
@@ -102,11 +102,11 @@ fn re_time() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"^(\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2})").expect("padrão fixo"))
 }
 
-/// Corrige o id da área como o app atual (e o Exile-UI) faz.
+/// Corrige o id da área como o app em Electron (e o Exile-UI) faz.
 ///
 /// Dois ids vêm com um `_` sobrando no fim, erro do próprio jogo; e algumas áreas aparecem com
 /// `c_` na frente, que os dados não usam. O `c_` só sai quando o que vem depois é `g` ou `p`
-/// seguido de dígito — no app atual isso é um olhar-adiante `(?=(g|p)\d)`, que a biblioteca de
+/// seguido de dígito — no app em Electron isso é um olhar-adiante `(?=(g|p)\d)`, que a biblioteca de
 /// regex do Rust não tem, então a borda é conferida à mão.
 fn fix_area_id(raw: &str) -> String {
     let id = match raw.to_lowercase().as_str() {
@@ -186,7 +186,7 @@ impl LogWatcher {
     }
 
     /// Começa (ou recomeça) a ler um arquivo. Devolve o que o histórico contou, e por último o
-    /// estado da leitura — mesma ordem do app atual.
+    /// estado da leitura — mesma ordem do app em Electron.
     pub fn start(&mut self, file: Option<PathBuf>) -> Vec<LogEvent> {
         self.partial.clear();
         self.offset = 0;
@@ -320,7 +320,7 @@ impl LogWatcher {
     }
 
     /// O evento é do personagem do jogador? Sem personagem configurado, tudo passa — quem decide
-    /// quem é o "nosso" personagem é o `log_state`, como no app atual.
+    /// quem é o "nosso" personagem é o `log_state`, como no app em Electron.
     fn is_mine(&self, evento: &LogEvent) -> bool {
         match evento.character() {
             Some(nome) if !self.character.is_empty() => nome.to_lowercase() == self.character,
@@ -397,7 +397,7 @@ mod tests {
 
     #[test]
     fn corrige_os_ids_bugados_e_o_prefixo_c() {
-        // Os dois ids com `_` sobrando, como no app atual. As duas correções se somam: primeiro
+        // Os dois ids com `_` sobrando, como no app em Electron. As duas correções se somam: primeiro
         // cai o `_` do fim, depois o `c_` do começo — e o que sobra é o id que `assets/data/`
         // usa de verdade (`g2_9_2`, `g3_16`).
         assert_eq!(fix_area_id("C_G2_9_2_"), "g2_9_2");

@@ -28,7 +28,7 @@ impl JsonStore {
         &self.file
     }
 
-    /// Lê o arquivo. `None` quando não existe ou não é JSON válido — igual ao `catch` do app atual.
+    /// Lê o arquivo. `None` quando não existe ou não é JSON válido — igual ao `catch` do app em Electron.
     pub fn read(&self) -> Option<Value> {
         let text = fs::read_to_string(&self.file).ok()?;
         serde_json::from_str(&text).ok()

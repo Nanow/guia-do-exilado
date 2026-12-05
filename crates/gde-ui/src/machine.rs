@@ -91,14 +91,14 @@ pub(crate) fn start_system(log: &DebugLog, _config: &AppConfig, _outside: &Sende
     System { tray: None, platform: None, overlays: None }
 }
 
-/// Quanto o ESC tem de ficar apertado para abrir o Guia (o `escHoldMs` padrão do app atual).
+/// Quanto o ESC tem de ficar apertado para abrir o Guia (o `escHoldMs` padrão do app em Electron).
 const ESC_HOLD: Duration = Duration::from_millis(250);
 
 /// Leva os atalhos lidos do teclado (modo evdev) ao laço do app, pelo mesmo caminho da bandeja.
 ///
 /// Cada atalho vira o pedido do `--acao` de mesmo nome. O ESC é o único que olha a soltura: segurado por
 /// [`ESC_HOLD`] ele abre o Guia; tocado, não faz nada — o evdev não consome a tecla, então o jogo já a recebeu e não há
-/// o que devolver (no Windows o app atual precisava mandar o ESC de volta). Nenhuma tecla é registrada: no
+/// o que devolver (no Windows o app em Electron precisava mandar o ESC de volta). Nenhuma tecla é registrada: no
 /// `debug.log` só aparece o nome da ação que ainda não tem quem a atenda.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn bridge_hotkeys(fired: Receiver<gde_platform::HotkeyFired>, outside: Sender<Outside>, log: DebugLog) {

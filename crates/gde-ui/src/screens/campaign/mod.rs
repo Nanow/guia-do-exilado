@@ -69,7 +69,7 @@ pub enum View {
 }
 
 impl View {
-    /// As três da esquerda; os Ajustes ficam na ponta direita, como no app atual.
+    /// As três da esquerda; os Ajustes ficam na ponta direita, como no app em Electron.
     const LEFT: [Self; 3] = [Self::Progress, Self::Rewards, Self::Performance];
 
     fn label_key(self) -> &'static str {
@@ -844,7 +844,7 @@ fn character<'a>(scene: Scene<'_>) -> Element<'a, Message> {
 
 /// Uma etapa na rota: o elo da corrente, a área e **o que fazer nela** — é o que distingue as cinco
 /// passagens pela mesma cidade.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "cada argumento é uma parte da linha da etapa")]
 fn step_row<'a>(
     theme: Theme,
     dict: Dictionary,

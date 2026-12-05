@@ -2,7 +2,7 @@
 //! `tests/pob-falso`: abrir, comparar, a queda no meio, o prazo estourado e o fechamento depois de parado.
 
 // O `clippy.toml` libera o `unwrap` dentro dos `#[test]`; aqui os ajudantes de fora deles também são só de teste.
-#![allow(clippy::unwrap_used)]
+#![expect(clippy::unwrap_used, reason = "os ajudantes deste arquivo também são só de teste")]
 
 use std::fs;
 use std::path::{Path, PathBuf};

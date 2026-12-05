@@ -423,7 +423,7 @@ pub fn clean_old(target: &Path) {
     let _ = std::fs::remove_file(old_path(target));
 }
 
-/// Abre de novo o app atualizado, com [`AFTER_UPDATE`]: o novo espera este processo soltar a instância única e só
+/// Abre de novo o app em Electronizado, com [`AFTER_UPDATE`]: o novo espera este processo soltar a instância única e só
 /// então abre. Os argumentos vão separados, sem passar por texto de comando nem por shell.
 pub fn relaunch(target: &Path) -> std::io::Result<()> {
     use std::process::{Command, Stdio};

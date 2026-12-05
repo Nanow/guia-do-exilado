@@ -33,7 +33,7 @@ pub(super) fn view<'a>(scene: Scene<'a>) -> Element<'a, Message> {
 
 /// O cartão do atualizador (estado da busca, "Verificar agora", "Atualizar agora", progresso do download). Sem
 /// atualizador (testes, exemplos), fica vazio. Nada aqui abre endereço nenhum: o repositório só existe dentro do
-/// atualizador (§1 do plano).
+/// atualizador (docs/MIGRACAO_RUST.md, "Fora do escopo").
 fn update_slot<'a>(scene: Scene<'a>) -> Element<'a, Message> {
     match scene.facts.updates {
         Some(updates) => updates.view(scene.theme, scene.dict).map(Message::Updates),

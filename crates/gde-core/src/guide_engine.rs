@@ -53,7 +53,7 @@ impl<'a> Pages<'a> {
 
     /// Último passo do guia.
     ///
-    /// Diferença consciente com o app atual: lá, guia vazio também conta como "último" (`-1 === -1`).
+    /// Diferença consciente com o app em Electron: lá, guia vazio também conta como "último" (`-1 === -1`).
     /// Aqui não. O guia entra no binário e o teste `os_dados_embutidos_abrem` garante que ele tem
     /// passos, então a situação não acontece.
     pub fn is_last(&self) -> bool {
@@ -155,7 +155,7 @@ impl GuideEngine {
             return Some(posicao);
         }
         // O passo atual foi escondido por um filtro: usa o próximo visível na ordem original.
-        // Passo que não existe mais (guia novo) cai no primeiro, como no app atual.
+        // Passo que não existe mais (guia novo) cai no primeiro, como no app em Electron.
         let depois = all
             .iter()
             .position(|passo| passo.step.id == *id)
@@ -475,7 +475,7 @@ mod testes {
         assert!(!cenario.entrou(&mut engine, "g1_2", AGORA + 500));
         assert_eq!(cenario.atual(&engine), "a1-02");
         // Passados os 2 segundos, volta a valer — mas só vindo de outra área: entrar de novo na
-        // mesma área nunca avança, e o app atual já guardou g1_2 como "última área" na tentativa
+        // mesma área nunca avança, e o app em Electron já guardou g1_2 como "última área" na tentativa
         // de cima, antes de olhar a graça.
         assert!(!cenario.entrou(&mut engine, "g1_town", AGORA + 2_500));
         assert!(cenario.entrou(&mut engine, "g1_2", AGORA + 3_000));

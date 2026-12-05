@@ -3,7 +3,7 @@
 //! Porte de `foregroundInfo()` e `gameWindowExists()` do `electron/win32.cjs`. A regra que decide se a janela é o
 //! jogo (o `matchGame()`) fica em [`crate::game_window`], sem sistema operacional, para o Windows usar a mesma.
 //!
-//! **Caminho medido (§2 do plano):** com o jogo aberto pelo Steam/Proton, a janela é um cliente
+//! **Caminho medido (na prova de conceito):** com o jogo aberto pelo Steam/Proton, a janela é um cliente
 //! **XWayland** e o X11 clássico responde tudo — `WM_CLASS` = `steam_app_2694490`, `_NET_WM_NAME`
 //! = `Path of Exile 2`. Por isso o `x11rb` (MIT) vem primeiro; o protocolo do COSMIC ficaria só
 //! para um compositor sem XWayland, e o crate pronto dele é GPL-3.

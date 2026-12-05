@@ -1,6 +1,6 @@
 //! Integração com o jogo: o `Client.txt` que o Guia lê, o personagem acompanhado e o título da janela do jogo.
 //!
-//! No app atual o arquivo se escolhe numa janela do sistema. Aqui a lista traz os `Client.txt` que o Guia achou
+//! No app em Electron o arquivo se escolhe numa janela do sistema. Aqui a lista traz os `Client.txt` que o Guia achou
 //! (bibliotecas Steam e prefixo Proton, como na detecção automática) e um campo aceita o caminho escrito ou colado:
 //! o porte não tem diálogo de arquivo, e uma dependência nova só para isso não se paga.
 
@@ -15,7 +15,7 @@ use super::{Message, Scene, Section};
 use crate::theme::{self as tk, Fs};
 use crate::widgets::{self, DotState};
 
-/// O fim do caminho, sem a pasta do jogador (como o `shortPath` do app atual): as três últimas partes.
+/// O fim do caminho, sem a pasta do jogador (como o `shortPath` do app em Electron): as três últimas partes.
 pub(super) fn short_path(path: &str) -> String {
     let parts: Vec<&str> = path.split(['/', '\\']).filter(|part| !part.is_empty()).collect();
     if parts.len() > 3 {
@@ -78,7 +78,7 @@ pub(super) fn view<'a>(scene: Scene<'a>) -> Element<'a, Message> {
         auto,
         move |on| match (on, fixed_to.clone()) {
             (true, _) => Message::SetLogFile(None),
-            // Desligar fixa o arquivo em uso (ou o mais recente achado), como no app atual.
+            // Desligar fixa o arquivo em uso (ou o mais recente achado), como no app em Electron.
             (false, Some(path)) => Message::SetLogFile(Some(path)),
             (false, None) => Message::ManualLog,
         },

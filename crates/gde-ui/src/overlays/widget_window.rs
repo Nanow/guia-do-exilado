@@ -1,7 +1,7 @@
 //! A janela de cada widget: onde fica, com que altura e o arrasto pela alça.
 //!
 //! Como a do HUD ([`super::stage`]), ela não fala com o compositor: devolve uma lista de [`Step`] e se testa
-//! sem Wayland. A diferença é o lugar: o widget guarda o canto **de cima** (o `widgets.json` do app atual), e
+//! sem Wayland. A diferença é o lugar: o widget guarda o canto **de cima** (o `widgets.json` do app em Electron), e
 //! a altura cresce para baixo. Ancorado embaixo, como os outros, o lugar vai antes do tamanho.
 
 use iced::window;

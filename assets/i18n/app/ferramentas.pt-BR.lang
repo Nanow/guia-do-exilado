@@ -2,7 +2,7 @@
 # aba Craft, que saiu das Ferramentas em 02/12/2026.
 # Escrito à mão, como o pt-BR.lang/en.lang desta pasta. Uma chave mora num arquivo só (teste nenhuma_chave_do_porte_repetida).
 
-# ── Notas: os modelos (no app atual ficavam escritos no código, em `noteTemplates`) ──
+# ── Notas: os modelos (no app em Electron ficavam escritos no código, em `noteTemplates`) ──
 tools.tpl.league = Objetivos da liga
 tools.tpl.league.1 = Completar a campanha
 tools.tpl.league.2 = Comprar uma arma melhor

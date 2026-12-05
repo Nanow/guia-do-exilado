@@ -15,7 +15,7 @@ use crate::theme::{self as tk, Fs, Theme};
 use crate::tools_desk::Desk;
 use crate::widgets::{self, Icon};
 
-/// Os atalhos de minutos, como no app atual.
+/// Os atalhos de minutos, como no app em Electron.
 const QUICK: [u32; 5] = [1, 5, 10, 15, 30];
 
 #[derive(Debug, Clone, PartialEq)]
@@ -212,7 +212,7 @@ impl State {
 
     fn new_alarm<'a>(&'a self, theme: Theme, dict: Dictionary) -> Element<'a, Message> {
         let total = self.total();
-        // O relógio: a duração escolhida, e a barra mostra quanto ela é de uma hora (o arco do app atual).
+        // O relógio: a duração escolhida, e a barra mostra quanto ela é de uma hora (o arco do app em Electron).
         let face = mouse_area(
             column![
                 text(format!("{:02}:{:02}", self.minutes, self.seconds))

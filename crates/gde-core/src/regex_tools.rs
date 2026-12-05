@@ -7,7 +7,7 @@
 //! `^` e `$` são começo e fim da linha do modificador. O campo aceita expressão, e os padrões daqui
 //! são trechos curtos do texto que o jogo mostra no item (cliente em inglês).
 //!
-//! As opções carregam o nome nos dois idiomas, como no app atual: são rótulo de tela, não texto
+//! As opções carregam o nome nos dois idiomas, como no app em Electron: são rótulo de tela, não texto
 //! fixo em português.
 
 use std::collections::{HashMap, HashSet};
@@ -1159,7 +1159,7 @@ mod testes {
         assert_eq!(sel, VendorSelection::default());
     }
 
-    /// Propriedade antes de modificador, na ordem do app atual.
+    /// Propriedade antes de modificador, na ordem do app em Electron.
     #[test]
     fn o_resumo_lista_o_que_foi_escolhido() {
         let sel = selecao(&["rings", "boots"], &["res:fire", "rarity:rare", "other:rarity"]);

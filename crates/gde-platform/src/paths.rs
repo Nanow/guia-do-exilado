@@ -16,7 +16,7 @@ pub const APP_DIR: &str = "guia-do-exilado";
 /// ([`choose`]), e os dois apps continuam dividindo o `config.json`.
 pub const OLD_WINDOWS_DIR: &str = "Guia do Exilado";
 
-/// Pasta de dados do jogador. `GDE_USER_DATA` manda, como no app atual (`main.cjs:82`).
+/// Pasta de dados do jogador. `GDE_USER_DATA` manda, como no app em Electron (`main.cjs:82`).
 pub fn data_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("GDE_USER_DATA") {
         if !dir.is_empty() {

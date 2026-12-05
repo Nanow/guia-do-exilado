@@ -18,9 +18,9 @@ use crate::craft::{
 use crate::craft_odds::{self, Odds};
 use crate::i18n::UiLang;
 
-/// Quantos passos o desfazer guarda, como no app atual.
+/// Quantos passos o desfazer guarda, como no app em Electron.
 pub const MAX_HISTORY: usize = 200;
-/// A classe que a bancada abre, como no app atual.
+/// A classe que a bancada abre, como no app em Electron.
 pub const DEFAULT_SLUG: &str = "Bows";
 /// O nível de item com que a bancada abre.
 pub const DEFAULT_ILVL: u32 = 82;
@@ -54,7 +54,7 @@ impl MatTab {
     }
 }
 
-/// A ordem dos níveis de um material, de baixo para cima (o `TIER_ORDER` do app atual).
+/// A ordem dos níveis de um material, de baixo para cima (o `TIER_ORDER` do app em Electron).
 pub const fn tier_rank(tier: MatTier) -> u8 {
     match tier {
         MatTier::Lesser => 0,
@@ -184,7 +184,7 @@ impl Materials {
 }
 
 impl MatGroup {
-    /// Os nomes que dão o ícone do botão do grupo: os níveis, o normal primeiro (o `groupIcon` do app atual — o
+    /// Os nomes que dão o ícone do botão do grupo: os níveis, o normal primeiro (o `groupIcon` do app em Electron — o
     /// poe.ninja nem sempre tem todos os níveis).
     pub fn icon_names(&self) -> Vec<&str> {
         let normal = self.list.iter().filter(|m| m.tier == MatTier::Normal);
@@ -194,7 +194,7 @@ impl MatGroup {
 }
 
 /// Os nomes que dão o ícone de um material: o dele e o do tipo sem Lesser/Greater/Perfect, para o nível que não
-/// tem imagem (o `matIcon` do app atual).
+/// tem imagem (o `matIcon` do app em Electron).
 pub fn material_icon_names(name: &str) -> [String; 2] {
     [name.to_owned(), essence_type(name)]
 }
@@ -446,7 +446,7 @@ impl Bench {
     }
 
     /// A pool para a próxima adição, com o material escolhido: a raridade que ele dá e o lado que os presságios
-    /// ativos pedem. Porte do `pool` computado do app atual.
+    /// ativos pedem. Porte do `pool` computado do app em Electron.
     pub fn pool(&self, mat: Option<&Material>, omens: &[&Omen]) -> (Vec<PoolGroup>, f64) {
         let action = mat.map(|m| m.action);
         let adds = action.is_none_or(|a| {
@@ -892,7 +892,7 @@ mod testes {
 
     /// Toda aba de toda classe tem ícone, e todas as moedas e fluxos também. Os soquetáveis novos (os "Legacy of",
     /// ídolos, runas recentes) e alguns presságios não estão no conjunto do poe.ninja: a tela mostra o desenho
-    /// genérico, como o app atual.
+    /// genérico, como o app em Electron.
     #[test]
     fn toda_aba_moeda_e_fluxo_tem_icone() {
         let icons = icones();

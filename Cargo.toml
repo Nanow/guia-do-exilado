@@ -18,7 +18,7 @@ gde-platform = { path = "crates/gde-platform" }
 gde-net = { path = "crates/gde-net" }
 gde-ui = { path = "crates/gde-ui" }
 gde-pob = { path = "crates/gde-pob" }
-# Mesmos padrões do app atual, para o porte ser mecânico. Sem olhar-adiante: onde o TypeScript usa
+# Mesmos padrões do app em Electron, para o porte ser mecânico. Sem olhar-adiante: onde o TypeScript usa
 # `(?!...)`, a borda é conferida à mão.
 regex = "1"
 serde = { version = "1", features = ["derive"] }
@@ -30,7 +30,7 @@ dirs = "7"
 # `default-features = false` tira o tokio: o ksni roda no async-io e o iced tem o executor dele.
 ksni = { version = "0.3", default-features = false, features = ["blocking", "async-io"] }
 image = { version = "0.25", default-features = false, features = ["png", "webp"] }
-# Camada Linux. Todos MIT/Apache: o crate `cosmic-protocols` é GPL-3 e fica de fora (§2).
+# Camada Linux. Todos MIT/Apache: o crate `cosmic-protocols` é GPL-3 e fica de fora (docs/MIGRACAO_RUST.md, "Linux").
 # `evdev` lê o teclado (atalho global) e cria o teclado virtual (uinput); `x11rb` lê a janela em
 # foco pelo XWayland, que é como o PoE 2 roda sob Proton.
 evdev = "0.13"
@@ -68,8 +68,8 @@ mlua = { version = "0.12.3", features = ["luajit", "vendored"] }
 # `cargo clippy --workspace --all-targets` é a porta, e na CI entra com `-D warnings`.
 
 [workspace.lints.rust]
-# Zero `unsafe` em 22 mil linhas, inclusive com evdev, uinput, x11rb e wayland dentro — tudo pelos
-# invólucros seguros dos crates. `forbid` tranca: nem um `#[allow]` local reabre.
+# Zero `unsafe` em todo o workspace (100 mil linhas em 05/12/2026), inclusive com evdev, uinput, x11rb e wayland
+# dentro — tudo pelos invólucros seguros dos crates. `forbid` tranca: nem um `#[allow]` local reabre.
 unsafe_code = "forbid"
 
 [workspace.lints.clippy]

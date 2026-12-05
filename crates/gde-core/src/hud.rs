@@ -1,6 +1,6 @@
 //! O retrato do HUD: tudo o que o overlay mostra, numa estrutura só.
 //!
-//! Porte de `src/app/core/hud-sync.service.ts`. No app atual a janela principal é a dona do estado
+//! Porte de `src/app/core/hud-sync.service.ts`. No app em Electron a janela principal é a dona do estado
 //! e publica um "snapshot" para a janela do HUD, que só desenha e manda comandos de volta. O mesmo
 //! desenho vale aqui, e cai bem na regra do porte: **montar o retrato é conta**, então o retrato
 //! inteiro do HUD se testa com `cargo test`, sem abrir janela.
@@ -142,7 +142,7 @@ impl HudGate<'_> {
     }
 }
 
-/// O que o retrato precisa saber. Espelha as dependências do serviço do app atual.
+/// O que o retrato precisa saber. Espelha as dependências do serviço do app em Electron.
 pub struct HudInput<'a> {
     pub view: GameView<'a>,
     pub dict: Dictionary,
@@ -157,7 +157,7 @@ pub struct HudInput<'a> {
     pub alarms: Vec<HudAlarm>,
 }
 
-/// Monta o retrato. Porte linha a linha do `snapshot()` do app atual.
+/// Monta o retrato. Porte linha a linha do `snapshot()` do app em Electron.
 pub fn snapshot(input: HudInput<'_>) -> HudSnapshot {
     let HudInput { view, dict, cfg, pages, timer, timer_env, level, area_id, alarms } = input;
     let data = view.data;
@@ -199,7 +199,7 @@ pub fn snapshot(input: HudInput<'_>) -> HudSnapshot {
             (None, Some(p)) => view.localize(&p.step.title),
             (None, None) => String::new(),
         },
-        // Sem passo o app atual mostra o ícone de missão, não o neutro.
+        // Sem passo o app em Electron mostra o ícone de missão, não o neutro.
         step_kind: match (foco.is_some(), passo) {
             (true, _) => StepKind::Optional,
             (false, Some(p)) => p.step.kind,

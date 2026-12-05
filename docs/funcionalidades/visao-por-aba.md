@@ -60,8 +60,11 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
 - **Ferramentas** (`screens/tools/`, menu lateral): *Macros* (comandos de chat: criar, editar, ordenar, trocar o ícone e apagar,
   com a prévia do menu; padrão F3 para o menu e F5 para `/hideout`), *Profit
   Calculator* ("em breve"), *Alarmes* (contagem de 1 a 30 min, cronômetro, alarmes salvos e som), *Notas* (modelos, objetivos
-  com barra de progresso, fixar por cima do jogo) e *Trocas* (calculadora de razão e diário de compras e vendas com saldo).
-  Alarmes, notas e trocas ficam em `ferramentas.json`.
+  com barra de progresso, fixar por cima do jogo), *Trocas* (calculadora de razão e diário de compras e vendas com saldo) e
+  *PoB2 (Alpha)* (título "PoB2 upgrades", desde 04/12/2026: acha o Path of Building 2 instalado, lista as builds salvas
+  nele, da mais recente para a mais antiga, e mostra o resumo que o PoB2 gravou em cada uma; o campo *Pasta do PoB2*
+  aponta um PoB2 fora das pastas conhecidas, gravado em `pob.pobPath`; ainda não compara itens; ver
+  [PLANO_COMPARADOR_POB2.md](../PLANO_COMPARADOR_POB2.md), "Andamento"). Alarmes, notas e trocas ficam em `ferramentas.json`.
 - **Preço** (sem aba própria): atalhos Ctrl+D (fecha sozinho) e Ctrl+Alt+D (fica na tela), a janela de preço por cima do jogo e
   os ajustes em Configurações → Preço. Ver [checagem-preco.md](checagem-preco.md).
 - **Configurações** (a engrenagem; `screens/settings/`, menu lateral): Aparência e idioma (com a prévia) · Integração com o jogo
@@ -136,7 +139,7 @@ Decisões do autor de 30/11/2026, salvo onde diz outra data:
   `regex`, `maps`, `guides`, `builds`, `craft`, `economy`, `tools` ou `settings` (as ocultas também abrem por aqui). `GDE_SECTION` escolhe a visão (por exemplo `rewards`,
   `perf` ou `settings` na Campanha; `library` ou `saved` na Regex; `search`, `profiles` ou `atlas` nos Mapas; o nome da seção nas
   Configurações, como `hotkeys`; o id de um guia nos Guias), `GDE_TOOLS` o item das Ferramentas (`macros`, `alarm`,
-  `notes`, `trades`...) e `GDE_HELP=1` abre a Ajuda. Use sempre o `GDE_USER_DATA`, para não mexer na config de verdade.
+  `notes`, `trades`, `pob`...) e `GDE_HELP=1` abre a Ajuda. Use sempre o `GDE_USER_DATA`, para não mexer na config de verdade.
 - `cargo run -p gde-ui --example <nome> -- <pasta>` desenha uma parte em PNG, sem janela e sem rede: `hud`, `popups`, `regex`,
   `campanha` (menos a Progressão), `mapas`, `guias` (Guias e Builds), `economia`, `ferramentas`, `craft`, `configuracoes`,
   `preco`, `atualizador`.

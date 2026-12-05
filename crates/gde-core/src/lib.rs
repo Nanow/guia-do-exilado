@@ -45,6 +45,7 @@ pub mod macros;
 pub mod map_profiles;
 pub mod maps;
 pub mod overlay;
+pub mod pob;
 pub mod price;
 pub mod price_check;
 pub mod price_tip;

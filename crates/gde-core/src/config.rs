@@ -582,6 +582,26 @@ impl Default for QuickRegex {
     }
 }
 
+/// O comparador com o Path of Building 2 (Ferramentas → PoB2). Mesma seção e mesma chave da PR do `upstream`
+/// (`pob.pobPath`, `docs/PLANO_COMPARADOR_POB2.md`, seção 1.12), para os dois apps concordarem se ela entrar lá; as outras
+/// chaves da PR (`enabled`, `profiles`...) voltam intactas pelo `extra`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Pob {
+    /// A pasta do PoB2 escolhida à mão (a da `Launch.lua`). Vazia: o Guia procura sozinho.
+    pub pob_path: String,
+    /// Chaves que este app não conhece: voltam para o arquivo como estavam.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Pob {
+    /// Nenhuma pasta escolhida e nenhuma chave da PR guardada.
+    pub fn is_unset(&self) -> bool {
+        self.pob_path.is_empty() && self.extra.is_empty()
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Regex {
@@ -614,6 +634,9 @@ pub struct AppConfig {
     pub item_info: ItemInfo,
     pub map_info: MapInfo,
     pub regex: Regex,
+    /// Só vai para o arquivo quando tem algo: o config de quem nunca abriu o PoB2 fica igual ao da 0.6.0.
+    #[serde(skip_serializing_if = "Pob::is_unset")]
+    pub pob: Pob,
     /// Chaves que este app não conhece (seções de versões futuras, `obs` do app atual).
     /// Voltam para o arquivo como estavam.
     #[serde(flatten)]
@@ -639,6 +662,7 @@ impl Default for AppConfig {
             item_info: ItemInfo::default(),
             map_info: MapInfo::default(),
             regex: Regex { exact_gem_names: true, ..Regex::default() },
+            pob: Pob::default(),
             extra: Map::new(),
         }
     }
@@ -779,7 +803,9 @@ pub fn prepare(stored: Option<&Value>, system_lang: UiLang) -> Prepared {
 
     // Padrões + o que estava gravado, campo por campo: porte literal do `merge()` do app atual.
     // Seção ausente no arquivo mantém o padrão inteiro — e é disso que as migrações dependem.
-    let defaults = serde_json::to_value(AppConfig::default()).expect("padrões viram JSON");
+    let mut defaults = serde_json::to_value(AppConfig::default()).expect("padrões viram JSON");
+    // A seção `pob` vazia não é gravada, mas o conserto de valor estranho (`fit`) precisa do modelo dela.
+    defaults["pob"] = serde_json::to_value(Pob::default()).expect("padrões viram JSON");
     let (mut config, repaired) = match stored {
         Some(value) => read_stored(&defaults, value, &mut applied),
         None => (AppConfig::default(), false),
@@ -1223,6 +1249,28 @@ mod tests {
         assert_eq!(gravado.get("secaoDoFuturo"), stored.get("secaoDoFuturo"));
         assert!(!out.save, "nada mudou: não precisa regravar");
         assert!(out.applied.is_empty(), "nada a aplicar: {:?}", out.applied);
+    }
+
+    /// A seção do comparador com o PoB2, com o formato da PR do `upstream`: a pasta é lida, o resto volta intacto, e
+    /// valor do tipo errado cai no padrão (vazio: o Guia procura sozinho).
+    #[test]
+    fn a_secao_pob_le_a_pasta_e_devolve_o_resto_da_pr() {
+        let stored = json!({
+            "version": 8, "ui": { "lang": "pt-BR" },
+            "pob": { "enabled": true, "pobPath": "/opt/pob2", "activeProfileId": "pob-1", "profiles": [{ "id": "pob-1" }],
+                     "overlayPosition": "cursor" }
+        });
+        let out = prepare(Some(&stored), UiLang::PtBr);
+        assert_eq!(out.config.pob.pob_path, "/opt/pob2");
+        let gravado = serde_json::to_value(&out.config).unwrap();
+        assert_eq!(gravado["pob"], stored["pob"], "as chaves da PR que o Guia não usa voltam como estavam");
+        let estranho = json!({ "version": 8, "ui": { "lang": "pt-BR" }, "pob": { "pobPath": 42, "enabled": false } });
+        let out = prepare(Some(&estranho), UiLang::PtBr);
+        assert_eq!(out.config.pob.pob_path, "", "número no lugar da pasta vira vazio");
+        assert_eq!(out.config.pob.extra.get("enabled"), Some(&json!(false)));
+        let secao_estranha = json!({ "version": 8, "ui": { "lang": "pt-BR" }, "pob": "texto" });
+        assert!(prepare(Some(&secao_estranha), UiLang::PtBr).config.pob.is_unset(), "a seção inteira estranha vira o padrão");
+        assert_eq!(prepare(None, UiLang::PtBr).config.pob.pob_path, "", "de fábrica, procura sozinho");
     }
 
     #[test]

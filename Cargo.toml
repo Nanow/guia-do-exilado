@@ -53,6 +53,9 @@ sha2 = "0.10"
 # (`open`, MIT: `xdg-open` e os parecidos no Linux; no Windows, o `ShellExecuteW`, e não o `cmd /c start`).
 jiff = "1"
 interprocess = "2"
+# A build salva do Path of Building 2 (`gde-core/src/pob.rs`). MIT ou Apache-2.0, sem dependências; a 0.20 já vinha no
+# projeto pelo SVG do iced (`usvg`), então não entra crate novo.
+roxmltree = "0.20"
 open = { version = "5", features = ["shellexecute-on-windows"] }
 
 # ─────────────────────────── lints do workspace ───────────────────────────

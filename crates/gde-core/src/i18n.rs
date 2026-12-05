@@ -194,6 +194,15 @@ const GAME_WORDS: &[(&str, &str, &str)] = &[
     ("monster rarity", "monster rarity", "raridade de monstros"),
     ("monster effectiveness", "monster effectiveness", "efetividade do monstro"),
     ("revives", "revives", "renascimentos"),
+    // O resumo da build do PoB2 (Ferramentas → PoB2 upgrades), encurtado dos modificadores oficiais
+    // (`modificadores.tsv`): "+# to maximum Energy Shield" = "+# de escudo de energia máximo", "+#% to Fire Resistance" =
+    // "+#% à resistência a dano de fogo" (frio, elétrico, caos), "Minions have ..." = "... dos lacaios ...".
+    ("energy shield", "energy shield", "escudo de energia"),
+    ("resistances", "resistances", "resistências"),
+    ("fire", "fire", "fogo"),
+    ("cold", "cold", "frio"),
+    ("lightning", "lightning", "elétrico"),
+    ("minions", "minions", "lacaios"),
 ];
 
 /// Onde começa um termo do jogo no texto do dicionário.

@@ -2109,7 +2109,7 @@ pub fn run() -> iced::Result {
                 .unwrap_or_default(),
             economy: economy::State::open(economy_store.clone()),
             craft: craft::State::default(),
-            tools: tools::State::from_env(),
+            tools: tools::State::from_env(&config),
             net: std::sync::Arc::clone(&net),
             updates: updates::State::new(gde_net::updater::Updater::new(system::version())),
             map_log,

@@ -85,6 +85,13 @@ fn handle(engine: &mut Option<Engine>, call: Call) -> Result<Reply, Failure> {
             }
             engine.evaluate(&item).map(Reply::Comparison)
         }
+        Call::TradeQuery { slot, item, build, weights, options } => {
+            let engine = opened(engine)?;
+            if let Some(build) = build {
+                engine.ensure_build(&build)?;
+            }
+            engine.trade_query(&slot, item.as_deref(), &weights, options).map(Reply::TradeWeights)
+        }
         Call::Shutdown => Ok(Reply::Bye),
     }
 }
@@ -142,5 +149,38 @@ mod tests {
         assert_eq!(respostas.next().unwrap().unwrap_err().code, Code::UnknownMethod);
         assert_eq!(respostas.next().unwrap().unwrap_err().code, Code::InvalidInput, "sem o caminho da build");
         assert_eq!(respostas.next().unwrap(), Ok(Reply::Bye));
+    }
+
+    #[test]
+    fn a_busca_de_upgrades_passa_pela_conversa() {
+        use gde_core::pob_trade::WeightOptions;
+
+        let falso = Falso::novo("servidor-busca");
+        let build = falso.build(BUILD);
+        let busca = |slot: &str, item: Option<&str>| Call::TradeQuery {
+            slot: slot.into(),
+            item: item.map(str::to_owned),
+            build: Some(build.clone()),
+            weights: Vec::new(),
+            options: WeightOptions::default(),
+        };
+        let respostas = conversa(&[
+            pedido(1, busca("Helmet", None)),
+            pedido(2, Call::Open { program: falso.programa() }),
+            pedido(3, busca("Helmet", Some(ELMO))),
+            pedido(4, busca("Bolso", None)),
+            r#"{"id":5,"method":"trade_query","params":{}}"#.into(),
+            r#"{"id":6,"method":"trade_query","params":{"slot":"Ring 1","weights":[{"stat":"Life","weight":3}]}}"#.into(),
+        ]);
+        let mut respostas = respostas.into_iter().map(Response::into_result);
+        assert_eq!(respostas.next().unwrap().unwrap_err().code, Code::NotOpen);
+        assert!(matches!(respostas.next().unwrap(), Ok(Reply::Status(_))));
+        let Ok(Reply::TradeWeights(pesos)) = respostas.next().unwrap() else { panic!("trade_query") };
+        assert!(pesos.temporary, "com a build no pedido, carrega antes; o item copiado entra no slot");
+        assert_eq!((pesos.category.as_str(), pesos.min_weight), ("armour.helmet", 90.0));
+        assert_eq!(respostas.next().unwrap().unwrap_err().code, Code::SlotInvalid);
+        assert_eq!(respostas.next().unwrap().unwrap_err().code, Code::InvalidInput, "sem o slot");
+        let Ok(Reply::TradeWeights(anel)) = respostas.next().unwrap() else { panic!("trade_query sem build no pedido") };
+        assert_eq!(anel.mods[0].gain, 30.0, "+10 de vida × peso 3, com a build que já estava carregada");
     }
 }

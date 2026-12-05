@@ -129,3 +129,26 @@ fn pasta_errada_e_executavel_que_nao_existe() {
     let erro = sem_motor.open(&mesa.programa()).unwrap_err();
     assert_eq!(erro.code, Code::WorkerDied, "{erro}");
 }
+
+#[test]
+fn a_busca_de_upgrades_pelo_processo() {
+    use gde_core::pob_trade::{StatWeight, WeightOptions};
+
+    let mesa = Mesa::nova("busca");
+    let mut cliente = cliente(Duration::from_secs(10));
+    let padrao = WeightOptions::default();
+    assert_eq!(cliente.trade_query("Helmet", None, &[], padrao).unwrap_err().code, Code::NoBuildLoaded);
+    assert!(!cliente.is_running(), "sem build, nem abre");
+    cliente.open(&mesa.programa()).unwrap();
+    cliente.load_build(&mesa.build()).unwrap();
+
+    let anel = cliente.trade_query("Ring 1", None, &[StatWeight::new("Life", 1.0)], padrao).unwrap();
+    assert_eq!((anel.category.as_str(), anel.pob_category.as_str()), ("accessory.ring", "Ring"));
+    assert_eq!(anel.mods.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["explicit.stat_3299347043", "explicit.stat_4220027924"]);
+    let elmo = cliente.trade_query("Helmet", Some(ELMO), &[], padrao).unwrap();
+    assert!(elmo.temporary);
+    assert_eq!(elmo.item.map(|i| i.name), Some("Teste Elmo".to_owned()));
+    let comparacao = cliente.evaluate(ELMO).unwrap();
+    assert_eq!(comparacao.slots[0].replacing.as_deref(), Some("Elmo Velho"), "o item copiado não ficou no slot");
+    assert_eq!(cliente.trade_query("Weapon 1", None, &[], padrao).unwrap_err().code, Code::SlotUnsupported);
+}

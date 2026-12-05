@@ -95,6 +95,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
+A busca de upgrades no site de trade usa a conta do próprio PoB2: o `crates/gde-pob/src/lua/busca.lua` pilota o
+`Classes/TradeQueryGenerator.lua` do PoB2 instalado, sem copiar código dele, e o `crates/gde-core/src/pob_trade.rs`
+monta o texto do item a partir do anúncio do site como o PoB2 faz ao ler um item colado. A ideia de pôr o item
+copiado no slot só durante a conta vem da PR #2 do `upstream` (o repositório de onde este fork saiu, MIT).
+
 O código Lua roda no [LuaJIT](https://luajit.org/), compilado dentro do binário pelo crate
 [mlua](https://github.com/mlua-rs/mlua) (MIT, Copyright (c) 2020-2025 Aleksandr Orlenko). O aviso do LuaJIT:
 

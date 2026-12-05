@@ -9,6 +9,9 @@
 //!
 //! Medido na sonda da Fase C1 com o PoB2 0.23.1: subir leva 1,4 s, carregar uma build 0,6 s, comparar um item 0,01 s, e o
 //! processo fica com uns 357 MB.
+//!
+//! A busca de upgrades ([`Engine::trade_query`], `lua/busca.lua`) pilota o gerador de busca do próprio PoB2
+//! (`Classes/TradeQueryGenerator.lua`) sem tela e sem rede: devolve os pesos de cada modificador do site de trade num slot.
 
 use std::cell::Cell;
 use std::fs;
@@ -23,6 +26,7 @@ use mlua::{Function, Lua, Table, Value};
 use gde_core::pob::{
     BuildSummary, Comparison, ItemInfo, SlotChange, Stats, MANIFEST_HEAD_BYTES, MAX_BUILD_BYTES, MINION_STATS, PLAYER_STATS,
 };
+use gde_core::pob_trade::{ModWeight, StatWeight, TradeWeights, WeightOptions};
 
 use crate::protocol::{Code, Failure, Status};
 
@@ -30,9 +34,14 @@ use crate::protocol::{Code, Failure, Status};
 const HOST: &str = include_str!("lua/hospede.lua");
 /// A carga da build e a comparação.
 const BRIDGE: &str = include_str!("lua/ponte.lua");
+/// O gerador de busca do PoB2 pilotado sem tela.
+const SEARCH: &str = include_str!("lua/busca.lua");
 
 /// O maior texto de item aceito. Um item copiado do jogo tem 1 a 3 KB.
 pub const MAX_ITEM_BYTES: usize = 64 * 1024;
+
+/// O maior nome de slot aceito (`Weapon 1 Swap Jewel Socket 6` tem 28).
+const MAX_SLOT_BYTES: usize = 64;
 
 /// Quanto de cada mensagem de erro do Lua vai adiante (o rastro inteiro fica no stderr).
 const MAX_MESSAGE: usize = 600;
@@ -66,6 +75,7 @@ impl Engine {
         install(&lua, &fence).map_err(|err| lua_failure(Code::PobBootFailed, &err))?;
         lua.load(HOST).set_name("@gde/hospede.lua").exec().map_err(|err| lua_failure(Code::PobBootFailed, &err))?;
         lua.load(BRIDGE).set_name("@gde/ponte.lua").exec().map_err(|err| lua_failure(Code::PobBootFailed, &err))?;
+        lua.load(SEARCH).set_name("@gde/busca.lua").exec().map_err(|err| lua_failure(Code::PobBootFailed, &err))?;
         let version = fence.roots.iter().find_map(|root| read_version(&root.join("manifest.xml")));
         Ok(Self { lua, program, version, build: None, fence })
     }
@@ -148,6 +158,68 @@ impl Engine {
             return Err(Failure::new(code, short(message.as_deref().unwrap_or("sem resposta da ponte"))));
         };
         read_comparison(&table).map_err(|err| lua_failure(Code::CalcFailed, &err))
+    }
+
+    /// Os pesos da busca de upgrades para um slot da build (`Helmet`, `Ring 1`, `Jewel 26725`), pela conta do gerador de
+    /// busca do próprio PoB2. Com `item` (o texto do Ctrl+C do jogo, em inglês), o item fica no slot só durante a conta,
+    /// na memória. Pesos vazios ou inválidos: os de fábrica ([`StatWeight::sanitize`]).
+    ///
+    /// Se a conta falhar com um item no slot, a build é esquecida, por garantia: o próximo pedido com a build a carrega
+    /// de novo do disco.
+    pub fn trade_query(
+        &mut self,
+        slot: &str,
+        item: Option<&str>,
+        weights: &[StatWeight],
+        options: WeightOptions,
+    ) -> Result<TradeWeights, Failure> {
+        if self.build.is_none() {
+            return Err(Failure::new(Code::NoBuildLoaded, "nenhuma build carregada"));
+        }
+        let slot = slot.trim();
+        if slot.is_empty() || slot.len() > MAX_SLOT_BYTES {
+            return Err(Failure::new(Code::InvalidInput, "nome de slot vazio ou grande demais"));
+        }
+        let item = match item {
+            Some(text) if text.len() > MAX_ITEM_BYTES => {
+                return Err(Failure::new(Code::InvalidInput, "texto de item grande demais"));
+            }
+            Some(text) if !text.trim().is_empty() => Some(text.replace("\r\n", "\n")),
+            _ => None,
+        };
+        let weights = StatWeight::sanitize(weights);
+        let call = || -> mlua::Result<(Value, Option<String>, Option<String>)> {
+            let list = self.lua.create_table()?;
+            for (i, weight) in weights.iter().enumerate() {
+                let entry = self.lua.create_table()?;
+                entry.set("stat", weight.stat.as_str())?;
+                entry.set("weight", weight.weight)?;
+                list.set(i + 1, entry)?;
+            }
+            let opts = self.lua.create_table()?;
+            opts.set("include_corrupted", options.include_corrupted)?;
+            opts.set("include_runes", options.include_runes)?;
+            self.lua.globals().get::<Function>("gde_trade_query")?.call((slot, item.as_deref(), list, opts))
+        };
+        let outcome = match call() {
+            Ok((Value::Table(table), _, _)) => read_trade_weights(&table).map_err(|err| lua_failure(Code::CalcFailed, &err)),
+            Ok((_, code, message)) => {
+                let code = match code.as_deref() {
+                    Some("SLOT_INVALID") => Code::SlotInvalid,
+                    Some("SLOT_UNSUPPORTED") => Code::SlotUnsupported,
+                    Some("BASELINE_INVALID") => Code::BaselineInvalid,
+                    Some("ITEM_PARSE_FAILED") => Code::ItemParseFailed,
+                    Some("QUERY_MODS_MISSING") => Code::QueryModsMissing,
+                    _ => Code::CalcFailed,
+                };
+                Err(Failure::new(code, short(message.as_deref().unwrap_or("sem resposta da busca"))))
+            }
+            Err(err) => Err(lua_failure(Code::CalcFailed, &err)),
+        };
+        if item.is_some() && outcome.as_ref().is_err_and(|f| f.code == Code::CalcFailed) {
+            self.build = None;
+        }
+        outcome
     }
 
     fn global(&self, name: &str) -> Result<Function, Failure> {
@@ -272,6 +344,52 @@ fn read_comparison(table: &Table) -> mlua::Result<Comparison> {
         },
         before: read_stats(table.get::<Option<Table>>("before")?)?,
         slots,
+    })
+}
+
+fn read_trade_weights(table: &Table) -> mlua::Result<TradeWeights> {
+    let text = |t: &Table, key: &str| -> mlua::Result<String> { Ok(t.get::<Option<String>>(key)?.unwrap_or_default()) };
+    let item = match table.get::<Option<Table>>("item")? {
+        Some(item) => Some(ItemInfo { name: text(&item, "name")?, base: text(&item, "base")?, rarity: text(&item, "rarity")? }),
+        None => None,
+    };
+    let mut stats = Vec::new();
+    for stat in table.get::<Table>("stats")?.sequence_values::<Table>() {
+        let stat = stat?;
+        stats.push(StatWeight::new(text(&stat, "stat")?, stat.get::<Option<f64>>("weight")?.unwrap_or(0.0)));
+    }
+    let mut mods = Vec::new();
+    for entry in table.get::<Table>("mods")?.sequence_values::<Table>() {
+        let entry = entry?;
+        let id = text(&entry, "id")?;
+        let (Some(weight), Some(gain)) = (entry.get::<Option<f64>>("weight")?, entry.get::<Option<f64>>("gain")?) else {
+            continue;
+        };
+        if !id.is_empty() && weight.is_finite() && gain.is_finite() {
+            mods.push(ModWeight { id, text: text(&entry, "text")?, weight, gain });
+        }
+    }
+    // O JSON que o PoB2 montou (com o `dkjson` dele). Se não for JSON (um número infinito vira texto solto), fica sem.
+    let query = table
+        .get::<Option<String>>("query")?
+        .and_then(|json| serde_json::from_str::<serde_json::Value>(&json).ok());
+    let min_weight = query
+        .as_ref()
+        .and_then(|q| q.pointer("/query/stats/0/value/min"))
+        .and_then(serde_json::Value::as_f64)
+        .filter(|min| min.is_finite())
+        .unwrap_or(0.0)
+        .max(0.0);
+    Ok(TradeWeights {
+        slot: text(table, "slot")?,
+        category: text(table, "category")?,
+        pob_category: text(table, "pob_category")?,
+        item,
+        temporary: table.get::<Option<bool>>("temporary")?.unwrap_or(false),
+        stats,
+        min_weight,
+        mods,
+        query,
     })
 }
 
@@ -587,5 +705,200 @@ pub(crate) mod tests {
         let resumo = engine.ensure_build(&build).unwrap().expect("o arquivo mudou de tamanho: recarrega");
         assert_eq!(resumo.player("Life"), Some(25000.0));
         assert_eq!(engine.status().build.as_deref(), Some(build.as_path()));
+    }
+
+    // ─────────────────────────── a busca de upgrades ───────────────────────────
+
+    fn global_i64(engine: &Engine, nome: &str) -> i64 {
+        engine.lua.globals().get::<Option<i64>>(nome).unwrap().unwrap_or(0)
+    }
+
+    /// Quantos avisos estão abertos no `main` do PoB2 e quantos itens a build tem.
+    fn avisos_e_itens(engine: &Engine) -> (usize, usize, Option<i64>) {
+        let globais = engine.lua.globals();
+        let avisos = globais.get::<Table>("main").unwrap().get::<Table>("popups").unwrap().raw_len();
+        let aba = globais.get::<Table>("build").unwrap().get::<Table>("itemsTab").unwrap();
+        let itens = aba.get::<Table>("items").unwrap().pairs::<i64, Table>().count();
+        let elmo = aba.get::<Table>("slots").unwrap().get::<Table>("Helmet").unwrap().get::<Option<i64>>("selItemId").unwrap();
+        (avisos, itens, elmo)
+    }
+
+    #[test]
+    fn os_pesos_da_busca_vem_do_gerador_do_pob2() {
+        let falso = Falso::novo("busca");
+        let mut engine = Engine::open(&falso.programa()).unwrap();
+        let padrao = WeightOptions::default();
+        assert_eq!(engine.trade_query("Helmet", None, &[], padrao).unwrap_err().code, Code::NoBuildLoaded);
+        assert_eq!(global_i64(&engine, "GERADORES"), 0, "o gerador só nasce na primeira busca");
+        engine.load_build(&falso.build(BUILD)).unwrap();
+
+        let elmo = engine.trade_query("Helmet", None, &[], padrao).unwrap();
+        assert_eq!((elmo.slot.as_str(), elmo.category.as_str(), elmo.pob_category.as_str()), ("Helmet", "armour.helmet", "Helmet"));
+        assert_eq!(elmo.item.as_ref().map(|i| (i.name.as_str(), i.base.as_str())), Some(("Elmo Velho", "Knight Armet")));
+        assert!(!elmo.temporary);
+        assert_eq!(elmo.stats, StatWeight::defaults(), "sem pesos, os de fábrica");
+        let mods: Vec<(&str, &str, f64, f64)> =
+            elmo.mods.iter().map(|m| (m.id.as_str(), m.text.as_str(), m.weight, m.gain)).collect();
+        assert_eq!(
+            mods,
+            vec![
+                ("explicit.stat_3299347043", "+# to maximum Life", 1.5, 30.0),
+                ("enchant.stat_2901986750", "+#% to all Elemental Resistances", 1.5, 3.0),
+            ],
+            "do maior ganho para o menor; o de ganho negativo fica de fora"
+        );
+        assert_eq!(elmo.min_weight, 37.5, "metade do ganho do item do slot");
+        let query = elmo.query.as_ref().expect("o JSON que o PoB2 montou");
+        assert_eq!(query.pointer("/query/filters/type_filters/filters/category/option").unwrap(), "armour.helmet");
+        assert_eq!(query.pointer("/query/status/option").unwrap(), "securable");
+        assert_eq!(query.pointer("/query/stats/0/filters/0/id").unwrap(), "explicit.stat_3299347043");
+        let opcoes: Table = engine.lua.globals().get("ULTIMAS_OPCOES").unwrap();
+        assert!(opcoes.get::<bool>("includeCorrupted").unwrap());
+        assert!(!opcoes.get::<bool>("includeRunes").unwrap());
+        assert!(opcoes.get::<bool>("includeMirrored").unwrap(), "sem o filtro de espelhados: a busca do site é do app");
+        assert_eq!(opcoes.get::<Value>("jewelType").unwrap(), Value::Nil, "não é joia");
+        assert_eq!(avisos_e_itens(&engine), (0, 1, Some(1)), "o aviso fechou e a build ficou como estava");
+
+        // Pesos pedidos: a conta que o PoB2 não tem (ou que ele não usa para item) fica de fora.
+        let pedidos = [StatWeight::new("Life", 2.0), StatWeight::new("Inventada", 1.0), StatWeight::new("Ignorado", 1.0)];
+        let so_vida =
+            engine.trade_query("Helmet", None, &pedidos, WeightOptions { include_corrupted: false, include_runes: true }).unwrap();
+        assert_eq!(so_vida.stats, vec![StatWeight::new("Life", 2.0)]);
+        assert_eq!(so_vida.mods.iter().map(|m| (m.id.as_str(), m.gain)).collect::<Vec<_>>(), vec![("explicit.stat_3299347043", 40.0)]);
+        assert!(engine.lua.globals().get::<Table>("ULTIMAS_OPCOES").unwrap().get::<bool>("includeRunes").unwrap());
+
+        let anel = engine.trade_query(" Ring 2 ", None, &[], padrao).unwrap();
+        assert_eq!((anel.slot.as_str(), anel.category.as_str(), anel.item.as_ref()), ("Ring 2", "accessory.ring", None));
+        assert_eq!(anel.min_weight, 0.0, "slot vazio");
+        let ganhos: Vec<f64> = anel.mods.iter().map(|m| m.gain).collect();
+        assert_eq!(ganhos, vec![15.0, 12.0]);
+        assert_eq!(global_i64(&engine, "GERADORES"), 1, "o mesmo gerador em todas as buscas");
+        assert_eq!(global_i64(&engine, "RECALCULOS"), 0, "sem item copiado, a build não é recalculada");
+    }
+
+    #[test]
+    fn o_item_copiado_fica_no_slot_so_durante_a_busca() {
+        let falso = Falso::novo("busca-item");
+        let mut engine = Engine::open(&falso.programa()).unwrap();
+        let build = falso.build(BUILD);
+        engine.load_build(&build).unwrap();
+        let padrao = WeightOptions::default();
+
+        let pesos = engine.trade_query("Helmet", Some(&ELMO.replace('\n', "\r\n")), &[], padrao).unwrap();
+        assert!(pesos.temporary);
+        assert_eq!(pesos.item.as_ref().map(|i| i.name.as_str()), Some("Teste Elmo"));
+        assert_eq!(pesos.min_weight, 90.0, "o ganho do item copiado (+120), não o do equipado (+50)");
+        assert_eq!(global_i64(&engine, "RECALCULOS"), 2, "com o item no slot e depois sem ele");
+        assert_eq!(avisos_e_itens(&engine), (0, 1, Some(1)), "o item saiu e o slot voltou ao de antes");
+        let lista: Table = engine.lua.globals().get::<Table>("build").unwrap().get::<Table>("itemsTab").unwrap().get("itemOrderList").unwrap();
+        assert_eq!(lista.sequence_values::<i64>().map(Result::unwrap).collect::<Vec<_>>(), vec![1]);
+        let comparacao = engine.evaluate(ELMO).unwrap();
+        assert_eq!(comparacao.slots[0].replacing.as_deref(), Some("Elmo Velho"), "a comparação vê a build de antes");
+
+        let anel = "Item Class: Rings\nRarity: Magic\nAnel Teste\nGold Ring\n--------\n+30 to maximum Life\n";
+        assert_eq!(engine.trade_query("Helmet", Some(anel), &[], padrao).unwrap_err().code, Code::BaselineInvalid);
+        assert_eq!(engine.trade_query("Helmet", Some("qualquer coisa"), &[], padrao).unwrap_err().code, Code::ItemParseFailed);
+        assert_eq!(engine.trade_query("Weapon 1", None, &[], padrao).unwrap_err().code, Code::SlotUnsupported);
+        assert_eq!(engine.trade_query("Bolso", None, &[], padrao).unwrap_err().code, Code::SlotInvalid);
+        assert_eq!(engine.trade_query("  ", None, &[], padrao).unwrap_err().code, Code::InvalidInput);
+        assert_eq!(engine.trade_query(&"x".repeat(65), None, &[], padrao).unwrap_err().code, Code::InvalidInput);
+        let enorme = "x".repeat(MAX_ITEM_BYTES + 1);
+        assert_eq!(engine.trade_query("Helmet", Some(&enorme), &[], padrao).unwrap_err().code, Code::InvalidInput);
+        assert!(engine.trade_query("Helmet", Some("  "), &[], padrao).is_ok_and(|p| !p.temporary), "texto vazio é sem item");
+        assert_eq!(avisos_e_itens(&engine), (0, 1, Some(1)), "nenhum erro mexeu na build");
+        assert_eq!(global_i64(&engine, "RECALCULOS"), 2, "os erros de antes da conta não recalculam");
+
+        // A conta quebra no meio com o item no slot: tudo volta, o aviso fecha e a build é esquecida, por garantia.
+        let quebrado = "Item Class: Helmets\nRarity: Rare\nERRO NA BUSCA\nKnight Armet\n";
+        let erro = engine.trade_query("Helmet", Some(quebrado), &[], padrao).unwrap_err();
+        assert_eq!(erro.code, Code::CalcFailed);
+        assert!(erro.message.contains("busca quebrada"), "{erro}");
+        assert_eq!(avisos_e_itens(&engine), (0, 1, Some(1)));
+        assert_eq!(engine.status().build, None);
+        assert_eq!(engine.trade_query("Helmet", None, &[], padrao).unwrap_err().code, Code::NoBuildLoaded);
+        assert!(engine.ensure_build(&build).unwrap().is_some(), "volta do disco");
+        assert!(engine.trade_query("Helmet", None, &[], padrao).is_ok());
+    }
+
+    #[test]
+    fn sem_a_lista_do_site_o_pob2_nao_baixa_nada() {
+        let falso = Falso::novo("busca-sem-lista");
+        fs::remove_file(falso.programa().join("Data/QueryMods.lua")).unwrap();
+        let mut engine = Engine::open(&falso.programa()).unwrap();
+        engine.load_build(&falso.build(BUILD)).unwrap();
+        let antes = engine.denied();
+        let erro = engine.trade_query("Helmet", None, &[], WeightOptions::default()).unwrap_err();
+        assert_eq!(erro.code, Code::QueryModsMissing, "{erro}");
+        assert_eq!(engine.denied(), antes, "arquivo que não existe não é recusa da cerca");
+        assert_eq!(global_i64(&engine, "GERADORES"), 0, "o gerador nem nasce");
+    }
+
+    /// Com o PoB2 desta máquina: `GDE_POB_DIR=<pasta da Launch.lua> GDE_POB_BUILD=<build.xml> cargo test -p gde-pob
+    /// busca_de_verdade -- --ignored --nocapture`. Os pesos de um capacete e de um anel (com o tempo de cada um), um
+    /// capacete do site convertido pelo `gde-core` entrando no slot só durante a busca, e a build igual depois.
+    #[test]
+    #[ignore = "precisa do PoB2 instalado (GDE_POB_DIR) e de uma build salva nele (GDE_POB_BUILD)"]
+    fn com_o_pob2_de_verdade_busca_de_verdade() {
+        use std::time::Instant;
+
+        let programa = std::env::var_os("GDE_POB_DIR").expect("GDE_POB_DIR");
+        let build = PathBuf::from(std::env::var_os("GDE_POB_BUILD").expect("GDE_POB_BUILD"));
+        let inicio = Instant::now();
+        let mut engine = Engine::open(Path::new(&programa)).unwrap();
+        let antes = engine.load_build(&build).unwrap();
+        println!("subir + carregar: {:.2} s · {} {} {}", inicio.elapsed().as_secs_f64(), antes.class, antes.ascendancy, antes.level);
+
+        let mostrar = |pesos: &TradeWeights, tempo: f64| {
+            println!(
+                "\n== {} ({} / {}) · item: {:?} · temporário: {} · {:.2} s · {} modificadores · peso mínimo {:.2}",
+                pesos.slot,
+                pesos.category,
+                pesos.pob_category,
+                pesos.item.as_ref().map(|i| i.name.as_str()),
+                pesos.temporary,
+                tempo,
+                pesos.mods.len(),
+                pesos.min_weight
+            );
+            for m in pesos.mods.iter().take(12) {
+                println!("  {:<34} peso {:>9.4}  ganho {:>9.2}  {}", m.id, m.weight, m.gain, m.text);
+            }
+            let filtros = pesos.query.as_ref().and_then(|q| q.pointer("/query/stats/0/filters")).and_then(|f| f.as_array()).map(Vec::len);
+            let minimo = pesos.query.as_ref().and_then(|q| q.pointer("/query/stats/0/value/min")).cloned();
+            println!("  JSON do PoB2: {:?} filtros no grupo de pesos, mínimo {:?}", filtros, minimo);
+        };
+        for slot in ["Helmet", "Ring 1"] {
+            let inicio = Instant::now();
+            let pesos = engine.trade_query(slot, None, &[], WeightOptions::default()).unwrap();
+            mostrar(&pesos, inicio.elapsed().as_secs_f64());
+            assert!(!pesos.mods.is_empty(), "{slot}: nenhum modificador com ganho");
+            assert!(pesos.query.is_some(), "{slot}: o PoB2 não montou o JSON");
+        }
+
+        // Um capacete como o site manda, convertido pelo gde-core, no lugar do equipado só durante a busca.
+        let anuncio = serde_json::json!({
+            "id": "x",
+            "listing": { "price": { "type": "~price", "amount": 1, "currency": "divine" }, "account": { "name": "A#1" } },
+            "item": {
+                "name": "Doom Visage", "typeLine": "Visored Helm", "baseType": "Visored Helm", "rarity": "Rare", "ilvl": 82,
+                "properties": [{ "name": "[Quality]", "values": [["+20%", 1]], "displayMode": 0 }],
+                "requirements": [{ "name": "[Level]", "values": [["65", 0]], "displayMode": 0 }],
+                "explicitMods": ["+87 to maximum [Life]", "+38% to [Resistances|Fire Resistance]", "+29% to [Resistances|Cold Resistance]"]
+            }
+        });
+        let texto = gde_core::pob_trade::listing_from_fetch(&anuncio, Some("armour.helmet")).unwrap().item_text;
+        let comparacao = engine.evaluate(&texto).unwrap();
+        assert_eq!((comparacao.item.base.as_str(), comparacao.item.rarity.as_str()), ("Visored Helm", "RARE"), "o PoB2 leu o texto");
+        println!("\ncapacete do site no PoB2: {:?}, slots {:?}", comparacao.item, comparacao.slots.iter().map(|s| &s.slot).collect::<Vec<_>>());
+        let inicio = Instant::now();
+        let pesos = engine.trade_query("Helmet", Some(&texto), &[], WeightOptions::default()).unwrap();
+        mostrar(&pesos, inicio.elapsed().as_secs_f64());
+        assert!(pesos.temporary);
+        let depois = engine.summary().unwrap();
+        for stat in ["Life", "EnergyShield", "TotalEHP", "FireResist", "ColdResist"] {
+            assert_eq!(depois.player(stat), antes.player(stat), "{stat}: a build mudou depois da busca");
+        }
+        assert_eq!(depois.dps(), antes.dps(), "o DPS mudou depois da busca");
+        println!("\ncerca recusou {} aberturas", engine.denied());
     }
 }

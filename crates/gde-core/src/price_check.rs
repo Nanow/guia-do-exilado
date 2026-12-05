@@ -181,7 +181,8 @@ pub enum Presence {
 }
 
 impl Presence {
-    fn of(account: &Value) -> Self {
+    /// O estado a partir da conta do anúncio (`listing.account`): `online` nulo ou ausente é fora.
+    pub(crate) fn of(account: &Value) -> Self {
         match account.get("online") {
             Some(Value::Null) | None => Self::Offline,
             Some(online) if online.get("status").and_then(Value::as_str) == Some("afk") => Self::Afk,

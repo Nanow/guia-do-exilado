@@ -41,6 +41,8 @@ local function takePrompt()
 	main.promptMsg, main.promptCol, main.promptFunc = nil, nil, nil
 	return (StripEscapes(tostring(msg)):gsub("\n+Press Enter/Escape.*$", ""))
 end
+-- A busca (`busca.lua`) também fecha os avisos.
+gde_take_prompt = takePrompt
 
 local function currentBuild()
 	return gde_main().main.modes["BUILD"]

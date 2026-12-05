@@ -2,9 +2,10 @@
 //! teclas escritas no código, com o que está desligado ou sem tecla, e a versão do app.
 //!
 //! Só a coluna dos atalhos, na largura inteira: a coluna "Precisa de ajuda?" e os cinco botões de link saíram do
-//! escopo (§1 do plano), e para onde mandar quem precisa de suporte é decisão pendente do autor (§12, item 5).
+//! escopo (docs/MIGRACAO_RUST.md, "Fora do escopo"), e para onde mandar quem precisa de suporte é decisão pendente
+//! do mantenedor (docs/STATUS.md, "Decisões que esperam o mantenedor").
 //!
-//! No app atual é um diálogo aberto pelo "?" do cabeçalho; aqui é um painel por cima do conteúdo, com o mesmo
+//! No app em Electron é um diálogo aberto pelo "?" do cabeçalho; aqui é um painel por cima do conteúdo, com o mesmo
 //! comportamento: fecha no X, com Esc ou clicando fora, e "Personalizar atalhos" leva às Configurações.
 
 use iced::widget::{column, container, mouse_area, opaque, row, scrollable, text, Column, Space};
@@ -45,7 +46,7 @@ pub struct Group {
     pub rows: Vec<Row>,
 }
 
-/// Os atalhos lidos da config do jogador, agrupados por função — o `groups()` do app atual.
+/// Os atalhos lidos da config do jogador, agrupados por função — o `groups()` do app em Electron.
 ///
 /// A linha "Abrir o Guia: segurar ESC" entra só quando as teclas são escolhidas no Guia ([`hotkey_setup`]): no atalho do
 /// sistema do Linux o compositor não conta quando a tecla é solta, então segurar o ESC não tem como ser percebido.
@@ -205,7 +206,7 @@ pub fn view<'a, M: Clone + 'a>(
     iced::widget::stack![veil, centered].into()
 }
 
-/// A tecla, numa caixinha (o `<kbd>` do app atual).
+/// A tecla, numa caixinha (o `<kbd>` do app em Electron).
 fn kbd<'a, M: 'a>(theme: Theme, label: String) -> Element<'a, M> {
     container(text(label).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::COPPER_2))
         .padding(Padding::from([theme.px(3.0), theme.px(10.0)]))

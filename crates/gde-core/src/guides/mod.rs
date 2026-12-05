@@ -47,7 +47,7 @@ pub enum Category {
 impl Category {
     pub const ALL: [Self; 5] = [Self::Campanha, Self::Endgame, Self::Farm, Self::Crafting, Self::Economia];
 
-    /// A chave do nome no dicionário (`guides.cat.*`, as mesmas do app atual).
+    /// A chave do nome no dicionário (`guides.cat.*`, as mesmas do app em Electron).
     pub const fn label_key(self) -> &'static str {
         match self {
             Self::Campanha => "guides.cat.campanha",
@@ -360,7 +360,7 @@ pub struct Segment {
     pub bold: bool,
 }
 
-/// Divide `texto **negrito** texto` em pedaços, como o app atual (sem HTML).
+/// Divide `texto **negrito** texto` em pedaços, como o app em Electron (sem HTML).
 pub fn segments(text: &str) -> Vec<Segment> {
     text.split("**")
         .enumerate()
@@ -479,7 +479,7 @@ pub fn search_text(guide: &Guide, view: &GameView<'_>) -> String {
 
 /// O que o leitor guarda: favoritos, ler mais tarde, histórico, lidos e o capítulo em que parou.
 ///
-/// No app atual isto mora no `localStorage` do navegador embutido (`gde.guides.v1` e `v2`), onde o porte não
+/// No app em Electron isto mora no `localStorage` do navegador embutido (`gde.guides.v1` e `v2`), onde o porte não
 /// alcança: aqui é o arquivo `guias.json`, ao lado do `config.json`. O formato é o mesmo dos dois registros de lá.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -493,7 +493,7 @@ pub struct Shelf {
     pub progress: HashMap<String, usize>,
 }
 
-/// Quantos guias o histórico guarda, como no app atual.
+/// Quantos guias o histórico guarda, como no app em Electron.
 pub const RECENT_MAX: usize = 20;
 
 /// Uma das duas listas que o jogador marca.
@@ -671,7 +671,7 @@ pub fn filtered<'g>(guides: &'g [Guide], index: &[String], shelf: &Shelf, filter
     list
 }
 
-/// Quanto cada coluna de uma tabela ocupa, em partes. Porte do `cols()` do app atual: com mais de duas colunas a
+/// Quanto cada coluna de uma tabela ocupa, em partes. Porte do `cols()` do app em Electron: com mais de duas colunas a
 /// primeira é estreita (o nível, por exemplo); com duas, a proporção segue o tamanho do texto.
 pub fn column_weights(head: usize, rows: &[Vec<String>]) -> Vec<u16> {
     if head > 2 {

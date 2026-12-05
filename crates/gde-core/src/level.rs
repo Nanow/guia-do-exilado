@@ -168,7 +168,7 @@ mod testes {
         assert_eq!(recommended(Some(&area(Some(16.0), None))), "16");
         assert_eq!(recommended(Some(&area(Some(16.0), Some(16.0)))), "16");
         assert_eq!(recommended(Some(&area(Some(16.0), Some(18.0)))), "16–18");
-        // Caso real de `g2_2` em `areas.json`. O ponto decimal é o do app atual (JavaScript sempre
+        // Caso real de `g2_2` em `areas.json`. O ponto decimal é o do app em Electron (JavaScript sempre
         // escreve `16.5`), e o porte mantém igual para a saída não divergir.
         assert_eq!(recommended(Some(&area(Some(16.5), Some(17.5)))), "16.5–17.5");
     }

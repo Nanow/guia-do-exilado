@@ -1,11 +1,11 @@
 //! Reserva do Wayland: listar as janelas abertas pelo protocolo do compositor.
 //!
 //! Serve a uma pergunta só, e é a que o X11 não responde quando não há XWayland na sessão:
-//! **existe uma janela do Path of Exile 2 aberta?** — o aviso "jogo não encontrado" do app atual
+//! **existe uma janela do Path of Exile 2 aberta?** — o aviso "jogo não encontrado" do app em Electron
 //! (`gameWindowExists()` no `win32.cjs`).
 //!
 //! Protocolo usado: `ext_foreign_toplevel_list_v1`, **medido como presente** neste compositor
-//! (§2 do plano). Ele dá `app_id` e título de cada janela, e de propósito **não** diz qual está em
+//! (na prova de conceito). Ele dá `app_id` e título de cada janela, e de propósito **não** diz qual está em
 //! foco — para isso existe o `zcosmic_toplevel_info_v1`, cujo crate pronto é GPL-3 e não pode
 //! entrar num app MIT. Quem responde foco aqui é o XWayland (`linux::focus`), que é onde o jogo
 //! roda sob Proton.

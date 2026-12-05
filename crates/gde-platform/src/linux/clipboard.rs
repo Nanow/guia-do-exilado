@@ -1,9 +1,9 @@
 //! Área de transferência.
 //!
-//! No app atual isto é o módulo `clipboard` do Electron. Aqui é o `arboard`, que no Wayland fala o
+//! No app em Electron isto é o módulo `clipboard` do Electron. Aqui é o `arboard`, que no Wayland fala o
 //! protocolo `data-control` — e a prova de conceito mediu o que era a última dúvida em aberto: **a seleção
 //! publicada pelo XWayland aparece sim** por esse caminho, então o texto do item copiado pelo jogo
-//! sob Proton chega ao app (§2 do plano).
+//! sob Proton chega ao app.
 //!
 //! # Quando o app lê
 //!

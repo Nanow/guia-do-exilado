@@ -36,7 +36,7 @@ pub struct Spent {
 
 impl CraftPrices {
     /// Acrescenta as linhas de uma categoria. `value` é o preço em Divine; sem a taxa de Exalted a categoria não entra
-    /// (no app atual ela ficava sem preço, só com o ícone).
+    /// (no app em Electron ela ficava sem preço, só com o ícone).
     pub fn add(&mut self, kind: &str, exalted_rate: Option<f64>, lines: impl IntoIterator<Item = (String, f64)>) {
         let Some(rate) = exalted_rate.filter(|rate| rate.is_finite() && *rate > 0.0) else { return };
         if kind == "Currency" {

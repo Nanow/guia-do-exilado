@@ -1,10 +1,10 @@
 //! A aba que ainda não chegou — porte de `pages/coming-soon`, no desenho de 01/12/2026.
 //!
 //! No lugar do cartão quase vazio, um selo rúnico de metal com o símbolo da aba no centro e o que ela
-//! vai fazer. O texto diz em qual fase chega, para quem abre o app saber que não é defeito.
+//! vai fazer. O texto diz que ela ainda não chegou, para quem abre o app saber que não é defeito.
 //!
-//! A tela não tem botão nenhum, então é genérica no tipo de mensagem (`M`): serve a qualquer aba, de
-//! qualquer fase, sem conhecer a mensagem da raiz.
+//! A tela não tem botão nenhum, então é genérica no tipo de mensagem (`M`): serve a qualquer aba
+//! sem conhecer a mensagem da raiz.
 
 use iced::widget::{column, container, stack, text, Space};
 use iced::{Element, Length, Padding};
@@ -22,8 +22,8 @@ pub struct Coming {
     pub title: String,
     /// O que a aba vai fazer.
     pub about: String,
-    /// Em qual fase ela chega.
-    pub phase: String,
+    /// Quando ela chega (hoje, "Em breve").
+    pub when: String,
 }
 
 /// Monta a tela. A chave dos acontecimentos é o nome da aba: trocou a aba, o selo acende e o título
@@ -71,7 +71,7 @@ pub fn view<'a, M: 'a>(theme: Theme, dict: Dictionary, pace: Pace, coming: Comin
         .delay(100)
         .rise(theme.px(16.0))
         .fade(tk::TEXT),
-        motion::reveal(pace, key, text(coming.phase).font(tk::body_font()).size(theme.fs(Fs::Md)))
+        motion::reveal(pace, key, text(coming.when).font(tk::body_font()).size(theme.fs(Fs::Md)))
             .delay(160)
             .rise(theme.px(16.0))
             .fade(tk::MUTED),

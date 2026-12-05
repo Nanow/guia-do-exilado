@@ -10,7 +10,7 @@
 
 use crate::config::{AppConfig, Hotkeys};
 
-/// Em que grupo das Configurações o atalho aparece (as chaves `set.hk.group.*` do app atual).
+/// Em que grupo das Configurações o atalho aparece (as chaves `set.hk.group.*` do app em Electron).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Group {
     Campaign,
@@ -38,7 +38,7 @@ pub struct Field {
     pub group: Group,
 }
 
-/// Todos os atalhos que o jogador escolhe, na ordem das Configurações do app atual.
+/// Todos os atalhos que o jogador escolhe, na ordem das Configurações do app em Electron.
 pub const FIELDS: [Field; 11] = [
     Field { id: "next", label_key: "settings.hk.next", group: Group::Campaign },
     Field { id: "prev", label_key: "settings.hk.prev", group: Group::Campaign },
@@ -97,7 +97,7 @@ pub fn set(hotkeys: &mut Hotkeys, id: &str, accel: &str) -> bool {
     true
 }
 
-/// O atalho de fábrica (o `DEFAULT_CONFIG` do app atual). Vazio para os que nascem sem tecla.
+/// O atalho de fábrica (o `DEFAULT_CONFIG` do app em Electron). Vazio para os que nascem sem tecla.
 pub fn default_value(id: &str) -> String {
     value(&Hotkeys::default(), id).unwrap_or_default().to_owned()
 }
@@ -210,7 +210,7 @@ fn canonical(token: &str) -> Option<&'static str> {
 
 // ───────────────────────── conflitos ─────────────────────────
 
-/// Dois ou mais atalhos no ar com a mesma combinação. Só o primeiro valeria, como no app atual — por isso a tela
+/// Dois ou mais atalhos no ar com a mesma combinação. Só o primeiro valeria, como no app em Electron — por isso a tela
 /// avisa antes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Conflict {
@@ -251,7 +251,8 @@ pub fn clashes_with(config: &AppConfig, id: &str) -> Vec<&'static str> {
 // ───────────────────────── a captura ─────────────────────────
 
 /// A tecla apertada, com o nome que o navegador daria (`KeyboardEvent.key`): `"a"`, `"F6"`, `"CapsLock"`,
-/// `"ArrowUp"`, `" "`, `"Control"`. É o que o campo de atalho do app atual recebe, e a regra foi escrita para ele.
+/// `"ArrowUp"`, `" "`, `"Control"`. É o que o campo de atalho do app em Electron recebe, e a regra foi escrita para
+/// ele.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Pressed<'a> {
     pub key: &'a str,
@@ -304,7 +305,7 @@ pub fn capture(pressed: Pressed<'_>) -> Captured {
         .filter_map(|(on, label)| on.then_some(label))
         .collect();
     if mods.is_empty() && !function && !matches!(name.as_str(), "PageUp" | "PageDown" | "Home" | "End" | "Insert") {
-        // O app atual só ignora a tecla; aqui a tela diz por quê.
+        // O app em Electron só ignora a tecla; aqui a tela diz por quê.
         return if Combo::parse(&name).is_some() { Captured::NeedsModifier } else { Captured::Unsupported };
     }
     let text = mods.into_iter().chain([name.as_str()]).collect::<Vec<_>>().join("+");
@@ -357,7 +358,7 @@ mod testes {
         assert_eq!(default_value("next"), "");
     }
 
-    /// A captura do app atual, caso a caso.
+    /// A captura do app em Electron, caso a caso.
     #[test]
     fn a_captura_escreve_o_texto_do_electron() {
         assert_eq!(capture(tecla("Escape")), Captured::Clear);

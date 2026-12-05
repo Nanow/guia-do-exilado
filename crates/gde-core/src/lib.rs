@@ -5,7 +5,7 @@
 //! testáveis com `cargo test`, sem abrir janela.
 
 /// Lê um campo de texto fechado (ex.: `price.listing`) sem recusar o arquivo: valor desconhecido
-/// cai no padrão. O app atual não valida esses campos, e uma config estranha não pode derrubar o app.
+/// cai no padrão. O app em Electron não valida esses campos, e uma config estranha não pode derrubar o app.
 ///
 /// Fica na raiz do crate porque `config` e `data` usam a mesma regra: macro declarada aqui vale para
 /// os módulos declarados depois.

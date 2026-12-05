@@ -41,7 +41,7 @@ pub const DESIGN_SCALE: f64 = 1.20;
 /// Altura de tela que vale 100%.
 const BASE_HEIGHT: f64 = 1080.0;
 
-/// Limites do zoom, como no app atual.
+/// Limites do zoom, como no app em Electron.
 const ZOOM_MIN: f64 = 0.4;
 const ZOOM_MAX: f64 = 3.0;
 
@@ -244,7 +244,7 @@ impl Overlay {
 
             // Os widgets não seguem o cursor: nascem no canto e depois o jogador arrasta.
             //
-            // O app atual não prende os widgets à tela — eles são cartões pequenos e sempre
+            // O app em Electron não prende os widgets à tela — eles são cartões pequenos e sempre
             // cabem. Aqui eles são presos, sem margem, para o `nenhum_overlay_passa_da_borda`
             // valer para todos: com cartão de tamanho normal a conta dá exatamente o mesmo canto
             // de hoje, e só um conteúdo absurdo encosta no limite em vez de sair da tela.
@@ -268,10 +268,10 @@ impl Overlay {
 // ─────────────────────────────── o HUD ───────────────────────────────
 
 /// Versão do formato da posição guardada. Posição gravada com um HUD de outro tamanho é
-/// descartada, como no app atual (`posV`).
+/// descartada, como no app em Electron (`posV`).
 pub const HUD_POS_VERSION: u32 = 3;
 
-/// Altura suposta quando `posH` não foi gravado, igual ao app atual.
+/// Altura suposta quando `posH` não foi gravado, igual ao app em Electron.
 const HUD_POS_FALLBACK_HEIGHT: i32 = 134;
 
 /// Tamanho do HUD nesta tela.
@@ -291,7 +291,7 @@ pub fn default_hud_position(screen: Screen, user: f64) -> Position {
 
 /// Onde o HUD vai aparecer: a posição guardada, se ela servir, ou a padrão.
 ///
-/// Duas regras herdadas do app atual:
+/// Duas regras herdadas do app em Electron:
 /// - posição gravada com outra versão do formato (`posV` ≠ 3) é descartada;
 /// - se a altura do HUD mudou desde que a posição foi gravada, a borda **de baixo** fica onde
 ///   estava — o jogador deixou o HUD "encostado embaixo", e é isso que ele espera de volta.
@@ -334,7 +334,7 @@ pub fn hud_unfit(screen: Screen, shown: Rect, user: f64) -> Rect {
 }
 
 fn clamp(valor: i32, minimo: i32, maximo: i32) -> i32 {
-    // O app atual escreve `max(min_, min(v, max_))`: com a tela menor que o overlay, o mínimo
+    // O app em Electron escreve `max(min_, min(v, max_))`: com a tela menor que o overlay, o mínimo
     // ganha. Invertido (`clamp`) o Rust entraria em pânico, então a ordem importa.
     valor.min(maximo).max(minimo)
 }
@@ -370,7 +370,7 @@ mod testes {
         assert!((zoom(Screen::new(800, 240), 1.0) - ZOOM_MIN).abs() < 1e-9);
     }
 
-    /// Config estranha não pode fazer o overlay desaparecer (o `Number(x) || 1` do app atual).
+    /// Config estranha não pode fazer o overlay desaparecer (o `Number(x) || 1` do app em Electron).
     #[test]
     fn ajuste_estranho_vale_um() {
         for esquisito in [0.0, -1.0, f64::NAN, f64::INFINITY] {
@@ -526,7 +526,7 @@ mod testes {
         assert_eq!(rect.y + rect.height, 700 + antiga, "a base fica onde estava");
     }
 
-    /// Sem `posH` o app atual supõe 134; a conta tem de ser a mesma.
+    /// Sem `posH` o app em Electron supõe 134; a conta tem de ser a mesma.
     #[test]
     fn sem_pos_h_a_altura_suposta_e_134() {
         let (_, h) = hud_size(FHD, 1.0);
@@ -610,7 +610,7 @@ mod testes {
     }
 
     /// A janela de preço fica ao lado do painel lateral do jogo, do lado oposto ao cursor, como no
-    /// Exiled Exchange 2. A conta é a do app atual; o que mudou é o tamanho.
+    /// Exiled Exchange 2. A conta é a do app em Electron; o que mudou é o tamanho.
     ///
     /// Com `BASE_SCALE` 0,90 ela tem 518 px num 1080p e cabe ao lado do painel do jogo (666 px), mas os
     /// dois lados ainda caem perto do meio da tela: `2 × painel + largura` quase enche a largura dela. Por

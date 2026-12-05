@@ -420,7 +420,7 @@ pub struct ApplyError {
 /// A variante de sucesso é muito maior que a de erro, de propósito: quem usa o material quer o item
 /// resultante, e pôr o item atrás de um `Box` só trocaria o tamanho por uma indireção em todo
 /// acesso.
-#[allow(clippy::large_enum_variant)]
+#[expect(clippy::large_enum_variant, reason = "o item de volta vale mais que o tamanho; ver acima")]
 #[derive(Debug, Clone, PartialEq)]
 pub enum ApplyResult {
     Ok {
@@ -1774,7 +1774,7 @@ pub fn pool_groups(
         .map(|modificador| mod_type(&modificador.row))
         .collect();
 
-    // Mantém a ordem de aparecimento, como o `Map` do app atual.
+    // Mantém a ordem de aparecimento, como o `Map` do app em Electron.
     let mut ordem: Vec<String> = Vec::new();
     let mut por_chave: HashMap<String, PoolGroup> = HashMap::new();
     for linha in &data.mods {
@@ -1923,7 +1923,7 @@ pub fn class_slugs() -> Vec<&'static str> {
 mod testes {
     use super::*;
 
-    /// O gerador do teste do app atual: `seed = (seed * 1664525 + 1013904223) % 2^32`.
+    /// O gerador do teste do app em Electron: `seed = (seed * 1664525 + 1013904223) % 2^32`.
     ///
     /// Em JavaScript a conta cabe no `Number` sem perder precisão (o maior produto é 2^52), então o
     /// `u64` daqui dá exatamente a mesma sequência.
@@ -3026,7 +3026,7 @@ mod testes {
         por_familia.sort_by_key(|linha| std::cmp::Reverse(linha.lvl));
         assert_eq!(tier_of(&tiers, por_familia[0]), 1);
         assert_eq!(tier_of(&tiers, por_familia[1]), 2);
-        // Linha que não está no mapa vale T1, como no app atual.
+        // Linha que não está no mapa vale T1, como no app em Electron.
         assert_eq!(tier_of(&tiers, &CraftRow::default()), 1);
     }
 

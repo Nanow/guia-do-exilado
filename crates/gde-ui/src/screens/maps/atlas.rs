@@ -1,6 +1,6 @@
 //! Histórico: os mapas do atlas, o chefe de cada um e as passadas do jogador — porte de `atlas.component.ts`.
 //!
-//! Sem leitura de tela: o tempo e as mortes saem do `Client.txt`. As imagens de layout do app atual são opcionais
+//! Sem leitura de tela: o tempo e as mortes saem do `Client.txt`. As imagens de layout do app em Electron são opcionais
 //! e não existem na pasta dele; aqui não há onde pô-las.
 
 use iced::widget::{button, column, container, row, scrollable, text, Column, Space};

@@ -3,7 +3,7 @@
 //!
 //! O app em Electron guardava os dois primeiros dentro do navegador embutido (`gde.tools.v1` e
 //! `gde.trades.v1` no `localStorage`), onde o porte não alcança: aqui eles ganham um arquivo próprio, com o
-//! mesmo formato, ao lado do `config.json`. Só este app o lê. O `widgets.json` é **o mesmo** do app atual
+//! mesmo formato, ao lado do `config.json`. Só este app o lê. O `widgets.json` é **o mesmo** do app em Electron
 //! (`{"alarm": {"x", "y"}, "note": {...}}`), lido e gravado pelos dois: chave desconhecida volta intacta.
 //!
 //! A janela principal é dona disto mesmo com a aba fechada: os alarmes tocam com o jogo em foco, o HUD
@@ -139,7 +139,7 @@ impl Desk {
         }
     }
 
-    /// O canto de cima de cada widget, no `widgets.json` do app atual.
+    /// O canto de cima de cada widget, no `widgets.json` do app em Electron.
     fn place_of(&self, kind: WidgetKind) -> Option<Point> {
         let file = self.places.read()?;
         let place = &file[kind.key()];

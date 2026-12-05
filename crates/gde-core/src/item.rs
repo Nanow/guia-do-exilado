@@ -20,7 +20,7 @@ static SEPARADOR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^-{8}$").expec
 /// `{ Prefix Modifier "Nome" (Tier: 1) — Tags }`, `{ Crafted Suffix Modifier "of X" }`,
 /// `{ Desecrated Prefix Modifier … }`, `{ Implicit Modifier — Charm }`, `{ Unique Modifier }`…
 ///
-/// A palavra `Modifier` é opcional porque a melhoria vem só como `{ Enhancement }` — o app atual
+/// A palavra `Modifier` é opcional porque a melhoria vem só como `{ Enhancement }` — o app em Electron
 /// exige a palavra, então nesse caso o cabeçalho inteiro deixa de casar e a melhoria vira um
 /// explícito sem nome.
 ///
@@ -53,7 +53,7 @@ static E_ITEM: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?m)^Item Class: ").expect("padrão fixo"));
 /// Estado do item, cada um numa seção só dele.
 ///
-/// `Twice Corrupted` existe no jogo e o app atual não conhece: o item acaba marcado como **não**
+/// `Twice Corrupted` existe no jogo e o app em Electron não conhece: o item acaba marcado como **não**
 /// corrompido, e a busca de preço então procura item sem corrupção — justo o contrário do que o
 /// jogador tem na mão.
 static ESTADO: LazyLock<Regex> = LazyLock::new(|| {
@@ -62,7 +62,7 @@ static ESTADO: LazyLock<Regex> = LazyLock::new(|| {
 static NOME_OU_RARIDADE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(Item Class|Rarity): ").expect("padrão fixo"));
 /// Aviso que o jogo põe no cabeçalho quando o personagem não alcança as exigências do item. Fica
-/// na mesma seção dos nomes, antes deles — o app atual o toma pelo nome do item.
+/// na mesma seção dos nomes, antes deles — o app em Electron o toma pelo nome do item.
 static NAO_UTILIZAVEL: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^You cannot use this item").expect("padrão fixo"));
 static EXIGENCIA: LazyLock<Regex> = LazyLock::new(|| {
@@ -548,7 +548,7 @@ fn magic_base(item: &ParsedItem) -> String {
 ///
 /// A defesa diz o atributo: armadura = força, evasão = destreza, escudo de energia = inteligência.
 ///
-/// O espaço fica: quem monta o endereço troca espaço por `_` (é o que o app atual faz em
+/// O espaço fica: quem monta o endereço troca espaço por `_` (é o que o app em Electron faz em
 /// `item-info.component.ts`), então o nome sai daqui igual ao do app de hoje.
 pub fn modifiers_page(item: &ParsedItem) -> String {
     let classe = item.item_class.trim();
@@ -690,7 +690,7 @@ Item Level: 50";
         let item = parse_item(texto).expect("é um item");
         assert_eq!(item.level_req, Some(45));
         assert_eq!(item.attrs.len(), 2);
-        // `Strength` vira `Str`, como no app atual.
+        // `Strength` vira `Str`, como no app em Electron.
         assert_eq!(item.attrs[0].label, "Str");
         assert_eq!(item.attrs[0].value, "30");
         assert_eq!(item.attrs[1].label, "Int");
@@ -756,7 +756,7 @@ Item Level: 50
         assert_eq!(item.mods.len(), 1);
         assert_eq!(item.mods[0].lines.len(), 2);
         // A primeira linha não tem faixa de verdade (10 a 10) e não entra na conta; a segunda rolou
-        // na metade. A média corrida do app atual dá 0,25.
+        // na metade. A média corrida do app em Electron dá 0,25.
         assert_eq!(item.mods[0].roll, Some(0.25));
     }
 
@@ -1062,7 +1062,7 @@ Note: ~price 1 exalted";
     fn a_pagina_de_mods_do_poe2db_vem_da_defesa() {
         let item = parse_item(RARO_AVANCADO).expect("é um item");
         // Peça com evasão: destreza. O espaço da classe fica; é quem monta o endereço do poe2db que
-        // troca espaço por `_`, como no app atual.
+        // troca espaço por `_`, como no app em Electron.
         assert_eq!(modifiers_page(&item), "Body Armours_dex");
 
         let arco = parse_item(

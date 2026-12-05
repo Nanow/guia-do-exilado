@@ -18,7 +18,7 @@
 //! troca a aba da janela principal.
 //!
 //! O retrato vem do `gde_core::hud`, montado do guia embutido; o tamanho e o zoom vêm do
-//! `gde_core::overlay`, com as mesmas contas do app atual. Nenhum dado do jogador é lido, e o
+//! `gde_core::overlay`, com as mesmas contas do app em Electron. Nenhum dado do jogador é lido, e o
 //! guia anda só na memória: nada é gravado em disco.
 
 use iced::widget::container;

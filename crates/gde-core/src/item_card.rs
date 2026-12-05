@@ -238,7 +238,7 @@ fn capitalized(text: &str) -> String {
     letters.next().map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect())
 }
 
-/// O `encodeURIComponent` do JavaScript: o endereço sai igual ao do app atual.
+/// O `encodeURIComponent` do JavaScript: o endereço sai igual ao do app em Electron.
 fn encode(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for byte in text.bytes() {

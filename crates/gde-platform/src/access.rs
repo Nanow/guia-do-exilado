@@ -1,4 +1,4 @@
-//! O Guia tem acesso ao teclado do sistema? É o equivalente Linux do "aviso de administrador" do app atual.
+//! O Guia tem acesso ao teclado do sistema? É o equivalente Linux do "aviso de administrador" do app em Electron.
 //!
 //! No Windows o problema era o jogo rodar como administrador e o Guia não: o sistema deixava de entregar os atalhos.
 //! No Linux as duas portas são arquivos de dispositivo, e a pergunta é se o jogador tem permissão neles:

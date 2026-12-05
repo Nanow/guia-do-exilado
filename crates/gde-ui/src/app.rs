@@ -1,7 +1,7 @@
 //! Junta tudo: estado, mensagens e a volta da janela principal.
 //!
 //! O que se resolve aqui: abrir a janela, trocar de aba, trocar o idioma, gravar os ajustes
-//! no mesmo `config.json` do app atual, viver na bandeja e aceitar uma instância só.
+//! no mesmo `config.json` do app em Electron, viver na bandeja e aceitar uma instância só.
 //!
 //! **Cada tela é dona das suas mensagens e do seu estado.** Aqui ficam só as mensagens do app
 //! inteiro — janela, abas, bandeja, pulso — e a raiz embrulha as das telas
@@ -54,19 +54,18 @@ use crate::machine;
 use crate::map_log::MapLog;
 use crate::overlays::{self, HudFrame, ItemFrame, MenuFrame, Overlays};
 use crate::progress::{now_ms, Progress};
-use crate::screens::{builds, campaign, coming_soon, craft, economy, guides, help, maps, pob, regex, settings, tools};
+use crate::screens::{builds, campaign, craft, economy, guides, help, maps, pob, regex, settings, tools};
 use crate::shell;
 use crate::theme::{self as tk, Theme};
 use crate::updates;
-use crate::widgets::Icon;
 
-/// Ritmo do pulso. 250 ms é o mesmo do app atual para o foco (`focusTimer` em `main.cjs`), que é o
+/// Ritmo do pulso. 250 ms é o mesmo do app em Electron para o foco (`focusTimer` em `main.cjs`), que é o
 /// que abre e fecha o filtro dos atalhos. O log é lido a cada 2 pulsos (os 500 ms do
 /// `log-watcher.cjs`) e a procura da janela do jogo acontece a cada 4 (1 s, como o `pollEnv`).
 const PULSE: Duration = Duration::from_millis(250);
 
 /// Ritmo do relógio rápido, que só existe com algo em andamento por cima do jogo (uma cópia a caminho, um
-/// popup ou um menu à vista). É o dos 40 ms com que o app atual espera o item.
+/// popup ou um menu à vista). É o dos 40 ms com que o app em Electron espera o item.
 const QUICK: Duration = Duration::from_millis(40);
 
 /// Quanto o jogo tem de ficar fechado para o processo dos overlays ser dispensado. Uma janela que some por um
@@ -76,7 +75,7 @@ const GAME_GONE: Duration = Duration::from_secs(30);
 /// Quanto o "Sair" espera por uma janela que está nascendo.
 const BIRTH: Duration = Duration::from_secs(2);
 
-/// Tamanho da janela principal, igual ao do app atual (`main.cjs:570`).
+/// Tamanho da janela principal, igual ao do app em Electron (`main.cjs:570`).
 const WINDOW_SIZE: Size = Size::new(1320.0, 820.0);
 const MIN_WINDOW_SIZE: Size = Size::new(1200.0, 680.0);
 
@@ -95,7 +94,7 @@ const fn waiting_for_place(has_platform: bool, has_place: bool, pulses: u64) -> 
     has_platform && !has_place && pulses < PLACE_GRACE
 }
 
-/// As abas do cabeçalho, na ordem do app atual (`shell.component.ts`).
+/// As abas do cabeçalho, na ordem do app em Electron (`shell.component.ts`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
     Campaign,
@@ -155,48 +154,6 @@ impl Tab {
         ]
         .into_iter()
         .find(|tab| tab.label_key().ends_with(name.as_str()))
-    }
-
-    /// O que a aba vai fazer, enquanto ela não chega. As Configurações já existem e não têm.
-    pub fn about_key(self) -> &'static str {
-        match self {
-            Self::Campaign => "soon.tab.campaign",
-            Self::Regex => "soon.tab.regex",
-            Self::Maps => "soon.tab.maps",
-            Self::Guides => "soon.tab.guides",
-            Self::Builds => "soon.tab.builds",
-            Self::Craft => "soon.tab.craft",
-            Self::Pob => "pob.intro",
-            Self::Economy => "soon.tab.economy",
-            Self::Tools => "soon.tab.tools",
-            Self::Settings => "soon.hint",
-        }
-    }
-
-    /// O símbolo da aba, no centro do selo.
-    fn icon(self) -> Icon {
-        match self {
-            Self::Campaign => Icon::Route,
-            Self::Regex => Icon::Search,
-            Self::Maps => Icon::Map,
-            Self::Guides => Icon::Scroll,
-            Self::Builds => Icon::Shield,
-            Self::Craft => Icon::Hammer,
-            Self::Pob => Icon::Layers,
-            Self::Economy => Icon::Coins,
-            Self::Tools => Icon::Timer,
-            Self::Settings => Icon::Gear,
-        }
-    }
-
-    /// Em qual fase da migração o conteúdo desta aba chega.
-    fn phase(self) -> u8 {
-        match self {
-            Self::Campaign | Self::Regex | Self::Maps | Self::Guides | Self::Builds | Self::Craft | Self::Tools => 5,
-            Self::Pob => 5,
-            Self::Economy => 6,
-            Self::Settings => 1,
-        }
     }
 }
 
@@ -512,7 +469,7 @@ pub struct App {
 }
 
 impl App {
-    /// Grava a config na mesma pasta e no mesmo formato do app atual.
+    /// Grava a config na mesma pasta e no mesmo formato do app em Electron.
     fn save(&self) {
         if let Err(err) = self.store.write(&self.config) {
             self.log.line(&format!("não deu para gravar a config: {err}"));
@@ -540,7 +497,7 @@ impl App {
     }
 
     /// Registra de novo os atalhos da config na camada de sistema e conta às Configurações o que valeu. Chamado na
-    /// abertura e a cada mudança que mexe nos atalhos — como o `registerHotkeys()` do app atual.
+    /// abertura e a cada mudança que mexe nos atalhos — como o `registerHotkeys()` do app em Electron.
     fn register_hotkeys(&mut self) {
         let Some(platform) = self.platform.as_mut() else { return };
         let report = platform.set_hotkeys(&gde_platform::platform::bindings_from_config(&self.config));
@@ -656,7 +613,7 @@ impl App {
             if self.progress.signal(&sinal, &self.config, agora) {
                 self.log.line("o log mexeu no progresso (guia ou cronômetro)");
             }
-            // Virou o ato ou acabou a campanha: a planilha acompanha, como no app atual.
+            // Virou o ato ou acabou a campanha: a planilha acompanha, como no app em Electron.
             if self.progress.take_export() {
                 let _ = self.export_csv();
             }
@@ -1655,7 +1612,7 @@ fn measure(id: window::Id) -> Task<Message> {
 fn update(app: &mut App, message: Message) -> Task<Message> {
     match message {
         Message::Ready => {
-            // No app atual a leitura do log começa quando a interface avisa que está pronta
+            // No app em Electron a leitura do log começa quando a interface avisa que está pronta
             // (`log:restart`); aqui o aviso é a janela existir — ou, começando escondido, a
             // abertura ter terminado sem janela nenhuma.
             app.start_watching();
@@ -2168,18 +2125,6 @@ fn main_view(app: &App) -> Element<'_, Message> {
             let scene = tools::Scene { theme, dict, pace, config: &app.config, view, desk: &app.desk, now: now_ms() as f64 };
             app.tools.view(scene).map(Message::Tools)
         }
-        #[allow(unreachable_patterns)]
-        tab => coming_soon::view(
-            theme,
-            dict,
-            pace,
-            coming_soon::Coming {
-                icon: tab.icon(),
-                title: dict.t(tab.label_key()),
-                about: dict.t(tab.about_key()),
-                phase: dict.tp("soon.phase", &[("n", &tab.phase().to_string())]),
-            },
-        ),
     };
 
     // O cabeçalho é uma camada por cima do conteúdo, e não a primeira linha dele: o losango da aba
@@ -2201,7 +2146,7 @@ fn main_view(app: &App) -> Element<'_, Message> {
         ),
         shell::banner_layer(theme, pace),
     ];
-    // A Ajuda é um painel por cima de tudo, como o diálogo do app atual.
+    // A Ajuda é um painel por cima de tudo, como o diálogo do app em Electron.
     if !app.settings.help_open() {
         return layers.into();
     }
@@ -2247,7 +2192,7 @@ fn app_style(_app: &App, _theme: &iced::Theme) -> iced::theme::Style {
 /// descartado e todas as janelas compartilhariam um número só.
 ///
 /// A principal usa a "Escala da interface" que o jogador escolhe (o equivalente do
-/// `setZoomFactor()` do app atual); cada overlay usa a conta da altura da tela do `gde-core`, e o
+/// `setZoomFactor()` do app em Electron); cada overlay usa a conta da altura da tela do `gde-core`, e o
 /// do HUD não é o do popup de item.
 fn app_scale(app: &App, window: window::Id) -> f32 {
     match app.surface(window) {
@@ -2423,7 +2368,7 @@ pub fn run() -> iced::Result {
         log.line("pedido para iniciar escondido ignorado: sem bandeja, a janela ficaria inalcançável");
     }
 
-    // Modo captura, para comparar tela a tela com o app atual durante a migração.
+    // Modo captura, para comparar tela a tela com o app em Electron durante a migração.
     // Também é o que deixa a janela aparecer e fechar sozinha sem ninguém clicando.
     let snapshot = std::env::var_os("GDE_SNAPSHOT_DIR")
         .filter(|dir| !dir.is_empty())
@@ -2472,7 +2417,8 @@ pub fn run() -> iced::Result {
             campaign: campaign::State::from_env(),
             regex: regex::State::from_env(&config),
             maps: maps::State::from_env(),
-            // Favoritos e o que foi lido: arquivos próprios, ao lado do `config.json` (no app atual, `localStorage`).
+            // Favoritos e o que foi lido: arquivos próprios, ao lado do `config.json` (no app em Electron,
+            // `localStorage`).
             guides: store
                 .path()
                 .parent()
@@ -2570,7 +2516,7 @@ pub fn run() -> iced::Result {
 /// Os ajustes da janela principal, montados da config na hora de abrir.
 ///
 /// O iced cria a janela em unidades de interface, que a escala do app multiplica para virar pixel
-/// na tela. Dividindo aqui, a janela nasce com os mesmos 1320x820 do app atual, e a área de desenho
+/// na tela. Dividindo aqui, a janela nasce com os mesmos 1320x820 do app em Electron, e a área de desenho
 /// fica igual à da janela em Electron com zoom de 110%.
 ///
 /// `size` é o tamanho em que o jogador deixou a janela da última vez, já nessas unidades.
@@ -2855,7 +2801,7 @@ mod tests {
         })
     }
 
-    /// Virou o ato: a planilha é gravada sozinha, como no app atual. Começar a campanha e andar dentro do ato,
+    /// Virou o ato: a planilha é gravada sozinha, como no app em Electron. Começar a campanha e andar dentro do ato,
     /// não.
     #[test]
     fn virar_o_ato_grava_a_planilha() {
@@ -3227,7 +3173,7 @@ mod tests {
         assert!(!em_disco.window.start_minimized);
         assert!(!em_disco.window.esc_menu);
         assert_eq!(em_disco.ui.game_names, GameNames::Pt);
-        // Escolher o idioma do jogo à mão desliga a detecção automática, como no app atual.
+        // Escolher o idioma do jogo à mão desliga a detecção automática, como no app em Electron.
         assert_eq!(em_disco.ui.game_names_manual, Some(true));
 
         let _ = std::fs::remove_dir_all(&dir);
@@ -3645,16 +3591,6 @@ mod tests {
         app.focused = true;
         assert_eq!(app.pace(), Pace::POSED);
         let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn toda_aba_que_nao_chegou_diz_o_que_vai_fazer_nos_dois_idiomas() {
-        for lang in UiLang::ALL {
-            let dict = Dictionary::new(lang);
-            for tab in Tab::NAV {
-                assert!(dict.has(tab.about_key()), "falta {} em {}", tab.about_key(), lang.tag());
-            }
-        }
     }
 
     /// Janela fechada sai do mapa, e mostrar depois **abre outra**. Sem isto o id morto ficaria no

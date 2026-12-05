@@ -1,6 +1,6 @@
 //! Combinação de teclas, como está no `config.json`.
 //!
-//! O app atual guarda o atalho no formato do Electron (`"Ctrl+Alt+D"`, `"F6"`, `"Capslock"`), escrito
+//! O app em Electron guarda o atalho no formato do Electron (`"Ctrl+Alt+D"`, `"F6"`, `"Capslock"`), escrito
 //! pelo campo de atalho das Configurações (`hotkey-field.component.ts`). O porte lê **o mesmo
 //! texto** — os dois apps dividem o `config.json` —, então aqui só se interpreta o que aquele campo
 //! é capaz de escrever, mais os apelidos que o Electron aceita (`CmdOrCtrl`, `Super`, `Esc`).

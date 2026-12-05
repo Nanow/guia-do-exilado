@@ -7,14 +7,14 @@
 //! O que muda do Windows, e por quê: lá a busca varre as letras de unidade; aqui não existem
 //! letras. As pastas são as da Steam no Linux (`~/.local/share/Steam` e companhia, mais o que o
 //! `libraryfolders.vdf` listar) e, como reserva, os prefixos Wine/Proton — onde um cliente da GGG
-//! instalado à mão deixaria o log. O AppID 2694490 foi confirmado com o jogo rodando (§2 do plano).
+//! instalado à mão deixaria o log. O AppID 2694490 foi confirmado com o jogo rodando.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
-/// Nomes que o jogo usa, na ordem em que o app atual procura.
+/// Nomes que o jogo usa, na ordem em que o app em Electron procura.
 pub const LOG_NAMES: [&str; 3] = ["LatestClient.txt", "Client.txt", "KakaoClient.txt"];
 
 /// AppID do PoE 2 na Steam — medido com o jogo aberto (classe X11 `steam_app_2694490`).
@@ -23,7 +23,7 @@ pub const STEAM_APP_ID: &str = "2694490";
 /// Nome da pasta do jogo dentro de `steamapps/common`.
 const GAME_DIR: &str = "Path of Exile 2";
 
-/// Igual ao app atual: montar a lista custa várias chamadas ao disco e o modo automático
+/// Igual ao app em Electron: montar a lista custa várias chamadas ao disco e o modo automático
 /// pergunta de 15 em 15 segundos.
 const FOLDERS_TTL: Duration = Duration::from_secs(10 * 60);
 
@@ -38,7 +38,7 @@ pub struct ClientLog {
 
 /// Caminhos `"path"  "..."` do `libraryfolders.vdf`.
 ///
-/// Feito à mão, sem biblioteca de VDF: é uma linha de regex no app atual e o formato é estável
+/// Feito à mão, sem biblioteca de VDF: é uma linha de regex no app em Electron e o formato é estável
 /// desde 2021. No Linux não há `\\` para desdobrar, mas o desdobramento fica — um `.vdf` copiado
 /// de uma instalação Windows é um arquivo possível.
 pub fn parse_library_folders(text: &str) -> Vec<PathBuf> {
@@ -146,7 +146,7 @@ fn prefix_folders(prefixo: &Path) -> Vec<PathBuf> {
 /// O que o cache guarda: quando foi montado, para qual `home`, e a lista.
 type FoldersCache = Mutex<Option<(Instant, PathBuf, Vec<PathBuf>)>>;
 
-/// A lista de pastas, guardada por 10 minutos (como o `foldersCache` do app atual).
+/// A lista de pastas, guardada por 10 minutos (como o `foldersCache` do app em Electron).
 fn cached_game_folders(home: &Path) -> Vec<PathBuf> {
     static CACHE: OnceLock<FoldersCache> = OnceLock::new();
     let cache = CACHE.get_or_init(|| Mutex::new(None));

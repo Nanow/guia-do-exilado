@@ -151,7 +151,7 @@ mod tests {
 
     #[test]
     fn reconhece_o_jogo_como_ele_aparece_nesta_maquina() {
-        // Valores medidos com o PoE 2 aberto pelo Steam/Proton (§2 do plano).
+        // Valores medidos com o PoE 2 aberto pelo Steam/Proton, na prova de conceito.
         assert_eq!(
             linux().match_game("steam_app_2694490 steam_app_2694490", "Path of Exile 2"),
             Strategy::ClassAndTitle

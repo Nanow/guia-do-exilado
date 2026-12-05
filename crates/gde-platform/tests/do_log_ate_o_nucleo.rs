@@ -222,7 +222,7 @@ fn um_mapa_do_atlas_entra_no_contador_de_passadas() {
 
     for evento in watcher.start(Some(arquivo.clone())) {
         if let Some(sinal) = estado.handle(&evento, "") {
-            // Histórico: `initial = true`, e o contador de mapas usa isso igual ao app atual.
+            // Histórico: `initial = true`, e o contador de mapas usa isso igual ao app em Electron.
             nucleo.aplicar(&sinal, 5_000);
         }
     }

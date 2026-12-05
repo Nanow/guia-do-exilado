@@ -3,7 +3,7 @@
 //! Cada um é dono das suas mensagens, como as telas da janela principal. A diferença é o estado:
 //! quem sabe o que está acontecendo é a janela principal, que manda um **retrato** pronto
 //! (`gde_core::hud::HudSnapshot`, por exemplo) e recebe comandos de volta. É o mesmo desenho do
-//! app atual (`hud-sync.service.ts`), e deixa o overlay sem regra nenhuma dentro.
+//! app em Electron (`hud-sync.service.ts`), e deixa o overlay sem regra nenhuma dentro.
 //!
 //! Onde cada overlay aparece e com que tamanho é conta do `gde_core::overlay`, testada sem abrir
 //! janela.

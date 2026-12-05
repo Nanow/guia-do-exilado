@@ -14,7 +14,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// Tamanho em que o log gira (igual ao app atual).
+/// Tamanho em que o log gira (igual ao app em Electron).
 const MAX_BYTES: u64 = 512 * 1024;
 
 #[derive(Debug, Clone)]
@@ -81,7 +81,7 @@ impl Drop for PastaDeTeste {
     }
 }
 
-/// Agora em UTC, no formato do `new Date().toISOString()` do app atual.
+/// Agora em UTC, no formato do `new Date().toISOString()` do app em Electron.
 pub fn iso_now() -> String {
     let millis = SystemTime::now()
         .duration_since(UNIX_EPOCH)

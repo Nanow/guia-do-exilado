@@ -103,7 +103,7 @@ impl Default for State {
 }
 
 impl State {
-    /// A tela com as favoritas guardadas. Abre já nas favoritas se o jogador tiver alguma, como no app atual.
+    /// A tela com as favoritas guardadas. Abre já nas favoritas se o jogador tiver alguma, como no app em Electron.
     pub fn open_store(store: JsonStore) -> Self {
         let favs = store.read().map(|value| builds::favs_from_json(&value)).unwrap_or_default();
         let filter = BuildFilter { only_favs: !favs.is_empty(), ..BuildFilter::default() };
@@ -472,7 +472,7 @@ fn say<'a>(theme: Theme, content: impl text::IntoFragment<'a>, size: Fs, color: 
     text(content).font(tk::body_font()).size(theme.fs(size)).color(color)
 }
 
-/// "Classe · Ascendência", com os nomes oficiais em inglês, como no jogo e no app atual.
+/// "Classe · Ascendência", com os nomes oficiais em inglês, como no jogo e no app em Electron.
 fn class_line(build: &Build) -> String {
     if build.ascendancy.is_empty() {
         build.class.clone()
@@ -481,7 +481,7 @@ fn class_line(build: &Build) -> String {
     }
 }
 
-/// Um ícone por classe, só para ajudar a bater o olho (como no app atual, aproximado).
+/// Um ícone por classe, só para ajudar a bater o olho (como no app em Electron, aproximado).
 fn class_icon(class: &str) -> Icon {
     match class {
         "Ranger" => Icon::Compass,
@@ -658,7 +658,7 @@ mod testes {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Nenhum endereço de perfil de criador chega à tela (§1 do plano).
+    /// Nenhum endereço de perfil de criador chega à tela (fora do escopo: docs/MIGRACAO_RUST.md).
     #[test]
     fn o_criador_aparece_sem_link() {
         let tela = State::default();

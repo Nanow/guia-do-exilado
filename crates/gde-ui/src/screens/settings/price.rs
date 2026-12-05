@@ -15,10 +15,10 @@ use super::{appearance::choices, hotkeys, LeagueList, Message, Scene, Section};
 use crate::theme::{self as tk};
 use crate::widgets::{self, Icon};
 
-/// A folga dos filtros vai de 0 a 30%, como no app atual.
+/// A folga dos filtros vai de 0 a 30%, como no app em Electron.
 pub(super) const RANGE_MAX: u32 = 30;
 
-/// Os tipos de anúncio, na ordem do app atual.
+/// Os tipos de anúncio, na ordem do app em Electron.
 const LISTINGS: [Listing; 4] = [Listing::Securable, Listing::Available, Listing::Online, Listing::Any];
 
 /// Uma opção da lista de escolha: o texto na tela e o valor gravado.
@@ -123,7 +123,7 @@ pub(super) fn view<'a>(scene: Scene<'a>) -> Element<'a, Message> {
     let core = widgets::setting_row(
         theme,
         dict.t("set.price.core"),
-        // O "Divine" do texto do app atual é nome do jogo: aqui ele sai no idioma do jogo, com o nome oficial.
+        // O "Divine" do texto do app em Electron é nome do jogo: aqui ele sai no idioma do jogo, com o nome oficial.
         Some(dict.tp("set.price.core.game", &[("divine", &currency_name("Divine Orb"))])),
         choices(
             theme,

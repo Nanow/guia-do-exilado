@@ -1,8 +1,8 @@
 //! Overlays: o que aparece por cima do jogo, o tamanho de todos eles, a opacidade e o lugar do HUD.
 //!
-//! Os ajustes finos de cada função ficam na aba dela, como no app atual (o "Ajustes" ao lado de cada chave): o guia,
-//! o cronômetro e o HUD na Campanha (a opacidade do HUD também está aqui, onde se procura); o popup do waystone e o do item nos Mapas; o menu rápido na Regex. Daqui se chega
-//! a cada um com um clique.
+//! Os ajustes finos de cada função ficam na aba dela, como no app em Electron (o "Ajustes" ao lado de cada chave): o
+//! guia, o cronômetro e o HUD na Campanha (a opacidade do HUD também está aqui, onde se procura); o popup do waystone e
+//! o do item nos Mapas; o menu rápido na Regex. Daqui se chega a cada um com um clique.
 
 use iced::widget::{column, container, text, Column};
 use iced::{Element, Padding};
@@ -13,7 +13,7 @@ use super::{Action, Feature, Message, Scene, Section};
 use crate::theme::{self as tk, Fs};
 use crate::widgets;
 
-/// A faixa do ajuste de tamanho, a mesma do app atual.
+/// A faixa do ajuste de tamanho, a mesma do app em Electron.
 pub(super) const OVERLAY_SCALE: std::ops::RangeInclusive<f64> = 0.6..=1.6;
 
 /// Grava o tamanho dos overlays, de cinco em cinco e dentro da faixa.
@@ -126,7 +126,7 @@ mod testes {
     use super::*;
     use gde_core::{Dictionary, UiLang};
 
-    /// A faixa é a do app atual: fora dela, ele abriria o arquivo com um valor que não sabe mostrar.
+    /// A faixa é a do app em Electron: fora dela, ele abriria o arquivo com um valor que não sabe mostrar.
     #[test]
     fn o_tamanho_dos_overlays_fica_na_faixa() {
         let mut tela = State::default();

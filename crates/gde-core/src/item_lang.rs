@@ -140,7 +140,7 @@ pub fn build_stat_map(pt_stats: &[StatGroup], en_stats: &[StatGroup]) -> StatMap
 /// Um número do item, com a faixa opcional `45(40-49)`.
 const NUMERO: &str = r"([+-]?\d+(?:\.\d+)?(?:\([^)]*\))?)";
 
-/// Escapa o que é especial em expressão, com a **mesma lista do app atual**.
+/// Escapa o que é especial em expressão, com a **mesma lista do app em Electron**.
 ///
 /// O `regex::escape` do Rust escapa mais coisas (o `-`, entre outras), e isso estragaria o passo
 /// seguinte, que procura justamente um `-` solto no fim do pedaço.
@@ -238,7 +238,7 @@ const NEG: f64 = -1e9;
 /// O site devolve as duas línguas na mesma ordem, mas o português pode ter entradas a mais ou a
 /// menos. As duas listas são alinhadas por semelhança de letras (muitos nomes são parecidos:
 /// Zenith/Zênite) com Needleman-Wunsch em faixa estreita. Conferido contra os nomes do poe2db no
-/// app atual: 99,7% de acerto.
+/// app em Electron: 99,7% de acerto.
 pub fn build_name_map(
     en_items: &[NameGroup],
     pt_items: &[NameGroup],
@@ -312,9 +312,9 @@ fn similarity(a: &[[char; 3]], b: &[[char; 3]]) -> f64 {
 
 /// Minúsculas sem acento.
 ///
-/// O app atual usa `normalize('NFD')` e joga fora as marcas de acento. Aqui a troca é por tabela: os
+/// O app em Electron usa `normalize('NFD')` e joga fora as marcas de acento. Aqui a troca é por tabela: os
 /// nomes do jogo em pt-BR e em inglês só usam acentos do latim, e o que não está na tabela cai fora
-/// no filtro de letras, igual ao app atual.
+/// no filtro de letras, igual ao app em Electron.
 pub(crate) fn strip_accents(text: &str) -> String {
     text.to_lowercase()
         .chars()
@@ -414,7 +414,7 @@ const LABELS: &[(&str, &str)] = &[
     ("Armadura", "Armour"),
     ("Evasão", "Evasion"),
     ("Escudo de Energia", "Energy Shield"),
-    // Conferidos contra a tabela de textos do cliente em pt-BR: faltavam no app atual, então a
+    // Conferidos contra a tabela de textos do cliente em pt-BR: faltavam no app em Electron, então a
     // propriedade chegava ao parser em português e era ignorada.
     ("Salvaguarda Rúnica", "Runic Ward"),
     ("Dano de Caos", "Chaos Damage"),
@@ -444,7 +444,7 @@ const RARITY: &[(&str, &str)] = &[
     ("Moeda", "Currency"),
 ];
 
-/// Estados do item. `Sem Identificação` é o que o cliente em pt-BR escreve de verdade — o app atual
+/// Estados do item. `Sem Identificação` é o que o cliente em pt-BR escreve de verdade — o app em Electron
 /// procura por `Não identificado`, que não existe, e por isso não reconhece item sem identificação
 /// copiado em português. As duas grafias ficam aqui: a certa e a antiga.
 const FLAGS: &[(&str, &str)] = &[
@@ -571,7 +571,7 @@ pub fn pt_label(en: &str) -> Option<&'static str> {
 // ─────────────────────────── a tradução ───────────────────────────
 
 /// Cabeçalho do mod em português. O cliente escreve `(Ranque: #)` onde o inglês escreve `(Rank: #)`,
-/// e pode juntar o nível (`(Categoria: #, Nv.: #)`) — o app atual não entende nenhuma das duas.
+/// e pode juntar o nível (`(Categoria: #, Nv.: #)`) — o app em Electron não entende nenhuma das duas.
 static CABECALHO_PT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r#"(?i)^\{\s*(.*?)\s*(?:"([^"]+)")?\s*(?:\((?:Nível|Nivel|Ranque|Categoria|Tier|Rank)\s*:\s*(\d+)[^)]*\))?\s*(?:—\s*(.+?))?\s*\}$"#,
@@ -1338,7 +1338,7 @@ Nível do Item: 50";
 
     /// Quando duas entradas em inglês têm a mesma tradução, só uma entra — e é a de baixo, porque o
     /// caminho é percorrido do fim para o começo e quem chega primeiro ao mapa fica (é o
-    /// `!out.has(b)` do app atual).
+    /// `!out.has(b)` do app em Electron).
     #[test]
     fn traducao_repetida_entra_uma_vez_so() {
         let en = [grupo("x", &["Primeiro", "Segundo"])];

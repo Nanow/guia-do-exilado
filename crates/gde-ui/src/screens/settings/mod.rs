@@ -1,6 +1,6 @@
 //! Configurações — porte de `pages/settings`, completo desde 02/12/2026.
 //!
-//! As oito seções do app atual, menos a Transmissão (OBS), que saiu do escopo da migração:
+//! As oito seções do app em Electron, menos a Transmissão (OBS), que saiu do escopo da migração:
 //!
 //! | Arquivo | Seção |
 //! | --- | --- |
@@ -64,7 +64,7 @@ pub enum Section {
 }
 
 impl Section {
-    /// As seções, na ordem do app atual (sem a Transmissão, fora do escopo).
+    /// As seções, na ordem do app em Electron (sem a Transmissão, fora do escopo).
     pub const READY: [Self; 8] = [
         Self::Appearance,
         Self::Game,
@@ -76,7 +76,7 @@ impl Section {
         Self::About,
     ];
 
-    /// Chave do nome no dicionário (as mesmas do app atual).
+    /// Chave do nome no dicionário (as mesmas do app em Electron).
     pub fn label_key(self) -> &'static str {
         match self {
             Self::Appearance => "set.nav.appearance",
@@ -119,7 +119,7 @@ impl Section {
     }
 }
 
-/// Os Ajustes de outra aba, que as Configurações abrem (o "Ajustes" do app atual), ou esta tela vinda da Ajuda.
+/// Os Ajustes de outra aba, que as Configurações abrem (o "Ajustes" do app em Electron), ou esta tela vinda da Ajuda.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Feature {
     /// Campanha → Ajustes: guia, cronômetro e HUD.
@@ -353,10 +353,10 @@ impl State {
         self.armed.is_some()
     }
 
-    /// O aviso vermelho (!) do cabeçalho, como no app atual: a chave do texto, ou `None` quando não há problema. Clicar
-    /// nele abre esta tela nos atalhos ([`Message::HelpCustomize`]). A ordem é a de lá: o que impede os atalhos de
-    /// funcionar (o acesso ao teclado, no modo que está no ar), depois atalho em conflito ou recusado, depois o jogo não
-    /// encontrado. O que conta como problema de acesso e como recusa é o sistema que diz ([`hotkey_setup`]).
+    /// O aviso vermelho (!) do cabeçalho, como no app em Electron: a chave do texto, ou `None` quando não há problema.
+    /// Clicar nele abre esta tela nos atalhos ([`Message::HelpCustomize`]). A ordem é a de lá: o que impede os atalhos
+    /// de funcionar (o acesso ao teclado, no modo que está no ar), depois atalho em conflito ou recusado, depois o jogo
+    /// não encontrado. O que conta como problema de acesso e como recusa é o sistema que diz ([`hotkey_setup`]).
     pub fn problem(&self, config: &AppConfig, game_open: Option<bool>) -> Option<&'static str> {
         if let Some(access) = &self.access {
             if !hotkey_setup::access_warnings(running_mode(self), access).is_empty() {
@@ -414,7 +414,7 @@ impl State {
             Message::SetLang(lang) => Action::Lang(lang),
             Message::SetGameNames(mode) => {
                 config.ui.game_names = mode;
-                // Escolha à mão: a detecção automática não mexe mais (igual ao app atual).
+                // Escolha à mão: a detecção automática não mexe mais (igual ao app em Electron).
                 config.ui.game_names_manual = Some(true);
                 Action::Save
             }
@@ -773,7 +773,7 @@ fn note<'a>(theme: Theme, content: String, color: Color) -> Element<'a, Message>
         .into()
 }
 
-/// Um aviso em destaque (o `.callout` do app atual): ícone, título e o texto.
+/// Um aviso em destaque (o `.callout` do app em Electron): ícone, título e o texto.
 fn callout<'a>(theme: Theme, icon: Icon, title: String, lines: Vec<String>, tone: Color) -> Element<'a, Message> {
     let mut words = Column::new()
         .spacing(theme.px(6.0))
@@ -947,7 +947,7 @@ mod testes {
         assert_eq!(config.hotkeys.next, "Ctrl+Shift+N");
         assert!(!tela.wants_keys(), "gravou, desarmou");
 
-        // Esc limpa, como no app atual.
+        // Esc limpa, como no app em Electron.
         tela.update(Message::Arm("next"), &mut config);
         assert_eq!(tela.update(tecla("Escape", false, false, false), &mut config), Action::Hotkeys);
         assert_eq!(config.hotkeys.next, "");
@@ -1067,8 +1067,8 @@ mod testes {
         }
     }
 
-    /// O (!) do cabeçalho segue a ordem do app atual, e some quando não há nada a resolver. Com os modos e as portas do
-    /// Linux, que é onde o sistema descreve modos e avisos de acesso.
+    /// O (!) do cabeçalho segue a ordem do app em Electron, e some quando não há nada a resolver. Com os modos e as
+    /// portas do Linux, que é onde o sistema descreve modos e avisos de acesso.
     #[cfg(target_os = "linux")]
     #[test]
     fn o_aviso_do_cabecalho_aponta_o_problema_mais_grave() {
@@ -1115,7 +1115,7 @@ mod testes {
         assert_eq!(shortcut_text(&config, dict, "next"), dict.t("settings.hk.none"));
     }
 
-    /// A Transmissão (OBS) saiu do escopo da migração (§1 do plano): não pode voltar por engano.
+    /// A Transmissão (OBS) saiu do escopo da migração: não pode voltar por engano.
     #[test]
     fn a_transmissao_nao_volta() {
         assert!(Section::READY.iter().all(|section| !section.label_key().contains("obs")));

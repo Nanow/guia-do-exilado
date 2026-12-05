@@ -23,7 +23,7 @@ use crate::theme::{self as tk, Fs, Theme};
 use crate::widgets::{self, Icon};
 
 /// Quantas recompensas e quantos opcionais o HUD mostra. O resto fica para a aba Campanha, igual
-/// ao `slice(0, 2)` do app atual.
+/// ao `slice(0, 2)` do app em Electron.
 const MAX_LINHAS: usize = 2;
 
 /// Largura da coluna dos ícones, em pixels do desenho. É ela que põe o título, as notas e todas as
@@ -68,7 +68,7 @@ const fn kind_icon(kind: StepKind) -> Icon {
         StepKind::Boss => Icon::Skull,
         StepKind::Travel => Icon::Route,
         StepKind::Optional => Icon::Plus,
-        // Missão e cidade são conversa com alguém. O losango neutro do app atual sumiria aqui: a
+        // Missão e cidade são conversa com alguém. O losango neutro do app em Electron sumiria aqui: a
         // moldura já é um losango.
         StepKind::Quest | StepKind::Town => Icon::Chat,
     }
@@ -357,7 +357,7 @@ fn objective<'a>(
     row![mark, words].spacing(u(14.0)).align_y(iced::Alignment::Center).into()
 }
 
-/// `(opcional)`, a marcação em cobre do app atual.
+/// `(opcional)`, a marcação em cobre do app em Electron.
 fn optional_tag<'a>(theme: Theme, dict: Dictionary) -> Element<'a, Message> {
     say(theme, format!("({})", dict.t("hud.optional")), Fs::Sm, tk::COPPER)
 }

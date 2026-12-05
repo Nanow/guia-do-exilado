@@ -66,7 +66,7 @@ mod testes {
 
     #[test]
     fn todo_icone_abre() {
-        assert!(FILES.len() >= 579, "os 579 ícones do app atual: {}", FILES.len());
+        assert!(FILES.len() >= 579, "os 579 ícones do app em Electron: {}", FILES.len());
         for (path, bytes) in FILES {
             let size = image::ImageReader::new(std::io::Cursor::new(bytes))
                 .with_guessed_format()

@@ -3,12 +3,12 @@
 //! Porte de `sendAdvancedCopy()`, `copyItemForPrice()`, `sendChatPaste()`, `sendKeyTap()` e
 //! `sendCtrlTap()` do `electron/win32.cjs`. Lá as teclas saem por `keybd_event`; aqui o app cria um
 //! **teclado virtual** no kernel e aperta nele — a cadeia inteira (uinput → kernel → libinput →
-//! compositor → jogo) foi medida na prova de conceito: o PoE 2 sob Proton copiou o item (§2 do plano).
+//! compositor → jogo) foi medida na prova de conceito: o PoE 2 sob Proton copiou o item.
 //!
 //! Regras que não mudam: **uma tecla do jogador = uma ação**, sempre com o PoE 2 em foco, e nada
 //! que o jogador não pediu. O que sai daqui é o que ele faria à mão.
 //!
-//! `zwp_virtual_keyboard_v1` existe neste compositor e serve de alternativa (§2), mas o uinput é o
+//! `zwp_virtual_keyboard_v1` existe neste compositor e serve de alternativa, mas o uinput é o
 //! caminho medido de ponta a ponta e não exige `sudo` nem regra de udev nesta máquina.
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -28,7 +28,7 @@ use crate::log::DebugLog;
 /// exatamente o que o app criou.
 pub(crate) const DEVICE_NAME: &str = "Guia do Exilado (teclado virtual)";
 
-/// As esperas da busca do vendedor, as do app atual (testadas pelo autor no jogo em 30/11/2026): a primeira
+/// As esperas da busca do vendedor, as do app em Electron (testadas pelo autor no jogo em 30/11/2026): a primeira
 /// deixa a tecla da escolha soltar, a segunda dá tempo ao jogo de focar o campo antes de colar.
 const BEFORE_FIND: Duration = Duration::from_millis(15);
 const BEFORE_PASTE: Duration = Duration::from_millis(45);
@@ -107,7 +107,7 @@ impl Keyboard {
     /// OMNIKEY: um `Ctrl+Alt+C` para copiar o item sob o cursor — exatamente o que o jogador
     /// faria à mão. Ação local do cliente (copiar texto), uma vez por tecla apertada.
     ///
-    /// As esperas são as mesmas do app atual (8/16/28/48/58/110 ms), inclusive a soltura de trás
+    /// As esperas são as mesmas do app em Electron (8/16/28/48/58/110 ms), inclusive a soltura de trás
     /// para frente e a repetição de segurança: o jogo às vezes ignora soltura imediata.
     pub fn copy_item(&self) -> bool {
         // Tecla segurada repete o atalho: ignora enquanto a cópia anterior não terminou, senão
@@ -197,7 +197,7 @@ impl Keyboard {
     /// MACRO DE CHAT: `Enter`, `Ctrl+V`, `Enter` — abre o chat, cola o comando que o app pôs na
     /// área de transferência e envia. Uma tecla do jogador = uma mensagem.
     ///
-    /// Diferença do app atual: lá as chamadas saem uma atrás da outra, sem espera; aqui vai 5 ms
+    /// Diferença do app em Electron: lá as chamadas saem uma atrás da outra, sem espera; aqui vai 5 ms
     /// entre os eventos, porque o uinput entrega tudo no mesmo instante se ninguém pedir pausa.
     pub fn chat_paste(&self) -> bool {
         let passo = Duration::from_millis(5);

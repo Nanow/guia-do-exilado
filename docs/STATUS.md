@@ -17,8 +17,8 @@ próprio, listado em "Onde está cada coisa".
 3. **Pouco foi usado dentro do jogo:** o HUD, em 01/12/2026 (aparecer por cima do jogo, as setas, fechar e religar,
    arrastar, o foco indo e voltando), e em 03/12/2026 duas checagens de preço, o menu de regex e os atalhos do sistema
    chegando ao Guia. O que falta conferir: [TESTES_PENDENTES.md](TESTES_PENDENTES.md).
-4. **Testes:** `cargo test --workspace --tests` com 1.492 testes passando (3 ignorados), e `cargo clippy --workspace --all-targets -- -D
-   warnings` limpo (05/12/2026, nesta máquina, no ramo `fase-1-sobras-do-corte`).
+4. **Testes:** `cargo test --workspace --tests` com 1.491 testes passando (3 ignorados), e `cargo clippy --workspace --all-targets -- -D
+   warnings` limpo (05/12/2026, nesta máquina, no ramo `divida-tecnica`).
 5. **Mantido por Nanow desde 02/12/2026**, em `github.com/Nanow/guia-do-exilado`. O atualizador lê as Releases daqui, e não
    as do app 0.6.0 em Electron: publicar aqui não afeta quem usa aquele app no Windows. Subir só quando o mantenedor mandar.
 
@@ -26,6 +26,9 @@ próprio, listado em "Onde está cada coisa".
 
 - **Suporte:** sem o Discord, a Ajuda não aponta para lugar nenhum. Outro destino, um texto, ou nada?
 - **`malloc_trim` ao fechar a janela** levaria a bandeja de ~40 para ~30 MB, mas exige `unsafe`, que o workspace proíbe.
+- **`rustfmt`:** a CI do Linux instala o componente e nunca o roda, e o código não segue o formato dele (não há
+  `rustfmt.toml`; o `cargo fmt --check` mexeria em quase todo arquivo). Adotar, com um `rustfmt.toml` de 120 colunas e um
+  commit só de formatação, ou tirar da CI?
 
 ## Pontos conhecidos, não corrigidos
 
@@ -87,6 +90,22 @@ As sobras do corte ([MIGRACAO_RUST.md](MIGRACAO_RUST.md), "Fase 1"): o `scripts/
 fonte desde o corte; o script continua no git); as Actions do GitHub subiram para as versões do Node 24 (`checkout@v7`,
 `cache@v6`, `upload-artifact@v7`, `download-artifact@v8`), **ainda sem rodar no GitHub**; e os "Fase N" da numeração
 antiga nos comentários do código viraram nomes ("a camada Linux", "os overlays", "quando o Windows entrar").
+
+## Dívidas técnicas pagas (05/12/2026)
+
+As que não pediam decisão, achadas numa revisão do código depois da Fase 1:
+
+- **A tela "em breve" das abas** era um braço do `match` que nenhuma aba alcançava (todas têm tela) e mostrava a numeração
+  antiga das fases. Saiu, com as funções e as 18 chaves que só ela usava; a do Profit Calculator, dentro de Ferramentas,
+  continua.
+- **Os botões do cabeçalho** (Configurações, Ajuda, minimizar, esconder) ganharam o nome ao passar o mouse, como o
+  `title` da 0.6.0. As três caixinhas de dica que existiam (ferramentas, Craft, Guias) viraram uma só, `widgets::tip`
+  e `widgets::hint`. **Não conferido com o mouse.**
+- **Referências ao plano antigo** ("§2 do plano", "§6"…, de um arquivo que não existe mais) apontam para o documento
+  certo; "app atual", que quer dizer o app em Electron, virou "app em Electron" (285 trocas); um link quebrado na
+  documentação do código; os `#[allow]` viraram `#[expect]`, que avisa quando a exceção deixa de ser necessária.
+- **Documentos:** a CI e as Releases já rodaram no GitHub e as duas Releases têm AppImage (o LIMITACOES e o
+  TESTES_PENDENTES diziam que não).
 
 ## PoB2 (Alpha), 04/12/2026, sem teste no jogo
 

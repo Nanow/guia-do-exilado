@@ -145,7 +145,7 @@ pub fn iso_ms(text: &str) -> Option<i64> {
     Some((dias * 86_400 + horas * 3600 + minutos * 60) * 1000 + (segundos * 1000.0) as i64)
 }
 
-/// "há 5 min", "ontem", "há 2 meses": o `Intl.RelativeTimeFormat` curto do app atual.
+/// "há 5 min", "ontem", "há 2 meses": o `Intl.RelativeTimeFormat` curto do app em Electron.
 pub fn ago(dict: Dictionary, now_ms: i64, then_ms: Option<i64>) -> String {
     let Some(then) = then_ms else { return "—".to_owned() };
     let minutos = ((now_ms - then) as f64 / 60_000.0).round().max(0.0) as i64;
@@ -454,7 +454,7 @@ pub fn ninja_ref(lines: &[NinjaEntry], id: &str, group: &str, league: &str) -> O
     })
 }
 
-/// Os pontos do mini-gráfico numa caixa de 60×18 (x, y), como o `spark()` do app atual. Menos de dois dias, nada.
+/// Os pontos do mini-gráfico numa caixa de 60×18 (x, y), como o `spark()` do app em Electron. Menos de dois dias, nada.
 pub fn spark_points(data: &[f64]) -> Vec<(f32, f32)> {
     if data.len() < 2 {
         return Vec::new();
@@ -499,7 +499,7 @@ pub struct Estimate {
     pub level: Confidence,
 }
 
-/// Só para raro sem único escolhido, na busca de itens, como no app atual. Feita com os anúncios que o site já
+/// Só para raro sem único escolhido, na busca de itens, como no app em Electron. Feita com os anúncios que o site já
 /// devolveu: nenhum dado do item vai a terceiros.
 pub fn estimate(plan: &PricePlan, rows: &[ListingRow], total: u64) -> Option<Estimate> {
     if plan.mode != PriceMode::Search || plan.rarity != "Rare" || plan.unique.is_some() {
@@ -714,7 +714,7 @@ pub struct AugRow {
     pub value: f64,
 }
 
-/// Quantas linhas o editor mostra (como o app atual).
+/// Quantas linhas o editor mostra (como o app em Electron).
 pub const AUG_ROWS: usize = 60;
 
 /// O que cada runa (`kind` = `rune`, `soulcore` ou `idol`) dá no tipo de equipamento `category`, vezes os

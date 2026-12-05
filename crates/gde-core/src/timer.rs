@@ -94,7 +94,7 @@ pub struct TimerEnv {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct NewRun {
     pub id: String,
-    /// ISO-8601, como o `toISOString()` do app atual.
+    /// ISO-8601, como o `toISOString()` do app em Electron.
     pub started_at: String,
 }
 
@@ -124,7 +124,7 @@ pub struct Timer {
 }
 
 impl Timer {
-    /// Lê o estado guardado. `currentAct` zerado volta para 1, como no app atual.
+    /// Lê o estado guardado. `currentAct` zerado volta para 1, como no app em Electron.
     pub fn from_state(state: &PersistedState) -> Self {
         Self {
             run: state.timer.run.clone(),
@@ -148,7 +148,7 @@ impl Timer {
         state.history = self.history.clone();
     }
 
-    /// Por que não está contando. A ordem é a do app atual: a pausa à mão vence todas.
+    /// Por que não está contando. A ordem é a do app em Electron: a pausa à mão vence todas.
     ///
     /// **O endgame é a diferença de propósito:** lá o cronômetro continua contando dentro de um mapa, e uma
     /// campanha em andamento ganha o tempo jogado com outro personagem (visto em 01/12/2026).
@@ -212,7 +212,7 @@ impl Timer {
     /// Soma o tempo passado no ato atual. Devolve `true` quando o tempo andou.
     ///
     /// O `delta` chega limitado pelo chamador para não somar o tempo em que o computador dormiu — no
-    /// app atual o limite é 2 segundos.
+    /// app em Electron o limite é 2 segundos.
     pub fn tick(&mut self, delta: f64, cfg: &config::Timer, env: &TimerEnv, data: &GameData) -> bool {
         if !cfg.enabled || self.pause_reason(cfg, env, data) != TimerReason::Running {
             return false;
@@ -643,7 +643,7 @@ mod testes {
         assert_eq!(timer.total_seconds(), 12.0);
     }
 
-    /// O endgame com outro personagem não encerra nem conta. Com o app atual, as duas coisas aconteciam.
+    /// O endgame com outro personagem não encerra nem conta. Com o app em Electron, as duas coisas aconteciam.
     #[test]
     fn o_endgame_de_outro_personagem_nao_mexe_na_campanha() {
         let dados = dados();

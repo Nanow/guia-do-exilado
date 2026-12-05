@@ -54,7 +54,7 @@ pub(crate) const CLASS_TO_CATEGORY: &[(&str, &str)] = &[
     ("Charms", "flask.charm"),
     ("Waystones", "map.waystone"),
     ("Relics", "sanctum.relic"),
-    // O jogo escreve `Item Class: Tablet`, no singular; o app atual só tem o plural, então toda
+    // O jogo escreve `Item Class: Tablet`, no singular; o app em Electron só tem o plural, então toda
     // tablet cai em "o site não tem categoria para esta classe".
     ("Tablet", "map.tablet"),
     ("Tablets", "map.tablet"),
@@ -1074,7 +1074,7 @@ fn number_text(valor: f64) -> String {
     }
 }
 
-/// Número para o JSON: inteiro quando é inteiro, para o corpo sair igual ao do app atual.
+/// Número para o JSON: inteiro quando é inteiro, para o corpo sair igual ao do app em Electron.
 fn number(valor: f64) -> Value {
     if valor.fract() == 0.0 && valor.abs() < 9e15 {
         Value::from(valor as i64)
@@ -1384,7 +1384,7 @@ pub fn build_plan(item: &ParsedItem, data: &PriceData, range: f64) -> PricePlan 
         .as_deref()
         .map_or(0, |texto| texto.matches('S').count()) as u32;
 
-    /// `enabled` só vale com valor diferente de zero, como o `!!v` do app atual.
+    /// `enabled` só vale com valor diferente de zero, como o `!!v` do app em Electron.
     fn nf(valor: Option<f64>, enabled: bool) -> NumFilter {
         NumFilter {
             enabled: enabled && valor.is_some_and(|v| v != 0.0),
@@ -1526,7 +1526,7 @@ pub fn build_plan(item: &ParsedItem, data: &PriceData, range: f64) -> PricePlan 
     let e_unico = rarity == "Unique";
     let e_waystone = plan.category.as_deref() == Some("map.waystone");
     // O waystone de hoje não tem mais a linha `Waystone Tier:`: o tier só aparece no nome da base
-    // (`Waystone (Tier 15)`). O app atual só olha a propriedade, então num waystone atual o tier se
+    // (`Waystone (Tier 15)`). O app em Electron só olha a propriedade, então num waystone atual o tier se
     // perde — e tier é o que mais mexe no preço de um waystone. A reserva pelo nome é a mesma regra
     // que o `maps::parse_map` já usa.
     let tier = prop("Waystone Tier")
@@ -1785,7 +1785,7 @@ pub fn build_search_query(
         );
     }
 
-    /// Mínimo e máximo, pulando o que é zero — é o `if (v.min)` do app atual.
+    /// Mínimo e máximo, pulando o que é zero — é o `if (v.min)` do app em Electron.
     fn range(filtro: &NumFilter, with_max: bool) -> Map<String, Value> {
         let mut out = Map::new();
         if let Some(min) = filtro.min.filter(|v| *v != 0.0) {
@@ -2550,7 +2550,7 @@ Item Level: 80
         assert_eq!(lista[1]["value"]["min"], 72);
     }
 
-    /// Os números do corpo têm de sair inteiros, não `67.0`: é o que o app atual manda.
+    /// Os números do corpo têm de sair inteiros, não `67.0`: é o que o app em Electron manda.
     #[test]
     fn os_numeros_do_corpo_sao_inteiros() {
         let item = parse_item(ARMADURA).expect("é um item");

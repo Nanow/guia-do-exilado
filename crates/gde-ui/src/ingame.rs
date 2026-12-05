@@ -49,7 +49,7 @@ const REACH_GAME: Duration = Duration::from_millis(300);
 /// Um respiro entre ela chegar e o `Ctrl+V`: o Wine ainda precisa notar.
 const NOTICE: Duration = Duration::from_millis(40);
 
-/// Quando o que estava na área de transferência volta para lá, como no app atual.
+/// Quando o que estava na área de transferência volta para lá, como no app em Electron.
 const RESTORE: Duration = Duration::from_millis(500);
 
 /// Quanto o menu espera para voltar, para quem prefere que ele não feche ao escolher: o `Ctrl+F` e o `Ctrl+V`
@@ -120,7 +120,7 @@ struct Reading {
 enum Goal {
     /// Uma mensagem para o chat. O que estava na área de transferência volta depois.
     Chat { previous: Option<String> },
-    /// Uma busca para o campo do vendedor. Ela **fica** na área de transferência, como no app atual: o jogador
+    /// Uma busca para o campo do vendedor. Ela **fica** na área de transferência, como no app em Electron: o jogador
     /// pode querer colar de novo. `again` = reabrir o menu no mesmo lugar depois.
     Search { again: Option<Spot> },
 }
@@ -423,7 +423,7 @@ impl InGame {
         }
     }
 
-    /// Abre a página do item e fecha o popup, como no app atual.
+    /// Abre a página do item e fecha o popup, como no app em Electron.
     pub fn open_link(&mut self, link: ItemLink) {
         let Some(address) = self.item.as_ref().and_then(|open| open.item.address(link)) else { return };
         self.effects.push(Effect::Open(address));
@@ -449,7 +449,7 @@ impl InGame {
         let keep = !locked && platform.holding(accel);
         if platform.copy_item_for_price(accel, keep) {
             self.price = Some((locked, scene.now + EXPECT));
-            // Como no app atual: o popup de item sai da frente.
+            // Como no app em Electron: o popup de item sai da frente.
             self.item = None;
             if self.seen.is_none() {
                 self.reading = Some(Reading { at: scene.now + CROSS + CROSS_AGAIN, again: true });
@@ -535,7 +535,7 @@ impl InGame {
             motion: scene.config.motion(),
             spot,
         };
-        // Como no app atual: o popup de item sai da frente.
+        // Como no app em Electron: o popup de item sai da frente.
         self.item = None;
         self.show_menu(MenuFrame::Regex(frame), scene.now);
     }

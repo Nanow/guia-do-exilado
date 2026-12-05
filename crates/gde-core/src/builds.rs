@@ -87,11 +87,11 @@ pub struct Catalog {
 
 const CATALOG: &str = include_str!("../../../assets/data/builds.json");
 
-/// No máximo oito links por build, como no app atual.
+/// No máximo oito links por build, como no app em Electron.
 const MAX_LINKS: usize = 8;
 
 impl Catalog {
-    /// Lê o catálogo embutido. Arquivo quebrado devolve catálogo vazio — é o que o app atual faz, e
+    /// Lê o catálogo embutido. Arquivo quebrado devolve catálogo vazio — é o que o app em Electron faz, e
     /// a aba Builds simplesmente fica sem nada em vez de derrubar o app.
     pub fn load() -> Self {
         serde_json::from_str::<RawCatalog>(CATALOG)
@@ -185,7 +185,7 @@ struct RawLink {
 
 /// Texto limpo: sem caracteres de controle, sem espaço nas pontas, cortado no tamanho.
 ///
-/// O corte conta letras, não bytes — o app atual conta unidades UTF-16. Dá no mesmo para texto
+/// O corte conta letras, não bytes — o app em Electron conta unidades UTF-16. Dá no mesmo para texto
 /// latino; a diferença só apareceria em emoji, que não existe neste arquivo.
 fn text(value: &str, max: usize) -> String {
     let limpo: String = value
@@ -331,7 +331,7 @@ impl From<RawCatalog> for Catalog {
 impl Purpose {
     pub const ALL: [Self; 2] = [Self::LeagueStart, Self::Endgame];
 
-    /// A chave do nome no dicionário (`builds.p.*`, as do app atual).
+    /// A chave do nome no dicionário (`builds.p.*`, as do app em Electron).
     pub const fn label_key(self) -> &'static str {
         match self {
             Self::LeagueStart => "builds.p.league-start",
@@ -432,7 +432,7 @@ impl Catalog {
         out
     }
 
-    /// As ascendências da classe escolhida. Só aparecem quando há mais de uma, como no app atual.
+    /// As ascendências da classe escolhida. Só aparecem quando há mais de uma, como no app em Electron.
     pub fn ascendancies(&self, class: Option<&str>) -> Vec<&str> {
         let Some(class) = class else { return Vec::new() };
         let mut out: Vec<&str> = self
@@ -472,7 +472,7 @@ pub fn filtered<'b>(catalog: &Catalog, builds: &'b [Build], favs: &[String], fil
         .collect()
 }
 
-/// As favoritas do jogador, no arquivo `builds-favoritas.json` (no app atual, `localStorage`): uma lista de ids.
+/// As favoritas do jogador, no arquivo `builds-favoritas.json` (no app em Electron, `localStorage`): uma lista de ids.
 pub fn favs_from_json(value: &serde_json::Value) -> Vec<String> {
     value["favs"]
         .as_array()

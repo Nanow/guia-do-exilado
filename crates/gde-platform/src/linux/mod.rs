@@ -1,6 +1,6 @@
 //! A camada Linux: o trait [`Platform`] implementado com o que foi medido nesta máquina.
 //!
-//! Cada parte mora no seu arquivo, um por arquivo do app atual (a tabela está em
+//! Cada parte mora no seu arquivo, um por arquivo do app em Electron (a tabela está em
 //! [`crate::platform`]). Aqui só se junta tudo e se escolhe a ordem das tentativas:
 //!
 //! | Pergunta | 1ª tentativa | Reserva |
@@ -11,12 +11,11 @@
 //! | Onde o jogo está? | XWayland (RandR) | nenhuma: os overlays supõem um monitor 1080p |
 //! | Onde o mouse está? | XWayland (em cima do jogo) | nenhuma: o overlay abre no meio da tela |
 //! | Copiaram algo? | XFixes: conta as cópias sem ler nenhuma | nenhuma: só a omnikey lê |
-//! | Receber atalho | evdev, com o filtro de §6 | o jogador registra no compositor (`--acao <id>`) |
-
+//! | Receber atalho | evdev, com o filtro da regra de privacidade | o jogador registra no compositor (`--acao <id>`) |
 //!
 //! Este módulo também é o [`crate::os`] do Linux: as funções que todo sistema oferece com os mesmos nomes
-//! ([`prepare_process`], [`can_raise_windows`], `programs`, `access`, `setup`) estão aqui, e o resto do crate as chama
-//! sem saber em qual sistema está.
+//! ([`prepare_process`](crate::linux::prepare_process), [`can_raise_windows`](crate::linux::can_raise_windows),
+//! `programs`, `access`, `setup`) estão aqui, e o resto do crate as chama sem saber em qual sistema está.
 
 pub mod access;
 pub mod clipboard;
@@ -77,7 +76,7 @@ pub struct LinuxPlatform {
     hotkeys: Listener,
     clipboard: Clipboard,
     log: DebugLog,
-    /// Último foco visto, para registrar só quando muda (como o app atual faz).
+    /// Último foco visto, para registrar só quando muda (como o app em Electron faz).
     ultimo: Foreground,
 }
 
@@ -184,7 +183,7 @@ impl Platform for LinuxPlatform {
             || foco.via != self.ultimo.via
             || foco.available != self.ultimo.available
         {
-            // Mesma linha do app atual, para os relatos continuarem comparáveis.
+            // Mesma linha do app em Electron, para os relatos continuarem comparáveis.
             self.log.line(&format!(
                 "foco: jogo={} via={} classe={} fonte={}",
                 foco.poe_focused,
@@ -202,7 +201,7 @@ impl Platform for LinuxPlatform {
             self.ultimo = foco.clone();
         }
 
-        // O filtro dos atalhos precisa saber disto: é a outra metade da regra de §6.
+        // O filtro dos atalhos precisa saber disto: é a outra metade da regra do evdev.
         self.hotkeys.set_game_focused(foco.poe_focused);
         foco
     }

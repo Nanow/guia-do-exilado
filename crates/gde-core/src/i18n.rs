@@ -46,7 +46,7 @@ impl UiLang {
         }
     }
 
-    /// Lê a etiqueta gravada; qualquer coisa que não seja `en` cai em pt-BR, como no app atual.
+    /// Lê a etiqueta gravada; qualquer coisa que não seja `en` cai em pt-BR, como no app em Electron.
     pub fn from_tag(tag: &str) -> Self {
         if tag.eq_ignore_ascii_case("en") {
             Self::En
@@ -294,7 +294,7 @@ impl Dictionary {
     }
 
     /// Texto da chave. Sem tradução, cai no português; sem a chave, devolve a própria chave
-    /// (igual ao app atual: aparece na tela e denuncia o que falta traduzir).
+    /// (igual ao app em Electron: aparece na tela e denuncia o que falta traduzir).
     pub fn t(&self, key: &str) -> String {
         let text = table(self.lang).get(key).or_else(|| table(UiLang::PtBr).get(key));
         text.map_or_else(|| key.to_owned(), |text| game_words(text.clone(), self.game))

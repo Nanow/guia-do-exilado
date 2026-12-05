@@ -1,4 +1,4 @@
-//! Progresso guardado em `state.json`, no **mesmo formato do app atual** (`PersistedState` de
+//! Progresso guardado em `state.json`, no **mesmo formato do app em Electron** (`PersistedState` de
 //! `models.ts` e os padrões de `state.service.ts`).
 //!
 //! Os dois apps leem o mesmo arquivo (o app em Electron continua no Windows), então os nomes dos campos são
@@ -18,7 +18,7 @@ pub struct GuideState {
 #[serde(rename_all = "camelCase", default)]
 pub struct TimerRun {
     pub id: String,
-    /// Quando começou, em ISO-8601 (`toISOString()` no app atual).
+    /// Quando começou, em ISO-8601 (`toISOString()` no app em Electron).
     pub started_at: String,
     /// Segundos de cada ato, sempre com [`crate::timer::TIMER_ACTS`] posições.
     pub acts: Vec<f64>,
@@ -38,7 +38,7 @@ impl Default for TimerState {
     fn default() -> Self {
         Self {
             run: None,
-            // Começa no Ato 1, como o `EMPTY` do app atual.
+            // Começa no Ato 1, como o `EMPTY` do app em Electron.
             current_act: 1,
             manual_pause: false,
         }
@@ -99,7 +99,7 @@ mod testes {
         );
     }
 
-    /// O app atual junta o guardado com o padrão num nível só (`{...EMPTY.timer, ...s.timer}`), então
+    /// O app em Electron junta o guardado com o padrão num nível só (`{...EMPTY.timer, ...s.timer}`), então
     /// uma seção pela metade não apaga o resto.
     #[test]
     fn secao_pela_metade_mantem_o_padrao() {

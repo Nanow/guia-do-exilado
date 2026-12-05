@@ -6,7 +6,7 @@
 //!
 //! Aqui não há `Subject`: o `handle()` devolve o que aconteceu ao vivo, e quem chama repassa para
 //! o `gde-core` (`guide_engine`, `maps`, `timer`). A marca `initial` substitui a diferença entre
-//! `area$` e `areaEntered$` do app atual — mesma informação, um caminho só.
+//! `area$` e `areaEntered$` do app em Electron — mesma informação, um caminho só.
 
 use std::path::PathBuf;
 

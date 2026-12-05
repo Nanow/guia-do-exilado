@@ -43,7 +43,7 @@ pub(super) fn view<'a>(scene: Scene<'a>) -> Element<'a, Message> {
                 theme,
                 pace,
                 312.0,
-                // Os nomes dos idiomas ficam cada um na sua própria língua, como no app atual.
+                // Os nomes dos idiomas ficam cada um na sua própria língua, como no app em Electron.
                 vec![("Português (Brasil)".to_owned(), UiLang::PtBr), ("English".to_owned(), UiLang::En)],
                 config.ui.lang,
                 Message::SetLang,

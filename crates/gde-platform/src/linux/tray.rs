@@ -4,7 +4,7 @@
 //! ambiente com suporte a SNI. Onde não houver (GNOME sem extensão), o ícone simplesmente não
 //! aparece: `start()` devolve o motivo, o app segue funcionando e a recusa vai para o `debug.log`.
 //!
-//! Mesmo comportamento do app atual: clicar no ícone mostra/esconde a janela, e o menu tem
+//! Mesmo comportamento do app em Electron: clicar no ícone mostra/esconde a janela, e o menu tem
 //! "Abrir o Guia" e "Sair".
 
 use std::sync::mpsc::{self, Receiver, Sender};

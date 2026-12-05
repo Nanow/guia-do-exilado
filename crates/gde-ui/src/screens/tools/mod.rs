@@ -28,7 +28,7 @@ use crate::theme::{self as tk, Fs, Theme};
 use crate::tools_desk::Desk;
 use crate::widgets::{self, Icon};
 
-/// Os itens do menu lateral, na ordem do app atual.
+/// Os itens do menu lateral, na ordem do app em Electron.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Tab {
     #[default]
@@ -42,7 +42,7 @@ pub enum Tab {
 impl Tab {
     pub const ALL: [Self; 5] = [Self::Macros, Self::Profit, Self::Alarm, Self::Notes, Self::Trades];
 
-    /// Chave do nome no dicionário (as mesmas do app atual).
+    /// Chave do nome no dicionário (as mesmas do app em Electron).
     pub const fn label_key(self) -> &'static str {
         match self {
             Self::Macros => "tools.tab.macros",
@@ -73,7 +73,7 @@ impl Tab {
     }
 }
 
-/// O desenho dos alarmes salvos e das notas, pelo nome gravado (o do `app-icon` do app atual). Os que o
+/// O desenho dos alarmes salvos e das notas, pelo nome gravado (o do `app-icon` do app em Electron). Os que o
 /// porte não tem desenhado caem no mais parecido.
 pub fn tool_icon(name: &str) -> Icon {
     match name {
@@ -91,7 +91,7 @@ pub fn tool_icon(name: &str) -> Icon {
         "skull" => Icon::Skull,
         "book" => Icon::Book,
         "target" => Icon::Compass,
-        // A xícara do app atual: o desenho de bebida que o porte tem.
+        // A xícara do app em Electron: o desenho de bebida que o porte tem.
         "coffee" => Icon::Drop,
         _ => Icon::Edit,
     }
@@ -212,7 +212,7 @@ impl State {
 
         let body: Element<'a, Message> = match self.tab {
             Tab::Macros => self.macros.view(theme, dict, config).map(Message::Macros),
-            // "Em breve", como no app atual: o selo da aba que ainda não chegou, dentro do menu.
+            // "Em breve", como no app em Electron: o selo da aba que ainda não chegou, dentro do menu.
             Tab::Profit => {
                 let soon = coming_soon::view(
                     theme,
@@ -222,7 +222,7 @@ impl State {
                         icon: Icon::Spark,
                         title: dict.t("soon.profit.title"),
                         about: dict.t("soon.profit.desc"),
-                        phase: dict.t("tools.tab.soon"),
+                        when: dict.t("tools.tab.soon"),
                     },
                 );
                 return frame(side, soon, self.tab, theme, pace, false);
@@ -272,7 +272,7 @@ fn vertical_line<'a>() -> Element<'a, Message> {
 
 // ── pedaços comuns às subtelas ──
 
-/// O cartão de uma parte da subtela (`.card` do app atual).
+/// O cartão de uma parte da subtela (`.card` do app em Electron).
 pub(crate) fn card<'a, M: 'a>(theme: Theme, content: impl Into<Element<'a, M>>) -> Element<'a, M> {
     widgets::panel(content).padding(Padding::from([theme.px(14.0), theme.px(18.0)])).width(Length::Fill).into()
 }
@@ -384,7 +384,7 @@ pub(crate) mod testes {
         }
         let (mut config, mut desk, _mesa) = bancada("menu");
         let mut state = State::default();
-        assert_eq!(state.tab(), Tab::Macros, "abre nas Macros, como o app atual");
+        assert_eq!(state.tab(), Tab::Macros, "abre nas Macros, como o app em Electron");
         assert_eq!(state.update(Message::Open(Tab::Trades), ctx(&mut config, &mut desk, 0.0)), Action::None);
         assert_eq!(state.tab(), Tab::Trades);
     }

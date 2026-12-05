@@ -315,7 +315,7 @@ fn currency(api: &dyn TradeApi, league: &str) -> CurrencyValues {
 
 /// Cada anúncio no slot, um por vez (o motor fica livre entre um e outro). O PoB2 que não lê um item deixa o candidato
 /// sem veredito; o motor que cai encerra a simulação.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "cada anúncio pede o motor, a build, o slot, os valores das moedas e o botão de parar")]
 fn simulate(
     motor: &Motor,
     program: &std::path::Path,

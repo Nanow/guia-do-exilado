@@ -2,7 +2,7 @@
 //!
 //! Porte de `shell.component.html` / `.scss`, no desenho aprovado em 01/12/2026: cabeçalho de 64
 //! (eram 126), com o estandarte pendurado por cima do conteúdo em vez de empurrá-lo para baixo. A
-//! janela é desenhada pelo app (como no Windows, onde o app atual usa `titleBarStyle: 'hidden'`),
+//! janela é desenhada pelo app (como no Windows, onde o app em Electron usa `titleBarStyle: 'hidden'`),
 //! então os botões de minimizar e esconder são nossos — e a área vazia do cabeçalho arrasta a janela,
 //! igual ao `-webkit-app-region: drag` de hoje.
 
@@ -137,10 +137,12 @@ fn window_tools<'a>(
     alert: Option<String>,
 ) -> Element<'a, Message> {
     let in_settings = current == Tab::Settings;
-    let tool = |icon, tooltip: String, message, base, height: f32| {
-        let _ = tooltip; // a dica de texto ainda não é desenhada: falta o componente de tooltip
+    // Cada botão diz o nome ao passar o mouse, como o `title` do app em Electron. A dica vai para baixo: em cima é a
+    // borda da janela.
+    let tool = |icon, label: String, message, base, height: f32| {
         let size = Size::new(theme.px(44.0), theme.px(height));
-        widgets::ghost_btn(theme, icon, theme.px(20.0), size, base, Some(message))
+        let face = widgets::ghost_btn(theme, icon, theme.px(20.0), size, base, Some(message));
+        widgets::hint(theme, face, label, iced::widget::tooltip::Position::Bottom)
     };
     let gear = tool(
         widgets::Icon::Gear,
@@ -149,7 +151,7 @@ fn window_tools<'a>(
         if in_settings { tk::NAV_ACTIVE } else { tk::TEXT_2 },
         HEADER,
     );
-    // A Ajuda: o "?" do app atual, que abre o painel por cima do conteúdo.
+    // A Ajuda: o "?" do app em Electron, que abre o painel por cima do conteúdo.
     let help = tool(
         widgets::Icon::Info,
         dict.t("help.btn"),
@@ -158,7 +160,7 @@ fn window_tools<'a>(
         HEADER,
     );
     let look = Look::Wire { inset: 0.0 };
-    // O (!) do app atual: só existe quando há o que resolver, e o nome dele diz o quê.
+    // O (!) do app em Electron: só existe quando há o que resolver, e o nome dele diz o quê.
     let alert: Element<'a, Message> = match alert {
         Some(text) => widgets::tool(
             theme,
@@ -201,7 +203,7 @@ pub struct SystemStatus<'a> {
 /// `.statusbar` — estado da leitura do log, do jogo, versão e assinatura.
 ///
 /// Os três primeiros itens são os mesmos do `shell.component.html`, com as mesmas chaves de
-/// dicionário; o item do jogo é do porte (no Windows o app atual não precisa mostrar isso, porque
+/// dicionário; o item do jogo é do porte (no Windows o app em Electron não precisa mostrar isso, porque
 /// a detecção de foco sempre funciona lá).
 pub fn statusbar<'a>(
     theme: Theme,
@@ -214,7 +216,7 @@ pub fn statusbar<'a>(
         LogStatus::Ok => (DotState::On, "log.watching"),
         LogStatus::NotFound => (DotState::Bad, "log.notFound"),
         LogStatus::Error => (DotState::Bad, "log.error"),
-        // Ainda procurando: o app atual escreve "Client.txt…".
+        // Ainda procurando: o app em Electron escreve "Client.txt…".
         LogStatus::Waiting => (DotState::Idle, "log.status"),
     };
     let rotulo = match status.log {
@@ -275,7 +277,7 @@ fn dot_item<'a>(theme: Theme, pace: Pace, dot: DotState, label: String) -> Eleme
         .into()
 }
 
-/// Personagem, classe e nível, como no `.st-item` do app atual.
+/// Personagem, classe e nível, como no `.st-item` do app em Electron.
 fn character_item<'a>(
     theme: Theme,
     dict: Dictionary,

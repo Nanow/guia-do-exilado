@@ -9,8 +9,8 @@
 //! resposta volta como [`Message`]. Com isso a janela inteira se testa como máquina de estados, com um cliente de
 //! mentira e sem thread nenhuma ([`run`] é chamado direto nos testes).
 //!
-//! **Um pedido por ação do jogador**, como no app atual: o atalho faz uma busca; mexer num filtro só marca o botão
-//! "Pesquisar", e a próxima busca sai quando ele clica. Resposta que chega de uma busca velha é jogada fora (o
+//! **Um pedido por ação do jogador**, como no app em Electron: o atalho faz uma busca; mexer num filtro só marca o
+//! botão "Pesquisar", e a próxima busca sai quando ele clica. Resposta que chega de uma busca velha é jogada fora (o
 //! `token`).
 
 use std::sync::Arc;
@@ -747,7 +747,7 @@ impl State {
                 check.dropdown = None;
             }
             PriceCommand::PickUnique(name) => {
-                // Escolher o único busca na hora, como no app atual.
+                // Escolher o único busca na hora, como no app em Electron.
                 if let Some(plan) = &mut check.plan {
                     let base = plan.base_type.clone().unwrap_or_default();
                     plan.unique = Some(price::UniqueName { name: name.clone(), r#type: base.clone() });
@@ -1016,7 +1016,7 @@ fn tag_key(tag: &str) -> Option<&'static str> {
     })
 }
 
-/// Um filtro mexido pelo jogador. Mexer no número liga o filtro, como no app atual.
+/// Um filtro mexido pelo jogador. Mexer no número liga o filtro, como no app em Electron.
 fn edit(plan: &mut PricePlan, command: PriceCommand, item_rarity: &str, range: f64) {
     let f = &mut plan.filters;
     match command {

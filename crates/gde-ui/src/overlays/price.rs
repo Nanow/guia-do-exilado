@@ -346,7 +346,7 @@ pub fn tip_rect(price: Rect, screen: gde_core::overlay::Screen, width: i32, heig
     Rect { x, y, width, height }
 }
 
-/// A largura da prévia antes do zoom (380 no app atual).
+/// A largura da prévia antes do zoom (380 no app em Electron).
 pub const TIP_WIDTH: f64 = 380.0;
 
 // ───────────────────────── o desenho ─────────────────────────
@@ -843,7 +843,7 @@ fn bulk_head<'a>(theme: Theme, dict: Dictionary, plan: &'a PlanView) -> Element<
     col.into()
 }
 
-/// O mini-gráfico dos 7 dias do poe.ninja: os pontos já vêm na caixa de 60×18 do app atual.
+/// O mini-gráfico dos 7 dias do poe.ninja: os pontos já vêm na caixa de 60×18 do app em Electron.
 struct Spark<'a> {
     points: &'a [(f32, f32)],
     color: Color,
@@ -1781,7 +1781,7 @@ pub(super) mod window {
         }
 
         /// O mouse entrou no olho de uma linha (`Some`) ou saiu (`None`).
-        #[allow(clippy::too_many_arguments)]
+        #[expect(clippy::too_many_arguments, reason = "pôr a prévia ao lado da linha pede a janela, a tela, o zoom e o monitor")]
         pub fn point(
             &mut self,
             row: Option<usize>,

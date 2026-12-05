@@ -12,7 +12,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use crate::data::{GameNames, GameView, GuideOptional, NameKind, QuestReward, UiLang};
 use crate::i18n::Dictionary;
 
-/// Ícone de cada tipo de item de recompensa. O primeiro padrão que casar ganha, como no app atual.
+/// Ícone de cada tipo de item de recompensa. O primeiro padrão que casar ganha, como no app em Electron.
 static ICONS: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
     [
         ("(?i)support gem", "gem-support"),
@@ -180,7 +180,7 @@ pub fn for_reward(view: GameView<'_>, dict: &Dictionary, reward: &QuestReward) -
 /// O texto em inglês vem do campo `en` do arquivo; em português, os nomes do jogo citados no meio da
 /// frase são trocados pelo [`GameView::localize`].
 ///
-/// Diferença consciente com o app atual: lá um opcional escrito como texto solto (sem o objeto) é
+/// Diferença consciente com o app em Electron: lá um opcional escrito como texto solto (sem o objeto) é
 /// sempre passado pelo `localize`, mesmo com a interface em inglês. Aqui ele é tratado como
 /// `{ text }` sem `en`, que é o mesmo resultado em todos os casos menos um (interface em inglês com
 /// nomes de jogo em português). O `guide.json` de hoje não tem nenhum opcional em texto solto.

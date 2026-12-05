@@ -348,7 +348,7 @@ pub fn now_ms() -> i64 {
     SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |since| since.as_millis() as i64)
 }
 
-/// A identidade de uma campanha nova, no formato do app atual (`crypto.randomUUID()` e
+/// A identidade de uma campanha nova, no formato do app em Electron (`crypto.randomUUID()` e
 /// `toISOString()`).
 fn new_run(now: i64) -> NewRun {
     use std::hash::{BuildHasher, Hasher};

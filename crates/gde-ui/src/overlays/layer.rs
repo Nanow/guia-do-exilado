@@ -56,7 +56,7 @@ fn action(step: Step) -> LayerShellCustomActionWithId {
                 size: Some(size),
                 layer: Layer::Overlay,
                 anchor: Anchor::Bottom | Anchor::Left,
-                // Por cima das barras do sistema: a posição é a da tela inteira, como no app atual.
+                // Por cima das barras do sistema: a posição é a da tela inteira, como no app em Electron.
                 exclusive_zone: Some(-1),
                 margin: Some(edges(margins)),
                 keyboard_interactivity: if keyboard {

@@ -181,7 +181,7 @@ pub struct MapModHit {
 pub struct MapSummary {
     /// Chave do dicionário com o rótulo curto.
     ///
-    /// No app atual este rótulo era texto fixo em português dentro do código; aqui ele passa pelo
+    /// No app em Electron este rótulo era texto fixo em português dentro do código; aqui ele passa pelo
     /// dicionário, como o resto da interface.
     pub label_key: &'static str,
     pub value: String,
@@ -307,7 +307,7 @@ pub fn parse_map(
         danger: 0,
     };
 
-    // Mantém a ordem em que os modificadores aparecem, como o `Map` do app atual.
+    // Mantém a ordem em que os modificadores aparecem, como o `Map` do app em Electron.
     let mut ordem: Vec<String> = Vec::new();
     let mut achados: HashMap<String, MapModHit> = HashMap::new();
 
@@ -1146,7 +1146,7 @@ pub fn farm_preset_id(cfg: &config::MapInfo) -> &'static str {
 
 /// Uma passada por um mapa do atlas.
 ///
-/// Os nomes dos campos são os do app atual, que guarda isto no `localStorage`. O porte não tem
+/// Os nomes dos campos são os do app em Electron, que guarda isto no `localStorage`. O porte não tem
 /// `localStorage`; **onde** o arquivo fica é decisão da tela, e por isso o tipo só carrega
 /// o dado.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -1298,7 +1298,7 @@ impl MapTracker {
         let Some(passada) = self.runs.get_mut(posicao) else {
             return;
         };
-        // Arredonda como o app atual, para o total não escorregar a cada portal.
+        // Arredonda como o app em Electron, para o total não escorregar a cada portal.
         let somar = ((now - desde) as f64 / 1000.0).round() as i64;
         passada.secs += somar;
     }
@@ -1481,7 +1481,7 @@ Algo que o app não conhece de 7%";
         assert_eq!(info.summary[1].value, "+40%");
     }
 
-    /// Esquisitice do app atual que o porte mantém: no texto básico (Ctrl+C), uma seção de
+    /// Esquisitice do app em Electron que o porte mantém: no texto básico (Ctrl+C), uma seção de
     /// modificadores em que **alguma** linha não tem número é descartada inteira — e o
     /// "Players are periodically Cursed with Temporal Chains" não tem número nenhum.
     ///

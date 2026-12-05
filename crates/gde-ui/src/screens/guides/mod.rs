@@ -32,7 +32,7 @@ use crate::motion::Pace;
 use crate::theme::{self as tk, Fs, Theme};
 use crate::widgets::{self, Icon, Touch};
 
-/// Quanto o "Copiado" fica no botão, como no app atual.
+/// Quanto o "Copiado" fica no botão, como no app em Electron.
 const COPIED: Duration = Duration::from_millis(1600);
 /// Quanto um aviso fica na tela.
 const NOTICE: Duration = Duration::from_millis(2200);
@@ -499,7 +499,7 @@ impl State {
             bottom: theme.px(34.0),
             left: theme.px(12.0),
         });
-        // Um capítulo novo é outra lista: a rolagem começa do topo, como no app atual.
+        // Um capítulo novo é outra lista: a rolagem começa do topo, como no app em Electron.
         let key = guide_key(id, chapter);
         let main = keyed_column([(
             key,
@@ -593,23 +593,7 @@ fn level_button<'a>(theme: Theme, dict: Dictionary, level: Level, on: bool) -> E
         .padding(Padding::from([theme.px(6.0), theme.px(12.0)]))
         .on_press(Message::Level(level))
         .style(move |_, status| pill_skin(Touch::of(status), on));
-    hint(theme, face.into(), dict.t(level.about_key()))
-}
-
-/// O nome de um controle, ao passar o mouse.
-fn hint<'a>(theme: Theme, face: Element<'a, Message>, label: String) -> Element<'a, Message> {
-    let name = container(text(label).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(tk::TEXT))
-        .padding(Padding::from([theme.px(4.0), theme.px(10.0)]))
-        .max_width(theme.px(280.0))
-        .style(|_| container::Style {
-            background: Some(Background::Color(tk::PANEL_2)),
-            border: Border { color: tk::LINE_2, width: 1.0, radius: tk::RADIUS_SM.into() },
-            ..Default::default()
-        });
-    iced::widget::tooltip(face, name, iced::widget::tooltip::Position::Bottom)
-        .gap(theme.px(4.0))
-        .delay(Duration::from_millis(350))
-        .into()
+    widgets::hint(theme, face, dict.t(level.about_key()), iced::widget::tooltip::Position::Bottom)
 }
 
 /// Botão em forma de etiqueta, com ícone: as partes da estante e as marcas do guia aberto.
@@ -721,7 +705,7 @@ mod testes {
         gde_core::config::prepare(None, lang).config
     }
 
-    /// As chaves que a tela usa, vindas do app atual ou escritas para o porte.
+    /// As chaves que a tela usa, vindas do app em Electron ou escritas para o porte.
     const CHAVES: &[&str] = &[
         "guides.search", "guides.cat.all", "guides.cat.campanha", "guides.cat.endgame", "guides.cat.farm",
         "guides.cat.crafting", "guides.cat.economia", "guides.lvl.iniciante", "guides.lvl.intermediario",

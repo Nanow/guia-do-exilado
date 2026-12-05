@@ -3,7 +3,7 @@
 //!
 //! As regras de espaço são as do jogo (1 prefixo e 1 sufixo no mágico, 3 e 3 no raro); os modificadores, os valores e
 //! as chances são **ilustrativos**. Os modificadores são frases oficiais do PoE2DB (`modificadores.tsv`), que saem no
-//! idioma do jogo, e as bases são luvas que existem no PoE 2 (o app atual tinha três bases que não existem nele).
+//! idioma do jogo, e as bases são luvas que existem no PoE 2 (o app em Electron tinha três bases que não existem nele).
 //!
 //! O sorteio vem de fora ([`Dice`]): os testes usam uma semente fixa e a tela, o relógio.
 
@@ -93,7 +93,7 @@ impl Orb {
     }
 }
 
-/// Por que a moeda não pode ser usada agora. A chave do dicionário é a do app atual (`ws.why.*`).
+/// Por que a moeda não pode ser usada agora. A chave do dicionário é a do app em Electron (`ws.why.*`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Why {
     Normal,

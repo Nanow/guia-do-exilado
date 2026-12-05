@@ -78,4 +78,5 @@ Como funciona: [funcionalidades/comparador.md](funcionalidades/comparador.md).
 
 - **Só o AppImage se atualiza sozinho.** O `.deb`, o `.rpm` e o `.tar.gz` só avisam que há versão nova; quem instala é o
   gerenciador de pacotes ou o jogador.
-- **O atualizador nunca rodou de ponta a ponta:** nenhuma Release ainda tem AppImage.
+- **O atualizador nunca rodou de ponta a ponta:** a 0.7.0 e a 0.8.0 têm AppImage, mas ninguém abriu o AppImage da 0.7.0
+  para ver se ele acha a 0.8.0, baixa, confere e se troca.

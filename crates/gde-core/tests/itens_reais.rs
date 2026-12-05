@@ -201,7 +201,7 @@ fn o_augmented_no_meio_da_exigencia_come_o_atributo() {
     assert_eq!(item.level_req, Some(75), "o nível é lido");
     assert!(
         item.attrs.is_empty(),
-        "o atributo deveria ser Int 84, mas o app atual não lê: {:?}",
+        "o atributo deveria ser Int 84, mas o app em Electron não lê: {:?}",
         item.attrs
     );
 }
@@ -856,7 +856,7 @@ fn item_em_portugues_vira_item_em_ingles_e_e_lido() {
     assert_eq!(item.property("Physical Damage"), Some("23-92"));
     assert_eq!(item.property("Attacks per Second"), Some("1.60"));
     assert_eq!(item.property("Reload Time"), Some("0.80"));
-    // `Salvaguarda Rúnica` faltava na tabela do app atual.
+    // `Salvaguarda Rúnica` faltava na tabela do app em Electron.
     assert_eq!(item.property("Runic Ward"), Some("30"));
 
     // Exigências do bloco em várias linhas.
@@ -877,7 +877,7 @@ fn item_em_portugues_vira_item_em_ingles_e_e_lido() {
     assert_eq!(item.mods[1].text_lines(), vec!["+20 to Intelligence"]);
 }
 
-/// `(Ranque: #)` e `(Categoria: #, Nv.: #)` são o que o cliente em pt-BR escreve; o app atual só
+/// `(Ranque: #)` e `(Categoria: #, Nv.: #)` são o que o cliente em pt-BR escreve; o app em Electron só
 /// entende `(Nível: #)` e perde o tier nos outros dois.
 #[test]
 fn o_tier_do_mod_e_lido_nas_tres_formas_do_cliente_em_portugues() {
@@ -887,7 +887,7 @@ fn o_tier_do_mod_e_lido_nas_tres_formas_do_cliente_em_portugues() {
     assert_eq!(item.mods[1].tier, Some(3), "(Categoria: 3, Nv.: 62)");
 }
 
-/// `Sem Identificação` é o texto do cliente em pt-BR. O app atual procura `Não identificado`, que
+/// `Sem Identificação` é o texto do cliente em pt-BR. O app em Electron procura `Não identificado`, que
 /// não existe, e por isso não marca o item como sem identificação.
 #[test]
 fn item_sem_identificacao_em_portugues_e_reconhecido() {
@@ -911,7 +911,7 @@ Sem Identificação";
 // Os itens desta parte são os mais novos da coleção (jun a nov/2026) e foram eles que mostraram
 // quatro defeitos que os itens de 2025 não pegavam.
 
-/// `Item Class: Tablet`, no singular. O app atual só tem `Tablets` na tabela de categorias, então
+/// `Item Class: Tablet`, no singular. O app em Electron só tem `Tablets` na tabela de categorias, então
 /// toda tablet caía em "o site não tem categoria para esta classe".
 #[test]
 fn a_tablet_tem_classe_no_singular() {
@@ -943,7 +943,7 @@ fn a_tablet_tem_implicito_de_duas_linhas() {
         || modificador.tier.is_none()));
 }
 
-/// O cabeçalho da melhoria vem só como `{ Enhancement }`, sem a palavra `Modifier` que o app atual
+/// O cabeçalho da melhoria vem só como `{ Enhancement }`, sem a palavra `Modifier` que o app em Electron
 /// exige — e o de corrupção, como `{ Corruption Enhancement — Mana }`.
 #[test]
 fn o_cabecalho_de_melhoria_vem_sem_a_palavra_modifier() {
@@ -972,7 +972,7 @@ fn o_cabecalho_de_melhoria_vem_sem_a_palavra_modifier() {
 }
 
 /// Item que o personagem ainda não pode usar: o jogo põe o aviso onde vai o nome, e o nome na seção
-/// seguinte. O app atual mostra o aviso como se fosse o nome do item.
+/// seguinte. O app em Electron mostra o aviso como se fosse o nome do item.
 #[test]
 fn o_aviso_de_item_inutilizavel_nao_rouba_o_nome() {
     let item = ler(ALJAVA);
@@ -1088,7 +1088,7 @@ fn reliquia_frasco_patua_broquel_e_joia_viram_categoria_do_site() {
 }
 
 /// As propriedades do frasco são frases sem `:` (`Recovers 920 Life over 3 Seconds`), então não
-/// entram na lista de propriedades. O app atual faz igual, e nada depende delas — mas fica fixado,
+/// entram na lista de propriedades. O app em Electron faz igual, e nada depende delas — mas fica fixado,
 /// porque é o tipo de coisa que passa despercebida.
 #[test]
 fn as_frases_sem_dois_pontos_nao_viram_propriedade() {

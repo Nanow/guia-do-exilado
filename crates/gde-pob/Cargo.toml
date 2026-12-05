@@ -1,0 +1,24 @@
+[package]
+name = "gde-pob"
+description = "O motor do Path of Building 2 no Guia do Exilado: o PoB2 instalado rodando num LuaJIT embutido, num processo à parte (`--pob`)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gde-core.workspace = true
+mlua.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+# O processo do motor sozinho: os testes do processo o abrem (`CARGO_BIN_EXE_gde-pob-motor`) e serve para depurar à mão.
+# O app usa o mesmo laço pelo `guia-do-exilado --pob`.
+[[bin]]
+name = "gde-pob-motor"
+path = "src/bin/motor.rs"
+test = false
+
+[lints]
+workspace = true

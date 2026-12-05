@@ -1,0 +1,146 @@
+//! O processo `--pob`: lê um pedido por linha do stdin, responde uma linha no stdout, um pedido por vez.
+//!
+//! O stdout é só da conversa: o que o PoB2 imprime vai para o stderr (o `print` e o `ConPrintf` do `hospede.lua`), que o
+//! app guarda para explicar uma queda. O processo fecha com o pedido `shutdown` ou quando o app fecha o stdin.
+
+use std::io::{self, BufRead, Write};
+
+use serde_json::Value;
+
+use crate::engine::Engine;
+use crate::protocol::{Call, Code, Failure, Reply, Request, Response};
+
+/// O argumento que faz o executável do Guia ser o processo do motor. Interno: quem o passa é o app.
+pub const ARGUMENT: &str = "--pob";
+
+/// Este processo é o do motor?
+pub fn is_child() -> bool {
+    std::env::args().nth(1).as_deref() == Some(ARGUMENT)
+}
+
+/// Roda o processo do motor pelo stdin e pelo stdout e devolve o código de saída.
+pub fn run_stdio() -> i32 {
+    match serve(io::stdin().lock(), io::stdout().lock()) {
+        Ok(()) => 0,
+        Err(err) => {
+            eprintln!("[pob] a conversa com o app caiu: {err}");
+            1
+        }
+    }
+}
+
+/// O laço: até o `shutdown` ou o fim da entrada.
+pub fn serve(input: impl BufRead, mut output: impl Write) -> io::Result<()> {
+    let mut engine: Option<Engine> = None;
+    for line in input.lines() {
+        let line = line?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        let (response, stop) = match read_request(&line) {
+            Ok(request) => {
+                let stop = request.call == Call::Shutdown;
+                (Response::new(request.id, handle(&mut engine, request.call)), stop)
+            }
+            Err((id, failure)) => (Response::new(id, Err(failure)), false),
+        };
+        serde_json::to_writer(&mut output, &response)?;
+        output.write_all(b"\n")?;
+        output.flush()?;
+        if stop {
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// O pedido, ou o erro com o `id` que deu para ler (para o app saber de qual pedido é).
+fn read_request(line: &str) -> Result<Request, (u64, Failure)> {
+    let value: Value =
+        serde_json::from_str(line).map_err(|err| (0, Failure::new(Code::InvalidInput, format!("pedido ilegível: {err}"))))?;
+    let id = value.get("id").and_then(Value::as_u64).unwrap_or(0);
+    serde_json::from_value(value).map_err(|err| {
+        let code = if err.to_string().contains("unknown variant") { Code::UnknownMethod } else { Code::InvalidInput };
+        (id, Failure::new(code, err.to_string()))
+    })
+}
+
+fn handle(engine: &mut Option<Engine>, call: Call) -> Result<Reply, Failure> {
+    match call {
+        Call::Ping => Ok(Reply::Status(engine.as_ref().map(Engine::status).unwrap_or_default())),
+        Call::Open { program } => {
+            let same = engine.as_ref().is_some_and(|e| e.program() == std::path::absolute(&program).unwrap_or_default());
+            if !same {
+                // O antigo fecha antes: dois PoB2 abertos dobrariam a memória.
+                *engine = None;
+                *engine = Some(Engine::open(&program)?);
+            }
+            Ok(Reply::Status(engine.as_ref().map(Engine::status).unwrap_or_default()))
+        }
+        Call::LoadBuild { path } => opened(engine)?.load_build(&path).map(Reply::Build),
+        Call::Evaluate { item, build } => {
+            let engine = opened(engine)?;
+            if let Some(build) = build {
+                engine.ensure_build(&build)?;
+            }
+            engine.evaluate(&item).map(Reply::Comparison)
+        }
+        Call::Shutdown => Ok(Reply::Bye),
+    }
+}
+
+fn opened(engine: &mut Option<Engine>) -> Result<&mut Engine, Failure> {
+    engine.as_mut().ok_or_else(|| Failure::new(Code::NotOpen, "o PoB2 ainda não foi aberto"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::engine::tests::{Falso, BUILD, ELMO};
+    use crate::protocol::Status;
+
+    fn conversa(linhas: &[String]) -> Vec<Response> {
+        let entrada = linhas.join("\n");
+        let mut saida = Vec::new();
+        serve(entrada.as_bytes(), &mut saida).unwrap();
+        String::from_utf8(saida).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect()
+    }
+
+    fn pedido(id: u64, call: Call) -> String {
+        serde_json::to_string(&Request { id, call }).unwrap()
+    }
+
+    #[test]
+    fn responde_cada_pedido_na_ordem_e_para_no_shutdown() {
+        let falso = Falso::novo("servidor");
+        let build = falso.build(BUILD);
+        let respostas = conversa(&[
+            pedido(1, Call::Ping),
+            pedido(2, Call::Evaluate { item: ELMO.into(), build: None }),
+            pedido(3, Call::Open { program: falso.programa() }),
+            pedido(4, Call::Open { program: falso.programa() }),
+            pedido(5, Call::Evaluate { item: ELMO.into(), build: Some(build.clone()) }),
+            "{ não é json".into(),
+            r#"{"id":7,"method":"apagar_tudo"}"#.into(),
+            r#"{"id":8,"method":"load_build","params":{}}"#.into(),
+            String::new(),
+            pedido(9, Call::Shutdown),
+            pedido(10, Call::Ping),
+        ]);
+        let ids: Vec<u64> = respostas.iter().map(|r| r.id).collect();
+        assert_eq!(ids, vec![1, 2, 3, 4, 5, 0, 7, 8, 9], "linha vazia não responde; depois do shutdown, nada");
+        let mut respostas = respostas.into_iter().map(Response::into_result);
+        assert_eq!(respostas.next().unwrap(), Ok(Reply::Status(Status::default())), "ping sem nada aberto");
+        assert_eq!(respostas.next().unwrap().unwrap_err().code, Code::NotOpen);
+        let Ok(Reply::Status(aberto)) = respostas.next().unwrap() else { panic!("open") };
+        assert_eq!(aberto.version.as_deref(), Some("9.9.9"));
+        assert!(matches!(respostas.next().unwrap(), Ok(Reply::Status(_))), "a mesma pasta reaproveita");
+        let Ok(Reply::Comparison(comparacao)) = respostas.next().unwrap() else { panic!("evaluate") };
+        assert_eq!(comparacao.slots[0].slot, "Helmet", "com a build no pedido, carrega antes");
+        assert_eq!(respostas.next().unwrap().unwrap_err().code, Code::InvalidInput);
+        assert_eq!(respostas.next().unwrap().unwrap_err().code, Code::UnknownMethod);
+        assert_eq!(respostas.next().unwrap().unwrap_err().code, Code::InvalidInput, "sem o caminho da build");
+        assert_eq!(respostas.next().unwrap(), Ok(Reply::Bye));
+    }
+}

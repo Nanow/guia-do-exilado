@@ -1,8 +1,8 @@
 //! Contrato da camada de sistema: o que o app precisa do sistema operacional, e nada mais.
 //!
 //! O app atual tem esse contrato espalhado em `electron/win32.cjs` (foco, teclas, área de
-//! transferência) e no `globalShortcut` do Electron (atalhos). Aqui ele vira um trait, para a
-//! Fase 8 trazer o Windows pelo mesmo caminho sem mexer nas telas.
+//! transferência) e no `globalShortcut` do Electron (atalhos). Aqui ele vira um trait, para o
+//! Windows entrar pelo mesmo caminho sem mexer nas telas.
 //!
 //! Correspondência com o app atual, para o porte continuar mecânico:
 //!
@@ -24,7 +24,7 @@ use gde_core::UiLang;
 ///
 /// Existe pelo mesmo motivo do [`Platform`]: a janela principal guarda o ícone **pelo contrato**,
 /// não pela implementação, então `gde-ui` não precisa de um `#[cfg(target_os = …)]` por uso. No
-/// Linux quem cumpre é [`crate::linux::tray::Tray`] (StatusNotifierItem); o Windows entra na Fase 8 por
+/// Linux quem cumpre é [`crate::linux::tray::Tray`] (StatusNotifierItem); o Windows entra por
 /// aqui. Onde não houver bandeja, não há implementação nenhuma e o app roda sem ícone.
 pub trait TrayIcon: Send {
     /// Troca o idioma do menu (Configurações → Idioma).
@@ -280,7 +280,7 @@ pub struct HotkeyFired {
 /// `main.cjs`, inclusive quais atalhos só valem dentro do jogo.
 ///
 /// Os `id` são os nomes dos campos em `config.hotkeys` (mais `escMenu`, que no app atual é um
-/// `Escape` fixo). Quem **age** sobre cada um são as fases 4 a 6; a Fase 3 só entrega.
+/// `Escape` fixo). Quem **age** sobre cada um é o app; esta camada só entrega.
 pub fn bindings_from_config(config: &gde_core::AppConfig) -> Vec<Binding> {
     let hk = &config.hotkeys;
     let mut lista = Vec::new();

@@ -1,4 +1,4 @@
-# Conferência do Windows (preparo da Fase 8): o workspace inteiro compila, passa no clippy e roda os testes no Windows.
+# Conferência do Windows (o preparo): o workspace inteiro compila, passa no clippy e roda os testes no Windows.
 #
 # Roda só à mão (Run workflow) e não gera pacote nem publica nada: o app ainda não tem camada de sistema no Windows
 # (sem bandeja, foco do jogo, atalhos e overlays — ver o `start_system` de `crates/gde-ui/src/machine.rs`). Serve para
@@ -29,14 +29,14 @@ jobs:
     runs-on: windows-latest
     steps:
       # O fim de linha fica LF no checkout pelo `.gitattributes` da raiz, sem configurar o Git daqui.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Rust ${{ env.RUSTUP_TOOLCHAIN }}
         run: |
           rustup toolchain install "$env:RUSTUP_TOOLCHAIN" --profile minimal --component clippy
           rustc --version
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry/index

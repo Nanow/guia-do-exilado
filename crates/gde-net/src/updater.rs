@@ -35,7 +35,7 @@ const REPO: &str = "Nanow/guia-do-exilado";
 /// arquivos (o de hoje, conferido em 02/12/2026, e o anterior).
 pub const ALLOWED_HOSTS: &[&str] =
     &["api.github.com", "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"];
-/// O nome do pacote `.deb`/`.rpm` (Fase 7).
+/// O nome do pacote `.deb`/`.rpm`.
 const PACKAGE: &str = "guia-do-exilado";
 /// Tempo máximo da consulta à API.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(20);

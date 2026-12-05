@@ -1,9 +1,5 @@
-//! Interface do Guia do Exilado em iced.
-//!
-//! A Fase 1 entrega o esqueleto: janela principal com o cabeçalho, as abas, a barra de estado, a
-//! tela de Configurações que de fato grava, e o tema (cores, escala de texto e fontes do app atual).
-//! As abas de conteúdo chegam nas fases seguintes e por enquanto mostram o cartão "em breve", que é
-//! o mesmo que o app atual já faz com Profit Calculator e Craft.
+//! Interface do Guia do Exilado em iced: a janela principal (o cabeçalho, as abas, a barra de estado e as
+//! telas), os overlays por cima do jogo e o tema (cores, escala de texto e fontes do app em Electron).
 
 pub mod app;
 mod art;

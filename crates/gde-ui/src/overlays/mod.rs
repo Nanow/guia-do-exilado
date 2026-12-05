@@ -1,4 +1,4 @@
-//! Os overlays da Fase 4: janelas pequenas, sem borda, por cima do jogo.
+//! Os overlays: janelas pequenas, sem borda, por cima do jogo.
 //!
 //! Cada um é dono das suas mensagens, como as telas da janela principal. A diferença é o estado:
 //! quem sabe o que está acontecendo é a janela principal, que manda um **retrato** pronto
@@ -46,7 +46,7 @@ pub mod price;
 pub mod quick;
 pub mod stage;
 pub mod wire;
-// Os widgets de alarme e de nota (Fase 5c).
+// Os widgets de alarme e de nota.
 pub mod widget;
 pub mod widget_alarm;
 pub mod widget_note;

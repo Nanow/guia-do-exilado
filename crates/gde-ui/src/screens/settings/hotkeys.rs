@@ -219,7 +219,7 @@ mod testes {
     use crate::motion::Pace;
 
     /// Todo atalho da tela é uma ação que o app atende pelo `--acao` — desde a junção de 02/12/2026, os de preço
-    /// também (a janela de checagem de preço chegou com a Fase 6).
+    /// também.
     #[test]
     fn todo_atalho_da_tela_e_uma_acao_do_app() {
         for field in keys::FIELDS {

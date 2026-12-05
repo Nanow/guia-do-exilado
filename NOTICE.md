@@ -1,4 +1,4 @@
-<!-- Porte em Rust: adaptado de guia-do-exilado/NOTICE.md em 02/12/2026 (Fase 7). Vai junto em todo pacote
+<!-- Porte em Rust: adaptado de guia-do-exilado/NOTICE.md em 02/12/2026. Vai junto em todo pacote
      (.deb, .rpm, AppImage, .tar.gz), em /usr/share/doc/guia-do-exilado/. -->
 
 # Avisos de terceiros e créditos

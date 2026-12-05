@@ -3,7 +3,7 @@
 //! Porte de `sendAdvancedCopy()`, `copyItemForPrice()`, `sendChatPaste()`, `sendKeyTap()` e
 //! `sendCtrlTap()` do `electron/win32.cjs`. Lá as teclas saem por `keybd_event`; aqui o app cria um
 //! **teclado virtual** no kernel e aperta nele — a cadeia inteira (uinput → kernel → libinput →
-//! compositor → jogo) foi medida na Fase 0: o PoE 2 sob Proton copiou o item (§2 do plano).
+//! compositor → jogo) foi medida na prova de conceito: o PoE 2 sob Proton copiou o item (§2 do plano).
 //!
 //! Regras que não mudam: **uma tecla do jogador = uma ação**, sempre com o PoE 2 em foco, e nada
 //! que o jogador não pediu. O que sai daqui é o que ele faria à mão.
@@ -54,7 +54,7 @@ impl Keyboard {
     /// Cria o teclado virtual e a linha que o opera.
     ///
     /// O dispositivo nasce na abertura do app, não no primeiro uso: o compositor leva um instante
-    /// para enxergar um teclado novo (medido na Fase 0), e a primeira tecla do jogador não pode
+    /// para enxergar um teclado novo (medido na prova de conceito), e a primeira tecla do jogador não pode
     /// ser a que se perde nesse instante.
     pub fn start(log: DebugLog) -> std::io::Result<Self> {
         let mut teclas = AttributeSet::<KeyCode>::new();

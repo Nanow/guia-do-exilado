@@ -122,7 +122,7 @@ pub fn picture<M: 'static>(
     if scale >= 1.0 {
         return (w, h, renderer.screenshot(Size::new(w, h), scale, background));
     }
-    // Abaixo de 1 o desenho em software corta o que passa da escala (achado 3 da Fase 4: é dele, o motor dos
+    // Abaixo de 1 o desenho em software corta o que passa da escala (achado ao fazer os overlays: é dele, o motor dos
     // overlays não tem). A foto sai com o dobro e é reduzida.
     let big = Size::new(w * 2, h * 2);
     let pixels = renderer.screenshot(big, scale * 2.0, background);

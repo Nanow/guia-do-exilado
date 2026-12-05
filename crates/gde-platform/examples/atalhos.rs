@@ -1,4 +1,4 @@
-//! Conferência dos atalhos globais com o jogo rodando — a ferramenta do aceite da Fase 3.
+//! Conferência dos atalhos globais com o jogo rodando — a ferramenta do aceite da camada Linux.
 //!
 //! Lê os atalhos **da sua config de verdade** (`~/.config/guia-do-exilado/config.json`), registra
 //! os que dão, e mostra o que chega enquanto você joga. Com `--enviar`, a omnikey faz o que fará no

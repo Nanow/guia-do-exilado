@@ -1,6 +1,6 @@
 //! Versão: a busca automática de atualização e o painel do atualizador.
 //!
-//! O atualizador (Fase 6) mora em `crate::updates`, com uma `view` própria: esta seção desenha o cartão dele em
+//! O atualizador mora em `crate::updates`, com uma `view` própria: esta seção desenha o cartão dele em
 //! [`update_slot`], e o clique volta como `Message::Updates`, que a raiz atende (é o mesmo atualizador da barra de
 //! estado e do relógio de 6 h).
 

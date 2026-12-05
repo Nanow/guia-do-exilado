@@ -73,7 +73,7 @@ pub enum TimerStatus {
 
 /// O que o sistema sabe agora: foco do jogo, inatividade, onde o personagem está.
 ///
-/// Vem do observador de log e da camada do sistema (Fase 3); aqui é só entrada.
+/// Vem do observador de log e da camada do sistema (`gde-platform`); aqui é só entrada.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TimerEnv {
     /// O app consegue saber se o jogo está em foco nesta máquina.

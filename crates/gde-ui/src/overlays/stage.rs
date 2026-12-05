@@ -47,7 +47,7 @@ use crate::overlays::{
 };
 use crate::overlays::price::{self, window::TipWindow, PriceFrame};
 use crate::theme::Theme;
-// Os widgets de alarme e de nota (Fase 5c).
+// Os widgets de alarme e de nota.
 use crate::overlays::widget::{self, WidgetsFrame};
 use crate::overlays::widget_window::Widgets;
 use crate::overlays::{widget_alarm, widget_note};

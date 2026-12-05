@@ -26,7 +26,7 @@ pub mod store;
 pub mod system;
 pub mod vk;
 
-/// A implementação Linux do [`platform::Platform`] (Fase 3), da bandeja e das funções de [`os`].
+/// A implementação Linux do [`platform::Platform`], da bandeja e das funções de [`os`].
 #[cfg(target_os = "linux")]
 pub mod linux;
 

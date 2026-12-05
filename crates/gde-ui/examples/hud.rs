@@ -1,4 +1,4 @@
-//! Desenha o HUD da Fase 4 com o guia de verdade, para conferir sem abrir o jogo.
+//! Desenha o HUD com o guia de verdade, para conferir sem abrir o jogo.
 //!
 //! ```bash
 //! cargo run -p gde-ui --example hud                 # abre a janela do HUD
@@ -15,7 +15,7 @@
 //! Os botões funcionam: anterior e próximo andam pelo guia embutido de verdade (os 100 e tantos
 //! passos), e o X fecha a janela — é assim que se confere texto comprido, passo de chefe e nome de
 //! área que estoura a linha, sem abrir o jogo. "Abrir a rota" só avisa no terminal: no app ele
-//! troca a aba da janela principal, que é da Fase 5.
+//! troca a aba da janela principal.
 //!
 //! O retrato vem do `gde_core::hud`, montado do guia embutido; o tamanho e o zoom vêm do
 //! `gde_core::overlay`, com as mesmas contas do app atual. Nenhum dado do jogador é lido, e o
@@ -263,8 +263,8 @@ fn update(app: &mut Exemplo, message: Message) -> Task<Message> {
                     }
                 }
                 Some(HudCommand::Close) => return iced::exit(),
-                // No app, abrir a rota troca a aba da janela principal (Fase 5), e pausar é do
-                // cronômetro (Fase 6). Aqui só avisam que o clique chegou.
+                // No app, abrir a rota troca a aba da janela principal, e pausar é do
+                // cronômetro. Aqui só avisam que o clique chegou.
                 Some(outro @ (HudCommand::OpenRoute | HudCommand::Pause)) => {
                     println!("comando do HUD: {outro:?} (sem efeito no exemplo)");
                 }

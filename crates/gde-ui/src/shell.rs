@@ -138,7 +138,7 @@ fn window_tools<'a>(
 ) -> Element<'a, Message> {
     let in_settings = current == Tab::Settings;
     let tool = |icon, tooltip: String, message, base, height: f32| {
-        let _ = tooltip; // dica de texto entra com o componente de tooltip, na Fase 5
+        let _ = tooltip; // a dica de texto ainda não é desenhada: falta o componente de tooltip
         let size = Size::new(theme.px(44.0), theme.px(height));
         widgets::ghost_btn(theme, icon, theme.px(20.0), size, base, Some(message))
     };
@@ -149,7 +149,7 @@ fn window_tools<'a>(
         if in_settings { tk::NAV_ACTIVE } else { tk::TEXT_2 },
         HEADER,
     );
-    // A Ajuda (Fase 5c): o "?" do app atual, que abre o painel por cima do conteúdo.
+    // A Ajuda: o "?" do app atual, que abre o painel por cima do conteúdo.
     let help = tool(
         widgets::Icon::Info,
         dict.t("help.btn"),

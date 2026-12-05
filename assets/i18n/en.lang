@@ -1,4 +1,4 @@
-# Dicionario en — gerado por scripts/i18n-do-ts.py a partir de en.ts.
+# Dicionário en. Nasceu do en.ts do app em Electron (commit 5968c5e); hoje é a fonte e se edita à mão.
 app.name = Guia do Exilado
 nav.campaign = Campaign
 nav.profit = Profit Calculator

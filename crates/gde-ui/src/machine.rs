@@ -65,7 +65,7 @@ pub(crate) fn start_system(log: &DebugLog, config: &AppConfig, outside: &Sender<
         }
     };
 
-    // O modo dos atalhos é escolha do jogador (Configurações → Atalhos, Fase 5c). De fábrica eles ficam **com o
+    // O modo dos atalhos é escolha do jogador (Configurações → Atalhos). De fábrica eles ficam **com o
     // compositor** e o app não lê o teclado; ler o `/dev/input` (evdev) só com a escolha feita. O teclado virtual
     // (uinput) nasce aqui, porque o compositor leva um instante para enxergar um teclado novo.
     let modo = gde_platform::hotkey_setup::chosen_mode(config).unwrap_or_default();
@@ -207,7 +207,7 @@ pub(crate) fn bridge_instance(requests: Receiver<instance::Request>, outside: Se
                     instance::Request::Show => Outside::Show,
                     // Um Guia novo, depois de atualizar, perguntando se este já fechou.
                     instance::Request::Ping => continue,
-                    // Atalho registrado no compositor (Fase 3). As ações do HUD, do item e das
+                    // Atalho registrado no compositor. As ações do HUD, do item e das
                     // macros agem; as outras (preço, regex) são das fases que ainda faltam, e ficam
                     // só no registro, para o jogador conferir que o atalho do COSMIC chega ao app.
                     instance::Request::Action(id) => {
@@ -252,7 +252,7 @@ pub const DESKTOP_ID: &str = "guia-do-exilado";
 
 /// Os ajustes da janela principal que só um sistema tem.
 ///
-/// No Linux, o id da janela é o nome do `.desktop` dos pacotes (Fase 7): é por ele que o COSMIC acha o ícone e o nome do
+/// No Linux, o id da janela é o nome do `.desktop` dos pacotes: é por ele que o COSMIC acha o ícone e o nome do
 /// app na barra e no alternador de janelas.
 pub(crate) fn window_specific() -> window::settings::PlatformSpecific {
     #[cfg(target_os = "linux")]

@@ -381,7 +381,7 @@ impl State {
             (None, None) => {}
         }
         // A habilidade é o nome oficial da gema, em inglês: só parte das gemas tem nome em português nos dados
-        // (`docs/MIGRACAO_RUST.md`, Fase 3).
+        // (`docs/MIGRACAO_RUST.md`, pendências conhecidas do Linux).
         let skill = (!build.skill.is_empty()).then(|| build.skill.clone());
         let facts: Vec<(&str, &Option<String>, Color)> = vec![
             ("builds.f.skill", &skill, tk::COPPER_2),

@@ -10,7 +10,7 @@
 //!
 //! Linha que não dá para traduzir fica como veio — nunca quebra a leitura.
 //!
-//! As listas de modificadores e de nomes do trade vêm da rede (Fase 6). Aqui elas são só entrada:
+//! As listas de modificadores e de nomes do trade vêm da rede (`gde-net`). Aqui elas são só entrada:
 //! este módulo não busca nada.
 
 use std::collections::HashMap;
@@ -859,7 +859,7 @@ Nível do Item: 20
 --------
 Corrompido";
 
-    /// Monta à mão o que a Fase 6 vai buscar na rede.
+    /// Monta à mão o que o `gde-net` busca na rede.
     fn dicts() -> PtDicts {
         let pt = vec![StatGroup {
             entries: vec![

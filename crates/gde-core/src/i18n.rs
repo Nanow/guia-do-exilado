@@ -1,6 +1,7 @@
-//! Idioma da interface. Mesmas chaves do app atual (`src/app/core/i18n/*.ts`), para o porte ser mecânico.
+//! Idioma da interface. Mesmas chaves do app em Electron (`src/app/core/i18n/*.ts`, no commit `5968c5e`), para o
+//! porte ser mecânico.
 //!
-//! Os dicionários são arquivos `chave = valor` gerados de lá por `scripts/i18n-do-ts.py` e entram no
+//! Os dicionários são arquivos `chave = valor` que nasceram de lá; hoje são a fonte, se editam à mão e entram no
 //! binário com `include_str!` — nada de ler disco, e nada de texto fixo em português no código.
 
 use std::collections::HashMap;
@@ -66,12 +67,11 @@ impl UiLang {
     pub const ALL: [Self; 2] = [Self::PtBr, Self::En];
 }
 
-/// Dicionários gerados do app atual por `scripts/i18n-do-ts.py`.
+/// Os dicionários principais, vindos do app em Electron.
 const PT_BR_SOURCE: &str = include_str!("../../../assets/i18n/pt-BR.lang");
 const EN_SOURCE: &str = include_str!("../../../assets/i18n/en.lang");
 
-/// Chaves próprias do porte (bandeja, botões da janela): escritas à mão e vencem as geradas,
-/// para o gerador poder rodar de novo sem apagá-las.
+/// Chaves próprias do porte (bandeja, botões da janela): vencem as dos dicionários principais quando se repetem.
 ///
 /// Um par de arquivos por área (02/12/2026): cada tela nova escreve as suas chaves no arquivo dela, e duas
 /// telas feitas ao mesmo tempo não disputam o mesmo arquivo. Uma chave repetida em dois arquivos vale a do

@@ -44,7 +44,7 @@ impl DebugLog {
             let _ = fs::rename(&self.file, self.file.with_extension("log.old"));
         }
         let mut file = OpenOptions::new().create(true).append(true).open(&self.file)?;
-        // A linha inteira numa única escrita: no modo de atalho pelo compositor (Fase 3) existem
+        // A linha inteira numa única escrita: no modo de atalho pelo compositor existem
         // **dois** processos do Guia escrevendo aqui, e um `writeln!` com formato sai em vários
         // pedaços — as linhas dos dois acabariam embaralhadas no meio.
         file.write_all(format!("{} {text}\n", iso_now()).as_bytes())

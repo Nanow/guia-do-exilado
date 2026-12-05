@@ -2,8 +2,8 @@
 //!
 //! Porte de `src/app/core/hud-sync.service.ts`. No app atual a janela principal é a dona do estado
 //! e publica um "snapshot" para a janela do HUD, que só desenha e manda comandos de volta. O mesmo
-//! desenho vale aqui, e cai bem na regra do porte: **montar o retrato é conta**, então a Fase 4
-//! inteira do HUD se testa com `cargo test`, sem abrir janela.
+//! desenho vale aqui, e cai bem na regra do porte: **montar o retrato é conta**, então o retrato
+//! inteiro do HUD se testa com `cargo test`, sem abrir janela.
 //!
 //! O overlay não chama o núcleo: recebe [`HudSnapshot`] e devolve [`HudCommand`].
 

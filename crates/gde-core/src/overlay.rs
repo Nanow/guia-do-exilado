@@ -3,7 +3,7 @@
 //! Porte das funções de `electron/main.cjs` (`overlayZoom`, `hudSize`, `itemWidth`, `placeItemWindow`,
 //! `placeMacroWindow`, `placeRegexWindow`, `placePriceWindow`, `widgetDefaultPosition`,
 //! `defaultHudPosition`, `createHudWindow`). **Tudo aqui é conta** — nenhuma janela, nenhum sistema
-//! operacional — então a regra "conferido em 1080p e 1440p" (Fase 4 do plano) é um `cargo test`,
+//! operacional — então a regra "conferido em 1080p e 1440p", do aceite dos overlays, é um `cargo test`,
 //! não um olhar na tela.
 //!
 //! Os overlays escalam com a **altura** da tela, como o Exile-UI: 1080p = 100%, 1440p ≈ 133%,
@@ -26,8 +26,8 @@ fn round(valor: f64) -> i32 {
 /// app publicado.
 ///
 /// Abaixo de 1, o `iced_winit` 0.14 desenha o conteúdo menor que a janela (0,80 pinta 80%). **O motor dos
-/// overlays no Linux não tem esse defeito** (medido a 0,84: pinta tudo). Vale lembrar na Fase 8, porque lá
-/// os overlays são do `iced_winit`, e num 1080p o zoom nasce em 0,90.
+/// overlays no Linux não tem esse defeito** (medido a 0,84: pinta tudo). Vale lembrar quando o Windows entrar,
+/// porque lá os overlays são do `iced_winit`, e num 1080p o zoom nasce em 0,90.
 ///
 /// Os dois apps mostram tamanhos diferentes lendo o **mesmo** `hud.scale`: o arquivo continua compatível,
 /// só a aparência diverge. O `hud.scale` do jogador segue multiplicando este valor.
@@ -105,7 +105,7 @@ pub fn zoom(screen: Screen, user: f64) -> f64 {
     bruto.clamp(ZOOM_MIN, ZOOM_MAX)
 }
 
-/// Os overlays da Fase 4. Cada um tem a sua largura, o seu zoom e a sua regra de posição.
+/// Os overlays. Cada um tem a sua largura, o seu zoom e a sua regra de posição.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Overlay {
     /// O HUD da campanha: tamanho fixo, posição guardada, arrastável.
@@ -356,7 +356,7 @@ mod testes {
         assert!((zoom(QHD, 1.0) - 1.2).abs() < 1e-9);
         // 2160/1080 × 0,90 = 1,8
         assert!((zoom(UHD, 1.0) - 1.8).abs() < 1e-9);
-        // O que importa para o aceite da Fase 4: 1440p é 4/3 de 1080p, em qualquer BASE_SCALE.
+        // O que importa para o aceite dos overlays: 1440p é 4/3 de 1080p, em qualquer BASE_SCALE.
         assert!((zoom(QHD, 1.0) / zoom(FHD, 1.0) - 4.0 / 3.0).abs() < 1e-9);
     }
 
@@ -381,7 +381,7 @@ mod testes {
         }
     }
 
-    /// O aceite da Fase 4: a escala pela altura funcionando em 1080p **e** em 1440p.
+    /// O aceite dos overlays: a escala pela altura funcionando em 1080p **e** em 1440p.
     #[test]
     fn o_hud_cresce_de_1080p_para_1440p() {
         let (w_fhd, h_fhd) = hud_size(FHD, 1.0);

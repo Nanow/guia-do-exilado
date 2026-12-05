@@ -2,7 +2,7 @@
 //!
 //! Os nomes dos campos são os de hoje (`leagueStart`, `showOptionals`…): `rename_all = "camelCase"`
 //! faz a ponte, então o arquivo gravado aqui é lido pelo app em Electron e vice-versa — os dois
-//! convivem até a Fase 7 fechar.
+//! convivem (quem joga no Windows continua no app em Electron).
 //!
 //! O que não está descrito aqui (seções de versões futuras, e a seção `obs` que saiu do escopo)
 //! fica guardado em `extra` e volta para o arquivo intacto, para o app atual não perder ajustes.

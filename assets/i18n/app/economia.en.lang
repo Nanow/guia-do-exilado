@@ -1,4 +1,4 @@
-# Chaves do porte em Rust: Economia (poe.ninja, gráficos) — Fase 5b.
+# Chaves do porte em Rust: Economia (poe.ninja, gráficos).
 # Escrito à mão, como o pt-BR.lang/en.lang desta pasta. Uma chave mora num arquivo só (teste nenhuma_chave_do_porte_repetida).
 # Short month names and the day label of the 7-day chart (the Electron app's `toLocaleDateString`).
 eco.months = Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec

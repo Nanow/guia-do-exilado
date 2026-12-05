@@ -1,5 +1,5 @@
 # Chaves do porte em Rust que o app em Electron não tem no dicionário (lá ficavam no tr() do lang.cjs).
-# Este arquivo é escrito à mão e vence o dicionário gerado — scripts/i18n-do-ts.py não mexe nele.
+# Este arquivo vence o dicionário principal (assets/i18n/pt-BR.lang) quando a chave se repete.
 tray.open = Abrir o Guia
 tray.quit = Sair
 tray.tip = Guia do Exilado — companheiro do Path of Exile 2
@@ -18,7 +18,7 @@ map.sum.monsterRarity = {game:monster rarity}
 map.sum.effectiveness = {game:monster effectiveness}
 map.sum.waystones = {game:waystones}
 map.sum.revives = {game:revives}
-# Barra de estado: o que a camada Linux (Fase 3) consegue dizer sobre o jogo. O app em Electron não
+# Barra de estado: o que a camada Linux consegue dizer sobre o jogo. O app em Electron não
 # mostra o foco no rodapé — estas chaves são do porte.
 status.game.focused = PoE 2 em foco
 status.game.open = PoE 2 aberto

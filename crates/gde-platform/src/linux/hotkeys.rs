@@ -15,7 +15,7 @@
 //! - **nada é guardado** de uma tecla não configurada: o único efeito dela é mover um carimbo de
 //!   tempo (que serve ao "pausar por inatividade" do cronômetro). Nem o número da tecla fica;
 //! - **só são abertos os nós que têm alguma tecla configurada.** Um mouse "gamer" anuncia letras
-//!   para os botões programáveis — a Fase 0 caiu nessa — então o filtro é pela própria tecla do
+//!   para os botões programáveis — a prova de conceito caiu nessa — então o filtro é pela própria tecla do
 //!   atalho, que é também o mais restrito;
 //! - **existe o modo sem leitura de teclado**: [`HotkeyMode::Compositor`], em que o jogador
 //!   registra o atalho no próprio COSMIC e o compositor chama `guia-do-exilado --acao <id>`.
@@ -27,7 +27,7 @@
 //!    Capslock alternar. (Consumir exigiria `EVIOCGRAB`, que toma o teclado **inteiro** — nunca.)
 //!    No modo do compositor a tecla é consumida, como no Windows.
 //! 2. **Periférico sem fio troca de nó** ao reconectar, então os nós são reexaminados a cada 2 s,
-//!    em vez de abertos uma vez e guardados — outra lição da Fase 0.
+//!    em vez de abertos uma vez e guardados — outra lição da prova de conceito.
 
 use std::collections::HashSet;
 use std::path::PathBuf;

@@ -1,4 +1,4 @@
-# Chaves do porte em Rust: checagem de preço (overlay) e prévia do anúncio — Fase 4 e Fase 6.
+# Chaves do porte em Rust: checagem de preço (overlay) e prévia do anúncio.
 # Escrito à mão, como o pt-BR.lang/en.lang desta pasta. Uma chave mora num arquivo só (teste nenhuma_chave_do_porte_repetida).
 pcheck.ago.now = agora
 pcheck.ago.min = há {n} min

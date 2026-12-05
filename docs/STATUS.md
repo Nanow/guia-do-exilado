@@ -17,8 +17,8 @@ próprio, listado em "Onde está cada coisa".
 3. **Pouco foi usado dentro do jogo:** o HUD, em 01/12/2026 (aparecer por cima do jogo, as setas, fechar e religar,
    arrastar, o foco indo e voltando), e em 03/12/2026 duas checagens de preço, o menu de regex e os atalhos do sistema
    chegando ao Guia. O que falta conferir: [TESTES_PENDENTES.md](TESTES_PENDENTES.md).
-4. **Testes:** `cargo test --workspace --tests` com 1.490 testes passando, e `cargo clippy --workspace --all-targets -- -D
-   warnings` limpo (05/12/2026, nesta máquina, no ramo `comparador-c4-c5`).
+4. **Testes:** `cargo test --workspace --tests` com 1.489 testes passando (3 ignorados), e `cargo clippy --workspace --all-targets -- -D
+   warnings` limpo (05/12/2026, nesta máquina, no ramo `busca-upgrade-ajustes`).
 5. **Mantido por Nanow desde 02/12/2026**, em `github.com/Nanow/guia-do-exilado`. O atualizador lê as Releases daqui, e não
    as do app 0.6.0 em Electron: publicar aqui não afeta quem usa aquele app no Windows. Subir só quando o mantenedor mandar.
 
@@ -67,7 +67,8 @@ O PoB2 saiu de Ferramentas e virou uma aba própria, entre Craft e Economia, com
 - **Buscar upgrade:** o PoB2 calcula os pesos do slot, o site de trade devolve os anúncios (sem login: até 12
   modificadores numa busca de contagem, mais os atributos da build) e cada anúncio volta ao PoB2. Progresso, botão de
   parar, lista com o veredito, "Buscar por <preço>" e "Abrir em Comparar". Conferido com buscas de verdade (capacete e
-  anel, sem 429) e em captura nos dois idiomas.
+  anel, sem 429) e em captura nos dois idiomas. Ajustes do mesmo dia: o preço com o ícone da moeda, o resumo dos filtros
+  numa faixa com o botão "Mudar filtros", as setas de DPS e EHP pequenas e de traço, e os links da tela em cobre.
 
 Ficou para depois: a configuração da build (Item set, Tree set, Loadout), os perfis com código e o `pobb.in`, "Outra conta
 do PoB2", exigir ou proibir modificador, "Avaliar uma busca sua", e armas, frascos, patuás e joias na busca. **Nada foi

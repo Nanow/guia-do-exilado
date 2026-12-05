@@ -7,7 +7,7 @@
 //!   PoB2. Uma **cerca** decide o que o Lua pode abrir: só arquivos da pasta do PoB2, nunca a `userdata/` (onde fica o
 //!   `Settings.xml`, com o login do jogador na GGG) e nunca gravar nada.
 //! - [`server`]: o laço do processo `--pob`, que conversa por JSON, uma linha por mensagem ([`protocol`]). Processo à parte
-//!   porque o PoB2 ocupa uns 350 MB, que voltam todos ao sistema quando ele fecha, e uma queda do LuaJIT não derruba o app.
+//!   porque o PoB2 ocupa uns 300 MB, que voltam todos ao sistema quando ele fecha, e uma queda do LuaJIT não derruba o app.
 //! - [`client`]: o lado do app. Abre o processo na primeira chamada, espera cada resposta com prazo, abre de novo depois de
 //!   uma queda (refazendo a abertura do PoB2 e a carga da build) e fecha depois de um tempo parado.
 //!

@@ -43,7 +43,8 @@ Há três caminhos para a mesma conta:
 
 **O motor.** A primeira comparação abre o PoB2 (o processo `guia-do-exilado --pob`) e carrega a build: medido fora do jogo,
 uns 2 s para subir o PoB2 e pouco mais de 1 s para a build, e o card diz que está abrindo. As seguintes levam centésimos
-de segundo. Com 5 minutos sem comparação nem busca, o processo fecha sozinho e os ~350 MB do PoB2 voltam ao sistema (a
+de segundo. Com 1 s sem pedido, o motor coleta o lixo que o Lua do PoB2 deixou (sem isso, o processo ficava uns 60 MB
+maior). Com 5 minutos sem comparação nem busca, o processo fecha sozinho e os ~300 MB do PoB2 voltam ao sistema (a
 aba avisa enquanto ele está aberto). Se o PoB2 cair ou travar, o Guia abre outro na comparação seguinte, e as
 últimas linhas que ele escreveu vão para o `debug.log`.
 

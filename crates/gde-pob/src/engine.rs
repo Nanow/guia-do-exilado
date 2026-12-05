@@ -8,7 +8,8 @@
 //! O motor não muda a pasta do processo: caminho relativo do PoB2 é resolvido contra a pasta dele.
 //!
 //! Medido na sonda da Fase C1 com o PoB2 0.23.1: subir leva 1,4 s, carregar uma build 0,6 s, comparar um item 0,01 s, e o
-//! processo fica com uns 357 MB.
+//! processo fica com uns 357 MB. Desde 05/12/2026 o lixo do Lua é coletado com a conversa parada ([`Engine::tidy`]):
+//! medido no processo `--pob`, ele fica em 304 a 310 MB, contra 367 a 381 sem a coleta.
 //!
 //! A busca de upgrades ([`Engine::trade_query`], `lua/busca.lua`) pilota o gerador de busca do próprio PoB2
 //! (`Classes/TradeQueryGenerator.lua`) sem tela e sem rede: devolve os pesos de cada modificador do site de trade num slot.
@@ -46,6 +47,11 @@ const MAX_SLOT_BYTES: usize = 64;
 /// Quanto de cada mensagem de erro do Lua vai adiante (o rastro inteiro fica no stderr).
 const MAX_MESSAGE: usize = 600;
 
+/// Quanto o Lua pode crescer desde a última coleta de lixo antes de [`Engine::tidy`] coletar de novo. Subir o PoB2,
+/// carregar uma build e os pesos da busca passam disso; comparar um item deixa cerca de 1 MB, então a coleta vem a cada
+/// dezena de comparações, não a cada uma (ela custa 0,3 a 0,4 s de processador).
+const GC_GROWTH: usize = 16 * 1024 * 1024;
+
 /// O PoB2 aberto.
 pub struct Engine {
     lua: Lua,
@@ -53,6 +59,8 @@ pub struct Engine {
     version: Option<String>,
     build: Option<Loaded>,
     fence: Rc<Fence>,
+    /// Quanto o Lua ocupava depois da última coleta de lixo.
+    collected: usize,
 }
 
 /// A build carregada e o selo do arquivo quando foi lida (para recarregar se ele mudar).
@@ -77,7 +85,7 @@ impl Engine {
         lua.load(BRIDGE).set_name("@gde/ponte.lua").exec().map_err(|err| lua_failure(Code::PobBootFailed, &err))?;
         lua.load(SEARCH).set_name("@gde/busca.lua").exec().map_err(|err| lua_failure(Code::PobBootFailed, &err))?;
         let version = fence.roots.iter().find_map(|root| read_version(&root.join("manifest.xml")));
-        Ok(Self { lua, program, version, build: None, fence })
+        Ok(Self { lua, program, version, build: None, fence, collected: 0 })
     }
 
     pub fn program(&self) -> &Path {
@@ -90,6 +98,26 @@ impl Engine {
             version: self.version.clone(),
             build: self.build.as_ref().map(|b| b.path.clone()),
         }
+    }
+
+    /// Coleta o lixo do Lua se ele cresceu mais de [`GC_GROWTH`] desde a última coleta, e diz se coletou. O servidor
+    /// chama com a conversa parada ([`crate::server::QUIET`]), para nenhum pedido esperar por ela.
+    ///
+    /// Sem isso o LuaJIT só coleta quando o Lua dobra de tamanho, e o lixo de subir o PoB2, carregar a build e calcular os
+    /// pesos fica na memória até o processo fechar (medido em 05/12/2026: 367 a 381 MB em vez de 304 a 310).
+    pub fn tidy(&mut self) -> bool {
+        if self.lua.used_memory() < self.collected.saturating_add(GC_GROWTH) {
+            return false;
+        }
+        // Duas voltas, como o `mlua` recomenda: a primeira termina o ciclo que estava andando, a segunda leva o resto.
+        for _ in 0..2 {
+            if let Err(err) = self.lua.gc_collect() {
+                eprintln!("[pob] a coleta de lixo falhou: {}", short(&err.to_string()));
+                break;
+            }
+        }
+        self.collected = self.lua.used_memory();
+        true
     }
 
     /// Quantas aberturas de arquivo a cerca recusou desde que o PoB2 subiu (para o registro e os testes).
@@ -864,6 +892,22 @@ pub(crate) mod tests {
         assert_eq!(engine.trade_query("Helmet", None, &[], padrao).unwrap_err().code, Code::NoBuildLoaded);
         assert!(engine.ensure_build(&build).unwrap().is_some(), "volta do disco");
         assert!(engine.trade_query("Helmet", None, &[], padrao).is_ok());
+    }
+
+    #[test]
+    fn coleta_o_lixo_so_quando_o_lua_cresceu() {
+        let falso = Falso::novo("coleta");
+        let mut engine = Engine::open(&falso.programa()).unwrap();
+        engine.load_build(&falso.build(BUILD)).unwrap();
+        engine.evaluate(ELMO).unwrap();
+        assert!(!engine.tidy(), "o PoB2 de mentira é pequeno: subir, carregar e comparar não chegam ao limite");
+        // Uns 30 MB de lixo: textos numa tabela que some quando o trecho acaba.
+        engine.lua.load("local t = {} for i = 1, 200000 do t[i] = string.rep('x', 100) .. i end").exec().unwrap();
+        let antes = engine.lua.used_memory();
+        assert!(engine.tidy(), "com o Lua {} MB maior, coleta", (antes - engine.collected) >> 20);
+        assert!(engine.lua.used_memory() + GC_GROWTH < antes, "o lixo saiu");
+        assert!(!engine.tidy());
+        assert!(engine.evaluate(ELMO).is_ok(), "a build continua carregada depois da coleta");
     }
 
     #[test]

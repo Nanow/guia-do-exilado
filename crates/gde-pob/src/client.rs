@@ -17,6 +17,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use gde_core::pob::{BuildSummary, Comparison};
+use gde_core::pob_trade::{StatWeight, TradeWeights, WeightOptions};
 
 use crate::protocol::{Call, Code, Failure, Reply, Request, Response, Status};
 use crate::server::ARGUMENT;
@@ -29,7 +30,8 @@ const STDERR_IN_MESSAGE: usize = 5;
 /// Os prazos de cada chamada, contados a partir do envio.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Timeouts {
-    /// Subir o PoB2 e carregar uma build (1,4 s e 0,6 s medidos aqui; folga para máquina lenta e disco frio).
+    /// Subir o PoB2, carregar uma build (1,4 s e 0,6 s medidos aqui; folga para máquina lenta e disco frio) e calcular os
+    /// pesos da busca de upgrades de um slot.
     pub heavy: Duration,
     /// Comparar um item (0,01 s medido; pode incluir recarregar a build que o jogador salvou).
     pub light: Duration,
@@ -130,6 +132,33 @@ impl Client {
         let call = Call::Evaluate { item: item.to_owned(), build: self.build.clone() };
         match self.call(call, self.timeouts.light)? {
             Reply::Comparison(comparison) => Ok(comparison),
+            other => Err(unexpected(&other)),
+        }
+    }
+
+    /// Os pesos da busca de upgrades para um slot da build carregada, pela conta do gerador de busca do PoB2. Com `item`
+    /// (o texto do Ctrl+C do jogo, em inglês), o item fica no slot só durante a conta. `weights` vazio: os de fábrica.
+    /// Usa o prazo longo: o PoB2 calcula a build uma vez para cada modificador do slot.
+    pub fn trade_query(
+        &mut self,
+        slot: &str,
+        item: Option<&str>,
+        weights: &[StatWeight],
+        options: WeightOptions,
+    ) -> Result<TradeWeights, Failure> {
+        if self.build.is_none() {
+            return Err(Failure::new(Code::NoBuildLoaded, "nenhuma build carregada"));
+        }
+        self.ensure()?;
+        let call = Call::TradeQuery {
+            slot: slot.to_owned(),
+            item: item.map(str::to_owned),
+            build: self.build.clone(),
+            weights: weights.to_vec(),
+            options,
+        };
+        match self.call(call, self.timeouts.heavy)? {
+            Reply::TradeWeights(weights) => Ok(weights),
             other => Err(unexpected(&other)),
         }
     }

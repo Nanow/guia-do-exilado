@@ -1,5 +1,6 @@
--- PoB2 de mentira para os testes do gde-pob. Imita só o que a ponte do Guia usa (a classe Item pelo `new`, o modo BUILD
--- com a calcsTab e a itemsTab, o aviso de erro do launch) e, ao subir, tenta o que a cerca do motor tem de recusar.
+-- PoB2 de mentira para os testes do gde-pob. Imita só o que a ponte e a busca do Guia usam (a classe Item e o gerador de
+-- busca pelo `new`, o modo BUILD com a calcsTab e a itemsTab, o `main` com os avisos, a `data.powerStatList`, o aviso de
+-- erro do launch) e, ao subir, tenta o que a cerca do motor tem de recusar.
 
 local launch = {}
 SetMainObject(launch)
@@ -22,14 +23,34 @@ TENTATIVAS.require = require("falso_modulo").ok == true
 -- Um `.lua` dentro da `userdata/`: o `require` acharia pelo `?.lua` da pasta do PoB2, se não passasse pela cerca.
 TENTATIVAS.modulo_privado = (pcall(require, "userdata.segredo")) or nil
 
+-- O `main` do PoB2 (`Modules/Main.lua`): os avisos abertos e a qualidade de afixo padrão.
+main = { popups = {}, defaultItemAffixQuality = 0.5 }
+function main:OpenPopup(_, _, title)
+	table.insert(self.popups, 1, { title = title })
+	return self.popups[1]
+end
+function main:ClosePopup()
+	table.remove(self.popups, 1)
+end
+
+-- As contas que a busca pode valorizar (`Modules/Data.lua`).
+data = {
+	powerStatList = {
+		{ stat = nil, label = "Offence/Defence", ignoreForItems = true },
+		{ stat = "FullDPS", label = "Full DPS" },
+		{ stat = "Life", label = "Life" },
+		{ stat = "TotalEHP", label = "Effective Hit Pool" },
+		{ stat = "Ignorado", label = "Ignorado", ignoreForItems = true },
+	},
+}
+
 local function vida(texto)
 	return tonumber(texto:match("%+(%d+) to maximum Life")) or 0
 end
 
--- A classe Item do PoB2: só o que a ponte olha.
+-- A classe Item do PoB2: só o que a ponte e a busca olham.
 local CLASSES = { Helmets = "Helmet", Rings = "Ring", ["One Hand Maces"] = "Weapon", ["Life Flasks"] = "Flask" }
-function new(class, raw)
-	assert(class == "Item", "só a classe Item")
+local function novoItem(raw)
 	local linhas = {}
 	for linha in raw:gmatch("[^\n]+") do
 		linhas[#linhas + 1] = linha
@@ -43,11 +64,121 @@ function new(class, raw)
 		slot = slot,
 		travar = raw:find("TRAVAR", 1, true) ~= nil,
 		erro = raw:find("ERRO NA CONTA", 1, true) ~= nil,
+		erroNaBusca = raw:find("ERRO NA BUSCA", 1, true) ~= nil,
 	}
 	if slot then
 		item.base = { flask = (slot == "Flask") or nil }
 	end
 	return item
+end
+
+-- O gerador de busca do PoB2 (`Classes/TradeQueryGenerator.lua`): o caminho que a busca do Guia percorre. Cada
+-- modificador do QueryMods na categoria do slot ganha `valor × soma dos pesos das contas` (1,5 com os de fábrica), e o
+-- mínimo do grupo de pesos é metade da vida do item do slot vezes a mesma soma.
+local Gerador = {}
+Gerador.__index = Gerador
+GERADORES = 0
+local CATEGORIAS = {
+	Helmet = { "armour.helmet", "Helmet" },
+	["Ring 1"] = { "accessory.ring", "Ring" },
+	["Ring 2"] = { "accessory.ring", "Ring" },
+}
+
+local function novoGerador(queryTab)
+	GERADORES = GERADORES + 1
+	local self = setmetatable({ queryTab = queryTab, itemsTab = queryTab.itemsTab, calcContext = {} }, Gerador)
+	self.modData = LoadModule("Data/QueryMods.lua")
+	return self
+end
+
+local function somaDosPesos(options)
+	local soma = 0
+	for _, w in ipairs(options.statWeights) do
+		soma = soma + w.weightMult
+	end
+	return soma
+end
+
+function Gerador:StartQuery(slot, options)
+	ULTIMAS_OPCOES = options
+	local categoria = CATEGORIAS[slot.slotName]
+	if not categoria then
+		return
+	end
+	self.calcContext = {
+		slot = slot,
+		options = options,
+		itemCategoryQueryStr = categoria[1],
+		itemCategory = categoria[2],
+		existente = self.itemsTab.items[slot.selItemId],
+	}
+	self.calcContext.co = coroutine.create(self.ExecuteQuery)
+	self.calcContext.popup = main:OpenPopup(280, 65, "Please Wait", {})
+end
+
+function Gerador:ExecuteQuery()
+	local ctx = self.calcContext
+	if ctx.existente and ctx.existente.erroNaBusca then
+		error("busca quebrada")
+	end
+	self.modWeights = {}
+	local tipos = { "Explicit" }
+	if ctx.options.includeCorrupted then
+		tipos[2] = "Corrupted"
+	end
+	for _, tipo in ipairs(tipos) do
+		local ids = {}
+		for id in pairs(self.modData[tipo]) do
+			ids[#ids + 1] = id
+		end
+		table.sort(ids)
+		for _, id in ipairs(ids) do
+			local entrada = self.modData[tipo][id]
+			local faixa = entrada[ctx.itemCategory]
+			if faixa then
+				local valor = math.ceil((faixa.max - faixa.min) * main.defaultItemAffixQuality + faixa.min)
+				local ganho = valor * somaDosPesos(ctx.options)
+				if ganho > 0.01 then
+					table.insert(self.modWeights, { tradeModId = entrada.tradeMod.id, weight = ganho / valor, meanStatDiff = ganho })
+				end
+				-- O PoB2 pausa a cada 50 ms; o falso, a cada modificador, para a busca do Guia ter de ir até o fim.
+				coroutine.yield()
+			end
+		end
+	end
+end
+
+function Gerador:FinishQuery()
+	local ctx = self.calcContext
+	local atual = (ctx.existente and ctx.existente.vida or 0) * somaDosPesos(ctx.options)
+	table.sort(self.modWeights, function(a, b)
+		return a.meanStatDiff > b.meanStatDiff
+	end)
+	local filtros = {}
+	for i, w in ipairs(self.modWeights) do
+		if i > 35 then
+			break
+		end
+		filtros[#filtros + 1] = string.format('{"id":"%s","value":{"weight":%s}}', w.tradeModId, tostring(w.weight))
+	end
+	local json = string.format(
+		'{"query":{"filters":{"type_filters":{"filters":{"category":{"option":"%s"}}}},"status":{"option":"%s"},'
+			.. '"stats":[{"type":"weight","value":{"min":%s},"filters":[%s]}]},"sort":{"statgroup.0":"desc"}}',
+		ctx.itemCategoryQueryStr,
+		({ "securable" })[self.tradeTypeIndex] or "any",
+		tostring(atual * 0.5),
+		table.concat(filtros, ",")
+	)
+	self.requesterCallback(self.requesterContext, json, nil)
+	main:ClosePopup()
+end
+
+function new(class, arg)
+	if class == "TradeQueryGenerator" then
+		return novoGerador(arg)
+	end
+	assert(class == "Item", "só a classe Item e o gerador de busca")
+	return novoItem(arg)
 end
 
 -- O modo BUILD: a vida vem da build, e cada item muda a vida e o DPS dos lacaios pela diferença de vida dele.
@@ -86,19 +217,41 @@ end
 local function visivel()
 	return true
 end
+-- O slot do PoB2 (`Classes/ItemSlotControl.lua`): escolher o item é só guardar o id.
+local Slot = {}
+Slot.__index = Slot
+function Slot:SetSelItemId(id)
+	self.selItemId = id
+end
+local function slot(campos)
+	return setmetatable(campos, Slot)
+end
 build.itemsTab.activeItemSet = { useSecondWeaponSet = false }
 build.itemsTab.slots = {
-	Helmet = { slotName = "Helmet", selItemId = 1, shown = visivel },
-	["Ring 1"] = { slotName = "Ring 1", selItemId = 0, shown = visivel },
-	["Ring 2"] = { slotName = "Ring 2", selItemId = 0, shown = visivel },
-	["Ring 3"] = { slotName = "Ring 3", selItemId = 0, shown = function() return false end },
-	["Weapon 1"] = { slotName = "Weapon 1", selItemId = 0, weaponSet = 1, shown = visivel },
-	["Weapon 1 Swap"] = { slotName = "Weapon 1 Swap", selItemId = 0, weaponSet = 2, shown = visivel },
+	Helmet = slot({ slotName = "Helmet", selItemId = 1, shown = visivel }),
+	["Ring 1"] = slot({ slotName = "Ring 1", selItemId = 0, shown = visivel }),
+	["Ring 2"] = slot({ slotName = "Ring 2", selItemId = 0, shown = visivel }),
+	["Ring 3"] = slot({ slotName = "Ring 3", selItemId = 0, shown = function() return false end }),
+	["Weapon 1"] = slot({ slotName = "Weapon 1", selItemId = 0, weaponSet = 1, shown = visivel }),
+	["Weapon 1 Swap"] = slot({ slotName = "Weapon 1 Swap", selItemId = 0, weaponSet = 2, shown = visivel }),
 }
-build.itemsTab.items = { [1] = { name = "Elmo Velho", vida = 50 } }
+build.itemsTab.items = { [1] = { id = 1, name = "Elmo Velho", baseName = "Knight Armet", rarity = "RARE", vida = 50 } }
+build.itemsTab.itemOrderList = { 1 }
 function build.itemsTab:UpdateSockets() end
+function build.itemsTab:PopulateSlots() end
 function build.itemsTab:IsItemValidForSlot(item, slotName)
 	return item.slot ~= nil and slotName:sub(1, #item.slot) == item.slot
+end
+-- Como o do PoB2: o primeiro id livre, no fim da lista (o `true` diz para não equipar sozinho).
+function build.itemsTab:AddItem(item, noAutoEquip)
+	assert(noAutoEquip, "a busca não deixa o PoB2 equipar sozinho")
+	local id = 1
+	while self.items[id] do
+		id = id + 1
+	end
+	item.id = id
+	self.items[id] = item
+	table.insert(self.itemOrderList, id)
 end
 
 function launch:OnInit()
@@ -127,4 +280,12 @@ function launch:ShowErrMsg(fmt, ...)
 	end
 end
 
-function launch:OnFrame() end
+-- Um quadro: com a marca `buildFlag`, a build é recalculada (contado em RECALCULOS).
+RECALCULOS = 0
+function launch:OnFrame()
+	if build.buildFlag then
+		build.buildFlag = false
+		RECALCULOS = RECALCULOS + 1
+		build.calcsTab.mainOutput = saida(0)
+	end
+end

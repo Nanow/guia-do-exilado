@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use gde_core::pob::{BuildSummary, Comparison};
+use gde_core::pob_trade::{StatWeight, TradeWeights, WeightOptions};
 
 /// O que o app pede.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -29,6 +30,20 @@ pub enum Call {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         build: Option<PathBuf>,
     },
+    /// Os pesos da busca de upgrades para um slot da build (`Helmet`, `Ring 1`), pela conta do gerador de busca do PoB2.
+    /// Com `item` (o texto do Ctrl+C do jogo, em inglês), o item fica no slot só na memória, durante a conta. `weights`
+    /// vazio: os de fábrica (`FullDPS` 1,0 e `TotalEHP` 0,5). `build` como no `Evaluate`.
+    TradeQuery {
+        slot: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        item: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        build: Option<PathBuf>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        weights: Vec<StatWeight>,
+        #[serde(default)]
+        options: WeightOptions,
+    },
     /// Responde e fecha.
     Shutdown,
 }
@@ -41,6 +56,7 @@ impl Call {
             Self::Open { .. } => "open",
             Self::LoadBuild { .. } => "load_build",
             Self::Evaluate { .. } => "evaluate",
+            Self::TradeQuery { .. } => "trade_query",
             Self::Shutdown => "shutdown",
         }
     }
@@ -60,6 +76,7 @@ pub enum Reply {
     Status(Status),
     Build(BuildSummary),
     Comparison(Comparison),
+    TradeWeights(TradeWeights),
     Bye,
 }
 
@@ -142,6 +159,14 @@ pub enum Code {
     ItemParseFailed,
     /// Item que a comparação ainda não trata (frascos e talismãs: o PoB2 os compara de outro jeito).
     ItemUnsupported,
+    /// A busca pediu um slot que a build não tem.
+    SlotInvalid,
+    /// O PoB2 não monta busca para o slot (charm, o item do slot sem categoria no site).
+    SlotUnsupported,
+    /// O item copiado não cabe no slot da busca.
+    BaselineInvalid,
+    /// O PoB2 não tem o `Data/QueryMods.lua`, a lista de modificadores do site de trade (o Guia não deixa o PoB2 baixar).
+    QueryModsMissing,
     CalcFailed,
     InvalidInput,
     UnknownMethod,
@@ -176,6 +201,38 @@ mod tests {
         assert_eq!(ping.call, Call::Ping, "sem parâmetros");
         let sem_build = serde_json::from_str::<Request>(r#"{"id":2,"method":"evaluate","params":{"item":"x"}}"#).unwrap();
         assert_eq!(sem_build.call, Call::Evaluate { item: "x".into(), build: None });
+        let busca = Request {
+            id: 8,
+            call: Call::TradeQuery {
+                slot: "Ring 1".into(),
+                item: None,
+                build: Some("/b.xml".into()),
+                weights: vec![StatWeight::new("Life", 2.0)],
+                options: WeightOptions::default(),
+            },
+        };
+        assert_eq!(
+            serde_json::to_value(&busca).unwrap(),
+            json!({ "id": 8, "method": "trade_query", "params": {
+                "slot": "Ring 1",
+                "build": "/b.xml",
+                "weights": [{ "stat": "Life", "weight": 2.0 }],
+                "options": { "include_corrupted": true, "include_runes": false }
+            } })
+        );
+        assert_eq!(busca.call.method(), "trade_query");
+        let minima = serde_json::from_str::<Request>(r#"{"id":9,"method":"trade_query","params":{"slot":"Helmet"}}"#).unwrap();
+        assert_eq!(
+            minima.call,
+            Call::TradeQuery {
+                slot: "Helmet".into(),
+                item: None,
+                build: None,
+                weights: Vec::new(),
+                options: WeightOptions::default(),
+            },
+            "só o slot: o resto cai no padrão"
+        );
         assert!(serde_json::from_str::<Request>(r#"{"id":3,"method":"apagar_tudo"}"#).is_err(), "método desconhecido");
     }
 

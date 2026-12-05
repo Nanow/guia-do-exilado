@@ -99,6 +99,13 @@ const AUG_CLASSES: &[&str] = &[
     "Talismans",
 ];
 
+/// Categoria do site de trade (`armour.helmet`) → classe do item, como o jogo escreve na linha `Item Class:`
+/// (`Helmets`). O contrário da tabela da checagem de preço; `None` para categoria que o jogo não tem como classe
+/// (`weapon.one`, `jewel.abyss`...).
+pub fn class_of_category(category: &str) -> Option<&'static str> {
+    CLASS_TO_CATEGORY.iter().find(|(_, categoria)| *categoria == category).map(|(classe, _)| *classe)
+}
+
 /// Tipo de equipamento para o editor de runas; `None` quando a peça não aceita runa.
 pub fn aug_category_of(item_class: &str) -> Option<String> {
     if !AUG_CLASSES.contains(&item_class) {

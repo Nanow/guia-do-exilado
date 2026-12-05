@@ -1,7 +1,8 @@
 //! Progresso guardado em `state.json`, no **mesmo formato do app atual** (`PersistedState` de
 //! `models.ts` e os padrões de `state.service.ts`).
 //!
-//! Os dois apps leem o mesmo arquivo até a Fase 7 fechar, então os nomes dos campos são os de hoje.
+//! Os dois apps leem o mesmo arquivo (o app em Electron continua no Windows), então os nomes dos campos são
+//! os de hoje.
 
 use serde::{Deserialize, Serialize};
 

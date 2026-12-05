@@ -4,7 +4,7 @@
 //! `tests/itens/README.md`. Este arquivo passa cada um pelo caminho completo do app — ler o item,
 //! montar a busca de preço, ler o waystone — e confere o resultado contra o que o item diz.
 //!
-//! É o que o aceite da Fase 2 pede. O que ainda falta: um item copiado de um cliente **em
+//! É o que o aceite do núcleo (`gde-core`) pede. O que ainda falta: um item copiado de um cliente **em
 //! português**. O item em português daqui é montado com a tabela oficial de textos do cliente em
 //! pt-BR, não copiado de um cliente de verdade.
 
@@ -192,7 +192,8 @@ fn a_rolagem_com_casa_decimal_e_lida() {
 }
 
 /// Defeito do app em Electron, confirmado com item de verdade: o `(augmented)` no meio da linha de
-/// exigências faz o atributo se perder. O porte mantém igual; está em `docs/MIGRACAO_RUST.md`, Fase 3.
+/// exigências faz o atributo se perder. O porte mantém igual; está em `docs/MIGRACAO_RUST.md`, nas pendências
+/// conhecidas do Linux.
 #[test]
 fn o_augmented_no_meio_da_exigencia_come_o_atributo() {
     let item = ler(ARMADURA);

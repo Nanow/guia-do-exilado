@@ -12,8 +12,10 @@ fases que faltam, o checklist de paridade, os riscos e as decisões que esperam 
 do repositório, com o relato de cada fase (medições, achados, a ordem das coisas). Esse relato não foi guardado: o que dele
 ainda importa está aqui ou nos documentos abaixo.
 
-**Numeração.** Desde 03/12/2026 as fases que faltam começam em **1**. "Fase N" em comentários do código, em commits e em
-documentos de antes é a numeração antiga (0 a 9): a tradução está em [O que já foi feito](#o-que-já-foi-feito).
+**Numeração.** Desde 03/12/2026 as fases que faltam começam em **1**. "Fase N" em commits e no histórico (`CHANGELOG.md`,
+`releases/`) de antes é a numeração antiga (0 a 9): a tradução está em [O que já foi feito](#o-que-já-foi-feito). Os
+comentários do código e os documentos trocaram a numeração antiga pelo nome em 05/12/2026 ("a camada Linux", "os
+overlays", "quando o Windows entrar").
 
 | Assunto | Onde |
 | --- | --- |
@@ -172,7 +174,7 @@ Medido no COSMIC (Pop!_OS 24.04, Wayland), com o jogo pelo Proton:
 
 | Fase | O quê | Tamanho | Depende de |
 | --- | --- | --- | --- |
-| 1 | Arrumar o que sobrou do corte | P | o trabalho do Windows entrar no `main` (só a troca dos comentários) |
+| 1 | Arrumar o que sobrou do corte | P | **feita** (05/12/2026) |
 | 2 | Conferir no jogo e fechar os aceites | M | o mantenedor jogando |
 | 3 | Pendências conhecidas do Linux | M | decisões do mantenedor, item a item |
 | 4 | Windows | G | o mantenedor querer; o teste final pede um Windows |
@@ -185,15 +187,18 @@ com as outras, como já anda.
 O que ficou dos passos 6 e 7 da antiga Fase 9, e duas arrumações da mesma natureza.
 
 - [x] O plano entra em `docs/`, e os comentários que o citavam apontam para ele ou dizem a decisão (03/12/2026).
-- [ ] **`scripts/i18n-do-ts.py`:** gerava os `.lang` a partir dos `.ts` do Angular, que só existem no git
-      (`git show 5968c5e:src/app/core/i18n/pt-BR.ts`). Hoje os `.lang` são a fonte e se editam à mão. Apagar o script ou
-      marcá-lo como histórico.
-- [ ] **"Fase N" da numeração antiga** nos comentários do código e nos documentos (~115 menções; 24 são "Fase 8", o
-      Windows). Trocar pelo nome ("quando o Windows entrar", "a camada Linux"), que não muda quando as fases mudam.
-      Esperar o trabalho do Windows entrar no `main`, porque ele mexe nos mesmos arquivos. Os arquivos novos desse trabalho
-      (`machine.rs`, `unported.rs`, `game_window.rs`, `vk.rs`) e as linhas escritas nele já usam o nome.
-- [ ] **Actions do GitHub:** `checkout`, `cache`, `upload-artifact` e `download-artifact` na `@v4` usam o Node 20, que o
-      GitHub já força para o Node 24 (aviso visto na execução da `v0.7.0`). Subir as versões.
+- [x] **`scripts/i18n-do-ts.py`:** gerava os `.lang` a partir dos `.ts` do Angular, que só existem no git
+      (`git show 5968c5e:src/app/core/i18n/pt-BR.ts`). Hoje os `.lang` são a fonte e se editam à mão. **Apagado**
+      (05/12/2026); continua no git (`git show 5418c00:scripts/i18n-do-ts.py`), e os comentários que o citavam dizem que
+      os `.lang` nasceram do app em Electron.
+- [x] **"Fase N" da numeração antiga** nos comentários do código e nos documentos. Trocados pelo nome ("quando o Windows
+      entrar", "a camada Linux", "os overlays", "a prova de conceito"), que não muda quando as fases mudam (05/12/2026,
+      103 trocas, depois de o preparo do Windows entrar no `main`). Ficaram os "Fase N" da numeração nova (1 a 4), os do
+      comparador (C1 a C6) e as fases dos estudos (`ESTUDO_CRAFT.md`, `ESTUDO_PRICE_CHECK.md`), que são deles.
+- [x] **Actions do GitHub:** `checkout`, `cache`, `upload-artifact` e `download-artifact` na `@v4` usam o Node 20, que o
+      GitHub já força para o Node 24 (aviso visto na execução da `v0.7.0`). **Subidas** (05/12/2026) para `checkout@v7`,
+      `cache@v6`, `upload-artifact@v7` e `download-artifact@v8`, todas no Node 24; nenhuma mudança delas afeta o jeito
+      como os workflows as usam. Ainda não rodaram no GitHub: a próxima tag é o teste.
 
 **Aceite:** nenhum "Fase N" da numeração antiga fora deste arquivo e do histórico (`CHANGELOG.md`, `releases/`); testes e
 clippy limpos.
@@ -423,9 +428,8 @@ pela Fase 2 e no Windows pela Fase 4.
    nada?
 2. **`malloc_trim` ao fechar a janela:** levaria a bandeja de ~40 para ~30 MB, mas exige `unsafe`. O formato do crate do
    Windows (um crate pequeno, só daquele sistema) serviria para um crate só do Linux.
-3. **O `scripts/i18n-do-ts.py`:** apagar ou guardar como histórico (Fase 1).
-4. **Assinar o `.exe`** do Windows, para o aviso do SmartScreen: custa dinheiro (Fase 4).
-6. **Os defeitos que o porte corrigiu continuam na 0.6.0 em Electron**, que é o que roda no Windows: nomes de missão em
+3. **Assinar o `.exe`** do Windows, para o aviso do SmartScreen: custa dinheiro (Fase 4).
+4. **Os defeitos que o porte corrigiu continuam na 0.6.0 em Electron**, que é o que roda no Windows: nomes de missão em
    português trocados, a revelação do profanado vazia, o cronômetro contando o tempo de mapa e encerrando a campanha no
    endgame, e leituras de item (sem identificação em português, tier `(Ranque: #)` e `(Tier: #, Lvl: #)`, `Twice
    Corrupted`, `Item Class: Tablet`, o tier da waystone). O código está no commit `5968c5e`; mexer lá só a pedido.

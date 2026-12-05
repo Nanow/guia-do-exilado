@@ -1,23 +1,23 @@
 //! Junta tudo: estado, mensagens e a volta da janela principal.
 //!
-//! O que a Fase 1 resolve aqui: abrir a janela, trocar de aba, trocar o idioma, gravar os ajustes
+//! O que se resolve aqui: abrir a janela, trocar de aba, trocar o idioma, gravar os ajustes
 //! no mesmo `config.json` do app atual, viver na bandeja e aceitar uma instância só.
 //!
 //! **Cada tela é dona das suas mensagens e do seu estado.** Aqui ficam só as mensagens do app
 //! inteiro — janela, abas, bandeja, pulso — e a raiz embrulha as das telas
 //! (`Message::Settings(settings::Message)`), atendendo o que a tela não pode fazer sozinha
-//! (`settings::Action`). Sem isso, `app.rs` chegaria à Fase 5 com centenas de mensagens numa lista
+//! (`settings::Action`). Sem isso, `app.rs` teria centenas de mensagens numa lista
 //! só, um `update` de milhares de linhas, e toda tela recompilando a cada mexida em qualquer outra.
 //!
 //! **A bandeja e a camada de sistema são guardadas pelo contrato** ([`TrayIcon`], [`Platform`]),
 //! não pela implementação. Este arquivo não sabe em qual sistema está rodando: quem sabe é o [`crate::machine`], e o
 //! Windows entra lá sem mexer aqui.
 //!
-//! A Fase 3 acrescentou o **pulso**: a cada 250 ms o app pergunta ao `gde-platform` quem está em
+//! A camada Linux acrescentou o **pulso**: a cada 250 ms o app pergunta ao `gde-platform` quem está em
 //! foco e o que o `Client.txt` escreveu, e a barra de estado mostra o resultado. As ações que
-//! dependem disso (HUD, macros, preço) são das fases 4 a 6.
+//! dependem disso são o HUD, as macros e o preço.
 //!
-//! A Fase 4 trocou o **motor**: o app roda em `iced::daemon`, não em `iced::application`. Lá dentro
+//! Os overlays trocaram o **motor**: o app roda em `iced::daemon`, não em `iced::application`. Lá dentro
 //! a única diferença entre os dois é o que `Program::window()` devolve (`None` no daemon), e dela
 //! saem as três coisas que os overlays precisam: o `view`, o `title` e o **zoom** passam a receber
 //! o id da janela — o zoom do HUD não é o do popup de item —, nenhuma janela nasce sozinha e
@@ -298,7 +298,7 @@ impl Outside {
     ///
     /// Com o `daemon` o processo não morre quando a última janela fecha, então quem responde `true`
     /// aqui **tem** de passar pelo [`App::quit`]. O `match` é fechado de propósito: a saída do
-    /// Windows, que a Fase 8 acrescenta, não compila sem ser classificada aqui.
+    /// Windows, quando ele entrar, não compila sem ser classificada aqui.
     pub const fn quits(&self) -> bool {
         match self {
             Self::Quit => true,
@@ -377,7 +377,7 @@ pub enum Message {
     UpgradeUrl(Option<Result<String, gde_net::NetError>>),
     /// A busca de pedras-guia da aba Mapas voltou do site de trade: o endereço para abrir, ou o erro.
     MapTrade(Result<String, gde_net::NetError>),
-    /// Mensagem do atualizador (Fase 6).
+    /// Mensagem do atualizador.
     Updates(updates::Message),
     /// Pulso da camada de sistema: foco do jogo e leitura do `Client.txt`.
     Pulse,
@@ -398,7 +398,7 @@ pub enum Message {
 pub enum Surface {
     /// A janela principal: cabeçalho, abas, conteúdo e barra de estado.
     Main,
-    /// Um dos sete overlays da Fase 4 (HUD, item, macros, regex, preço, alarme, nota).
+    /// Um dos sete overlays (HUD, item, macros, regex, preço, alarme, nota).
     Overlay(overlay::Overlay),
 }
 
@@ -435,10 +435,10 @@ pub struct App {
     motor_used: Option<Instant>,
     /// Um pedido para fechar o motor parado está a caminho.
     motor_closing: bool,
-    /// A rede (Fase 6): site de trade e poe.ninja, pelo contrato. Bloqueante — os pedidos saem por
+    /// A rede: site de trade e poe.ninja, pelo contrato. Bloqueante — os pedidos saem por
     /// [`crate::net_task::blocking`], fora da thread da interface.
     net: std::sync::Arc<dyn gde_net::TradeApi>,
-    /// O atualizador (Fase 6): a última Release do GitHub e, no AppImage, a troca no lugar.
+    /// O atualizador: a última Release do GitHub e, no AppImage, a troca no lugar.
     updates: updates::State,
     /// As passadas pelos mapas e as opções da busca.
     map_log: MapLog,
@@ -485,7 +485,7 @@ pub struct App {
     log: DebugLog,
     /// O ícone na bandeja, pelo contrato. `None` onde o ambiente não tem suporte a SNI.
     tray: Option<Box<dyn TrayIcon>>,
-    /// A camada de sistema (Fase 3), pelo contrato. `None` onde ela não subiu — o app roda sem,
+    /// A camada de sistema, pelo contrato. `None` onde ela não subiu — o app roda sem,
     /// só sem saber do jogo.
     platform: Option<Box<dyn Platform>>,
     /// Leitura do `Client.txt` e o que ela conta sobre o personagem.
@@ -547,7 +547,7 @@ impl App {
         self.settings.set_hotkey_report(report);
     }
 
-    /// Atende o que a tela de Configurações não resolve sozinha (Fase 5c).
+    /// Atende o que a tela de Configurações não resolve sozinha.
     fn settings_action(&mut self, action: settings::Action) -> Task<Message> {
         match action {
             settings::Action::None => {}
@@ -643,7 +643,7 @@ impl App {
 
     /// Repassa os eventos do log para o estado do jogo e para o progresso.
     ///
-    /// O guia e o cronômetro já agem sobre eles; o contador de mapas e o HUD são das fases 4 a 6.
+    /// O guia, o cronômetro e o contador de mapas agem sobre eles.
     fn apply_log(&mut self, eventos: Vec<gde_platform::LogEvent>) {
         let personagem = self.config.log.character.clone();
         let agora = now_ms();
@@ -2088,7 +2088,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
 fn view(app: &App, window: window::Id) -> Element<'_, Message> {
     match app.surface(window) {
         Surface::Main => main_view(app),
-        // No Linux os overlays são de outro motor; aqui eles só existem na Fase 8 (Windows).
+        // No Linux os overlays são de outro motor; aqui eles só existem no Windows, quando ele entrar.
         Surface::Overlay(_) => container(Column::new()).into(),
     }
 }
@@ -2201,7 +2201,7 @@ fn main_view(app: &App) -> Element<'_, Message> {
         ),
         shell::banner_layer(theme, pace),
     ];
-    // A Ajuda (Fase 5c) é um painel por cima de tudo, como o diálogo do app atual.
+    // A Ajuda é um painel por cima de tudo, como o diálogo do app atual.
     if !app.settings.help_open() {
         return layers.into();
     }
@@ -2267,7 +2267,7 @@ fn subscription(app: &App) -> Subscription<Message> {
         window::close_events().map(Message::WindowClosed),
         iced::event::listen_with(window_event),
         Subscription::run(outside_events),
-        // O pulso da Fase 3: foco do jogo e `Client.txt`.
+        // O pulso: foco do jogo e `Client.txt`.
         iced::time::every(PULSE).map(|_| Message::Pulse),
     ];
     // O atualizador confere de novo a cada 6 h, como o app em Electron.
@@ -2412,7 +2412,7 @@ pub fn run() -> iced::Result {
         machine::bridge_instance(requests, outside_sender.clone(), log.clone());
     }
 
-    // A camada de sistema desta máquina (Fase 3), devolvida pelo contrato.
+    // A camada de sistema desta máquina, devolvida pelo contrato.
     let machine::System { tray, platform, overlays } = machine::start_system(&log, &config, &outside_sender);
 
     park_outside(outside_receiver);
@@ -2446,7 +2446,7 @@ pub fn run() -> iced::Result {
     // Captura é da janela principal: nenhum overlay aparece por cima dela.
     let overlays = if snapshot.is_some() { None } else { overlays };
 
-    // A rede (Fase 6): as listas do site de trade vão para `price-data/`, a mesma pasta do app em Electron.
+    // A rede: as listas do site de trade vão para `price-data/`, a mesma pasta do app em Electron.
     let net: std::sync::Arc<dyn gde_net::TradeApi> = {
         let registro = log.clone();
         std::sync::Arc::new(
@@ -3287,7 +3287,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Fase 5c: as Configurações levam aos Ajustes de cada aba, a Ajuda leva aos atalhos, e a tecla capturada e o
+    /// As Configurações levam aos Ajustes de cada aba, a Ajuda leva aos atalhos, e a tecla capturada e o
     /// modo dos atalhos vão para o arquivo.
     #[test]
     fn as_configuracoes_levam_aos_ajustes_e_gravam_os_atalhos() {
@@ -3498,7 +3498,7 @@ mod tests {
     /// percorrendo todos os pedidos de fora: o que diz encerrar encerra (devolve o `iced::exit()`,
     /// que é uma unidade de trabalho, e marca o app como saindo), e o que não diz deixa o app vivo.
     ///
-    /// A Fase 8 acrescenta a saída do Windows: o `match` de [`Outside::quits`] não compila sem
+    /// A saída do Windows, quando ele entrar, também: o `match` de [`Outside::quits`] não compila sem
     /// classificá-la, e aí ela cai aqui.
     #[test]
     fn toda_saida_passa_pelo_exit() {
@@ -4083,7 +4083,7 @@ mod tests {
         assert!(fora.is_empty(), "termo do jogo escrito direto:\n{}", fora.join("\n"));
     }
 
-    // ── rede (Fase 6) ──
+    // ── rede ──
 
     /// A Economia pede as ligas na primeira vez que a aba abre, e só nela.
     #[test]
@@ -4109,7 +4109,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    // ── Ferramentas: os alarmes no HUD e os widgets (Fase 5c) ──
+    // ── Ferramentas: os alarmes no HUD e os widgets ──
 
     #[test]
     fn o_alarme_chega_ao_hud_e_ao_widget_e_o_botao_do_widget_volta() {

@@ -18,7 +18,7 @@ próprio, listado em "Onde está cada coisa".
    arrastar, o foco indo e voltando), e em 03/12/2026 duas checagens de preço, o menu de regex e os atalhos do sistema
    chegando ao Guia. O que falta conferir: [TESTES_PENDENTES.md](TESTES_PENDENTES.md).
 4. **Testes:** `cargo test --workspace --tests` com 1.492 testes passando (3 ignorados), e `cargo clippy --workspace --all-targets -- -D
-   warnings` limpo (05/12/2026, nesta máquina, no ramo `c6-documentos`).
+   warnings` limpo (05/12/2026, nesta máquina, no ramo `fase-1-sobras-do-corte`).
 5. **Mantido por Nanow desde 02/12/2026**, em `github.com/Nanow/guia-do-exilado`. O atualizador lê as Releases daqui, e não
    as do app 0.6.0 em Electron: publicar aqui não afeta quem usa aquele app no Windows. Subir só quando o mantenedor mandar.
 
@@ -80,6 +80,13 @@ usado dentro do jogo** (a C6, com o mantenedor: [TESTES_PENDENTES.md](TESTES_PEN
 onde vem cada número, a regra do veredito, a busca e o que não é avaliado); a aba PoB2 e o card na ARQUITETURA, na
 SEGURANCA, nas LIMITACOES, no README e na visão por aba; os créditos no NOTICE (o PoB2, as ideias da PR #2 do `upstream` e
 o Rusty PoB, de quem nenhum código foi copiado) e na tela Sobre.
+
+## Fase 1 do plano feita (05/12/2026)
+
+As sobras do corte ([MIGRACAO_RUST.md](MIGRACAO_RUST.md), "Fase 1"): o `scripts/i18n-do-ts.py` saiu (os `.lang` são a
+fonte desde o corte; o script continua no git); as Actions do GitHub subiram para as versões do Node 24 (`checkout@v7`,
+`cache@v6`, `upload-artifact@v7`, `download-artifact@v8`), **ainda sem rodar no GitHub**; e os "Fase N" da numeração
+antiga nos comentários do código viraram nomes ("a camada Linux", "os overlays", "quando o Windows entrar").
 
 ## PoB2 (Alpha), 04/12/2026, sem teste no jogo
 

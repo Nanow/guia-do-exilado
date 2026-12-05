@@ -1,4 +1,4 @@
-# Dicionario pt-BR — gerado por scripts/i18n-do-ts.py a partir de pt-BR.ts.
+# Dicionário pt-BR. Nasceu do pt-BR.ts do app em Electron (commit 5968c5e); hoje é a fonte e se edita à mão.
 app.name = Guia do Exilado
 nav.campaign = Campanha
 nav.profit = Profit Calculator

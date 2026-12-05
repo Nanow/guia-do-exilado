@@ -4,7 +4,7 @@
 //! Exiled Exchange 2 (MIT).
 //!
 //! As listas do site (modificadores, itens, moedas) vêm da rede e são guardadas em disco por 12 h —
-//! isso é da Fase 6. Aqui elas são só entrada: [`PriceData::new`] recebe o JSON já lido e monta os
+//! isso é do `gde-net`. Aqui elas são só entrada: [`PriceData::new`] recebe o JSON já lido e monta os
 //! índices; nada neste módulo busca nada.
 
 use std::collections::HashMap;

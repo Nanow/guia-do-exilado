@@ -1,4 +1,4 @@
-//! O caminho inteiro da Fase 3: linha do `Client.txt` → `gde-platform` → regras do `gde-core`.
+//! O caminho inteiro da camada Linux: linha do `Client.txt` → `gde-platform` → regras do `gde-core`.
 //!
 //! É o teste que prova que as duas metades se encaixam: o observador do log produz exatamente os
 //! eventos que o núcleo já esperava (`guide_engine::on_area/on_login/on_death`,

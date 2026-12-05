@@ -30,7 +30,7 @@ dirs = "7"
 # `default-features = false` tira o tokio: o ksni roda no async-io e o iced tem o executor dele.
 ksni = { version = "0.3", default-features = false, features = ["blocking", "async-io"] }
 image = { version = "0.25", default-features = false, features = ["png", "webp"] }
-# Fase 3 — camada Linux. Todos MIT/Apache: o crate `cosmic-protocols` é GPL-3 e fica de fora (§2).
+# Camada Linux. Todos MIT/Apache: o crate `cosmic-protocols` é GPL-3 e fica de fora (§2).
 # `evdev` lê o teclado (atalho global) e cria o teclado virtual (uinput); `x11rb` lê a janela em
 # foco pelo XWayland, que é como o PoE 2 roda sob Proton.
 evdev = "0.13"
@@ -39,11 +39,11 @@ arboard = { version = "3", default-features = false, features = ["wayland-data-c
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
-# Fase 4 — os overlays, por `wlr-layer-shell`. Sem os recursos padrão: o único é detectar tema claro.
+# Os overlays, por `wlr-layer-shell`. Sem os recursos padrão: o único é detectar tema claro.
 iced_layershell = { version = "0.19.1", default-features = false }
 # A área de transferência do iced, na cópia de `vendor/`: só para desligá-la na saída (`overlays` não a usa).
 clipboard_wayland = "0.2.2"
-# Fase 6 — rede. Bloqueante e sem tokio, como o resto do app; TLS pelo rustls (nada de OpenSSL do sistema, que
+# Rede. Bloqueante e sem tokio, como o resto do app; TLS pelo rustls (nada de OpenSSL do sistema, que
 # o AppImage teria de carregar). `gzip` porque as listas do site de trade passam de 1 MB.
 ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
 # O SHA-256 do atualizador (RustCrypto, MIT/Apache-2.0).
@@ -65,7 +65,7 @@ mlua = { version = "0.12.3", features = ["luajit", "vendored"] }
 
 # ─────────────────────────── lints do workspace ───────────────────────────
 # O clippy já passava limpo por disciplina de quem escreve. Daqui em diante é a máquina que cobra:
-# `cargo clippy --workspace --all-targets` é a porta, e na CI da Fase 7 entra com `-D warnings`.
+# `cargo clippy --workspace --all-targets` é a porta, e na CI entra com `-D warnings`.
 
 [workspace.lints.rust]
 # Zero `unsafe` em 22 mil linhas, inclusive com evdev, uinput, x11rb e wayland dentro — tudo pelos

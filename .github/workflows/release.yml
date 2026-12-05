@@ -10,7 +10,8 @@
 #   - o commit da tag já no `main`.
 # Se alguma dessas falhar, nada é compilado: apagar a tag, corrigir e enviar a tag de novo.
 #
-# Nunca rodou no GitHub: os passos de conferência foram rodados à mão nesta máquina (03/12/2026).
+# Rodou no GitHub nas Releases v0.7.0 e v0.8.0. Os passos de conferência também foram rodados à mão nesta máquina
+# (03/12/2026).
 
 name: Release
 
@@ -31,7 +32,7 @@ jobs:
     name: Tag, versão e notas
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # O histórico inteiro, para saber se o commit da tag está no main.
           fetch-depth: 0
@@ -81,9 +82,9 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: guia-do-exilado-linux
           path: dist

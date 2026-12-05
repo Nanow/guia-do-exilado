@@ -184,7 +184,7 @@ Com o jogo fechado há 30 s e nada à vista, o processo dos overlays é dispensa
 | Pasta | O que é |
 | --- | --- |
 | `data/` | Os dados do jogo (guia, áreas, gemas, missões, nomes em português, modificadores, craft, builds, guias), embutidos com `include_str!` |
-| `i18n/` | `pt-BR.lang` e `en.lang` (`chave = valor`), e em `app/` as chaves escritas à mão, um par de arquivos por área. Os dois primeiros nasceram dos dicionários do app em Electron (`scripts/i18n-do-ts.py`); sem o código antigo, eles são a fonte e se editam à mão |
+| `i18n/` | `pt-BR.lang` e `en.lang` (`chave = valor`), e em `app/` as chaves escritas à mão, um par de arquivos por área. Os dois primeiros nasceram dos dicionários do app em Electron (o conversor, `scripts/i18n-do-ts.py`, saiu em 05/12/2026 e está no git); sem o código antigo, eles são a fonte e se editam à mão |
 | `fontes/` | Cinzel e EB Garamond (SIL OFL), embutidas |
 | `arte/` · `guias/` · `builds/` | Ilustrações dos atos, capas dos guias e das builds, em WebP |
 | `icons/` | Ícones dos itens do jogo (WebP sem perda, 4,7 MB), embutidos pelo `build.rs` do `gde-ui` — um ícone novo na pasta entra sem mexer no código |

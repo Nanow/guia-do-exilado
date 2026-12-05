@@ -50,7 +50,7 @@ pub struct CopiedItem {
     text: String,
     item: ParsedItem,
     /// Veio de um cliente em português, e os modificadores ficaram em português: a lista que os traduz é do
-    /// site de trade (Fase 6).
+    /// site de trade (pelo `gde-net`).
     portuguese: bool,
 }
 

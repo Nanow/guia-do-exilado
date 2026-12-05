@@ -1,6 +1,6 @@
 //! Mostra quem está em primeiro plano e qual regra reconheceria o jogo.
 //!
-//! É a conferência da outra metade da Fase 3: abra o PoE 2 com isto rodando e veja a estratégia
+//! É a conferência da outra metade da camada Linux: abra o PoE 2 com isto rodando e veja a estratégia
 //! (`via`) que valeu, igual ao que vai para o `debug.log`.
 //!
 //! **Não lê teclado nem envia tecla nenhuma** — só olha propriedade de janela.

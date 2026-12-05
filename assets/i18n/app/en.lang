@@ -1,5 +1,5 @@
 # Keys the Electron app keeps in lang.cjs's tr() instead of the dictionary.
-# Hand-written: it wins over the generated dictionary, and scripts/i18n-do-ts.py never touches it.
+# It wins over the main dictionary (assets/i18n/en.lang) when a key is repeated.
 tray.open = Open the Guide
 tray.quit = Quit
 tray.tip = Guia do Exilado — a Path of Exile 2 companion
@@ -18,7 +18,7 @@ map.sum.monsterRarity = {game:monster rarity}
 map.sum.effectiveness = {game:monster effectiveness}
 map.sum.waystones = {game:waystones}
 map.sum.revives = {game:revives}
-# Status bar: what the Linux layer (phase 3) can tell about the game. The Electron app does not show
+# Status bar: what the Linux layer can tell about the game. The Electron app does not show
 # focus in the footer — these keys belong to the port.
 status.game.focused = PoE 2 focused
 status.game.open = PoE 2 open

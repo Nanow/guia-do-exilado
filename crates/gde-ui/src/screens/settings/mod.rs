@@ -1,4 +1,4 @@
-//! Configurações — porte de `pages/settings`, completo na Fase 5c (02/12/2026).
+//! Configurações — porte de `pages/settings`, completo desde 02/12/2026.
 //!
 //! As oito seções do app atual, menos a Transmissão (OBS), que saiu do escopo da migração:
 //!
@@ -249,7 +249,7 @@ pub struct Facts<'a> {
     pub log_file: Option<&'a Path>,
     /// Janela do jogo aberta. `None` = não deu para consultar.
     pub game_open: Option<bool>,
-    /// O atualizador (Fase 6), para o cartão da seção Versão. `None` nos testes e exemplos sem atualizador.
+    /// O atualizador, para o cartão da seção Versão. `None` nos testes e exemplos sem atualizador.
     pub updates: Option<&'a crate::updates::State>,
     /// Os dados do jogo que o app já tem abertos: os nomes oficiais no idioma do jogo (prévia, moedas do preço).
     /// Antes a tela abria uma segunda cópia, que ficava até o app sair. `None` = os nomes saem em inglês.

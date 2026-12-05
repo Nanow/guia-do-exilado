@@ -89,8 +89,8 @@ mod testes {
         assert_eq!(classify_nodes(&[ErrorKind::NotFound, ErrorKind::PermissionDenied]), Door::Denied);
     }
 
-    /// Nesta máquina a Fase 0 mediu as duas abertas; em outra pode não estar. O que se confere é que a pergunta
-    /// responde sem travar nem derrubar o teste.
+    /// Nesta máquina a prova de conceito mediu as duas abertas; em outra pode não estar. O que se confere é que a
+    /// pergunta responde sem travar nem derrubar o teste.
     #[test]
     fn a_pergunta_responde() {
         let access = probe();

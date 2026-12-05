@@ -1,7 +1,7 @@
 //! Mostra o que o `Client.txt` desta máquina conta ao núcleo do app.
 //!
-//! Serve para conferir a Fase 3 com o jogo de verdade: o observador acha o arquivo, lê o fim dele
-//! e repassa os eventos para o `gde-core` — exatamente o que a aba Campanha vai consumir na Fase 5.
+//! Serve para conferir a camada Linux com o jogo de verdade: o observador acha o arquivo, lê o fim dele
+//! e repassa os eventos para o `gde-core` — exatamente o que a aba Campanha consome.
 //!
 //! Rodar:  cargo run -p gde-platform --example log            (só o estado de agora)
 //!         cargo run -p gde-platform --example log -- 120      (e acompanha por 120 s, jogando)

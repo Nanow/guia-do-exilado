@@ -1147,7 +1147,7 @@ pub fn farm_preset_id(cfg: &config::MapInfo) -> &'static str {
 /// Uma passada por um mapa do atlas.
 ///
 /// Os nomes dos campos são os do app atual, que guarda isto no `localStorage`. O porte não tem
-/// `localStorage`; **onde** o arquivo fica é decisão da tela (Fase 5), e por isso o tipo só carrega
+/// `localStorage`; **onde** o arquivo fica é decisão da tela, e por isso o tipo só carrega
 /// o dado.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]

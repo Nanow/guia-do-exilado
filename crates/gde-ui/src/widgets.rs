@@ -432,7 +432,7 @@ pub enum Icon {
     Minimize,
     /// Esconder na bandeja.
     Hide,
-    // ── Fase 4: os ícones do HUD e dos overlays ──
+    // ── Os ícones do HUD e dos overlays ──
     /// Passo anterior.
     ChevronLeft,
     /// Passo seguinte.

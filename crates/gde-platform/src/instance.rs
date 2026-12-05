@@ -1,7 +1,7 @@
 //! Uma instância só, como o `app.requestSingleInstanceLock()` do app atual.
 //!
 //! Quem chegou depois manda `show` e sai; quem já estava rodando recebe o pedido e mostra a janela, em vez de abrir um
-//! segundo app. O mesmo canal serve ao **modo em que os atalhos são do compositor** (Fase 3): o jogador registra a tecla
+//! segundo app. O mesmo canal serve ao **modo em que os atalhos são do compositor**: o jogador registra a tecla
 //! no COSMIC, o COSMIC chama `guia-do-exilado --acao omnikey`, e essa segunda abertura entrega a ação ao app que já está
 //! rodando e sai. Nesse modo o app não lê o teclado.
 //!

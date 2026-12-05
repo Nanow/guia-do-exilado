@@ -1,4 +1,4 @@
-//! A rede do Guia do Exilado — Fase 6. Porte de `electron/trade.cjs` (site de trade e poe.ninja) e de
+//! A rede do Guia do Exilado. Porte de `electron/trade.cjs` (site de trade e poe.ninja) e de
 //! `electron/updater.cjs` (GitHub Releases).
 //!
 //! **Contrato fixado em 02/12/2026, antes da implementação**, para a checagem de preço e a Economia serem escritas

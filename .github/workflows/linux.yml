@@ -1,11 +1,12 @@
-# Build de conferência do Linux (Fase 7): lint, testes e os pacotes (.deb, .rpm, AppImage, .tar.gz).
+# Build de conferência do Linux: lint, testes e os pacotes (.deb, .rpm, AppImage, .tar.gz).
 #
 # Roda à mão (Run workflow) e só guarda os pacotes como artefato da execução — não publica nada. O release.yml a chama
 # (workflow_call) quando chega uma tag vX.Y.Z, e é ele quem cria o rascunho da Release com estes mesmos pacotes.
 # Compila no Ubuntu 22.04 de propósito: o binário fica exigindo a glibc 2.35, e roda do Ubuntu 22.04 / Debian 12 /
 # Fedora 36 em diante.
 #
-# Nunca rodou no GitHub: foi conferido executando os mesmos passos num contêiner ubuntu:22.04 (Fase 7 da migração).
+# Rodou no GitHub, pelo release.yml, nas Releases v0.7.0 e v0.8.0; antes, foi conferido executando os mesmos passos
+# num contêiner ubuntu:22.04.
 
 name: Linux
 
@@ -19,7 +20,8 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   # A mesma versão da máquina do autor. O rust-toolchain.toml fica em `stable` para não obrigar o rustup de lá a
-  # baixar um toolchain só para isto; a CI fixa a versão exata aqui (decisão da Fase 7, ver empacotamento/linux/LEIA.md).
+  # baixar um toolchain só para isto; a CI fixa a versão exata aqui (decisão de 02/12/2026, ver
+  # empacotamento/linux/LEIA.md).
   RUSTUP_TOOLCHAIN: "1.100.1"
   # appimagetool fixado numa versão e conferido pelo SHA-256 (o GitHub não publica o hash dessa Release).
   APPIMAGETOOL_URL: https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-x86_64.AppImage
@@ -29,14 +31,14 @@ jobs:
   linux:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Rust ${{ env.RUSTUP_TOOLCHAIN }}
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt
           rustc --version
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry/index
@@ -68,7 +70,7 @@ jobs:
           APPIMAGETOOL: ${{ runner.temp }}/appimagetool
         run: cargo xtask pacotes
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: guia-do-exilado-linux
           path: |

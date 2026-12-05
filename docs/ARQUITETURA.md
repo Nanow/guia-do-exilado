@@ -12,7 +12,8 @@ O app é Rust puro: sem navegador embutido, sem JavaScript, sem runtime. Um exec
 ```
 guia-do-exilado                         (src/main.rs)
   ├─ sem argumento        → o app: janela principal, bandeja, leitura do Client.txt, atalhos, rede
-  │     └─ abre e vigia → guia-do-exilado --overlays   (processo dos overlays: HUD, popups, menus, preço, widgets)
+  │     ├─ abre e vigia → guia-do-exilado --overlays   (processo dos overlays: HUD, popups, menus, preço, widgets)
+  │     └─ sob demanda  → guia-do-exilado --pob        (motor do PoB2: o PoB2 instalado num LuaJIT embutido)
   └─ --acao <id>          → entrega uma ação ao app que já está aberto e sai (modo "atalho do sistema")
 ```
 
@@ -28,9 +29,17 @@ O app é o dono do **estado do jogo** (guia, cronômetro, nível, preço) e mand
 para desenhar; o processo devolve só o que o jogador clicou. A conversa é uma linha de JSON por recado, pela entrada e pela
 saída padrão (`gde-ui/src/overlays/wire.rs`).
 
+**O terceiro, só quando pedido: o motor do PoB2** (`--pob`, crate `gde-pob`, Alpha). Roda o Path of Building (PoE2)
+instalado pelo jogador num LuaJIT embutido (`mlua`, no modo seguro: sem `ffi`, sem `debug`, sem módulo em C) para comparar
+um item com a build. Fica num processo à parte porque o PoB2 ocupa uns 350 MB e pode travar ou cair numa build esquisita:
+o app abre o processo na primeira comparação, fecha depois de parado, encerra à força quando estoura o prazo e abre de
+novo depois de uma queda. A conversa é a mesma ideia dos overlays, uma linha de JSON por pedido
+(`gde-pob/src/protocol.rs`); o que o PoB2 imprime vai para a saída de erro, e o app guarda as últimas linhas para
+explicar uma queda. O Lua só abre arquivo pela **cerca** do `gde-pob/src/engine.rs` (ver [SEGURANCA.md](SEGURANCA.md)).
+
 ## O workspace
 
-Workspace Cargo com quatro crates (pacotes de código) do app, o binário `guia-do-exilado` e uma ferramenta à parte:
+Workspace Cargo com cinco crates (pacotes de código) do app, o binário `guia-do-exilado` e uma ferramenta à parte:
 
 | Crate | O que é | Conhece o sistema? |
 | --- | --- | --- |
@@ -38,6 +47,7 @@ Workspace Cargo com quatro crates (pacotes de código) do app, o binário `guia-
 | `gde-platform` | Camada de sistema: pastas, gravação atômica, `debug.log`, instância única, bandeja, foco do jogo, atalhos, envio de tecla, área de transferência, `Client.txt` | Sim — e é o único |
 | `gde-net` | Rede: site de trade da GGG, poe.ninja e o atualizador pelo GitHub Releases | Só a rede |
 | `gde-ui` | Interface em iced: tema, componentes, as abas, os overlays e o laço do app | Pelo `gde-platform` |
+| `gde-pob` | O motor do PoB2 (Alpha): o PoB2 instalado num LuaJIT embutido (`mlua`), o processo `--pob` e o cliente que o abre, vigia e fecha | Só lê a pasta do PoB2, pela cerca, e a build que o app aponta |
 | `gde-importar` | **Fora do app**: refaz os dados do jogo em `assets/` (ver "Dados", abaixo). Não entra no pacote | Lê e grava `assets/`, pede aos sites |
 
 **A regra que paga depois: `gde-core` não conhece iced nem sistema operacional.** O instante, o sorteio e os dados da
@@ -72,6 +82,7 @@ por ali (ver "Para o Windows", no fim).
 | `economy` · `builds` · `guides` · `tools` | As contas da Economia, o catálogo de builds, a biblioteca de guias e a aba Ferramentas |
 | `macros` · `hotkeys` | O menu de macros e o que vai para o chat; os atalhos, a captura de tecla e os conflitos |
 | `hud` · `overlay` | O retrato do HUD e a geometria dos overlays (tamanho, zoom pela altura da tela, posição) |
+| `pob` | As builds do PoB2 (o resumo lido do XML) e o resultado do motor: o antes e o depois de cada slot |
 
 ## `gde-platform` — o sistema
 
@@ -98,6 +109,7 @@ pasta e link (`open`, chamado pelo `programs` de cada sistema).
 | `access` · `linux/access` | O Guia pode ler `/dev/input` e gravar em `/dev/uinput`? (o "aviso de administrador" do Linux) |
 | `hotkey_setup` · `linux/setup` | Como os atalhos chegam ao Guia, descrito para as telas: modos, quadros, avisos de acesso e dicas, em chaves do dicionário |
 | `poe_paths` · `log_watcher` · `log_state` | Onde está o `Client.txt`, a leitura do final dele e o que ela diz do personagem |
+| `pob_paths` | Onde está o PoB2 instalado (Flatpak, pasta comum, a pasta que o jogador escolheu) e a pasta das builds dele. Nunca abre o `Settings.xml` |
 | `instance` | Uma instância só; a segunda abertura e o `--acao` avisam a primeira. O canal é o `local_socket` do `interprocess`: socket do namespace abstrato no Linux, named pipe no Windows |
 | `linux/tray` | Ícone na bandeja (StatusNotifierItem) |
 | `store` · `paths` · `log` · `exports` · `local_time` · `sound` · `system` | JSON na pasta de dados, as pastas (no Windows, também a da 0.6.0, se for a que existe), o `debug.log`, o CSV das campanhas, a hora local (pelo `jiff`), o som do alarme e leituras do ambiente |
@@ -119,6 +131,21 @@ mentira e nenhum teste usa a rede.
 | `error` | O erro sem texto: a interface escolhe a frase no dicionário (`net.err.*`) |
 
 Os hosts, o que vai em cada pedido e quando: [PRIVACIDADE.md](PRIVACIDADE.md).
+
+## `gde-pob` — o motor do PoB2 (Alpha)
+
+| Módulo | O que é |
+| --- | --- |
+| `engine` | O PoB2 dentro do LuaJIT: abre a pasta, carrega a build, compara o item. E a cerca, que decide cada arquivo que o Lua pede |
+| `lua/hospede.lua` · `lua/ponte.lua` | O PoB2 sem janela (cópia própria do `HeadlessWrapper.lua` dele, MIT) e as funções que o Rust chama |
+| `protocol` | Os pedidos e as respostas, uma linha de JSON cada, com códigos de erro fixos (`Code`) |
+| `server` | O laço do processo `--pob`: um pedido por vez, do stdin ao stdout |
+| `client` | O lado do app: fila de um pedido por vez, prazo por pedido, abrir de novo depois de uma queda, fechar parado |
+
+O item vai **em inglês**, como o Ctrl+C do jogo em inglês; traduzir o copiado em português fica para a Fase C4 do
+[plano do comparador](PLANO_COMPARADOR_POB2.md). O executável do motor é o próprio `guia-do-exilado` (o `src/main.rs`
+desvia para o `gde_pob::server` antes de tudo quando recebe `--pob`); o `gde-pob-motor` é o mesmo laço sozinho, para os
+testes e para depurar. Com o PoB2 de mentira de `crates/gde-pob/tests/pob-falso/`, tudo se testa sem o PoB2 instalado.
 
 ## `gde-ui` — a interface
 
@@ -216,7 +243,8 @@ cargo test -p gde-importar                   # o importador, contra os dados de 
 
 Cada parte tem um exemplo que desenha em PNG, sem janela e sem rede (`cargo run -p gde-ui --example <nome> -- <pasta>`):
 `hud`, `popups`, `regex`, `campanha`, `mapas`, `guias`, `economia`, `ferramentas`, `craft`, `configuracoes`, `preco`,
-`atualizador`. O `overlays` abre o processo dos overlays de verdade, com um HUD de exemplo, pelo caminho do sistema ou pela
+`atualizador`. O `cargo run -p gde-pob --example avaliar -- <pasta do PoB2> <build.xml> <item.txt>` compara um item com
+uma build pelo PoB2 instalado (`--processo <executável>` passa pelo processo à parte, como o app). O `overlays` abre o processo dos overlays de verdade, com um HUD de exemplo, pelo caminho do sistema ou pela
 janela comum (`-- janela`). A camada de sistema tem três para conferir com o jogo rodando: `cargo run -p gde-platform --example log`,
 `foco -- 60` e `atalhos -- 120`. O `cargo run -p gde-net --example sonda_rede` **faz pedidos de verdade**.
 

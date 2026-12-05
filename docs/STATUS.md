@@ -55,6 +55,22 @@ avançar a etapa vão no retrato do HUD (`prev_key`, `next_key`), para o aviso d
 waystone, os modificadores de atenção também mudam de nota com um clique (antes ficavam fora dela). Conferido em captura, nos
 dois idiomas; **nada foi usado dentro do jogo.**
 
+## PoB2 (Alpha) em Ferramentas, 04/12/2026, sem teste no jogo
+
+Começo do comparador com o Path of Building 2 ([PLANO_COMPARADOR_POB2.md](PLANO_COMPARADOR_POB2.md), "Andamento"), no
+"modo ponte": o Guia usa o PoB2 que o jogador instalou. A subaba nova acha o PoB2 (no Linux, o Rusty PoB do Flathub ou o
+comum), lista as builds salvas nele e mostra o resumo que o PoB2 gravou em cada uma. Nunca lê o `Settings.xml` do PoB2,
+que guarda o login do jogador. Conferido em captura nos dois idiomas, com o PoB2 desta máquina. Para o PoB2 fora das
+pastas conhecidas, um campo **Pasta do PoB2** na mesma subaba (gravado em `pob.pobPath`, a chave da PR do `upstream`), que
+vale no lugar da procura.
+
+**O motor (Fase C2):** o crate `gde-pob` roda o PoB2 instalado num LuaJIT embutido (`mlua`, modo seguro), no processo
+`guia-do-exilado --pob`, aberto só quando pedido, com prazo, reabertura depois de queda e fechamento quando parado. Carrega
+uma build e compara um item (texto do jogo em inglês) em cada slot onde ele cabe, com os mesmos números do PoB2. O Lua só
+lê arquivos pela cerca: a pasta do PoB2, sem `userdata/` e sem o `Settings.xml`; não grava nada. **Ainda não tem tela:**
+só o exemplo `cargo run -p gde-pob --example avaliar`, conferido com o PoB2 0.23.1 desta máquina. O `.exe` do motor
+compila para Windows; não foi rodado.
+
 ## Corrigido em 02/12/2026, sem teste no jogo
 
 Os defeitos achados na revisão dos documentos: a frase oficial da GGG na tela Sobre ([POLITICAS_GGG.md](POLITICAS_GGG.md),
@@ -92,6 +108,9 @@ vez da "(Local)". Hoje 856 de 858 linhas acham; as duas que sobram o site não t
   janela comum, que também é a reserva do GNOME), o `cargo xtask pacotes` no lugar do script bash (com o `.exe` portátil e
   o instalador NSIS), e os pequenos (`.gitattributes`, `.exe` sem console, a pasta da 0.6.0 no Windows com os dois nomes).
   A bateria inteira compilada para Windows passa no Wine (1.311 testes); nada disso foi aberto num Windows de verdade.
+- **Comparador com o PoB2:** o resto da C2 (perfis por código Base64 e `pobb.in`, presets, `hotkeys.pobCompare`) e
+  comparar um item colado na subaba PoB2 (Alpha); depois o card no jogo e a busca no trade
+  ([PLANO_COMPARADOR_POB2.md](PLANO_COMPARADOR_POB2.md)).
 - Profit Calculator (hoje "em breve" em Ferramentas), o resto do Craft e as próximas fases da checagem de preço.
 
 ## Onde está cada coisa

@@ -59,6 +59,16 @@ something with the game in the foreground. In the optional keyboard-reading mode
 reacts only to the shortcuts you configured, only with the game in the foreground, and never writes any key anywhere. It
 does not read game memory, inject code or capture the screen. See [SEGURANCA.md](SEGURANCA.md).
 
+When you open Tools → PoB2 (Alpha), the app looks for Path of Building 2 on this computer and reads only two things from
+it: the start of its `manifest.xml` (the version) and the builds (`.xml`) in its `Builds` folder. It never opens PoB2's
+`Settings.xml`, which holds your login to the game's site, nor any other file of it, and it changes nothing there. If
+you type a folder in the **PoB2 folder** field, the same applies to that folder: the app checks that it has PoB2's
+`Launch.lua` and reads only the version and the builds.
+
+The engine that will compare items with your build (still without a screen) runs PoB2's own code in a separate process of
+the app. That code can read only PoB2's program files (its `.lua` and data files), never anything inside `userdata/` nor
+`Settings.xml`, and it cannot write, delete or rename files, run programs or use the network.
+
 ## Português
 
 O programa não envia dados a lugar nenhum, a não ser quando o usuário pede. Não tem telemetria, conta, login nem cookies.
@@ -114,3 +124,12 @@ O app lê o log do jogo (`Client.txt`), qual janela está na frente e a área de
 algo com o jogo na frente. No modo opcional de leitura do teclado (evdev), ele filtra as teclas na hora, reage só aos
 atalhos configurados, só com o jogo na frente, e nunca grava tecla nenhuma. Não lê a memória do jogo, não injeta código e
 não captura a tela. Ver [SEGURANCA.md](SEGURANCA.md).
+
+Ao abrir Ferramentas → PoB2 (Alpha), o app procura o Path of Building 2 neste computador e lê só duas coisas dele: o começo
+do `manifest.xml` (a versão) e as builds (`.xml`) da pasta `Builds`. Nunca abre o `Settings.xml` do PoB2, que guarda o seu
+login no site do jogo, nem outro arquivo dele, e não muda nada lá. Se você informar uma pasta no campo **Pasta do PoB2**,
+vale o mesmo para ela: o app confere se ali está a `Launch.lua` do PoB2 e lê só a versão e as builds.
+
+O motor que vai comparar itens com a sua build (ainda sem tela) roda o código do próprio PoB2 num processo à parte do app.
+Esse código só lê os arquivos do programa do PoB2 (os `.lua` e os dados dele), nunca o que está em `userdata/` nem o
+`Settings.xml`, e não grava, não apaga, não renomeia arquivo, não roda programa e não usa a rede.

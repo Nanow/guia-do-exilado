@@ -11,6 +11,7 @@
 mod augments;
 mod base;
 mod exileui;
+mod figuras;
 mod icone_do_app;
 mod icones;
 mod missoes;
@@ -41,6 +42,11 @@ Comandos que pedem ao poe2db.tw (um pedido por vez, com pausa):
 Comando que pede ao poe.ninja:
   icones                  icons/ninja/*.webp, icons/misc/*.webp e data/icons.json
 
+Comando que pede ao site de trade (a lista dos itens) e ao poe2db.tw (as figuras):
+  figuras                 icons/poe2db/*.webp e data/icons.json: únicos, frascos, charms, jewels,
+                          waystones, gemas e o resto que o poe.ninja não lista; as bases do Craft
+                          entram no mapa sem download
+
 Comandos sem rede:
   nomes-extra             data/names-pt.json: os nomes de names-pt-extra.txt que faltam
   recompensas-no-guia     data/guide.json: as recompensas de quests.json em cada passo
@@ -48,7 +54,7 @@ Comandos sem rede:
 
 Os comandos de names-pt.json só acrescentam: nome que já existe não é trocado (o que o site escreve
 diferente aparece no resumo). Ordem sugerida depois de uma liga nova: missoes, recompensas-no-guia,
-nomes, chefes, itens-de-recompensa, nomes-extra, icones.
+nomes, chefes, itens-de-recompensa, nomes-extra, icones, figuras.
 
 --saida <pasta>  grava numa pasta de teste no lugar de assets/ (lê de lá o que já tiver sido gravado,
                  e de assets/ o resto), para comparar antes de trocar os dados de verdade.";
@@ -104,6 +110,7 @@ fn executar(argumentos: Vec<String>) -> Resultado<()> {
         "chefes" => sem_parametros().and_then(|()| nomes::chefes(&pastas, &Http::new())),
         "itens-de-recompensa" => sem_parametros().and_then(|()| nomes::itens_de_recompensa(&pastas, &Http::new())),
         "icones" => sem_parametros().and_then(|()| icones::importar(&pastas, &Http::new())),
+        "figuras" => sem_parametros().and_then(|()| figuras::importar(&pastas, &Http::new())),
         "nomes-extra" => sem_parametros().and_then(|()| nomes::nomes_extra(&pastas)),
         "recompensas-no-guia" => sem_parametros().and_then(|()| missoes::recompensas_no_guia(&pastas)),
         "icone-do-app" => sem_parametros().and_then(|()| icone_do_app::gerar(&pastas)),

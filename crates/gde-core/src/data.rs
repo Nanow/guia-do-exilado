@@ -716,6 +716,21 @@ impl GameData {
     }
 }
 
+impl GameData {
+    /// A base conhecida mais longa dentro do nome de um item mágico copiado sem os nomes dos afixos (`Simmering Ultimate
+    /// Life Flask of the Distiller` → `Ultimate Life Flask`), só entre palavras inteiras. Com a cópia avançada
+    /// (`Ctrl+Alt+C`), o leitor do item já tira os afixos pelo nome e a base chega pronta.
+    pub fn base_in_name(&self, name: &str) -> Option<&str> {
+        let name = format!(" {name} ");
+        self.names
+            .bases
+            .keys()
+            .filter(|base| !base.is_empty() && name.contains(&format!(" {base} ")))
+            .max_by_key(|base| base.len())
+            .map(String::as_str)
+    }
+}
+
 /// Primeiro dígito do ato no id da área: `g3_2`, `c_g1_1`, `cg2_4`, `p2_1`.
 fn act_digit(id: &str) -> Option<u32> {
     let resto = id.strip_prefix('c').unwrap_or(id);
@@ -975,13 +990,24 @@ mod testes {
     }
 
     #[test]
+    fn a_base_dentro_do_nome_do_magico() {
+        let dados = dados();
+        assert_eq!(dados.base_in_name("Simmering Ultimate Life Flask of the Distiller"), Some("Ultimate Life Flask"));
+        assert_eq!(dados.base_in_name("Revitalising Urn Relic of Flowing"), Some("Urn Relic"));
+        assert_eq!(dados.base_in_name("Ultimate Life Flask"), Some("Ultimate Life Flask"));
+        assert_eq!(dados.base_in_name("Gold Ringed Thing"), None, "só palavra inteira");
+        assert_eq!(dados.base_in_name("Pain Guardian"), None);
+    }
+
+    #[test]
     fn os_dados_embutidos_abrem() {
         let dados = dados();
         assert_eq!(dados.areas.len(), 97);
         assert_eq!(dados.gems.len(), 898);
         assert_eq!(dados.quests.len(), 77);
         assert_eq!(dados.atlas_maps.len(), 97);
-        assert_eq!(dados.icons.len(), 579);
+        // Os 579 do poe.ninja e as 3 ligas, as 1.506 bases do Craft e os 1.581 do PoE2DB (comando `figuras`, 04/12/2026).
+        assert_eq!(dados.icons.len(), 3666);
         // 66 do arquivo + as 6 propriedades do waystone.
         assert_eq!(dados.map_mods.len(), 72);
         assert_eq!(dados.bonuses_pt.len(), 32);

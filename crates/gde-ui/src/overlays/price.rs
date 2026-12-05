@@ -224,7 +224,8 @@ pub struct PlanView {
     /// A raridade como vem no texto do item (`Rare`), para a cor do nome.
     pub rarity: String,
     pub mode: Mode,
-    /// No câmbio, o caminho do ícone do item, quando o app tem o dele.
+    /// O caminho da figura do item, quando o app tem a dele: no câmbio, a do item; na busca, a do único, da gema ou
+    /// da base.
     pub icon: Option<String>,
     /// Aviso do plano, já traduzido (item não identificado…).
     pub reason: Option<String>,
@@ -432,8 +433,8 @@ fn dot<'a>(color: Color) -> Element<'a, Message> {
         .into()
 }
 
-/// O ícone de uma moeda ou do item do câmbio, embutido no executável. Nada quando o app não tem o dele: o nome
-/// escrito ao lado já basta.
+/// O ícone de uma moeda, ou a figura do item (do câmbio ou da busca), embutido no executável. Nada quando o app não
+/// tem o dele: o nome escrito ao lado já basta.
 fn game_icon<'a>(theme: Theme, path: Option<&str>, side: f32) -> Option<Element<'a, Message>> {
     coin(theme, path, side, false)
 }
@@ -623,7 +624,8 @@ pub fn view<'a>(theme: Theme, dict: Dictionary, pace: Pace, frame: &'a PriceFram
     measure::hit(card)
 }
 
-/// A liga, o nome do item na cor da raridade e a base; o alfinete (aberta sem fechar sozinha) e o ×.
+/// A figura do item (na busca; no câmbio ela vai ao lado da dica), a liga, o nome do item na cor da raridade e a
+/// base; o alfinete (aberta sem fechar sozinha) e o ×.
 fn head<'a>(theme: Theme, dict: Dictionary, frame: &'a PriceFrame) -> Element<'a, Message> {
     let league = if frame.view.league.is_empty() { dict.t("price.title") } else { frame.view.league.clone() };
     let mut info = Column::new().spacing(1).width(Length::Fill).push(
@@ -642,7 +644,17 @@ fn head<'a>(theme: Theme, dict: Dictionary, frame: &'a PriceFrame) -> Element<'a
             info = info.push(say(theme, plan.subtitle.as_str(), Fs::Md, tk::MUTED));
         }
     }
-    let mut line = Row::new().spacing(6).align_y(Alignment::Start).push(info);
+    let figure = frame
+        .view
+        .plan
+        .as_ref()
+        .filter(|plan| plan.mode == Mode::Search)
+        .and_then(|plan| game_icon(theme, plan.icon.as_deref(), 52.0));
+    let mut item = Row::new().spacing(10).align_y(Alignment::Center).width(Length::Fill);
+    if let Some(figure) = figure {
+        item = item.push(figure);
+    }
+    let mut line = Row::new().spacing(6).align_y(Alignment::Start).push(item.push(info));
     if frame.locked {
         line = line.push(container(widgets::glyph(theme, Icon::Pin, 14.0, tk::MUTED)).padding([8, 0]));
     }

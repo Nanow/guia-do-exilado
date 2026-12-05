@@ -11,6 +11,11 @@
 //! As figuras das bases (`icons/bases/`, 435 WebP, as de todas as 43 classes da bancada de Craft) vêm do PoE2DB, pelo
 //! caminho que os dados do Craft guardam no `img` de cada base; o cartão do item da bancada as mostra.
 //!
+//! Desde 04/12/2026, o resto do que o site de trade negocia (`icons/poe2db/`, 1.346 WebP, 10,5 MB: únicos, gemas,
+//! frascos, charms, jewels, waystones, tablets, relíquias, as armas fora do Craft e as moedas que o poe.ninja não
+//! lista) também vem do PoE2DB, pelo comando `figuras` do `gde-importar`, que põe no `icons.json` esses nomes e os das
+//! 1.506 bases do Craft. A janela de preço mostra a figura do item buscado no topo.
+//!
 //! Cada ícone ganha um só [`Handle`], criado na primeira vez que algum é pedido. Um `Handle::from_bytes` novo a cada
 //! quadro teria uma identidade nova a cada quadro, e o iced decodificaria a imagem de novo toda vez.
 
@@ -97,6 +102,10 @@ mod testes {
         assert!(by_name(&mapa, "chaos orb").is_some());
         assert!(by_name(&mapa, "Sovereign Alloy").is_some(), "as ligas são WebP");
         assert!(by_name(&mapa, "Orbe do Caos").is_none(), "a chave é o nome em inglês");
+        // As do PoE2DB (comando `figuras`, 04/12/2026) e as bases do Craft, pelo mesmo mapa.
+        for nome in ["Headhunter", "Herald of Ice", "Ultimate Life Flask", "Amethyst Charm", "Glass Shank", "Sacramental Robe"] {
+            assert!(by_name(&mapa, nome).is_some(), "{nome}");
+        }
         assert!(by_name(&mapa, "Mirror of Nowhere").is_none());
     }
 

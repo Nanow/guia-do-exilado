@@ -47,6 +47,7 @@ pub mod maps;
 pub mod overlay;
 pub mod pob;
 pub mod pob_trade;
+pub mod pob_upgrade;
 pub mod pob_verdict;
 pub mod price;
 pub mod price_check;

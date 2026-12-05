@@ -45,7 +45,7 @@ pub enum Band {
 
 impl Band {
     /// Para escolher o melhor slot: maior é melhor.
-    const fn rank(self) -> u8 {
+    pub const fn rank(self) -> u8 {
         match self {
             Self::Better => 3,
             Self::Tradeoff => 2,

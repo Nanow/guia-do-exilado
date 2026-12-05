@@ -15,10 +15,12 @@
 //! | Módulo | O quê |
 //! | --- | --- |
 //! | [`trade`] | o [`TradeApi`] e o [`TradeClient`]: site de trade, poe.ninja, cache em memória e as listas em disco |
+//! | [`batch`] | o lote da busca de upgrades: uma busca e algumas páginas, esperando o que o site manda, com botão de parar |
 //! | [`gate`] | os limites de uma família de pedidos ([`RateGate`]), pelos cabeçalhos `X-Rate-Limit-*` |
 //! | [`http`] | o transporte (`ureq` 3, rustls), a lista de hosts e o [`NoNetwork`] dos testes |
 //! | [`updater`] | a última Release do GitHub e a troca do AppImage no lugar, com tamanho e SHA-256 |
 
+pub mod batch;
 pub mod error;
 pub mod gate;
 pub mod http;

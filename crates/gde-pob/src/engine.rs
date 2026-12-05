@@ -350,7 +350,7 @@ fn read_comparison(table: &Table) -> mlua::Result<Comparison> {
 fn read_trade_weights(table: &Table) -> mlua::Result<TradeWeights> {
     let text = |t: &Table, key: &str| -> mlua::Result<String> { Ok(t.get::<Option<String>>(key)?.unwrap_or_default()) };
     let item = match table.get::<Option<Table>>("item")? {
-        Some(item) => Some(ItemInfo { name: text(&item, "name")?, base: text(&item, "base")?, rarity: text(&item, "rarity")? }),
+        Some(item) => Some(ItemInfo { name: text(&item, "name")?, base: text(&item, "base")?, rarity: text(&item, "rarity")?, ..Default::default() }),
         None => None,
     };
     let mut stats = Vec::new();

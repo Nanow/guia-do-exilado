@@ -1,0 +1,813 @@
+//! A busca de upgrades (Fase C5 de `docs/PLANO_COMPARADOR_POB2.md`): a regra, sem rede nem PoB2.
+//!
+//! O caminho inteiro é: o motor calcula os pesos do slot ([`TradeWeights`], `gde-pob`); [`build_search`] monta a busca
+//! anônima que vai ao site público; o lote do `gde-net` baixa as páginas; cada anúncio vira texto de item
+//! ([`crate::pob_trade::listing_from_fetch`]) e volta ao motor, que diz o antes e depois; [`sort_candidates`] ordena.
+//!
+//! - **Sem login:** o site público recusa o grupo de pesos do PoB2 como "complexo demais" (medido em 05/12/2026), então
+//!   a busca vai com um grupo de **contagem** ([`Group::Count`]) com os [`ANON_MODS`] modificadores de maior ganho, como
+//!   a PR do `upstream` fazia, e com o filtro de requisitos ([`Requirements`]: só o que a build consegue vestir). Quem
+//!   ordena de verdade é a simulação de cada anúncio no PoB2.
+//! - **Orçamento:** no máximo [`MAX_FILTERS`] filtros (o `MAX_FILTERS` do `TradeQueryGenerator` do PoB2), contando
+//!   categoria, raridade, requisitos, preço e os modificadores exigidos ou proibidos. Se o site ainda disser que a busca
+//!   é complexa demais ([`is_complex`]), [`shrink`] corta o grupo pela metade, **uma vez só**.
+//! - **Ajuste:** com menos de uma página de anúncios, [`loosen`] baixa o mínimo do grupo pela metade, no máximo
+//!   [`MAX_ADJUST`] vezes.
+//! - **Lote:** [`DEFAULT_PAGES`] páginas de [`PAGE_SIZE`] anúncios, no máximo [`MAX_PAGES`].
+//!
+//! A ideia de buscar com os pesos do PoB2 e simular cada anúncio na build é a da PR #2 do `upstream` (o "Comparador PoB2");
+//! a conta dos pesos é a do próprio PoB2 (créditos em `NOTICE.md`).
+
+use serde_json::{json, Value};
+
+use crate::config::Listing;
+use crate::i18n::UiLang;
+use crate::pob_trade::{ListingPrice, TradeListing, TradeWeights};
+use crate::pob_verdict::{Band, SlotVerdict};
+use crate::price_check::{num, CurrencyValues};
+
+/// Páginas de fábrica (cada uma, um pedido de anúncios).
+pub const DEFAULT_PAGES: u8 = 3;
+/// O máximo de páginas que a tela deixa escolher.
+pub const MAX_PAGES: u8 = 5;
+/// Anúncios por página (o máximo que o `fetch` do site aceita num pedido).
+pub const PAGE_SIZE: usize = 10;
+/// Filtros por busca, como o PoB2 (`MAX_FILTERS` de `Classes/TradeQueryGenerator.lua`).
+pub const MAX_FILTERS: usize = 35;
+/// Abaixo disto, cortar o grupo de pesos não ajuda mais.
+pub const MIN_FILTERS: usize = 6;
+/// Buscas de ajuste do peso, no máximo.
+pub const MAX_ADJUST: u8 = 2;
+/// Modificadores por busca sem login: os 12 de maior ganho, como a PR do `upstream`. Medido no site em 05/12/2026: sem
+/// login, o grupo de pesos é recusado como "complexo demais" até com 6 modificadores; o de contagem com 12, mais
+/// categoria, raridade, preço e os três atributos (18 filtros), passa.
+pub const ANON_MODS: usize = 12;
+/// No grupo de contagem, quantos modificadores o item precisa ter (o mesmo da PR do `upstream`).
+pub const COUNT_MIN: usize = 3;
+
+/// Abaixo deste nível de personagem, a busca também limita o nível exigido pelo item (os itens mais altos pedem perto
+/// de 80; acima disso, o filtro só gastaria orçamento).
+pub const LEVEL_FILTER_BELOW: u32 = 80;
+
+/// O que a build tem para vestir o item: a busca só traz o que ela atende (o filtro de requisitos do site).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Requirements {
+    pub level: u32,
+    pub str: f64,
+    pub dex: f64,
+    pub int: f64,
+}
+
+impl Requirements {
+    /// Os filtros do site (`req_filters`): atributos com o que a build tem, e o nível só abaixo de
+    /// [`LEVEL_FILTER_BELOW`].
+    fn filters(self) -> serde_json::Map<String, Value> {
+        let mut out = serde_json::Map::new();
+        if self.level > 0 && self.level < LEVEL_FILTER_BELOW {
+            out.insert("lvl".into(), json!({ "max": self.level }));
+        }
+        for (key, value) in [("str", self.str), ("dex", self.dex), ("int", self.int)] {
+            if value.is_finite() && value >= 0.0 {
+                out.insert(key.into(), json!({ "max": value.floor() }));
+            }
+        }
+        out
+    }
+}
+
+/// Como os modificadores vão na busca.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Group {
+    /// O grupo de pesos: o site soma o peso de cada modificador e ordena pela soma (como o PoB2 faz logado). Sem login,
+    /// o site recusa (medido em 05/12/2026); fica para quando houver busca com conta.
+    Weight,
+    /// O grupo de contagem: o item precisa ter [`COUNT_MIN`] dos modificadores, e o site ordena pelo de maior ganho. É o
+    /// que a busca anônima usa; quem ordena de verdade é a simulação no PoB2.
+    #[default]
+    Count,
+}
+
+/// Os slots que a busca oferece, pelo nome do PoB2. Armas, frascos, patuás e joias ficam para depois.
+pub const SLOTS: [&str; 8] = ["Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Belt"];
+
+/// O slot do PoB2 onde entra um item desta classe (a linha `Item Class:` do jogo, em inglês). Anel vai para o `Ring 1`.
+pub fn slot_of_class(class: &str) -> Option<&'static str> {
+    Some(match class {
+        "Helmets" => "Helmet",
+        "Body Armours" => "Body Armour",
+        "Gloves" => "Gloves",
+        "Boots" => "Boots",
+        "Amulets" => "Amulet",
+        "Rings" => "Ring 1",
+        "Belts" => "Belt",
+        _ => return None,
+    })
+}
+
+/// Como ordenar os candidatos.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Sort {
+    /// A melhor faixa primeiro e, nela, a maior nota (como o card escolhe o slot).
+    #[default]
+    Gain,
+    /// A nota dividida pelo preço, só entre os que melhoram a build e têm preço.
+    GainPerPrice,
+    /// O mais barato primeiro.
+    Price,
+    /// A maior mudança do dano.
+    Dps,
+    /// A maior mudança da defesa.
+    Ehp,
+}
+
+impl Sort {
+    pub const ALL: [Self; 5] = [Self::Gain, Self::GainPerPrice, Self::Price, Self::Dps, Self::Ehp];
+
+    /// A chave do texto (`pob.trade.sort.*`).
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Gain => "pob.trade.sort.gain",
+            Self::GainPerPrice => "pob.trade.sort.gainPrice",
+            Self::Price => "pob.trade.sort.price",
+            Self::Dps => "pob.trade.sort.dps",
+            Self::Ehp => "pob.trade.sort.ehp",
+        }
+    }
+}
+
+/// A moeda do preço máximo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PriceUnit {
+    #[default]
+    Exalted,
+    Divine,
+}
+
+impl PriceUnit {
+    pub const ALL: [Self; 2] = [Self::Exalted, Self::Divine];
+
+    /// O id da moeda no site (o `option` do filtro de preço).
+    pub const fn option(self) -> &'static str {
+        match self {
+            Self::Exalted => "exalted",
+            Self::Divine => "divine",
+        }
+    }
+}
+
+/// O que o jogador escolheu na tela.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UpgradeFilters {
+    pub listing: Listing,
+    /// Preço máximo, na moeda [`UpgradeFilters::unit`]. `None` (ou zero) é sem limite.
+    pub max_price: Option<f64>,
+    pub unit: PriceUnit,
+    /// Quantas páginas baixar (1 a [`MAX_PAGES`]).
+    pub pages: u8,
+    /// Ids do site que o item precisa ter (o grupo "E" da busca).
+    pub required: Vec<String>,
+    /// Ids do site que o item não pode ter (o grupo "Não").
+    pub forbidden: Vec<String>,
+    /// Quantos modificadores, no máximo, vão no grupo (além do orçamento de [`MAX_FILTERS`]).
+    pub max_mods: usize,
+    pub group: Group,
+    /// O que a build tem para vestir o item; `None`, sem filtro de requisitos.
+    pub requirements: Option<Requirements>,
+}
+
+impl Default for UpgradeFilters {
+    fn default() -> Self {
+        Self {
+            listing: Listing::Securable,
+            max_price: None,
+            unit: PriceUnit::Exalted,
+            pages: DEFAULT_PAGES,
+            required: Vec::new(),
+            forbidden: Vec::new(),
+            max_mods: ANON_MODS,
+            group: Group::Count,
+            requirements: None,
+        }
+    }
+}
+
+impl UpgradeFilters {
+    /// As páginas dentro do limite.
+    pub fn pages(&self) -> u8 {
+        self.pages.clamp(1, MAX_PAGES)
+    }
+
+    fn price(&self) -> Option<f64> {
+        self.max_price.filter(|price| price.is_finite() && *price > 0.0)
+    }
+}
+
+/// A busca anônima que vai ao site (o corpo do `POST /api/trade2/search`), a partir dos pesos do PoB2.
+///
+/// Os filtros de tipo vêm da busca que o PoB2 montou (a categoria e "não único", ou os especiais de certos itens); a
+/// situação do anúncio, o preço e os grupos de modificadores são os da tela. O grupo de pesos leva os modificadores com
+/// ganho, na ordem do PoB2 (o maior ganho primeiro), até o orçamento de [`MAX_FILTERS`]. `None` quando não sobra
+/// modificador nenhum para buscar.
+pub fn build_search(weights: &TradeWeights, filters: &UpgradeFilters) -> Option<Value> {
+    let mut query = weights
+        .query
+        .as_ref()
+        .and_then(|body| body.get("query"))
+        .filter(|query| query.is_object())
+        .cloned()
+        .unwrap_or_else(|| json!({}));
+    if !query.get("filters").is_some_and(Value::is_object) {
+        query["filters"] = json!({
+            "type_filters": { "filters": {
+                "category": { "option": weights.category },
+                "rarity": { "option": "nonunique" },
+            } }
+        });
+    }
+    let price = filters.price();
+    if let Some(req) = filters.requirements {
+        let list = req.filters();
+        if !list.is_empty() {
+            query["filters"]["req_filters"] = json!({ "filters": list });
+        }
+    }
+    let fixed = count_filters(&query["filters"]) + usize::from(price.is_some());
+    let extra = fixed + filters.required.len() + filters.forbidden.len();
+    let room = MAX_FILTERS.saturating_sub(extra).min(filters.max_mods.max(1));
+    let weighted: Vec<Value> = weights
+        .mods
+        .iter()
+        .filter(|m| !m.id.is_empty() && m.weight.is_finite() && m.weight != 0.0 && m.gain.is_finite() && m.gain > 0.0)
+        .filter(|m| !filters.forbidden.contains(&m.id) && !filters.required.contains(&m.id))
+        .take(room)
+        .map(|m| match filters.group {
+            Group::Weight => json!({ "id": m.id, "value": { "weight": m.weight } }),
+            Group::Count => json!({ "id": m.id }),
+        })
+        .collect();
+    if weighted.is_empty() && filters.required.is_empty() {
+        return None;
+    }
+
+    let mut stats = Vec::new();
+    let mut sort = json!({ "price": "asc" });
+    if !weighted.is_empty() {
+        match filters.group {
+            Group::Weight => {
+                let mut group = json!({ "type": "weight", "filters": weighted });
+                if weights.min_weight.is_finite() && weights.min_weight > 0.0 {
+                    group["value"] = json!({ "min": weights.min_weight });
+                }
+                stats.push(group);
+                sort = json!({ "statgroup.0": "desc" });
+            }
+            Group::Count => {
+                // O site ordena pelo modificador de maior ganho (o primeiro explícito, como a PR).
+                let top = weighted
+                    .iter()
+                    .filter_map(|f| f["id"].as_str())
+                    .find(|id| id.starts_with("explicit."))
+                    .or_else(|| weighted[0]["id"].as_str())
+                    .unwrap_or_default()
+                    .to_owned();
+                let min = COUNT_MIN.min(weighted.len());
+                stats.push(json!({ "type": "count", "value": { "min": min }, "filters": weighted }));
+                sort = json!({ format!("stat.{top}"): "desc" });
+            }
+        }
+    }
+    if !filters.required.is_empty() {
+        let list: Vec<Value> = filters.required.iter().map(|id| json!({ "id": id })).collect();
+        stats.push(json!({ "type": "and", "filters": list }));
+    }
+    if !filters.forbidden.is_empty() {
+        let list: Vec<Value> = filters.forbidden.iter().map(|id| json!({ "id": id })).collect();
+        stats.push(json!({ "type": "not", "filters": list }));
+    }
+    query["stats"] = Value::Array(stats);
+    query["status"] = json!({ "option": filters.listing.option() });
+    if let Some(max) = price {
+        query["filters"]["trade_filters"] = json!({
+            "filters": { "price": { "option": filters.unit.option(), "max": max } }
+        });
+    }
+    Some(json!({ "query": query, "sort": sort }))
+}
+
+/// Quantos filtros um bloco `filters` da busca tem (`type_filters.filters.category`, `...rarity`...).
+fn count_filters(filters: &Value) -> usize {
+    filters
+        .as_object()
+        .map(|groups| {
+            groups
+                .values()
+                .filter_map(|group| group.get("filters").and_then(Value::as_object))
+                .map(serde_json::Map::len)
+                .sum()
+        })
+        .unwrap_or(0)
+}
+
+/// O grupo dos modificadores da busca (de pesos ou de contagem), se ela tem.
+fn mod_group(query: &Value) -> Option<&Value> {
+    query.get("stats")?.as_array()?.iter().find(|group| is_mod_group(group))
+}
+
+fn mod_group_mut(body: &mut Value) -> Option<&mut Value> {
+    body.get_mut("query")?.get_mut("stats")?.as_array_mut()?.iter_mut().find(|group| is_mod_group(group))
+}
+
+fn is_mod_group(group: &Value) -> bool {
+    matches!(group.get("type").and_then(Value::as_str), Some("weight" | "count"))
+}
+
+/// Quantos modificadores o grupo da busca (de pesos ou de contagem) leva.
+pub fn weighted_count(body: &Value) -> usize {
+    body.get("query")
+        .and_then(mod_group)
+        .and_then(|group| group.get("filters"))
+        .and_then(Value::as_array)
+        .map_or(0, Vec::len)
+}
+
+/// O site recusou a busca por ser complexa demais? (A mensagem é do site, em inglês; as palavras são as que a PR do
+/// `upstream` viu.)
+pub fn is_complex(message: &str) -> bool {
+    let message = message.to_lowercase();
+    ["complex", "too many", "exceeds"].iter().any(|word| message.contains(word))
+}
+
+/// A mesma busca com metade dos modificadores do grupo (os de maior ganho ficam). No grupo de pesos, o mínimo baixa na
+/// mesma proporção; no de contagem, fica. `None` se o grupo já está em [`MIN_FILTERS`] ou menos.
+pub fn shrink(body: &Value) -> Option<Value> {
+    let mut next = body.clone();
+    let group = mod_group_mut(&mut next)?;
+    let weight = group.get("type").and_then(Value::as_str) == Some("weight");
+    let list = group.get_mut("filters")?.as_array_mut()?;
+    let before = list.len();
+    if before <= MIN_FILTERS {
+        return None;
+    }
+    let after = (before / 2).max(MIN_FILTERS);
+    list.truncate(after);
+    if !weight {
+        return Some(next);
+    }
+    if let Some(min) = group.pointer_mut("/value/min") {
+        if let Some(value) = min.as_f64() {
+            *min = json!(value * after as f64 / before as f64);
+        }
+    }
+    Some(next)
+}
+
+/// A mesma busca com o mínimo do grupo pela metade (para achar mais anúncios): no grupo de pesos, a soma; no de
+/// contagem, quantos modificadores o item precisa ter (no mínimo 1). `None` se não há o que baixar.
+pub fn loosen(body: &Value) -> Option<Value> {
+    let mut next = body.clone();
+    let group = mod_group_mut(&mut next)?;
+    if group.get("type").and_then(Value::as_str) == Some("count") {
+        let min = group.pointer_mut("/value/min")?;
+        let value = min.as_u64().filter(|value| *value > 1)?;
+        *min = json!(value / 2);
+        return Some(next);
+    }
+    let min = group.pointer_mut("/value/min")?;
+    let value = min.as_f64().filter(|value| *value > 0.0)?;
+    *min = json!(value / 2.0);
+    Some(next)
+}
+
+// ─────────────────────────── o anúncio na tela ───────────────────────────
+
+/// A raridade, o nome e a base do item, pelas primeiras linhas do texto (`Rarity:`, nome, base). O item mágico vem sem
+/// base separada (o nome junta prefixo, base e sufixo): `base` é `None`.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ItemHead {
+    pub rarity: String,
+    pub name: String,
+    pub base: Option<String>,
+}
+
+impl ItemHead {
+    pub fn read(item_text: &str) -> Self {
+        let mut lines = item_text.lines().map(str::trim).skip_while(|line| !line.starts_with("Rarity:"));
+        let rarity = lines.next().and_then(|line| line.strip_prefix("Rarity:")).unwrap_or_default().trim().to_owned();
+        let first = lines.next().filter(|line| !line.starts_with("---")).unwrap_or_default().to_owned();
+        let second = lines.next().filter(|line| !line.starts_with("---")).map(str::to_owned);
+        match (rarity.as_str(), second) {
+            ("Rare" | "Unique", Some(base)) => Self { rarity, name: first, base: Some(base) },
+            ("Normal", _) => Self { rarity, name: first.clone(), base: Some(first) },
+            _ => Self { rarity, name: first, base: None },
+        }
+    }
+}
+
+/// O preço como o anúncio pede: `12 ex`, `1,5 div`, `40 c` (outra moeda, pelo id do site).
+pub fn price_text(price: &ListingPrice, lang: UiLang) -> String {
+    let unit = match price.currency.as_str() {
+        "exalted" => "ex",
+        "divine" => "div",
+        "chaos" => "c",
+        other => other,
+    };
+    format!("{} {unit}", num(price.amount, lang))
+}
+
+/// A busca que acha este anúncio no site: o mesmo vendedor, a mesma base e o mesmo preço, em qualquer situação. É o que
+/// o "Buscar por" abre, para o jogador falar com o vendedor pelo site. `None` sem vendedor ou sem base.
+pub fn listing_search(listing: &TradeListing, category: &str) -> Option<Value> {
+    let account = listing.seller.account.trim();
+    let head = ItemHead::read(&listing.item_text);
+    if account.is_empty() {
+        return None;
+    }
+    let mut query = json!({
+        "status": { "option": "any" },
+        "stats": [{ "type": "and", "filters": [] }],
+        "filters": {
+            "type_filters": { "filters": { "category": { "option": category } } },
+            "trade_filters": { "filters": { "account": { "input": account } } },
+        },
+    });
+    match (head.rarity.as_str(), head.base) {
+        ("Unique", Some(base)) => {
+            query["name"] = json!(head.name);
+            query["type"] = json!(base);
+        }
+        (_, Some(base)) => query["type"] = json!(base),
+        _ => return None,
+    }
+    if let Some(price) = &listing.price {
+        query["filters"]["trade_filters"]["filters"]["price"] =
+            json!({ "option": price.currency, "min": price.amount, "max": price.amount });
+    }
+    Some(json!({ "query": query, "sort": { "price": "asc" } }))
+}
+
+// ─────────────────────────── os candidatos ───────────────────────────
+
+/// Um anúncio já simulado na build.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Candidate {
+    pub listing: TradeListing,
+    /// O veredito no slot buscado; `None` se o PoB2 não leu o item.
+    pub verdict: Option<SlotVerdict>,
+    /// O preço em Divine, pelos preços do poe.ninja; `None` sem preço ou com moeda sem valor conhecido.
+    pub price_div: Option<f64>,
+}
+
+impl Candidate {
+    pub fn new(listing: TradeListing, verdict: Option<SlotVerdict>, values: &CurrencyValues) -> Self {
+        let price_div = listing.price.as_ref().and_then(|price| values.to_div(&price.currency, price.amount));
+        Self { listing, verdict, price_div }
+    }
+
+    pub fn band(&self) -> Option<Band> {
+        self.verdict.as_ref().map(|verdict| verdict.band)
+    }
+
+    /// A nota do veredito (a mesma que escolhe o slot do card).
+    pub fn score(&self) -> Option<f64> {
+        self.verdict.as_ref().map(|verdict| verdict.score).filter(|score| score.is_finite())
+    }
+
+    /// Para que lado o anúncio conta nas contagens da tela.
+    pub fn side(&self) -> Side {
+        match (self.band(), self.score()) {
+            (Some(Band::Better), _) => Side::Better,
+            (Some(Band::Tradeoff), Some(score)) if score > 0.0 => Side::Better,
+            (Some(Band::Same), _) => Side::Same,
+            (Some(_), _) => Side::Worse,
+            (None, _) => Side::Unread,
+        }
+    }
+
+    /// Só para quem melhora a build e tem preço.
+    fn gain_per_price(&self) -> Option<f64> {
+        if self.side() != Side::Better {
+            return None;
+        }
+        let score = self.score().filter(|score| *score > 0.0)?;
+        let price = self.price_div.filter(|price| price.is_finite() && *price > 0.0)?;
+        Some(score / price)
+    }
+}
+
+/// Para que lado um anúncio conta.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    Better,
+    Same,
+    Worse,
+    /// O PoB2 não leu o item.
+    Unread,
+}
+
+/// Quantos anúncios caem em cada lado.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Counts {
+    pub better: usize,
+    pub same: usize,
+    pub worse: usize,
+    pub unread: usize,
+}
+
+pub fn counts<'a>(list: impl IntoIterator<Item = &'a Candidate>) -> Counts {
+    let mut out = Counts::default();
+    for candidate in list {
+        match candidate.side() {
+            Side::Better => out.better += 1,
+            Side::Same => out.same += 1,
+            Side::Worse => out.worse += 1,
+            Side::Unread => out.unread += 1,
+        }
+    }
+    out
+}
+
+/// Ordena os candidatos. Quem o PoB2 não leu vai sempre para o fim; no empate, a ordem do site fica.
+pub fn sort_candidates(list: &mut [Candidate], sort: Sort) {
+    use std::cmp::Ordering;
+    // Maior primeiro, com `None` no fim.
+    fn high(a: Option<f64>, b: Option<f64>) -> Ordering {
+        match (a, b) {
+            (Some(a), Some(b)) => b.partial_cmp(&a).unwrap_or(Ordering::Equal),
+            (Some(_), None) => Ordering::Less,
+            (None, Some(_)) => Ordering::Greater,
+            (None, None) => Ordering::Equal,
+        }
+    }
+    let gain = |a: &Candidate, b: &Candidate| {
+        let rank = |c: &Candidate| c.band().map(|band| f64::from(band.rank()));
+        high(rank(a), rank(b)).then_with(|| high(a.score(), b.score()))
+    };
+    list.sort_by(|a, b| {
+        let unread = a.verdict.is_none().cmp(&b.verdict.is_none());
+        unread.then_with(|| match sort {
+            Sort::Gain => gain(a, b),
+            Sort::GainPerPrice => high(a.gain_per_price(), b.gain_per_price()).then_with(|| gain(a, b)),
+            Sort::Price => high(a.price_div.map(|p| -p), b.price_div.map(|p| -p)).then_with(|| gain(a, b)),
+            Sort::Dps => {
+                high(a.verdict.as_ref().and_then(|v| v.damage_pct), b.verdict.as_ref().and_then(|v| v.damage_pct))
+                    .then_with(|| gain(a, b))
+            }
+            Sort::Ehp => {
+                high(a.verdict.as_ref().and_then(|v| v.defence_pct), b.verdict.as_ref().and_then(|v| v.defence_pct))
+                    .then_with(|| gain(a, b))
+            }
+        })
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::pob_trade::{ListingSeller, ModWeight, StatWeight};
+    use crate::pob_verdict::Reason;
+    use crate::price_check::Presence;
+
+    fn pesos(mods: usize) -> TradeWeights {
+        TradeWeights {
+            slot: "Helmet".into(),
+            category: "armour.helmet".into(),
+            pob_category: "Helmet".into(),
+            item: None,
+            temporary: false,
+            stats: StatWeight::defaults(),
+            min_weight: 40.0,
+            mods: (0..mods)
+                .map(|i| ModWeight {
+                    id: format!("explicit.stat_{i}"),
+                    text: format!("mod {i}"),
+                    weight: 1.0 + i as f64,
+                    gain: 100.0 - i as f64,
+                })
+                .collect(),
+            query: Some(json!({
+                "query": {
+                    "filters": { "type_filters": { "filters": {
+                        "category": { "option": "armour.helmet" }, "rarity": { "option": "nonunique" }
+                    } } },
+                    "status": { "option": "securable" },
+                    "stats": [{ "type": "weight", "value": { "min": 40.0 }, "filters": [] }]
+                },
+                "sort": { "statgroup.0": "desc" },
+                "engine": "new"
+            })),
+        }
+    }
+
+    fn filtros(id: &str) -> Vec<String> {
+        vec![format!("explicit.stat_{id}")]
+    }
+
+    #[test]
+    fn a_busca_cabe_no_orcamento_do_pob2() {
+        let logado = UpgradeFilters { max_mods: MAX_FILTERS, group: Group::Weight, ..UpgradeFilters::default() };
+        let corpo = build_search(&pesos(60), &logado).expect("busca");
+        // Categoria e raridade ocupam 2 dos 35.
+        assert_eq!(weighted_count(&corpo), MAX_FILTERS - 2);
+        let grupo = &corpo["query"]["stats"][0];
+        assert_eq!(grupo["type"], "weight");
+        assert_eq!(grupo["value"]["min"], 40.0);
+        assert_eq!(grupo["filters"][0], json!({ "id": "explicit.stat_0", "value": { "weight": 1.0 } }));
+        assert_eq!(corpo["query"]["status"]["option"], "securable");
+        assert_eq!(corpo["query"]["filters"]["type_filters"]["filters"]["category"]["option"], "armour.helmet");
+        assert_eq!(corpo["sort"], json!({ "statgroup.0": "desc" }));
+        assert!(corpo.get("engine").is_none(), "só o que o site precisa");
+    }
+
+    #[test]
+    fn preco_situacao_e_grupos_da_tela_entram_e_gastam_o_orcamento() {
+        let filtros = UpgradeFilters {
+            listing: Listing::Online,
+            max_price: Some(5.0),
+            unit: PriceUnit::Divine,
+            pages: 9,
+            required: filtros("1"),
+            forbidden: filtros("2"),
+            max_mods: MAX_FILTERS,
+            group: Group::Weight,
+            requirements: Some(Requirements { level: 96, str: 42.0, dex: 16.5, int: 46.0 }),
+        };
+        let corpo = build_search(&pesos(60), &filtros).expect("busca");
+        assert_eq!(filtros.pages(), MAX_PAGES);
+        assert_eq!(corpo["query"]["status"]["option"], "online");
+        assert_eq!(
+            corpo["query"]["filters"]["trade_filters"]["filters"]["price"],
+            json!({ "option": "divine", "max": 5.0 })
+        );
+        assert_eq!(
+            corpo["query"]["filters"]["req_filters"]["filters"],
+            json!({ "str": { "max": 42.0 }, "dex": { "max": 16.0 }, "int": { "max": 46.0 } }),
+            "nível 96 não gasta filtro"
+        );
+        // 35 - categoria - raridade - 3 atributos - preço - exigido - proibido.
+        assert_eq!(weighted_count(&corpo), 27);
+        let baixo = Requirements { level: 40, str: 10.0, dex: 10.0, int: 10.0 };
+        assert_eq!(baixo.filters()["lvl"], json!({ "max": 40 }));
+        let ids: Vec<&str> =
+            corpo["query"]["stats"][0]["filters"].as_array().unwrap().iter().map(|f| f["id"].as_str().unwrap()).collect();
+        assert!(!ids.contains(&"explicit.stat_1") && !ids.contains(&"explicit.stat_2"), "o exigido e o proibido saem dos pesos");
+        assert_eq!(corpo["query"]["stats"][1], json!({ "type": "and", "filters": [{ "id": "explicit.stat_1" }] }));
+        assert_eq!(corpo["query"]["stats"][2], json!({ "type": "not", "filters": [{ "id": "explicit.stat_2" }] }));
+    }
+
+    #[test]
+    fn sem_modificador_com_ganho_nao_ha_busca() {
+        let mut nada = pesos(3);
+        for m in &mut nada.mods {
+            m.gain = 0.0;
+        }
+        assert_eq!(build_search(&nada, &UpgradeFilters::default()), None);
+        // Sem a busca do PoB2, a categoria vem dos pesos.
+        let mut sem_query = pesos(3);
+        sem_query.query = None;
+        let corpo = build_search(&sem_query, &UpgradeFilters::default()).expect("busca");
+        assert_eq!(corpo["query"]["stats"][0]["type"], "count", "sem login, contagem");
+        assert_eq!(corpo["query"]["filters"]["type_filters"]["filters"]["rarity"]["option"], "nonunique");
+        assert_eq!(weighted_count(&corpo), 3);
+    }
+
+    #[test]
+    fn complexa_demais_corta_pela_metade_uma_vez_e_para_no_minimo() {
+        assert!(is_complex("Query is too complex."));
+        assert!(!is_complex("Invalid query"));
+        let logado = UpgradeFilters { max_mods: MAX_FILTERS, group: Group::Weight, ..UpgradeFilters::default() };
+        let corpo = build_search(&pesos(60), &logado).unwrap();
+        let menor = shrink(&corpo).expect("corta");
+        assert_eq!(weighted_count(&menor), 16);
+        let min = menor["query"]["stats"][0]["value"]["min"].as_f64().unwrap();
+        assert!((min - 40.0 * 16.0 / 33.0).abs() < 1e-9);
+        assert_eq!(menor["query"]["stats"][0]["filters"][0]["id"], "explicit.stat_0", "os de maior ganho ficam");
+        let pequena = build_search(&pesos(MIN_FILTERS), &UpgradeFilters::default()).unwrap();
+        assert_eq!(shrink(&pequena), None);
+    }
+
+    #[test]
+    fn sem_login_vao_menos_modificadores_e_a_contagem_ordena_pelo_maior_ganho() {
+        let corpo = build_search(&pesos(60), &UpgradeFilters::default()).unwrap();
+        assert_eq!(weighted_count(&corpo), ANON_MODS);
+        let grupo = &corpo["query"]["stats"][0];
+        assert_eq!(grupo["type"], "count");
+        assert_eq!(grupo["value"]["min"], COUNT_MIN);
+        assert_eq!(grupo["filters"][0], json!({ "id": "explicit.stat_0" }));
+        assert_eq!(corpo["sort"], json!({ "stat.explicit.stat_0": "desc" }));
+        let menor = shrink(&corpo).unwrap();
+        assert_eq!((weighted_count(&menor), &menor["query"]["stats"][0]["value"]["min"]), (6, &json!(COUNT_MIN)));
+        let solta = loosen(&corpo).unwrap();
+        assert_eq!(solta["query"]["stats"][0]["value"]["min"], 1);
+        assert_eq!(loosen(&solta), None);
+    }
+
+    #[test]
+    fn o_ajuste_do_peso_baixa_o_minimo_pela_metade() {
+        let pesos_logado = UpgradeFilters { group: Group::Weight, ..UpgradeFilters::default() };
+        let corpo = build_search(&pesos(5), &pesos_logado).unwrap();
+        let solta = loosen(&corpo).unwrap();
+        assert_eq!(solta["query"]["stats"][0]["value"]["min"], 20.0);
+        let mut sem_minimo = pesos(5);
+        sem_minimo.min_weight = 0.0;
+        assert_eq!(loosen(&build_search(&sem_minimo, &pesos_logado).unwrap()), None);
+    }
+
+    fn anuncio(texto: &str, preco: Option<(f64, &str)>) -> TradeListing {
+        TradeListing {
+            id: "abc".into(),
+            item_text: texto.into(),
+            price: preco.map(|(amount, currency)| ListingPrice { amount, currency: currency.into(), kind: "~price".into() }),
+            seller: ListingSeller {
+                account: "Vendedor#1234".into(),
+                character: "Exilado".into(),
+                presence: Presence::Online,
+                instant: false,
+            },
+            indexed: None,
+            weight_sum: None,
+        }
+    }
+
+    const RARO: &str = "Item Class: Helmets\nRarity: Rare\nDoom Visage\nVisored Helm\n--------\nArmour: 100";
+
+    #[test]
+    fn cabecalho_do_item_e_busca_do_anuncio() {
+        assert_eq!(
+            ItemHead::read(RARO),
+            ItemHead { rarity: "Rare".into(), name: "Doom Visage".into(), base: Some("Visored Helm".into()) }
+        );
+        assert_eq!(ItemHead::read("Rarity: Magic\nVisored Helm of the Fox\n--------\nx").base, None);
+        assert_eq!(ItemHead::read("Rarity: Normal\nVisored Helm\n--------").base.as_deref(), Some("Visored Helm"));
+        let corpo = listing_search(&anuncio(RARO, Some((2.0, "divine"))), "armour.helmet").unwrap();
+        assert_eq!(corpo["query"]["type"], "Visored Helm");
+        assert!(corpo["query"].get("name").is_none(), "nome de raro é sorteado: o site não acha por ele");
+        assert_eq!(corpo["query"]["filters"]["trade_filters"]["filters"]["account"]["input"], "Vendedor#1234");
+        assert_eq!(
+            corpo["query"]["filters"]["trade_filters"]["filters"]["price"],
+            json!({ "option": "divine", "min": 2.0, "max": 2.0 })
+        );
+        let mut sem_conta = anuncio(RARO, None);
+        sem_conta.seller.account.clear();
+        assert_eq!(listing_search(&sem_conta, "armour.helmet"), None);
+        assert_eq!(price_text(&ListingPrice { amount: 1.5, currency: "divine".into(), kind: String::new() }, UiLang::PtBr), "1,5 div");
+    }
+
+    fn veredito(band: Band, score: f64, dano: f64, defesa: f64) -> SlotVerdict {
+        SlotVerdict {
+            slot: "Helmet".into(),
+            replacing: None,
+            band,
+            reason: Reason::BothUp,
+            damage_pct: Some(dano),
+            defence_pct: Some(defesa),
+            score,
+            rows: Vec::new(),
+            unmet: Vec::new(),
+        }
+    }
+
+    fn candidato(id: &str, verdict: Option<SlotVerdict>, preco: Option<(f64, &str)>) -> Candidate {
+        let valores = CurrencyValues::new([("exalted", 0.01)], [("exalted", 100.0)], "divine");
+        let mut listing = anuncio(RARO, preco);
+        listing.id = id.into();
+        Candidate::new(listing, verdict, &valores)
+    }
+
+    fn ordem(lista: &[Candidate]) -> Vec<&str> {
+        lista.iter().map(|c| c.listing.id.as_str()).collect()
+    }
+
+    #[test]
+    fn a_ordenacao_segue_a_escolha_e_deixa_o_ilegivel_no_fim() {
+        let mut lista = vec![
+            candidato("pior", Some(veredito(Band::Worse, 9.0, 9.0, -5.0)), Some((1.0, "exalted"))),
+            candidato("ilegivel", None, Some((1.0, "exalted"))),
+            candidato("caro", Some(veredito(Band::Better, 8.0, 2.0, 12.0)), Some((2.0, "divine"))),
+            candidato("barato", Some(veredito(Band::Better, 4.0, 6.0, 1.0)), Some((20.0, "exalted"))),
+            candidato("igual", Some(veredito(Band::Same, 0.1, 0.1, 0.0)), None),
+        ];
+        assert!((lista[3].price_div.unwrap() - 0.2).abs() < 1e-9, "20 ex a 0,01 div cada");
+        sort_candidates(&mut lista, Sort::Gain);
+        assert_eq!(ordem(&lista), ["caro", "barato", "igual", "pior", "ilegivel"]);
+        sort_candidates(&mut lista, Sort::GainPerPrice);
+        assert_eq!(ordem(&lista), ["barato", "caro", "igual", "pior", "ilegivel"], "o que piora não entra na conta por preço");
+        sort_candidates(&mut lista, Sort::Price);
+        assert_eq!(ordem(&lista), ["pior", "barato", "caro", "igual", "ilegivel"]);
+        sort_candidates(&mut lista, Sort::Dps);
+        assert_eq!(ordem(&lista), ["pior", "barato", "caro", "igual", "ilegivel"]);
+        sort_candidates(&mut lista, Sort::Ehp);
+        assert_eq!(ordem(&lista), ["caro", "barato", "igual", "pior", "ilegivel"]);
+        assert_eq!(counts(&lista), Counts { better: 2, same: 1, worse: 1, unread: 1 });
+    }
+
+    #[test]
+    fn o_slot_sai_da_classe_do_item() {
+        assert_eq!(slot_of_class("Rings"), Some("Ring 1"));
+        assert_eq!(slot_of_class("Body Armours"), Some("Body Armour"));
+        assert_eq!(slot_of_class("Wands"), None);
+        for class in ["Helmets", "Body Armours", "Gloves", "Boots", "Amulets", "Rings", "Belts"] {
+            assert!(SLOTS.contains(&slot_of_class(class).unwrap()), "{class}");
+        }
+    }
+}

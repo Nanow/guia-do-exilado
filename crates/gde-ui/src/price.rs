@@ -832,7 +832,21 @@ impl State {
         let augments = self.augments.as_deref().map_or(&[][..], Vec::as_slice);
         let plan = check.plan.as_ref().map(|plan| {
             let mut view = plan_view(plan, check, dict, &self.values, core, game, augments);
-            view.icon = plan.bulk.as_ref().and_then(|b| icon(&b.text));
+            // A figura do item: no câmbio, a do item; na busca, a do único (pelo nome), a da gema ou a da base. O
+            // plano já vem em inglês, mesmo com o item copiado do jogo em português.
+            // O mágico copiado sem os nomes dos afixos traz o nome inteiro no lugar da base: vale a base conhecida
+            // dentro dele.
+            view.icon = match &plan.bulk {
+                Some(bulk) => icon(&bulk.text),
+                None => [plan.unique.as_ref().map(|u| u.name.as_str()), plan.gem.as_deref(), plan.base_type.as_deref()]
+                    .into_iter()
+                    .flatten()
+                    .find_map(icon)
+                    .or_else(|| {
+                        let name = plan.base_type.as_deref().filter(|_| plan.rarity == "Magic")?;
+                        icon(data.base_in_name(name)?)
+                    }),
+            };
             if game.names == GameNames::Pt {
                 // As listas do site em português só existem depois de um item copiado em português.
                 let texts = self.pt.as_deref().map(|pt| &pt.stat_texts);
@@ -1618,10 +1632,10 @@ mod testes {
         let moedas: Vec<&str> = v.result.bulk.iter().map(|b| b.currency.as_str()).collect();
         assert_eq!(moedas, ["Exalted Orb", "Chaos Orb"]);
         assert_eq!(v.result.bulk[0].norm.as_deref(), Some("2 ex"));
-        // Cada moeda leva o ícone embutido; a Swift Alloy não tem o dela no app, e fica só com o nome.
+        // Cada moeda leva o ícone embutido, e a Swift Alloy também (a figura do PoE2DB, desde 04/12/2026).
         let icones: Vec<Option<&str>> = v.result.bulk.iter().map(|b| b.icon.as_deref()).collect();
         assert_eq!(icones, [Some("icons/ninja/currency-exalted.webp"), Some("icons/ninja/currency-chaos.webp")]);
-        assert_eq!(plano.icon, None);
+        assert_eq!(plano.icon.as_deref(), Some("icons/poe2db/currency-expedition2-pureverisium.webp"));
         let referencia = plano.reference.as_ref().unwrap();
         let vizinhas: Vec<(&str, Option<&str>)> =
             referencia.related.iter().map(|(nome, _, icone)| (nome.as_str(), icone.as_deref())).collect();
@@ -1700,6 +1714,55 @@ mod testes {
         let mut state = State::default();
         abre(&mut state, &site, &cfg, ARMADURA, false);
         assert_eq!(topo(&state, &cfg), ("Pain Guardian".into(), "Sacramental Robe".into(), "Categoria: Body Armour".into()));
+    }
+
+    /// A figura do item vai no topo da busca (04/12/2026): a do único pelo nome, a da gema, a da base do raro e do
+    /// mágico, a da waystone. O nome escrito segue o idioma do jogo; a figura, não.
+    #[test]
+    fn a_figura_do_item_vai_no_topo() {
+        let site = Site::com(1);
+        let mut cfg = config();
+        let item = |nome: &str| match nome {
+            "armadura" => ARMADURA,
+            "elmo" => include_str!("../../gde-core/tests/itens/elmo-unico-ironride.txt"),
+            "gema" => include_str!("../../gde-core/tests/itens/gema-herald-of-ice.txt"),
+            "waystone" => include_str!("../../gde-core/tests/itens/waystone-t15-barren-frontier.txt"),
+            "frasco" => include_str!("../../gde-core/tests/itens/frasco-de-vida-magico.txt"),
+            "reliquia" => include_str!("../../gde-core/tests/itens/reliquia-magica-urna.txt"),
+            _ => include_str!("../../gde-core/tests/itens/joia-unica-megalomaniac.txt"),
+        };
+        for nomes in [GameNames::En, GameNames::Pt] {
+            cfg.ui.game_names = nomes;
+            let figuras: Vec<(&str, Option<String>)> = ["armadura", "elmo", "gema", "waystone", "frasco", "reliquia", "joia"]
+                .into_iter()
+                .map(|nome| {
+                    let mut state = State::default();
+                    abre(&mut state, &site, &cfg, item(nome), false);
+                    (nome, quadro(&state, &cfg).plan.and_then(|plano| plano.icon))
+                })
+                .collect();
+            let esperado = [
+                ("armadura", "icons/bases/BodyInt08.webp"),
+                ("elmo", "icons/poe2db/armours-helmets-uniques-ironride.webp"),
+                ("gema", "icons/poe2db/gems-new-heraldoficeskillgem.webp"),
+                ("waystone", "icons/poe2db/maps-endgamemaps-endgamemap15.webp"),
+                ("frasco", "icons/poe2db/flasks-basetypes-flasklife09.webp"),
+                ("reliquia", "icons/poe2db/relics-relicbase1x2.webp"),
+                ("joia", "icons/poe2db/jewels-deliriumjewel.webp"),
+            ]
+            .map(|(nome, figura)| (nome, Some(figura.to_owned())));
+            assert_eq!(figuras, esperado, "{nomes:?}");
+        }
+
+        // Copiado do cliente em português: o plano vem em inglês, e a figura é a da mesma base.
+        cfg.ui.game_names = GameNames::Pt;
+        let anel = "Classe do Item: Anéis\nRaridade: Raro\nPresságio Fatal\nAnel de Ouro\n--------\nNível do Item: 20\n--------\n+46(42-49) de vida máxima\n";
+        let mut state = State::default();
+        let ask = Ask { text: anel.into(), locked: false, spot: lugar(), blocked: false };
+        let first = state.start(ask, &cfg, &dados().names_reverse, Instant::now());
+        roda(&mut state, &site, &cfg, first);
+        let plano = quadro(&state, &cfg).plan.unwrap();
+        assert_eq!((plano.subtitle.as_str(), plano.icon.as_deref()), ("Anel de Ouro", Some("icons/bases/GoldRing.webp")));
     }
 
     /// Com o jogo em português, a lista de modificadores também: a frase do PoE2DB, o rótulo da propriedade como o

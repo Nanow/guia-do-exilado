@@ -164,7 +164,7 @@ fn nome_de_arquivo(tipo: &str, id: &str) -> String {
 }
 
 /// Já baixada (na `--saida` ou em `assets/`) e não é um arquivo cortado.
-fn ja_existe(pastas: &Pastas, relativo: &str) -> bool {
+pub(crate) fn ja_existe(pastas: &Pastas, relativo: &str) -> bool {
     fs::metadata(pastas.ler(relativo)).is_ok_and(|m| m.len() >= 100)
 }
 
@@ -182,7 +182,7 @@ fn para_webp(bytes: &[u8]) -> Resultado<Vec<u8>> {
     Ok(webp)
 }
 
-fn gravar(pastas: &Pastas, relativo: &str, bytes: &[u8]) -> Resultado<()> {
+pub(crate) fn gravar(pastas: &Pastas, relativo: &str, bytes: &[u8]) -> Resultado<()> {
     let destino = pastas.gravar(relativo);
     if let Some(pasta) = destino.parent() {
         fs::create_dir_all(pasta)?;
@@ -231,7 +231,8 @@ mod testes {
         assert!(quantos >= 576, "{quantos}");
     }
 
-    /// Todo caminho do `icons.json` de hoje segue a regra do nome de arquivo (ou é uma das ligas).
+    /// Todo caminho do `icons.json` de hoje segue a regra do nome de arquivo (ou é uma das ligas): os do poe.ninja,
+    /// os do PoE2DB (comando `figuras`) e as bases do Craft.
     #[test]
     fn o_icons_json_de_hoje_segue_a_regra() {
         let caminho = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/data/icons.json");
@@ -243,7 +244,10 @@ mod testes {
                 a.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "._-".contains(c))
                     && TIPOS.iter().any(|t| a.starts_with(&format!("{}-", t.to_lowercase())))
             });
-            assert!(liga || ninja, "{nome}: {arquivo}");
+            let regra = |a: &str| a.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "._-".contains(c));
+            let poe2db = arquivo.strip_prefix("icons/poe2db/").is_some_and(|a| a.ends_with(".webp") && regra(a));
+            let base = arquivo.strip_prefix("icons/bases/").is_some_and(|a| a.ends_with(".webp") && !a.contains('/'));
+            assert!(liga || ninja || poe2db || base, "{nome}: {arquivo}");
         }
     }
 }

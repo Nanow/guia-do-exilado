@@ -1,6 +1,6 @@
 # Otimização (memória, processador, placa de vídeo e tamanho)
 
-Última revisão: 03/12/2026, sobre o app em Rust (só Linux). Objetivo: o Guia ser leve em PC fraco, sem perder função nem
+Última revisão: 05/12/2026, sobre o app em Rust (só Linux). Objetivo: o Guia ser leve em PC fraco, sem perder função nem
 fluidez. Regra: **antes de criar um relógio, um overlay, uma imagem guardada ou um movimento contínuo, ler "Regras para não
 voltar a pesar"**, no fim deste arquivo. Como o código é organizado: [ARQUITETURA.md](ARQUITETURA.md).
 
@@ -50,6 +50,56 @@ contínuo. O `debug.log` da pasta de teste ajuda a cronometrar: `overlays: proce
 processo dispensado até ele voltar`, `janela fechada; o Guia segue na bandeja` e, na abertura, `vídeo: só Vulkan, drivers …`.
 
 ## Números medidos
+
+### 05/12/2026, sem o jogo
+
+A mesma máquina e o mesmo roteiro da rodada de 02 para 03/12/2026, sobre o código do PR #36 (dívidas técnicas), agora com o
+comparador com o PoB2 e as figuras do PoE2DB. Os scripts de `poc-rust/medidas/` ganharam a aba PoB2 e o `pob.py`, que fala
+direto com o processo do motor; o executável medido ficou guardado lá (`binarios/`), para a próxima rodada ter com o que
+comparar. **O driver da NVIDIA foi reinstalado em 03/12/2026 às 18h37**, depois da rodada anterior: janela e overlays de
+antes e de depois dessa data não se comparam um a um.
+
+| Medida | 03/12 | 05/12 |
+| --- | --- | --- |
+| Executável | 50,1 MB | **64,1 MB** (+10,7 de dados, as figuras do PoE2DB; +1,5 de código, o LuaJIT e o comparador) |
+| Na bandeja, nunca aberto (2 s) | 25 MB | 28 a 29 (os 4 a mais são páginas do executável, que cresceu, e não memória do app) |
+| Na bandeja, depois do aquecimento da checagem de preço | 35 (inglês) · 37 a 39 (português, rede) · 28 (português, disco) | 39 · 41 · 31 |
+| Janela aberta | 145 · 148 a 150 · 139 | **131 · 134 · 125** |
+| Fechada depois de aberta (1ª / 2ª vez, inglês) | 54 / 58 MB | 58 / 62 |
+| Com a checagem de preço desligada: bandeja, janela, fechada | 26 · 135 · 45 / 49 MB | 31 · 123 · 50 / 55 |
+| Janela: até o 1º quadro · reabrir pela bandeja | 249 · 258 a 270 ms | 239 · 251 a 259 ms |
+| Processador: com animações · sem · escondido | 4,7 a 5,0% · 0,8 a 0,9% · 0,1 a 0,2% | 4,6% · 0,8 a 0,9% · 0 a 0,2% |
+| Na bandeja, vezes que o app acorda por segundo | ~73 | ~58 |
+| Processo dos overlays sozinho, com o HUD · escondido | 95 a 97 · 87 a 89 MB | **78 · 70** |
+| Guia e overlays juntos | overlays 90 MB, Guia 19 MB | overlays 73, Guia 23 |
+| HUD, popup de item e menus: 1ª vez · seguintes | 260 a 291 · 29 (HUD), 47 a 62 ms | 263 a 281 · 32 (HUD), 53 a 60 ms |
+
+A janela e os overlays caíram sem mudança no app que explique: o mais provável é o driver reinstalado. **Cada aba**, na 1ª
+visita: o Craft subiu de +10,2 para +20,4 MB, mas quase tudo são páginas do executável que o sistema pode descartar (as
+figuras das bases e do PoE2DB: 8,7 → 28,5 MB lidos do arquivo; memória do app, +0,7 MB). A aba PoB2, sem build escolhida,
+não muda a memória; montar as Configurações leva 1,0 ms. A bateria de captura abriu as **34 telas** (as 32 de antes e as
+duas subabas do PoB2), todas limpas; o processo dos overlays foi dispensado 30,3 s depois de o HUD sumir e voltou ao religar; a
+escolha do driver, o `--acao` (3 ms), a segunda abertura (5 ms) e o Vulkan quebrado se comportaram como antes.
+
+**O motor do PoB2** (o processo `--pob`, novo nesta rodada), com o PoB2 0.23.1 desta máquina, uma build salva nele e uma
+armadura rara dos testes do `gde-core`. A primeira comparação é a do app: subir o PoB2, conferir, carregar a build e
+comparar, um pedido logo depois do outro. "Parado" é 1,5 s depois da última resposta.
+
+| Passo | Sem a coleta de lixo | Com a coleta (desde 05/12/2026) |
+| --- | --- | --- |
+| 1ª comparação (subir 1,3 s, build 0,3 s, comparar) | 1,6 s · 319 a 322 MB | 1,6 s · 317 a 323 MB logo depois, **304 a 310** parado |
+| Comparar o mesmo item 10 vezes | 5 a 9 ms cada · 329 a 331 MB | 6 a 7 ms · 304 a 310 MB (sem coleta: não chega aos 16 MB) |
+| Pesos de um slot (busca de upgrades): 1ª · de novo | 443 a 524 · 193 a 275 ms · 367 a 381 MB | 323 a 344 · 206 a 212 ms · **304 a 310** MB |
+| Parado 5 s | 0% de um núcleo, a memória não volta | 0%, 304 a 310 MB |
+| Fechar | 415 ms | 314 ms |
+
+Cada coleta gasta 0,3 a 0,4 s de processador, com a conversa já parada. Testado e **não adotado**: coletar logo depois de
+cada resposta (o motor ficou em 254 a 261 MB, mas cada pedido da primeira comparação esperaria a coleta do anterior: pela
+conta, 0,4 s depois de subir e 0,3 s depois da build) e
+coletar também no fim de subir o PoB2 (254 a 257 MB, com +0,4 s na primeira comparação, que passa a 2,0 s). Os 50 MB de
+diferença são o lixo de subir o PoB2 misturado com a build carregada logo depois: coletado só no fim, deixa buracos no meio
+do que continua em uso, que o sistema não consegue pegar de volta. Também testado: o ajuste do alocador que deixaria
+devolver mais memória ao fechar a janela sem `unsafe` (`glibc.malloc.mmap_threshold` menor) tira só 1 a 2 MB; descartado.
 
 ### Noite de 02 para 03/12/2026, antes da 1.0, sem o jogo
 
@@ -139,8 +189,9 @@ arquivo), e o executável de release caiu 1.105.920 bytes (de 51.168.856 para 50
 menor que a dos arquivos porque 53 ícones são cópias idênticas de outros, e o ligador guarda cada conteúdo uma vez só.
 
 Em 04/12/2026 entraram as figuras do PoE2DB (comando `figuras` do `gde-importar`): 1.346 arquivos WebP, 10,48 MB, como o
-site entrega. Os arquivos entram no executável byte a byte, então ele deve crescer perto disso. **Não medido**: nem o
-executável de release nem os pacotes foram refeitos com elas.
+site entrega. Medido em 05/12/2026: o executável de release foi a **64,1 MB** (os dados, +10,7 MB; o código, +1,5 MB, com o
+LuaJIT e o comparador). Os pacotes não foram refeitos; comprimindo só o executável, a estimativa é de uns 10,5 MB a mais
+em cada um (o `.deb`, de 23 para uns 33 MB). Ver "Conhecido e não mexido".
 
 Refeitos na madrugada de 03/12/2026, do zero (3 min 14 s): `.deb` **22,9 MB** e `.tar.gz` **26,5 MB**; o executável, 50,1 MB
 (22,5 MB de código e 20,1 MB de dados, quase todos imagens e fontes). Nenhum caminho pessoal dentro, e ele só se liga à
@@ -220,6 +271,16 @@ glibc. O `.rpm` e o AppImage não foram gerados (faltam as ferramentas nesta má
 - Cada ícone de item ganha um só `Handle`, criado uma vez (`crates/gde-ui/src/game_icons.rs:23`): um novo a cada quadro
   faria o iced decodificar a imagem de novo toda vez.
 
+### O motor do PoB2 (desde 04/12/2026)
+
+- **Processo à parte, aberto só na primeira comparação ou busca** e fechado com 5 minutos parado (`IDLE`,
+  `crates/gde-ui/src/comparator.rs`): os ~300 MB do PoB2 voltam inteiros ao sistema.
+- **O lixo do Lua é coletado com a conversa parada há 1 s** (`QUIET` e `Engine::tidy`, `crates/gde-pob/src/server.rs` e
+  `engine.rs`; desde 05/12/2026), e só se o Lua cresceu 16 MB desde a última coleta: comparar um item deixa ~1 MB, então
+  não há coleta a cada comparação. Sem isso o LuaJIT só coleta quando o Lua dobra de tamanho, e o motor ficava em 367 a
+  381 MB em vez de 304 a 310. Os pedidos chegam por uma thread à parte, só para o laço saber quando a conversa parou; o Lua
+  fica numa só.
+
 ### A checagem de preço (desde 03/12/2026)
 
 - **As listas do site de trade não ficam na memória quando estão no disco** (`load_lists` e `ensure_lists`,
@@ -260,6 +321,15 @@ Anotado na noite de 02 para 03/12/2026:
   núcleo (o mesmo de 01/12/2026). O iced redesenha toda janela depois de qualquer mensagem
   (`iced_winit` 0.14.1, `lib.rs:1215`).
 
+Anotado em 05/12/2026:
+
+- **As figuras do PoE2DB vão no tamanho em que o site entrega**: 464 delas passam de 128 px (até 212×420), e aparecem
+  com 64 px no máximo. Encolhidas para caber em 128 px, iriam de 6,4 para 1,7 MB: −4,7 MB no executável e no pacote, sem
+  efeito na memória. Seria no comando `figuras` do `gde-importar` (a regra 6, abaixo). A qualidade não foi conferida a olho.
+- **Coletar o lixo também no fim de subir o PoB2** tiraria mais 50 MB do motor, ao custo de +0,4 s na primeira comparação
+  (ver a rodada de 05/12/2026). Ficou de fora; é escolha do mantenedor.
+- O `malloc_trim` ao fechar a janela continua esperando o mantenedor; o ajuste sem `unsafe` foi testado e não serve.
+
 ## O que não foi conferido
 
 - **A rodada de 02 para 03/12/2026 foi sem o jogo.** A primeira checagem de preço lendo as listas do disco foi medida só pela
@@ -269,7 +339,11 @@ Anotado na noite de 02 para 03/12/2026:
   nenhuma (só a liga e as moedas). A janela aberta e os overlays por cima do jogo não foram medidos. Logo depois, a
   primeira checagem de preço de verdade da sessão: a janela abriu 124 ms depois do `Ctrl+D`, e a busca saiu 48 ms depois
   disso, já contando ler as listas do disco e montar os índices.
-- Por que a janela e o processo dos overlays pesam ~25 a 30 MB a mais que em 01/12/2026 (ver "Não explicado", acima).
+- Por que a janela e o processo dos overlays pesam ~25 a 30 MB a mais que em 01/12/2026 (ver "Não explicado", acima). Em
+  05/12/2026, depois de o driver ser reinstalado, caíram 14 e 17 a 19 MB: provavelmente é dele, mas não foi provado.
+- **A rodada de 05/12/2026 também foi sem o jogo.** Não medidos: a janela de preço com a figura por cima do jogo, a busca de
+  upgrades contra o site de trade (só a parte do motor, sem pedido ao site) e o card do comparador no jogo. Os pacotes não
+  foram refeitos.
 - **Com o jogo, só o teste de 01/12/2026.** Não conferidos: o HUD voltando quando o jogo abre de novo, depois de o processo
   dos overlays ser dispensado; os menus e o popup por cima do jogo; o efeito nos quadros do jogo; placas AMD e Intel e
   notebook com duas placas (só a regra da escolha de driver foi testada, com os arquivos delas). Ver

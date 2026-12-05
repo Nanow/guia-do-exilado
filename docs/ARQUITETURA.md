@@ -31,7 +31,7 @@ saída padrão (`gde-ui/src/overlays/wire.rs`).
 
 **O terceiro, só quando pedido: o motor do PoB2** (`--pob`, crate `gde-pob`). Roda o Path of Building (PoE2)
 instalado pelo jogador num LuaJIT embutido (`mlua`, no modo seguro: sem `ffi`, sem `debug`, sem módulo em C) para comparar
-um item com a build e calcular os pesos da busca de upgrades ([funcionalidades/comparador.md](funcionalidades/comparador.md)). Fica num processo à parte porque o PoB2 ocupa uns 350 MB e pode travar ou cair numa build esquisita:
+um item com a build e calcular os pesos da busca de upgrades ([funcionalidades/comparador.md](funcionalidades/comparador.md)). Fica num processo à parte porque o PoB2 ocupa uns 300 MB e pode travar ou cair numa build esquisita:
 o app abre o processo na primeira comparação, fecha depois de parado, encerra à força quando estoura o prazo e abre de
 novo depois de uma queda. A conversa é a mesma ideia dos overlays, uma linha de JSON por pedido
 (`gde-pob/src/protocol.rs`); o que o PoB2 imprime vai para a saída de erro, e o app guarda as últimas linhas para

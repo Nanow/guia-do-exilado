@@ -71,7 +71,7 @@ Como funciona: [funcionalidades/comparador.md](funcionalidades/comparador.md).
   não aparecer.
 - **A pasta de builds trocada nas opções do PoB2** ("Build save path") não é acompanhada: ela fica no `Settings.xml`, que
   guarda o login do jogador e que o Guia nunca abre. Fora isso, o Guia acha as pastas de builds conhecidas.
-- **Memória:** com o PoB2 aberto, uns 350 MB a mais, num processo à parte que fecha sozinho depois de 5 minutos parado.
+- **Memória:** com o PoB2 aberto, uns 300 MB a mais, num processo à parte que fecha sozinho depois de 5 minutos parado.
 - **Windows:** o motor compila para o Windows, mas nunca rodou lá.
 
 ## Atualização

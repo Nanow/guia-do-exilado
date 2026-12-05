@@ -2,8 +2,12 @@
 //!
 //! O stdout é só da conversa: o que o PoB2 imprime vai para o stderr (o `print` e o `ConPrintf` do `hospede.lua`), que o
 //! app guarda para explicar uma queda. O processo fecha com o pedido `shutdown` ou quando o app fecha o stdin.
+//!
+//! Com a conversa parada há [`QUIET`], o motor coleta o lixo do Lua se ele cresceu ([`Engine::tidy`]).
 
 use std::io::{self, BufRead, Write};
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::time::Duration;
 
 use serde_json::Value;
 
@@ -13,6 +17,11 @@ use crate::protocol::{Call, Code, Failure, Reply, Request, Response};
 /// O argumento que faz o executável do Guia ser o processo do motor. Interno: quem o passa é o app.
 pub const ARGUMENT: &str = "--pob";
 
+/// Quanto tempo sem pedido antes de coletar o lixo do Lua. O app manda os pedidos de uma comparação um atrás do outro
+/// (abrir, conferir, carregar a build, comparar), com milissegundos entre eles: a coleta (0,3 a 0,4 s de processador)
+/// espera a conversa parar, para não atrasar nenhum.
+pub const QUIET: Duration = Duration::from_secs(1);
+
 /// Este processo é o do motor?
 pub fn is_child() -> bool {
     std::env::args().nth(1).as_deref() == Some(ARGUMENT)
@@ -20,7 +29,7 @@ pub fn is_child() -> bool {
 
 /// Roda o processo do motor pelo stdin e pelo stdout e devolve o código de saída.
 pub fn run_stdio() -> i32 {
-    match serve(io::stdin().lock(), io::stdout().lock()) {
+    match serve(io::BufReader::new(io::stdin()), io::stdout().lock()) {
         Ok(()) => 0,
         Err(err) => {
             eprintln!("[pob] a conversa com o app caiu: {err}");
@@ -29,10 +38,39 @@ pub fn run_stdio() -> i32 {
     }
 }
 
-/// O laço: até o `shutdown` ou o fim da entrada.
-pub fn serve(input: impl BufRead, mut output: impl Write) -> io::Result<()> {
+/// O laço: até o `shutdown` ou o fim da entrada. As linhas chegam por uma thread à parte, para o laço saber quando a
+/// conversa parou; o Lua fica nesta.
+pub fn serve(input: impl BufRead + Send + 'static, mut output: impl Write) -> io::Result<()> {
+    let (sender, lines) = mpsc::channel();
+    // Sem `join`: depois do `shutdown` ela pode continuar presa lendo o stdin, e sai junto com o processo.
+    std::thread::spawn(move || {
+        for line in input.lines() {
+            if sender.send(line).is_err() {
+                break;
+            }
+        }
+    });
     let mut engine: Option<Engine> = None;
-    for line in input.lines() {
+    let mut untidy = false;
+    loop {
+        let line = if untidy {
+            match lines.recv_timeout(QUIET) {
+                Ok(line) => line,
+                Err(RecvTimeoutError::Timeout) => {
+                    untidy = false;
+                    if let Some(engine) = engine.as_mut() {
+                        engine.tidy();
+                    }
+                    continue;
+                }
+                Err(RecvTimeoutError::Disconnected) => break,
+            }
+        } else {
+            match lines.recv() {
+                Ok(line) => line,
+                Err(_) => break,
+            }
+        };
         let line = line?;
         if line.trim().is_empty() {
             continue;
@@ -50,6 +88,7 @@ pub fn serve(input: impl BufRead, mut output: impl Write) -> io::Result<()> {
         if stop {
             break;
         }
+        untidy = engine.is_some();
     }
     Ok(())
 }
@@ -110,7 +149,7 @@ mod tests {
     fn conversa(linhas: &[String]) -> Vec<Response> {
         let entrada = linhas.join("\n");
         let mut saida = Vec::new();
-        serve(entrada.as_bytes(), &mut saida).unwrap();
+        serve(io::Cursor::new(entrada.into_bytes()), &mut saida).unwrap();
         String::from_utf8(saida).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect()
     }
 
@@ -149,6 +188,34 @@ mod tests {
         assert_eq!(respostas.next().unwrap().unwrap_err().code, Code::UnknownMethod);
         assert_eq!(respostas.next().unwrap().unwrap_err().code, Code::InvalidInput, "sem o caminho da build");
         assert_eq!(respostas.next().unwrap(), Ok(Reply::Bye));
+    }
+
+    /// A entrada que entrega as linhas e depois fica esperando, como o stdin com o app ainda aberto.
+    struct Aberta(io::Cursor<Vec<u8>>);
+
+    impl io::Read for Aberta {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            match self.0.read(buf)? {
+                0 => loop {
+                    std::thread::park();
+                },
+                n => Ok(n),
+            }
+        }
+    }
+
+    #[test]
+    fn fecha_no_shutdown_com_o_stdin_ainda_aberto() {
+        let entrada = [pedido(1, Call::Ping), pedido(2, Call::Shutdown)].join("\n") + "\n";
+        let (fim, terminou) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut saida = Vec::new();
+            let resultado = serve(io::BufReader::new(Aberta(io::Cursor::new(entrada.into_bytes()))), &mut saida);
+            let _ = fim.send((resultado.is_ok(), String::from_utf8(saida).unwrap().lines().count()));
+        });
+        let (ok, respostas) = terminou.recv_timeout(Duration::from_secs(10)).expect("o laço esperou a thread que lê o stdin");
+        assert!(ok);
+        assert_eq!(respostas, 2);
     }
 
     #[test]

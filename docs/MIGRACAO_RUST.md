@@ -354,7 +354,8 @@ instalado. Falta tudo o que só o jogo mostra: passo 8 e [TESTES_PENDENTES.md](T
   (ou o Guia) na frente. O ESC do Guia e o atalho do jogador que use uma delas saem do ar nesse meio-tempo. Fechado o
   menu, elas saem do registro na mesma volta, antes de qualquer tecla ir ao jogo (o `Enter` da macro de chat seria
   engolido). Tecla que outro programa já registrou fica fora, com uma linha no `debug.log`; no menu, ela vale só pelo
-  mouse.
+  mouse. Com outro programa na frente, as teclas voltam a ele, e o menu **não fecha** (decisão do mantenedor, 06/12/2026):
+  fica à vista até a escolha, o atalho de novo ou os 15 s sem escolha.
 - **Escala de tela:** o iced multiplica pelo DPI do monitor, então a escala do app é dividida pela do Windows naquele
   monitor (`GetDpiForMonitor`), para o overlay ter o tamanho e o lugar pedidos.
 - **Idioma da primeira abertura:** o da interface do Windows (`GetUserPreferredUILanguages`, pelo `sys-locale`, que já vinha

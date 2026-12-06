@@ -352,6 +352,13 @@ linha no `debug.log`.
    03/12/2026; ver `REGRAS.md`, "Como testar"). O `.github/workflows/windows.yml` (à mão: clippy e testes no
    `windows-latest`) nunca rodou. Os dois achados de então estão resolvidos: o `.exe` de release é programa de janela, sem
    console (`windows_subsystem`), e o `.gitattributes` deixa o fim de linha em LF ao clonar lá.
+   **Num Windows de verdade (05/12/2026, Windows 11, alvo `x86_64-pc-windows-msvc`, à mão):** o clippy do workspace passa
+   limpo e a bateria roda, com 1.428 testes passando (3 ignorados), depois de corrigir um teste do `gde-pob` que esperava
+   `/` no `package.path`. O `.exe` de depuração abre a janela (sem bandeja, como previsto) e a rede responde. Dois avisos:
+   o linker reclama de `LNK4098` (LIBCMT), porque o LuaJIT do `mlua` sai com a biblioteca C estática e o Rust com a
+   dinâmica (os testes do motor passam); e o `msvcbuild.bat` do LuaJIT chama o `minilua` sem `.\`, então a compilação
+   dele falha onde a variável `NoDefaultCurrentDirectoryInExePath` está ligada (o terminal do Claude Code a liga): a
+   primeira compilação vai num PowerShell comum, e depois o `target/` guarda o LuaJIT pronto.
 2. [x] **A regra fora de `linux/`** (03/12/2026): `gde-platform/src/game_window.rs` reconhece a janela do jogo nos dois
    sistemas (`GameMatcher::new(Host::Linux)` ou `Host::Windows`, com a cascata da 0.6.0 e os casos dela como teste), e
    `gde-platform/src/vk.rs` traduz nome de tecla em código virtual do Windows, conferido contra a 0.6.0. No Linux, "Path of
@@ -365,7 +372,9 @@ linha no `debug.log`.
    Windows, não roubar o foco do jogo (`WS_EX_NOACTIVATE`, pelo `gde-win32`) e conferir lá o clique atravessando, a escala
    de tela acima de 100% e mais de um monitor.
 5. [ ] **Peças pequenas:** som do alarme (`PlaySound`), bandeja, versão gravada no `.exe`, textos novos em português e inglês
-   (jogo como administrador, atalho já usado por outro programa). Abrir pasta e link e a instância única já funcionam lá
+   (jogo como administrador, atalho já usado por outro programa), e o idioma da primeira abertura: o `system_lang`
+   (`gde-platform/src/system.rs`) só lê `LANG` e as parecidas, que o Windows não tem, e num Windows em português o app
+   abriu em inglês (05/12/2026). Abrir pasta e link e a instância única já funcionam lá
    (crates `open` e `interprocess`, 03/12/2026). O ícone já vai no `.exe` (`build.rs` da raiz, 03/12/2026) e na janela; a
    bandeja do Windows, quando vier, usa os mesmos PNG de `assets/icones/app/`.
 6. [ ] **Pacotes.** O `cargo xtask pacotes --sistema windows` (03/12/2026) gera o `Guia-do-Exilado-<versão>-portatil.exe` e o

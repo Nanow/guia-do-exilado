@@ -621,7 +621,8 @@ pub(crate) mod tests {
         assert_eq!(fence.check("../manifest.xml", false), Ok(PathBuf::from("/git/PathOfBuilding-PoE2/manifest.xml")));
         assert!(fence.check("../runtime/lua/xml.lua", false).is_ok());
         assert_eq!(fence.check("../../fora.txt", false), Err(NOT_FOUND));
-        let path = fence.package_path();
+        // O `package.path` sai com a barra do sistema (`\` no Windows): aqui a conferência é só das pastas.
+        let path = fence.package_path().replace('\\', "/");
         assert!(path.contains("/git/PathOfBuilding-PoE2/src/lua/?.lua"), "{path}");
         assert!(path.contains("/git/PathOfBuilding-PoE2/runtime/lua/?/init.lua"), "{path}");
     }

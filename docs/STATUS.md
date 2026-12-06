@@ -148,8 +148,9 @@ vez da "(Local)". Hoje 856 de 858 linhas acham; as duas que sobram o site não t
   resto segue com `forbid` (decisão de 03/12/2026). O que dá para adiantar no Linux e a decisão estão na Fase 4 do
   [plano da migração](MIGRACAO_RUST.md). **Primeiro passo feito (03/12/2026):** o workspace compila para Windows e passa no clippy, de
   forma cruzada, nesta máquina (ver [ARQUITETURA.md](ARQUITETURA.md), "Pacotes e CI"). O `.github/workflows/windows.yml`
-  roda o clippy e os testes num Windows de verdade, mas nunca rodou; os testes nunca rodaram no Windows. O `.exe` já é
-  gerado aqui com o `mingw`, mas nunca foi aberto. **Segundo passo feito (03/12/2026):** a regra que reconhece a janela do
+  roda o clippy e os testes num Windows de verdade, mas nunca rodou no GitHub. **Num Windows 11 de verdade, à mão
+  (05/12/2026):** o clippy passa limpo, 1.428 testes passam (um teste do `gde-pob` foi corrigido para isso) e o `.exe`
+  abre a janela, sem bandeja; o idioma da primeira abertura sai inglês num Windows em português (Fase 4, passo 5). **Segundo passo feito (03/12/2026):** a regra que reconhece a janela do
   jogo (`gde-platform/src/game_window.rs`, com a cascata da 0.6.0 para o Windows) e a tabela de teclas do Windows (`vk.rs`)
   saíram do `linux/` e são testadas aqui. No Linux, "Path of Exile 2023…" deixou de contar como o jogo, como na 0.6.0.
   **Revisão de arquitetura para o Windows (03/12/2026):** oito propostas, na [ARQUITETURA.md](ARQUITETURA.md), "Para o
@@ -158,7 +159,8 @@ vez da "(Local)". Hoje 856 de 858 linhas acham; as duas que sobram o site não t
   `open`), o atualizador com o portátil e o instalado do Windows, o motor dos overlays com dois caminhos (o layer-shell e a
   janela comum, que também é a reserva do GNOME), o `cargo xtask pacotes` no lugar do script bash (com o `.exe` portátil e
   o instalador NSIS), e os pequenos (`.gitattributes`, `.exe` sem console, a pasta da 0.6.0 no Windows com os dois nomes).
-  A bateria inteira compilada para Windows passa no Wine (1.311 testes); nada disso foi aberto num Windows de verdade.
+  A bateria inteira compilada para Windows passa no Wine (1.311 testes); fora a abertura da janela, nada disso foi
+  conferido num Windows de verdade.
 - **Comparador com o PoB2:** a C6 no jogo, com o mantenedor ([TESTES_PENDENTES.md](TESTES_PENDENTES.md), seção 9; os
   documentos já foram feitos), e o que ficou para depois da C4 e da C5 ([PLANO_COMPARADOR_POB2.md](PLANO_COMPARADOR_POB2.md), "Andamento").
 - Profit Calculator (hoje "em breve" em Ferramentas), o resto do Craft e as próximas fases da checagem de preço.

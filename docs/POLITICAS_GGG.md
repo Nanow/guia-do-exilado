@@ -6,7 +6,7 @@ as páginas oficiais: em caso de dúvida, vale o texto original (e ele muda com 
 Anotado em 28/11/2026. Complementa o [SEGURANCA.md](SEGURANCA.md).
 
 As seções 1 a 6 são sobre as regras. A auditoria de 02/12/2026 confere contra elas o app em Rust, que hoje roda só no
-Linux. As auditorias de 29 e 30/11/2026 eram do app em Electron (0.6.0), que só existe no git e continua sendo o app de
+Linux; a camada do Windows (05/12/2026, ainda sem uso com o jogo) está no fim da auditoria. As auditorias de 29 e 30/11/2026 eram do app em Electron (0.6.0), que só existe no git e continua sendo o app de
 quem joga no Windows; o que elas acharam e decidiram está no fim da auditoria nova.
 
 ## Fontes
@@ -165,7 +165,7 @@ os serviços do app e os arquivos novos, contra as seções 2, 3, 5 e 6. O que a
 | Corrigido: macro com quebra de linha mandava mais de uma mensagem; passou a ter uma linha só | 30/11 | `macros::chat_line` (item 4) |
 | Corrigido: o atualizador seguia sem o SHA-256 informado pelo GitHub; passou a recusar | 30/11 | Recusa antes de baixar (`updater.rs:425`) |
 | Corrigido: frase oficial de não afiliação em Configurações › Sobre, em português e inglês, além do README e do NOTICE | 30/11 | Na tela desde 02/12/2026 (ponto 6); a 0.6.0 publicada mostrava a versão própria |
-| Teclas só no F6, na omnikey, na checagem de preço, nas macros/hideout e no ESC repassado; todas por tecla ou clique do jogador e só com o PoE 2 em foco; nenhuma por timer, log ou evento | 30/11 | As mesmas, menos o ESC, que não é mais repassado (item 4) |
+| Teclas só no F6, na omnikey, na checagem de preço, nas macros/hideout e no ESC repassado; todas por tecla ou clique do jogador e só com o PoE 2 em foco; nenhuma por timer, log ou evento | 30/11 | As mesmas; o ESC só é repassado no Windows, onde o atalho consome a tecla (ver "A camada do Windows", abaixo); no Linux o jogo já o recebe (item 4) |
 | Sem leitura/escrita de memória, injeção, OCR ou captura de tela (o único `capturePage` era o dos testes de visual) | 29 e 30/11 | Igual (itens 1 a 3) |
 | Sem login, sem chaves ou segredos no binário | 30/11 | Igual (item 6) |
 | Hosts em lista fechada, `X-Rate-Limit-*` e `Retry-After` respeitados (`trade.cjs`), cache e espera máxima de 1,5 s; o app não envia dado pessoal | 30/11 | Igual (item 6; o que vai em cada pedido está no [PRIVACIDADE.md](PRIVACIDADE.md)) |
@@ -184,6 +184,25 @@ lá isso é o método principal e roda a cada 500 ms. Isso mostra que ferramenta
 aprovação da GGG**: o direito pedido não permite ler nem escrever memória (documentação da Microsoft). **No app em Rust não há
 handle:** o nome sai do `/proc/<pid>/cmdline` (item 5), e o aviso de permissão vem de abrir e fechar `/dev/input` e
 `/dev/uinput` (`gde-platform/src/access.rs`), sem tocar no jogo.
+
+**A camada do Windows do app em Rust (05/12/2026, conferida num Windows sem o jogo).** Segue as mesmas regras, com o que
+só o Windows pede, tudo no `gde-win32` (o único crate com `unsafe`) e no `gde-platform/src/windows/`:
+
+- **A exceção do `OpenProcess` volta, igual à de cima:** `PROCESS_QUERY_LIMITED_INFORMATION` + `QueryFullProcessImageNameW`
+  para o nome do executável, e `OpenProcessToken` com `TOKEN_QUERY` para o bit de elevação, fechando o handle na hora
+  (`gde-win32/src/process.rs`). O nome é o último recurso da cascata, depois da classe e do título, com cache por processo
+  (até 64); a elevação é lida para o aviso de administrador. Nada é lido da memória do jogo.
+- **Atalhos pelo `RegisterHotKey`, no ar só com o jogo em foco**, sem gancho no teclado (nada de `SetWindowsHookEx`). Para
+  saber quando a tecla do atalho foi solta, o Guia consulta só aquela tecla (`GetAsyncKeyState`) a cada 20 ms, até ela
+  subir. Antes de agir, confere que a janela em foco ainda é a do jogo. Nenhuma tecla é gravada.
+- **O ESC repassado, como na 0.6.0:** o atalho do ESC consome a tecla, então o toque curto (menos de 250 ms) é devolvido ao
+  jogo como um ESC só, pelo `SendInput`. É a mesma tecla que o jogador apertou, uma vez, e só com o jogo em foco; com o
+  jogo como administrador o ESC nem é registrado.
+- **A área de transferência:** o contador do Windows (`GetClipboardSequenceNumber`) e o número do processo dono da cópia
+  (`GetClipboardOwner`), sem ler o conteúdo; o texto só é lido com o jogo em foco e depois de uma cópia do lado do jogo,
+  a mesma regra do XFixes no Linux.
+- **O envio de tecla** (`SendInput`, com código virtual e scancode) faz as mesmas sequências da 0.6.0 e do Linux: uma tecla
+  do jogador = uma ação.
 
 ## 1. Tipos de aplicação (developer/docs)
 

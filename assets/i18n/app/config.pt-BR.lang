@@ -43,6 +43,13 @@ set.hk.system.2 = As teclas desta tela continuam valendo para a Ajuda e para que
 set.hk.more = Outras ações por atalho
 set.hk.script.d = O script da pasta do Guia cria os atalhos do COSMIC sozinho (F6 a F10, e Ctrl+D e Ctrl+Alt+D para o preço), e só mexe nas linhas que chamam o Guia.
 
+# ── atalhos: o modo no Windows ──
+set.hk.mode.registered = Atalho do Windows
+set.hk.mode.registered.d = O Windows avisa o Guia quando você aperta uma combinação daqui de baixo, só com o PoE 2 em foco. O Guia não lê o teclado.
+set.hk.win = Como os atalhos funcionam no Windows
+set.hk.win.1 = As combinações desta tela ficam registradas no Windows só enquanto o PoE 2 está em foco (as de andar no guia, pausar e mostrar o HUD valem também com o Guia na frente). Fora disso, as teclas continuam dos outros programas.
+set.hk.win.2 = A tecla registrada não chega ao jogo: o CapsLock da omnikey, por exemplo, não alterna. O ESC é a exceção: tocado, o Guia o devolve ao jogo; segurado, abre o Guia.
+
 # ── atalhos: avisos ──
 set.hk.noInput = O Guia não consegue ler o teclado
 set.hk.noInput.d = O sistema recusou a leitura de /dev/input, então nenhum atalho deste modo chega ao Guia.
@@ -68,6 +75,7 @@ hotkey.reject.duplicate = combinação repetida
 hotkey.reject.nodevice = nenhum teclado tem essa tecla
 hotkey.reject.noaccess = sem permissão em /dev/input
 hotkey.reject.compositor = o atalho do sistema não avisa quando a tecla é solta
+hotkey.reject.taken = outro programa já usa essa combinação
 
 # ── preço ──
 set.group.price = Checagem de preço

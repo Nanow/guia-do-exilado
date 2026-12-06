@@ -895,7 +895,9 @@ pub(super) fn scale(stage: &Stage, id: window::Id) -> f32 {
     let menu = stage.menu.at(id).map(|shown| shown.frame.zoom());
     let price = stage.price.shown.as_ref().filter(|_| stage.price.at(id).is_some() || stage.tip.at(id).is_some());
     let widget = stage.widgets.at(id).map(|(kind, shown)| shown.frame.zoom(kind));
-    hud.or(item).or(menu).or(price.map(|shown| shown.frame.zoom())).or(widget).unwrap_or(1.0) as f32
+    let zoom = hud.or(item).or(menu).or(price.map(|shown| shown.frame.zoom())).or(widget).unwrap_or(1.0) as f32;
+    // No Windows o iced ainda multiplica pela escala de tela do sistema: ela sai daqui (`windowed::os_scale`).
+    zoom / super::windowed::os_scale(stage.rect(id))
 }
 
 pub(super) fn subscription(stage: &Stage) -> Subscription<Message> {

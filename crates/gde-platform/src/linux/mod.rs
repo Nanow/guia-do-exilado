@@ -18,7 +18,6 @@
 //! `programs`, `access`, `setup`) estão aqui, e o resto do crate as chama sem saber em qual sistema está.
 
 pub mod access;
-pub mod clipboard;
 pub mod environment;
 pub mod focus;
 pub mod hotkeys;
@@ -44,6 +43,16 @@ pub fn can_raise_windows() -> bool {
     !(set("WAYLAND_DISPLAY") || set("WAYLAND_SOCKET"))
 }
 
+/// No Linux o idioma vem das variáveis de ambiente (`LANG` e as parecidas), que [`crate::system::system_lang`] já lê.
+pub fn ui_language() -> Option<String> {
+    None
+}
+
+/// As pastas onde o jogo pode estar: as da Steam no Linux e os prefixos Wine/Proton ([`crate::poe_paths::game_folders`]).
+pub fn game_folders(home: &std::path::Path) -> Vec<std::path::PathBuf> {
+    crate::poe_paths::game_folders(home)
+}
+
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
@@ -56,7 +65,7 @@ use crate::platform::{
     Binding, Copies, Foreground, GamePlace, HotkeyFired, HotkeyMode, HotkeyReport, Platform, Strategy,
 };
 
-use clipboard::Clipboard;
+use crate::clipboard::Clipboard;
 use focus::X11Focus;
 use hotkeys::Listener;
 use keyboard::Keyboard;

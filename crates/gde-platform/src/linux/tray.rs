@@ -13,16 +13,8 @@ use gde_core::{Dictionary, UiLang};
 use ksni::blocking::TrayMethods;
 use ksni::menu::{MenuItem, StandardItem};
 
-/// O que o jogador pediu pelo ícone da bandeja.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Request {
-    /// Clique no ícone: mostra se está escondida, esconde se está à vista.
-    Toggle,
-    /// "Abrir o Guia".
-    Show,
-    /// "Sair" — fecha o app de verdade (fechar no X só esconde).
-    Quit,
-}
+/// O que o jogador pediu pelo ícone da bandeja (o mesmo pedido no Windows).
+pub use crate::platform::TrayRequest as Request;
 
 /// O ícone do app em cada lado que um painel costuma pedir. Vão todos: o painel escolhe o que lhe serve, e os
 /// de 16 a 32 são o desenho simplificado, feito para esse tamanho (`assets/icones/app/pequeno.svg`).

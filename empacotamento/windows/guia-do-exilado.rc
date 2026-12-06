@@ -3,3 +3,37 @@
 // O ícone: o primeiro do arquivo é o que o Explorer, os atalhos e a barra de tarefas mostram para o .exe. O app.ico sai
 // de assets/icones/app/ (comando icone-do-app do gde-importar), pasta que o build.rs passa como pasta de inclusão.
 1 ICON "app.ico"
+
+// A versão: a aba Detalhes das Propriedades do arquivo e o Gerenciador de Tarefas. O versao.h é escrito pelo build.rs com
+// a versão do Cargo.toml. Só o nome do app, a versão e a licença: nenhum nome de pessoa nem caminho de máquina. Os números
+// são os da documentação do VERSIONINFO (0x40004 = Windows NT, 1 = programa), para não depender do winver.h.
+#include "versao.h"
+
+1 VERSIONINFO
+FILEVERSION GDE_VERSAO_NUM
+PRODUCTVERSION GDE_VERSAO_NUM
+FILEFLAGSMASK 0x3F
+FILEFLAGS 0x0
+FILEOS 0x40004
+FILETYPE 0x1
+FILESUBTYPE 0x0
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        // 0000 = qualquer idioma, 04B0 = Unicode: o Windows mostra este bloco em qualquer idioma do sistema.
+        BLOCK "000004B0"
+        BEGIN
+            VALUE "FileDescription", "Guia do Exilado"
+            VALUE "ProductName", "Guia do Exilado"
+            VALUE "FileVersion", GDE_VERSAO_TEXTO
+            VALUE "ProductVersion", GDE_VERSAO_TEXTO
+            VALUE "InternalName", "guia-do-exilado"
+            VALUE "OriginalFilename", "guia-do-exilado.exe"
+            VALUE "LegalCopyright", "MIT License, Guia do Exilado contributors"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0, 1200
+    END
+END

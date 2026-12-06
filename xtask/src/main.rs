@@ -249,7 +249,8 @@ fn workspace_version(manifest: &str) -> Result<String> {
 
 /// Compila em release. As mensagens de pânico das bibliotecas levam o caminho do código-fonte, e o do registro do
 /// cargo fica dentro da pasta pessoal: cada prefixo vira um neutro (o `trim-paths` do cargo faria isso sozinho, mas
-/// ainda não é estável). Vai pelo `CARGO_ENCODED_RUSTFLAGS`, que aceita caminho com espaço.
+/// ainda não é estável). Vai pelo `CARGO_ENCODED_RUSTFLAGS`, que aceita caminho com espaço, e que passa por cima dos
+/// `rustflags` do `.cargo/config.toml`: os de lá que valem para o pacote são repetidos aqui ([`STATIC_CRT`]).
 fn build(root: &Path, target: Option<&str>) -> Result<()> {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo"));
     let mut command = Command::new(cargo);
@@ -257,12 +258,18 @@ fn build(root: &Path, target: Option<&str>) -> Result<()> {
     if let Some(triple) = target {
         command.args(["--target", triple]);
     }
-    command.env("CARGO_ENCODED_RUSTFLAGS", rustflags(root)).env_remove("RUSTFLAGS");
+    command.env("CARGO_ENCODED_RUSTFLAGS", rustflags(root, target)).env_remove("RUSTFLAGS");
     run(&mut command)
 }
 
-fn rustflags(root: &Path) -> String {
+/// O C runtime dentro do `.exe`, o mesmo do `.cargo/config.toml` para o Windows com MSVC (o porquê está lá).
+const STATIC_CRT: [&str; 2] = ["-C", "target-feature=+crt-static"];
+
+fn rustflags(root: &Path, target: Option<&str>) -> String {
     let mut flags: Vec<String> = std::env::var("RUSTFLAGS").unwrap_or_default().split_whitespace().map(str::to_owned).collect();
+    if target.is_none() && cfg!(all(windows, target_env = "msvc")) {
+        flags.extend(STATIC_CRT.map(str::to_owned));
+    }
     let home = home();
     let cargo_home = std::env::var_os("CARGO_HOME").map(PathBuf::from).or_else(|| home.as_ref().map(|home| home.join(".cargo")));
     let rustup_home = std::env::var_os("RUSTUP_HOME").map(PathBuf::from).or_else(|| home.as_ref().map(|home| home.join(".rustup")));
@@ -453,10 +460,14 @@ mod tests {
 
     #[test]
     fn os_caminhos_pessoais_viram_neutros() {
-        let flags = rustflags(Path::new("/raiz"));
+        let flags = rustflags(Path::new("/raiz"), None);
         let flags: Vec<&str> = flags.split('\u{1f}').collect();
         assert!(flags.contains(&"--remap-path-prefix=/raiz=/guia-do-exilado"), "{flags:?}");
         assert!(flags.iter().any(|flag| flag.ends_with("=/cargo/registry/src")), "{flags:?}");
+        // O `CARGO_ENCODED_RUSTFLAGS` apaga os do `.cargo/config.toml`: o C runtime estático do MSVC tem de vir daqui.
+        assert_eq!(flags.contains(&STATIC_CRT[1]), cfg!(all(windows, target_env = "msvc")), "{flags:?}");
+        let cruzado = rustflags(Path::new("/raiz"), Some("x86_64-pc-windows-gnu"));
+        assert!(!cruzado.contains(STATIC_CRT[1]), "o alvo do Linux para o Windows segue o padrão dele");
     }
 
     #[test]

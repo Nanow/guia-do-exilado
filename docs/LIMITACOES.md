@@ -5,9 +5,10 @@ O que o app em Rust não faz, ou faz pela metade, e por quê. O que ainda precis
 
 ## Sistema
 
-- **Só Linux.** O Windows ([Fase 4 do plano da migração](MIGRACAO_RUST.md#fase-4--windows--g)) foi adiado: quem joga no
-  Windows continua com a versão 0.6.0, em Electron. Compilado para outro sistema, o app abriria só a janela, sem bandeja,
-  foco do jogo, atalhos nem overlays — e nem isso foi conferido.
+- **Só Linux, por enquanto.** A camada do Windows existe desde 05/12/2026 e abre num Windows 11 com bandeja, foco, atalhos
+  e overlays, mas **nunca foi usada com o jogo** ([Fase 4 do plano da migração](MIGRACAO_RUST.md#fase-4--windows--g)):
+  quem joga no Windows continua com a versão 0.6.0, em Electron, até ela fechar. Fora do Linux e do Windows, o app abre só
+  a janela, sem bandeja, foco do jogo, atalhos nem overlays.
 - **Pacotes só para x86_64**, com glibc 2.35 ou mais nova (Ubuntu 22.04, Debian 12, Fedora 36 em diante).
 - **Overlays em janela comum onde não há `wlr-layer-shell`** — o GNOME é o caso conhecido. O app detecta, registra no
   `debug.log` e abre os overlays como janelas comuns sempre por cima, pelo X11 (o XWayland, onde o jogo também roda). Sem a
@@ -45,6 +46,12 @@ O Wayland não deixa um app comum registrar atalho global. Por isso há dois mod
   Os pacotes não mudam permissão nenhuma.
 - **A inatividade só conta o teclado, e só no modo evdev.** O Wayland não diz há quanto tempo o jogador está parado. Mexer o
   mouse não conta, e no modo atalho do sistema o cronômetro não pausa por inatividade.
+
+**No Windows** há um modo só, o da 0.6.0: o atalho é registrado no Windows (`RegisterHotKey`), e só enquanto o jogo está
+em foco, para não tomar a tecla de outro programa. Um atalho que outro programa já registrou fica fora, com aviso na tela
+de atalhos. O ESC tocado de leve volta ao jogo (o Guia o reenvia); segurado, abre o Guia. Com o jogo rodando como
+administrador e o Guia não, o Windows bloqueia o envio de tecla ao jogo: a omnikey, as macros e o ESC devolvido não
+funcionam, e a tela de atalhos avisa (abrir o Guia como administrador também, ou o jogo sem).
 
 ## Jogo e dados
 

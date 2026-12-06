@@ -1,8 +1,9 @@
 # Segurança, anti-cheat e política da GGG
 
 O objetivo é que o Guia do Exilado seja tão "passivo" quanto um navegador aberto ao lado do jogo. Toda função nova precisa
-seguir as regras abaixo. Este documento descreve o app em Rust, que hoje roda **só no Linux**; a rede está em
-[PRIVACIDADE.md](PRIVACIDADE.md) e as regras da GGG, em [POLITICAS_GGG.md](POLITICAS_GGG.md).
+seguir as regras abaixo. Este documento descreve o app em Rust, que hoje roda **só no Linux** (a camada do Windows, ainda
+sem uso com o jogo, está em "No Windows"); a rede está em [PRIVACIDADE.md](PRIVACIDADE.md) e as regras da GGG, em
+[POLITICAS_GGG.md](POLITICAS_GGG.md).
 
 ## O que o app faz
 
@@ -37,16 +38,36 @@ seguir as regras abaixo. Este documento descreve o app em Rust, que hoje roda **
 
 ## O que o app NUNCA faz
 
-- Ler ou escrever a memória do jogo, ou abrir o processo do jogo (nem para consulta).
+- Ler ou escrever a memória do jogo, ou abrir o processo do jogo (nem para consulta). A exceção é a do Windows, com o
+  direito mínimo, só para o nome do executável e o bit de elevação (ver "No Windows", abaixo).
 - Injetar código, biblioteca ou *hook* no processo do jogo.
 - Capturar a tela, fazer OCR ou ler pixels (nada de barra de EXP).
 - Enviar teclas ou cliques ao jogo — exceto a omnikey, a checagem de preço e o comparar no PoB2 (um Ctrl+Alt+C por aperto), as macros de chat (uma
-  mensagem por escolha) e o menu rápido de regex (um Ctrl+F e um Ctrl+V por escolha), descritos acima.
+  mensagem por escolha) e o menu rápido de regex (um Ctrl+F e um Ctrl+V por escolha), descritos acima, e, no Windows, o
+  ESC tocado de leve, devolvido ao jogo.
 - Enviar mais de uma ação por tecla apertada, ou qualquer ação sem o jogador apertar uma tecla.
 - Automatizar qualquer ação do jogo (a regra da GGG: uma ação no servidor por tecla apertada pelo jogador).
 - Interceptar o tráfego de rede do jogo.
 - Usar `EVIOCGRAB` (tomar o teclado inteiro para si).
 - Instalar regra de udev ou mudar permissão do sistema: os pacotes não mexem em nada disso.
+
+## No Windows
+
+A camada do Windows existe desde 05/12/2026 e foi conferida num Windows 11 **sem o jogo**; quem joga no Windows continua
+na 0.6.0 até ela ser usada com o jogo. A tabela acima é a do Linux; no Windows muda o seguinte:
+
+| Ação | Como | Por que é seguro |
+| --- | --- | --- |
+| Sabe se o jogo está em foco | `GetForegroundWindow`, a classe (`POEWindowClass`) e o título da janela, pela mesma cascata da 0.6.0. Último recurso: o nome do executável, pelo `OpenProcess` com `PROCESS_QUERY_LIMITED_INFORMATION`, fechado na hora, com cache por processo | A exceção documentada em [POLITICAS_GGG.md](POLITICAS_GGG.md): o direito pedido não permite ler nem escrever memória |
+| Jogo como administrador | O mesmo handle abre o token do jogo (`TOKEN_QUERY`) só para ler o bit de elevação | Serve ao aviso da tela de atalhos: o Windows não deixa um programa comum mandar tecla a um elevado |
+| Atalhos | `RegisterHotKey`, registrados só com o jogo em foco (e tirados quando ele sai da frente); a soltura é vista consultando só a tecla do atalho, a cada 20 ms | Sem gancho no teclado: o Windows só avisa as combinações configuradas, e só elas. Fora do jogo, nenhuma tecla é tomada de outro programa. Nada é gravado |
+| ESC | O atalho consome a tecla: o toque curto (menos de 250 ms) é devolvido ao jogo como um ESC só (`SendInput`); segurado, abre o Guia | É a tecla que o jogador apertou, uma vez, só com o jogo em foco. Com o jogo como administrador o ESC nem é registrado |
+| Envio de tecla | `SendInput`, com código virtual e scancode, nas mesmas sequências do Linux e da 0.6.0 | Uma tecla do jogador = uma ação, só com o jogo em foco |
+| Lê a área de transferência | O contador de cópias do Windows (`GetClipboardSequenceNumber`) e o número do processo dono da cópia (`GetClipboardOwner`), sem ler o conteúdo; o texto só é lido com o jogo em foco e depois de uma cópia do lado do jogo | A mesma regra do XFixes: cópias feitas em outros programas não são lidas |
+| Overlays | Janelas comuns sem borda, sempre por cima, que nascem escondidas e aparecem sem serem ativadas (`WS_EX_NOACTIVATE`), com o clique atravessando (`WS_EX_TRANSPARENT`) fora dos botões | Janelas próprias do app; não desenham dentro do jogo nem injetam nada |
+| Uma instância só | Named pipe, pelo crate `interprocess` | O mesmo recado curto do Linux |
+| Bandeja, som, links | `tray-icon`; `PlaySound` com o WAV; `ShellExecuteW` (crate `open`) | — |
+| `Client.txt` | As bibliotecas da Steam (a pasta do registro do usuário, `HKCU\Software\Valve\Steam`, e o `libraryfolders.vdf`) e as pastas da GGG e da Epic em cada unidade local | Só leitura; unidades de rede ficam de fora |
 
 ## O evdev e o teclado
 
@@ -95,7 +116,8 @@ do app (as últimas 50 linhas, para explicar uma queda); nada disso vai para o `
 
 ## O que vai para o `debug.log`
 
-`~/.config/guia-do-exilado/debug.log`, girado em 512 KiB. Serve para investigar relato de jogador:
+`~/.config/guia-do-exilado/debug.log` (no Windows, `%APPDATA%\guia-do-exilado\debug.log`), girado em 512 KiB. Serve para
+investigar relato de jogador:
 
 - mudança de foco: se é o jogo, por qual regra, a **classe** da janela da frente (por exemplo `firefox`) e a fonte da leitura;
 - o **título** da janela só quando é o jogo reconhecido por uma regra alternativa (para saber qual regra valeu);

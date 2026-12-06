@@ -1,13 +1,16 @@
-//! Onde está o `Client.txt` do Path of Exile 2 — versão Linux.
+//! Onde está o `Client.txt` do Path of Exile 2, no Linux e no Windows.
 //!
 //! Porte de `electron/poe-paths.cjs`, que olha só o disco: os mesmos três nomes de arquivo, a
 //! mesma ideia de "procure nas bibliotecas da Steam e nas pastas padrão", o mesmo resultado
 //! ordenado pelo mais recém-modificado e a mesma lista de pastas guardada por 10 minutos.
 //!
-//! O que muda do Windows, e por quê: lá a busca varre as letras de unidade; aqui não existem
-//! letras. As pastas são as da Steam no Linux (`~/.local/share/Steam` e companhia, mais o que o
-//! `libraryfolders.vdf` listar) e, como reserva, os prefixos Wine/Proton — onde um cliente da GGG
-//! instalado à mão deixaria o log. O AppID 2694490 foi confirmado com o jogo rodando.
+//! No Windows ([`windows_game_folders`]) é a busca da 0.6.0: as bibliotecas da Steam e as pastas da GGG e da Epic em
+//! cada letra de unidade, com duas diferenças: a pasta da Steam vem também do registro do usuário (`SteamPath`, quem a
+//! instalou fora do lugar padrão), e só as unidades locais são olhadas (uma de rede desconectada travava a busca).
+//!
+//! No Linux ([`game_folders`]) não existem letras. As pastas são as da Steam no Linux (`~/.local/share/Steam` e
+//! companhia, mais o que o `libraryfolders.vdf` listar) e, como reserva, os prefixos Wine/Proton — onde um cliente da
+//! GGG instalado à mão deixaria o log. O AppID 2694490 foi confirmado com o jogo rodando.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -143,6 +146,54 @@ fn prefix_folders(prefixo: &Path) -> Vec<PathBuf> {
     ]
 }
 
+/// Pastas do jogo numa instalação do Windows, a busca da 0.6.0: as bibliotecas da Steam (a pasta do registro, as padrão,
+/// `Steam` e `SteamLibrary` em cada unidade, e o que o `libraryfolders.vdf` de cada uma listar) e, em cada unidade, as
+/// pastas da GGG e da Epic. `drives` são as raízes das unidades (`C:\`); `steam` é a pasta do registro, se houver.
+pub fn windows_game_folders(drives: &[PathBuf], steam: Option<PathBuf>) -> Vec<PathBuf> {
+    let mut raizes: Vec<PathBuf> = steam.into_iter().collect();
+    raizes.push(PathBuf::from(r"C:\Program Files (x86)\Steam"));
+    raizes.push(PathBuf::from(r"C:\Program Files\Steam"));
+    raizes.extend(drives.iter().map(|unidade| unidade.join("Steam")));
+    raizes.extend(drives.iter().map(|unidade| unidade.join("SteamLibrary")));
+
+    let mut bibliotecas: Vec<PathBuf> = Vec::new();
+    for raiz in raizes {
+        if raiz.join("steamapps").is_dir() {
+            bibliotecas.push(raiz.clone());
+        }
+        if let Ok(texto) = fs::read_to_string(raiz.join("steamapps").join("libraryfolders.vdf")) {
+            bibliotecas.extend(parse_library_folders(&texto));
+        }
+    }
+
+    let mut pastas: Vec<PathBuf> =
+        bibliotecas.iter().map(|lib| lib.join("steamapps").join("common").join(GAME_DIR)).collect();
+    for unidade in drives {
+        pastas.push(unidade.join("Program Files (x86)").join("Grinding Gear Games").join(GAME_DIR));
+        pastas.push(unidade.join("Program Files").join("Grinding Gear Games").join(GAME_DIR));
+        pastas.push(unidade.join("Grinding Gear Games").join(GAME_DIR));
+        pastas.push(unidade.join("Games").join(GAME_DIR));
+        pastas.push(unidade.join("Program Files").join("Epic Games").join("PathOfExile2"));
+        pastas.push(unidade.join("Epic Games").join("PathOfExile2"));
+    }
+    without_repeats(pastas)
+}
+
+/// Tira as repetidas, sem diferença entre maiúsculas nem entre as duas barras: o registro guarda a pasta da Steam como
+/// `c:/program files (x86)/steam`, e o mesmo `Client.txt` não pode aparecer duas vezes.
+fn without_repeats(pastas: Vec<PathBuf>) -> Vec<PathBuf> {
+    let mut vistas: Vec<String> = Vec::new();
+    let mut saida = Vec::new();
+    for pasta in pastas {
+        let chave = pasta.to_string_lossy().replace('/', "\\").to_lowercase();
+        if !vistas.contains(&chave) {
+            vistas.push(chave);
+            saida.push(pasta);
+        }
+    }
+    saida
+}
+
 /// O que o cache guarda: quando foi montado, para qual `home`, e a lista.
 type FoldersCache = Mutex<Option<(Instant, PathBuf, Vec<PathBuf>)>>;
 
@@ -151,13 +202,13 @@ fn cached_game_folders(home: &Path) -> Vec<PathBuf> {
     static CACHE: OnceLock<FoldersCache> = OnceLock::new();
     let cache = CACHE.get_or_init(|| Mutex::new(None));
     // Com o cadeado envenenado (algum teste caiu), segue sem cache em vez de derrubar o app.
-    let Ok(mut guarda) = cache.lock() else { return game_folders(home) };
+    let Ok(mut guarda) = cache.lock() else { return crate::os::game_folders(home) };
     if let Some((quando, pasta, lista)) = guarda.as_ref() {
         if pasta == home && quando.elapsed() < FOLDERS_TTL {
             return lista.clone();
         }
     }
-    let lista = game_folders(home);
+    let lista = crate::os::game_folders(home);
     *guarda = Some((Instant::now(), home.to_path_buf(), lista.clone()));
     lista
 }
@@ -287,6 +338,40 @@ mod tests {
         let achados = find_client_logs_in(&pastas);
         assert_eq!(achados.len(), 2, "os dois arquivos existem: {achados:?}");
         let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn acha_o_log_numa_biblioteca_steam_de_outra_unidade_e_na_pasta_da_ggg() {
+        let raiz = pasta_de_teste("windows");
+        let (c, d) = (raiz.join("C"), raiz.join("D"));
+        let steam = c.join("MinhaSteam");
+        let biblioteca = d.join("Jogos").join("SteamLibrary");
+        fs::create_dir_all(steam.join("steamapps")).unwrap();
+        let vdf = format!("\"path\"\t\t\"{}\"\n", biblioteca.display().to_string().replace('\\', "\\\\"));
+        fs::write(steam.join("steamapps").join("libraryfolders.vdf"), vdf).unwrap();
+        let jogo = biblioteca.join("steamapps").join("common").join(GAME_DIR).join("logs");
+        let ggg = c.join("Program Files (x86)").join("Grinding Gear Games").join(GAME_DIR).join("logs");
+        fs::create_dir_all(&jogo).unwrap();
+        fs::create_dir_all(&ggg).unwrap();
+        fs::write(jogo.join("Client.txt"), b"steam").unwrap();
+        fs::write(ggg.join("Client.txt"), b"ggg").unwrap();
+
+        // A pasta da Steam fora do lugar padrão só aparece pelo registro.
+        let pastas = windows_game_folders(&[c.clone(), d.clone()], Some(steam.clone()));
+        assert!(pastas.contains(&biblioteca.join("steamapps").join("common").join(GAME_DIR)), "{pastas:?}");
+        assert_eq!(find_client_logs_in(&pastas).len(), 2);
+        assert_eq!(find_client_logs_in(&windows_game_folders(&[c, d], None)).len(), 1, "sem o registro, só a da GGG");
+        let _ = fs::remove_dir_all(&raiz);
+    }
+
+    #[test]
+    fn a_mesma_pasta_escrita_de_outro_jeito_aparece_uma_vez() {
+        let pastas = without_repeats(vec![
+            PathBuf::from("c:/program files (x86)/steam"),
+            PathBuf::from(r"C:\Program Files (x86)\Steam"),
+            PathBuf::from(r"D:\SteamLibrary"),
+        ]);
+        assert_eq!(pastas.len(), 2, "{pastas:?}");
     }
 
     #[test]

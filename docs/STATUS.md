@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Última atualização: 05/12/2026 · app em **Rust**, só Linux · versão **0.8.0** (04/12/2026: tag `v0.8.0`,
+Última atualização: 05/12/2026 · app em **Rust**, só Linux (Windows a caminho) · versão **0.8.0** (04/12/2026: tag `v0.8.0`,
 Release pelo `release.yml`; a primeira do app em Rust foi a 0.7.0, em 03/12/2026).
 
 Ponto de partida para retomar o trabalho, inclusive num chat novo. **Mantenha-o curto**: o que não for estado atual tem lugar
@@ -12,13 +12,17 @@ próprio, listado em "Onde está cada coisa".
    checagem de preço e o atualizador da 0.6.0 foram portados, mais os pacotes Linux. Três funções ficaram fora de propósito:
    a transmissão no OBS, o selo da live e os endereços fixos do autor (Twitch, YouTube, Discord, GitHub, docs). **Guias e
    Builds estão ocultas** desde 02/12/2026, a pedido: fora do cabeçalho, com o código e os dados no lugar (`Tab::HIDDEN`).
-2. **Só Linux.** O Windows foi adiado em 02/12/2026; quem joga no Windows continua na 0.6.0 em Electron. O caminho para ele
-   entrar está pronto: o `trait Platform` e o `gde-ui/src/machine.rs` (ver [ARQUITETURA.md](ARQUITETURA.md)).
+2. **Só Linux, com o Windows a caminho.** Quem joga no Windows continua na 0.6.0 em Electron. A camada do Windows entrou
+   em 05/12/2026 (ramo `windows-primeira-rodada`, em PR desde 06/12/2026) e abre num Windows 11 com bandeja, foco, atalhos
+   e overlays, **sem ter sido usada com o jogo** ([MIGRACAO_RUST.md](MIGRACAO_RUST.md), Fase 4).
 3. **Pouco foi usado dentro do jogo:** o HUD, em 01/12/2026 (aparecer por cima do jogo, as setas, fechar e religar,
    arrastar, o foco indo e voltando), e em 03/12/2026 duas checagens de preço, o menu de regex e os atalhos do sistema
    chegando ao Guia. O que falta conferir: [TESTES_PENDENTES.md](TESTES_PENDENTES.md).
 4. **Testes:** `cargo test --workspace --tests` com 1.491 testes passando (3 ignorados), e `cargo clippy --workspace --all-targets -- -D
-   warnings` limpo (05/12/2026, nesta máquina, no ramo `divida-tecnica`).
+   warnings` limpo (05/12/2026, no Linux, no ramo `divida-tecnica`). No Windows 11, com a camada nova: 1.468 passando (3
+   ignorados; os do Linux não rodam lá) e o clippy limpo (05/12/2026). **A camada nova não rodou num Linux:** de lá do
+   Windows, só o clippy para Linux do `gde-platform`, `gde-core`, `gde-win32` e `xtask` (06/12/2026); o `gde-ui` e os
+   testes ficam para o workflow "Linux" ou o Pop!_OS.
 5. **Mantido por Nanow desde 02/12/2026**, em `github.com/Nanow/guia-do-exilado`. O atualizador lê as Releases daqui, e não
    as do app 0.6.0 em Electron: publicar aqui não afeta quem usa aquele app no Windows. Subir só quando o mantenedor mandar.
 
@@ -84,6 +88,25 @@ onde vem cada número, a regra do veredito, a busca e o que não é avaliado); a
 SEGURANCA, nas LIMITACOES, no README e na visão por aba; os créditos no NOTICE (o PoB2, as ideias da PR #2 do `upstream` e
 o Rusty PoB, de quem nenhum código foi copiado) e na tela Sobre.
 
+## A camada do Windows (05/12/2026), sem teste no jogo
+
+A pedido, num Windows 11 de verdade e sem o jogo instalado (o que só o jogo mostra está em
+[TESTES_PENDENTES.md](TESTES_PENDENTES.md), seção 8; o que entrou e as decisões, na Fase 4 do
+[plano da migração](MIGRACAO_RUST.md)):
+
+- **O crate `gde-win32`**, o único com `unsafe`, e a pasta `gde-platform/src/windows/`: foco do jogo pela cascata da 0.6.0,
+  envio de tecla (`SendInput`), atalhos pelo `RegisterHotKey` só com o jogo em foco, o ESC tocado de leve devolvido ao jogo,
+  as cópias do jogo pelo dono da área de transferência, o aviso de jogo como administrador, bandeja (`tray-icon`), som
+  (`PlaySound`) e o idioma da primeira abertura (o do Windows).
+- **Overlays:** o processo abre pelo `start_system` do Windows, e as janelas aparecem sem tirar o foco de quem está na
+  frente, fora da barra de tarefas; a escala do app é dividida pela do Windows. Conferido com o exemplo `overlays`.
+- **O `Client.txt`** pela busca da 0.6.0 (Steam, GGG e Epic em cada unidade local, com a pasta da Steam do registro).
+- **O `.exe`:** a versão nas Propriedades do arquivo (`VERSIONINFO`) e o C runtime dentro (`crt-static`), o que acabou com
+  o aviso `LNK4098` e com a dependência do `VCRUNTIME140.dll`. O `cargo xtask pacotes` gerou o portátil lá (59 MB), que
+  abre; o instalador não foi gerado (sem o NSIS na máquina).
+- **Conferido lá:** a instância única pelo named pipe, o `.exe` de release sem console, a aba PoB2 com o PoB2 da máquina
+  (as builds no OneDrive, o caminho agora com uma barra só) e a comparação de um item pelo processo `--pob`.
+
 ## Fase 1 do plano feita (05/12/2026)
 
 As sobras do corte ([MIGRACAO_RUST.md](MIGRACAO_RUST.md), "Fase 1"): o `scripts/i18n-do-ts.py` saiu (os `.lang` são a
@@ -143,24 +166,10 @@ vez da "(Local)". Hoje 856 de 858 linhas acham; as duas que sobram o site não t
 
 ## Próximos passos
 
-- **Windows**, se o autor quiser: foco do jogo, envio de tecla e área de transferência pelo crate `windows`, overlays pelo
-  `winit`, instalador e um `.exe` portátil de verdade. O `unsafe` dessas chamadas fica num crate próprio, só do Windows; o
-  resto segue com `forbid` (decisão de 03/12/2026). O que dá para adiantar no Linux e a decisão estão na Fase 4 do
-  [plano da migração](MIGRACAO_RUST.md). **Primeiro passo feito (03/12/2026):** o workspace compila para Windows e passa no clippy, de
-  forma cruzada, nesta máquina (ver [ARQUITETURA.md](ARQUITETURA.md), "Pacotes e CI"). O `.github/workflows/windows.yml`
-  roda o clippy e os testes num Windows de verdade, mas nunca rodou no GitHub. **Num Windows 11 de verdade, à mão
-  (05/12/2026):** o clippy passa limpo, 1.428 testes passam (um teste do `gde-pob` foi corrigido para isso) e o `.exe`
-  abre a janela, sem bandeja; o idioma da primeira abertura sai inglês num Windows em português (Fase 4, passo 5). **Segundo passo feito (03/12/2026):** a regra que reconhece a janela do
-  jogo (`gde-platform/src/game_window.rs`, com a cascata da 0.6.0 para o Windows) e a tabela de teclas do Windows (`vk.rs`)
-  saíram do `linux/` e são testadas aqui. No Linux, "Path of Exile 2023…" deixou de contar como o jogo, como na 0.6.0.
-  **Revisão de arquitetura para o Windows (03/12/2026):** oito propostas, na [ARQUITETURA.md](ARQUITETURA.md), "Para o
-  Windows", **todas feitas**: a ligação com o sistema fora do `app.rs`, uma pasta por sistema no `gde-platform`, as telas
-  de atalho sem `/dev/input`, crates prontos para o fuso, a instância única e abrir pasta e link (`jiff`, `interprocess`,
-  `open`), o atualizador com o portátil e o instalado do Windows, o motor dos overlays com dois caminhos (o layer-shell e a
-  janela comum, que também é a reserva do GNOME), o `cargo xtask pacotes` no lugar do script bash (com o `.exe` portátil e
-  o instalador NSIS), e os pequenos (`.gitattributes`, `.exe` sem console, a pasta da 0.6.0 no Windows com os dois nomes).
-  A bateria inteira compilada para Windows passa no Wine (1.311 testes); fora a abertura da janela, nada disso foi
-  conferido num Windows de verdade.
+- **Windows:** a camada entrou em 05/12/2026 (seção acima). Falta usá-la com o jogo ([TESTES_PENDENTES.md](TESTES_PENDENTES.md),
+  seção 8), gerar e abrir o instalador, rodar o `windows.yml` no GitHub, pôr os pacotes no `release.yml` e decidir a
+  assinatura do `.exe`. O caminho inteiro, as decisões e o histórico estão na Fase 4 do [plano da migração](MIGRACAO_RUST.md);
+  a arquitetura, em [ARQUITETURA.md](ARQUITETURA.md), "Para o Windows".
 - **Comparador com o PoB2:** a C6 no jogo, com o mantenedor ([TESTES_PENDENTES.md](TESTES_PENDENTES.md), seção 9; os
   documentos já foram feitos), e o que ficou para depois da C4 e da C5 ([PLANO_COMPARADOR_POB2.md](PLANO_COMPARADOR_POB2.md), "Andamento").
 - Profit Calculator (hoje "em breve" em Ferramentas), o resto do Craft e as próximas fases da checagem de preço.

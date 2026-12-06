@@ -1,8 +1,8 @@
-//! O [`crate::os`] de onde ainda não há porte: o Windows, até ele entrar, e qualquer outro sistema.
+//! O [`crate::os`] de onde ainda não há porte: qualquer sistema fora o Linux e o Windows.
 //!
 //! As mesmas funções do `linux`, com os mesmos nomes. Cada uma **recusa sem derrubar o app**: sem instância única o app
 //! segue como o primeiro, sem programa de som o alarme só não toca, sem as portas do teclado a tela não avisa nada. A
-//! camada do Windows cria `windows/` com estas funções de verdade, e este arquivo fica só para os outros sistemas.
+//! camada do Windows (`windows/`) tem estas funções de verdade, e este arquivo fica só para os outros sistemas.
 
 /// Nada a preparar.
 pub fn prepare_process() {}
@@ -10,6 +10,16 @@ pub fn prepare_process() {}
 /// Fora do Wayland, a biblioteca de janelas sabe trazer uma janela para a frente.
 pub fn can_raise_windows() -> bool {
     true
+}
+
+/// Fora do Linux e do Windows, o idioma vem só das variáveis de ambiente ([`crate::system::system_lang`]).
+pub fn ui_language() -> Option<String> {
+    None
+}
+
+/// As pastas onde o jogo pode estar: a busca do Linux, a única que existe fora do Windows.
+pub fn game_folders(home: &std::path::Path) -> Vec<std::path::PathBuf> {
+    crate::poe_paths::game_folders(home)
 }
 
 pub mod programs {

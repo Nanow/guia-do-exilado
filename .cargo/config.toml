@@ -1,3 +1,10 @@
 # `cargo xtask <tarefa>` roda a ferramenta do repositório (`xtask/`): hoje, os pacotes (`cargo xtask pacotes --help`).
 [alias]
 xtask = "run --quiet --package xtask --"
+
+# No Windows (MSVC), o C runtime vai dentro do .exe (`crt-static`), o mesmo jeito com que o `luajit-src` compila o LuaJIT
+# do motor do PoB2 (`msvcbuild.bat static`, sem `/MD`). Sem isto, o .exe juntava os dois runtimes (o aviso LNK4098 do
+# linker) e dependia do VCRUNTIME140.dll, que um Windows recém-instalado não tem. O pacote do Linux para o Windows
+# (`x86_64-pc-windows-gnu`) não passa por aqui.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

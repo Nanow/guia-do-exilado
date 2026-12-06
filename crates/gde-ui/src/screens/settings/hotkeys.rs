@@ -335,6 +335,7 @@ mod testes {
             RejectReason::NoDevice,
             RejectReason::NoAccess,
             RejectReason::CompositorMode,
+            RejectReason::Taken,
         ];
         chaves.extend(motivos.iter().map(|reason| reason.i18n_key()));
         for lang in UiLang::ALL {

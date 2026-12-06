@@ -27,5 +27,12 @@ wayland-client.workspace = true
 wayland-protocols.workspace = true
 wayland-protocols-wlr.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+gde-win32.workspace = true
+arboard.workspace = true
+image.workspace = true
+tray-icon.workspace = true
+sys-locale.workspace = true
+
 [lints]
 workspace = true

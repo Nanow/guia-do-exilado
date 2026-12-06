@@ -238,6 +238,8 @@ impl Listener {
             match self.mode {
                 HotkeyMode::Evdev => "evdev",
                 HotkeyMode::Compositor => "compositor",
+                // O modo do Windows nunca chega aqui: o Linux só oferece os dois de cima.
+                HotkeyMode::Registered => "registrado",
             }
         ));
         for recusado in &report.rejected {

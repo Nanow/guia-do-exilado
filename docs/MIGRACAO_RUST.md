@@ -96,7 +96,8 @@ O "porquê" de escolhas que o código não conta sozinho. O "como" está na [ARQ
   `DESIGN_SCALE` vale 1,20 (a régua do desenho, que não se mexe). A 0.6.0 lê o mesmo `hud.scale` com base 0,80: os dois
   mostram tamanhos diferentes, de propósito (escolha de 01/12/2026, vendo o HUD no jogo). No `iced_winit`, um
   `scale_factor` abaixo de 1 não preenche a janela: sobra `1 − zoom` em cada eixo. O motor dos overlays do Linux não tem
-  esse defeito; o do Windows terá (Fase 3 e Fase 4).
+  esse defeito; o do Windows teria (Fase 3 e Fase 4), mas, num Windows de verdade, o HUD a 0,90 preencheu a janela
+  (05/12/2026).
 - **Regras da camada de interface** (01/12/2026): cada tela é dona do seu `Message`, do seu `State` e de um `Action` com o
   que ela não resolve sozinha, e a raiz só embrulha; a bandeja e a camada de sistema são guardadas pelo contrato
   (`Option<Box<dyn Platform>>`, `Option<Box<dyn TrayIcon>>`), e o único `#[cfg(target_os)]` do `gde-ui` fica no
@@ -288,7 +289,8 @@ Calculator, o resto do Craft, as próximas etapas da checagem de preço) não s�
 
 - [ ] **A escala abaixo de 1, de verdade:** desenhar o overlay no tamanho em pixel, com o `root_size` do `gde-ui` descendo
       do piso de 15. No Linux não pesa (o motor dos overlays pinta tudo); pesa no Windows, onde o popup de item nasce a 0,63
-      num 1080p, e no exemplo `hud`, que usa o `iced_winit`.
+      num 1080p, e no exemplo `hud`, que usa o `iced_winit`. Num Windows (05/12/2026), o HUD do exemplo `overlays` a 0,90
+      preencheu a janela inteira (396×116, conferido pelo retângulo da janela e pela captura); o popup a 0,63, nunca.
 - [ ] **Processo de overlays congelado** (não caído) não é percebido: o HUD fica parado na tela até o app sair. Só os menus,
       que pegam o teclado, têm vigia.
 - [ ] **Clique no HUD em fullscreen sem bordas:** um atalho que passa o foco ao app (`xdg_activation_v1`) e o Esc
@@ -303,92 +305,98 @@ Calculator, o resto do Craft, as próximas etapas da checagem de preço) não s�
 
 ### Fase 4 — Windows · G
 
-A antiga Fase 8, pulada em 02/12/2026. **Quem joga no Windows continua na 0.6.0 em Electron.** Desde a troca de mantenedor
-os dois públicos não se cruzam: o atualizador do Guia em Rust lê as Releases de `Nanow/guia-do-exilado`, e o da 0.6.0 lê as
-do repositório de antes. Os passos 1 e 2 abaixo foram feitos em 03/12/2026, num trabalho à parte que entra no `main` pelo PR
-dele.
+A antiga Fase 8, pulada em 02/12/2026. **Quem joga no Windows continua na 0.6.0 em Electron** até esta fase fechar. Desde a
+troca de mantenedor os dois públicos não se cruzam: o atualizador do Guia em Rust lê as Releases de
+`Nanow/guia-do-exilado`, e o da 0.6.0 lê as do repositório de antes.
 
-**O que já existe para ela entrar sem mexer no resto:**
-- o `trait Platform` e o `trait TrayIcon` (`gde-platform/src/platform.rs`);
-- o `gde-ui/src/machine.rs`, o único arquivo da interface, fora dos overlays, que sabe em qual sistema está (o `app.rs` e o
-  `main.rs` não têm `#[cfg]`);
-- no `gde-platform`, uma pasta por sistema: o `lib.rs` escolhe entre `linux/` e o `unported.rs`, e a camada do Windows
-  entra como `windows/`, com as mesmas funções (`prepare_process`, `can_raise_windows`, `programs`, `access`, `setup`). O
-  fuso, a instância única e o abrir pasta e link já funcionam lá, pelos crates `jiff`, `interprocess` e `open`;
-- o `Outside::quits`, que não compila sem classificar uma saída nova;
-- o motor dos overlays inteiro, com o caminho da janela comum (`overlays/windowed.rs`), que é o do Windows; falta abrir o
-  processo dos overlays no `start_system` do Windows e não roubar o foco do jogo;
-- o atualizador, que já reconhece o portátil e o instalado e troca o `.exe` em uso, e o `cargo xtask pacotes --sistema
-  windows`, que gera os dois arquivos.
+**Onde está (05/12/2026):** a camada do Windows existe e foi conferida num Windows 11 de verdade, **sem o jogo** (ramo
+`windows-primeira-rodada`). O app abre com bandeja, foco, atalhos e overlays, e a aba PoB2 compara itens com o PoB2
+instalado. Falta tudo o que só o jogo mostra: passo 8 e [TESTES_PENDENTES.md](TESTES_PENDENTES.md), seção 8.
 
-Hoje, fora do Linux, o `start_system` do `machine.rs` devolve o app sem bandeja, foco do jogo, atalhos e overlays, com uma
-linha no `debug.log`.
+**Como ela entrou**, sem mexer no `app.rs` nem no `main.rs`:
+- `crates/gde-win32`: o único crate com `unsafe` (decisão de 03/12/2026), pelo `windows-sys`, com uma operação por bloco
+  e o porquê de cada uma (`clippy::undocumented_unsafe_blocks` e `clippy::multiple_unsafe_ops_per_block`), sem regra do
+  jogo dentro. O resto do workspace continua com `forbid`. Módulos: `window` (janela em foco, classe, título,
+  `FindWindowW`, o ajuste do overlay), `process` (o executável e a elevação, pela exceção do `OpenProcess` de
+  [POLITICAS_GGG.md](POLITICAS_GGG.md)), `input` (`SendInput` com código virtual e scancode, o estado de uma tecla, o
+  tempo parado), `hotkeys` (`RegisterHotKey` numa thread com fila de mensagens), `messages` (a fila da bandeja) e
+  `system` (monitores, escala de tela, contador e dono da área de transferência, `PlaySound`, unidades locais, registro
+  do usuário).
+- `crates/gde-platform/src/windows/`: as mesmas funções da pasta `linux/` (`prepare_process`, `can_raise_windows`,
+  `ui_language`, `programs`, `access`, `setup`) e o `WindowsPlatform`, com `focus.rs` (o jogo pela cascata da 0.6.0, do
+  `game_window.rs`), `keyboard.rs` (as sequências de tecla da 0.6.0), `hotkeys.rs` e `tray.rs`. O `clipboard.rs` saiu do
+  `linux/` e serve aos dois.
+- `crates/gde-ui/src/machine.rs`: o `start_system` do Windows (bandeja, plataforma, atalhos e o processo dos overlays);
+  `overlays/windowed.rs`: o overlay que não rouba o foco.
 
-**O que a fase faz:**
+**As decisões tomadas no caminho (05/12/2026):**
+- **Atalhos pelo `RegisterHotKey`, no ar só com o jogo em foco** (os que valem fora dele, também com uma janela do Guia em
+  foco), com `MOD_NOREPEAT`: fora do jogo, nenhuma tecla é tomada de outro programa. O atalho que outro programa já
+  registrou aparece como "já usado por outro programa" na tela de atalhos. Antes de mandar a ação, o Guia confere que a
+  janela em foco ainda é a do jogo.
+- **O ESC devolvido ao jogo:** o atalho do Windows consome a tecla, então o toque curto (menos de 250 ms, o `ESC_HOLD` do
+  `gde-core`) volta ao jogo como um ESC de verdade (o atalho sai do ar, um `SendInput` do ESC, 60 ms, e ele volta);
+  segurado, abre o Guia, como na 0.6.0. A
+  soltura é vista consultando aquela tecla a cada 20 ms (`GetAsyncKeyState`), sem gancho no teclado. Com o jogo como
+  administrador e o Guia não, o Windows bloqueia o envio de tecla ao jogo: o ESC nem é registrado (seria engolido) e a
+  tela de atalhos avisa.
+- **Cópias do jogo:** o contador do Windows (`GetClipboardSequenceNumber`) e o processo dono da área de transferência
+  (`GetClipboardOwner`, só o número do processo). Conta como do jogo quando o dono é o jogo, ou quando não há dono e o
+  jogo está na frente. Nada do que foi copiado é lido para isso.
+- **Overlay sem roubar o foco:** o iced não tem a opção. A janela nasce escondida, e o `gde-win32` liga `WS_EX_NOACTIVATE`
+  e o clique atravessando antes de mostrá-la com `SW_SHOWNOACTIVATE`; o clique atravessando também muda por ele (o
+  `winit` reescreveria o estilo inteiro). Os menus que pedem teclado (regex, macros) ganham o foco, como na 0.6.0.
+- **Escala de tela:** o iced multiplica pelo DPI do monitor, então a escala do app é dividida pela do Windows naquele
+  monitor (`GetDpiForMonitor`), para o overlay ter o tamanho e o lugar pedidos.
+- **Idioma da primeira abertura:** o da interface do Windows (`GetUserPreferredUILanguages`, pelo `sys-locale`, que já vinha
+  nas dependências). Num Windows em português, o app abre em português.
+- **Busca do `Client.txt`:** a da 0.6.0 (Steam, GGG e Epic em cada letra de unidade), com a pasta da Steam do registro do
+  usuário e só as unidades locais (`poe_paths::windows_game_folders`).
+- **C runtime dentro do `.exe`** (`crt-static`, no `.cargo/config.toml` e no `xtask`): acabou o aviso `LNK4098` do linker
+  (o LuaJIT já saía assim, e os dois runtimes se misturavam) e o `.exe` não pede o `VCRUNTIME140.dll`.
+- **Versão gravada no `.exe`** (`VERSIONINFO`), a do `Cargo.toml`, pelo `build.rs`: as Propriedades do arquivo mostram
+  "Guia do Exilado" e a versão.
+- **Bandeja pelo `tray-icon` 0.24** (MIT ou Apache-2.0; a última que compila com o Rust 1.88 do workspace), numa thread
+  própria, com o ícone do recurso do `.exe` no tamanho do sistema.
 
-- **A camada do Windows**, com o crate `windows`: janela em foco (`GetForegroundWindow`, `GetClassNameW`,
-  `GetWindowTextW`), `FindWindowW("POEWindowClass")`, a cascata de reconhecimento da 0.6.0 idêntica (incluindo ignorar
-  título de navegador e título longo), o executável com `PROCESS_QUERY_LIMITED_INFORMATION`, o jogo rodando como
-  administrador pelo token, `SendInput` com código virtual **e** scancode (o scancode pedido ao Windows na hora, com
-  `MapVirtualKeyW`, porque depende do layout do teclado) e o contador de cópias (`GetClipboardSequenceNumber`, pelo
-  `seq_num` do `clipboard-win`, que já vem com o `arboard`).
-- **O `unsafe` fica num crate pequeno, só do Windows** (nome provisório `gde-win32`; decisão de 03/12/2026). É o único lugar
-  do projeto com `unsafe`, cada bloco com o comentário de por que é seguro (`clippy::undocumented_unsafe_blocks`), e sem
-  nenhuma regra do jogo dentro: ele só busca o dado do sistema. O resto do workspace continua com `forbid` (trocar por `deny`
-  deixaria qualquer arquivo reabrir o `unsafe` com um `#[allow]` sem ninguém notar). Só crates prontos não bastam: os mais
-  usados não dão a classe da janela em foco, o executável de outro processo, a elevação do jogo nem o scancode, e os que
-  embrulham a API inteira só levam o `unsafe` para um código grande de terceiros.
-- **Overlays em janela comum** (`winit`, sempre no topo, clique atravessando com `set_cursor_hittest`), sem roubar o foco do
-  jogo. O mesmo motor serve de reserva para o GNOME (riscos). Cuidado com a escala abaixo de 1 (Fase 3).
-- **Pacotes:** instalador (MSI pelo `cargo-wix`, ou NSIS) e um `.exe` portátil de verdade: um arquivo só, sem WebView2 nem
-  runtime. Nomes de arquivo na Release que não confundam o atualizador do Linux (que procura o `.AppImage` com `x86_64` no
-  nome).
+**Passos:**
 
-**O que dá para adiantar no Linux**, em ordem:
-
-1. [x] **Compilar para Windows daqui** (03/12/2026). Com o alvo `x86_64-pc-windows-gnu` e o `mingw-w64`,
-   `cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu -- -D warnings` passa limpo e o `cargo build`
-   gera o `.exe`, que nunca foi aberto num Windows. A bateria inteira compilada para Windows passa no Wine (1.311 testes,
-   03/12/2026; ver `REGRAS.md`, "Como testar"). O `.github/workflows/windows.yml` (à mão: clippy e testes no
-   `windows-latest`) nunca rodou. Os dois achados de então estão resolvidos: o `.exe` de release é programa de janela, sem
-   console (`windows_subsystem`), e o `.gitattributes` deixa o fim de linha em LF ao clonar lá.
-   **Num Windows de verdade (05/12/2026, Windows 11, alvo `x86_64-pc-windows-msvc`, à mão):** o clippy do workspace passa
-   limpo e a bateria roda, com 1.428 testes passando (3 ignorados), depois de corrigir um teste do `gde-pob` que esperava
-   `/` no `package.path`. O `.exe` de depuração abre a janela (sem bandeja, como previsto) e a rede responde. Dois avisos:
-   o linker reclama de `LNK4098` (LIBCMT), porque o LuaJIT do `mlua` sai com a biblioteca C estática e o Rust com a
-   dinâmica (os testes do motor passam); e o `msvcbuild.bat` do LuaJIT chama o `minilua` sem `.\`, então a compilação
-   dele falha onde a variável `NoDefaultCurrentDirectoryInExePath` está ligada (o terminal do Claude Code a liga): a
-   primeira compilação vai num PowerShell comum, e depois o `target/` guarda o LuaJIT pronto.
-2. [x] **A regra fora de `linux/`** (03/12/2026): `gde-platform/src/game_window.rs` reconhece a janela do jogo nos dois
-   sistemas (`GameMatcher::new(Host::Linux)` ou `Host::Windows`, com a cascata da 0.6.0 e os casos dela como teste), e
-   `gde-platform/src/vk.rs` traduz nome de tecla em código virtual do Windows, conferido contra a 0.6.0. No Linux, "Path of
-   Exile 2023…" deixou de contar como o jogo.
-3. [ ] **Três falhas que no Windows dariam errado sem aviso.** Duas resolvidas em 03/12/2026: o fuso (pelo `jiff`, que no
-   Windows lê o fuso do sistema) e o atualizador (o portátil e o instalado trocam o `.exe` em uso). Falta a busca do
-   `Client.txt`: o `poe_paths` só conhece Steam e Proton, e falta o porte do `poe-paths.cjs` da 0.6.0, com as letras de
-   unidade.
-4. [ ] **Overlays em janela comum.** O caminho existe (03/12/2026: `overlays/windowed.rs`) e foi conferido aqui pelo X11
-   (`cargo run -p gde-ui --example overlays -- janela`). Falta abrir o processo dos overlays no `start_system` do
-   Windows, não roubar o foco do jogo (`WS_EX_NOACTIVATE`, pelo `gde-win32`) e conferir lá o clique atravessando, a escala
-   de tela acima de 100% e mais de um monitor.
-5. [ ] **Peças pequenas:** som do alarme (`PlaySound`), bandeja, versão gravada no `.exe`, textos novos em português e inglês
-   (jogo como administrador, atalho já usado por outro programa), e o idioma da primeira abertura: o `system_lang`
-   (`gde-platform/src/system.rs`) só lê `LANG` e as parecidas, que o Windows não tem, e num Windows em português o app
-   abriu em inglês (05/12/2026). Abrir pasta e link e a instância única já funcionam lá
-   (crates `open` e `interprocess`, 03/12/2026). O ícone já vai no `.exe` (`build.rs` da raiz, 03/12/2026) e na janela; a
-   bandeja do Windows, quando vier, usa os mesmos PNG de `assets/icones/app/`.
-6. [ ] **Pacotes.** O `cargo xtask pacotes --sistema windows` (03/12/2026) gera o `Guia-do-Exilado-<versão>-portatil.exe` e o
-   `-instalador.exe` (NSIS, por usuário, sem administrador), também daqui do Linux. Falta pô-los no `release.yml` quando o
-   app funcionar lá, e decidir a assinatura do `.exe`.
+1. [x] **Compilar para Windows**: do Linux (03/12/2026, `x86_64-pc-windows-gnu`, 1.311 testes no Wine) e num Windows de
+   verdade (05/12/2026, Windows 11, `x86_64-pc-windows-msvc`, à mão), com o clippy limpo e a bateria passando. O
+   `msvcbuild.bat` do LuaJIT chama o `minilua` sem `.\`, então falha onde a variável `NoDefaultCurrentDirectoryInExePath`
+   está ligada (o terminal do Claude Code a liga): a primeira compilação de cada perfil vai num PowerShell comum, ou com a
+   pasta do erro (`target\<perfil>\build\mlua-sys\<hash>\out\luajit-build\src`) no `PATH` daquele comando. O
+   `.github/workflows/windows.yml` nunca rodou. **O lado do Linux, conferido do Windows** (06/12/2026): o clippy com
+   `--target x86_64-unknown-linux-gnu` passa no `gde-platform`, `gde-core`, `gde-win32` e `xtask`, e achou um erro no
+   `overlays/windowed.rs` (uma chamada só do Windows atrás de um `cfg!`, que o Linux não compilava), corrigido. O `gde-ui`
+   não compila para Linux de lá (o `smithay-client-toolkit` pede o pkg-config, e o LuaJIT, um compilador C do Linux):
+   ele e os testes do Linux ficam para o `linux.yml` ou uma máquina com Linux.
+2. [x] **A regra fora de `linux/`** (03/12/2026): `game_window.rs` (a cascata da 0.6.0, com os casos dela como teste) e
+   `vk.rs` (nome de tecla em código virtual). No Linux, "Path of Exile 2023…" deixou de contar como o jogo.
+3. [x] **As três falhas que dariam errado sem aviso:** o fuso e o atualizador (03/12/2026) e a busca do `Client.txt`
+   (05/12/2026).
+4. [x] **Overlays em janela comum** (05/12/2026): abertos pelo `start_system`, sem roubar o foco. Conferido com o exemplo
+   (`cargo run -p gde-ui --example overlays -- janela`, monitor 2560x1440 a 100%): o HUD aparece no lugar e no tamanho
+   pedidos, com os cantos transparentes, e o foco fica onde estava. Falta conferir a escala acima de 100%, monitores com
+   escalas diferentes e o clique atravessando até o jogo.
+5. [x] **Peças pequenas** (05/12/2026): som do alarme (`PlaySound`), bandeja, versão no `.exe`, os textos novos nos dois
+   idiomas (os atalhos do Windows, o jogo como administrador, o atalho já usado) e o idioma da primeira abertura.
+6. [ ] **Pacotes.** O `cargo xtask pacotes --sistema windows` gera o `Guia-do-Exilado-<versão>-portatil.exe` e o
+   `-instalador.exe` (NSIS, por usuário, sem administrador), no Windows ou do Linux; no Windows, ele também acha o
+   `makensis` na pasta do NSIS, que não entra no `PATH`. No Windows (05/12/2026), o portátil saiu de lá, com 59 MB, e
+   abre: bandeja, atalhos, a versão nas Propriedades do arquivo, sem pedir o `VCRUNTIME140.dll` e sem caminho pessoal
+   dentro. Falta: gerar e abrir o instalador (o NSIS não está na máquina do teste), pôr os dois no `release.yml` e
+   decidir a assinatura do `.exe`.
 7. [x] **A arquitetura pronta para o Windows** (revisão de 03/12/2026, a pedido): as oito propostas da `ARQUITETURA.md`,
    "Para o Windows", feitas no mesmo dia. Uma delas resolveu a dúvida da pasta da config: o `productName` "Guia do
    Exilado" do empacotador antigo pode ter levado a 0.6.0 para `%APPDATA%\Guia do Exilado`, em vez de
    `%APPDATA%\guia-do-exilado`; sem uma máquina com a 0.6.0 não dá para saber, então o app aceita as duas
    (`gde-platform/src/paths.rs`).
+8. [ ] **Conferir com o jogo**, com o mantenedor: [TESTES_PENDENTES.md](TESTES_PENDENTES.md), seção 8.
 
-**Só no Windows:** o foco real do jogo, a tecla chegando ao jogo, os atalhos globais com o ESC devolvido, o jogo como
-administrador, a escala de tela com mais de um monitor, o overlay sem roubar o foco, o instalador, o atualizador trocando o
-`.exe` em uso, e os testes rodando lá (no Wine, todos passam).
+**Só no Windows, com o jogo:** o foco real do jogo, a tecla chegando ao jogo, os atalhos com o ESC devolvido, o jogo como
+administrador, a escala de tela com mais de um monitor, o clique atravessando o overlay, o instalador e o atualizador
+trocando o `.exe` em uso.
 
 **Aceite:** paridade com a 0.6.0 numa máquina com Windows, com os atalhos e a checagem de preço validados no jogo.
 

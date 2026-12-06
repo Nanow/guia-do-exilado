@@ -126,6 +126,9 @@ pub struct Foreground {
     pub source: FocusSource,
     pub title: String,
     pub class: String,
+    /// A janela da frente é do próprio Guia (a principal ou um overlay, como o menu de macros com o teclado). No Linux
+    /// fica `false`: as janelas do Guia são do Wayland, e a consulta pelo X11 não as vê (a classe vem vazia).
+    pub ours: bool,
 }
 
 impl Default for Foreground {
@@ -137,6 +140,7 @@ impl Default for Foreground {
             source: FocusSource::None,
             title: String::new(),
             class: String::new(),
+            ours: false,
         }
     }
 }
@@ -144,7 +148,13 @@ impl Default for Foreground {
 impl Foreground {
     /// Consulta que funcionou e disse "não é o jogo".
     pub fn other_window(source: FocusSource, class: String, title: String) -> Self {
-        Self { available: true, poe_focused: false, via: Strategy::None, source, class, title }
+        Self { available: true, poe_focused: false, via: Strategy::None, source, class, title, ours: false }
+    }
+
+    /// Outra janela está na frente: não é o jogo, nem uma janela do Guia, nem uma que a consulta não sabe dizer qual é
+    /// (no Linux, as do Wayland, entre elas as do Guia). É quando o menu aberto por cima do jogo tem de fechar.
+    pub fn someone_else(&self) -> bool {
+        !self.poe_focused && !self.ours && !self.class.is_empty()
     }
 }
 
@@ -408,6 +418,15 @@ pub trait Platform: Send {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn so_a_janela_de_outro_programa_e_de_outro() {
+        let outra = Foreground::other_window(FocusSource::Win32, "Chrome_WidgetWin_1".into(), "Navegador".into());
+        assert!(outra.someone_else());
+        assert!(!Foreground { ours: true, ..outra.clone() }.someone_else(), "a janela do Guia");
+        assert!(!Foreground::other_window(FocusSource::X11, String::new(), String::new()).someone_else(), "sem classe");
+        assert!(!Foreground { poe_focused: true, ..outra }.someone_else(), "o jogo");
+    }
 
     #[test]
     fn sem_deteccao_de_foco_o_app_assume_o_jogo_em_foco() {

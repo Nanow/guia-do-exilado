@@ -51,13 +51,19 @@ pub fn ui_language() -> Option<String> {
     sys_locale::get_locale()
 }
 
+/// Onde a Steam guarda a pasta dela no registro do usuário (`HKEY_CURRENT_USER`, valor `SteamPath`).
+const STEAM_KEY: &str = r"Software\Valve\Steam";
+
 /// As pastas onde o jogo pode estar, a busca da 0.6.0 ([`crate::poe_paths::windows_game_folders`]): as unidades locais e
-/// a pasta da Steam do registro do usuário. A pasta pessoal não entra: no Windows, nada do jogo fica nela.
+/// as pastas da Steam (a do registro do usuário na frente das padrão). A pasta pessoal não entra: no Windows, nada do
+/// jogo fica nela.
 pub fn game_folders(_home: &std::path::Path) -> Vec<std::path::PathBuf> {
-    let unidades: Vec<std::path::PathBuf> =
-        gde_win32::system::local_drives().into_iter().map(std::path::PathBuf::from).collect();
-    let steam = gde_win32::system::user_registry_text(r"SoftwareValveSteam", "SteamPath").map(std::path::PathBuf::from);
-    crate::poe_paths::windows_game_folders(&unidades, steam)
+    use std::path::PathBuf;
+    let unidades: Vec<PathBuf> = gde_win32::system::local_drives().into_iter().map(PathBuf::from).collect();
+    let mut steam: Vec<PathBuf> =
+        gde_win32::system::user_registry_text(STEAM_KEY, "SteamPath").map(PathBuf::from).into_iter().collect();
+    steam.extend(crate::poe_paths::WINDOWS_STEAM_DEFAULTS.iter().map(PathBuf::from));
+    crate::poe_paths::windows_game_folders(&unidades, &steam)
 }
 
 pub struct WindowsPlatform {
@@ -164,7 +170,7 @@ impl Platform for WindowsPlatform {
             self.conferir_elevacao(visto.pid);
         }
         // O registro dos atalhos acompanha o foco: é a outra metade da regra "só com o jogo em foco".
-        self.hotkeys.set_focus(Focus { game: foco.poe_focused, ours: visto.ours, window: visto.window });
+        self.hotkeys.set_focus(Focus { game: foco.poe_focused, ours: foco.ours, window: visto.window });
         foco
     }
 
@@ -301,6 +307,12 @@ mod tests {
         if let Some(lugar) = plataforma.game_place() {
             assert!(lugar.screen.width > 0 && lugar.screen.height > 0, "{lugar:?}");
         }
+    }
+
+    /// A chave da Steam já foi escrita sem as barras, e a pasta do registro nunca era achada.
+    #[test]
+    fn a_chave_da_steam_tem_as_barras() {
+        assert_eq!(STEAM_KEY.split('\\').collect::<Vec<_>>(), ["Software", "Valve", "Steam"]);
     }
 
     #[test]

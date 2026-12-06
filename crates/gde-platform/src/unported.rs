@@ -62,6 +62,7 @@ pub mod setup {
             unavailable: Some(Notice { tone: Tone::Info, title: "set.hk.unported", lines: vec!["set.hk.unported.d"] }),
             nogame_hint: "set.hk.nogame.d",
             conflict_hint: "set.hk.conflict.linux",
+            access_alert: "alert.access",
         }
     }
 

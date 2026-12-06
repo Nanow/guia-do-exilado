@@ -361,15 +361,16 @@ impl State {
 
     /// O aviso vermelho (!) do cabeçalho, como no app em Electron: a chave do texto, ou `None` quando não há problema.
     /// Clicar nele abre esta tela nos atalhos ([`Message::HelpCustomize`]). A ordem é a de lá: o que impede os atalhos
-    /// de funcionar (o acesso ao teclado, no modo que está no ar), depois atalho em conflito ou recusado, depois o jogo
-    /// não encontrado. O que conta como problema de acesso e como recusa é o sistema que diz ([`hotkey_setup`]).
+    /// de funcionar (o acesso, no modo que está no ar), depois atalho em conflito ou recusado, depois o jogo não
+    /// encontrado. O que conta como problema de acesso e como recusa, e o texto do aviso de acesso (o teclado no Linux,
+    /// o jogo como administrador no Windows), é o sistema que diz ([`hotkey_setup`]).
     pub fn problem(&self, config: &AppConfig, game_open: Option<bool>) -> Option<&'static str> {
+        let setup = hotkey_setup::describe(config);
         if let Some(access) = &self.access {
             if !hotkey_setup::access_warnings(running_mode(self), access).is_empty() {
-                return Some("alert.access");
+                return Some(setup.access_alert);
             }
         }
-        let setup = hotkey_setup::describe(config);
         let refused = self.report.as_ref().is_some_and(|report| {
             setup.registers_keys(report.mode)
                 && report.rejected.iter().any(|rejected| {
@@ -1133,6 +1134,20 @@ mod testes {
             for chave in ["alert.access", "alert.hotkeys.linux", "alert.nogame"] {
                 assert!(Dictionary::new(lang).has(chave), "falta {chave} em {}", lang.tag());
             }
+        }
+    }
+
+    /// No Windows o aviso de acesso é o jogo como administrador: os atalhos chegam, quem falha é a tecla mandada ao jogo.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn no_windows_o_aviso_do_cabecalho_e_o_do_administrador() {
+        use gde_platform::access::Door;
+        let config = config_de_teste();
+        let mut tela = State::default();
+        tela.set_access(Access { input: Door::Unknown, uinput: Door::Denied });
+        assert_eq!(tela.problem(&config, None), Some("alert.admin"));
+        for lang in UiLang::ALL {
+            assert!(Dictionary::new(lang).has("alert.admin"), "falta alert.admin em {}", lang.tag());
         }
     }
 

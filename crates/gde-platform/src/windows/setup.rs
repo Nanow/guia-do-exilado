@@ -2,7 +2,8 @@
 //!
 //! Um caminho só, o da 0.6.0: o Guia registra cada combinação no Windows ([`HotkeyMode::Registered`]), só com o jogo em
 //! foco, e o Windows avisa o aperto. Não há o que escolher, e o Guia não lê o teclado. O aviso de acesso é o de
-//! administrador: com o jogo como administrador e o Guia não, o Windows recusa a tecla que o Guia manda ao jogo.
+//! administrador: com o jogo como administrador e o Guia não, os atalhos ainda chegam (o `RegisterHotKey` não esbarra
+//! na diferença), mas o Windows recusa a tecla que o Guia manda ao jogo, e o ESC fica de fora do registro.
 
 use gde_core::config::AppConfig;
 
@@ -34,6 +35,7 @@ pub fn describe(config: &AppConfig) -> HotkeySetup {
         nogame_hint: "set.hk.nogame.d",
         // A outra recusa do Windows (combinação de outro programa) tem o quadro dela, com o motivo de cada uma.
         conflict_hint: "set.hk.conflict.linux",
+        access_alert: "alert.admin",
     }
 }
 
@@ -57,6 +59,7 @@ mod tests {
         assert!(setup.keys_in_app(), "as teclas são escolhidas no Guia, e o ESC segurado existe");
         assert!(setup.registers_keys(HotkeyMode::Registered));
         assert_eq!(setup.notice().map(|quadro| quadro.title), Some("set.hk.win"));
+        assert_eq!(setup.access_alert, "alert.admin", "o (!) fala do administrador, não do teclado");
         let antes = config.clone();
         store_mode(&mut config, HotkeyMode::Evdev);
         assert_eq!(config, antes, "nada a gravar");

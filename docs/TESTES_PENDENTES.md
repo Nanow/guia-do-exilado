@@ -142,7 +142,10 @@ instalado (oficial 0.23.1, builds no OneDrive). Para testar no jogo, o `debug.lo
       `Enter`) e a busca do vendedor (`Ctrl+F`, `Ctrl+V`), num teclado ABNT2 (o scancode depende do layout).
 - [ ] **A cópia do jogo reconhecida:** a checagem de preço aceita o `Ctrl+C` feito no jogo (o Guia confere quem é o dono
       da área de transferência; se o jogo não aparecer como dono, a cópia é descartada).
-- [ ] **O jogo como administrador:** o aviso na tela de atalhos e o ESC fora do ar (o Windows não deixa devolvê-lo).
+- [ ] **O jogo como administrador:** o aviso na tela de atalhos e no (!) do cabeçalho, os atalhos chegando mesmo assim,
+      e o ESC fora do ar (o Windows não deixa devolvê-lo).
+- [ ] **Os menus de macros e de regex abertos** com o teclado: não fecham sozinhos (a janela do menu é do Guia), e
+      fecham quando outro programa vem para a frente.
 - [ ] **Os overlays por cima do jogo:** o clique atravessando até o jogo fora dos botões do HUD; os menus de regex e de
       macros pegando o teclado e devolvendo o foco; a janela de preço, o popup de item e os widgets; o arrasto do HUD; a
       escala de tela acima de 100% (125%, 150%) e dois monitores com escalas diferentes; o jogo em tela cheia sem bordas.

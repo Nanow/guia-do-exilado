@@ -130,8 +130,8 @@ dele). Os ícones e as imagens dos itens vão dentro do app; nada é pedido por 
 
 ### Links
 
-Os links abrem no navegador **só quando você clica**: a wiki, o poe2db, o site de trade, o poe.ninja e os links dentro dos
-guias e das builds. O **Craft of Exile** recebe o texto do item copiado no endereço (é assim que o site importa o item),
+Os links abrem no navegador **só quando você clica**: a wiki, o poe2db, o site de trade, o poe.ninja, os links dentro dos
+guias e das builds e, sem o PoB2 instalado, a página de onde baixá-lo (o Flathub no Linux, o GitHub do PoB2 no Windows). O **Craft of Exile** recebe o texto do item copiado no endereço (é assim que o site importa o item),
 então clicar nele envia esse texto ao craftofexile.com.
 
 ### No seu computador

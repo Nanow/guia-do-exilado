@@ -224,11 +224,19 @@ pub fn statusbar<'a>(
         _ => dict.t(chave),
     };
 
+    // Log não achado ou com erro: o aviso leva ao campo onde se diz onde o jogo foi instalado.
+    let log_item = match status.log {
+        LogStatus::NotFound | LogStatus::Error => mouse_area(dot_item(theme, pace, dot, rotulo))
+            .on_press(Message::Settings(crate::screens::settings::Message::ShowLog))
+            .interaction(iced::mouse::Interaction::Pointer)
+            .into(),
+        _ => dot_item(theme, pace, dot, rotulo),
+    };
     let mut line = Row::new()
         .spacing(theme.px(22.0))
         .height(Length::Fill)
         .align_y(iced::Alignment::Center)
-        .push(dot_item(theme, pace, dot, rotulo));
+        .push(log_item);
     if let Some(level) = status.level {
         line = line.push(character_item(theme, dict, status.character, status.class_name, level));
     }

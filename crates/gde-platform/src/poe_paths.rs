@@ -242,6 +242,24 @@ pub fn find_client_logs_in(folders: &[PathBuf]) -> Vec<ClientLog> {
     achados
 }
 
+/// O `Client.txt` de um caminho que o jogador escreveu nas Configurações, quando a busca sozinha não acha o jogo. Vale o
+/// próprio arquivo, a pasta onde o jogo foi instalado (a que tem a pasta `logs` dentro), a própria pasta `logs` ou o
+/// programa do jogo (`PathOfExile.exe`, que vale pela pasta dele). Com mais de um nome de log, o modificado por último.
+/// `None` = não há log aí (pasta errada, ou o jogo nunca abriu e ainda não criou o arquivo).
+pub fn client_log_at(path: &Path) -> Option<PathBuf> {
+    let text = path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("txt"));
+    if text && path.is_file() {
+        return Some(path.to_path_buf());
+    }
+    let folder = if path.is_file() { path.parent()? } else { path };
+    let mut folders = vec![folder.to_path_buf()];
+    // Na própria `logs` o arquivo está nela, e não numa `logs` dentro dela.
+    if folder.file_name().is_some_and(|name| name.eq_ignore_ascii_case("logs")) {
+        folders.extend(folder.parent().map(Path::to_path_buf));
+    }
+    find_client_logs_in(&folders).into_iter().next().map(|found| found.file)
+}
+
 /// O log que o app vai acompanhar: o escolhido pelo jogador nas Configurações (`log.file`), se
 /// ainda existir; senão, o candidato mais recente.
 pub fn pick_client_log(chosen: Option<&str>) -> Option<PathBuf> {
@@ -394,6 +412,34 @@ mod tests {
     fn pasta_sem_log_devolve_lista_vazia_sem_erro() {
         let home = pasta_de_teste("vazia");
         assert!(find_client_logs_in(&[home.join("nao-existe")]).is_empty());
+    }
+
+    #[test]
+    fn a_pasta_do_jogo_escrita_a_mao_leva_ao_client_txt() {
+        let raiz = pasta_de_teste("pasta-escrita");
+        let jogo = raiz.join("Jogos").join(GAME_DIR);
+        let logs = jogo.join("logs");
+        fs::create_dir_all(&logs).unwrap();
+        fs::write(logs.join("Client.txt"), b"x").unwrap();
+        fs::write(jogo.join("PathOfExile.exe"), b"").unwrap();
+        let log = Some(logs.join("Client.txt"));
+
+        assert_eq!(client_log_at(&jogo), log, "a pasta da instalação");
+        assert_eq!(client_log_at(&logs), log, "a própria pasta logs");
+        assert_eq!(client_log_at(&logs.join("Client.txt")), log, "o arquivo");
+        assert_eq!(client_log_at(&jogo.join("PathOfExile.exe")), log, "o programa vale pela pasta dele");
+        assert_eq!(client_log_at(&raiz.join("Jogos")), None, "a pasta de cima não é a do jogo");
+        assert_eq!(client_log_at(&raiz.join("nao-existe")), None);
+        let _ = fs::remove_dir_all(&raiz);
+    }
+
+    #[test]
+    fn a_pasta_do_jogo_que_nunca_abriu_nao_tem_log() {
+        let raiz = pasta_de_teste("sem-log");
+        let jogo = raiz.join(GAME_DIR);
+        fs::create_dir_all(&jogo).unwrap();
+        assert_eq!(client_log_at(&jogo), None);
+        let _ = fs::remove_dir_all(&raiz);
     }
 
     #[test]

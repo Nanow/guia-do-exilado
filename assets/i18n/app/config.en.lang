@@ -21,8 +21,12 @@ set.overlays.keys = The regex and macro menus open with their hotkeys (Settings 
 # ── game integration ──
 set.group.log = Client.txt
 set.group.match = Character and window
-set.log.path.ph = /path/to/logs/Client.txt
-set.log.path.d = Pick one of the files found or type the path. Enter saves.
+set.log.path.ph = /path/to/Path of Exile 2
+set.log.path.ph.win = D:\\Games\\Path of Exile 2
+set.log.path.d = Pick one of the files found, or type the folder where the game is installed (or the path to Client.txt). Enter saves.
+set.log.path.missing = No Client.txt at that path. Check that it's the game folder, the one with the logs folder inside. If the game has never run from this install, open it once and it will create the file.
+set.log.where = Where the game is installed
+set.log.where.d = The Guide couldn't find the game on its own. Type or paste the install folder, the one with the logs folder inside. Enter saves.
 set.game.note = The Guide only reads Client.txt and the name of the focused window. None of it leaves your computer.
 
 # ── hotkeys: the Linux mode ──

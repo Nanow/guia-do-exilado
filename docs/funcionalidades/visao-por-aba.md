@@ -70,7 +70,8 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
 - **Preço** (sem aba própria): atalhos Ctrl+D (fecha sozinho) e Ctrl+Alt+D (fica na tela), a janela de preço por cima do jogo e
   os ajustes em Configurações → Preço. Ver [checagem-preco.md](checagem-preco.md).
 - **Configurações** (a engrenagem; `screens/settings/`, menu lateral): Aparência e idioma (com a prévia) · Integração com o jogo
-  (o `Client.txt`, com a lista dos achados e um campo para o caminho escrito; o personagem; o título da janela) · Atalhos (o modo
+  (o `Client.txt`, com a lista dos achados e um campo para a pasta do jogo ou o caminho do arquivo, que aparece sozinho
+  quando nada é achado; o personagem; o título da janela) · Atalhos (o modo
   no Linux, a captura de tecla, os conflitos, os avisos de acesso e o comando `--acao` de cada ação) · Overlays (o que aparece
   por cima do jogo, o tamanho de todos, a opacidade e o lugar do HUD, com atalho para os Ajustes de cada aba) · Preço · Comportamento (ESC e
   bandeja) · Versão (busca automática e o cartão do atualizador) · Sobre e créditos (licença e créditos em texto, sem link).

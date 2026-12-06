@@ -3,6 +3,9 @@
 //! No app em Electron o arquivo se escolhe numa janela do sistema. Aqui a lista traz os `Client.txt` que o Guia achou
 //! (bibliotecas Steam e prefixo Proton, como na detecção automática) e um campo aceita o caminho escrito ou colado:
 //! o porte não tem diálogo de arquivo, e uma dependência nova só para isso não se paga.
+//!
+//! O campo aceita a pasta onde o jogo foi instalado, e não só o arquivo, e aparece sozinho quando a busca não acha
+//! nada, mesmo com a detecção automática ligada: é onde o jogador diz onde o jogo está.
 
 use std::path::Path;
 
@@ -84,7 +87,9 @@ pub(super) fn view<'a>(scene: Scene<'a>) -> Element<'a, Message> {
         },
     );
     let mut log = vec![current, auto_switch];
-    if !auto {
+    // Sem arquivo achado, o campo aparece mesmo no automático: é ali que se diz onde o jogo foi instalado.
+    let lost = in_use.is_none();
+    if !auto || lost {
         let chosen = config.log.file.clone().unwrap_or_default();
         let mut options: Vec<LogChoice> = state
             .logs
@@ -102,9 +107,11 @@ pub(super) fn view<'a>(scene: Scene<'a>) -> Element<'a, Message> {
         if !options.is_empty() {
             pick = pick.push(widgets::select(theme, options, selected, |choice: LogChoice| Message::SetLogFile(Some(choice.path))));
         }
+        // O exemplo do campo tem a cara do caminho de cada sistema.
+        let placeholder = if cfg!(target_os = "windows") { "set.log.path.ph.win" } else { "set.log.path.ph" };
         pick = pick.push(
             row![
-                widgets::field(theme, &dict.t("set.log.path.ph"), &draft, Message::LogDraft)
+                widgets::field(theme, &dict.t(placeholder), &draft, Message::LogDraft)
                     .on_submit(Message::CommitLog)
                     .width(Length::Fill),
                 widgets::small_btn_maybe(theme, dict.t("tools.save"), changed.then_some(Message::CommitLog), true),
@@ -112,12 +119,11 @@ pub(super) fn view<'a>(scene: Scene<'a>) -> Element<'a, Message> {
             .spacing(theme.px(8.0))
             .align_y(Alignment::Center),
         );
-        log.push(widgets::setting_row(
-            theme,
-            dict.t("set.log.file"),
-            Some(dict.t("set.log.path.d")),
-            pick.width(Length::Fixed(theme.px(380.0))),
-        ));
+        if state.log_missing {
+            pick = pick.push(say(dict.t("set.log.path.missing"), Fs::Sm, tk::DANGER));
+        }
+        let (label, about) = if lost { ("set.log.where", "set.log.where.d") } else { ("set.log.file", "set.log.path.d") };
+        log.push(widgets::setting_row(theme, dict.t(label), Some(dict.t(about)), pick.width(Length::Fixed(theme.px(380.0)))));
     }
 
     // ── personagem e título da janela ──
@@ -212,10 +218,52 @@ mod testes {
         assert_eq!(tela.update(Message::ManualLog, &mut config), Action::None);
         assert!(tela.manual_log);
         assert_eq!(tela.update(Message::CommitLog, &mut config), Action::None, "campo vazio não grava");
-        tela.update(Message::LogDraft(" /outro/Client.txt ".into()), &mut config);
+
+        let pasta = std::env::temp_dir().join(format!("gde-teste-campo-log-{}", std::process::id()));
+        let logs = pasta.join("logs");
+        std::fs::create_dir_all(&logs).unwrap();
+        std::fs::write(logs.join("Client.txt"), b"x").unwrap();
+        tela.update(Message::LogDraft(format!(" {} ", logs.join("Client.txt").display())), &mut config);
         assert_eq!(tela.update(Message::CommitLog, &mut config), Action::Log);
-        assert_eq!(config.log.file.as_deref(), Some("/outro/Client.txt"));
+        assert_eq!(config.log.file, Some(logs.join("Client.txt").to_string_lossy().into_owned()));
         assert!(!tela.manual_log);
+        let _ = std::fs::remove_dir_all(&pasta);
+    }
+
+    /// Quando a busca não acha o jogo, o jogador diz a pasta da instalação (com as aspas do "Copiar como caminho" do
+    /// Windows, se vierem), e a config grava o arquivo de dentro dela, que é o que a 0.6.0 lê no mesmo `log.file`.
+    #[test]
+    fn a_pasta_do_jogo_grava_o_client_txt_de_dentro() {
+        let mut tela = State::default();
+        let mut config = config_de_teste();
+        let pasta = std::env::temp_dir().join(format!("gde-teste-pasta-jogo-{}", std::process::id()));
+        let logs = pasta.join("Path of Exile 2").join("logs");
+        std::fs::create_dir_all(&logs).unwrap();
+
+        // A pasta existe, mas o jogo nunca abriu: nada é gravado e o aviso aparece, com o rascunho guardado.
+        let escrito = format!("\"{}\"", pasta.join("Path of Exile 2").display());
+        tela.update(Message::LogDraft(escrito.clone()), &mut config);
+        assert_eq!(tela.update(Message::CommitLog, &mut config), Action::None);
+        assert!(tela.log_missing);
+        assert_eq!(tela.log_path.as_deref(), Some(escrito.as_str()), "o que foi escrito continua no campo");
+        assert_eq!(config.log.file, None);
+        // Mexer no campo tira o aviso.
+        tela.update(Message::LogDraft(escrito.clone()), &mut config);
+        assert!(!tela.log_missing);
+
+        std::fs::write(logs.join("Client.txt"), b"x").unwrap();
+        assert_eq!(tela.update(Message::CommitLog, &mut config), Action::Log);
+        assert_eq!(config.log.file, Some(logs.join("Client.txt").to_string_lossy().into_owned()));
+        assert_eq!(tela.log_path, None);
+        let _ = std::fs::remove_dir_all(&pasta);
+    }
+
+    #[test]
+    fn o_aviso_da_barra_abre_a_integracao_com_o_jogo() {
+        let mut tela = State::default();
+        let mut config = config_de_teste();
+        assert_eq!(tela.update(Message::ShowLog, &mut config), Action::Open(super::super::Feature::Settings));
+        assert_eq!(tela.section(), Section::Game);
     }
 
     #[test]
@@ -233,7 +281,8 @@ mod testes {
             let dict = Dictionary::new(lang);
             for chave in [
                 "set.log", "set.log.none", "set.log.ok", "set.log.bad", "set.log.reload", "set.log.auto",
-                "set.log.auto.d", "set.log.file", "set.log.path.ph", "set.log.path.d", "set.character",
+                "set.log.auto.d", "set.log.file", "set.log.path.ph", "set.log.path.ph.win", "set.log.path.d",
+                "set.log.path.missing", "set.log.where", "set.log.where.d", "set.character",
                 "set.character.d", "set.character.ph", "set.gameTitle", "set.gameTitle.d", "set.gameTitle.ph",
                 "tools.save", "set.group.log", "set.group.match", "set.game.note",
             ] {

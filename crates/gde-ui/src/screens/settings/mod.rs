@@ -42,7 +42,7 @@ use gde_core::{Dictionary, GameData, UiLang};
 use gde_net::{Leagues, NetError};
 use gde_platform::access::Access;
 use gde_platform::hotkey_setup;
-use gde_platform::poe_paths::ClientLog;
+use gde_platform::poe_paths::{self, ClientLog};
 use gde_platform::{HotkeyMode, HotkeyReport, LogStatus};
 
 use crate::motion::{self, Pace};
@@ -171,9 +171,13 @@ pub enum Message {
     SetLogFile(Option<String>),
     /// Detecção automática desligada sem arquivo conhecido: o campo do caminho aparece.
     ManualLog,
+    /// O campo do caminho: a pasta onde o jogo foi instalado, a pasta `logs` ou o próprio `Client.txt`.
     LogDraft(String),
+    /// Enter ou "Salvar" no campo do caminho: grava o `Client.txt` achado nele.
     CommitLog,
     ReloadLog,
+    /// O "Client.txt não encontrado" da barra de estado: abre esta tela em Integração com o jogo.
+    ShowLog,
     CharacterDraft(String),
     CommitCharacter,
     TitleDraft(String),
@@ -292,6 +296,8 @@ pub struct State {
     log_path: Option<String>,
     /// A detecção automática foi desligada sem arquivo conhecido: o campo do caminho aparece.
     manual_log: bool,
+    /// O caminho escrito não tem `Client.txt`: o aviso aparece embaixo do campo, até o jogador mexer nele.
+    log_missing: bool,
     /// O atalho cujo campo espera a tecla.
     armed: Option<&'static str>,
     hint: Option<Hint>,
@@ -457,6 +463,7 @@ impl State {
             Message::SetLogFile(file) => {
                 self.manual_log = false;
                 self.log_path = None;
+                self.log_missing = false;
                 config.log.file = file.filter(|path| !path.trim().is_empty());
                 Action::Log
             }
@@ -466,16 +473,10 @@ impl State {
             }
             Message::LogDraft(path) => {
                 self.log_path = Some(path);
+                self.log_missing = false;
                 Action::None
             }
-            Message::CommitLog => match self.log_path.take() {
-                Some(path) if !path.trim().is_empty() => {
-                    self.manual_log = false;
-                    config.log.file = Some(path.trim().to_owned());
-                    Action::Log
-                }
-                _ => Action::None,
-            },
+            Message::CommitLog => self.commit_log(config),
             Message::ReloadLog => {
                 // Reconectar também procura de novo: o jogador pode ter acabado de instalar ou mover o jogo.
                 self.logs = None;
@@ -567,6 +568,36 @@ impl State {
                 self.help = false;
                 self.section = Section::Hotkeys;
                 Action::Open(Feature::Settings)
+            }
+            Message::ShowLog => {
+                self.help = false;
+                self.section = Section::Game;
+                Action::Open(Feature::Settings)
+            }
+        }
+    }
+
+    /// Grava o `Client.txt` do caminho escrito. Vale a pasta onde o jogo foi instalado, e não só o arquivo: é o que o
+    /// jogador sabe dizer quando a busca sozinha não acha o jogo. Na config vai sempre o arquivo, que é o que a 0.6.0
+    /// em Electron lê no mesmo `log.file`. Sem log no caminho, nada é gravado e o aviso aparece embaixo do campo.
+    fn commit_log(&mut self, config: &mut AppConfig) -> Action {
+        // O "Copiar como caminho" do Explorador do Windows põe aspas em volta.
+        let typed = self.log_path.as_deref().map(|path| path.trim().trim_matches('"').trim()).unwrap_or_default();
+        if typed.is_empty() {
+            self.log_path = None;
+            return Action::None;
+        }
+        match poe_paths::client_log_at(Path::new(typed)) {
+            Some(file) => {
+                self.log_path = None;
+                self.manual_log = false;
+                self.log_missing = false;
+                config.log.file = Some(file.to_string_lossy().into_owned());
+                Action::Log
+            }
+            None => {
+                self.log_missing = true;
+                Action::None
             }
         }
     }

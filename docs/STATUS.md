@@ -110,6 +110,10 @@ A pedido, num Windows 11 de verdade e sem o jogo instalado (o que só o jogo mos
   o do Linux e põe os seis no rascunho. **Nunca rodou no GitHub.**
 - **Conferido lá:** a instância única pelo named pipe, o `.exe` de release sem console, a aba PoB2 com o PoB2 da máquina
   (as builds no OneDrive, o caminho agora com uma barra só) e a comparação de um item pelo processo `--pob`.
+- **O travamento na troca do idioma do teclado (06/12/2026):** a janela escondida do OpenGL do wgpu nunca respondia ao
+  Windows e travava o Guia inteiro, até o "Sair". O wgpu agora vai sem o OpenGL (só Vulkan e DirectX 12). Reproduzido
+  mandando o pedido de troca ao processo: com o OpenGL o Guia trava, sem ele não. O Alt+Shift com a janela do Guia na
+  frente, ainda não (seção 8 do [TESTES_PENDENTES.md](TESTES_PENDENTES.md)).
 
 ## Fase 1 do plano feita (05/12/2026)
 

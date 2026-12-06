@@ -1,20 +1,26 @@
-# Conferência do Windows (o preparo): o workspace inteiro compila, passa no clippy e roda os testes no Windows.
+# Build de conferência do Windows: clippy, testes e os pacotes (o `.exe` portátil e o instalador).
 #
-# Roda só à mão (Run workflow) e não gera pacote nem publica nada: o app ainda não tem camada de sistema no Windows
-# (sem bandeja, foco do jogo, atalhos e overlays — ver o `start_system` de `crates/gde-ui/src/machine.rs`). Serve para
-# o código de Windows, quando entrar, ser conferido por um Windows de verdade, e para achar o que só quebra lá.
+# Roda à mão (Run workflow) e só guarda os pacotes como artefato da execução — não publica nada. O release.yml a chama
+# (workflow_call) quando chega uma tag vX.Y.Z, junto com a do Linux, e põe estes pacotes no mesmo rascunho da Release.
 #
-# Nesta máquina a mesma conferência roda de forma cruzada, sem Windows:
+# Compila no Windows Server 2022 de propósito: a imagem dele traz o NSIS (o `makensis` do instalador), e a do 2025, que é
+# a `windows-latest`, não traz (conferido no README das imagens do GitHub, `actions/runner-images`, em 06/12/2026). O
+# alvo é o `x86_64-pc-windows-msvc`, com o C runtime dentro do `.exe` (`crt-static`, ver o `.cargo/config.toml`): roda
+# num Windows 10 ou 11 sem o VCRUNTIME140.dll.
+#
+# No Linux, o clippy roda de forma cruzada, sem Windows:
 #   cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu -- -D warnings
 # (pede `rustup target add x86_64-pc-windows-gnu` e o `gcc-mingw-w64-x86-64`, porque o `ring` da conexão segura tem C),
 # e os testes compilados para Windows rodam no Wine (ver `docs/REGRAS.md`, "Como testar").
 #
-# Aqui o alvo é o `x86_64-pc-windows-msvc`, o padrão do Windows. Nunca rodou no GitHub.
+# Nunca rodou no GitHub. Num Windows 11 de verdade, à mão (05/12/2026), o clippy, os testes e o portátil passaram; o
+# instalador nunca foi gerado (sem o NSIS naquela máquina): a primeira rodada daqui é a primeira dele.
 
 name: Windows
 
 on:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -26,7 +32,7 @@ env:
 
 jobs:
   windows:
-    runs-on: windows-latest
+    runs-on: windows-2022
     steps:
       # O fim de linha fica LF no checkout pelo `.gitattributes` da raiz, sem configurar o Git daqui.
       - uses: actions/checkout@v7
@@ -43,12 +49,38 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             target
-          key: windows-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('Cargo.lock') }}
+          key: windows-2022-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('Cargo.lock') }}
+
+      # Sem o makensis, o xtask pularia o instalador só com um aviso, e a Release sairia sem ele: aqui a falta para tudo,
+      # antes de compilar. Nada é baixado: se a imagem deixar de trazer o NSIS, este passo diz.
+      - name: NSIS
+        run: |
+          $makensis = (Get-Command makensis -ErrorAction SilentlyContinue).Source
+          if (-not $makensis) { $makensis = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe' }
+          if (-not (Test-Path $makensis)) {
+            Write-Output "::error::Não achei o makensis (nem no PATH, nem em $makensis). A imagem windows-2022 deixou de trazer o NSIS?"
+            exit 1
+          }
+          & $makensis /VERSION
+          "MAKENSIS=$makensis" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
-      # Os testes foram escritos no Linux e já passam no Wine; o que só um Windows de verdade mostra é o que este passo
-      # existe para achar.
+      # Os testes foram escritos no Linux e já passam no Wine e num Windows 11 de verdade; o que só esta máquina mostra
+      # é o que este passo existe para achar.
       - name: Testes
         run: cargo test --workspace --tests --locked
+
+      # O `-portatil.exe` e o `-instalador.exe`, com o SHA256SUMS dos dois. O xtask compila em release com os caminhos
+      # da máquina trocados por neutros, e recusa o `.exe` que ainda tenha a pasta pessoal dentro.
+      - name: Pacotes
+        run: cargo xtask pacotes
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: guia-do-exilado-windows
+          path: |
+            dist/*.exe
+            dist/SHA256SUMS
+          if-no-files-found: error

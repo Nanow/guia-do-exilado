@@ -116,11 +116,14 @@ cargo run -p gde-platform --example log                     # o Client.txt desta
 - [x] A CI no GitHub: o `release.yml`, com o `linux.yml` dentro, rodou com sucesso nas tags `v0.7.0` (03/12/2026) e
       `v0.8.0` (04/12/2026), e as duas Releases saíram com os quatro pacotes e o `SHA256SUMS`. As Actions subiram de versão
       em 05/12/2026 (Fase 1 do plano): a próxima tag confere as versões novas.
-- [ ] O `windows.yml` (à mão) nunca rodou no GitHub. Num Windows 11 de verdade, à mão, o clippy passa limpo e 1.468 testes
-      passam (05/12/2026); antes, só de forma cruzada e no Wine (03/12/2026).
+- [ ] O `windows.yml` nunca rodou no GitHub, nem à mão nem dentro do `release.yml` (onde entrou em 06/12/2026, gerando
+      o `-portatil.exe` e o `-instalador.exe`). Rodar à mão (Run workflow) antes da próxima tag: se ele falhar na tag,
+      não sai rascunho. Num Windows 11 de verdade, à mão, o clippy passa limpo e 1.468 testes passam (05/12/2026);
+      antes, só de forma cruzada e no Wine (03/12/2026).
 - [ ] O `cargo xtask pacotes` (03/12/2026) gerou aqui o `.deb`, o `.tar.gz` e o `-portatil.exe`; o `.rpm` e o AppImage
       ficaram sem gerar (sem `rpmbuild` nem `appimagetool` nesta máquina) e só saem na CI, como saíram nas Releases. O
-      instalador NSIS nunca foi gerado nem aberto. No Windows (05/12/2026), o `-portatil.exe` saiu de lá e abre.
+      instalador NSIS não saía daqui. No Windows, o `-portatil.exe` saiu de lá e abre (05/12/2026), e o instalador saiu
+      pelo `cargo xtask pacotes` (06/12/2026, NSIS 3.13); a instalação com ele está na seção 8.
 
 ## 8. Windows e overlays em janela comum
 

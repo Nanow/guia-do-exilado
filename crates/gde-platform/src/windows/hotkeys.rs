@@ -15,6 +15,10 @@
 //!   (`GetAsyncKeyState`, como a 0.6.0), e só enquanto ela está apertada. Nenhuma outra tecla é olhada.
 //! - Com o jogo como administrador e o Guia não, o Windows recusa a tecla que o Guia mandaria: o ESC tocado não voltaria
 //!   ao jogo, e o menu do jogo pararia de abrir. Nesse caso o ESC não é registrado ([`Listener::set_escape_blocked`]).
+//! - **O menu de macros e o de regex não pegam o teclado** (o jogo fica na frente). Só enquanto um deles está à vista, as
+//!   teclas dele também ficam registradas, sem modificador: 1 a 9 (da fileira de cima e do teclado numérico), as setas,
+//!   o Enter e o Esc ([`Listener::set_menu_keys`]). Nesse tempo o jogo não as recebe, e com o menu fechado elas voltam a
+//!   ser dele **antes** de o Guia mandar qualquer tecla (o Enter da macro de chat cairia no próprio registro).
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -28,7 +32,7 @@ use gde_win32::hotkeys::{Hotkey, HotkeyThread};
 
 use crate::keys::Chord;
 use crate::log::DebugLog;
-use crate::platform::{Binding, HotkeyFired, HotkeyMode, HotkeyReport, Phase, RejectReason, Rejected};
+use crate::platform::{Binding, HotkeyFired, HotkeyMode, HotkeyReport, MenuKey, Phase, RejectReason, Rejected};
 use crate::vk;
 
 /// De quanto em quanto tempo a tecla que pede soltura é conferida (o `ESC_WATCH_MS` da 0.6.0).
@@ -41,6 +45,16 @@ const ESC_REARM: Duration = Duration::from_millis(60);
 const RELEASE_GIVE_UP: Duration = Duration::from_secs(30);
 
 const VK_ESCAPE: u16 = 0x1B;
+const VK_RETURN: u16 = 0x0D;
+const VK_UP: u16 = 0x26;
+const VK_DOWN: u16 = 0x28;
+/// A tecla 1 da fileira de cima; a 9 é esta mais 8.
+const VK_1: u16 = 0x31;
+/// O 1 do teclado numérico; o 9 é este mais 8.
+const VK_NUMPAD1: u16 = 0x61;
+
+/// O número das teclas do menu no `RegisterHotKey` começa aqui. Os atalhos das Configurações vão de 1 em diante.
+const MENU_FIRST: i32 = 0x1000;
 
 /// Quem está na frente, do ponto de vista dos atalhos.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -54,7 +68,7 @@ pub struct Focus {
     pub window: isize,
 }
 
-/// Um atalho das Configurações, pronto para o Windows. O número dele é o `id` do [`Hotkey`].
+/// Um atalho das Configurações, ou uma tecla do menu, pronto para o Windows. O número dele é o `id` do [`Hotkey`].
 #[derive(Debug, Clone)]
 struct Watched {
     id: String,
@@ -62,12 +76,48 @@ struct Watched {
     key: Hotkey,
     only_with_game: bool,
     watch_release: bool,
+    /// Uma tecla do menu ([`menu_keys`]), e não um atalho das Configurações.
+    menu: bool,
 }
 
 impl Watched {
     fn is_escape(&self) -> bool {
         self.id == ESC_MENU
     }
+}
+
+/// As teclas do menu, como o Windows as registra: sem modificador (com Shift, Ctrl ou Alt a tecla segue para o jogo), os
+/// números da fileira de cima e do teclado numérico, as setas (que repetem segurando, para andar na lista), o Enter e o
+/// Esc. O `id` de cada uma é o [`MenuKey::id`].
+fn menu_keys() -> Vec<Watched> {
+    let mut teclas: Vec<(MenuKey, u16)> = Vec::new();
+    for digit in 1..=9u8 {
+        teclas.push((MenuKey::Digit(digit), VK_1 + u16::from(digit - 1)));
+        teclas.push((MenuKey::Digit(digit), VK_NUMPAD1 + u16::from(digit - 1)));
+    }
+    teclas.extend([
+        (MenuKey::Up, VK_UP),
+        (MenuKey::Down, VK_DOWN),
+        (MenuKey::Enter, VK_RETURN),
+        (MenuKey::Escape, VK_ESCAPE),
+    ]);
+    teclas
+        .into_iter()
+        .zip(MENU_FIRST..)
+        .map(|((tecla, vk), id)| Watched {
+            id: tecla.id(),
+            accel: String::new(),
+            key: Hotkey { id, vk, repeat: matches!(tecla, MenuKey::Up | MenuKey::Down), ..Hotkey::default() },
+            only_with_game: true,
+            watch_release: false,
+            menu: true,
+        })
+        .collect()
+}
+
+/// A mesma combinação (a tecla e os modificadores), qualquer que seja o número.
+fn same_combo(a: Hotkey, b: Hotkey) -> bool {
+    Hotkey { id: 0, repeat: false, ..a } == Hotkey { id: 0, repeat: false, ..b }
 }
 
 /// O que a thread dos atalhos, as vigias da soltura e o laço do app dividem.
@@ -79,6 +129,10 @@ struct Shared {
     passing_escape: AtomicBool,
     /// O ESC não teria como voltar ao jogo (ver o começo do arquivo).
     escape_blocked: AtomicBool,
+    /// O menu de macros ou de regex está à vista: as teclas dele ficam registradas.
+    menu: AtomicBool,
+    /// As teclas do menu ([`menu_keys`]). Não mudam.
+    menu_keys: Vec<Watched>,
     /// As teclas sendo vigiadas agora, para não abrir duas vigias para a mesma.
     watching: Mutex<HashSet<i32>>,
     /// Os números pedidos ao Windows da última vez. É também a trava de quem registra: só um registra por vez.
@@ -92,6 +146,23 @@ struct Shared {
 }
 
 impl Shared {
+    fn new(fired: Sender<HotkeyFired>, log: DebugLog) -> Self {
+        Self {
+            watched: Mutex::new(Arc::new(Vec::new())),
+            focus: Mutex::new(Focus::default()),
+            passing_escape: AtomicBool::new(false),
+            escape_blocked: AtomicBool::new(false),
+            menu: AtomicBool::new(false),
+            menu_keys: menu_keys(),
+            watching: Mutex::new(HashSet::new()),
+            applied: Mutex::new(Vec::new()),
+            thread: OnceLock::new(),
+            fired: Mutex::new(fired),
+            warned_escape: AtomicBool::new(false),
+            log,
+        }
+    }
+
     fn snapshot(&self) -> Arc<Vec<Watched>> {
         self.watched.lock().map(|lista| Arc::clone(&lista)).unwrap_or_default()
     }
@@ -102,6 +173,15 @@ impl Shared {
 
     /// Este atalho fica registrado com este foco?
     fn wanted(&self, watched: &Watched, focus: Focus) -> bool {
+        let menu = self.menu.load(Ordering::SeqCst);
+        if watched.menu {
+            return menu && (focus.game || focus.ours);
+        }
+        // Com o menu à vista as teclas dele são dele: o ESC de abrir o Guia e o atalho do jogador que for uma delas
+        // saem do ar até ele fechar.
+        if menu && (watched.is_escape() || self.menu_keys.iter().any(|tecla| same_combo(tecla.key, watched.key))) {
+            return false;
+        }
         if watched.is_escape() {
             return focus.game
                 && !self.passing_escape.load(Ordering::SeqCst)
@@ -119,16 +199,33 @@ impl Shared {
     fn apply(&self) {
         let Some(thread) = self.thread.get().and_then(Weak::upgrade) else { return };
         let Ok(mut applied) = self.applied.lock() else { return };
-        let focus = self.focus();
-        let keys: Vec<Hotkey> =
-            self.snapshot().iter().filter(|watched| self.wanted(watched, focus)).map(|watched| watched.key).collect();
+        let keys = self.wanted_keys(self.focus());
         let numbers: Vec<i32> = keys.iter().map(|key| key.id).collect();
         if numbers == *applied {
             return;
         }
-        // O que não entrar aqui já foi avisado nas Configurações (a sondagem de `set_bindings`).
-        thread.register(keys);
+        // O que não entrar aqui já foi avisado nas Configurações (a sondagem de `set_bindings`). A tecla do menu que
+        // outro programa já usa fica sem efeito no menu (o mouse continua): vai para o `debug.log`, que é tecla nossa,
+        // e não do jogador.
+        let accepted = thread.register(keys.clone());
+        let mut taken: Vec<&str> = keys
+            .iter()
+            .zip(&accepted)
+            .filter(|(_, ok)| !**ok)
+            .filter_map(|(key, _)| self.menu_keys.iter().find(|tecla| tecla.key.id == key.id))
+            .map(|tecla| tecla.id.as_str())
+            .collect();
+        taken.dedup();
+        if !taken.is_empty() {
+            self.log.line(&format!("menu: outro programa usa {}; no menu, só pelo mouse", taken.join(", ")));
+        }
         *applied = numbers;
+    }
+
+    /// O que este foco pede registrado: os atalhos das Configurações e, com o menu à vista, as teclas dele.
+    fn wanted_keys(&self, focus: Focus) -> Vec<Hotkey> {
+        let lista = self.snapshot();
+        lista.iter().chain(&self.menu_keys).filter(|watched| self.wanted(watched, focus)).map(|watched| watched.key).collect()
     }
 
     /// Solta tudo e esquece o que estava pedido (antes de sondar uma lista nova).
@@ -148,7 +245,7 @@ impl Shared {
     /// Uma combinação registrada foi apertada. Roda **na thread dos atalhos**: tem de voltar logo, e não pode registrar.
     fn pressed(self: &Arc<Self>, number: i32) {
         let lista = self.snapshot();
-        let Some(watched) = lista.iter().find(|watched| watched.key.id == number) else { return };
+        let Some(watched) = lista.iter().chain(&self.menu_keys).find(|watched| watched.key.id == number) else { return };
         let focus = self.focus();
         // O registro acompanha o foco a cada 250 ms. Um aperto logo depois de trocar de janela chega com o registro
         // antigo: não vira ação (a tecla já foi consumida, como acontecia na 0.6.0). Só o `HWND`, sem o título: ler o
@@ -218,18 +315,7 @@ impl Listener {
     /// Sobe a thread dos atalhos. Nada é registrado antes de [`Listener::set_bindings`] e de o foco ser visto.
     pub fn start(log: DebugLog) -> (Self, Receiver<HotkeyFired>) {
         let (fired, recebedor) = mpsc::channel();
-        let shared = Arc::new(Shared {
-            watched: Mutex::new(Arc::new(Vec::new())),
-            focus: Mutex::new(Focus::default()),
-            passing_escape: AtomicBool::new(false),
-            escape_blocked: AtomicBool::new(false),
-            watching: Mutex::new(HashSet::new()),
-            applied: Mutex::new(Vec::new()),
-            thread: OnceLock::new(),
-            fired: Mutex::new(fired),
-            warned_escape: AtomicBool::new(false),
-            log,
-        });
+        let shared = Arc::new(Shared::new(fired, log));
         let ouvinte = Arc::clone(&shared);
         let thread = match HotkeyThread::spawn(move |number| ouvinte.pressed(number)) {
             Ok(thread) => {
@@ -274,9 +360,9 @@ impl Listener {
                 shift: chord.shift,
                 win: chord.meta,
                 vk: key,
+                repeat: false,
             };
-            let mesma = |outro: &Watched| Hotkey { id: 0, ..outro.key } == Hotkey { id: 0, ..key };
-            if lista.iter().any(mesma) {
+            if lista.iter().any(|outro| same_combo(outro.key, key)) {
                 // Dois atalhos na mesma combinação: só o primeiro vale, como hoje.
                 report.rejected.push(recusa(RejectReason::Duplicate));
                 continue;
@@ -287,6 +373,7 @@ impl Listener {
                 key,
                 only_with_game: binding.only_with_game,
                 watch_release: binding.watch_release,
+                menu: false,
             });
         }
 
@@ -335,6 +422,14 @@ impl Listener {
             *atual = focus;
         }
         self.shared.apply();
+    }
+
+    /// O menu de macros ou de regex está à vista: as teclas dele ficam registradas (ver o começo do arquivo). Só registra
+    /// quando o valor muda, e volta depois de o Windows atender: com `false`, as teclas já são do jogo de novo.
+    pub fn set_menu_keys(&self, on: bool) {
+        if self.shared.menu.swap(on, Ordering::SeqCst) != on {
+            self.shared.apply();
+        }
     }
 
     /// O jogo roda como administrador e o Guia não: o ESC sai do registro (ver o começo do arquivo).
@@ -415,5 +510,73 @@ mod tests {
         assert_eq!(ouvinte.shared.applied.lock().unwrap().clone(), [1, 2], "o ESC sai com o jogo como administrador");
         ouvinte.set_escape_blocked(false);
         assert_eq!(pedidos(Focus::default()), Vec::<i32>::new());
+    }
+
+    /// Sem a thread dos atalhos: nada vai ao Windows, e o teste olha só o que seria pedido. As teclas do menu são de
+    /// verdade (o 1, o Enter, o Esc): um teste que as registrasse as tiraria do teclado de quem roda os testes.
+    fn so_as_contas(nome: &str, atalhos: Vec<Watched>) -> (PastaDeTeste, Shared) {
+        let pasta = PastaDeTeste::nova(&format!("win-atalhos-{nome}"));
+        let shared = Shared::new(mpsc::channel().0, pasta.log());
+        *shared.watched.lock().unwrap() = Arc::new(atalhos);
+        (pasta, shared)
+    }
+
+    fn atalho(id: &str, numero: i32, vk: u16, ctrl: bool, only_with_game: bool) -> Watched {
+        Watched {
+            id: id.to_owned(),
+            accel: String::new(),
+            key: Hotkey { id: numero, vk, ctrl, ..Hotkey::default() },
+            only_with_game,
+            watch_release: id == ESC_MENU,
+            menu: false,
+        }
+    }
+
+    #[test]
+    fn com_o_menu_a_vista_as_teclas_dele_entram_e_o_esc_do_guia_sai() {
+        let (_pasta, contas) = so_as_contas(
+            "menu",
+            vec![
+                atalho(ESC_MENU, 1, VK_ESCAPE, false, true),
+                atalho("macroMenu", 2, 0x72, false, true),
+                // O jogador pôs o Enter num atalho, e Ctrl+1 noutro: só o Enter é tecla do menu.
+                atalho("next", 3, VK_RETURN, false, false),
+                atalho("omnikey", 4, VK_1, true, true),
+            ],
+        );
+        let jogo = Focus { game: true, ..Focus::default() };
+        let numeros = |foco| contas.wanted_keys(foco).iter().map(|key| key.id).collect::<Vec<i32>>();
+        assert_eq!(numeros(jogo), [1, 2, 3, 4], "sem menu, só os do jogador");
+
+        contas.menu.store(true, Ordering::SeqCst);
+        let com_menu = numeros(jogo);
+        let do_jogador: Vec<i32> = com_menu.iter().copied().filter(|numero| *numero < MENU_FIRST).collect();
+        assert_eq!(do_jogador, [2, 4], "o ESC do Guia e o Enter do jogador saem; o F3 fica, para fechar o menu");
+        assert_eq!(com_menu.len() - do_jogador.len(), 22, "9 números, 9 do teclado numérico, as setas, Enter e Esc");
+        let menu_do_guia = numeros(Focus { ours: true, ..Focus::default() });
+        assert_eq!(menu_do_guia.iter().filter(|numero| **numero >= MENU_FIRST).count(), 22, "o menu clicado na frente");
+        assert!(numeros(Focus::default()).is_empty(), "outro programa na frente: nada");
+
+        contas.menu.store(false, Ordering::SeqCst);
+        assert_eq!(numeros(jogo), [1, 2, 3, 4], "fechado o menu, tudo volta");
+    }
+
+    #[test]
+    fn as_teclas_do_menu_no_registro() {
+        let teclas = menu_keys();
+        let digito = |vk: u16| teclas.iter().find(|tecla| tecla.key.vk == vk).map(|tecla| MenuKey::from_id(&tecla.id));
+        assert_eq!(digito(VK_1 + 2), Some(Some(MenuKey::Digit(3))));
+        assert_eq!(digito(VK_NUMPAD1 + 2), Some(Some(MenuKey::Digit(3))), "o 3 do teclado numérico é o mesmo 3");
+        assert_eq!(digito(VK_1 + 8), Some(Some(MenuKey::Digit(9))));
+        assert_eq!(digito(VK_ESCAPE), Some(Some(MenuKey::Escape)));
+        for tecla in &teclas {
+            let k = tecla.key;
+            assert!(!(k.ctrl || k.alt || k.shift || k.win), "sem modificador: {}", tecla.id);
+            assert_eq!(k.repeat, matches!(k.vk, VK_UP | VK_DOWN), "só as setas repetem: {}", tecla.id);
+            assert!(k.id >= MENU_FIRST && tecla.menu && tecla.only_with_game && !tecla.watch_release);
+        }
+        let mut numeros: Vec<i32> = teclas.iter().map(|tecla| tecla.key.id).collect();
+        numeros.dedup();
+        assert_eq!(numeros.len(), teclas.len(), "um número para cada tecla");
     }
 }

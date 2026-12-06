@@ -746,7 +746,7 @@ pub(super) fn update(stage: &mut Stage, message: Message) -> Task<Message> {
             }
             return Task::none();
         }
-        Message::Key(key) => {
+        Message::Key(key) | Message::Request(Request::MenuKey(key)) => {
             stage.key(key);
             return Task::none();
         }

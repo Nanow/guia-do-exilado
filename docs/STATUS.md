@@ -99,7 +99,9 @@ A pedido, num Windows 11 de verdade e sem o jogo instalado (o que só o jogo mos
   as cópias do jogo pelo dono da área de transferência, o aviso de jogo como administrador, bandeja (`tray-icon`), som
   (`PlaySound`) e o idioma da primeira abertura (o do Windows).
 - **Overlays:** o processo abre pelo `start_system` do Windows, e as janelas aparecem sem tirar o foco de quem está na
-  frente, fora da barra de tarefas; a escala do app é dividida pela do Windows. Conferido com o exemplo `overlays`.
+  frente, fora da barra de tarefas; a escala do app é dividida pela do Windows. Conferido com o exemplo `overlays`. Os
+  menus de macros e de regex também não tiram o foco do jogo (06/12/2026): as teclas deles viram atalhos enquanto estão à
+  vista.
 - **O `Client.txt`** pela busca da 0.6.0 (Steam, GGG e Epic em cada unidade local, com a pasta da Steam do registro).
 - **O `.exe`:** a versão nas Propriedades do arquivo (`VERSIONINFO`) e o C runtime dentro (`crt-static`), o que acabou com
   o aviso `LNK4098` e com a dependência do `VCRUNTIME140.dll`. O `cargo xtask pacotes` gerou o portátil lá (59 MB), que

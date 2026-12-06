@@ -347,6 +347,13 @@ pub trait Overlays: Send {
     /// O menu, com as mesmas regras do HUD.
     fn menu(&mut self, frame: Option<MenuFrame>) -> bool;
 
+    /// Uma tecla para o menu à vista, que chegou ao app como atalho (no Windows o menu não pega o teclado). Nunca abre
+    /// o processo: sem ele, não há menu para receber a tecla. Quem não desenha menus não faz nada.
+    fn menu_key(&mut self, key: menu::Key) -> bool {
+        let _ = key;
+        false
+    }
+
     /// A janela de preço, com as mesmas regras do HUD. Quem não desenha a janela de preço (os sistemas de
     /// mentira dos testes antigos) diz que entregou.
     fn price(&mut self, frame: Option<price::PriceFrame>) -> bool {

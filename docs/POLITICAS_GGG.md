@@ -195,6 +195,9 @@ só o Windows pede, tudo no `gde-win32` (o único crate com `unsafe`) e no `gde-
 - **Atalhos pelo `RegisterHotKey`, no ar só com o jogo em foco**, sem gancho no teclado (nada de `SetWindowsHookEx`). Para
   saber quando a tecla do atalho foi solta, o Guia consulta só aquela tecla (`GetAsyncKeyState`) a cada 20 ms, até ela
   subir. Antes de agir, confere que a janela em foco ainda é a do jogo. Nenhuma tecla é gravada.
+- **Os menus de macros e de regex não tiram o foco do jogo** (06/12/2026): as teclas deles (`1`–`9`, as setas, `Enter` e
+  `Esc`) são atalhos do `RegisterHotKey` só enquanto o menu está à vista, e saem quando ele fecha. Dar o foco ao menu
+  faria o `winit` apertar um `Alt` de mentira no jogo, uma tecla que o jogador não apertou.
 - **O ESC repassado, como na 0.6.0:** o atalho do ESC consome a tecla, então o toque curto (menos de 250 ms) é devolvido ao
   jogo como um ESC só, pelo `SendInput`. É a mesma tecla que o jogador apertou, uma vez, e só com o jogo em foco; com o
   jogo como administrador o ESC nem é registrado.

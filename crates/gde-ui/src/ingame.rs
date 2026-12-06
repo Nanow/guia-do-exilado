@@ -791,6 +791,8 @@ pub(crate) mod testes {
         pub classe: String,
         /// A janela da frente é do Guia.
         pub nossa: bool,
+        /// As teclas do menu estão registradas como atalhos (`set_menu_keys`, o caminho do Windows).
+        pub teclas_do_menu: bool,
     }
 
     #[derive(Clone, Default)]
@@ -893,9 +895,15 @@ pub(crate) mod testes {
             if !e.focado {
                 return false;
             }
-            let colado = format!("cola {}", e.area.clone().unwrap_or_default());
+            // Com as teclas do menu no registro, o Enter da macro cairia no próprio Guia.
+            let registro = if e.teclas_do_menu { " com as teclas do menu no registro" } else { "" };
+            let colado = format!("cola {}{registro}", e.area.clone().unwrap_or_default());
             e.feito.push(colado);
             true
+        }
+
+        fn set_menu_keys(&mut self, on: bool) {
+            self.0.lock().unwrap().teclas_do_menu = on;
         }
 
         fn search_paste(&mut self) -> bool {

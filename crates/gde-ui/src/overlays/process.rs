@@ -217,6 +217,10 @@ impl Overlays for Process {
         sent
     }
 
+    fn menu_key(&mut self, key: super::menu::Key) -> bool {
+        self.send(false, Request::MenuKey(key))
+    }
+
     fn price(&mut self, frame: Option<super::price::PriceFrame>) -> bool {
         self.send(frame.is_some(), Request::Price(frame.map(Box::new)))
     }

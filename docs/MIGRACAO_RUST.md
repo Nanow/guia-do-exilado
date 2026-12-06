@@ -226,6 +226,7 @@ Também ficaram sem conferir, e ainda não estão no TESTES_PENDENTES (levar par
 - [ ] Os dois apps (a 0.6.0 e o Guia em Rust) abertos juntos, na mesma config e no mesmo `state.json`.
 - [ ] Monitor com escala fracionária; dois monitores; desligar o monitor com o HUD aberto.
 - [ ] O jogo perdendo o foco por um instante quando o menu de macros ou de regex pega o teclado (áudio, câmera, tela cheia).
+      Só no Linux: no Windows o menu não pega mais o foco (06/12/2026, Fase 4).
 - [ ] O HUD voltando quando o jogo reabre, depois de o processo dos overlays ser dispensado (30 s sem o jogo).
 - [ ] Placas AMD e Intel e notebook com duas placas: a escolha do driver só foi testada com os arquivos delas. E o efeito do
       Guia nos quadros do jogo.
@@ -345,7 +346,15 @@ instalado. Falta tudo o que só o jogo mostra: passo 8 e [TESTES_PENDENTES.md](T
   jogo está na frente. Nada do que foi copiado é lido para isso.
 - **Overlay sem roubar o foco:** o iced não tem a opção. A janela nasce escondida, e o `gde-win32` liga `WS_EX_NOACTIVATE`
   e o clique atravessando antes de mostrá-la com `SW_SHOWNOACTIVATE`; o clique atravessando também muda por ele (o
-  `winit` reescreveria o estilo inteiro). Os menus que pedem teclado (regex, macros) ganham o foco, como na 0.6.0.
+  `winit` reescreveria o estilo inteiro). Os menus de regex e de macros também, desde 06/12/2026 (a seguir).
+- **Os menus sem pegar o foco (06/12/2026):** dar o foco ao menu, como na 0.6.0, passava pelo `focus_window` do `winit`,
+  que aperta um `Alt` de mentira (`SendInput`) para o Windows deixar trocar a janela da frente: o jogo perdia o foco e
+  recebia uma tecla que o jogador não apertou. Agora o menu aparece como os outros overlays, e as teclas dele (`1`–`9`
+  das duas fileiras, as setas, `Enter` e `Esc`) viram atalhos do `RegisterHotKey`, só enquanto ele está à vista e o jogo
+  (ou o Guia) na frente. O ESC do Guia e o atalho do jogador que use uma delas saem do ar nesse meio-tempo. Fechado o
+  menu, elas saem do registro na mesma volta, antes de qualquer tecla ir ao jogo (o `Enter` da macro de chat seria
+  engolido). Tecla que outro programa já registrou fica fora, com uma linha no `debug.log`; no menu, ela vale só pelo
+  mouse.
 - **Escala de tela:** o iced multiplica pelo DPI do monitor, então a escala do app é dividida pela do Windows naquele
   monitor (`GetDpiForMonitor`), para o overlay ter o tamanho e o lugar pedidos.
 - **Idioma da primeira abertura:** o da interface do Windows (`GetUserPreferredUILanguages`, pelo `sys-locale`, que já vinha
@@ -380,7 +389,9 @@ instalado. Falta tudo o que só o jogo mostra: passo 8 e [TESTES_PENDENTES.md](T
    pedidos, com os cantos transparentes, e o foco fica onde estava. Com o PoE2 aberto (06/12/2026, tela de login, janela
    sem bordas do tamanho do monitor, o modo de saída do jogo): o HUD aparece por cima e o clique nos botões vai para o
    Guia. O aviso de "o jogo prende o mouse", que é do Wine, deixou de aparecer no Windows (`GamePlace::clicks_blocked`).
-   Falta conferir a escala acima de 100%, monitores com escalas diferentes e o clique atravessando até o jogo.
+   O menu de macros aberto pelo `--acao` (06/12/2026, mesma tela de login): o jogo continuou na frente, e as teclas do
+   menu entraram no registro e saíram com ele. Falta conferir a escala acima de 100%, monitores com escalas diferentes,
+   o clique atravessando até o jogo e as teclas do menu apertadas de verdade.
 5. [x] **Peças pequenas** (05/12/2026): som do alarme (`PlaySound`), bandeja, versão no `.exe`, os textos novos nos dois
    idiomas (os atalhos do Windows, o jogo como administrador, o atalho já usado) e o idioma da primeira abertura.
 6. [ ] **Pacotes.** O `cargo xtask pacotes --sistema windows` gera o `Guia-do-Exilado-<versão>-portatil.exe` e o

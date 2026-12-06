@@ -18,6 +18,8 @@ pub enum Request {
     Item(Option<Box<ItemFrame>>),
     /// O menu. `None` esconde, e o teclado volta para o jogo.
     Menu(Option<Box<MenuFrame>>),
+    /// Uma tecla do menu à vista que chegou ao app como atalho (no Windows o menu não pega o teclado).
+    MenuKey(super::menu::Key),
     /// A janela de preço. `None` esconde (e a prévia do anúncio junto).
     Price(Option<Box<super::price::PriceFrame>>),
     /// Os widgets de alarme e de nota. `None` esconde os dois.
@@ -148,6 +150,9 @@ mod testes {
         assert_eq!(volta(&Request::Hud(None)), Request::Hud(None));
         assert_eq!(volta(&Request::Quit), Request::Quit);
         assert_eq!(volta(&Request::Ping(9)), Request::Ping(9));
+        for key in [super::super::menu::Key::Digit(7), super::super::menu::Key::Up, super::super::menu::Key::Escape] {
+            assert_eq!(volta(&Request::MenuKey(key)), Request::MenuKey(key));
+        }
         assert_eq!(volta(&Request::Item(None)), Request::Item(None));
         assert_eq!(volta(&Request::Menu(None)), Request::Menu(None));
     }

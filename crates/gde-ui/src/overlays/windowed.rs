@@ -8,10 +8,12 @@
 //! - **o clique** vale na janela inteira ou em parte nenhuma: com alguma parte marcada a janela recebe o clique, sem
 //!   nenhuma ele atravessa até o jogo. Até a primeira medida, atravessa;
 //! - **o teclado**: no X11, a janela sem teclado nasce fora do gerenciador de janelas (`override_redirect`), e assim
-//!   nunca recebe o foco; a do menu é uma janela comum, que pega o foco ao abrir. No Windows, não roubar o foco do jogo
-//!   pede um ajuste que o iced não oferece (`WS_EX_NOACTIVATE`): a janela sem teclado nasce escondida e quem a mostra é
-//!   o `gde-win32`, sem ativá-la. O clique que atravessa também vai por ele, nas duas, porque a biblioteca de janelas
-//!   reescreve o estilo inteiro (e esconderia de novo a janela que ela não mostrou) a cada troca dela;
+//!   nunca recebe o foco; a do menu é uma janela comum, que pega o foco ao abrir. No Windows **nenhuma** pega o foco,
+//!   nem a do menu: não roubar o foco do jogo pede um ajuste que o iced não oferece (`WS_EX_NOACTIVATE`), e toda janela
+//!   nasce escondida e quem a mostra é o `gde-win32`, sem ativá-la. As teclas do menu chegam ao app como atalhos
+//!   (`Platform::set_menu_keys`), e não pela janela: trazê-la para a frente, o winit só faz mandando um Alt falso ao
+//!   jogo. O clique que atravessa também vai pelo `gde-win32`, porque a biblioteca de janelas reescreve o estilo
+//!   inteiro (e esconderia de novo a janela que ela não mostrou) a cada troca dela;
 //! - **a âncora** não abre nada: o iced segura a conexão gráfica enquanto o processo vive.
 //!
 //! O iced multiplica pelo zoom da janela o tamanho que recebe, então o tamanho vai dividido por ele. As medidas são as
@@ -52,16 +54,17 @@ fn task(step: Step, rect: Option<Rect>, zoom: f32) -> Task<Message> {
         Step::Anchor { .. } => Task::none(),
         Step::Open { id, size, keyboard, .. } => {
             let open = open(id, settings(size, rect, keyboard, zoom));
-            // No Windows: aparece sem tirar o foco do jogo, e com o clique atravessando. Só existe lá: o `native` não
-            // compila nos outros sistemas, e o `cfg!` de `quiet` não basta para tirar a chamada do Linux.
+            // No Windows: aparece sem tirar o foco do jogo, e com o clique atravessando. O menu também: o `gain_focus`
+            // de lá manda um Alt ao jogo antes de trazer a janela para a frente.
             #[cfg(target_os = "windows")]
-            if quiet(keyboard) {
-                return open.chain(native::show_quietly(id));
-            }
+            return open.chain(native::show_quietly(id));
             // Até a primeira medida nada aqui recebe clique.
-            let through = click_through(id, true);
-            let focus = if keyboard { window::gain_focus(id) } else { Task::none() };
-            open.chain(through).chain(focus)
+            #[cfg(not(target_os = "windows"))]
+            {
+                let through = click_through(id, true);
+                let focus = if keyboard { window::gain_focus(id) } else { Task::none() };
+                open.chain(through).chain(focus)
+            }
         }
         // O canto de cima vai junto: com a borda de baixo parada, crescer é subir.
         Step::Size(id, size) => window::resize(id, logical(size, zoom)).chain(to_corner(id)),
@@ -71,10 +74,8 @@ fn task(step: Step, rect: Option<Rect>, zoom: f32) -> Task<Message> {
     }
 }
 
-/// A janela sem teclado, no Windows, nasce escondida e aparece sem ser ativada ([`native::show_quietly`]).
-const fn quiet(keyboard: bool) -> bool {
-    cfg!(target_os = "windows") && !keyboard
-}
+/// No Windows toda janela nasce escondida e aparece sem ser ativada ([`native::show_quietly`]), a do menu também.
+const QUIET: bool = cfg!(target_os = "windows");
 
 /// O clique atravessa a janela (`true`) ou para nela.
 fn click_through(id: window::Id, through: bool) -> Task<Message> {
@@ -162,7 +163,7 @@ fn settings(size: (u32, u32), rect: Option<Rect>, keyboard: bool, zoom: f32) -> 
     window::Settings {
         size: logical(size, zoom),
         position: rect.map_or(window::Position::Default, |rect| window::Position::Specific(corner(rect))),
-        visible: !quiet(keyboard),
+        visible: !QUIET,
         resizable: false,
         closeable: false,
         minimizable: false,
@@ -247,7 +248,7 @@ mod testes {
     fn no_windows_o_overlay_nao_vai_para_a_barra_de_tarefas() {
         assert!(settings((1, 1), LUGAR, false, 1.0).platform_specific.skip_taskbar);
         assert!(!settings((1, 1), LUGAR, false, 1.0).visible, "nasce escondida: quem mostra, sem ativar, é o gde-win32");
-        assert!(settings((1, 1), LUGAR, true, 1.0).visible, "o menu pega o foco ao abrir");
+        assert!(!settings((1, 1), LUGAR, true, 1.0).visible, "o menu também: as teclas dele chegam como atalho");
     }
 
     #[test]

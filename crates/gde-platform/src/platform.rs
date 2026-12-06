@@ -346,6 +346,50 @@ impl MenuKey {
     }
 }
 
+/// Uma tecla do campo de número da janela de preço que chega como atalho ([`Platform::set_typing_keys`]), com o `id`
+/// de [`TypingKey::id`] no [`HotkeyFired`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TypingKey {
+    /// 0 a 9, da fileira de cima ou do teclado numérico.
+    Digit(u8),
+    /// A vírgula ou o ponto (os dois valem como separador decimal).
+    Decimal,
+    Minus,
+    Backspace,
+    Enter,
+    Escape,
+}
+
+impl TypingKey {
+    const PREFIX: &'static str = "type.";
+
+    /// O nome que vai no [`HotkeyFired`]. Nenhum atalho das Configurações começa assim.
+    pub fn id(self) -> String {
+        let name = match self {
+            Self::Digit(digit) => return format!("{}{digit}", Self::PREFIX),
+            Self::Decimal => "dec",
+            Self::Minus => "minus",
+            Self::Backspace => "back",
+            Self::Enter => "enter",
+            Self::Escape => "esc",
+        };
+        format!("{}{name}", Self::PREFIX)
+    }
+
+    /// A tecla de um [`HotkeyFired`], se ele for de uma.
+    pub fn from_id(id: &str) -> Option<Self> {
+        match id.strip_prefix(Self::PREFIX)? {
+            "dec" => Some(Self::Decimal),
+            "minus" => Some(Self::Minus),
+            "back" => Some(Self::Backspace),
+            "enter" => Some(Self::Enter),
+            "esc" => Some(Self::Escape),
+            digit if digit.len() == 1 => digit.parse().ok().filter(|digit| *digit <= 9).map(Self::Digit),
+            _ => None,
+        }
+    }
+}
+
 /// A lista de atalhos que o app registra, montada da config — porte do `registerHotkeys()` do
 /// `main.cjs`, inclusive quais atalhos só valem dentro do jogo.
 ///
@@ -432,6 +476,16 @@ pub trait Platform: Send {
         let _ = on;
     }
 
+    /// O jogador está digitando um número na janela de preço (chamada a cada volta; só muda algo quando o valor muda).
+    ///
+    /// No Windows a janela de preço não pega o teclado, pelo mesmo motivo do menu ([`Platform::set_menu_keys`]):
+    /// enquanto o campo está aberto, as teclas dele (0 a 9, a vírgula e o ponto, o menos, o Backspace, o Enter e o Esc)
+    /// viram atalhos e chegam como [`TypingKey`], e com ele fechado voltam a ser do jogo. No Linux a própria janela
+    /// pega o teclado enquanto o campo está aberto, e isto não faz nada.
+    fn set_typing_keys(&mut self, on: bool) {
+        let _ = on;
+    }
+
     /// Copia o item sob o cursor (`Ctrl+Alt+C`): a omnikey. Só com o jogo em foco.
     fn copy_item(&mut self) -> bool;
 
@@ -487,6 +541,24 @@ mod tests {
         for nome in ["menu.0", "menu.10", "menu.", "menu.x", "macro1", "escMenu", "omnikey"] {
             assert_eq!(MenuKey::from_id(nome), None, "{nome}");
         }
+    }
+
+    #[test]
+    fn a_tecla_da_digitacao_vai_e_volta_pelo_nome() {
+        let todas = (0..=9).map(TypingKey::Digit).chain([
+            TypingKey::Decimal,
+            TypingKey::Minus,
+            TypingKey::Backspace,
+            TypingKey::Enter,
+            TypingKey::Escape,
+        ]);
+        for tecla in todas {
+            assert_eq!(TypingKey::from_id(&tecla.id()), Some(tecla), "{}", tecla.id());
+        }
+        for nome in ["type.10", "type.", "type.x", "type.-1", "menu.1", "escMenu", "priceLocked"] {
+            assert_eq!(TypingKey::from_id(nome), None, "{nome}");
+        }
+        assert_eq!(MenuKey::from_id(&TypingKey::Enter.id()), None, "as duas listas não se confundem");
     }
 
     #[test]

@@ -6,9 +6,12 @@
 //! [`PriceCommand`]. A única coisa resolvida aqui dentro é a **prévia**: passar o mouse no olho de uma linha
 //! mostra o item ao lado da janela, sem ida e volta até o app (o item de cada linha já vem no retrato).
 //!
-//! **Sem teclado.** A janela nunca pede o teclado ao compositor (o jogo continua com ele), então os números se
-//! mudam com a roda do mouse e com os botões − e +, e o botão direito apaga o valor. Fechar é pelo ×, pelo
-//! atalho de novo ou, no modo comum, afastando o mouse.
+//! **O teclado é do jogo.** Os números se mudam com a roda do mouse e com os botões − e +, e o botão direito apaga o
+//! valor. Na janela "sem fechar sozinha" (`Ctrl+Alt+D`) um clique no número abre o campo para digitar, e **só
+//! enquanto ele está aberto** as teclas de um número vêm para cá: no Wayland a superfície pede o teclado ao compositor
+//! ([`Step::Keyboard`](super::stage::Step)); no Windows a janela continua sem foco, e as teclas chegam ao app como
+//! atalhos (`Platform::set_typing_keys`). Quem guarda o que foi digitado é o app. Fechar é pelo ×, pelo atalho de novo
+//! ou, no modo comum, afastando o mouse.
 
 use serde::{Deserialize, Serialize};
 
@@ -33,6 +36,101 @@ pub enum Target {
     NumMax(NumKey),
     /// A qualidade simulada.
     Quality,
+}
+
+/// Uma tecla do campo de número. **Só estas são olhadas**, e só com o campo aberto.
+///
+/// Chegam de dois jeitos: pela janela de preço, que pega o teclado enquanto o campo está aberto (Wayland), ou do app,
+/// como atalho, onde o jogo fica na frente (Windows: [`gde_platform::TypingKey`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TypeKey {
+    /// 0 a 9.
+    Digit(u8),
+    /// A vírgula ou o ponto.
+    Decimal,
+    Minus,
+    Backspace,
+    Enter,
+    Escape,
+}
+
+impl From<gde_platform::TypingKey> for TypeKey {
+    fn from(key: gde_platform::TypingKey) -> Self {
+        use gde_platform::TypingKey;
+        match key {
+            TypingKey::Digit(digit) => Self::Digit(digit),
+            TypingKey::Decimal => Self::Decimal,
+            TypingKey::Minus => Self::Minus,
+            TypingKey::Backspace => Self::Backspace,
+            TypingKey::Enter => Self::Enter,
+            TypingKey::Escape => Self::Escape,
+        }
+    }
+}
+
+impl TypeKey {
+    /// A tecla, se for uma das do campo. O número sai da tecla **física** (num teclado francês a fileira de cima
+    /// escreve `&é"'` sem o Shift); a vírgula, o ponto e o menos, do caractere, que muda de lugar de um teclado para
+    /// outro.
+    pub fn of(
+        key: &iced::keyboard::Key,
+        physical: iced::keyboard::key::Physical,
+        modifiers: iced::keyboard::Modifiers,
+    ) -> Option<Self> {
+        use iced::keyboard::key::{Code, Named, Physical};
+        use iced::keyboard::Key;
+        // Com Ctrl, Alt ou Super é outro atalho, e não um número.
+        if modifiers.control() || modifiers.alt() || modifiers.logo() {
+            return None;
+        }
+        match key {
+            Key::Named(Named::Escape) => return Some(Self::Escape),
+            Key::Named(Named::Enter) => return Some(Self::Enter),
+            Key::Named(Named::Backspace) => return Some(Self::Backspace),
+            _ => {}
+        }
+        if let Physical::Code(code) = physical {
+            let digit = match code {
+                Code::Digit0 | Code::Numpad0 => Some(0),
+                Code::Digit1 | Code::Numpad1 => Some(1),
+                Code::Digit2 | Code::Numpad2 => Some(2),
+                Code::Digit3 | Code::Numpad3 => Some(3),
+                Code::Digit4 | Code::Numpad4 => Some(4),
+                Code::Digit5 | Code::Numpad5 => Some(5),
+                Code::Digit6 | Code::Numpad6 => Some(6),
+                Code::Digit7 | Code::Numpad7 => Some(7),
+                Code::Digit8 | Code::Numpad8 => Some(8),
+                Code::Digit9 | Code::Numpad9 => Some(9),
+                Code::NumpadDecimal | Code::NumpadComma => return Some(Self::Decimal),
+                Code::NumpadSubtract => return Some(Self::Minus),
+                _ => None,
+            };
+            // Com ou sem o Shift: no teclado francês é com ele que a fileira de cima escreve os números.
+            if let Some(digit) = digit {
+                return Some(Self::Digit(digit));
+            }
+        }
+        match key {
+            Key::Character(c) if c.as_str() == "," || c.as_str() == "." => Some(Self::Decimal),
+            Key::Character(c) if c.as_str() == "-" => Some(Self::Minus),
+            _ => None,
+        }
+    }
+
+    /// Segurar esta tecla repete? Só o Backspace.
+    pub const fn repeats(self) -> bool {
+        matches!(self, Self::Backspace)
+    }
+}
+
+/// O campo de número aberto para digitar: qual é e o que já foi digitado, pronto para aparecer (com a vírgula do idioma
+/// da interface).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TypingView {
+    pub target: Target,
+    pub text: String,
+    /// Recém-aberto: o texto é o valor de antes, e a primeira tecla o substitui.
+    pub fresh: bool,
 }
 
 /// As listas que abrem por cima (uma por vez).
@@ -60,6 +158,10 @@ pub enum PriceCommand {
     Nudge(Target, i32),
     /// Apaga o número (botão direito).
     Clear(Target),
+    /// Abre o campo deste número para digitar (clique esquerdo, só na janela "sem fechar sozinha").
+    Edit(Target),
+    /// Uma tecla do campo aberto.
+    Type(TypeKey),
     /// Volta a qualidade simulada para a do item.
     ResetQuality,
     /// Alterna entre a categoria e a base do item.
@@ -260,6 +362,9 @@ pub struct PlanView {
     pub reference: Option<RefView>,
     /// O editor de runas, quando o equipamento tem soquete vazio.
     pub aug: Option<AugView>,
+    /// O campo de número aberto para digitar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub typing: Option<TypingView>,
 }
 
 /// O resultado da busca.
@@ -512,8 +617,59 @@ enum Face {
     Loose,
 }
 
-/// Um número editável sem teclado: a roda muda de um em um e o botão direito apaga. Na caixa, o − e o + só
-/// aparecem com o mouse em cima: parada, a janela mostra só o valor.
+/// O campo de número da janela: se um clique o abre para digitar (só na janela "sem fechar sozinha", e onde o teclado
+/// chega a ela) e qual está aberto.
+#[derive(Debug, Clone, Copy)]
+struct Keys<'a> {
+    can: bool,
+    open: Option<&'a TypingView>,
+}
+
+impl Keys<'_> {
+    /// O campo deste número, se for ele o aberto.
+    fn at(&self, target: Target) -> Option<&TypingView> {
+        self.open.filter(|typing| typing.target == target)
+    }
+}
+
+/// A altura do cursor do campo aberto, em fração da caixa.
+const CARET: f32 = 0.55;
+
+/// O campo aberto: o que foi digitado e o cursor, na caixa acesa em cobre. Recém-aberto, o valor de antes aparece
+/// marcado: a primeira tecla o substitui. Sem piscar: por cima do jogo, só acontecimento.
+fn typing_cell<'a>(theme: Theme, typing: &TypingView, width: f32) -> Element<'a, Message> {
+    let caret = container(Space::new().width(Length::Fixed(1.0)).height(Length::Fixed(FIELD * CARET))).style(|_| {
+        container::Style { background: Some(Background::Color(tk::COPPER_2)), ..Default::default() }
+    });
+    let mut line = Row::new().spacing(1).align_y(Alignment::Center);
+    if !typing.text.is_empty() {
+        let shown = say(theme, typing.text.clone(), Fs::Sm, tk::TEXT);
+        line = line.push(if typing.fresh {
+            container(shown).padding(Padding::from([0, 2])).style(|_| container::Style {
+                background: Some(Background::Color(tk::with_alpha(tk::COPPER, 0.35))),
+                border: Border { radius: Radius::new(tk::RADIUS_SM), ..Default::default() },
+                ..Default::default()
+            })
+        } else {
+            container(shown)
+        });
+    }
+    let cell = container(line.push(caret))
+        .width(Length::Fixed(width))
+        .height(Length::Fixed(FIELD))
+        .align_x(Horizontal::Center)
+        .align_y(Vertical::Center)
+        .style(|_| container::Style {
+            background: Some(Background::Color(tk::BG)),
+            border: Border { color: tk::COPPER_2, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
+            ..Default::default()
+        });
+    cell.into()
+}
+
+/// Um número editável: a roda muda de um em um e o botão direito apaga. Na caixa, o − e o + só aparecem com o mouse em
+/// cima: parada, a janela mostra só o valor. Onde dá ([`Keys::can`]), o clique abre o campo para digitar.
+#[expect(clippy::too_many_arguments, reason = "o valor, o vazio, a largura e a aparência mudam de um número para outro")]
 fn num<'a>(
     theme: Theme,
     dict: Dictionary,
@@ -522,7 +678,26 @@ fn num<'a>(
     empty: String,
     width: f32,
     face: Face,
+    keys: Keys<'_>,
 ) -> Element<'a, Message> {
+    let wheel = |cell: Element<'a, Message>| {
+        let area = mouse_area(cell)
+            .on_scroll(move |delta| {
+                let y = match delta {
+                    mouse::ScrollDelta::Lines { y, .. } | mouse::ScrollDelta::Pixels { y, .. } => y,
+                };
+                go(PriceCommand::Nudge(target, if y > 0.0 { 1 } else { -1 }))
+            })
+            .on_right_press(go(PriceCommand::Clear(target)));
+        if keys.can {
+            area.on_press(go(PriceCommand::Edit(target))).interaction(mouse::Interaction::Text)
+        } else {
+            area.interaction(mouse::Interaction::ResizingVertically)
+        }
+    };
+    if let Some(typing) = keys.at(target) {
+        return wheel(typing_cell(theme, typing, width)).into();
+    }
     let boxed = face == Face::Boxed;
     let shown = match value {
         Some(v) => {
@@ -545,15 +720,7 @@ fn num<'a>(
             },
             ..Default::default()
         });
-    let wheel = mouse_area(cell)
-        .on_scroll(move |delta| {
-            let y = match delta {
-                mouse::ScrollDelta::Lines { y, .. } | mouse::ScrollDelta::Pixels { y, .. } => y,
-            };
-            go(PriceCommand::Nudge(target, if y > 0.0 { 1 } else { -1 }))
-        })
-        .on_right_press(go(PriceCommand::Clear(target)))
-        .interaction(mouse::Interaction::ResizingVertically);
+    let wheel = wheel(cell.into());
     if !boxed {
         return wheel.into();
     }
@@ -575,8 +742,10 @@ fn num<'a>(
     iced::widget::hover(wheel, steps)
 }
 
-/// A janela de preço. A altura é a do conteúdo, e ela inteira recebe clique.
-pub fn view<'a>(theme: Theme, dict: Dictionary, pace: Pace, frame: &'a PriceFrame) -> Element<'a, Message> {
+/// A janela de preço. A altura é a do conteúdo, e ela inteira recebe clique. `keys`: o teclado chega a esta janela
+/// enquanto um campo de número está aberto (no Wayland, pela própria superfície; no Windows, como atalhos). Onde não
+/// chega (o X11), o clique no número não abre campo nenhum.
+pub fn view<'a>(theme: Theme, dict: Dictionary, pace: Pace, frame: &'a PriceFrame, keys: bool) -> Element<'a, Message> {
     if let Some(card) = &frame.pob {
         return crate::overlays::pob_card::view(theme, pace, frame, card);
     }
@@ -589,9 +758,10 @@ pub fn view<'a>(theme: Theme, dict: Dictionary, pace: Pace, frame: &'a PriceFram
         if let Some(card) = answer(theme, dict, &v.result) {
             body = body.push(card);
         }
+        let keys = Keys { can: keys && frame.locked && !frame.clicks_blocked, open: plan.typing.as_ref() };
         body = match plan.mode {
             Mode::Bulk => body.push(bulk_head(theme, dict, plan)),
-            Mode::Search => body.push(filters(theme, dict, plan)),
+            Mode::Search => body.push(filters(theme, dict, plan, keys)),
         };
         body = body.push(results(theme, dict, plan, &v.result));
     }
@@ -894,7 +1064,7 @@ fn corrupted_label(dict: Dictionary, c: Corrupted) -> String {
 
 /// O item inteiro: as pílulas (categoria, corrompido, espelhado, santificado), a grade dos números do item, o
 /// editor de runas e os modificadores.
-fn filters<'a>(theme: Theme, dict: Dictionary, plan: &'a PlanView) -> Element<'a, Message> {
+fn filters<'a>(theme: Theme, dict: Dictionary, plan: &'a PlanView, keys: Keys<'_>) -> Element<'a, Message> {
     let mut col = Column::new().spacing(10);
     if let Some(reason) = &plan.reason {
         col = col.push(say(theme, reason.as_str(), Fs::Sm, tk::MUTED));
@@ -938,10 +1108,10 @@ fn filters<'a>(theme: Theme, dict: Dictionary, plan: &'a PlanView) -> Element<'a
         cells.push((rarity_cell(theme, dict, plan), false));
     }
     for chip in &plan.chips {
-        cells.push((chip_cell(theme, dict, chip), false));
+        cells.push((chip_cell(theme, dict, chip, keys), false));
     }
     if let Some((value, original)) = plan.quality {
-        cells.push((quality_cell(theme, dict, value, original), original.is_some()));
+        cells.push((quality_cell(theme, dict, value, original, keys), original.is_some()));
     }
     if !cells.is_empty() {
         col = col.push(grid(cells));
@@ -951,7 +1121,7 @@ fn filters<'a>(theme: Theme, dict: Dictionary, plan: &'a PlanView) -> Element<'a
         col = col.push(aug_view(theme, dict, aug));
     }
     if plan.total_count > 0 {
-        col = col.push(modifiers(theme, dict, plan));
+        col = col.push(modifiers(theme, dict, plan, keys));
     } else if plan.unmatched > 0 {
         col = col.push(say(theme, dict.tp("price.unmatched", &[("n", &plan.unmatched.to_string())]), Fs::Xs, tk::MUTED));
     }
@@ -1018,19 +1188,21 @@ fn rarity_cell<'a>(theme: Theme, dict: Dictionary, plan: &PlanView) -> Element<'
 }
 
 /// Um número do item (nível, qualidade, encaixes…): ligado, o número fica na caixa; desligado, solto e apagado.
-fn chip_cell<'a>(theme: Theme, dict: Dictionary, chip: &ChipView) -> Element<'a, Message> {
+fn chip_cell<'a>(theme: Theme, dict: Dictionary, chip: &ChipView, keys: Keys<'_>) -> Element<'a, Message> {
     let suffix = if chip.show_min { "" } else { " ≤" };
     let label = format!("{}{suffix}", dict.t(chip.key.label()));
     let face = if chip.enabled { Face::Boxed } else { Face::Loose };
     let mut values = Row::new().spacing(4).align_y(Alignment::Center);
     if chip.show_min {
-        values = values.push(num(theme, dict, chip.min, Target::NumMin(chip.key), dict.t("price.min"), 50.0, face));
+        let min = Target::NumMin(chip.key);
+        values = values.push(num(theme, dict, chip.min, min, dict.t("price.min"), 50.0, face, keys));
     }
     if chip.show_min && chip.show_max {
         values = values.push(say(theme, "–", Fs::Sm, tk::MUTED));
     }
     if chip.show_max {
-        values = values.push(num(theme, dict, chip.max, Target::NumMax(chip.key), dict.t("price.max"), 50.0, face));
+        let max = Target::NumMax(chip.key);
+        values = values.push(num(theme, dict, chip.max, max, dict.t("price.max"), 50.0, face, keys));
     }
     cell(
         row![
@@ -1043,13 +1215,19 @@ fn chip_cell<'a>(theme: Theme, dict: Dictionary, chip: &ChipView) -> Element<'a,
     )
 }
 
-fn quality_cell<'a>(theme: Theme, dict: Dictionary, value: f64, original: Option<f64>) -> Element<'a, Message> {
+fn quality_cell<'a>(
+    theme: Theme,
+    dict: Dictionary,
+    value: f64,
+    original: Option<f64>,
+    keys: Keys<'_>,
+) -> Element<'a, Message> {
     let mut line = Row::new()
         .spacing(6)
         .align_y(Alignment::Center)
         .push(say(theme, dict.t("price.simQuality"), Fs::Sm, tk::TEXT_2))
         .push(Space::new().width(Length::Fill))
-        .push(num(theme, dict, Some(value), Target::Quality, "—".into(), 44.0, Face::Boxed))
+        .push(num(theme, dict, Some(value), Target::Quality, "—".into(), 44.0, Face::Boxed, keys))
         .push(say(theme, "%", Fs::Sm, tk::MUTED));
     if let Some(q) = original {
         let label = dict.tp("price.simReset", &[("q", &gde_core::price_check::num(q, dict.lang()))]);
@@ -1143,7 +1321,7 @@ fn check_box<'a>(theme: Theme, label: String, on: bool, off: Color, command: Pri
 
 /// Os modificadores: o cabeçalho com a contagem e as colunas, uma linha por filtro e, embaixo, recolher, ocultos e
 /// as linhas que o site não reconheceu.
-fn modifiers<'a>(theme: Theme, dict: Dictionary, plan: &'a PlanView) -> Element<'a, Message> {
+fn modifiers<'a>(theme: Theme, dict: Dictionary, plan: &'a PlanView, keys: Keys<'_>) -> Element<'a, Message> {
     let count =
         dict.tp("price.countOf", &[("n", &plan.enabled_count.to_string()), ("m", &plan.total_count.to_string())]);
     let open = !plan.collapsed && !plan.stats.is_empty();
@@ -1165,7 +1343,7 @@ fn modifiers<'a>(theme: Theme, dict: Dictionary, plan: &'a PlanView) -> Element<
             if !stat.joined {
                 col = col.push(widgets::hairline(tk::LINE));
             }
-            col = col.push(stat_row(theme, dict, stat));
+            col = col.push(stat_row(theme, dict, stat, keys));
         }
         col = col.push(widgets::hairline(tk::LINE));
     }
@@ -1207,7 +1385,7 @@ fn group_head<'a>(theme: Theme, group: &GroupHead) -> Element<'a, Message> {
 }
 
 /// Uma linha de modificador: a caixinha, o texto com o tipo e o tier na mesma linha, e o mínimo e o máximo.
-fn stat_row<'a>(theme: Theme, dict: Dictionary, stat: &'a StatView) -> Element<'a, Message> {
+fn stat_row<'a>(theme: Theme, dict: Dictionary, stat: &'a StatView, keys: Keys<'_>) -> Element<'a, Message> {
     let i = stat.index;
     let ink = match (stat.pseudo, stat.enabled) {
         (true, true) => tk::BLUE,
@@ -1249,8 +1427,8 @@ fn stat_row<'a>(theme: Theme, dict: Dictionary, stat: &'a StatView) -> Element<'
     if stat.editable {
         let face = if stat.enabled { Face::Boxed } else { Face::Loose };
         line = line
-            .push(num(theme, dict, stat.min, Target::StatMin(i), "—".into(), STAT_FIELD, face))
-            .push(num(theme, dict, stat.max, Target::StatMax(i), "—".into(), STAT_FIELD, face));
+            .push(num(theme, dict, stat.min, Target::StatMin(i), "—".into(), STAT_FIELD, face, keys))
+            .push(num(theme, dict, stat.max, Target::StatMax(i), "—".into(), STAT_FIELD, face, keys));
     } else {
         line = line.push(Space::new().width(STAT_FIELD * 2.0 + 8.0));
     }
@@ -1913,7 +2091,7 @@ pub(super) mod window {
 }
 
 #[cfg(test)]
-mod testes {
+pub(crate) mod testes {
     use super::*;
 
     use gde_core::overlay::{Point, Screen};
@@ -1941,7 +2119,7 @@ mod testes {
         assert!(r.height <= 1080 - 12 && r.y >= 6);
     }
 
-    fn quadro() -> PriceFrame {
+    pub(crate) fn quadro() -> PriceFrame {
         PriceFrame {
             serial: 3,
             lang: UiLang::PtBr,
@@ -1997,6 +2175,7 @@ mod testes {
                     dropdown: None,
                     reference: None,
                     aug: None,
+                    typing: None,
                 }),
                 result: ResultView { total: 3, can_open_site: true, ilvl_col: true, ..Default::default() },
             },
@@ -2008,7 +2187,7 @@ mod testes {
         let zoom = frame.zoom() as f32;
         let width = Overlay::Price.width(frame.spot.screen, frame.spot.scale) as f32 / zoom;
         let theme = Theme::for_width(width).at(zoom);
-        let report = headless::measured(view(theme, frame.dict(), Pace::STILL, frame), width);
+        let report = headless::measured(view(theme, frame.dict(), Pace::STILL, frame, true), width);
         (width, report.height)
     }
 
@@ -2019,10 +2198,48 @@ mod testes {
         let zoom = frame.zoom() as f32;
         let width = Overlay::Price.width(frame.spot.screen, frame.spot.scale) as f32 / zoom;
         let theme = Theme::for_width(width).at(zoom);
-        let report = headless::measured(view(theme, frame.dict(), Pace::STILL, &frame), width);
+        let report = headless::measured(view(theme, frame.dict(), Pace::STILL, &frame, true), width);
         assert_eq!(report.hits.len(), 1, "{:?}", report.hits);
         let hit = report.hits[0];
         assert!((hit.width - width).abs() < 1.0 && (hit.height - report.height).abs() < 1.0, "{hit:?} × {report:?}");
+    }
+
+    /// O campo aberto para digitar tem a mesma altura da caixa: abrir e fechar não faz a janela pular.
+    #[test]
+    fn o_campo_aberto_nao_muda_a_altura_da_janela() {
+        let mut frame = quadro();
+        frame.locked = true;
+        let (_, antes) = medida(&frame);
+        for (text, fresh) in [("41", true), ("4", false), ("", false)] {
+            if let Some(plan) = &mut frame.view.plan {
+                plan.typing = Some(TypingView { target: Target::StatMin(0), text: text.into(), fresh });
+            }
+            let (_, depois) = medida(&frame);
+            assert!((depois - antes).abs() < 0.5, "{text:?}: {antes} → {depois}");
+        }
+    }
+
+    /// As teclas do campo, pela tecla física (os números) ou pelo caractere (a vírgula, o ponto e o menos).
+    #[test]
+    fn as_teclas_do_campo_de_numero() {
+        use iced::keyboard::key::{Code, Named, Physical};
+        use iced::keyboard::{Key, Modifiers};
+        let tecla = |key: Key, code: Code, mods: Modifiers| TypeKey::of(&key, Physical::Code(code), mods);
+        let nada = Modifiers::empty();
+        let letra = |c: &str| Key::Character(c.into());
+        assert_eq!(tecla(letra("&"), Code::Digit1, nada), Some(TypeKey::Digit(1)), "teclado francês: a tecla física");
+        assert_eq!(tecla(letra("0"), Code::Numpad0, nada), Some(TypeKey::Digit(0)));
+        assert_eq!(tecla(letra(","), Code::Comma, nada), Some(TypeKey::Decimal));
+        assert_eq!(tecla(letra("."), Code::Period, nada), Some(TypeKey::Decimal));
+        assert_eq!(tecla(letra(","), Code::NumpadDecimal, nada), Some(TypeKey::Decimal));
+        assert_eq!(tecla(letra("-"), Code::Minus, nada), Some(TypeKey::Minus));
+        assert_eq!(tecla(Key::Named(Named::Backspace), Code::Backspace, nada), Some(TypeKey::Backspace));
+        assert_eq!(tecla(Key::Named(Named::Enter), Code::NumpadEnter, nada), Some(TypeKey::Enter));
+        assert_eq!(tecla(Key::Named(Named::Escape), Code::Escape, nada), Some(TypeKey::Escape));
+        assert_eq!(tecla(letra("a"), Code::KeyA, nada), None, "letra não é número");
+        assert_eq!(tecla(letra("1"), Code::Digit1, Modifiers::CTRL), None, "com Ctrl é outro atalho");
+        assert_eq!(tecla(letra("d"), Code::KeyD, Modifiers::CTRL | Modifiers::ALT), None);
+        assert!(TypeKey::Backspace.repeats() && !TypeKey::Digit(1).repeats());
     }
 
     /// Muito conteúdo (20 anúncios, tudo aberto) não passa da tela: o corpo rola por dentro.

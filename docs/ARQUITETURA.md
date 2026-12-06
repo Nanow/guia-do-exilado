@@ -105,7 +105,7 @@ pasta e link (`open`, chamado pelo `programs` de cada sistema).
 | `linux/focus` · `windows/focus` | Qual janela está na frente (no Linux, pelo XWayland e o `x11rb`; no Windows, pelo `gde-win32`); quem decide se é o jogo é o `game_window` |
 | `linux/toplevel` | Reserva do Wayland: "existe janela do jogo aberta?" pelo `ext_foreign_toplevel_list_v1` |
 | `linux/hotkeys` · `keys` · `linux/keymap` | Atalho global pelo evdev; a combinação como está na config; nome de tecla → número do kernel |
-| `windows/hotkeys` | Atalho global pelo `RegisterHotKey`, no ar só com o jogo em foco, o ESC tocado de leve devolvido ao jogo, e as teclas do menu de macros e de regex enquanto ele está à vista (o menu não pega o foco) |
+| `windows/hotkeys` | Atalho global pelo `RegisterHotKey`, no ar só com o jogo em foco, o ESC tocado de leve devolvido ao jogo, e as teclas do menu de macros e de regex enquanto ele está à vista (o menu não pega o foco), e as do campo de número da janela de preço enquanto ele está aberto |
 | `vk` | Nome de tecla → código virtual do Windows, com as mesmas teclas da tabela do Linux |
 | `linux/keyboard` · `windows/keyboard` | Envio de tecla ao jogo, por `/dev/uinput` ou pelo `SendInput` |
 | `clipboard` | Área de transferência (`arboard`, nos dois sistemas), lida só com o jogo em foco |

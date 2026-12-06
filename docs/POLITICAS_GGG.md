@@ -75,6 +75,9 @@ modificadores estão apertados (`gde-platform/src/linux/focus.rs:253`, `:306` e 
   `:2226`). O app em Electron repassava o ESC; este não.
 - Menus rápidos: pegam o teclado só enquanto estão à vista, só entendem as teclas do menu, e a tecla segurada não escolhe
   de novo — só as setas repetem (`gde-ui/src/overlays/stage.rs:518` e `:969`).
+- Janela de preço (06/12/2026): pega o teclado só enquanto o campo de número está aberto (o jogador clicou no número, na
+  janela do `Ctrl+Alt+D`), e só entende as teclas de um número; só o Backspace repete (`Step::Keyboard` e `price_key` em
+  `gde-ui/src/overlays/stage.rs`).
 
 **5. O que se lê de `/proc/<pid>/cmdline`, e para quê.** Só em `process_exe_name` (`linux/focus.rs:146`), o último recurso
 para reconhecer o jogo quando a classe e o título da janela da frente não bastaram (`:265`). O PID vem da própria janela
@@ -199,6 +202,11 @@ só o Windows pede, tudo no `gde-win32` (o único crate com `unsafe`) e no `gde-
 - **Os menus de macros e de regex não tiram o foco do jogo** (06/12/2026): as teclas deles (`1`–`9`, as setas, `Enter` e
   `Esc`) são atalhos do `RegisterHotKey` só enquanto o menu está à vista, e saem quando ele fecha. Dar o foco ao menu
   faria o `winit` apertar um `Alt` de mentira no jogo, uma tecla que o jogador não apertou.
+- **O campo de número da janela de preço também não tira o foco do jogo** (06/12/2026): só depois de o jogador clicar num
+  número da janela "sem fechar sozinha" (`Ctrl+Alt+D`), as teclas de um número (`0`–`9`, a vírgula e o ponto, o menos,
+  `Backspace`, `Enter` e `Esc`) são atalhos do `RegisterHotKey`, e saem quando o campo fecha. O que se digita só muda o
+  filtro; a busca continua saindo só pelo botão Pesquisar. No Linux (Wayland), a janela pega o teclado do compositor só
+  enquanto o campo está aberto, como os menus.
 - **O ESC repassado, como na 0.6.0:** o atalho do ESC consome a tecla, então o toque curto (menos de 250 ms) é devolvido ao
   jogo como um ESC só, pelo `SendInput`. É a mesma tecla que o jogador apertou, uma vez, e só com o jogo em foco; com o
   jogo como administrador o ESC nem é registrado.

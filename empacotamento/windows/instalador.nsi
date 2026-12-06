@@ -1,6 +1,9 @@
 ; O instalador do Guia do Exilado no Windows. Quem o gera é o `cargo xtask pacotes --sistema windows`, pelo makensis
 ; (NSIS 3), que passa VERSAO, EXE (o guia-do-exilado.exe de release), RAIZ (a raiz do repositório) e SAIDA.
 ;
+; Os caminhos depois da RAIZ vão com "\": no Windows, o `File` só separa as pastas por ela (com "/", o NSIS não achou o
+; LICENSE, 06/12/2026), e o makensis do Linux troca "\" por "/" sozinho.
+;
 ; Instala por usuário, sem pedir administrador, em %LOCALAPPDATA%\Programs\Guia do Exilado (a pasta pode ser trocada),
 ; com atalhos no menu Iniciar e na área de trabalho. O desinstalar.exe fica ao lado do .exe: é por ele que o app sabe
 ; que foi instalado (WINDOWS_UNINSTALLER, em gde-net/src/updater.rs), e o atualizador troca o .exe ali mesmo. Os dados
@@ -31,11 +34,11 @@ VIAddVersionKey /LANG=0 "FileVersion" "${VERSAO}"
 VIAddVersionKey /LANG=0 "FileDescription" "${NOME} ${VERSAO}"
 VIAddVersionKey /LANG=0 "LegalCopyright" "MIT"
 
-!define MUI_ICON "${RAIZ}/assets/icones/app/app.ico"
-!define MUI_UNICON "${RAIZ}/assets/icones/app/app.ico"
+!define MUI_ICON "${RAIZ}\assets\icones\app\app.ico"
+!define MUI_UNICON "${RAIZ}\assets\icones\app\app.ico"
 !define MUI_ABORTWARNING
 
-!insertmacro MUI_PAGE_LICENSE "${RAIZ}/LICENSE"
+!insertmacro MUI_PAGE_LICENSE "${RAIZ}\LICENSE"
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXECUTAVEL}"
@@ -51,8 +54,8 @@ VIAddVersionKey /LANG=0 "LegalCopyright" "MIT"
 Section
   SetOutPath "$INSTDIR"
   File "/oname=${EXECUTAVEL}" "${EXE}"
-  File "/oname=LICENSE.txt" "${RAIZ}/LICENSE"
-  File "/oname=NOTICE.md" "${RAIZ}/NOTICE.md"
+  File "/oname=LICENSE.txt" "${RAIZ}\LICENSE"
+  File "/oname=NOTICE.md" "${RAIZ}\NOTICE.md"
   WriteUninstaller "$INSTDIR\${DESINSTALADOR}"
 
   CreateShortcut "$SMPROGRAMS\${NOME}.lnk" "$INSTDIR\${EXECUTAVEL}"

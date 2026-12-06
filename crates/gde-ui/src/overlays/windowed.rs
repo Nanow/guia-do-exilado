@@ -9,7 +9,9 @@
 //!   nenhuma ele atravessa até o jogo. Até a primeira medida, atravessa;
 //! - **o teclado**: no X11, a janela sem teclado nasce fora do gerenciador de janelas (`override_redirect`), e assim
 //!   nunca recebe o foco; a do menu é uma janela comum, que pega o foco ao abrir. No Windows, não roubar o foco do jogo
-//!   pede um ajuste da janela que o iced não oferece (`WS_EX_NOACTIVATE`), e fica para a camada do Windows;
+//!   pede um ajuste que o iced não oferece (`WS_EX_NOACTIVATE`): a janela sem teclado nasce escondida e quem a mostra é
+//!   o `gde-win32`, sem ativá-la. O clique que atravessa também vai por ele, nas duas, porque a biblioteca de janelas
+//!   reescreve o estilo inteiro (e esconderia de novo a janela que ela não mostrou) a cada troca dela;
 //! - **a âncora** não abre nada: o iced segura a conexão gráfica enquanto o processo vive.
 //!
 //! O iced multiplica pelo zoom da janela o tamanho que recebe, então o tamanho vai dividido por ele. As medidas são as
@@ -50,17 +52,72 @@ fn task(step: Step, rect: Option<Rect>, zoom: f32) -> Task<Message> {
         Step::Anchor { .. } => Task::none(),
         Step::Open { id, size, keyboard, .. } => {
             let open = open(id, settings(size, rect, keyboard, zoom));
+            // No Windows: aparece sem tirar o foco do jogo, e com o clique atravessando. Só existe lá: o `native` não
+            // compila nos outros sistemas, e o `cfg!` de `quiet` não basta para tirar a chamada do Linux.
+            #[cfg(target_os = "windows")]
+            if quiet(keyboard) {
+                return open.chain(native::show_quietly(id));
+            }
             // Até a primeira medida nada aqui recebe clique.
-            let through = window::enable_mouse_passthrough(id);
+            let through = click_through(id, true);
             let focus = if keyboard { window::gain_focus(id) } else { Task::none() };
             open.chain(through).chain(focus)
         }
         // O canto de cima vai junto: com a borda de baixo parada, crescer é subir.
         Step::Size(id, size) => window::resize(id, logical(size, zoom)).chain(to_corner(id)),
         Step::Move(id, _) => to_corner(id),
-        Step::Region(id, rects) if rects.is_empty() => window::enable_mouse_passthrough(id),
-        Step::Region(id, _) => window::disable_mouse_passthrough(id),
+        Step::Region(id, rects) => click_through(id, rects.is_empty()),
         Step::Close(id) => window::close(id),
+    }
+}
+
+/// A janela sem teclado, no Windows, nasce escondida e aparece sem ser ativada ([`native::show_quietly`]).
+const fn quiet(keyboard: bool) -> bool {
+    cfg!(target_os = "windows") && !keyboard
+}
+
+/// O clique atravessa a janela (`true`) ou para nela.
+fn click_through(id: window::Id, through: bool) -> Task<Message> {
+    #[cfg(target_os = "windows")]
+    return native::click_through(id, through);
+    #[cfg(not(target_os = "windows"))]
+    if through {
+        window::enable_mouse_passthrough(id)
+    } else {
+        window::disable_mouse_passthrough(id)
+    }
+}
+
+/// O que o iced não oferece no Windows, pelo `gde-win32`. A janela chega pelo `HWND` que a biblioteca de janelas dá.
+#[cfg(target_os = "windows")]
+mod native {
+    use iced::window::raw_window_handle::RawWindowHandle;
+    use iced::{window, Task};
+
+    use super::Message;
+
+    fn on_window(id: window::Id, change: impl FnOnce(isize) + Send + 'static) -> Task<Message> {
+        window::run(id, move |janela| {
+            if let Ok(handle) = janela.window_handle() {
+                if let RawWindowHandle::Win32(win32) = handle.as_raw() {
+                    change(win32.hwnd.get());
+                }
+            }
+        })
+        .discard()
+    }
+
+    /// Mostra sem tirar o foco do jogo, com o clique atravessando até a primeira medida.
+    pub(super) fn show_quietly(id: window::Id) -> Task<Message> {
+        on_window(id, |janela| {
+            gde_win32::window::show_overlay(janela);
+        })
+    }
+
+    pub(super) fn click_through(id: window::Id, through: bool) -> Task<Message> {
+        on_window(id, move |janela| {
+            gde_win32::window::set_click_through(janela, through);
+        })
     }
 }
 
@@ -79,8 +136,25 @@ fn logical((width, height): (u32, u32), zoom: f32) -> Size {
     Size::new(width as f32 / zoom, height as f32 / zoom)
 }
 
+/// O canto de cima à esquerda, na posição "lógica" que o iced pede: os pixels da tela divididos pela escala do sistema
+/// ([`os_scale`]).
 fn corner(rect: Rect) -> Point {
-    Point::new(rect.x as f32, rect.y as f32)
+    let os = os_scale(Some(rect));
+    Point::new(rect.x as f32 / os, rect.y as f32 / os)
+}
+
+/// A escala de tela do sistema no monitor do retângulo: no Windows, a que o jogador escolheu (150%, 200%); nos outros,
+/// 1,0. O iced multiplica por ela a posição e o tamanho de cada janela, e as contas dos overlays já vêm em pixels da
+/// tela: sem dividir, o overlay sairia maior e fora do lugar. O zoom de cada janela também vai dividido por ela
+/// ([`super::stage::scale`]), e o desenho fica com o zoom das contas, como no Linux.
+pub(super) fn os_scale(rect: Option<Rect>) -> f32 {
+    #[cfg(target_os = "windows")]
+    return rect.map_or(1.0, |rect| gde_win32::system::scale_at(rect.x + rect.width / 2, rect.y + rect.height / 2));
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = rect;
+        1.0
+    }
 }
 
 /// Os ajustes de uma janela nova. Sem lugar conhecido, o sistema escolhe.
@@ -88,7 +162,7 @@ fn settings(size: (u32, u32), rect: Option<Rect>, keyboard: bool, zoom: f32) -> 
     window::Settings {
         size: logical(size, zoom),
         position: rect.map_or(window::Position::Default, |rect| window::Position::Specific(corner(rect))),
-        visible: true,
+        visible: !quiet(keyboard),
         resizable: false,
         closeable: false,
         minimizable: false,
@@ -172,6 +246,8 @@ mod testes {
     #[test]
     fn no_windows_o_overlay_nao_vai_para_a_barra_de_tarefas() {
         assert!(settings((1, 1), LUGAR, false, 1.0).platform_specific.skip_taskbar);
+        assert!(!settings((1, 1), LUGAR, false, 1.0).visible, "nasce escondida: quem mostra, sem ativar, é o gde-win32");
+        assert!(settings((1, 1), LUGAR, true, 1.0).visible, "o menu pega o foco ao abrir");
     }
 
     #[test]

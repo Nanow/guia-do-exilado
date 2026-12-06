@@ -657,10 +657,11 @@ fn problem_key(problem: Problem) -> &'static str {
     }
 }
 
-/// O caminho com a pasta pessoal trocada por `~`, para caber na linha.
+/// O caminho com a pasta pessoal trocada por `~`, para caber na linha, com a barra do sistema (`~\OneDrive\...` no
+/// Windows, `~/.local/...` no Linux).
 fn home_short(path: &Path) -> String {
     match dirs_home().and_then(|home| path.strip_prefix(home).ok().map(Path::to_path_buf)) {
-        Some(rest) => format!("~/{}", rest.display()),
+        Some(rest) => format!("~{}{}", std::path::MAIN_SEPARATOR, rest.display()),
         None => path.display().to_string(),
     }
 }
@@ -901,5 +902,10 @@ mod testes {
         assert_eq!(pt.t("pob.stat.minionDps"), "DPS dos lacaios");
         assert_eq!(en.t("pob.stat.minionDps"), "DPS dos minions");
         assert_eq!(home_short(Path::new("/outro/lugar")), "/outro/lugar");
+        if let Some(casa) = dirs_home() {
+            // Uma barra só, a do sistema: nada de `~/OneDrive\Documentos` no Windows.
+            let curto = home_short(&casa.join("pasta").join("Builds"));
+            assert_eq!(curto, format!("~{0}pasta{0}Builds", std::path::MAIN_SEPARATOR));
+        }
     }
 }

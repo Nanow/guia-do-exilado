@@ -1006,10 +1006,12 @@ mod testes {
     fn o_modo_dos_atalhos_grava() {
         let mut tela = State::default();
         let mut config = config_de_teste();
+        let antes = hotkey_setup::chosen_mode(&config);
         assert_eq!(tela.update(Message::SetHotkeyMode(HotkeyMode::Evdev), &mut config), Action::Save);
-        // Onde o sistema oferece o modo, ele fica gravado; onde não oferece, nada muda.
+        // Onde o sistema oferece o modo, ele fica gravado; onde não oferece, nada muda (no Windows, o modo é sempre o
+        // registrado no sistema).
         let oferecido = hotkey_setup::describe(&config).route(HotkeyMode::Evdev).map(|route| route.mode);
-        assert_eq!(hotkey_setup::chosen_mode(&config), oferecido);
+        assert_eq!(hotkey_setup::chosen_mode(&config), oferecido.or(antes));
     }
 
     /// O evento do iced vira o nome que a regra de captura espera; repetição automática e soltura não contam.

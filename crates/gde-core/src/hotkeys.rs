@@ -117,6 +117,10 @@ pub fn active(config: &AppConfig, id: &str) -> bool {
 /// `window.escMenu` ligado — e entra na conta dos conflitos.
 pub const ESC_MENU: &str = "escMenu";
 
+/// Quanto o ESC tem de ficar apertado para abrir o Guia (o `escHoldMs` padrão do app em Electron). Menos que isso é um
+/// toque, que é do jogo: no Windows, onde o atalho consome a tecla, o Guia o devolve.
+pub const ESC_HOLD: std::time::Duration = std::time::Duration::from_millis(250);
+
 // ───────────────────────── a combinação, para comparar ─────────────────────────
 
 /// Uma combinação lida do texto gravado, num formato que dá para comparar: a ordem dos modificadores, as

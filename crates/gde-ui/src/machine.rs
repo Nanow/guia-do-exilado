@@ -6,7 +6,7 @@
 //! também mora aqui, atrás de uma função que nos outros não faz nada: o que fazer antes de sair, a linha do ambiente no
 //! `debug.log`, os ajustes da janela que só um sistema tem.
 //!
-//! O Windows entra nas funções deste arquivo, e o `app.rs` não muda.
+//! O Windows entrou pelas funções deste arquivo, sem mudar o `app.rs`.
 
 use std::path::Path;
 use std::sync::mpsc::{Receiver, Sender};
@@ -35,35 +35,9 @@ pub(crate) struct System {
 
 /// Sobe o ícone da bandeja e a camada de sistema desta máquina.
 ///
-/// O Windows entra aqui com a versão dele (`tray-icon`, os atalhos e o crate `gde-win32`).
 #[cfg(target_os = "linux")]
 pub(crate) fn start_system(log: &DebugLog, config: &AppConfig, outside: &Sender<Outside>) -> System {
-    let tray: Option<Box<dyn TrayIcon>> = match gde_platform::linux::tray::Tray::start(config.ui.lang) {
-        Ok((tray, requests)) => {
-            let sender = outside.clone();
-            std::thread::Builder::new()
-                .name("gde-bandeja-ponte".into())
-                .spawn(move || {
-                    while let Ok(request) = requests.recv() {
-                        let outside = match request {
-                            gde_platform::linux::tray::Request::Toggle => Outside::Toggle,
-                            gde_platform::linux::tray::Request::Show => Outside::Show,
-                            gde_platform::linux::tray::Request::Quit => Outside::Quit,
-                        };
-                        if sender.send(outside).is_err() {
-                            break;
-                        }
-                    }
-                })
-                .ok();
-            log.line("ícone na bandeja no ar");
-            Some(Box::new(tray))
-        }
-        Err(err) => {
-            log.line(&format!("sem ícone na bandeja ({err}); a janela abre à vista"));
-            None
-        }
-    };
+    let tray = tray_up(gde_platform::linux::tray::Tray::start(config.ui.lang), log, outside);
 
     // O modo dos atalhos é escolha do jogador (Configurações → Atalhos). De fábrica eles ficam **com o
     // compositor** e o app não lê o teclado; ler o `/dev/input` (evdev) só com a escolha feita. O teclado virtual
@@ -85,22 +59,72 @@ pub(crate) fn start_system(log: &DebugLog, config: &AppConfig, outside: &Sender<
     System { tray, platform: Some(Box::new(plataforma)), overlays: start_overlays(log, outside) }
 }
 
-#[cfg(not(target_os = "linux"))]
+/// No Windows: o ícone pelo `tray-icon`, os atalhos pelo `RegisterHotKey` (o Guia não lê o teclado, e só registra com o
+/// jogo em foco) e os overlays em janela comum, que não roubam o foco do jogo.
+#[cfg(windows)]
+pub(crate) fn start_system(log: &DebugLog, config: &AppConfig, outside: &Sender<Outside>) -> System {
+    let tray = tray_up(gde_platform::windows::tray::Tray::start(config.ui.lang), log, outside);
+    let (mut plataforma, atalhos) = gde_platform::windows::WindowsPlatform::start(log.clone());
+    if let Some(titulo) = config.window.game_title.as_deref() {
+        plataforma.set_extra_title(titulo);
+    }
+    bridge_hotkeys(atalhos, outside.clone(), log.clone());
+    System { tray, platform: Some(Box::new(plataforma)), overlays: start_overlays(log, outside) }
+}
+
+#[cfg(not(any(target_os = "linux", windows)))]
 pub(crate) fn start_system(log: &DebugLog, _config: &AppConfig, _outside: &Sender<Outside>) -> System {
     log.line("sem camada de sistema neste sistema: sem bandeja, foco do jogo, atalhos nem overlays");
     System { tray: None, platform: None, overlays: None }
 }
 
-/// Quanto o ESC tem de ficar apertado para abrir o Guia (o `escHoldMs` padrão do app em Electron).
-const ESC_HOLD: Duration = Duration::from_millis(250);
+/// O ícone da bandeja que subiu (ou o motivo de não ter subido), com a ponte que leva os cliques ao laço do app.
+#[cfg(any(target_os = "linux", windows))]
+fn tray_up<T: TrayIcon + 'static>(
+    started: Result<(T, Receiver<gde_platform::platform::TrayRequest>), String>,
+    log: &DebugLog,
+    outside: &Sender<Outside>,
+) -> Option<Box<dyn TrayIcon>> {
+    use gde_platform::platform::TrayRequest;
+    match started {
+        Ok((tray, requests)) => {
+            let sender = outside.clone();
+            std::thread::Builder::new()
+                .name("gde-bandeja-ponte".into())
+                .spawn(move || {
+                    while let Ok(request) = requests.recv() {
+                        let outside = match request {
+                            TrayRequest::Toggle => Outside::Toggle,
+                            TrayRequest::Show => Outside::Show,
+                            TrayRequest::Quit => Outside::Quit,
+                        };
+                        if sender.send(outside).is_err() {
+                            break;
+                        }
+                    }
+                })
+                .ok();
+            log.line("ícone na bandeja no ar");
+            Some(Box::new(tray))
+        }
+        Err(err) => {
+            log.line(&format!("sem ícone na bandeja ({err}); a janela abre à vista"));
+            None
+        }
+    }
+}
 
-/// Leva os atalhos lidos do teclado (modo evdev) ao laço do app, pelo mesmo caminho da bandeja.
+/// Quanto o ESC tem de ficar apertado para abrir o Guia.
+const ESC_HOLD: Duration = gde_core::hotkeys::ESC_HOLD;
+
+/// Leva os atalhos (os lidos do teclado no modo evdev, os do `RegisterHotKey` no Windows) ao laço do app, pelo mesmo
+/// caminho da bandeja.
 ///
 /// Cada atalho vira o pedido do `--acao` de mesmo nome. O ESC é o único que olha a soltura: segurado por
-/// [`ESC_HOLD`] ele abre o Guia; tocado, não faz nada — o evdev não consome a tecla, então o jogo já a recebeu e não há
-/// o que devolver (no Windows o app em Electron precisava mandar o ESC de volta). Nenhuma tecla é registrada: no
+/// [`ESC_HOLD`] ele abre o Guia; tocado, não faz nada aqui — o evdev não consome a tecla, então o jogo já a recebeu, e no
+/// Windows quem a devolve ao jogo é a camada de lá (`gde_platform::windows::hotkeys`). Nenhuma tecla é registrada: no
 /// `debug.log` só aparece o nome da ação que ainda não tem quem a atenda.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
 fn bridge_hotkeys(fired: Receiver<gde_platform::HotkeyFired>, outside: Sender<Outside>, log: DebugLog) {
     use gde_platform::platform::Phase;
     use std::sync::mpsc::RecvTimeoutError;
@@ -162,6 +186,17 @@ fn start_overlays(log: &DebugLog, outside: &Sender<Outside>) -> Option<Box<dyn O
         let _ = sender.send(Outside::Overlay(event));
     };
     Some(Box::new(crate::overlays::process::Process::new(log.clone(), engine, tell)))
+}
+
+/// Prepara o processo dos overlays no Windows: sempre a janela comum, sempre por cima, que aparece sem tirar o foco do
+/// jogo (`overlays/windowed.rs`). Ele só nasce com o primeiro HUD.
+#[cfg(windows)]
+fn start_overlays(log: &DebugLog, outside: &Sender<Outside>) -> Option<Box<dyn Overlays>> {
+    let sender = outside.clone();
+    let tell = move |event| {
+        let _ = sender.send(Outside::Overlay(event));
+    };
+    Some(Box::new(crate::overlays::process::Process::new(log.clone(), crate::overlays::Engine::Window, tell)))
 }
 
 // ───────────────── uma instância só ─────────────────

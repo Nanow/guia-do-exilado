@@ -26,6 +26,8 @@ pub fn store_mode(config: &mut AppConfig, mode: HotkeyMode) {
     config.hotkeys.linux_mode = Some(match mode {
         HotkeyMode::Compositor => LinuxHotkeys::Compositor,
         HotkeyMode::Evdev => LinuxHotkeys::Evdev,
+        // O modo do Windows não é oferecido aqui ([`describe`]): não há o que gravar.
+        HotkeyMode::Registered => return,
     });
 }
 

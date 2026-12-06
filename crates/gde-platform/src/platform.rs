@@ -12,7 +12,7 @@
 //! | `win32.cjs` → `foregroundInfo`, `gameWindowExists` | [`linux::focus`](crate::linux::focus) |
 //! | `win32.cjs` → `sendAdvancedCopy`, `copyItemForPrice`, `sendChatPaste`, `sendKeyTap`, `sendCtrlTap` | [`linux::keyboard`](crate::linux::keyboard) |
 //! | `globalShortcut` do Electron (`registerHotkeys` em `main.cjs`) | [`keys`](crate::keys) + [`linux::hotkeys`](crate::linux::hotkeys) |
-//! | `clipboard` do Electron | [`linux::clipboard`](crate::linux::clipboard) |
+//! | `clipboard` do Electron | [`clipboard`](crate::clipboard) |
 //! | `electron/poe-paths.cjs` | [`poe_paths`](crate::poe_paths) |
 //! | `electron/log-watcher.cjs` | [`log_watcher`](crate::log_watcher) |
 //! | `src/app/core/log-watcher.service.ts` | [`log_state`](crate::log_state) |
@@ -29,6 +29,17 @@ use gde_core::UiLang;
 pub trait TrayIcon: Send {
     /// Troca o idioma do menu (Configurações → Idioma).
     fn set_lang(&self, lang: UiLang);
+}
+
+/// O que o jogador pediu pelo ícone da bandeja, igual nos dois sistemas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrayRequest {
+    /// Clique no ícone: mostra se está escondida, esconde se está à vista.
+    Toggle,
+    /// "Abrir o Guia".
+    Show,
+    /// "Sair" — fecha o app de verdade (fechar no X só esconde).
+    Quit,
 }
 
 /// Qual regra reconheceu a janela do jogo — o campo `via` do app em Electron.
@@ -88,6 +99,8 @@ pub enum FocusSource {
     WlrToplevel,
     /// `ext_foreign_toplevel_list_v1` (COSMIC). **Lista** janelas, não diz qual está em foco.
     ExtToplevelList,
+    /// `GetForegroundWindow` do Windows.
+    Win32,
 }
 
 impl FocusSource {
@@ -97,6 +110,7 @@ impl FocusSource {
             Self::X11 => "x11",
             Self::WlrToplevel => "wlr-toplevel",
             Self::ExtToplevelList => "ext-toplevel-list",
+            Self::Win32 => "win32",
         }
     }
 }
@@ -167,6 +181,9 @@ pub enum HotkeyMode {
     /// O jogador registra o atalho no próprio compositor, que chama `guia-do-exilado --acao <id>`.
     /// O app **não** lê o teclado neste modo.
     Compositor,
+    /// Windows: o Guia registra cada combinação no sistema (`RegisterHotKey`, como o `globalShortcut` da 0.6.0), só com o
+    /// jogo em foco. O Windows avisa o aperto; o Guia não lê o teclado.
+    Registered,
 }
 
 /// Um atalho que o app quer ouvir. O `id` é o nome do campo em `config.hotkeys`
@@ -217,6 +234,8 @@ pub enum RejectReason {
     NoAccess,
     /// O app está no modo em que o compositor cuida dos atalhos.
     CompositorMode,
+    /// Outro programa já registrou a combinação no Windows (overlay da placa de vídeo, Discord, gravador...).
+    Taken,
 }
 
 impl RejectReason {
@@ -229,6 +248,7 @@ impl RejectReason {
             Self::NoDevice => "hotkey.reject.nodevice",
             Self::NoAccess => "hotkey.reject.noaccess",
             Self::CompositorMode => "hotkey.reject.compositor",
+            Self::Taken => "hotkey.reject.taken",
         }
     }
 }

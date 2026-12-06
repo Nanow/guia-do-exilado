@@ -113,21 +113,47 @@ cargo run -p gde-platform --example log                     # o Client.txt desta
 - [x] A CI no GitHub: o `release.yml`, com o `linux.yml` dentro, rodou com sucesso nas tags `v0.7.0` (03/12/2026) e
       `v0.8.0` (04/12/2026), e as duas Releases saíram com os quatro pacotes e o `SHA256SUMS`. As Actions subiram de versão
       em 05/12/2026 (Fase 1 do plano): a próxima tag confere as versões novas.
-- [ ] O `windows.yml` (à mão) nunca rodou. Os testes nunca rodaram num Windows de verdade: só o clippy, de forma cruzada, e
-      os testes compilados para Windows no Wine, nesta máquina (03/12/2026).
+- [ ] O `windows.yml` (à mão) nunca rodou no GitHub. Num Windows 11 de verdade, à mão, o clippy passa limpo e 1.468 testes
+      passam (05/12/2026); antes, só de forma cruzada e no Wine (03/12/2026).
 - [ ] O `cargo xtask pacotes` (03/12/2026) gerou aqui o `.deb`, o `.tar.gz` e o `-portatil.exe`; o `.rpm` e o AppImage
       ficaram sem gerar (sem `rpmbuild` nem `appimagetool` nesta máquina) e só saem na CI, como saíram nas Releases. O
-      instalador NSIS nunca foi gerado nem aberto.
+      instalador NSIS nunca foi gerado nem aberto. No Windows (05/12/2026), o `-portatil.exe` saiu de lá e abre.
 
-## 8. Windows e overlays em janela comum (revisão para o Windows, 03/12/2026)
+## 8. Windows e overlays em janela comum
 
+**A camada do Windows entrou em 05/12/2026 e foi conferida num Windows 11 de verdade, sem o jogo** (o PoE 2 não estava
+instalado na máquina). O que já se viu lá: o app abre com bandeja e atalhos, o idioma da primeira abertura segue o do
+Windows, a instância única (a segunda abertura chama a primeira e sai em 0,09 s), o `.exe` de release sem console e sem
+pedir o `VCRUNTIME140.dll`, a versão nas Propriedades do arquivo, o HUD do exemplo `overlays` aparecendo no lugar sem
+tirar o foco de quem estava na frente e fora da barra de tarefas, e a aba PoB2 comparando um item com a build, pelo PoB2
+instalado (oficial 0.23.1, builds no OneDrive). Para testar no jogo, o `debug.log` fica em
+`%APPDATA%\guia-do-exilado\debug.log`.
+
+- [ ] **O foco do jogo:** com o PoE 2 na frente, o `debug.log` diz `foco: jogo=true ... fonte=win32`, pela Steam e pelo
+      cliente da GGG; o HUD aparece e some com o foco.
+- [ ] **Os atalhos com o jogo em foco:** cada um da tela de atalhos, e, fora do jogo, as mesmas teclas voltando a funcionar
+      nos outros programas (o Guia só as registra com o jogo na frente).
+- [ ] **O ESC:** o toque curto chega ao jogo (fecha o painel ou abre o menu dele); segurado, abre o Guia, e o jogo não
+      recebe nada.
+- [ ] **As teclas chegando ao jogo:** a omnikey (`Ctrl+Alt+C`), a cópia para o preço, a macro de chat (`Enter`, `Ctrl+V`,
+      `Enter`) e a busca do vendedor (`Ctrl+F`, `Ctrl+V`), num teclado ABNT2 (o scancode depende do layout).
+- [ ] **A cópia do jogo reconhecida:** a checagem de preço aceita o `Ctrl+C` feito no jogo (o Guia confere quem é o dono
+      da área de transferência; se o jogo não aparecer como dono, a cópia é descartada).
+- [ ] **O jogo como administrador:** o aviso na tela de atalhos e o ESC fora do ar (o Windows não deixa devolvê-lo).
+- [ ] **Os overlays por cima do jogo:** o clique atravessando até o jogo fora dos botões do HUD; os menus de regex e de
+      macros pegando o teclado e devolvendo o foco; a janela de preço, o popup de item e os widgets; o arrasto do HUD; a
+      escala de tela acima de 100% (125%, 150%) e dois monitores com escalas diferentes; o jogo em tela cheia sem bordas.
+- [ ] **O som do alarme** (`PlaySound`): nunca foi ouvido.
+- [ ] **A bandeja:** o clique mostra e esconde, o menu Abrir e Sair, o ícone nítido a 125% e 150%, e o menu mudando de
+      idioma com a interface.
+- [ ] **O `Client.txt` achado sozinho** numa instalação da Steam (inclusive numa biblioteca em outro disco), do cliente da
+      GGG e da Epic.
 - [ ] Os overlays em janela comum no **GNOME** (sem `wlr-layer-shell`, pelo XWayland): só foram conferidos no COSMIC,
       forçando o caminho (`GDE_OVERLAYS=janela`), com o HUD do exemplo `overlays` (lugar, tamanho e altura seguindo o
       conteúdo). Os popups, os menus com teclado, a janela de preço, os widgets e o arrasto do HUD por esse caminho, nunca.
 - [ ] Num Windows: o portátil e o instalado se atualizando (o `.exe` em uso renomeado para `.old` e apagado na abertura
-      seguinte; o app novo esperando o antigo fechar), o instalador (pasta por usuário, atalhos, desinstalar), a instância
-      única pelo named pipe (no Wine, o pedido de primeira instância do pipe não vale; num Windows, deve valer), abrir pasta
-      e link pelo `ShellExecuteW`, o fuso do sistema, e o `.exe` de release abrindo sem console.
+      seguinte; o app novo esperando o antigo fechar), o instalador (pasta por usuário, atalhos, desinstalar), abrir pasta
+      e link pelo `ShellExecuteW` e o fuso do sistema.
 - [ ] Num Windows com a 0.6.0 instalada: qual pasta ela usa (`%APPDATA%\guia-do-exilado` ou `%APPDATA%\Guia do Exilado`), e
       que o app em Rust lê a mesma config.
 

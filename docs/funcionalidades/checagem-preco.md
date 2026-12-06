@@ -263,7 +263,7 @@ site de verdade.**
 | --- | --- |
 | Os atalhos, o padrão, quando ficam no ar | `crates/gde-core/src/hotkeys.rs`, `crates/gde-core/src/config.rs` (`Hotkeys`, `Price`) |
 | O aperto, a cópia e a leitura | `crates/gde-ui/src/ingame.rs` (`price_check`), `crates/gde-ui/src/app.rs` (`price_key`, `price_tick`) |
-| A tecla ao jogo, a área de transferência, o modificador segurado | `crates/gde-platform/src/linux/keyboard.rs`, `linux/clipboard.rs`, `linux/mod.rs` |
+| A tecla ao jogo, a área de transferência, o modificador segurado | `crates/gde-platform/src/linux/keyboard.rs` e `windows/keyboard.rs`, `clipboard.rs`, `linux/mod.rs` e `windows/mod.rs` |
 | Do item à busca: filtros, pseudo-mods, corpo da busca | `crates/gde-core/src/price.rs` (porte de `price-build.ts` e `price-data.service.ts`) |
 | O resultado: linhas, câmbio, poe.ninja, estimativa, quando a janela some | `crates/gde-core/src/price_check.rs` (porte de `price.service.ts`, `price-check.component.ts` e do `priceTick()`) |
 | A prévia do anúncio | `crates/gde-core/src/price_tip.rs` (porte de `price-tip.ts`) |

@@ -1,21 +1,22 @@
-//! Área de transferência.
+//! Área de transferência, a mesma no Linux e no Windows.
 //!
-//! No app em Electron isto é o módulo `clipboard` do Electron. Aqui é o `arboard`, que no Wayland fala o
+//! No app em Electron isto é o módulo `clipboard` do Electron. Aqui é o `arboard`. No Wayland ele fala o
 //! protocolo `data-control` — e a prova de conceito mediu o que era a última dúvida em aberto: **a seleção
 //! publicada pelo XWayland aparece sim** por esse caminho, então o texto do item copiado pelo jogo
-//! sob Proton chega ao app.
+//! sob Proton chega ao app. No Windows é a área de transferência do sistema (`OpenClipboard`).
 //!
 //! # Quando o app lê
 //!
-//! Só com o PoE 2 em foco — a checagem é de quem chama ([`crate::linux::LinuxPlatform`]), para a
+//! Só com o PoE 2 em foco — a checagem é de quem chama (a plataforma de cada sistema), para a
 //! regra ficar num lugar só. É o que amarra a leitura a uma ação do jogador dentro do jogo, em vez
 //! de o app ficar olhando o que o jogador copia no navegador.
 //!
 //! # Por que numa linha própria
 //!
-//! Ler é pedir o texto **a quem copiou** e esperar a resposta, e o `arboard` espera para sempre. Se esse
+//! Ler é pedir o texto **a quem copiou** e esperar a resposta, e no Wayland o `arboard` espera para sempre. Se esse
 //! programa travar, quem chamou trava junto: aqui seria a interface do Guia. Por isso a leitura acontece
-//! em outra linha e quem pede espera só [`READ_PATIENCE`].
+//! em outra linha e quem pede espera só [`READ_PATIENCE`]. (No Windows a espera é por quem estiver com a área aberta,
+//! que costuma soltá-la logo; o prazo é o mesmo.)
 //!
 //! Escrever depende só do compositor, e ele pode demorar com a máquina ocupada (o jogo carregando). Desistir
 //! cedo ali seria pior que esperar: o texto é aceito logo depois, e quem pediu já teria dito que não deu. Por

@@ -1,0 +1,191 @@
+//! As janelas: quem está em foco, a classe e o título, achar a do jogo pela classe, o retângulo e o ajuste que impede
+//! uma janela do Guia de roubar o foco do jogo.
+//!
+//! As mesmas consultas de leitura que uma barra de tarefas faz (`GetForegroundWindow`, `GetClassNameW`,
+//! `GetWindowTextW`, `FindWindowW`, `EnumWindows`): nenhuma abre o processo dono da janela.
+
+use std::ptr;
+
+use windows_sys::core::BOOL;
+use windows_sys::Win32::Foundation::{HWND, LPARAM, RECT};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    EnumWindows, FindWindowW, GetClassNameW, GetForegroundWindow, GetWindowLongW, GetWindowRect, GetWindowTextLengthW,
+    GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SetWindowLongW, ShowWindow, GWL_EXSTYLE,
+    SW_SHOWNOACTIVATE, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TRANSPARENT,
+};
+
+/// Uma janela de primeiro nível. `handle` é o `HWND` como número, para atravessar threads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WindowInfo {
+    pub handle: isize,
+    pub class: String,
+    pub title: String,
+    /// O processo dono da janela (0 quando o Windows não disse).
+    pub pid: u32,
+}
+
+/// O retângulo de uma janela ou de um monitor, em pixels da área de trabalho.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Bounds {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
+impl Bounds {
+    pub(crate) fn from_rect(rect: &RECT) -> Self {
+        Self { x: rect.left, y: rect.top, width: rect.right - rect.left, height: rect.bottom - rect.top }
+    }
+}
+
+fn hwnd(handle: isize) -> HWND {
+    handle as HWND
+}
+
+/// A classe da janela (`POEWindowClass`, no jogo). Vazia quando a janela não existe mais.
+fn class_of(window: HWND) -> String {
+    let mut buffer = [0u16; 256];
+    // SAFETY: o buffer é local e tem o tamanho informado; o Windows escreve no máximo `len` caracteres nele. Uma janela
+    // que já fechou só faz a função devolver 0.
+    let len = unsafe { GetClassNameW(window, buffer.as_mut_ptr(), buffer.len() as i32) };
+    crate::from_wide(&buffer, usize::try_from(len).unwrap_or(0))
+}
+
+/// O título da janela.
+fn title_of(window: HWND) -> String {
+    // SAFETY: só lê o tamanho do título; uma janela inválida devolve 0.
+    let wanted = unsafe { GetWindowTextLengthW(window) };
+    let size = usize::try_from(wanted).unwrap_or(0).clamp(0, 1024) + 1;
+    let mut buffer = vec![0u16; size];
+    // SAFETY: o buffer tem `size` posições, o mesmo número informado ao Windows, que escreve no máximo isso (com o zero).
+    let len = unsafe { GetWindowTextW(window, buffer.as_mut_ptr(), size as i32) };
+    crate::from_wide(&buffer, usize::try_from(len).unwrap_or(0))
+}
+
+/// O processo dono da janela.
+pub(crate) fn pid_of(window: HWND) -> u32 {
+    let mut pid = 0u32;
+    // SAFETY: `pid` é uma variável local que vive durante a chamada; a função só escreve nela.
+    unsafe { GetWindowThreadProcessId(window, &mut pid) };
+    pid
+}
+
+fn info_of(window: HWND) -> Option<WindowInfo> {
+    if window.is_null() {
+        return None;
+    }
+    Some(WindowInfo { handle: window as isize, class: class_of(window), title: title_of(window), pid: pid_of(window) })
+}
+
+/// Quem está em primeiro plano. `None` quando nenhuma janela tem o foco (a área de trabalho, a tela de bloqueio).
+pub fn foreground() -> Option<WindowInfo> {
+    // SAFETY: sem argumentos; devolve o `HWND` da janela em foco ou nulo.
+    let window = unsafe { GetForegroundWindow() };
+    info_of(window)
+}
+
+/// A primeira janela de primeiro nível com esta classe (o `FindWindowW("POEWindowClass")` da 0.6.0).
+pub fn find_by_class(class: &str) -> Option<WindowInfo> {
+    let class = crate::wide(class);
+    // SAFETY: `class` termina em zero e vive durante a chamada; o título nulo quer dizer "qualquer título".
+    let window = unsafe { FindWindowW(class.as_ptr(), ptr::null()) };
+    info_of(window)
+}
+
+/// Junta na lista de quem chamou cada janela visível e não minimizada.
+unsafe extern "system" fn collect(window: HWND, lparam: LPARAM) -> BOOL {
+    // SAFETY: o `lparam` é o ponteiro para o `Vec` que `visible_windows` passou ao `EnumWindows`, vivo e sem outro
+    // empréstimo enquanto a enumeração (síncrona) roda.
+    let list = unsafe { &mut *(lparam as *mut Vec<HWND>) };
+    list.push(window);
+    1
+}
+
+/// As janelas de primeiro nível visíveis, de cima para baixo. Serve ao "existe janela do jogo aberta?" quando a classe não
+/// basta (o jogo reconhecido pelo título, como no GeForce NOW).
+pub fn visible_windows() -> Vec<WindowInfo> {
+    let mut handles: Vec<HWND> = Vec::new();
+    // SAFETY: o callback só empurra no `Vec`, que vive até o fim da enumeração; o `EnumWindows` é síncrono.
+    unsafe { EnumWindows(Some(collect), &mut handles as *mut Vec<HWND> as LPARAM) };
+    handles
+        .into_iter()
+        .filter(|&window| {
+            // SAFETY: só pergunta se a janela está visível; uma janela que fechou responde que não.
+            let visible = unsafe { IsWindowVisible(window) } != 0;
+            // SAFETY: só pergunta se a janela está minimizada.
+            let minimized = unsafe { IsIconic(window) } != 0;
+            visible && !minimized
+        })
+        .filter_map(info_of)
+        .collect()
+}
+
+/// O retângulo de uma janela, com a borda. `None` quando ela não existe mais.
+pub fn bounds(handle: isize) -> Option<Bounds> {
+    let mut rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+    // SAFETY: `rect` é local; a função só escreve nele.
+    let ok = unsafe { GetWindowRect(hwnd(handle), &mut rect) } != 0;
+    ok.then(|| Bounds::from_rect(&rect))
+}
+
+/// O par de bits que faz o clique atravessar a janela, o mesmo que a biblioteca de janelas (`winit`) usa.
+const CLICK_THROUGH: u32 = WS_EX_TRANSPARENT | WS_EX_LAYERED;
+
+/// Liga ou desliga bits do estilo estendido. `false` quando a janela não existe mais.
+fn set_ex_style(handle: isize, bits: u32, on: bool) -> bool {
+    let window = hwnd(handle);
+    // SAFETY: lê o estilo estendido de uma janela deste processo; uma janela inválida devolve 0.
+    let style = unsafe { GetWindowLongW(window, GWL_EXSTYLE) } as u32;
+    if style == 0 {
+        return false;
+    }
+    let wanted = if on { style | bits } else { style & !bits };
+    if wanted != style {
+        // SAFETY: troca só bits do estilo estendido da janela; o valor antigo volta e não é usado.
+        unsafe { SetWindowLongW(window, GWL_EXSTYLE, wanted as i32) };
+    }
+    true
+}
+
+/// Mostra um overlay **sem tirar o foco do jogo**, o ajuste que o iced não oferece (`overlays/windowed.rs`): a janela
+/// perde o direito de ser ativada (`WS_EX_NOACTIVATE`, o `focusable: false` da 0.6.0), o clique atravessa até a primeira
+/// medida, e ela aparece sem ser ativada (`SW_SHOWNOACTIVATE`). Quem chama a abriu escondida, ou o Windows já a teria
+/// ativado ao mostrar.
+pub fn show_overlay(handle: isize) -> bool {
+    if !set_ex_style(handle, WS_EX_NOACTIVATE | CLICK_THROUGH, true) {
+        return false;
+    }
+    // SAFETY: só muda a visibilidade de uma janela deste processo, sem ativá-la.
+    unsafe { ShowWindow(hwnd(handle), SW_SHOWNOACTIVATE) };
+    true
+}
+
+/// O clique atravessa a janela até o jogo (`true`) ou para nela.
+pub fn set_click_through(handle: isize, through: bool) -> bool {
+    set_ex_style(handle, CLICK_THROUGH, through)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// O teste roda numa sessão com área de trabalho ou sem ela (serviço da CI): o que se cobra é a coerência.
+    #[test]
+    fn a_janela_em_foco_tem_classe_e_processo_coerentes() {
+        if let Some(janela) = foreground() {
+            assert_ne!(janela.handle, 0);
+            assert!(bounds(janela.handle).is_some(), "a janela em foco tem um retângulo");
+        }
+        for janela in visible_windows().iter().take(5) {
+            assert_ne!(janela.handle, 0);
+        }
+    }
+
+    #[test]
+    fn classe_que_nao_existe_nao_acha_janela() {
+        assert_eq!(find_by_class("GuiaDoExiladoClasseQueNaoExiste"), None);
+        assert_eq!(bounds(0), None, "janela nula não tem retângulo");
+        assert!(!show_overlay(0) && !set_click_through(0, true), "janela nula não muda");
+    }
+}

@@ -1,6 +1,6 @@
 //! Mostra o que o `Client.txt` desta máquina conta ao núcleo do app.
 //!
-//! Serve para conferir a camada Linux com o jogo de verdade: o observador acha o arquivo, lê o fim dele
+//! Serve para conferir a camada do sistema (Linux ou Windows) com o jogo de verdade: o observador acha o arquivo, lê o fim dele
 //! e repassa os eventos para o `gde-core` — exatamente o que a aba Campanha consome.
 //!
 //! Rodar:  cargo run -p gde-platform --example log            (só o estado de agora)

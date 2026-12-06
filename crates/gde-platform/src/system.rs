@@ -4,7 +4,13 @@ use gde_core::UiLang;
 
 /// Idioma do sistema, para a 1ª abertura. Equivale ao `navigator.language` / `app.getLocale()`
 /// do app em Electron: português se o código começar com `pt`, inglês caso contrário.
+///
+/// No Windows vale o idioma da interface do sistema; as variáveis de ambiente (as do Linux) ficam para depois, porque lá
+/// elas costumam vir de outro programa (o Git Bash põe `LANG=en_US`).
 pub fn system_lang() -> UiLang {
+    if let Some(codigo) = crate::os::ui_language().filter(|codigo| !codigo.trim().is_empty()) {
+        return UiLang::from_system_code(&codigo);
+    }
     for chave in ["LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE"] {
         if let Some(valor) = std::env::var_os(chave) {
             let valor = valor.to_string_lossy();

@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/gde-core", "crates/gde-platform", "crates/gde-net", "crates/gde-ui", "crates/gde-pob", "crates/gde-importar", "xtask"]
+members = ["crates/gde-core", "crates/gde-platform", "crates/gde-net", "crates/gde-ui", "crates/gde-pob", "crates/gde-win32", "crates/gde-importar", "xtask"]
 # Os pacotes corrigidos à mão não são nossos: ficam fora dos lints do workspace (ver `vendor/LEIA.md`).
 exclude = ["vendor"]
 resolver = "2"
@@ -18,6 +18,7 @@ gde-platform = { path = "crates/gde-platform" }
 gde-net = { path = "crates/gde-net" }
 gde-ui = { path = "crates/gde-ui" }
 gde-pob = { path = "crates/gde-pob" }
+gde-win32 = { path = "crates/gde-win32" }
 # Mesmos padrões do app em Electron, para o porte ser mecânico. Sem olhar-adiante: onde o TypeScript usa
 # `(?!...)`, a borda é conferida à mão.
 regex = "1"
@@ -62,6 +63,11 @@ open = { version = "5", features = ["shellexecute-on-windows"] }
 # junto, sem depender do LuaJIT do sistema), no modo seguro (`Lua::new`, sem `unsafe`). MIT, como o LuaJIT; medido na sonda
 # da Fase C1 (`docs/PLANO_COMPARADOR_POB2.md`, "Andamento").
 mlua = { version = "0.12.3", features = ["luajit", "vendored"] }
+# Camada Windows (Fase 4, `docs/MIGRACAO_RUST.md`). O ícone na área de notificação (`tray-icon`, da Tauri, MIT ou
+# Apache-2.0); a 0.24 é a última que compila com o `rust-version` do workspace (a 0.25 pede o 1.90). O idioma da
+# interface do Windows na 1ª abertura (`sys-locale`, MIT ou Apache-2.0: já vinha no projeto por dependências do iced).
+tray-icon = { version = "0.24", default-features = false }
+sys-locale = "0.3"
 
 # ─────────────────────────── lints do workspace ───────────────────────────
 # O clippy já passava limpo por disciplina de quem escreve. Daqui em diante é a máquina que cobra:

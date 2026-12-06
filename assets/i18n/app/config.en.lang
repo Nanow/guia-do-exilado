@@ -43,6 +43,13 @@ set.hk.system.2 = The keys on this screen still count for Help and for when the 
 set.hk.more = Other actions by hotkey
 set.hk.script.d = The script in the Guide's folder creates the COSMIC shortcuts for you (F6 to F10, plus Ctrl+D and Ctrl+Alt+D for prices), and only touches the lines that call the Guide.
 
+# ── hotkeys: the Windows mode ──
+set.hk.mode.registered = Windows hotkey
+set.hk.mode.registered.d = Windows tells the Guide when you press a combination below, only while PoE 2 is focused. The Guide doesn't read the keyboard.
+set.hk.win = How hotkeys work on Windows
+set.hk.win.1 = The combinations on this screen are registered with Windows only while PoE 2 is focused (the ones that move through the guide, pause and show the HUD also work with the Guide in front). Otherwise the keys stay with the other programs.
+set.hk.win.2 = A registered key doesn't reach the game: the omnikey's CapsLock, for example, doesn't toggle. ESC is the exception: tapped, the Guide hands it back to the game; held, it opens the Guide.
+
 # ── hotkeys: warnings ──
 set.hk.noInput = The Guide cannot read the keyboard
 set.hk.noInput.d = The system refused to let it read /dev/input, so no hotkey reaches the Guide in this mode.
@@ -68,6 +75,7 @@ hotkey.reject.duplicate = repeated combination
 hotkey.reject.nodevice = no keyboard has that key
 hotkey.reject.noaccess = no permission on /dev/input
 hotkey.reject.compositor = the system shortcut does not tell when the key is released
+hotkey.reject.taken = another program already uses this combination
 
 # ── price ──
 set.group.price = Price check

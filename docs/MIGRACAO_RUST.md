@@ -307,9 +307,10 @@ Calculator, o resto do Craft, as próximas etapas da checagem de preço) não s�
 
 ### Fase 4 — Windows · G
 
-A antiga Fase 8, pulada em 02/12/2026. **Quem joga no Windows continua na 0.6.0 em Electron** até esta fase fechar. Desde a
-troca de mantenedor os dois públicos não se cruzam: o atualizador do Guia em Rust lê as Releases de
-`Nanow/guia-do-exilado`, e o da 0.6.0 lê as do repositório de antes.
+A antiga Fase 8, pulada em 02/12/2026. **A 0.9.0 (06/12/2026) é a primeira versão em Rust para o Windows, em
+teste**; quem preferir continua na 0.6.0 em Electron, que lê a mesma config. Desde a troca de mantenedor os dois
+públicos não se cruzam: o atualizador do Guia em Rust lê as Releases de `Nanow/guia-do-exilado`, e o da 0.6.0 lê as do
+repositório de antes.
 
 **Onde está (05/12/2026):** a camada do Windows existe e foi conferida num Windows 11 de verdade, **sem o jogo** (ramo
 `windows-primeira-rodada`). O app abre com bandeja, foco, atalhos e overlays, e a aba PoB2 compara itens com o PoB2
@@ -385,7 +386,9 @@ instalado. Falta tudo o que só o jogo mostra: passo 8 e [TESTES_PENDENTES.md](T
    `msvcbuild.bat` do LuaJIT chama o `minilua` sem `.\`, então falha onde a variável `NoDefaultCurrentDirectoryInExePath`
    está ligada (o terminal do Claude Code a liga): a primeira compilação de cada perfil vai num PowerShell comum, ou com a
    pasta do erro (`target\<perfil>\build\mlua-sys\<hash>\out\luajit-build\src`) no `PATH` daquele comando. O
-   `.github/workflows/windows.yml` nunca rodou. **O lado do Linux, conferido do Windows** (06/12/2026): o clippy com
+   `.github/workflows/windows.yml` rodou pela primeira vez no GitHub em 06/12/2026, sem falha, e o `linux.yml`
+   compilou e testou a camada do Windows num Linux no mesmo dia. **O lado do Linux, conferido do Windows**
+   (06/12/2026): o clippy com
    `--target x86_64-unknown-linux-gnu` passa no `gde-platform`, `gde-core`, `gde-win32` e `xtask`, e achou um erro no
    `overlays/windowed.rs` (uma chamada só do Windows atrás de um `cfg!`, que o Linux não compilava), corrigido. O `gde-ui`
    não compila para Linux de lá (o `smithay-client-toolkit` pede o pkg-config, e o LuaJIT, um compilador C do Linux):
@@ -417,8 +420,9 @@ instalado. Falta tudo o que só o jogo mostra: passo 8 e [TESTES_PENDENTES.md](T
    dentro. O instalador saiu lá em 06/12/2026 (30,5 MB, NSIS 3.13), depois de os caminhos do `.nsi` trocarem `/` por
    `\` (com `/`, o `File` do NSIS no Windows não achava o `LICENSE`). No mesmo dia, os dois entraram na pipe: o
    `windows.yml` (Windows Server 2022, cuja imagem traz o NSIS; a do 2025 não traz) gera os pacotes, e o `release.yml`
-   o roda junto com o do Linux e põe os seis no rascunho, com um `SHA256SUMS` só. Falta: rodar isso no GitHub, conferir
-   o instalador (instalar, atalhos, desinstalar) e decidir a assinatura do `.exe`.
+   o roda junto com o do Linux e põe os seis no rascunho, com um `SHA256SUMS` só. Rodou na tag `v0.9.0`
+   (06/12/2026), a primeira Release com os dois `.exe`. Falta: conferir o instalador publicado (instalar, atalhos,
+   desinstalar) e decidir a assinatura do `.exe`.
 7. [x] **A arquitetura pronta para o Windows** (revisão de 03/12/2026, a pedido): as oito propostas da `ARQUITETURA.md`,
    "Para o Windows", feitas no mesmo dia. Uma delas resolveu a dúvida da pasta da config: o `productName` "Guia do
    Exilado" do empacotador antigo pode ter levado a 0.6.0 para `%APPDATA%\Guia do Exilado`, em vez de

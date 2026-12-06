@@ -21,9 +21,9 @@ próprio, listado em "Onde está cada coisa".
    chegando ao Guia. O que falta conferir: [TESTES_PENDENTES.md](TESTES_PENDENTES.md).
 4. **Testes:** `cargo test --workspace --tests` com 1.491 testes passando (3 ignorados), e `cargo clippy --workspace --all-targets -- -D
    warnings` limpo (05/12/2026, no Linux, no ramo `divida-tecnica`). No Windows 11, com a camada nova: 1.468 passando (3
-   ignorados; os do Linux não rodam lá) e o clippy limpo (05/12/2026). **A camada nova não rodou num Linux:** de lá do
-   Windows, só o clippy para Linux do `gde-platform`, `gde-core`, `gde-win32` e `xtask` (06/12/2026); o `gde-ui` e os
-   testes ficam para o workflow "Linux" ou o Pop!_OS.
+   ignorados; os do Linux não rodam lá) e o clippy limpo (05/12/2026). **No GitHub, em 06/12/2026:** os workflows
+   "Linux" e "Windows" passaram no `main` (clippy, testes e os pacotes; a primeira vez da camada do Windows compilada e
+   testada num Linux, e a primeira do `windows.yml`), e de novo na tag `v0.9.0`.
 5. **Mantido por Nanow desde 02/12/2026**, em `github.com/Nanow/guia-do-exilado`. O atualizador lê as Releases daqui, e não
    as do app 0.6.0 em Electron: publicar aqui não afeta quem usa aquele app no Windows. Subir só quando o mantenedor mandar.
 
@@ -109,8 +109,8 @@ A pedido, num Windows 11 de verdade e sem o jogo instalado (o que só o jogo mos
 - **O `.exe`:** a versão nas Propriedades do arquivo (`VERSIONINFO`) e o C runtime dentro (`crt-static`), o que acabou com
   o aviso `LNK4098` e com a dependência do `VCRUNTIME140.dll`. O `cargo xtask pacotes` gerou o portátil lá (59 MB), que
   abre, e em 06/12/2026 o instalador (30,5 MB, NSIS 3.13), depois de os caminhos do `.nsi` passarem a usar `\`.
-- **Os dois `.exe` na Release (06/12/2026):** o `windows.yml` agora gera os pacotes, e o `release.yml` o roda junto com
-  o do Linux e põe os seis no rascunho. **Nunca rodou no GitHub.**
+- **Os dois `.exe` na Release (06/12/2026):** o `windows.yml` gera os pacotes, e o `release.yml` o roda junto com o do
+  Linux e põe os seis no rascunho. Rodou na tag `v0.9.0`, a primeira Release com o Windows.
 - **Conferido lá:** a instância única pelo named pipe, o `.exe` de release sem console, a aba PoB2 com o PoB2 da máquina
   (as builds no OneDrive, o caminho agora com uma barra só) e a comparação de um item pelo processo `--pob`.
 - **O travamento na troca do idioma do teclado (06/12/2026):** a janela escondida do OpenGL do wgpu nunca respondia ao
@@ -177,9 +177,9 @@ vez da "(Local)". Hoje 856 de 858 linhas acham; as duas que sobram o site não t
 
 ## Próximos passos
 
-- **Windows:** a camada entrou em 05/12/2026 (seção acima). Falta usá-la com o jogo ([TESTES_PENDENTES.md](TESTES_PENDENTES.md),
-  seção 8), conferir o instalador (instalar, atalhos, desinstalar), rodar o `windows.yml` no GitHub à mão antes da
-  próxima tag (ele agora segura o rascunho da Release se falhar) e decidir a assinatura do `.exe`. O caminho inteiro, as
+- **Windows:** a camada entrou em 05/12/2026 e saiu na 0.9.0 (seção acima). Falta usá-la com o jogo
+  ([TESTES_PENDENTES.md](TESTES_PENDENTES.md), seção 8), conferir o instalador publicado (instalar, atalhos,
+  desinstalar), ver o atualizador do Windows na próxima versão e decidir a assinatura do `.exe`. O caminho inteiro, as
   decisões e o histórico estão na Fase 4 do [plano da migração](MIGRACAO_RUST.md); a arquitetura, em
   [ARQUITETURA.md](ARQUITETURA.md), "Para o Windows".
 - **Comparador com o PoB2:** a C6 no jogo, com o mantenedor ([TESTES_PENDENTES.md](TESTES_PENDENTES.md), seção 9; os

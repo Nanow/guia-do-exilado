@@ -5,8 +5,8 @@ faz no sistema e na rede, em [SEGURANCA.md](SEGURANCA.md) e [PRIVACIDADE.md](PRI
 [STATUS.md](STATUS.md).
 
 O app é Rust puro: sem navegador embutido, sem JavaScript, sem runtime. Um executável só, com fontes, dados, ilustrações e
-ícones dentro. Hoje roda **só no Linux**; a camada do Windows existe, mas ainda não foi usada com o jogo (ver
-[LIMITACOES.md](LIMITACOES.md)).
+ícones dentro. Roda no **Linux** e, desde a 0.9.0, no **Windows**, ainda em teste: com o jogo, só a tela de login e uma
+checagem de preço (ver [LIMITACOES.md](LIMITACOES.md)).
 
 ## Camadas
 
@@ -273,7 +273,7 @@ GitHub que traz o NSIS): clippy, testes, o `-portatil.exe` e o `-instalador.exe`
 as duas quando chega uma tag `vX.Y.Z`, ao mesmo tempo, junta os seis pacotes com um `SHA256SUMS` só e cria a Release como
 **rascunho**, que o mantenedor publica à mão (passo a passo em [REGRAS.md](REGRAS.md), seção 1.1).
 
-O `windows.yml` nunca rodou no GitHub (o Windows entrou no `release.yml` em 06/12/2026). Num Windows 11, à mão, o clippy e
+O `windows.yml` rodou no GitHub em 06/12/2026, à mão e na tag `v0.9.0`, sem falha. Num Windows 11, à mão, o clippy e
 os testes passam (05/12/2026), e o `cargo xtask pacotes` gera os dois `.exe` (06/12/2026). No Linux a conferência é cruzada:
 `cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu -- -D warnings`, com o alvo instalado pelo `rustup`
 e o `gcc-mingw-w64-x86-64` (o `ring` da conexão segura tem código em C), e os testes compilados para Windows rodam no Wine

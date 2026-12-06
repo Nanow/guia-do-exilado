@@ -5,9 +5,10 @@ ferramenta como o Guia do Exilado. **Não é aconselhamento jurídico** e não s
 as páginas oficiais: em caso de dúvida, vale o texto original (e ele muda com o tempo).
 Anotado em 28/11/2026. Complementa o [SEGURANCA.md](SEGURANCA.md).
 
-As seções 1 a 6 são sobre as regras. A auditoria de 02/12/2026 confere contra elas o app em Rust, que hoje roda só no
-Linux; a camada do Windows (05/12/2026, ainda sem uso com o jogo) está no fim da auditoria. As auditorias de 29 e 30/11/2026 eram do app em Electron (0.6.0), que só existe no git e continua sendo o app de
-quem joga no Windows; o que elas acharam e decidiram está no fim da auditoria nova.
+As seções 1 a 6 são sobre as regras. A auditoria de 02/12/2026 confere contra elas o app em Rust, que na época rodava só
+no Linux; a camada do Windows (05/12/2026, na Release desde a 0.9.0, ainda em teste) está no fim da auditoria. As
+auditorias de 29 e 30/11/2026 eram do app em Electron (0.6.0), que só existe no git e que quem preferir continua usando
+no Windows; o que elas acharam e decidiram está no fim da auditoria nova.
 
 ## Fontes
 

@@ -28,3 +28,14 @@ Notas do que já está no código mas ainda não saiu numa versão. Quando o man
   Guia, `--pob`, com acesso só de leitura à pasta do programa do PoB2). O executável fica maior com o LuaJIT dentro (não
   medido no de release).
 - **Não testado no jogo.** Conferido com testes, com capturas da subaba e com o PoB2 0.23.1 desta máquina.
+
+## A pasta do jogo nas Configurações (06/12/2026)
+
+- Quando o Guia não acha o jogo sozinho, **Configurações → Integração com o jogo** mostra o campo **Onde o jogo foi
+  instalado**, mesmo com a detecção automática ligada. Vale a pasta da instalação (a que tem a pasta `logs` dentro), a
+  própria pasta `logs`, o `Client.txt` ou o `PathOfExile.exe`; as aspas do "Copiar como caminho" do Windows saem
+  sozinhas. Antes o campo só aparecia com a detecção desligada e pedia o caminho do arquivo.
+- Sem `Client.txt` no caminho, nada é gravado e um aviso diz por quê (pasta errada, ou o jogo nunca abriu dali).
+- Na config vai sempre o arquivo (`log.file`), o mesmo que a 0.6.0 em Electron lê.
+- O "Client.txt não encontrado" da barra de baixo agora leva direto a esse campo.
+- **Não testado no jogo.** Conferido com testes e com a captura da tela, num Windows sem o jogo instalado.

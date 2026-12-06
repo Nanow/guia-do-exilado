@@ -81,6 +81,9 @@ cargo run -p gde-platform --example log                     # o Client.txt desta
 
 - [ ] Clique e rolagem em Guias, Builds, Economia, Ferramentas, Configurações e Ajuda (só foram vistas em captura).
 - [ ] O caminho do `Client.txt` escrito à mão; o `Client.txt` dentro do prefixo do Proton (nesta máquina só havia o da Steam).
+- [ ] A pasta do jogo escrita em Integração com o jogo → **Onde o jogo foi instalado** (o campo que aparece quando nada é
+      achado): o Guia passa a ler o `Client.txt` de dentro dela, e o aviso aparece numa pasta sem log. O clique no
+      "Client.txt não encontrado" da barra de baixo abrindo essa seção.
 - [ ] O (!) do cabeçalho clicado (sem acesso ao teclado, atalho em conflito, jogo não encontrado).
 - [ ] **Craft, Flux:** desde 02/12/2026 o simulador troca todas as resistências (o texto do jogo diz "all"), e o item pode
       sair com duas da mesma. É o que o jogo faz? E com o item já tendo a resistência de destino?

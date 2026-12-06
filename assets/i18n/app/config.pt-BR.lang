@@ -21,8 +21,12 @@ set.overlays.keys = Os menus de regex e de macros abrem pelo atalho (Configuraç
 # ── integração com o jogo ──
 set.group.log = Client.txt
 set.group.match = Personagem e janela
-set.log.path.ph = /caminho/até/logs/Client.txt
-set.log.path.d = Escolha um dos arquivos achados ou escreva o caminho. Enter salva.
+set.log.path.ph = /caminho/até/Path of Exile 2
+set.log.path.ph.win = D:\\Jogos\\Path of Exile 2
+set.log.path.d = Escolha um dos arquivos achados ou escreva a pasta onde o jogo foi instalado (ou o caminho do Client.txt). Enter salva.
+set.log.path.missing = Não há Client.txt nesse caminho. Confira se é a pasta do jogo, a que tem a pasta logs dentro. Se o jogo nunca abriu nessa instalação, abra uma vez: ele cria o arquivo.
+set.log.where = Onde o jogo foi instalado
+set.log.where.d = O Guia não achou o jogo sozinho. Escreva ou cole a pasta da instalação, a que tem a pasta logs dentro. Enter salva.
 set.game.note = O Guia só lê o Client.txt e o nome da janela em foco. Nada disso sai do seu computador.
 
 # ── atalhos: o modo no Linux ──

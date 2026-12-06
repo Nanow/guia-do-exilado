@@ -5,11 +5,13 @@ O que o app em Rust não faz, ou faz pela metade, e por quê. O que ainda precis
 
 ## Sistema
 
-- **Só Linux, por enquanto.** A camada do Windows existe desde 05/12/2026 e abre num Windows 11 com bandeja, foco, atalhos
-  e overlays, mas **nunca foi usada com o jogo** ([Fase 4 do plano da migração](MIGRACAO_RUST.md#fase-4--windows--g)):
-  quem joga no Windows continua com a versão 0.6.0, em Electron, até ela fechar. Fora do Linux e do Windows, o app abre só
-  a janela, sem bandeja, foco do jogo, atalhos nem overlays.
-- **Pacotes só para x86_64**, com glibc 2.35 ou mais nova (Ubuntu 22.04, Debian 12, Fedora 36 em diante).
+- **Windows em teste.** A camada do Windows existe desde 05/12/2026 e saiu na 0.9.0 (o `-portatil.exe` e o
+  `-instalador.exe`), mas com o jogo só foi usada na tela de login e numa checagem de preço
+  ([Fase 4 do plano da migração](MIGRACAO_RUST.md#fase-4--windows--g)). Quem preferir continua com a versão 0.6.0, em
+  Electron, que lê a mesma config. Os `.exe` não são assinados, e o Windows pode avisar antes de abrir. Fora do Linux e do
+  Windows, o app abre só a janela, sem bandeja, foco do jogo, atalhos nem overlays.
+- **Pacotes só para x86_64**: no Linux, com glibc 2.35 ou mais nova (Ubuntu 22.04, Debian 12, Fedora 36 em diante); no
+  Windows, 10 ou 11.
 - **Overlays em janela comum onde não há `wlr-layer-shell`** — o GNOME é o caso conhecido. O app detecta, registra no
   `debug.log` e abre os overlays como janelas comuns sempre por cima, pelo X11 (o XWayland, onde o jogo também roda). Sem a
   região de clique: com um botão à vista, a janela inteira recebe o clique. **Nunca foi testado no GNOME**; sem X11, não
@@ -88,11 +90,13 @@ Como funciona: [funcionalidades/comparador.md](funcionalidades/comparador.md).
 - **A pasta de builds trocada nas opções do PoB2** ("Build save path") não é acompanhada: ela fica no `Settings.xml`, que
   guarda o login do jogador e que o Guia nunca abre. Fora isso, o Guia acha as pastas de builds conhecidas.
 - **Memória:** com o PoB2 aberto, uns 300 MB a mais, num processo à parte que fecha sozinho depois de 5 minutos parado.
-- **Windows:** o motor compila para o Windows, mas nunca rodou lá.
+- **Windows:** o motor rodou lá só fora do jogo, comparando um item com uma build do PoB2 da máquina.
 
 ## Atualização
 
-- **Só o AppImage se atualiza sozinho.** O `.deb`, o `.rpm` e o `.tar.gz` só avisam que há versão nova; quem instala é o
-  gerenciador de pacotes ou o jogador.
+- **Só o AppImage e os dois do Windows se atualizam sozinhos** (o portátil e o instalado baixam o `-portatil.exe` e trocam o
+  `.exe`). O `.deb`, o `.rpm` e o `.tar.gz` só avisam que há versão nova; quem instala é o gerenciador de pacotes ou o
+  jogador.
 - **O atualizador nunca rodou de ponta a ponta:** a 0.7.0 e a 0.8.0 têm AppImage, mas ninguém abriu o AppImage da 0.7.0
-  para ver se ele acha a 0.8.0, baixa, confere e se troca.
+  para ver se ele acha a 0.8.0, baixa, confere e se troca. No Windows, a 0.9.0 é a primeira com `.exe`: a troca só pode
+  ser vista a partir da versão seguinte.

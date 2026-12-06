@@ -1,7 +1,7 @@
 # Estado do projeto
 
-Última atualização: 05/12/2026 · app em **Rust**, só Linux (Windows a caminho) · versão **0.8.0** (04/12/2026: tag `v0.8.0`,
-Release pelo `release.yml`; a primeira do app em Rust foi a 0.7.0, em 03/12/2026).
+Última atualização: 06/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.0** (06/12/2026: tag `v0.9.0`,
+Release pelo `release.yml`, a primeira com o Windows; a primeira do app em Rust foi a 0.7.0, em 03/12/2026).
 
 Ponto de partida para retomar o trabalho, inclusive num chat novo. **Mantenha-o curto**: o que não for estado atual tem lugar
 próprio, listado em "Onde está cada coisa".
@@ -12,9 +12,10 @@ próprio, listado em "Onde está cada coisa".
    checagem de preço e o atualizador da 0.6.0 foram portados, mais os pacotes Linux. Três funções ficaram fora de propósito:
    a transmissão no OBS, o selo da live e os endereços fixos do autor (Twitch, YouTube, Discord, GitHub, docs). **Guias e
    Builds estão ocultas** desde 02/12/2026, a pedido: fora do cabeçalho, com o código e os dados no lugar (`Tab::HIDDEN`).
-2. **Só Linux, com o Windows a caminho.** Quem joga no Windows continua na 0.6.0 em Electron. A camada do Windows entrou
-   em 05/12/2026 (ramo `windows-primeira-rodada`, em PR desde 06/12/2026) e abre num Windows 11 com bandeja, foco, atalhos
-   e overlays, **sem ter sido usada com o jogo** ([MIGRACAO_RUST.md](MIGRACAO_RUST.md), Fase 4).
+2. **Linux e, desde a 0.9.0, Windows em teste.** A camada do Windows entrou em 05/12/2026 e abre num Windows 11 com
+   bandeja, foco, atalhos e overlays; com o jogo, só foi usada na tela de login e numa checagem de preço
+   ([MIGRACAO_RUST.md](MIGRACAO_RUST.md), Fase 4). A 0.9.0 é a primeira Release com o `-portatil.exe` e o `-instalador.exe`;
+   quem preferir continua na 0.6.0 em Electron, que lê a mesma config.
 3. **Pouco foi usado dentro do jogo:** o HUD, em 01/12/2026 (aparecer por cima do jogo, as setas, fechar e religar,
    arrastar, o foco indo e voltando), e em 03/12/2026 duas checagens de preço, o menu de regex e os atalhos do sistema
    chegando ao Guia. O que falta conferir: [TESTES_PENDENTES.md](TESTES_PENDENTES.md).

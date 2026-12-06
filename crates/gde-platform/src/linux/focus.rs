@@ -206,7 +206,8 @@ impl X11Focus {
         let fullscreen = janela.is_some_and(|janela| {
             self.is_fullscreen(janela) || area.is_some_and(|area| covers(area, monitor.screen))
         });
-        Some(GamePlace { monitor: monitor.name.clone(), screen: monitor.screen, fullscreen })
+        // Com o jogo cobrindo o monitor, o Wine prende o ponteiro: o clique não chega aos overlays.
+        Some(GamePlace { monitor: monitor.name.clone(), screen: monitor.screen, clicks_blocked: fullscreen })
     }
 
     /// Onde o mouse está, em pixels da área de trabalho.

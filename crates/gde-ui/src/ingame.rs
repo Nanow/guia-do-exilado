@@ -67,8 +67,8 @@ pub struct Scene<'a> {
     /// O monitor do jogo, e o nome dele.
     pub screen: Screen,
     pub monitor: &'a str,
-    /// O jogo prende o mouse: o clique não chega aos overlays.
-    pub fullscreen: bool,
+    /// O clique não chega aos overlays (`GamePlace::clicks_blocked`, que só o Linux liga): eles mandam usar as teclas.
+    pub clicks_blocked: bool,
     /// O jogo está em foco (ou um menu nosso está por cima dele).
     pub focused: bool,
 }
@@ -321,7 +321,7 @@ impl InGame {
                 self.expecting = None;
                 self.item = None;
                 let spot = spot(platform, scene);
-                self.effects.push(Effect::Price { text, locked, spot, blocked: scene.fullscreen });
+                self.effects.push(Effect::Price { text, locked, spot, blocked: scene.clicks_blocked });
             }
             // O jogo não copiou um item (mouse em lugar vazio): o pedido acaba aqui, e nada abre.
             return;
@@ -335,7 +335,7 @@ impl InGame {
                 self.expecting = None;
                 self.item = None;
                 let spot = spot(platform, scene);
-                self.effects.push(Effect::Pob { text, spot, blocked: scene.fullscreen });
+                self.effects.push(Effect::Pob { text, spot, blocked: scene.clicks_blocked });
             }
             return;
         }
@@ -362,7 +362,7 @@ impl InGame {
             names: scene.config.ui.game_names,
             motion: scene.config.motion(),
             spot: spot(platform, scene),
-            clicks_blocked: scene.fullscreen,
+            clicks_blocked: scene.clicks_blocked,
             build,
         };
         self.item = Some(OpenItem { item, raw, expanded, since: scene.now, rect: None, frame });
@@ -940,7 +940,7 @@ pub(crate) mod testes {
         config: AppConfig,
         dados: GameData,
         agora: Instant,
-        tela_cheia: bool,
+        sem_clique: bool,
     }
 
     impl Mesa {
@@ -958,7 +958,7 @@ pub(crate) mod testes {
                 config: gde_core::config::prepare(None, UiLang::PtBr).config,
                 dados: GameData::load().unwrap(),
                 agora: Instant::now(),
-                tela_cheia: false,
+                sem_clique: false,
             };
             mesa.volta();
             mesa
@@ -973,7 +973,7 @@ pub(crate) mod testes {
                 view: self.dados.view(self.config.ui.lang, self.config.ui.game_names),
                 screen: Screen::new(1920, 1080),
                 monitor: "DP-1",
-                fullscreen: self.tela_cheia,
+                clicks_blocked: self.sem_clique,
                 focused: focado,
             };
             acao(&mut self.jogo, &mut self.sistema, &cena)
@@ -1764,9 +1764,9 @@ pub(crate) mod testes {
     }
 
     #[test]
-    fn em_tela_cheia_o_popup_avisa_que_o_clique_nao_chega() {
+    fn sem_clique_o_popup_avisa_que_o_clique_nao_chega() {
         let mut mesa = Mesa::nova();
-        mesa.tela_cheia = true;
+        mesa.sem_clique = true;
         mesa.sistema.copia(ARMADURA);
         mesa.anda(200);
         assert!(mesa.jogo.item_frame().unwrap().clicks_blocked);

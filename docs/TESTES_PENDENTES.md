@@ -148,7 +148,10 @@ instalado (oficial 0.23.1, builds no OneDrive). Para testar no jogo, o `debug.lo
       fecham quando outro programa vem para a frente.
 - [ ] **Os overlays por cima do jogo:** o clique atravessando até o jogo fora dos botões do HUD; os menus de regex e de
       macros pegando o teclado e devolvendo o foco; a janela de preço, o popup de item e os widgets; o arrasto do HUD; a
-      escala de tela acima de 100% (125%, 150%) e dois monitores com escalas diferentes; o jogo em tela cheia sem bordas.
+      escala de tela acima de 100% (125%, 150%) e dois monitores com escalas diferentes.
+- [ ] **O clique no HUD com o jogo em tela cheia sem bordas,** dentro de uma área: um clique de verdade na seta, no "Ver
+      rota" e no X. Em 06/12/2026, com o jogo na tela de login, o HUD apareceu por cima sem o aviso de "o jogo prende o
+      mouse", e o Windows mandava ao Guia o clique nesses botões; ninguém clicou, e o jogo não passou do login.
 - [ ] **O som do alarme** (`PlaySound`): nunca foi ouvido.
 - [ ] **A bandeja:** o clique mostra e esconde, o menu Abrir e Sair, o ícone nítido a 125% e 150%, e o menu mudando de
       idioma com a interface.
@@ -177,7 +180,7 @@ Antes de começar: na aba **PoB2 → Comparar**, escolher a build (o PoB2 do Fla
       outro item que cabe em dois slots) mostra o outro slot. Os números batem com os do PoB2 aberto, com o mesmo item?
 - [ ] **A primeira comparação da sessão:** o PoB2 leva alguns segundos para abrir e carregar a build. O card espera sem
       travar o jogo? Quanto tempo levou?
-- [ ] **O card em tela cheia sem bordas:** aparece com a tecla (o clique não chega, como no HUD).
+- [ ] **O card em tela cheia sem bordas, no Linux:** aparece com a tecla (o clique não chega, como no HUD).
 - [ ] **O popup da omnikey, "Na sua build":** "Comparar no PoB2" mostra o card; "Buscar upgrade" abre a janela do Guia na
       subaba, com o slot do item. Em tela cheia, aparece o aviso com a tecla?
 - [ ] **A subaba Buscar upgrade:** uma busca de capacete e uma de anel pelo botão **Buscar upgrades**, com preço máximo. O

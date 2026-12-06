@@ -166,9 +166,10 @@ pub struct GamePlace {
     pub monitor: String,
     /// O retângulo do monitor, em pixels da área de trabalho.
     pub screen: Screen,
-    /// O jogo cobre o monitor inteiro. No Linux é quando o clique **não chega** aos overlays: o Wine
-    /// prende o ponteiro (medido em 30/11/2026).
-    pub fullscreen: bool,
+    /// O clique **não chega** aos overlays por cima do jogo, e eles mandam usar as teclas. Cada sistema diz quando: no
+    /// Linux, com o jogo cobrindo o monitor, o Wine prende o ponteiro (medido em 30/11/2026); no Windows o clique chega
+    /// mesmo assim (medido em 06/12/2026, com o PoE2 em janela sem bordas do tamanho do monitor).
+    pub clicks_blocked: bool,
 }
 
 /// Quantas cópias já houve nesta sessão. Só conta: o que foi copiado não vem junto.

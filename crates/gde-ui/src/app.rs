@@ -744,7 +744,7 @@ impl App {
             view: self.progress.view(&self.config),
             screen: self.screen,
             monitor: self.place.as_ref().map_or("", |place| place.monitor.as_str()),
-            fullscreen: self.place.as_ref().is_some_and(|place| place.fullscreen),
+            clicks_blocked: self.place.as_ref().is_some_and(|place| place.clicks_blocked),
             focused: self.foreground.poe_focused,
         };
         act(&mut self.ingame, platform.as_mut(), &scene);
@@ -1294,7 +1294,7 @@ impl App {
             // Os alarmes da aba Ferramentas: até três, no rodapé.
             alarms: self.desk.hud_alarms(now_ms() as f64),
         });
-        snap.clicks_blocked = self.place.as_ref().is_some_and(|place| place.fullscreen);
+        snap.clicks_blocked = self.place.as_ref().is_some_and(|place| place.clicks_blocked);
         Some(HudFrame {
             snap,
             lang: self.config.ui.lang,
@@ -2729,7 +2729,7 @@ mod tests {
             ..Default::default()
         };
         app.screen = overlay::Screen::new(2560, 1440);
-        app.place = Some(GamePlace { monitor: "DP-1".into(), screen: app.screen, fullscreen: false });
+        app.place = Some(GamePlace { monitor: "DP-1".into(), screen: app.screen, clicks_blocked: false });
         app.sync_hud();
         (app, palco, dir)
     }
@@ -3080,9 +3080,9 @@ mod tests {
     }
 
     #[test]
-    fn em_tela_cheia_o_hud_avisa_que_o_clique_nao_chega() {
+    fn sem_clique_o_hud_avisa_que_o_clique_nao_chega() {
         let (mut app, palco, dir) = app_jogando("hud-cheia");
-        app.place = Some(GamePlace { monitor: "DP-1".into(), screen: app.screen, fullscreen: true });
+        app.place = Some(GamePlace { monitor: "DP-1".into(), screen: app.screen, clicks_blocked: true });
         app.sync_hud();
         assert!(palco.visto().unwrap().snap.clicks_blocked);
         let _ = std::fs::remove_dir_all(&dir);

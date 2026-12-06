@@ -21,6 +21,8 @@ O que o app em Rust não faz, ou faz pela metade, e por quê. O que ainda precis
 
 ## Modo de tela do jogo
 
+No Linux:
+
 | Modo do PoE 2 | Overlays aparecem | HUD clicável |
 | --- | --- | --- |
 | Janela comum | sim | **sim** |
@@ -30,6 +32,10 @@ O que o app em Rust não faz, ou faz pela metade, e por quê. O que ainda precis
 O app avisa quando o jogo está num modo que impede o clique. Toda ação importante também existe como atalho, que funciona em
 qualquer modo. Duas saídas para o clique em fullscreen sem bordas foram testadas e falharam (overlay como janela X11, ajuste
 do Wine); passar o foco ao app por um atalho antes de clicar ficou como ideia, não testada.
+
+No Windows, o clique chega também em fullscreen sem bordas, que é o modo em que o PoE 2 abre de saída: medido em
+06/12/2026 com o jogo na tela de login, o Windows entrega ao HUD o clique nos botões, e o jogo não prende o ponteiro. Por
+isso o aviso de que o clique não chega só aparece no Linux.
 
 ## Atalhos
 

@@ -39,3 +39,12 @@ Notas do que já está no código mas ainda não saiu numa versão. Quando o man
 - Na config vai sempre o arquivo (`log.file`), o mesmo que a 0.6.0 em Electron lê.
 - O "Client.txt não encontrado" da barra de baixo agora leva direto a esse campo.
 - **Não testado no jogo.** Conferido com testes e com a captura da tela, num Windows sem o jogo instalado.
+
+## O clique por cima do jogo no Windows (06/12/2026)
+
+- No Windows, com o jogo em tela cheia sem bordas (o modo em que ele abre), o HUD dizia "Em tela cheia o jogo prende o
+  mouse", e o popup de item, a janela de preço e o card do PoB2 trocavam os botões pelas teclas. Isso é do Wine, no Linux.
+  No Windows o clique chega: o aviso sumiu e os botões voltam a valer.
+- Medido com o PoE2 aberto na tela de login, num monitor de 2560x1440: o HUD por cima do jogo, o Windows mandando ao
+  Guia o clique na seta, no "Ver rota" e no X, e o jogo sem prender o ponteiro. **Sem clique de verdade e sem entrar
+  numa área.**

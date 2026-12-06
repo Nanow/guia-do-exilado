@@ -377,8 +377,10 @@ instalado. Falta tudo o que só o jogo mostra: passo 8 e [TESTES_PENDENTES.md](T
    (05/12/2026).
 4. [x] **Overlays em janela comum** (05/12/2026): abertos pelo `start_system`, sem roubar o foco. Conferido com o exemplo
    (`cargo run -p gde-ui --example overlays -- janela`, monitor 2560x1440 a 100%): o HUD aparece no lugar e no tamanho
-   pedidos, com os cantos transparentes, e o foco fica onde estava. Falta conferir a escala acima de 100%, monitores com
-   escalas diferentes e o clique atravessando até o jogo.
+   pedidos, com os cantos transparentes, e o foco fica onde estava. Com o PoE2 aberto (06/12/2026, tela de login, janela
+   sem bordas do tamanho do monitor, o modo de saída do jogo): o HUD aparece por cima e o clique nos botões vai para o
+   Guia. O aviso de "o jogo prende o mouse", que é do Wine, deixou de aparecer no Windows (`GamePlace::clicks_blocked`).
+   Falta conferir a escala acima de 100%, monitores com escalas diferentes e o clique atravessando até o jogo.
 5. [x] **Peças pequenas** (05/12/2026): som do alarme (`PlaySound`), bandeja, versão no `.exe`, os textos novos nos dois
    idiomas (os atalhos do Windows, o jogo como administrador, o atalho já usado) e o idioma da primeira abertura.
 6. [ ] **Pacotes.** O `cargo xtask pacotes --sistema windows` gera o `Guia-do-Exilado-<versão>-portatil.exe` e o

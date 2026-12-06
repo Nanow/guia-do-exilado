@@ -138,11 +138,13 @@ impl Win32Focus {
             Some(janela) => gde_win32::system::monitor_of(janela.handle),
             None => gde_win32::system::primary_monitor(),
         }?;
-        let area = janela.as_ref().and_then(|janela| gde_win32::window::bounds(janela.handle));
         Some(GamePlace {
             monitor: monitor.name,
             screen: screen(monitor.bounds),
-            fullscreen: area.is_some_and(|area| covers(area, monitor.bounds)),
+            // O clique chega aos overlays mesmo com o jogo cobrindo o monitor. Medido em 06/12/2026 com o PoE2 aberto,
+            // no modo de saída dele (janela sem bordas do tamanho do monitor): o Windows entrega ao HUD o clique nos
+            // botões, e o jogo não prende o ponteiro. O "o jogo prende o mouse" é só do Wine.
+            clicks_blocked: false,
         })
     }
 
@@ -182,14 +184,6 @@ fn screen(bounds: Bounds) -> Screen {
     Screen { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }
 }
 
-/// A janela cobre o monitor inteiro (tela cheia ou janela sem bordas do tamanho dele).
-fn covers(area: Bounds, monitor: Bounds) -> bool {
-    area.x <= monitor.x
-        && area.y <= monitor.y
-        && area.x + area.width >= monitor.x + monitor.width
-        && area.y + area.height >= monitor.y + monitor.height
-}
-
 /// O mesmo arquivo, sem diferença de maiúsculas (o Windows não as diferencia nos caminhos).
 fn same_file(exe: &str, own: &std::path::Path) -> bool {
     own.to_str().is_some_and(|own| own.eq_ignore_ascii_case(exe))
@@ -201,11 +195,12 @@ mod tests {
     use crate::game_window::Host;
 
     #[test]
-    fn a_janela_que_cobre_o_monitor_e_tela_cheia() {
-        let monitor = Bounds { x: 1920, y: 0, width: 2560, height: 1440 };
-        assert!(covers(monitor, monitor));
-        assert!(covers(Bounds { x: 1910, y: -10, width: 2580, height: 1460 }, monitor), "a borda passa um pouco");
-        assert!(!covers(Bounds { x: 1920, y: 0, width: 2560, height: 1400 }, monitor), "a barra de tarefas à vista");
+    fn no_windows_o_clique_chega_aos_overlays() {
+        // Sem o jogo aberto vem o monitor principal; com ele, o monitor dele. Nos dois casos o clique chega (o jogo em
+        // janela sem bordas do tamanho do monitor foi medido em 06/12/2026). Numa máquina sem monitor não há o que ver.
+        if let Some(lugar) = Win32Focus::new().game_place(&GameMatcher::new(Host::Windows)) {
+            assert!(!lugar.clicks_blocked);
+        }
     }
 
     #[test]

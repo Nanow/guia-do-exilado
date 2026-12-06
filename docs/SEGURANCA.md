@@ -68,6 +68,7 @@ na 0.6.0 até ela ser usada com o jogo. A tabela acima é a do Linux; no Windows
 | Overlays | Janelas comuns sem borda, sempre por cima, que nascem escondidas e aparecem sem serem ativadas (`WS_EX_NOACTIVATE`), com o clique atravessando (`WS_EX_TRANSPARENT`) fora dos botões | Janelas próprias do app; não desenham dentro do jogo nem injetam nada |
 | Uma instância só | Named pipe, pelo crate `interprocess` | O mesmo recado curto do Linux |
 | Bandeja, som, links | `tray-icon`; `PlaySound` com o WAV; `ShellExecuteW` (crate `open`) | — |
+| Vídeo | Na abertura, define `WGPU_BACKEND=vulkan,dx12` no próprio ambiente, para o wgpu não criar a janela escondida do OpenGL, que travava o Guia na troca do idioma do teclado. Não recomeça o processo | Só o ambiente do próprio Guia (os overlays e os programas que ele abre herdam); com a variável já definida, nada muda |
 | `Client.txt` | As bibliotecas da Steam (a pasta do registro do usuário, `HKCU\Software\Valve\Steam`, e o `libraryfolders.vdf`) e as pastas da GGG e da Epic em cada unidade local | Só leitura; unidades de rede ficam de fora |
 
 ## O evdev e o teclado

@@ -60,6 +60,20 @@ Notas do que já está no código mas ainda não saiu numa versão. Quando o man
   ficou na frente o tempo todo, e as teclas entraram no registro e saíram com o menu. **Nenhuma tecla foi apertada de
   verdade no menu, e nenhuma macro foi escolhida no jogo.**
 
+## O Guia não trava mais na troca do idioma do teclado no Windows (06/12/2026)
+
+- No Windows, trocar o idioma do teclado (Alt+Shift, Win+Espaço) podia travar o Guia de vez: a janela parava de
+  responder, e nem o "Sair" da bandeja o fechava (só o Gerenciador de Tarefas). A causa era uma janela escondida que a
+  biblioteca de vídeo cria para o OpenGL e que nunca responde ao Windows. O Guia desenha pelo Vulkan ou pelo DirectX 12,
+  e agora o OpenGL fica de fora.
+- Quem definiu `WGPU_BACKEND` antes de abrir o Guia fica com a própria escolha. O `debug.log` diz na abertura qual valeu
+  (`vídeo: ...`).
+- Reproduzido no app de depuração, sem o jogo, mandando a cada Guia o pedido de troca de idioma que o Windows manda ao
+  programa da frente: com o OpenGL ligado à força, o Guia travou em segundos, na mesma mensagem do Guia instalado que
+  tinha travado; com a correção, trocou de idioma duas vezes e continuou respondendo, e a janela escondida do OpenGL
+  nem existe mais. Um Alt+Shift de verdade com outro programa na frente não travou nenhum dos dois. **O Alt+Shift com a
+  janela do Guia na frente, e com o jogo aberto, não foi testado.**
+
 ## De onde baixar o PoB2 (06/12/2026)
 
 - Quando o Guia não acha o Path of Building 2, **PoB2 → Comparar** mostra, junto do aviso, um botão que abre no navegador

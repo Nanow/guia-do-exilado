@@ -246,7 +246,8 @@ cargo test -p gde-importar                   # o importador, contra os dados de 
 | `GDE_USER_DATA` | Troca a pasta de dados, para não mexer na config de verdade |
 | `GDE_SNAPSHOT_DIR` + `GDE_TAB` | Modo captura: abre a aba, salva um PNG e fecha. `GDE_SECTION` escolhe a subtela; `GDE_SNAPSHOT_FRAME` e `GDE_SNAPSHOT_STEP`, o quadro |
 | `GDE_MOTION` | `live`, `subtle` ou `off`: força o ritmo das animações, para medir e capturar |
-| `GDE_AMBIENTE=0` | Desliga a escolha do driver de vídeo na abertura |
+| `GDE_AMBIENTE=0` | Desliga a escolha do driver de vídeo na abertura (Linux) |
+| `WGPU_BACKEND` | Do wgpu: quais interfaces gráficas usar. Definida, o Guia não a troca; sem ela, no Windows, vai `vulkan,dx12` (o OpenGL travava o Guia na troca do idioma do teclado) |
 | `ICED_BACKEND=tiny-skia` | Do iced: desenha sem placa de vídeo |
 
 Cada parte tem um exemplo que desenha em PNG, sem janela e sem rede (`cargo run -p gde-ui --example <nome> -- <pasta>`):

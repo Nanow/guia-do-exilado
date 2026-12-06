@@ -164,6 +164,11 @@ instalado (oficial 0.23.1, builds no OneDrive). Para testar no jogo, o `debug.lo
 - [ ] **O som do alarme** (`PlaySound`): nunca foi ouvido.
 - [ ] **A bandeja:** o clique mostra e esconde, o menu Abrir e Sair, o ícone nítido a 125% e 150%, e o menu mudando de
       idioma com a interface.
+- [ ] **A troca do idioma do teclado** (Alt+Shift ou Win+Espaço, com dois idiomas no Windows), com a janela do Guia aberta,
+      escondida na bandeja e com o jogo na frente: o Guia continua respondendo e o "Sair" fecha. Até 06/12/2026 isso
+      travava o Guia de vez (a janela escondida do OpenGL do wgpu, que saiu). Em 06/12/2026, mandando ao processo o
+      pedido de troca que o Windows manda ao programa da frente: com o OpenGL ligado à força o Guia travou, e com a
+      correção não. Um Alt+Shift de verdade, só com outro programa na frente (aí nem o antigo trava).
 - [ ] **O `Client.txt` achado sozinho** numa instalação da Steam (inclusive numa biblioteca em outro disco), do cliente da
       GGG e da Epic.
 - [ ] Os overlays em janela comum no **GNOME** (sem `wlr-layer-shell`, pelo XWayland): só foram conferidos no COSMIC,

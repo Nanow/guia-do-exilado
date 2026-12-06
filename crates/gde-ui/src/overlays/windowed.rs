@@ -17,7 +17,9 @@
 //! - **a âncora** não abre nada: o iced segura a conexão gráfica enquanto o processo vive.
 //!
 //! O iced multiplica pelo zoom da janela o tamanho que recebe, então o tamanho vai dividido por ele. As medidas são as
-//! da tela como o sistema as dá ao iced (no X11, pixels); com a escala de tela do Windows acima de 100%, conferir lá.
+//! da tela como o sistema as dá ao iced (no X11, pixels). No Windows, lugar e tamanho não passam pelo iced: vão em
+//! pixels de verdade pelo `gde-win32` ([`native::place`]), porque a conversão dele usa a escala do monitor onde a janela
+//! está, e não a do monitor para onde ela vai (com 125%, o HUD saía 25% maior; medido em 06/12/2026).
 
 use iced::{window, Color, Point, Size, Task};
 
@@ -49,15 +51,14 @@ const fn step_id(step: &Step) -> Option<window::Id> {
 
 /// Um passo, para a janela que está em `rect` (o lugar de agora, já com o passo) e tem zoom `zoom`.
 fn task(step: Step, rect: Option<Rect>, zoom: f32) -> Task<Message> {
-    let to_corner = |id| rect.map_or_else(Task::none, |rect| window::move_to(id, corner(rect)));
     match step {
         Step::Anchor { .. } => Task::none(),
         Step::Open { id, size, keyboard, .. } => {
             let open = open(id, settings(size, rect, keyboard, zoom));
-            // No Windows: aparece sem tirar o foco do jogo, e com o clique atravessando. O menu também: o `gain_focus`
-            // de lá manda um Alt ao jogo antes de trazer a janela para a frente.
+            // No Windows: vai ao lugar ainda escondida, e aparece sem tirar o foco do jogo, com o clique atravessando.
+            // O menu também: o `gain_focus` de lá manda um Alt ao jogo antes de trazer a janela para a frente.
             #[cfg(target_os = "windows")]
-            return open.chain(native::show_quietly(id));
+            return open.chain(native::place(id, rect)).chain(native::show_quietly(id));
             // Até a primeira medida nada aqui recebe clique.
             #[cfg(not(target_os = "windows"))]
             {
@@ -67,10 +68,35 @@ fn task(step: Step, rect: Option<Rect>, zoom: f32) -> Task<Message> {
             }
         }
         // O canto de cima vai junto: com a borda de baixo parada, crescer é subir.
-        Step::Size(id, size) => window::resize(id, logical(size, zoom)).chain(to_corner(id)),
-        Step::Move(id, _) => to_corner(id),
+        Step::Size(id, size) => resize(id, size, rect, zoom),
+        Step::Move(id, _) => move_to(id, rect),
         Step::Region(id, rects) => click_through(id, rects.is_empty()),
         Step::Close(id) => window::close(id),
+    }
+}
+
+/// O tamanho novo, com o canto de cima junto. No Windows, os dois de uma vez, em pixels de verdade ([`native::place`]).
+fn resize(id: window::Id, size: (u32, u32), rect: Option<Rect>, zoom: f32) -> Task<Message> {
+    #[cfg(target_os = "windows")]
+    {
+        let _ = (size, zoom);
+        native::place(id, rect)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        window::resize(id, logical(size, zoom)).chain(move_to(id, rect))
+    }
+}
+
+/// O canto de cima à esquerda vai para o de `rect`.
+fn move_to(id: window::Id, rect: Option<Rect>) -> Task<Message> {
+    #[cfg(target_os = "windows")]
+    {
+        native::place(id, rect)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        rect.map_or_else(Task::none, |rect| window::move_to(id, corner(rect)))
     }
 }
 
@@ -95,7 +121,7 @@ mod native {
     use iced::window::raw_window_handle::RawWindowHandle;
     use iced::{window, Task};
 
-    use super::Message;
+    use super::{Message, Rect};
 
     fn on_window(id: window::Id, change: impl FnOnce(isize) + Send + 'static) -> Task<Message> {
         window::run(id, move |janela| {
@@ -118,6 +144,17 @@ mod native {
     pub(super) fn click_through(id: window::Id, through: bool) -> Task<Message> {
         on_window(id, move |janela| {
             gde_win32::window::set_click_through(janela, through);
+        })
+    }
+
+    /// Lugar e tamanho em pixels de verdade, que são as medidas das contas. Pelo iced (`window::move_to`, `resize`) eles
+    /// passariam pela escala de tela do monitor onde a janela está, e não do monitor para onde ela vai: acima de 100%
+    /// o HUD saía maior e esticado (125%, medido em 06/12/2026), e entre monitores de escalas diferentes, fora do lugar.
+    pub(super) fn place(id: window::Id, rect: Option<Rect>) -> Task<Message> {
+        let Some(rect) = rect else { return Task::none() };
+        let bounds = gde_win32::window::Bounds { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+        on_window(id, move |janela| {
+            gde_win32::window::place_overlay(janela, bounds);
         })
     }
 }

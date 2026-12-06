@@ -10,8 +10,9 @@ use windows_sys::core::BOOL;
 use windows_sys::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, FindWindowW, GetClassNameW, GetForegroundWindow, GetWindowLongW, GetWindowRect, GetWindowTextLengthW,
-    GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SetWindowLongW, ShowWindow, GWL_EXSTYLE,
-    SW_SHOWNOACTIVATE, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TRANSPARENT,
+    GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SetWindowLongW, SetWindowPos, ShowWindow,
+    GWL_EXSTYLE, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, SW_SHOWNOACTIVATE, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+    WS_EX_TRANSPARENT,
 };
 
 /// Uma janela de primeiro nível. `handle` é o `HWND` como número, para atravessar threads.
@@ -175,6 +176,32 @@ pub fn set_click_through(handle: isize, through: bool) -> bool {
     set_ex_style(handle, CLICK_THROUGH, through)
 }
 
+/// Põe um overlay neste retângulo, em pixels de verdade, sem ativá-lo nem mudar a ordem das janelas. `false` quando a
+/// janela não existe mais ou não ficou onde foi pedido.
+///
+/// A biblioteca de janelas (`winit`) só sabe mudar lugar e tamanho em medidas "lógicas", convertidas pela escala do
+/// monitor onde a janela **está**, e não do monitor para onde ela vai: com 125%, o HUD saía 25% maior (medido em
+/// 06/12/2026, monitores a 100% e 125%). E, quando a janela cai num monitor de outra escala, o Windows avisa e a
+/// biblioteca aumenta ou diminui a janela por conta própria, para manter o tamanho lógico. A segunda chamada é para
+/// isso: se a primeira levou a janela a um monitor de outra escala e a biblioteca mexeu no tamanho, na segunda a escala
+/// já é a de lá. Ela nunca foi preciso no teste (a janela já nasce no monitor de destino), e fica de garantia.
+pub fn place_overlay(handle: isize, wanted: Bounds) -> bool {
+    let flags = SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER;
+    for _ in 0..2 {
+        // SAFETY: só muda lugar e tamanho de uma janela deste processo; uma janela inválida faz a função falhar.
+        let ok = unsafe {
+            SetWindowPos(hwnd(handle), ptr::null_mut(), wanted.x, wanted.y, wanted.width, wanted.height, flags)
+        } != 0;
+        if !ok {
+            return false;
+        }
+        if bounds(handle) == Some(wanted) {
+            return true;
+        }
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -200,5 +227,6 @@ mod tests {
         assert_eq!(find_by_class("GuiaDoExiladoClasseQueNaoExiste"), None);
         assert_eq!(bounds(0), None, "janela nula não tem retângulo");
         assert!(!show_overlay(0) && !set_click_through(0, true), "janela nula não muda");
+        assert!(!place_overlay(0, Bounds { x: 0, y: 0, width: 10, height: 10 }), "nem de lugar");
     }
 }

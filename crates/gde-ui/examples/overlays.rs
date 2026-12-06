@@ -4,8 +4,13 @@
 //! cargo run -p gde-ui --example overlays                       # o caminho do sistema (layer-shell, no Wayland que tem)
 //! cargo run -p gde-ui --example overlays -- janela             # a janela comum (no Linux, pelo X11)
 //! cargo run -p gde-ui --example overlays -- janela 2560x1440   # numa tela deste tamanho (o padrão é 1920x1080)
+//! cargo run -p gde-ui --example overlays -- janela 1920x1080@-1920,148  # numa tela que começa neste ponto (outro monitor)
 //! GDE_SEGUNDOS=30 cargo run -p gde-ui --example overlays -- janela  # fica 30 s à vista (o padrão é 10)
+//! GDE_MENU=1 cargo run -p gde-ui --example overlays -- janela       # com o menu de macros no meio da tela
 //! ```
+//!
+//! O ponto e o tamanho são os do monitor em pixels de verdade, como o Windows os dá a um programa que enxerga a escala
+//! de cada monitor (no PowerShell, `[System.Windows.Forms.Screen]::AllScreens` dá outros números acima de 100%).
 //!
 //! É o mesmo executável nos dois lados, como no app: o exemplo abre a si mesmo com `--overlays` e manda o retrato do
 //! HUD pelo cano. O que o processo conta (abriu, primeiro desenho, cliques) sai no terminal e no `debug.log` de uma
@@ -16,11 +21,11 @@ use std::time::Duration;
 
 use gde_core::config::{Hud, Motion};
 use gde_core::hud::HudSnapshot;
-use gde_core::overlay::Screen;
+use gde_core::overlay::{Point, Screen};
 use gde_core::UiLang;
 use gde_platform::DebugLog;
 use gde_ui::overlays::process::Process;
-use gde_ui::overlays::{Engine, HudFrame, Overlays};
+use gde_ui::overlays::{Engine, HudFrame, MacroFrame, MenuFrame, Overlays, Spot};
 
 fn main() {
     if gde_ui::overlays::is_child() {
@@ -28,13 +33,7 @@ fn main() {
     }
     let mut args = std::env::args().skip(1);
     let engine = Engine::from_arg(args.next().as_deref());
-    let screen = args
-        .next()
-        .and_then(|size| {
-            let (width, height) = size.split_once('x')?;
-            Some(Screen::new(width.parse().ok()?, height.parse().ok()?))
-        })
-        .unwrap_or(Screen::new(1920, 1080));
+    let screen = args.next().and_then(|text| screen_of(&text)).unwrap_or(Screen::new(1920, 1080));
     let seconds = std::env::var("GDE_SEGUNDOS").ok().and_then(|text| text.parse().ok()).unwrap_or(10);
 
     let dir = std::env::temp_dir().join(format!("gde-exemplo-overlays-{}", std::process::id()));
@@ -52,10 +51,27 @@ fn main() {
         scale: 1.0,
         place: HudFrame::place_for(screen, &Hud::default()),
     };
-    for _ in 0..seconds {
+    let menu = std::env::var_os("GDE_MENU").is_some().then(|| {
+        let cursor = Point { x: screen.x + screen.width / 2, y: screen.y + screen.height / 2 };
+        MenuFrame::Macros(MacroFrame {
+            serial: 1,
+            rows: gde_core::macros::menu_rows(&Default::default()),
+            key: "F3".into(),
+            lang: UiLang::PtBr,
+            motion: Motion::Full,
+            spot: Spot { monitor: String::new(), screen, scale: 1.0, cursor },
+        })
+    });
+    for segundo in 0..seconds {
         process.hud(Some(frame.clone()));
+        if segundo == 0 && menu.is_some() {
+            process.menu(menu.clone());
+        }
         process.watch();
         std::thread::sleep(Duration::from_secs(1));
+    }
+    if menu.is_some() {
+        process.menu(None);
     }
     process.hud(None);
     std::thread::sleep(Duration::from_millis(500));
@@ -63,4 +79,18 @@ fn main() {
     if let Ok(text) = std::fs::read_to_string(dir.join("debug.log")) {
         println!("--- debug.log\n{text}");
     }
+}
+
+/// `1920x1080` (a tela começa no canto da área de trabalho) ou `1920x1080@-1920,148` (começa nesse ponto).
+fn screen_of(text: &str) -> Option<Screen> {
+    let (size, origin) = text.split_once('@').map_or((text, None), |(size, origin)| (size, Some(origin)));
+    let (width, height) = size.split_once('x')?;
+    let (x, y) = match origin {
+        Some(origin) => {
+            let (x, y) = origin.split_once(',')?;
+            (x.parse().ok()?, y.parse().ok()?)
+        }
+        None => (0, 0),
+    };
+    Some(Screen { x, y, width: width.parse().ok()?, height: height.parse().ok()? })
 }

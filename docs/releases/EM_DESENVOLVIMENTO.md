@@ -59,3 +59,10 @@ Notas do que já está no código mas ainda não saiu numa versão. Quando o man
 - Medido com o PoE2 na tela de login, abrindo e fechando o menu de macros sem apertar tecla (`--acao macroMenu`): o jogo
   ficou na frente o tempo todo, e as teclas entraram no registro e saíram com o menu. **Nenhuma tecla foi apertada de
   verdade no menu, e nenhuma macro foi escolhida no jogo.**
+
+## De onde baixar o PoB2 (06/12/2026)
+
+- Quando o Guia não acha o Path of Building 2, **PoB2 → Comparar** mostra, junto do aviso, um botão que abre no navegador
+  a página de onde baixá-lo: no Linux, a do Path of Building no Flathub (o Rusty PoB, o que o Guia acha sozinho); no
+  Windows, a das versões do PoB2 oficial no GitHub. Só abre com o clique; o Guia não baixa nada.
+- **Não testado no jogo.** Conferido com testes e com a captura da tela.

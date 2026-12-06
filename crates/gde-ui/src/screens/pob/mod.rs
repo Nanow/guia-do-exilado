@@ -64,6 +64,8 @@ pub enum Action {
     Compare(String),
     /// Um pedido da busca de upgrades (a C5).
     Upgrade(upgrade::Action),
+    /// Abra este endereço no navegador (a página de onde baixar o PoB2).
+    Open(String),
 }
 
 #[derive(Debug, Default)]
@@ -139,6 +141,7 @@ impl State {
                 compare::Action::None => Action::None,
                 compare::Action::SaveConfig => Action::SaveConfig,
                 compare::Action::Compare(text) => Action::Compare(text),
+                compare::Action::Open(url) => Action::Open(url),
                 compare::Action::Upgrade(slot) => {
                     self.sub = Sub::Upgrade;
                     self.upgrade.pick_slot(&slot);

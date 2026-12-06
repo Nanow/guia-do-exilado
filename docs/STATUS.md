@@ -101,7 +101,9 @@ A pedido, num Windows 11 de verdade e sem o jogo instalado (o que só o jogo mos
 - **Overlays:** o processo abre pelo `start_system` do Windows, e as janelas aparecem sem tirar o foco de quem está na
   frente, fora da barra de tarefas; a escala do app é dividida pela do Windows. Conferido com o exemplo `overlays`. Os
   menus de macros e de regex também não tiram o foco do jogo (06/12/2026): as teclas deles viram atalhos enquanto estão à
-  vista.
+  vista. Lugar e tamanho vão em pixels de verdade pelo `gde-win32` (06/12/2026): com a escala acima de 100%, o HUD saía
+  25% maior. Conferido com dois monitores de escalas diferentes (100%/125% e 150%/100%) pelo exemplo, e com o jogo na
+  tela principal a 150% (a janela de preço). O jogo na outra tela, ainda não.
 - **O `Client.txt`** pela busca da 0.6.0 (Steam, GGG e Epic em cada unidade local, com a pasta da Steam do registro).
 - **O `.exe`:** a versão nas Propriedades do arquivo (`VERSIONINFO`) e o C runtime dentro (`crt-static`), o que acabou com
   o aviso `LNK4098` e com a dependência do `VCRUNTIME140.dll`. O `cargo xtask pacotes` gerou o portátil lá (59 MB), que

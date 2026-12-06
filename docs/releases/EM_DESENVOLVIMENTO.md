@@ -74,6 +74,20 @@ Notas do que já está no código mas ainda não saiu numa versão. Quando o man
   nem existe mais. Um Alt+Shift de verdade com outro programa na frente não travou nenhum dos dois. **O Alt+Shift com a
   janela do Guia na frente, e com o jogo aberto, não foi testado.**
 
+## Os overlays com a escala de tela acima de 100% no Windows (06/12/2026)
+
+- No Windows, com a escala de tela acima de 100% (125%, 150%, em Configurações → Sistema → Tela), o HUD e os outros
+  overlays saíam maiores do que deviam: o desenho esticado para os lados e a parte de baixo do HUD cortada pela borda da
+  tela. A sobra transparente também segurava o clique que devia ir ao jogo. Agora eles saem iguais aos de 100%, em
+  qualquer monitor, inclusive com dois monitores de escalas diferentes.
+- Os overlays seguem a resolução da tela, e não a escala do Windows, como no Linux. Para aumentá-los, o ajuste
+  **Tamanho dos overlays**.
+- Medido sem o jogo, com o HUD e o menu de macros de exemplo, em dois monitores (2560x1440 e 1920x1080), com as escalas
+  100% e 125%, e depois 150% e 100%. Antes da correção, o HUD a 125% tinha 495x145 pixels em vez de 396x116. Depois, o
+  lugar e o tamanho batem com os de 100% nas duas telas. Com o jogo na tela principal a 150%, uma checagem de preço de
+  verdade abriu a janela de preço nítida e do tamanho certo. **Não testado:** o jogo na tela que não é a principal, o
+  HUD numa área da campanha, o popup de item e os widgets.
+
 ## De onde baixar o PoB2 (06/12/2026)
 
 - Quando o Guia não acha o Path of Building 2, **PoB2 → Comparar** mostra, junto do aviso, um botão que abre no navegador

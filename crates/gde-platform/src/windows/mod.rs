@@ -16,6 +16,7 @@
 //! Este módulo também é o [`crate::os`] do Windows: as funções que todo sistema oferece com os mesmos nomes.
 
 pub mod access;
+pub mod environment;
 pub mod focus;
 pub mod hotkeys;
 pub mod keyboard;
@@ -38,8 +39,11 @@ use focus::Win32Focus;
 use hotkeys::{Focus, Listener};
 use keyboard::Keyboard;
 
-/// Nada a preparar: o vídeo é o padrão do iced (DirectX 12 ou Vulkan, pelo wgpu).
-pub fn prepare_process() {}
+/// Antes de qualquer thread e de a placa de vídeo ser aberta: o wgpu só pelo Vulkan e pelo DirectX 12, sem o OpenGL, que
+/// travava o Guia na troca do idioma do teclado ([`environment::ensure`]).
+pub fn prepare_process() {
+    environment::ensure();
+}
 
 /// O Windows deixa um app trazer a própria janela para a frente.
 pub fn can_raise_windows() -> bool {

@@ -18,7 +18,8 @@ código do PoB2 roda preso: [../SEGURANCA.md](../SEGURANCA.md), "O motor do PoB2
 1. **O PoB2 instalado.** No Linux, o Guia acha sozinho o Rusty Path of Building do Flathub (o "Path of Building" de lá) e o
    Rusty PoB comum. Outro PoB2 (o oficial pelo Wine, o portátil, um `git clone`) entra pelo campo **Pasta do PoB2**, em
    **PoB2 → Comparar**: a pasta onde fica a `Launch.lua`. O Guia foi testado com o PoB2 **0.23.1**; com outra versão, o
-   card avisa e pede para conferir o número no PoB2.
+   card avisa e pede para conferir o número no PoB2. Sem PoB2 achado, a tela tem um botão que abre a página de onde
+   baixá-lo (o Flathub no Linux, as Releases do PoB2 oficial no GitHub no Windows).
 2. **A build salva no PoB2** (Ctrl+S nele) e **escolhida em PoB2 → Comparar**. A lista mostra as builds da pasta `Builds`
    do PoB2, da mais recente para a mais antiga, com o resumo que o PoB2 gravou em cada uma. Não precisa recarregar nada:
    antes de cada comparação o Guia confere a data do arquivo, e a build salva de novo vale na comparação seguinte.

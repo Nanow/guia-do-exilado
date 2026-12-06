@@ -52,7 +52,7 @@ use windows as os;
 use unported as os;
 
 /// Prepara o processo, antes de qualquer thread e de a placa de vídeo ser aberta. No Linux escolhe o driver de vídeo e
-/// pode recomeçar o processo com ele; nos outros sistemas, nada.
+/// pode recomeçar o processo com ele; no Windows tira o OpenGL do wgpu; nos outros sistemas, nada.
 pub fn prepare_process() {
     os::prepare_process();
 }

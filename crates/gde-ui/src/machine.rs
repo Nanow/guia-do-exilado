@@ -267,12 +267,14 @@ pub(crate) fn bridge_instance(requests: Receiver<instance::Request>, outside: Se
 
 // ───────────────── o que só um sistema tem ─────────────────
 
-/// A linha do ambiente para o `debug.log` na abertura (no Linux: compositor, sessão, driver de vídeo). `None` onde não
-/// há o que dizer.
+/// A linha do ambiente para o `debug.log` na abertura (no Linux: compositor, sessão, driver de vídeo; no Windows: se o
+/// OpenGL do wgpu ficou de fora). `None` onde não há o que dizer.
 pub(crate) fn startup_summary() -> Option<String> {
     #[cfg(target_os = "linux")]
     return Some(gde_platform::linux::environment::summary());
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
+    return Some(gde_platform::windows::environment::summary());
+    #[cfg(not(any(target_os = "linux", windows)))]
     None
 }
 

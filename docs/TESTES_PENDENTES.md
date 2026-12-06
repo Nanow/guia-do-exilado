@@ -114,12 +114,11 @@ cargo run -p gde-platform --example log                     # o Client.txt desta
 - [ ] O atualizador de ponta a ponta: abrir o AppImage da 0.7.0 e ver se ele acha a 0.8.0, baixa, confere o SHA-256 e
       se troca (as duas Releases têm AppImage).
 - [x] A CI no GitHub: o `release.yml`, com o `linux.yml` dentro, rodou com sucesso nas tags `v0.7.0` (03/12/2026) e
-      `v0.8.0` (04/12/2026), e as duas Releases saíram com os quatro pacotes e o `SHA256SUMS`. As Actions subiram de versão
-      em 05/12/2026 (Fase 1 do plano): a próxima tag confere as versões novas.
-- [ ] O `windows.yml` nunca rodou no GitHub, nem à mão nem dentro do `release.yml` (onde entrou em 06/12/2026, gerando
-      o `-portatil.exe` e o `-instalador.exe`). Rodar à mão (Run workflow) antes da próxima tag: se ele falhar na tag,
-      não sai rascunho. Num Windows 11 de verdade, à mão, o clippy passa limpo e 1.468 testes passam (05/12/2026);
-      antes, só de forma cruzada e no Wine (03/12/2026).
+      `v0.8.0` (04/12/2026), e as duas Releases saíram com os quatro pacotes e o `SHA256SUMS`. Na `v0.9.0` (06/12/2026),
+      já com as Actions do Node 24 e com o `windows.yml` dentro, saíram os seis pacotes e um `SHA256SUMS` só.
+- [x] O `windows.yml` no GitHub (06/12/2026): à mão no `main` e depois dentro do `release.yml`, na tag `v0.9.0`, os dois
+      sem falha (o NSIS da imagem achado, clippy, testes, o `-portatil.exe` e o `-instalador.exe`). No mesmo dia, o
+      `linux.yml` no `main` compilou e testou num Linux, pela primeira vez, a camada do Windows.
 - [ ] O `cargo xtask pacotes` (03/12/2026) gerou aqui o `.deb`, o `.tar.gz` e o `-portatil.exe`; o `.rpm` e o AppImage
       ficaram sem gerar (sem `rpmbuild` nem `appimagetool` nesta máquina) e só saem na CI, como saíram nas Releases. O
       instalador NSIS não saía daqui. No Windows, o `-portatil.exe` saiu de lá e abre (05/12/2026), e o instalador saiu

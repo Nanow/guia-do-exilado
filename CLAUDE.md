@@ -2,8 +2,9 @@ Projeto: Guia do Exilado (open source, MIT, pt-BR e inglês)
 
 O que é: app em **Rust puro** com as funções de Path of Exile 2 do Exile-UI (https://github.com/Lailloken/Exile-UI,
 AutoHotkey, MIT), reescritas com interface própria. Só PoE2. Até a 0.6.0 era Angular + Electron; a reescrita foi decisão do
-autor de 30/11/2026. Hoje roda **só no Linux** (Wayland; medido no COSMIC, Pop!_OS 24.04, com o jogo pelo Proton). O Windows
-ficou para depois: quem joga lá continua na 0.6.0.
+autor de 30/11/2026. Roda no **Linux** (Wayland; medido no COSMIC, Pop!_OS 24.04, com o jogo pelo Proton) e, desde a
+0.9.0 (06/12/2026), no **Windows**, ainda em teste (com o jogo, só a tela de login e uma checagem de preço). Quem
+preferir continua no Windows com a 0.6.0, que lê a mesma config.
 
 Workspace Cargo: `gde-core` (regras do jogo, puro), `gde-platform` (sistema), `gde-net` (rede), `gde-ui` (iced), `gde-pob`
 (o motor do PoB2: o PoB2 que o jogador instalou, num LuaJIT embutido pelo `mlua`, para a aba PoB2 e o card no jogo) e o binário em `src/main.rs`. À parte, fora do pacote: `gde-importar`, que refaz os dados de `assets/` (poe2db, poe.ninja, Exile-UI).
@@ -51,8 +52,8 @@ Particularidades do Linux já medidas:
 
 Abrindo o projeto no Windows: os próximos passos já estão definidos em docs/MIGRACAO_RUST.md, "Fase 4 — Windows" (o que
 já existe, o que a fase faz, os passos com o que já foi feito marcado e o que só dá para conferir lá). Seguir por ela, sem
-começar do zero. Hoje, fora do Linux, o app abre sem bandeja, foco do jogo, atalhos e overlays (o `start_system` de
-`crates/gde-ui/src/machine.rs`), e o `unsafe` que o Windows pedir vai num crate só dele, ainda a criar (nome provisório `gde-win32`), não no resto.
+começar do zero. A camada do Windows já existe (`crates/gde-platform/src/windows/`, aberta pelo `start_system` de
+`crates/gde-ui/src/machine.rs`), e o `unsafe` que ela pede fica só no crate `gde-win32`, não no resto.
 
 Como rodar:
 - `cargo run` (abre escondido na bandeja) · `cargo test --workspace --tests` · `cargo clippy --workspace --all-targets -- -D warnings`

@@ -13,8 +13,7 @@
 # (pede `rustup target add x86_64-pc-windows-gnu` e o `gcc-mingw-w64-x86-64`, porque o `ring` da conexão segura tem C),
 # e os testes compilados para Windows rodam no Wine (ver `docs/REGRAS.md`, "Como testar").
 #
-# Nunca rodou no GitHub. Num Windows 11 de verdade, à mão (05/12/2026), o clippy, os testes e o portátil passaram; o
-# instalador nunca foi gerado (sem o NSIS naquela máquina): a primeira rodada daqui é a primeira dele.
+# Rodou no GitHub em 06/12/2026, à mão no `main` e pelo release.yml na Release v0.9.0, a primeira com o Windows.
 
 name: Windows
 

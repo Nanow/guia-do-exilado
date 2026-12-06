@@ -1,9 +1,9 @@
 # Segurança, anti-cheat e política da GGG
 
 O objetivo é que o Guia do Exilado seja tão "passivo" quanto um navegador aberto ao lado do jogo. Toda função nova precisa
-seguir as regras abaixo. Este documento descreve o app em Rust, que hoje roda **só no Linux** (a camada do Windows, ainda
-sem uso com o jogo, está em "No Windows"); a rede está em [PRIVACIDADE.md](PRIVACIDADE.md) e as regras da GGG, em
-[POLITICAS_GGG.md](POLITICAS_GGG.md).
+seguir as regras abaixo. Este documento descreve o app em Rust, que roda no **Linux** e, desde a 0.9.0, no Windows,
+ainda em teste (o que muda lá está em "No Windows"); a rede está em [PRIVACIDADE.md](PRIVACIDADE.md) e as regras da GGG,
+em [POLITICAS_GGG.md](POLITICAS_GGG.md).
 
 ## O que o app faz
 

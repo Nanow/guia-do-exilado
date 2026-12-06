@@ -11,6 +11,7 @@
 //! | Onde o mouse está? | `GetCursorPos` |
 //! | Copiaram algo? | `GetClipboardSequenceNumber` (conta sem ler) e o processo dono da cópia |
 //! | Receber atalho | `RegisterHotKey`, só com o jogo em foco |
+//! | As teclas do menu de macros e de regex | `RegisterHotKey` também, só com o menu à vista: o menu não pega o teclado |
 //!
 //! Este módulo também é o [`crate::os`] do Windows: as funções que todo sistema oferece com os mesmos nomes.
 
@@ -196,6 +197,10 @@ impl Platform for WindowsPlatform {
 
     fn set_hotkeys(&mut self, bindings: &[Binding]) -> HotkeyReport {
         self.hotkeys.set_bindings(bindings)
+    }
+
+    fn set_menu_keys(&mut self, on: bool) {
+        self.hotkeys.set_menu_keys(on);
     }
 
     fn copy_item(&mut self) -> bool {

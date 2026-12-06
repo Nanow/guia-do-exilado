@@ -24,13 +24,15 @@ pub struct Hotkey {
     pub win: bool,
     /// O código virtual da tecla (`VK_*`).
     pub vk: u16,
+    /// Segurada, a tecla avisa de novo a cada repetição do teclado. Só as setas do menu pedem isto: andar na lista.
+    pub repeat: bool,
 }
 
 impl Hotkey {
     /// Os modificadores no formato do Windows. O `MOD_NOREPEAT` faz a tecla segurada avisar uma vez só: uma tecla do
-    /// jogador, uma ação.
+    /// jogador, uma ação. Sai só com o [`Hotkey::repeat`].
     fn modifiers(&self) -> u32 {
-        let mut mods = MOD_NOREPEAT;
+        let mut mods = if self.repeat { 0 } else { MOD_NOREPEAT };
         if self.ctrl {
             mods |= MOD_CONTROL;
         }
@@ -152,7 +154,7 @@ mod tests {
     use super::*;
 
     /// Uma combinação que ninguém usa, para o teste não brigar com os atalhos do jogador.
-    const RARA: Hotkey = Hotkey { id: 7, ctrl: true, alt: true, shift: true, win: false, vk: 0x87 };
+    const RARA: Hotkey = Hotkey { id: 7, ctrl: true, alt: true, shift: true, win: false, vk: 0x87, repeat: false };
 
     #[test]
     fn registra_solta_e_a_segunda_vez_na_mesma_combinacao_e_recusada() {
@@ -167,8 +169,9 @@ mod tests {
     }
 
     #[test]
-    fn os_modificadores_sempre_levam_o_sem_repeticao() {
+    fn os_modificadores_levam_o_sem_repeticao_a_nao_ser_que_a_tecla_repita() {
         assert_eq!(Hotkey::default().modifiers(), MOD_NOREPEAT);
         assert_eq!(RARA.modifiers(), MOD_NOREPEAT | MOD_CONTROL | MOD_ALT | MOD_SHIFT);
+        assert_eq!(Hotkey { repeat: true, ..RARA }.modifiers(), MOD_CONTROL | MOD_ALT | MOD_SHIFT, "a seta do menu");
     }
 }

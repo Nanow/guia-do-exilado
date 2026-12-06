@@ -185,13 +185,15 @@ pub enum Outside {
     PriceLocked,
     /// Compara o item debaixo do mouse com a build no PoB2 (o atalho `pobCompare`).
     PobCompare,
+    /// Uma tecla para o menu à vista. No Windows o menu não pega o teclado: as teclas dele chegam como atalho.
+    MenuKey(overlays::menu::Key),
     /// O que um overlay contou: clique num botão, posição nova.
     Overlay(overlays::Event),
 }
 
 impl Outside {
     /// Todos os pedidos, para o teste da saída conseguir percorrê-los.
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 31] = [
         Self::Toggle,
         Self::Show,
         Self::Quit,
@@ -208,6 +210,7 @@ impl Outside {
         Self::PriceCheck,
         Self::PriceLocked,
         Self::PobCompare,
+        Self::MenuKey(overlays::menu::Key::Enter),
         Self::Overlay(overlays::Event::Price(overlays::price::PriceCommand::Close)),
         Self::Overlay(overlays::Event::PricePlaced(overlay::Rect { x: 0, y: 6, width: 518, height: 700 })),
         Self::Overlay(overlays::Event::Item(ItemCommand::Fold)),
@@ -271,6 +274,7 @@ impl Outside {
             | Self::PriceCheck
             | Self::PriceLocked
             | Self::PobCompare
+            | Self::MenuKey(_)
             | Self::Overlay(_) => false,
         }
     }
@@ -1232,6 +1236,12 @@ impl App {
         if menu != self.menu_sent.as_ref() && overlays.menu(menu.cloned()) {
             self.menu_sent = menu.cloned();
         }
+        // No Windows o menu não pega o teclado: as teclas dele ficam registradas como atalhos enquanto ele está à vista.
+        // Fechado, elas saem do registro aqui mesmo, antes de qualquer tecla ir ao jogo (o Enter da macro de chat).
+        let menu_keys = menu.is_some() && self.menu_sent.is_some();
+        if let Some(platform) = &mut self.platform {
+            platform.set_menu_keys(menu_keys);
+        }
         // O card do PoB2 mora na janela de preço: aberto, é ele que vai.
         let price = self
             .card
@@ -1994,6 +2004,13 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             app.price_jobs()
         }
         Message::Outside(Outside::Overlay(event)) => app.overlay_event(event),
+        // Só com o menu à vista: uma tecla atrasada de um menu que já fechou não vai a lugar nenhum.
+        Message::Outside(Outside::MenuKey(key)) => {
+            if let Some(overlays) = app.overlays.as_mut().filter(|_| app.menu_sent.is_some()) {
+                overlays.menu_key(key);
+            }
+            Task::none()
+        }
         Message::Quick => {
             app.quick();
             Task::batch([app.price_jobs(), app.pob_jobs()])
@@ -2648,6 +2665,8 @@ mod tests {
         hud: std::sync::Arc<Mutex<Vec<Option<HudFrame>>>>,
         item: std::sync::Arc<Mutex<Vec<Option<ItemFrame>>>>,
         menu: std::sync::Arc<Mutex<Vec<Option<MenuFrame>>>>,
+        /// As teclas que chegaram ao menu como atalho.
+        teclas: std::sync::Arc<Mutex<Vec<overlays::menu::Key>>>,
         /// Quantas vezes o processo foi dispensado.
         descansos: std::sync::Arc<std::sync::atomic::AtomicUsize>,
     }
@@ -2702,6 +2721,11 @@ mod tests {
 
         fn menu(&mut self, frame: Option<MenuFrame>) -> bool {
             self.menu.lock().unwrap().push(frame);
+            true
+        }
+
+        fn menu_key(&mut self, key: overlays::menu::Key) -> bool {
+            self.teclas.lock().unwrap().push(key);
             true
         }
 
@@ -3837,6 +3861,36 @@ mod tests {
         });
         let _ = update(&mut app, Message::Pulse);
         assert!(!app.ingame.holds_focus(), "outro programa tomou a frente");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// No Windows o menu não pega o teclado: com ele à vista, as teclas dele ficam registradas e chegam a ele; fechado,
+    /// saem do registro antes de a macro ir ao jogo (o Enter dela cairia no próprio Guia).
+    #[test]
+    fn as_teclas_do_menu_acompanham_o_menu_a_vista() {
+        use overlays::menu::Key;
+        let (mut app, palco, sistema, dir) = app_no_jogo("menu-teclas");
+        let registradas = || sistema.0.lock().unwrap().teclas_do_menu;
+        let _ = update(&mut app, Message::Outside(Outside::MenuKey(Key::Digit(2))));
+        assert!(palco.teclas.lock().unwrap().is_empty(), "sem menu, a tecla não vai a lugar nenhum");
+        assert!(!registradas());
+
+        let _ = update(&mut app, Message::Outside(Outside::MacroMenu));
+        assert!(registradas(), "o menu à vista");
+        let _ = update(&mut app, Message::Outside(Outside::MenuKey(Key::Down)));
+        let _ = update(&mut app, Message::Outside(Outside::MenuKey(Key::Digit(2))));
+        assert_eq!(*palco.teclas.lock().unwrap(), [Key::Down, Key::Digit(2)]);
+
+        evento(&mut app, overlays::Event::Macro(1));
+        assert!(!registradas(), "fechou: as teclas voltam ao jogo na hora");
+        espera(&mut app, 1000);
+        assert!(sistema.feito().contains(&"cola /exit".to_owned()), "{:?}", sistema.feito());
+
+        app.config.regex.saved[2].fav = Some(true);
+        let _ = update(&mut app, Message::Outside(Outside::RegexMenu));
+        assert!(registradas(), "o menu de regex também");
+        evento(&mut app, overlays::Event::MenuClose);
+        assert!(!registradas());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -307,6 +307,45 @@ pub struct HotkeyFired {
     pub phase: Phase,
 }
 
+/// Uma tecla do menu de macros ou de regex que chega como atalho ([`Platform::set_menu_keys`]), com o `id` de
+/// [`MenuKey::id`] no [`HotkeyFired`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuKey {
+    /// 1 a 9, da fileira de cima ou do teclado numérico.
+    Digit(u8),
+    Up,
+    Down,
+    Enter,
+    Escape,
+}
+
+impl MenuKey {
+    const PREFIX: &'static str = "menu.";
+
+    /// O nome que vai no [`HotkeyFired`]. Nenhum atalho das Configurações começa assim.
+    pub fn id(self) -> String {
+        let name = match self {
+            Self::Digit(digit) => return format!("{}{digit}", Self::PREFIX),
+            Self::Up => "up",
+            Self::Down => "down",
+            Self::Enter => "enter",
+            Self::Escape => "esc",
+        };
+        format!("{}{name}", Self::PREFIX)
+    }
+
+    /// A tecla de um [`HotkeyFired`], se ele for de uma.
+    pub fn from_id(id: &str) -> Option<Self> {
+        match id.strip_prefix(Self::PREFIX)? {
+            "up" => Some(Self::Up),
+            "down" => Some(Self::Down),
+            "enter" => Some(Self::Enter),
+            "esc" => Some(Self::Escape),
+            digit => digit.parse().ok().filter(|digit| (1..=9).contains(digit)).map(Self::Digit),
+        }
+    }
+}
+
 /// A lista de atalhos que o app registra, montada da config — porte do `registerHotkeys()` do
 /// `main.cjs`, inclusive quais atalhos só valem dentro do jogo.
 ///
@@ -383,6 +422,16 @@ pub trait Platform: Send {
     /// Registra os atalhos. Chamada de novo a cada mudança nas Configurações, como hoje.
     fn set_hotkeys(&mut self, bindings: &[Binding]) -> HotkeyReport;
 
+    /// O menu de macros ou de regex está à vista (chamada a cada volta; só muda algo quando o valor muda).
+    ///
+    /// No Windows o menu não pega o teclado: trazê-lo para a frente pediria uma tecla falsa mandada ao jogo, e o jogo
+    /// perderia o foco. Enquanto ele está à vista, as teclas dele (1 a 9, as setas, o Enter e o Esc) viram atalhos e
+    /// chegam como [`MenuKey`], e com ele fechado voltam a ser do jogo. Nos outros sistemas o menu pega o teclado
+    /// sozinho, e isto não faz nada.
+    fn set_menu_keys(&mut self, on: bool) {
+        let _ = on;
+    }
+
     /// Copia o item sob o cursor (`Ctrl+Alt+C`): a omnikey. Só com o jogo em foco.
     fn copy_item(&mut self) -> bool;
 
@@ -427,6 +476,17 @@ mod tests {
         assert!(!Foreground { ours: true, ..outra.clone() }.someone_else(), "a janela do Guia");
         assert!(!Foreground::other_window(FocusSource::X11, String::new(), String::new()).someone_else(), "sem classe");
         assert!(!Foreground { poe_focused: true, ..outra }.someone_else(), "o jogo");
+    }
+
+    #[test]
+    fn a_tecla_do_menu_vai_e_volta_pelo_nome() {
+        let todas = (1..=9).map(MenuKey::Digit).chain([MenuKey::Up, MenuKey::Down, MenuKey::Enter, MenuKey::Escape]);
+        for tecla in todas {
+            assert_eq!(MenuKey::from_id(&tecla.id()), Some(tecla), "{}", tecla.id());
+        }
+        for nome in ["menu.0", "menu.10", "menu.", "menu.x", "macro1", "escMenu", "omnikey"] {
+            assert_eq!(MenuKey::from_id(nome), None, "{nome}");
+        }
     }
 
     #[test]

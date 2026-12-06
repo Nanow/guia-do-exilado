@@ -140,13 +140,17 @@ fn bridge_hotkeys(fired: Receiver<gde_platform::HotkeyFired>, outside: Sender<Ou
                         continue;
                     }
                     Ok(gde_platform::HotkeyFired { phase: Phase::Release, .. }) => continue,
-                    Ok(gde_platform::HotkeyFired { id, .. }) => match Outside::from_action(&id) {
-                        Some(request) => request,
-                        None => {
-                            log.line(&format!("atalho sem ação nesta versão: {id}"));
-                            continue;
+                    Ok(gde_platform::HotkeyFired { id, .. }) => {
+                        // No Windows, as teclas do menu à vista chegam como atalho (o menu não pega o teclado).
+                        let menu = gde_platform::MenuKey::from_id(&id).map(|key| Outside::MenuKey(key.into()));
+                        match menu.or_else(|| Outside::from_action(&id)) {
+                            Some(request) => request,
+                            None => {
+                                log.line(&format!("atalho sem ação nesta versão: {id}"));
+                                continue;
+                            }
                         }
-                    },
+                    }
                     Err(RecvTimeoutError::Timeout) => match esc_down.take() {
                         Some(_) => Outside::Show,
                         None => continue,
@@ -316,6 +320,11 @@ mod tests {
         assert_eq!(pedidos.recv_timeout(espera).unwrap(), Outside::Hideout);
         tx.send(atalho("macro3", Phase::Press)).unwrap();
         assert_eq!(pedidos.recv_timeout(espera).unwrap(), Outside::Macro(2));
+        // As teclas do menu à vista (no Windows chegam como atalho).
+        tx.send(atalho("menu.3", Phase::Press)).unwrap();
+        assert_eq!(pedidos.recv_timeout(espera).unwrap(), Outside::MenuKey(crate::overlays::menu::Key::Digit(3)));
+        tx.send(atalho("menu.esc", Phase::Press)).unwrap();
+        assert_eq!(pedidos.recv_timeout(espera).unwrap(), Outside::MenuKey(crate::overlays::menu::Key::Escape));
 
         tx.send(atalho(gde_core::hotkeys::ESC_MENU, Phase::Press)).unwrap();
         tx.send(atalho(gde_core::hotkeys::ESC_MENU, Phase::Release)).unwrap();

@@ -144,11 +144,17 @@ instalado (oficial 0.23.1, builds no OneDrive). Para testar no jogo, o `debug.lo
       da área de transferência; se o jogo não aparecer como dono, a cópia é descartada).
 - [ ] **O jogo como administrador:** o aviso na tela de atalhos e no (!) do cabeçalho, os atalhos chegando mesmo assim,
       e o ESC fora do ar (o Windows não deixa devolvê-lo).
-- [ ] **Os menus de macros e de regex abertos** com o teclado: não fecham sozinhos (a janela do menu é do Guia), e
-      fecham quando outro programa vem para a frente.
-- [ ] **Os overlays por cima do jogo:** o clique atravessando até o jogo fora dos botões do HUD; os menus de regex e de
-      macros pegando o teclado e devolvendo o foco; a janela de preço, o popup de item e os widgets; o arrasto do HUD; a
-      escala de tela acima de 100% (125%, 150%) e dois monitores com escalas diferentes.
+- [ ] **As teclas dos menus de macros e de regex** (desde 06/12/2026 o menu não pega o foco no Windows: com ele à vista,
+      `1`–`9` das duas fileiras, as setas, `Enter` e `Esc` ficam registradas como atalho, e saem quando ele fecha). Com o
+      menu aberto, apertar de verdade `↓`, um número, `Enter` e `Esc`: o menu responde e o jogo não recebe nada (o `1` não
+      bebe o frasco, o `Esc` não abre o menu do jogo). Fechado, as mesmas teclas voltam ao jogo. A macro escolhida chega
+      ao chat (o `Enter` dela não pode ser engolido pelo Guia). Com o menu aberto, trocar de programa (`Alt+Tab`): as
+      teclas voltam ao outro programa. Em 06/12/2026, com o jogo na tela de login e o menu aberto pelo `--acao`, sem
+      apertar tecla: o jogo ficou na frente o tempo todo, as teclas entraram no registro com o menu à vista e saíram
+      quando ele fechou (pelo atalho de novo e sozinho, depois de 15 s).
+- [ ] **Os overlays por cima do jogo:** o clique atravessando até o jogo fora dos botões do HUD; o clique nas linhas dos
+      menus; a janela de preço, o popup de item e os widgets; o arrasto do HUD; a escala de tela acima de 100% (125%,
+      150%) e dois monitores com escalas diferentes.
 - [ ] **O clique no HUD com o jogo em tela cheia sem bordas,** dentro de uma área: um clique de verdade na seta, no "Ver
       rota" e no X. Em 06/12/2026, com o jogo na tela de login, o HUD apareceu por cima sem o aviso de "o jogo prende o
       mouse", e o Windows mandava ao Guia o clique nesses botões; ninguém clicou, e o jogo não passou do login.

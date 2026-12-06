@@ -30,7 +30,10 @@ pub enum Message {
 // ───────────────────────── o teclado ─────────────────────────
 
 /// As teclas do menu. **Só estas são olhadas.**
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+///
+/// Chegam de dois jeitos: pela janela do menu, onde ele pega o teclado (Linux), ou do app, como atalho, onde o jogo fica
+/// na frente (Windows: [`gde_platform::MenuKey`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Key {
     /// 1 a 9, da fileira de cima ou do teclado numérico.
     Digit(usize),
@@ -38,6 +41,19 @@ pub enum Key {
     Down,
     Enter,
     Escape,
+}
+
+impl From<gde_platform::MenuKey> for Key {
+    fn from(key: gde_platform::MenuKey) -> Self {
+        use gde_platform::MenuKey;
+        match key {
+            MenuKey::Digit(digit) => Self::Digit(usize::from(digit)),
+            MenuKey::Up => Self::Up,
+            MenuKey::Down => Self::Down,
+            MenuKey::Enter => Self::Enter,
+            MenuKey::Escape => Self::Escape,
+        }
+    }
 }
 
 /// O que uma tecla faz no menu.

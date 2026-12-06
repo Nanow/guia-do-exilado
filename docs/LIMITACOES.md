@@ -58,6 +58,9 @@ em foco, para não tomar a tecla de outro programa. Um atalho que outro programa
 de atalhos. O ESC tocado de leve volta ao jogo (o Guia o reenvia); segurado, abre o Guia. Com o jogo rodando como
 administrador e o Guia não, o Windows bloqueia o envio de tecla ao jogo: a omnikey, as macros e o ESC devolvido não
 funcionam, e a tela de atalhos avisa (abrir o Guia como administrador também, ou o jogo sem).
+Com o menu de macros ou de regex à vista, `1`–`9`, as setas, `Enter` e `Esc` são do menu e não chegam ao jogo (o menu não
+pega o foco, então o Guia registra essas teclas enquanto ele está aberto). Se outro programa já registrou uma delas, ela
+não vale no menu: só o mouse.
 
 ## Jogo e dados
 

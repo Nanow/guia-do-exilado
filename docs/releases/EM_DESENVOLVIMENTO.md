@@ -48,3 +48,14 @@ Notas do que já está no código mas ainda não saiu numa versão. Quando o man
 - Medido com o PoE2 aberto na tela de login, num monitor de 2560x1440: o HUD por cima do jogo, o Windows mandando ao
   Guia o clique na seta, no "Ver rota" e no X, e o jogo sem prender o ponteiro. **Sem clique de verdade e sem entrar
   numa área.**
+
+## Os menus sem tirar o foco do jogo no Windows (06/12/2026)
+
+- No Windows, abrir o menu de macros ou de regex tirava o foco do jogo, e para isso a biblioteca de janelas apertava um
+  `Alt` que o jogador não apertou. Agora o menu aparece por cima como os outros overlays, e o jogo continua na frente.
+- Enquanto o menu está à vista, `1`–`9` (das duas fileiras), as setas, `Enter` e `Esc` são do menu e não chegam ao jogo.
+  Quando ele fecha, voltam ao jogo na hora, antes do `Enter` da macro de chat. Trocando de programa com o menu aberto, as
+  teclas voltam ao outro programa.
+- Medido com o PoE2 na tela de login, abrindo e fechando o menu de macros sem apertar tecla (`--acao macroMenu`): o jogo
+  ficou na frente o tempo todo, e as teclas entraram no registro e saíram com o menu. **Nenhuma tecla foi apertada de
+  verdade no menu, e nenhuma macro foi escolhida no jogo.**

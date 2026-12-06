@@ -62,6 +62,6 @@ pub use log_state::{LogState, LogStatus, Signal};
 pub use log_watcher::{LogEvent, LogEventKind, LogWatcher};
 pub use paths::data_dir;
 pub use platform::{
-    Binding, Copies, Foreground, GamePlace, HotkeyFired, HotkeyMode, HotkeyReport, Platform, TrayIcon,
+    Binding, Copies, Foreground, GamePlace, HotkeyFired, HotkeyMode, HotkeyReport, MenuKey, Platform, TrayIcon,
 };
 pub use store::JsonStore;

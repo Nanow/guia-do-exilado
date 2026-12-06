@@ -68,7 +68,8 @@ O que acontece a cada aperto:
 ## A janela
 
 - É uma superfície do `wlr-layer-shell`, na camada mais alta, no monitor do jogo, desenhada pelo processo dos overlays.
-  **Nunca pede o teclado**: o jogo continua com ele. A janela inteira recebe clique; fora dela, o clique vai para o jogo.
+  **O teclado é do jogo**: a janela só o pede enquanto o campo de um número está aberto para digitar (ver "Números",
+  abaixo). A janela inteira recebe clique; fora dela, o clique vai para o jogo.
 - **Posição:** ao lado do painel lateral do jogo, do lado oposto ao cursor, colada no topo da tela. A conta é a do Exiled
   Exchange 2: o painel ocupa 986/1600 da altura da tela.
 - **Tamanho:** 575 unidades de largura vezes o zoom dos overlays, que acompanha a altura da tela e o ajuste de Configurações →
@@ -86,9 +87,23 @@ O que acontece a cada aperto:
   - **Não fecha com Esc nem com clique fora**, como fazia a 0.6.0: o app em Rust não lê o teclado nem o mouse do sistema.
 - **Em fullscreen sem bordas** o clique não chega à janela (o Wine prende o ponteiro). Ela mostra um aviso, e fecha pelo
   atalho ou afastando o mouse.
-- **Números sem teclado:** a roda do mouse muda de 1 em 1, os botões − e + também, e o botão direito apaga o valor. Não há
-  como digitar (a 0.6.0 tinha duplo clique para digitar e Shift para pular de 10 em 10). As listas (anunciado há quanto
-  tempo, moeda, tipo de anúncio) abrem como botões dentro da própria janela.
+- **Números:** a roda do mouse muda de 1 em 1, os botões − e + também, e o botão direito apaga o valor. As listas
+  (anunciado há quanto tempo, moeda, tipo de anúncio) abrem como botões dentro da própria janela.
+- **Digitar o número** (desde 06/12/2026, decisão do mantenedor: só no `Ctrl+Alt+D`, com um clique):
+  - Na janela "sem fechar sozinha", **um clique no número** abre o campo, aceso em cobre, com o valor de agora marcado: a
+    primeira tecla o substitui, e o Backspace o apaga inteiro. Vale nos mínimos e máximos dos modificadores, nos números
+    do item (nível, qualidade, soquetes…) e na qualidade simulada.
+  - Aceita `0`–`9` (das duas fileiras), a vírgula ou o ponto (um separador só; aparece como vírgula em português), o
+    menos (só nos modificadores) e até 7 caracteres.
+  - **Enter** leva o número ao filtro, que liga, como na roda; a busca não sai sozinha, o **Pesquisar** chama. **Esc**
+    desiste. **Clicar em outra coisa** (outro número, um filtro, o Pesquisar) fecha o campo ficando com o que foi digitado.
+    Confirmar o campo vazio apaga o número, como o botão direito; confirmar sem digitar nada não muda nada.
+  - **Só enquanto o campo está aberto** as teclas de um número deixam de ir ao jogo. No Windows elas viram atalhos do
+    `RegisterHotKey` (como as do menu de macros) e a janela continua sem foco; no Wayland a janela pega o teclado do
+    compositor (`Exclusive`, como os menus) e o solta quando o campo fecha. Com um menu de macros ou de regex à vista, as
+    teclas são do menu.
+  - No `Ctrl+D` o clique não abre campo (a janela fecha quando o mouse sai). No X11 (GNOME) também não: lá a janela nasce
+    fora do gerenciador de janelas e nunca recebe o foco.
 
 ## O que a janela mostra
 
@@ -269,6 +284,7 @@ site de verdade.**
 | A prévia do anúncio | `crates/gde-core/src/price_tip.rs` (porte de `price-tip.ts`) |
 | A sequência: o que pedir, em que ordem | `crates/gde-ui/src/price.rs` |
 | O desenho da janela e da prévia | `crates/gde-ui/src/overlays/price.rs` |
+| Digitar o número: o campo, as teclas | `crates/gde-ui/src/price.rs` (`Typing`), `overlays/price.rs` (`TypeKey`, `typing_cell`), `overlays/stage.rs` (`Step::Keyboard`, Wayland), `crates/gde-platform/src/windows/hotkeys.rs` (`typing_keys`, Windows) |
 | Posição e tamanho | `crates/gde-core/src/overlay.rs` |
 | Rede, limites, cache e listas em disco | `crates/gde-net/src/trade.rs`, `gate.rs`, `http.rs` (porte de `electron/trade.cjs`) |
 | Configurações → Preço | `crates/gde-ui/src/screens/settings/price.rs` |
@@ -313,6 +329,11 @@ saíram para o site de verdade.
 - [ ] Clique, roda, − e +, botão direito, as listas, o "Trade ↗" (e a janela fechando quando o navegador toma a frente), a
       referência do poe.ninja.
 - [ ] Clicar na janela não tira o foco do jogo. Se tirar, ela se fecha sozinha.
+- [ ] Digitar no `Ctrl+Alt+D` (desde 06/12/2026): clicar num mínimo, digitar `50`, Enter; o Esc; clicar em outro número e
+      no Pesquisar com o campo aberto. No **Windows**: com o campo aberto, os números e o Backspace não chegam ao jogo, e
+      voltam a chegar logo depois do Enter ou do Esc? O personagem não anda nem abre nada enquanto se digita? No
+      **Linux (COSMIC)**: a janela pega o teclado ao abrir o campo e o devolve ao jogo no Enter, sem a janela de preço
+      fechar no caminho (o app tolera 900 ms sem o jogo em foco)?
 - [ ] A prévia ao passar o mouse no olho.
 - [ ] Fechar ao afastar o mouse, e o Ctrl segurado mantendo aberta.
 - [ ] Em fullscreen sem bordas: o aviso, e fechar pelo atalho.
@@ -328,5 +349,5 @@ saíram para o site de verdade.
 - Sem previsão de preço de raro por terceiros (o poeprices.info não suporta PoE 2 e receberia o texto do item): a
   estimativa é local.
 - O anoint vira filtro, mas o formato da linha `Allocates X` ainda não foi conferido no jogo (desde a 0.5.3).
-- Sem digitar números e sem busca por texto no editor de runas.
+- Digitar números só no `Ctrl+Alt+D`, e não no X11 (GNOME). Sem busca por texto no editor de runas.
 - Sem histórico das buscas.

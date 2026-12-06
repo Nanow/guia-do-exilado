@@ -11,7 +11,8 @@
 //!   nunca recebe o foco; a do menu é uma janela comum, que pega o foco ao abrir. No Windows **nenhuma** pega o foco,
 //!   nem a do menu: não roubar o foco do jogo pede um ajuste que o iced não oferece (`WS_EX_NOACTIVATE`), e toda janela
 //!   nasce escondida e quem a mostra é o `gde-win32`, sem ativá-la. As teclas do menu chegam ao app como atalhos
-//!   (`Platform::set_menu_keys`), e não pela janela: trazê-la para a frente, o winit só faz mandando um Alt falso ao
+//!   (`Platform::set_menu_keys`), e as do campo de número da janela de preço também (`Platform::set_typing_keys`), e não
+//!   pela janela: trazê-la para a frente, o winit só faz mandando um Alt falso ao
 //!   jogo. O clique que atravessa também vai pelo `gde-win32`, porque a biblioteca de janelas reescreve o estilo
 //!   inteiro (e esconderia de novo a janela que ela não mostrou) a cada troca dela;
 //! - **a âncora** não abre nada: o iced segura a conexão gráfica enquanto o processo vive.
@@ -43,9 +44,12 @@ pub(super) fn perform(steps: Vec<Step>, place: impl Fn(window::Id) -> (Option<Re
 const fn step_id(step: &Step) -> Option<window::Id> {
     match step {
         Step::Anchor { .. } => None,
-        Step::Open { id, .. } | Step::Size(id, _) | Step::Move(id, _) | Step::Region(id, _) | Step::Close(id) => {
-            Some(*id)
-        }
+        Step::Open { id, .. }
+        | Step::Size(id, _)
+        | Step::Move(id, _)
+        | Step::Region(id, _)
+        | Step::Keyboard(id, _)
+        | Step::Close(id) => Some(*id),
     }
 }
 
@@ -71,6 +75,9 @@ fn task(step: Step, rect: Option<Rect>, zoom: f32) -> Task<Message> {
         Step::Size(id, size) => resize(id, size, rect, zoom),
         Step::Move(id, _) => move_to(id, rect),
         Step::Region(id, rects) => click_through(id, rects.is_empty()),
+        // No Windows as teclas do campo de número chegam ao app como atalhos; no X11 a janela de preço nunca recebe o
+        // foco, e o campo nem abre.
+        Step::Keyboard(..) => Task::none(),
         Step::Close(id) => window::close(id),
     }
 }

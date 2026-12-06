@@ -35,7 +35,7 @@ use gde_net::{NetError, NetErrorKind, TradeApi};
 
 use crate::overlays::price::{
     AugView, BulkView, ChipView, Dropdown, EstimateView, GroupHead, Mode, MoneyView, PlanView, PriceCommand, PriceFrame,
-    PriceView, RefView, ResultView, RowView, StatView, Target,
+    PriceView, RefView, ResultView, RowView, StatView, Target, TypeKey, TypingView,
 };
 use crate::overlays::Spot;
 
@@ -245,6 +245,8 @@ struct Check {
     aug_open: bool,
     aug_kind: String,
     aug_picked: String,
+    /// O campo de número aberto para digitar (só na janela "sem fechar sozinha").
+    typing: Option<Typing>,
     // ── o resultado ──
     busy: bool,
     error: Option<NetError>,
@@ -305,6 +307,11 @@ impl State {
     /// Aberta pelo atalho "sem fechar sozinho".
     pub fn is_locked(&self) -> bool {
         self.check.as_ref().is_some_and(|check| check.locked)
+    }
+
+    /// O jogador está digitando num campo de número: as teclas de um número são da janela, e não do jogo.
+    pub fn typing(&self) -> bool {
+        self.check.as_ref().is_some_and(|check| check.typing.is_some())
     }
 
     /// Acabou de abrir: o atalho que chega agora é a tecla se repetindo, e não um pedido novo.
@@ -388,6 +395,7 @@ impl State {
             aug_open: false,
             aug_kind: "rune".into(),
             aug_picked: String::new(),
+            typing: None,
             busy: false,
             error: None,
             searched: false,
@@ -701,6 +709,28 @@ impl State {
         }
         let augments = self.augments.clone().unwrap_or_default();
         let Some(check) = &mut self.check else { return };
+        // O campo de número aberto: as teclas dele só mexem nele. Qualquer outro clique o fecha antes, ficando com o que
+        // foi digitado (o "Pesquisar" logo depois de digitar já busca com o número novo).
+        match command {
+            PriceCommand::Type(key) => {
+                let Some(typing) = &mut check.typing else { return };
+                match typing.key(key) {
+                    None => {}
+                    Some(true) => finish_typing(check, range),
+                    Some(false) => check.typing = None,
+                }
+                return;
+            }
+            PriceCommand::Edit(target) => {
+                finish_typing(check, range);
+                // Só na janela "sem fechar sozinha": na outra, o mouse que sai a fecha no meio da digitação.
+                if check.locked && number_of(check, target).is_some() {
+                    check.typing = Some(Typing::new(target, number_of(check, target).flatten()));
+                }
+                return;
+            }
+            _ => finish_typing(check, range),
+        }
         // Mexeu em filtro: o botão "Pesquisar" chama, e a busca só sai quando ele clicar.
         let mut touched = true;
         match command {
@@ -1081,6 +1111,155 @@ fn edit(plan: &mut PricePlan, command: PriceCommand, item_rarity: &str, range: f
     }
 }
 
+// ── o campo de número ──
+
+/// Quantos caracteres cabem no campo (o menos e a vírgula contam).
+const TYPING_MAX: usize = 7;
+
+/// O campo de número aberto: qual é, o que já foi digitado (com o ponto como separador; a vírgula só aparece na tela)
+/// e se ainda é o valor de antes.
+#[derive(Debug, Clone, PartialEq)]
+struct Typing {
+    target: Target,
+    text: String,
+    /// Recém-aberto: o texto é o valor de antes, e a primeira tecla o substitui (como num campo com tudo marcado).
+    fresh: bool,
+}
+
+/// O que o campo deixa ao fechar.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Typed {
+    /// Nada novo: o valor de antes, intocado, ou um texto que não é número ("-", ",").
+    Keep,
+    Set(f64),
+    /// Apagou tudo: o mesmo do botão direito.
+    Clear,
+}
+
+impl Typing {
+    fn new(target: Target, value: Option<f64>) -> Self {
+        // O número como a janela o mostra, sem o separador de milhar.
+        let text = value
+            .filter(|v| v.is_finite())
+            .map(|v| check::num(v, gde_core::UiLang::En).replace(',', ""))
+            .unwrap_or_default();
+        Self { target, fresh: !text.is_empty(), text }
+    }
+
+    /// Uma tecla. `Some(true)` = confirmar (Enter), `Some(false)` = desistir (Esc), `None` = o campo continua aberto.
+    fn key(&mut self, key: TypeKey) -> Option<bool> {
+        let fresh = std::mem::replace(&mut self.fresh, false);
+        match key {
+            TypeKey::Enter => {
+                self.fresh = fresh;
+                return Some(true);
+            }
+            TypeKey::Escape => return Some(false),
+            TypeKey::Backspace if fresh => self.text.clear(),
+            TypeKey::Backspace => {
+                self.text.pop();
+            }
+            other => {
+                if fresh {
+                    self.text.clear();
+                }
+                let room = self.text.len() < TYPING_MAX;
+                let signed = matches!(self.target, Target::StatMin(_) | Target::StatMax(_));
+                match other {
+                    TypeKey::Digit(digit) if room && digit <= 9 => self.text.push(char::from(b'0' + digit)),
+                    TypeKey::Decimal if room && !self.text.contains('.') => {
+                        if matches!(self.text.as_str(), "" | "-") {
+                            self.text.push('0');
+                        }
+                        self.text.push('.');
+                    }
+                    // Só o modificador tem número negativo ("reduced"); o nível, a qualidade e os soquetes, não.
+                    TypeKey::Minus if signed && self.text.is_empty() => self.text.push('-'),
+                    _ => {}
+                }
+            }
+        }
+        None
+    }
+
+    fn result(&self) -> Typed {
+        if self.fresh {
+            return Typed::Keep;
+        }
+        if self.text.is_empty() {
+            return Typed::Clear;
+        }
+        self.text.parse::<f64>().ok().filter(|v| v.is_finite()).map_or(Typed::Keep, Typed::Set)
+    }
+
+    fn view(&self, lang: gde_core::UiLang) -> TypingView {
+        let text = match lang {
+            gde_core::UiLang::PtBr => self.text.replace('.', ","),
+            gde_core::UiLang::En => self.text.clone(),
+        };
+        TypingView { target: self.target, text, fresh: self.fresh }
+    }
+}
+
+/// O número de um campo como a janela o mostra. `None` = este campo não existe; `Some(None)` = existe e está vazio.
+fn number_of(check: &Check, target: Target) -> Option<Option<f64>> {
+    let plan = check.plan.as_ref().filter(|plan| plan.mode == PriceMode::Search)?;
+    let stat = |i: usize| plan.stats.get(i).filter(|stat| stat.value.is_some());
+    Some(match target {
+        Target::StatMin(i) => stat(i)?.min,
+        Target::StatMax(i) => stat(i)?.max,
+        Target::NumMin(key) => key.of(&plan.filters).min,
+        Target::NumMax(key) => key.of(&plan.filters).max,
+        Target::Quality => Some(plan.sim_quality.unwrap_or(plan.item_quality)),
+    })
+}
+
+/// Fecha o campo aberto, se houver, e leva o que foi digitado ao filtro. Como mexer na roda: o filtro liga, e o
+/// "Pesquisar" chama.
+fn finish_typing(check: &mut Check, range: f64) {
+    let Some(typing) = check.typing.take() else { return };
+    let value = match typing.result() {
+        Typed::Keep => return,
+        Typed::Set(value) => Some(value),
+        Typed::Clear => None,
+    };
+    match typing.target {
+        Target::Quality => {
+            if let (Some(plan), Some(item)) = (&check.plan, &check.item) {
+                check.plan = Some(price::apply_quality(plan, item, value.map(|q| q.clamp(0.0, 30.0)), range));
+            }
+        }
+        target => {
+            let Some(plan) = &mut check.plan else { return };
+            match value {
+                Some(value) => set_number(plan, target, value),
+                None => edit(plan, PriceCommand::Clear(target), "", range),
+            }
+        }
+    }
+    check.dirty = true;
+}
+
+/// O número digitado num filtro. Ligar o filtro é o mesmo que a roda faz.
+fn set_number(plan: &mut PricePlan, target: Target, value: f64) {
+    match target {
+        Target::StatMin(i) | Target::StatMax(i) => {
+            if let Some(stat) = plan.stats.get_mut(i) {
+                let campo = if matches!(target, Target::StatMin(_)) { &mut stat.min } else { &mut stat.max };
+                *campo = Some(value.max(-9999.0));
+                stat.enabled = true;
+            }
+        }
+        Target::NumMin(key) | Target::NumMax(key) => {
+            let filtro = key.of_mut(&mut plan.filters);
+            let campo = if matches!(target, Target::NumMin(_)) { &mut filtro.min } else { &mut filtro.max };
+            *campo = Some(value.max(0.0));
+            filtro.enabled = true;
+        }
+        Target::Quality => {}
+    }
+}
+
 /// Um nome do jogo (item, base, único, gema, moeda) no idioma do jogo: o oficial do PoE2DB. O plano guarda tudo em
 /// inglês, porque é o que vai para o site; a tradução é só do que aparece. Nome que o PoE2DB não tem (o nome
 /// aleatório de um raro, que já vem no idioma em que foi copiado) fica como está.
@@ -1247,6 +1426,7 @@ fn plan_view(
         currency: f.currency.clone(),
         listing: check.listing,
         dropdown: check.dropdown,
+        typing: check.typing.as_ref().map(|typing| typing.view(lang)),
         reference,
         aug: plan.aug_category.as_ref().filter(|_| plan.sockets_empty > 0).map(|category| AugView {
             empty: plan.sockets_empty,
@@ -1952,6 +2132,151 @@ mod testes {
         }
         let chip = quadro(&state, &cfg).plan.unwrap().chips.into_iter().find(|c| c.key == NumKey::Ilvl).unwrap();
         assert_eq!(chip.min, Some(0.0));
+    }
+
+    fn tecla(state: &mut State, cfg: &AppConfig, teclas: &[TypeKey]) {
+        for tecla in teclas {
+            state.update(Message::Command(PriceCommand::Type(*tecla)), cfg);
+        }
+    }
+
+    fn mod_de(state: &State, cfg: &AppConfig, i: usize) -> StatView {
+        quadro(state, cfg).plan.unwrap().stats.into_iter().find(|s| s.index == i).unwrap()
+    }
+
+    /// No Ctrl+Alt+D o clique abre o campo com o valor de agora marcado; o que se digita o substitui, e o Enter leva o
+    /// número ao filtro (que liga) sem buscar: o "Pesquisar" chama.
+    #[test]
+    fn no_ctrl_alt_d_o_numero_se_digita() {
+        use TypeKey::{Digit, Enter};
+        let (site, cfg) = (Site::com(1), config());
+        let mut state = State::default();
+        abre(&mut state, &site, &cfg, ARMADURA, true);
+        let stat = quadro(&state, &cfg).plan.unwrap().stats.into_iter().find(|s| s.editable).unwrap();
+        let (i, antes) = (stat.index, stat.min.expect("o mínimo da faixa"));
+        assert!(!state.typing());
+
+        state.update(Message::Command(PriceCommand::Edit(Target::StatMin(i))), &cfg);
+        assert!(state.typing());
+        let campo = quadro(&state, &cfg).plan.unwrap().typing.expect("o campo aberto");
+        let mostrado = gde_core::price_check::num(antes, UiLang::PtBr).replace('.', "");
+        assert_eq!((campo.target, campo.text.as_str(), campo.fresh), (Target::StatMin(i), mostrado.as_str(), true));
+
+        tecla(&mut state, &cfg, &[Digit(5), Digit(0)]);
+        let campo = quadro(&state, &cfg).plan.unwrap().typing.unwrap();
+        assert_eq!((campo.text.as_str(), campo.fresh), ("50", false), "a primeira tecla troca o valor de antes");
+        assert_eq!(mod_de(&state, &cfg, i).min, Some(antes), "até o Enter, o filtro não muda");
+        assert!(state.take_jobs().is_empty(), "digitar não busca");
+
+        tecla(&mut state, &cfg, &[Enter]);
+        assert!(!state.typing());
+        let depois = mod_de(&state, &cfg, i);
+        assert_eq!((depois.min, depois.enabled), (Some(50.0), true));
+        assert!(quadro(&state, &cfg).result.dirty, "o Pesquisar chama");
+        assert!(state.take_jobs().is_empty(), "e a busca só sai quando ele clicar");
+    }
+
+    /// O Esc desiste; o Enter sem digitar nada não muda nada; apagar tudo e confirmar apaga o número.
+    #[test]
+    fn o_esc_desiste_e_o_campo_vazio_apaga() {
+        use TypeKey::{Backspace, Digit, Enter, Escape};
+        let (site, cfg) = (Site::com(1), config());
+        let mut state = State::default();
+        abre(&mut state, &site, &cfg, ARMADURA, true);
+        let stat = quadro(&state, &cfg).plan.unwrap().stats.into_iter().find(|s| s.editable).unwrap();
+        let i = stat.index;
+        let max = Target::StatMax(i);
+
+        state.update(Message::Command(PriceCommand::Edit(Target::StatMin(i))), &cfg);
+        tecla(&mut state, &cfg, &[Digit(9), Digit(9), Escape]);
+        assert!(!state.typing());
+        assert_eq!(mod_de(&state, &cfg, i).min, stat.min, "o Esc deixa como estava");
+
+        state.update(Message::Command(PriceCommand::Edit(Target::StatMin(i))), &cfg);
+        tecla(&mut state, &cfg, &[Enter]);
+        assert_eq!(mod_de(&state, &cfg, i).min, stat.min);
+        assert!(!quadro(&state, &cfg).result.dirty, "abrir e confirmar sem digitar não é mexer");
+
+        // O máximo vazio: abre vazio, e o Backspace num campo vazio não faz nada.
+        state.update(Message::Command(PriceCommand::Edit(max)), &cfg);
+        let campo = quadro(&state, &cfg).plan.unwrap().typing.unwrap();
+        assert_eq!((campo.text.as_str(), campo.fresh), ("", false));
+        tecla(&mut state, &cfg, &[Backspace, Digit(7), Enter]);
+        assert_eq!(mod_de(&state, &cfg, i).max, Some(7.0));
+
+        // Recém-aberto, o Backspace apaga o valor inteiro; confirmar o vazio é o botão direito.
+        state.update(Message::Command(PriceCommand::Edit(max)), &cfg);
+        tecla(&mut state, &cfg, &[Backspace, Enter]);
+        assert_eq!(mod_de(&state, &cfg, i).max, None);
+    }
+
+    /// Clicar em outra coisa fecha o campo com o que foi digitado: o "Pesquisar" logo depois já busca com ele. Outro
+    /// número abre o dele.
+    #[test]
+    fn clicar_fora_fica_com_o_que_foi_digitado() {
+        use TypeKey::Digit;
+        let (site, cfg) = (Site::com(1), config());
+        let mut state = State::default();
+        abre(&mut state, &site, &cfg, ARMADURA, true);
+        let ilvl = Target::NumMin(NumKey::Ilvl);
+        state.update(Message::Command(PriceCommand::Edit(ilvl)), &cfg);
+        tecla(&mut state, &cfg, &[Digit(7), Digit(5)]);
+        let i = quadro(&state, &cfg).plan.unwrap().stats.into_iter().find(|s| s.editable).unwrap().index;
+        state.update(Message::Command(PriceCommand::Edit(Target::StatMin(i))), &cfg);
+        let chip = quadro(&state, &cfg).plan.unwrap().chips.into_iter().find(|c| c.key == NumKey::Ilvl).unwrap();
+        assert_eq!((chip.enabled, chip.min), (true, Some(75.0)), "o outro número fechou o campo do nível");
+        assert_eq!(quadro(&state, &cfg).plan.unwrap().typing.map(|t| t.target), Some(Target::StatMin(i)));
+
+        tecla(&mut state, &cfg, &[Digit(3)]);
+        let efeitos = state.update(Message::Command(PriceCommand::Search), &cfg);
+        assert!(!state.typing(), "o Pesquisar fecha o campo");
+        assert_eq!(mod_de(&state, &cfg, i).min, Some(3.0));
+        roda(&mut state, &site, &cfg, efeitos);
+        assert!(!quadro(&state, &cfg).result.dirty, "e busca com o número novo");
+    }
+
+    /// A vírgula e o ponto valem como separador (e aparecem como vírgula em português); o menos só no modificador; o
+    /// campo tem tamanho.
+    #[test]
+    fn separador_menos_e_tamanho_do_campo() {
+        use TypeKey::{Decimal, Digit, Enter, Minus};
+        let (site, cfg) = (Site::com(1), config());
+        let mut state = State::default();
+        abre(&mut state, &site, &cfg, ARMADURA, true);
+        let i = quadro(&state, &cfg).plan.unwrap().stats.into_iter().find(|s| s.editable).unwrap().index;
+        state.update(Message::Command(PriceCommand::Edit(Target::StatMax(i))), &cfg);
+        tecla(&mut state, &cfg, &[Minus, Decimal, Digit(5), Decimal, Digit(2)]);
+        assert_eq!(quadro(&state, &cfg).plan.unwrap().typing.unwrap().text, "-0,52", "um separador só");
+        tecla(&mut state, &cfg, &[Enter]);
+        assert_eq!(mod_de(&state, &cfg, i).max, Some(-0.52));
+
+        let ilvl = Target::NumMin(NumKey::Ilvl);
+        state.update(Message::Command(PriceCommand::Edit(ilvl)), &cfg);
+        tecla(&mut state, &cfg, &[Minus, Digit(8), Digit(2), Minus]);
+        assert_eq!(quadro(&state, &cfg).plan.unwrap().typing.unwrap().text, "82", "o nível não é negativo");
+        tecla(&mut state, &cfg, &[Digit(1); 10]);
+        assert_eq!(quadro(&state, &cfg).plan.unwrap().typing.unwrap().text.len(), TYPING_MAX);
+
+        // Só "-" ou ",": não é número, e nada muda.
+        let mut so_menos = Typing::new(Target::StatMin(0), None);
+        so_menos.key(Minus);
+        assert_eq!(so_menos.result(), Typed::Keep);
+    }
+
+    /// No Ctrl+D (a janela que fecha sozinha) o clique não abre campo: o mouse que sai a fecharia no meio da
+    /// digitação. A tecla sem campo aberto não faz nada.
+    #[test]
+    fn no_ctrl_d_nao_se_digita() {
+        let (site, cfg) = (Site::com(1), config());
+        let mut state = State::default();
+        abre(&mut state, &site, &cfg, ARMADURA, false);
+        let i = quadro(&state, &cfg).plan.unwrap().stats.into_iter().find(|s| s.editable).unwrap().index;
+        let antes = mod_de(&state, &cfg, i);
+        state.update(Message::Command(PriceCommand::Edit(Target::StatMin(i))), &cfg);
+        assert!(!state.typing());
+        tecla(&mut state, &cfg, &[TypeKey::Digit(1), TypeKey::Enter]);
+        assert_eq!(mod_de(&state, &cfg, i), antes);
+        assert!(!quadro(&state, &cfg).result.dirty);
     }
 
     #[test]

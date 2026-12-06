@@ -35,6 +35,11 @@ cargo run -p gde-platform --example log                     # o Client.txt desta
 - [ ] A janela de preço por cima do jogo: posição ao lado do painel, clique, roda nos números, a prévia do anúncio, fechar ao
       afastar o mouse, Ctrl segurado mantendo aberta. **Em parte, 03/12/2026:** a do `Ctrl+D` fechou ao afastar o mouse; a do
       `Ctrl+Alt+D` ficou aberta e fez duas buscas novas (filtro mexido e Pesquisar). Posição, roda e prévia não conferidas.
+- [ ] **Digitar o número no `Ctrl+Alt+D`** (06/12/2026, pedido do mantenedor no Windows): clicar num mínimo, digitar `50` e
+      Enter (o filtro liga e o Pesquisar chama); Esc desiste; clicar em outro número ou no Pesquisar com o campo aberto fica
+      com o que foi digitado. **Windows:** com o campo aberto, os números, a vírgula, o Backspace e o Esc não chegam ao jogo,
+      e voltam a chegar logo depois de ele fechar? **Linux (COSMIC):** a janela pega o teclado ao abrir o campo e o devolve
+      ao jogo no Enter, sem fechar no caminho? Só testado com testes automáticos, sem o jogo.
 - [ ] `Ctrl+D` num item raro: todas as linhas à vista vêm marcadas, e os mods somados num pseudo-mod continuam em
       **Ocultos**, desmarcados? O site acha algum item, ou a busca fica apertada demais? `Ctrl+Alt+D` no mesmo item: só os
       pseudo-mods e as propriedades principais marcados, como antes (03/12/2026).

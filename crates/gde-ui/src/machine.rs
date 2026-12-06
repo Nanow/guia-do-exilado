@@ -141,9 +141,15 @@ fn bridge_hotkeys(fired: Receiver<gde_platform::HotkeyFired>, outside: Sender<Ou
                     }
                     Ok(gde_platform::HotkeyFired { phase: Phase::Release, .. }) => continue,
                     Ok(gde_platform::HotkeyFired { id, .. }) => {
-                        // No Windows, as teclas do menu à vista chegam como atalho (o menu não pega o teclado).
+                        // No Windows, as teclas do menu à vista chegam como atalho (o menu não pega o teclado), e as
+                        // do campo de número da janela de preço também.
                         let menu = gde_platform::MenuKey::from_id(&id).map(|key| Outside::MenuKey(key.into()));
-                        match menu.or_else(|| Outside::from_action(&id)) {
+                        let typing = || {
+                            let key = gde_platform::TypingKey::from_id(&id)?;
+                            let command = crate::overlays::price::PriceCommand::Type(key.into());
+                            Some(Outside::Overlay(crate::overlays::Event::Price(command)))
+                        };
+                        match menu.or_else(typing).or_else(|| Outside::from_action(&id)) {
                             Some(request) => request,
                             None => {
                                 log.line(&format!("atalho sem ação nesta versão: {id}"));
@@ -327,6 +333,10 @@ mod tests {
         assert_eq!(pedidos.recv_timeout(espera).unwrap(), Outside::MenuKey(crate::overlays::menu::Key::Digit(3)));
         tx.send(atalho("menu.esc", Phase::Press)).unwrap();
         assert_eq!(pedidos.recv_timeout(espera).unwrap(), Outside::MenuKey(crate::overlays::menu::Key::Escape));
+        // As do campo de número da janela de preço também: viram o mesmo comando que a janela mandaria.
+        tx.send(atalho("type.7", Phase::Press)).unwrap();
+        let digito = crate::overlays::price::PriceCommand::Type(crate::overlays::price::TypeKey::Digit(7));
+        assert_eq!(pedidos.recv_timeout(espera).unwrap(), Outside::Overlay(crate::overlays::Event::Price(digito)));
 
         tx.send(atalho(gde_core::hotkeys::ESC_MENU, Phase::Press)).unwrap();
         tx.send(atalho(gde_core::hotkeys::ESC_MENU, Phase::Release)).unwrap();

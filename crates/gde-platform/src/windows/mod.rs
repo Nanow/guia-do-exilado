@@ -207,6 +207,10 @@ impl Platform for WindowsPlatform {
         self.hotkeys.set_menu_keys(on);
     }
 
+    fn set_typing_keys(&mut self, on: bool) {
+        self.hotkeys.set_typing_keys(on);
+    }
+
     fn copy_item(&mut self) -> bool {
         if !self.com_o_jogo_em_foco("omnikey") {
             return false;

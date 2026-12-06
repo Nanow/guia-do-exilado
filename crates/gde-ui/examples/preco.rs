@@ -18,7 +18,7 @@ use gde_core::overlay::{Overlay, Point, Screen};
 use gde_core::UiLang;
 use gde_net::{ExchangeResult, Leagues, NetError, NetErrorKind, NinjaLine, NinjaPrices, SearchResult, TradeApi, TradeData};
 use gde_ui::motion::Pace;
-use gde_ui::overlays::price::{self, Dropdown, PriceCommand, PriceFrame};
+use gde_ui::overlays::price::{self, Dropdown, PriceCommand, PriceFrame, Target, TypeKey};
 use gde_ui::overlays::{headless, PopupFrame, Spot};
 use gde_ui::price::{run, Ask, Message, State};
 use gde_ui::theme::{self as tk, Theme};
@@ -174,13 +174,16 @@ fn main() {
                     state.update(Message::Command(comando.clone()), cfg);
                 }
                 let frame = state.frame(cfg, &dados, agora).expect("à vista");
-                save(&dir, name, &frame, |theme| price::view(theme, frame.dict(), Pace::STILL, &frame).map(|_| ()));
+                save(&dir, name, &frame, |theme| price::view(theme, frame.dict(), Pace::STILL, &frame, true).map(|_| ()));
                 frame
             };
             let frame = shot("raro", ARMADURA, false, false, &[], &cfg);
             let mut vendedor = cfg.clone();
             vendedor.price.show_seller = true;
             shot("raro-vendedor-travada", ARMADURA, true, false, &[PriceCommand::Drop(Dropdown::Listed)], &vendedor);
+            // O campo do primeiro mínimo aberto, com um número digitado.
+            let digita = [PriceCommand::Edit(Target::StatMin(0)), PriceCommand::Type(TypeKey::Digit(5))];
+            shot("raro-digitando", ARMADURA, true, false, &digita, &cfg);
             shot("raro-mexido", ARMADURA, false, false, &[PriceCommand::ShowHidden, PriceCommand::ToggleStat(0), PriceCommand::Rarity], &cfg);
             shot("limite", ARMADURA, false, true, &[], &cfg);
             shot("cambio", MOEDA, false, false, &[], &cfg);
@@ -213,7 +216,7 @@ fn main() {
     let mut state = State::default();
     state.start(Ask { text: ARMADURA.into(), locked: false, spot, blocked: false }, &cfg, &ReverseNames::default(), Instant::now());
     let frame = state.frame(&cfg, &dados, agora).expect("à vista");
-    save(&dir, "carregando", &frame, |theme| price::view(theme, frame.dict(), Pace::STILL, &frame).map(|_| ()));
+    save(&dir, "carregando", &frame, |theme| price::view(theme, frame.dict(), Pace::STILL, &frame, true).map(|_| ()));
     println!("capturas em {}", dir.display());
 }
 

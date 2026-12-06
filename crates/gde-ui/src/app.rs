@@ -72,6 +72,10 @@ const QUICK: Duration = Duration::from_millis(40);
 /// instante (troca de modo de tela, o jogo reiniciando) não pode custar a abertura dele de novo.
 const GAME_GONE: Duration = Duration::from_secs(30);
 
+/// Quanto o compositor tem para devolver o foco ao jogo depois de o campo de número da janela de preço fechar (o mesmo
+/// do menu de macros).
+const PRICE_RETURN: Duration = Duration::from_millis(900);
+
 /// Quanto o "Sair" espera por uma janela que está nascendo.
 const BIRTH: Duration = Duration::from_secs(2);
 
@@ -427,6 +431,10 @@ pub struct App {
     /// A checagem de preço (a janela, a liga, as listas do site) e o último retrato mandado.
     price: crate::price::State,
     price_sent: Option<overlays::price::PriceFrame>,
+    /// As teclas do campo de número estão com a janela de preço (no Windows, registradas como atalhos).
+    price_typing: bool,
+    /// O campo de número fechou, e o compositor está devolvendo o foco ao jogo (o Linux).
+    price_return: Option<Instant>,
     visible: bool,
     /// A janela principal está em foco. Fora de foco, nada se mexe sozinho nela.
     focused: bool,
@@ -675,8 +683,11 @@ impl App {
             self.foreground = plataforma.foreground();
             // Com o menu de macros à vista o teclado é dele: para o sistema, a janela da frente é a do Guia (no
             // Windows) ou nenhuma (no Linux). O jogador continua no jogo, e o HUD e o cronômetro não podem achar que
-            // ele saiu.
-            if self.ingame.holds_focus() && !self.foreground.poe_focused {
+            // ele saiu. O mesmo com o campo de número da janela de preço aberto (no Linux ele pega o teclado), e
+            // logo depois de ele fechar, enquanto o compositor devolve o foco: sem isto, a janela de preço fecharia.
+            let now = Instant::now();
+            let price_holds = self.price.typing() || self.price_return.is_some_and(|until| now < until);
+            if (self.ingame.holds_focus() || price_holds) && !self.foreground.poe_focused {
                 if self.foreground.someone_else() {
                     self.ingame.other_window();
                 } else {
@@ -1250,6 +1261,16 @@ impl App {
             .filter(|_| !self.quitting);
         if price != self.price_sent && overlays.price(price.clone()) {
             self.price_sent = price;
+        }
+        // O campo de número aberto: no Windows as teclas dele ficam registradas como atalhos enquanto ele está aberto, e
+        // saem na hora em que ele fecha. Com um menu à vista, as teclas são do menu.
+        let typing = self.price.typing() && self.price_sent.is_some() && !menu_keys;
+        if self.price_typing && !typing {
+            self.price_return = Some(Instant::now() + PRICE_RETURN);
+        }
+        self.price_typing = typing;
+        if let Some(platform) = &mut self.platform {
+            platform.set_typing_keys(typing);
         }
     }
 
@@ -2475,6 +2496,8 @@ pub fn run() -> iced::Result {
             menu_sent: None,
             price: crate::price::State::default(),
             price_sent: None,
+            price_typing: false,
+            price_return: None,
             visible: !start_hidden,
             focused: false,
             minimized: false,
@@ -2631,6 +2654,8 @@ mod tests {
             menu_sent: None,
             price: crate::price::State::default(),
             price_sent: None,
+            price_typing: false,
+            price_return: None,
             visible: true,
             focused: false,
             minimized: false,

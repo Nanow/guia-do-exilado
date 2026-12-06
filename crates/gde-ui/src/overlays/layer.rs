@@ -2,8 +2,8 @@
 //!
 //! É o protocolo que deixa um app escolher onde a superfície fica e se ela recebe teclado e clique. A superfície nasce
 //! ancorada embaixo à esquerda, por cima das barras do sistema; o clique só vale nas partes que o motor marcou (a região
-//! de entrada); o teclado só vai a quem o pediu (os menus), e com exclusividade enquanto ele está à vista. Só compila no
-//! Linux.
+//! de entrada); o teclado só vai a quem o pediu (os menus, e a janela de preço com o campo de número aberto), e com
+//! exclusividade enquanto ele está à vista. Só compila no Linux.
 
 use iced::{window, Color, Task};
 use iced_layershell::actions::{ActionCallback, LayerShellCustomAction, LayerShellCustomActionWithId};
@@ -74,6 +74,11 @@ fn action(step: Step) -> LayerShellCustomActionWithId {
         Step::Size(id, size) => (id, Action::SizeChange(size)),
         Step::Move(id, margins) => (id, Action::MarginChange(edges(margins))),
         Step::Region(id, rects) => (id, Action::SetInputRegion(ActionCallback::new(region(rects)))),
+        // A janela de preço com o campo de número aberto: as teclas são dela, como as do menu, até ele fechar.
+        Step::Keyboard(id, on) => (
+            id,
+            Action::KeyboardInteractivityChange(if on { KeyboardInteractivity::Exclusive } else { KeyboardInteractivity::None }),
+        ),
         Step::Close(id) => (id, Action::RemoveWindow),
     };
     LayerShellCustomActionWithId::new(Some(id), action)
@@ -181,5 +186,19 @@ mod testes {
         let menu = superficie(abrir(true));
         assert_eq!(menu.keyboard_interactivity, KeyboardInteractivity::Exclusive);
         assert!(menu.events_transparent);
+    }
+
+    /// A janela de preço pede o teclado com o campo de número aberto, e o solta quando ele fecha.
+    #[test]
+    fn a_janela_aberta_pede_e_solta_o_teclado() {
+        let id = window::Id::unique();
+        for (on, esperado) in [(true, KeyboardInteractivity::Exclusive), (false, KeyboardInteractivity::None)] {
+            match action(Step::Keyboard(id, on)) {
+                LayerShellCustomActionWithId(Some(quem), LayerShellCustomAction::KeyboardInteractivityChange(modo)) => {
+                    assert_eq!((quem, modo), (id, esperado));
+                }
+                outro => panic!("{outro:?}"),
+            }
+        }
     }
 }

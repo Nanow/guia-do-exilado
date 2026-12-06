@@ -13,7 +13,10 @@
 //!   continua no jogo, e nenhuma tecla do jogador passa por este processo. A exceção são os **menus**, que o
 //!   jogador abre para escolher com uma tecla: enquanto um está à vista o compositor entrega as teclas a ele
 //!   (e não ao jogo), e ao fechar o foco volta sozinho. Só as teclas do menu são olhadas, e nenhuma é
-//!   guardada, registrada ou mandada ao app: o que sai daqui é "escolheu a 3" ou "fechou".
+//!   guardada, registrada ou mandada ao app: o que sai daqui é "escolheu a 3" ou "fechou". A outra exceção é a
+//!   **janela de preço com o campo de número aberto** (o jogador clicou no número para digitar): só enquanto ele está
+//!   aberto ela pede o teclado ([`Step::Keyboard`]), e só as teclas de um número saem daqui (0 a 9, a vírgula, o menos,
+//!   o Backspace, o Enter e o Esc), como o comando que o app guarda.
 //! - **O clique é do jogo**, menos em cima das partes que o overlay marcou ([`measure::hit`]). Na janela comum não há
 //!   parte: a janela inteira recebe o clique, ou nenhuma parte dela.
 //! - **Só se fala com superfície viva.** O `iced_layershell` guarda para sempre o pedido feito a uma
@@ -95,6 +98,9 @@ pub(super) enum Step {
     Move(window::Id, Margins),
     /// As partes que recebem clique, em pixels da superfície.
     Region(window::Id, Vec<(i32, i32, i32, i32)>),
+    /// A superfície já aberta pede (`true`) ou solta o teclado: a janela de preço, só enquanto o campo de número está
+    /// aberto. Só o Wayland atende; na janela comum não faz nada (no Windows as teclas chegam ao app como atalhos).
+    Keyboard(window::Id, bool),
     Close(window::Id),
 }
 
@@ -462,6 +468,28 @@ impl Stage {
         Self { engine, ..Self::default() }
     }
 
+    /// A própria janela de preço pede o teclado ao compositor enquanto o campo de número está aberto: o Wayland.
+    fn keys_by_surface(&self) -> bool {
+        #[cfg(target_os = "linux")]
+        return self.engine == Engine::Layer;
+        #[cfg(not(target_os = "linux"))]
+        false
+    }
+
+    /// O teclado chega à janela de preço com o campo de número aberto? No Wayland pela própria superfície; no Windows
+    /// pelo app, como atalhos. No X11 a janela nasce fora do gerenciador de janelas e nunca recebe o foco: o clique no
+    /// número não abre campo nenhum.
+    fn price_keys(&self) -> bool {
+        cfg!(target_os = "windows") || self.keys_by_surface()
+    }
+
+    /// A janela de preço à vista, com o campo de número aberto.
+    fn price_typing(&self) -> Option<window::Id> {
+        let shown = self.price.shown.as_ref()?;
+        let typing = shown.frame.pob.is_none() && shown.frame.view.plan.as_ref().is_some_and(|plan| plan.typing.is_some());
+        typing.then_some(shown.id)
+    }
+
     /// Onde a janela `id` está, na tela inteira. A janela comum se posiciona e cresce por aqui: quando o HUD cresce
     /// para cima, as margens não mudam, mas o canto de cima muda.
     pub(super) fn rect(&self, id: window::Id) -> Option<Rect> {
@@ -487,6 +515,8 @@ pub(super) enum Message {
     PricePointer(window::Id, Point),
     /// Uma tecla, com um menu à vista.
     Key(menu::Key),
+    /// Uma tecla de número numa janela, com o campo de número da janela de preço aberto (Wayland).
+    PriceKey(window::Id, price::TypeKey),
     Measured(window::Id, Report),
     /// Um popup está esperando o tamanho há tempo demais.
     Overdue,
@@ -546,6 +576,10 @@ impl Stage {
                     ));
                 }
                 Step::Close(_) => log(format!("overlays: {name} escondido")),
+                // Só que pediu ou soltou: nenhuma tecla passa por aqui.
+                Step::Keyboard(_, on) => {
+                    log(format!("overlays: {name} {}", if *on { "com o teclado (campo de número)" } else { "soltou o teclado" }));
+                }
                 Step::Anchor { .. } | Step::Size(..) | Step::Move(..) | Step::Region(..) => {}
             }
         }
@@ -695,8 +729,16 @@ pub(super) fn update(stage: &mut Stage, message: Message) -> Task<Message> {
                     tip.row = None;
                 }
             }
+            let before = stage.price_typing();
             steps.extend(stage.price.update(frame.map(|frame| *frame)));
+            steps.extend(price_keyboard(stage, before));
             (Overlay::Price, steps)
+        }
+        Message::PriceKey(id, key) => {
+            if stage.price_typing() == Some(id) {
+                reply(&Reply::Event(Event::Price(price::PriceCommand::Type(key))));
+            }
+            return Task::none();
         }
         Message::Price(price::Message::Command(command)) => {
             reply(&Reply::Event(Event::Price(command)));
@@ -813,6 +855,17 @@ pub(super) fn update(stage: &mut Stage, message: Message) -> Task<Message> {
     perform(stage, steps)
 }
 
+/// A janela de preço pede ou solta o teclado quando o campo de número abre ou fecha (só no Wayland). `before`: a janela
+/// que estava com o campo aberto antes do retrato novo. Janela que fechou leva o teclado junto; janela nova nasce sem.
+fn price_keyboard(stage: &Stage, before: Option<window::Id>) -> Option<Step> {
+    if !stage.keys_by_surface() {
+        return None;
+    }
+    let id = stage.price.shown.as_ref()?.id;
+    let now = stage.price_typing() == Some(id);
+    (now != (before == Some(id))).then_some(Step::Keyboard(id, now))
+}
+
 /// O tema de um overlay: a escala de texto sai da largura dele, e os ícones do tamanho de um pixel.
 fn theme_for(rect: Rect, zoom: f64) -> Theme {
     let zoom = zoom as f32;
@@ -840,7 +893,8 @@ pub(super) fn view(stage: &Stage, id: window::Id) -> Element<'_, Message> {
     if let Some(shown) = stage.price.at(id) {
         let frame = &shown.frame;
         let theme = theme_for(shown.rect, frame.zoom());
-        let content = price::view(theme, frame.dict(), Pace::overlay(frame.motion), frame).map(Message::Price);
+        let content =
+            price::view(theme, frame.dict(), Pace::overlay(frame.motion), frame, stage.price_keys()).map(Message::Price);
         return measure::measure(content, move |report| Message::Measured(id, report))
             .hidden(!shown.settled)
             .key(frame.serial)
@@ -916,6 +970,10 @@ pub(super) fn subscription(stage: &Stage) -> Subscription<Message> {
     if stage.price.shown.is_some() {
         subscriptions.push(event::listen_with(price_pointer));
     }
+    // As teclas de número, só com o campo da janela de preço aberto, onde a própria janela pega o teclado.
+    if stage.keys_by_surface() && stage.price_typing().is_some() {
+        subscriptions.push(event::listen_with(price_key));
+    }
     // O arrasto de um widget, como o do HUD.
     if stage.widgets.dragging() {
         subscriptions.push(event::listen_with(widget_pointer));
@@ -936,6 +994,17 @@ fn key(event: iced::Event, _: event::Status, _: window::Id) -> Option<Message> {
     menu::Key::of(&key, physical_key, modifiers)
         .filter(|key| !repeat || key.repeats())
         .map(Message::Key)
+}
+
+/// Uma tecla apertada, se for uma das do campo de número. Nenhuma outra sai daqui, e nenhuma é guardada.
+fn price_key(event: iced::Event, _: event::Status, id: window::Id) -> Option<Message> {
+    let iced::Event::Keyboard(keyboard::Event::KeyPressed { key, physical_key, modifiers, repeat, .. }) = event
+    else {
+        return None;
+    };
+    price::TypeKey::of(&key, physical_key, modifiers)
+        .filter(|key| !repeat || key.repeats())
+        .map(|key| Message::PriceKey(id, key))
 }
 
 fn price_pointer(event: iced::Event, _: event::Status, id: window::Id) -> Option<Message> {
@@ -1400,6 +1469,43 @@ mod testes {
         assert!(matches!(item, Step::Open { keyboard: false, .. }), "{item:?}");
         let menu = Popup::default().update(Some(menu())).remove(0);
         assert!(matches!(menu, Step::Open { keyboard: true, .. }), "{menu:?}");
+    }
+
+    /// A janela de preço nasce sem o teclado. Com o campo de número aberto, no Wayland ela o pede, e o solta quando ele
+    /// fecha; na janela comum, nunca (no Windows as teclas vão ao app como atalhos; no X11 o campo nem abre).
+    #[test]
+    fn a_janela_de_preco_pede_o_teclado_so_com_o_campo_aberto() {
+        let retrato = |typing: bool| {
+            let mut frame = crate::overlays::price::testes::quadro();
+            frame.locked = true;
+            if let Some(plan) = &mut frame.view.plan {
+                let campo = price::TypingView { target: price::Target::StatMin(0), text: "4".into(), fresh: false };
+                plan.typing = typing.then_some(campo);
+            }
+            frame
+        };
+        let passos = |stage: &mut Stage, typing: bool| {
+            let before = stage.price_typing();
+            let mut steps = stage.price.update(Some(retrato(typing)));
+            steps.extend(price_keyboard(stage, before));
+            steps
+        };
+        let teclado = |steps: &[Step]| steps.iter().any(|step| matches!(step, Step::Keyboard(..)));
+        let mut janela = Stage::new(Engine::Window);
+        assert!(matches!(passos(&mut janela, false).as_slice(), [Step::Open { keyboard: false, .. }]));
+        assert!(!teclado(&passos(&mut janela, true)), "a janela comum nunca pede");
+        assert_eq!(janela.price_keys(), cfg!(target_os = "windows"), "no X11 o clique não abre o campo");
+
+        #[cfg(target_os = "linux")]
+        {
+            let mut wayland = Stage::new(Engine::Layer);
+            assert!(!teclado(&passos(&mut wayland, false)), "nasce sem");
+            let id = wayland.price.shown.as_ref().unwrap().id;
+            assert_eq!(passos(&mut wayland, true), [Step::Keyboard(id, true)]);
+            assert!(passos(&mut wayland, true).is_empty(), "só quando muda");
+            assert_eq!(passos(&mut wayland, false), [Step::Keyboard(id, false)]);
+            assert!(wayland.price_keys());
+        }
     }
 
     /// Uma tecla qualquer não sai daqui nem com o menu à vista.

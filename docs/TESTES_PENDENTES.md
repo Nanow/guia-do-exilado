@@ -90,6 +90,9 @@ cargo run -p gde-platform --example log                     # o Client.txt desta
       achado): o Guia passa a ler o `Client.txt` de dentro dela, e o aviso aparece numa pasta sem log. O clique no
       "Client.txt não encontrado" da barra de baixo abrindo essa seção.
 - [ ] O (!) do cabeçalho clicado (sem acesso ao teclado, atalho em conflito, jogo não encontrado).
+- [ ] **As bordas da janela principal no Linux** (06/12/2026, testadas pelo mantenedor só no Windows): no COSMIC, o cursor
+      vira a seta nas quatro bordas e nos quatro cantos, e puxar muda o tamanho. Maximizada, as bordas somem. A barra de
+      rolagem que encosta na borda direita continua dando para arrastar.
 - [ ] **Craft, Flux:** desde 02/12/2026 o simulador troca todas as resistências (o texto do jogo diz "all"), e o item pode
       sair com duas da mesma. É o que o jogo faz? E com o item já tendo a resistência de destino?
 - [ ] Craft, "Copiar item": o texto colado no site de trade ou noutra ferramenta é aceito (`Item Class: Body Armours`)?

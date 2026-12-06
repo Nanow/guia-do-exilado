@@ -149,7 +149,7 @@ instalado (oficial 0.23.1, builds no OneDrive). Para testar no jogo, o `debug.lo
       menu aberto, apertar de verdade `↓`, um número, `Enter` e `Esc`: o menu responde e o jogo não recebe nada (o `1` não
       bebe o frasco, o `Esc` não abre o menu do jogo). Fechado, as mesmas teclas voltam ao jogo. A macro escolhida chega
       ao chat (o `Enter` dela não pode ser engolido pelo Guia). Com o menu aberto, trocar de programa (`Alt+Tab`): as
-      teclas voltam ao outro programa. Em 06/12/2026, com o jogo na tela de login e o menu aberto pelo `--acao`, sem
+      teclas voltam ao outro programa, e o menu continua à vista (de propósito) até fechar sozinho. Em 06/12/2026, com o jogo na tela de login e o menu aberto pelo `--acao`, sem
       apertar tecla: o jogo ficou na frente o tempo todo, as teclas entraram no registro com o menu à vista e saíram
       quando ele fechou (pelo atalho de novo e sozinho, depois de 15 s).
 - [ ] **Os overlays por cima do jogo:** o clique atravessando até o jogo fora dos botões do HUD; o clique nas linhas dos

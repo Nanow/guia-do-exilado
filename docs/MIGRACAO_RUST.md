@@ -399,8 +399,11 @@ instalado. Falta tudo o que só o jogo mostra: passo 8 e [TESTES_PENDENTES.md](T
    `-instalador.exe` (NSIS, por usuário, sem administrador), no Windows ou do Linux; no Windows, ele também acha o
    `makensis` na pasta do NSIS, que não entra no `PATH`. No Windows (05/12/2026), o portátil saiu de lá, com 59 MB, e
    abre: bandeja, atalhos, a versão nas Propriedades do arquivo, sem pedir o `VCRUNTIME140.dll` e sem caminho pessoal
-   dentro. Falta: gerar e abrir o instalador (o NSIS não está na máquina do teste), pôr os dois no `release.yml` e
-   decidir a assinatura do `.exe`.
+   dentro. O instalador saiu lá em 06/12/2026 (30,5 MB, NSIS 3.13), depois de os caminhos do `.nsi` trocarem `/` por
+   `\` (com `/`, o `File` do NSIS no Windows não achava o `LICENSE`). No mesmo dia, os dois entraram na pipe: o
+   `windows.yml` (Windows Server 2022, cuja imagem traz o NSIS; a do 2025 não traz) gera os pacotes, e o `release.yml`
+   o roda junto com o do Linux e põe os seis no rascunho, com um `SHA256SUMS` só. Falta: rodar isso no GitHub, conferir
+   o instalador (instalar, atalhos, desinstalar) e decidir a assinatura do `.exe`.
 7. [x] **A arquitetura pronta para o Windows** (revisão de 03/12/2026, a pedido): as oito propostas da `ARQUITETURA.md`,
    "Para o Windows", feitas no mesmo dia. Uma delas resolveu a dúvida da pasta da config: o `productName` "Guia do
    Exilado" do empacotador antigo pode ter levado a 0.6.0 para `%APPDATA%\Guia do Exilado`, em vez de

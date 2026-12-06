@@ -29,8 +29,9 @@ Valem para qualquer pessoa (ou IA) que contribua com o Guia do Exilado.
      atualizador mostra o começo delas na tela.
   3. Commit no `main` e push.
   4. `git tag vX.Y.Z` e `git push origin vX.Y.Z`. O workflow confere a tag (versão igual à do `Cargo.toml`, `Cargo.lock`
-     atualizado, notas existindo, commit no `main`), roda a CI do Linux inteira e cria o rascunho com os quatro pacotes e
-     o `SHA256SUMS`.
+     atualizado, notas existindo, commit no `main`), roda a CI do Linux e a do Windows inteiras e cria o rascunho com os
+     seis pacotes (os quatro do Linux, o `-portatil.exe` e o `-instalador.exe`) e um `SHA256SUMS` só. Se uma das duas
+     falhar, não sai rascunho: para conferir o Windows antes da tag, rodar o workflow "Windows" à mão (Run workflow).
   5. Conferir o rascunho em Releases e clicar em **Publish release**. Só então o atualizador enxerga a versão.
 
   Se a conferência da tag falhar, nada foi compilado: apagar a tag (`git push origin :refs/tags/vX.Y.Z` e

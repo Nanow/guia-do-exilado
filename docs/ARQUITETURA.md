@@ -267,11 +267,13 @@ pessoal por neutros e **recusa** empacotar binário que ainda tenha a pasta pess
 (`dpkg-deb`, `rpmbuild`, `appimagetool`, `makensis`) é pulado com aviso.
 O que cada pacote faz: [`empacotamento/linux/LEIA.md`](../empacotamento/linux/LEIA.md). A CI
 (`.github/workflows/linux.yml`, à mão, sem publicar) compila em Ubuntu 22.04 (glibc 2.35), roda o clippy, os testes e
-guarda os pacotes como artefato. O `.github/workflows/release.yml` roda essa mesma CI quando chega uma tag `vX.Y.Z` e cria a
-Release como **rascunho**, que o mantenedor publica à mão (passo a passo em [REGRAS.md](REGRAS.md), seção 1.1).
+guarda os pacotes como artefato. O `.github/workflows/windows.yml` faz o mesmo no Windows Server 2022 (a imagem do
+GitHub que traz o NSIS): clippy, testes, o `-portatil.exe` e o `-instalador.exe`. O `.github/workflows/release.yml` roda
+as duas quando chega uma tag `vX.Y.Z`, ao mesmo tempo, junta os seis pacotes com um `SHA256SUMS` só e cria a Release como
+**rascunho**, que o mantenedor publica à mão (passo a passo em [REGRAS.md](REGRAS.md), seção 1.1).
 
-O `.github/workflows/windows.yml` (à mão, sem pacote) roda o clippy e os testes num Windows de verdade; nunca rodou no
-GitHub. Num Windows 11, à mão, os dois passam (05/12/2026). No Linux a conferência é cruzada:
+O `windows.yml` nunca rodou no GitHub (o Windows entrou no `release.yml` em 06/12/2026). Num Windows 11, à mão, o clippy e
+os testes passam (05/12/2026), e o `cargo xtask pacotes` gera os dois `.exe` (06/12/2026). No Linux a conferência é cruzada:
 `cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu -- -D warnings`, com o alvo instalado pelo `rustup`
 e o `gcc-mingw-w64-x86-64` (o `ring` da conexão segura tem código em C), e os testes compilados para Windows rodam no Wine
 (ver [REGRAS.md](REGRAS.md), "Como testar").

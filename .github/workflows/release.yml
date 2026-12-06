@@ -1,8 +1,10 @@
 # Rascunho de Release a partir de uma tag `vX.Y.Z` enviada ao GitHub.
 #
-# Confere a tag, roda a CI do Linux inteira (linux.yml: clippy, testes e os quatro pacotes) e cria a Release como
-# **rascunho**, com os pacotes, o SHA256SUMS e as notas de docs/releases/vX.Y.Z.md. Rascunho não aparece para ninguém
-# nem para o atualizador: só vira Release quando o mantenedor confere e clica em "Publish release" no GitHub.
+# Confere a tag, roda a CI do Linux e a do Windows inteiras, ao mesmo tempo (linux.yml: clippy, testes e os quatro
+# pacotes; windows.yml: clippy, testes, o `.exe` portátil e o instalador) e cria a Release como **rascunho**, com os seis
+# pacotes, um SHA256SUMS só e as notas de docs/releases/vX.Y.Z.md. Se uma das duas falhar, não sai rascunho. Rascunho
+# não aparece para ninguém nem para o atualizador: só vira Release quando o mantenedor confere e clica em "Publish
+# release" no GitHub.
 #
 # Antes da tag (o passo a passo está em docs/REGRAS.md, seção 1.1):
 #   - `version` no [workspace.package] do Cargo.toml igual à tag sem o "v", e o Cargo.lock atualizado com ela;
@@ -10,8 +12,9 @@
 #   - o commit da tag já no `main`.
 # Se alguma dessas falhar, nada é compilado: apagar a tag, corrigir e enviar a tag de novo.
 #
-# Rodou no GitHub nas Releases v0.7.0 e v0.8.0. Os passos de conferência também foram rodados à mão nesta máquina
-# (03/12/2026).
+# Rodou no GitHub nas Releases v0.7.0 e v0.8.0, quando ainda era só o Linux. Os passos de conferência também foram
+# rodados à mão nesta máquina (03/12/2026). O Windows entrou em 06/12/2026 e ainda não rodou aqui: rodar o windows.yml
+# à mão (Run workflow) antes da próxima tag mostra se ele passa, sem criar Release.
 
 name: Release
 
@@ -70,9 +73,16 @@ jobs:
     permissions:
       contents: read
 
+  windows:
+    name: Windows
+    needs: conferir
+    uses: ./.github/workflows/windows.yml
+    permissions:
+      contents: read
+
   rascunho:
     name: Rascunho da Release
-    needs: linux
+    needs: [linux, windows]
     runs-on: ubuntu-latest
     permissions:
       # Só este passo escreve no repositório: criar a Release e enviar os arquivos.
@@ -84,28 +94,51 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Cada sistema numa pasta: os dois trazem um SHA256SUMS, e na mesma pasta um apagaria o outro.
       - uses: actions/download-artifact@v8
         with:
           name: guia-do-exilado-linux
-          path: dist
+          path: pacotes/linux
 
-      # O atualizador só se troca sozinho se achar um AppImage com a arquitetura no nome (pick_appimage, em updater.rs).
+      - uses: actions/download-artifact@v8
+        with:
+          name: guia-do-exilado-windows
+          path: pacotes/windows
+
+      # O atualizador acha o seu arquivo pelo nome (pick_asset, em updater.rs): o AppImage no Linux e o `-portatil.exe`
+      # no Windows, que o instalado também baixa. Os nomes daqui são os do xtask.
       - name: Conferir os pacotes
         run: |
           set -euo pipefail
-          cd dist
-          sha256sum -c SHA256SUMS
           versao="${TAG#v}"
+          for sistema in linux windows; do
+            (cd "pacotes/$sistema" && sha256sum -c SHA256SUMS)
+          done
           for arquivo in \
-            "guia-do-exilado_${versao}_amd64.deb" \
-            "guia-do-exilado-${versao}-1.x86_64.rpm" \
-            "Guia_do_Exilado-${versao}-x86_64.AppImage" \
-            "guia-do-exilado-${versao}-linux-x86_64.tar.gz"; do
-            if [ ! -s "$arquivo" ]; then
+            "linux/guia-do-exilado_${versao}_amd64.deb" \
+            "linux/guia-do-exilado-${versao}-1.x86_64.rpm" \
+            "linux/Guia_do_Exilado-${versao}-x86_64.AppImage" \
+            "linux/guia-do-exilado-${versao}-linux-x86_64.tar.gz" \
+            "windows/Guia-do-Exilado-${versao}-portatil.exe" \
+            "windows/Guia-do-Exilado-${versao}-instalador.exe"; do
+            if [ ! -s "pacotes/$arquivo" ]; then
               echo "::error::Falta $arquivo nos pacotes."
               exit 1
             fi
           done
+
+      # Uma pasta só para a Release, com um SHA256SUMS dos dois sistemas em ordem de nome: o mesmo que o xtask grava
+      # quando os pacotes do Linux e os do Windows saem da mesma máquina.
+      - name: Juntar os pacotes
+        run: |
+          set -euo pipefail
+          mkdir dist
+          for sistema in linux windows; do
+            find "pacotes/$sistema" -maxdepth 1 -type f ! -name SHA256SUMS -exec mv -t dist {} +
+          done
+          cat pacotes/linux/SHA256SUMS pacotes/windows/SHA256SUMS | LC_ALL=C sort -k2,2 > dist/SHA256SUMS
+          cd dist
+          sha256sum -c SHA256SUMS
           ls -l
 
       - name: Criar o rascunho

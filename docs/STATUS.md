@@ -105,7 +105,9 @@ A pedido, num Windows 11 de verdade e sem o jogo instalado (o que só o jogo mos
 - **O `Client.txt`** pela busca da 0.6.0 (Steam, GGG e Epic em cada unidade local, com a pasta da Steam do registro).
 - **O `.exe`:** a versão nas Propriedades do arquivo (`VERSIONINFO`) e o C runtime dentro (`crt-static`), o que acabou com
   o aviso `LNK4098` e com a dependência do `VCRUNTIME140.dll`. O `cargo xtask pacotes` gerou o portátil lá (59 MB), que
-  abre; o instalador não foi gerado (sem o NSIS na máquina).
+  abre, e em 06/12/2026 o instalador (30,5 MB, NSIS 3.13), depois de os caminhos do `.nsi` passarem a usar `\`.
+- **Os dois `.exe` na Release (06/12/2026):** o `windows.yml` agora gera os pacotes, e o `release.yml` o roda junto com
+  o do Linux e põe os seis no rascunho. **Nunca rodou no GitHub.**
 - **Conferido lá:** a instância única pelo named pipe, o `.exe` de release sem console, a aba PoB2 com o PoB2 da máquina
   (as builds no OneDrive, o caminho agora com uma barra só) e a comparação de um item pelo processo `--pob`.
 
@@ -169,9 +171,10 @@ vez da "(Local)". Hoje 856 de 858 linhas acham; as duas que sobram o site não t
 ## Próximos passos
 
 - **Windows:** a camada entrou em 05/12/2026 (seção acima). Falta usá-la com o jogo ([TESTES_PENDENTES.md](TESTES_PENDENTES.md),
-  seção 8), gerar e abrir o instalador, rodar o `windows.yml` no GitHub, pôr os pacotes no `release.yml` e decidir a
-  assinatura do `.exe`. O caminho inteiro, as decisões e o histórico estão na Fase 4 do [plano da migração](MIGRACAO_RUST.md);
-  a arquitetura, em [ARQUITETURA.md](ARQUITETURA.md), "Para o Windows".
+  seção 8), conferir o instalador (instalar, atalhos, desinstalar), rodar o `windows.yml` no GitHub à mão antes da
+  próxima tag (ele agora segura o rascunho da Release se falhar) e decidir a assinatura do `.exe`. O caminho inteiro, as
+  decisões e o histórico estão na Fase 4 do [plano da migração](MIGRACAO_RUST.md); a arquitetura, em
+  [ARQUITETURA.md](ARQUITETURA.md), "Para o Windows".
 - **Comparador com o PoB2:** a C6 no jogo, com o mantenedor ([TESTES_PENDENTES.md](TESTES_PENDENTES.md), seção 9; os
   documentos já foram feitos), e o que ficou para depois da C4 e da C5 ([PLANO_COMPARADOR_POB2.md](PLANO_COMPARADOR_POB2.md), "Andamento").
 - Profit Calculator (hoje "em breve" em Ferramentas), o resto do Craft e as próximas fases da checagem de preço.

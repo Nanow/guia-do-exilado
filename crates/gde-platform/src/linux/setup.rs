@@ -65,6 +65,7 @@ pub fn describe(config: &AppConfig) -> HotkeySetup {
         unavailable: None,
         nogame_hint: "set.hk.nogame.linux",
         conflict_hint: "set.hk.conflict.linux",
+        access_alert: "alert.access",
     }
 }
 

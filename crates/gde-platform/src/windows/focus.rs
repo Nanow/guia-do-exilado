@@ -3,7 +3,7 @@
 //!
 //! A regra que reconhece o jogo é a mesma dos dois sistemas ([`crate::game_window`]). O executável dono da janela (a
 //! exceção do `OpenProcess`, `docs/POLITICAS_GGG.md`) só é pedido quando a classe e o título não bastaram, uma vez por
-//! processo, e nunca vai para o `debug.log`.
+//! janela, e nunca vai para o `debug.log`.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -14,15 +14,15 @@ use gde_win32::window::{Bounds, WindowInfo};
 use crate::game_window::{GameMatcher, WINDOWS_CLASS};
 use crate::platform::{Copies, FocusSource, Foreground, GamePlace};
 
-/// Mais processos que isto na memória e a lista recomeça (cada janela nova na frente acrescenta um).
+/// Mais janelas que isto na memória e a lista recomeça (cada janela nova na frente acrescenta uma).
 const EXE_CACHE_MAX: usize = 64;
 
 /// O que uma leitura do foco viu.
 #[derive(Debug, Clone)]
 pub struct Seen {
+    /// Com o [`Foreground::ours`]: a janela da frente é do Guia (a principal ou um overlay, os dois processos são o
+    /// mesmo programa).
     pub foreground: Foreground,
-    /// A janela da frente é do Guia (a principal ou um overlay: os dois processos são o mesmo programa).
-    pub ours: bool,
     /// A janela da frente (0 = nenhuma).
     pub window: isize,
     /// O processo dela (0 = nenhum).
@@ -30,8 +30,10 @@ pub struct Seen {
 }
 
 pub struct Win32Focus {
-    /// O executável de cada processo já consultado.
-    exes: HashMap<u32, Option<String>>,
+    /// O executável de cada janela já consultada. A chave é a janela com o processo, e não só o processo: o Windows dá
+    /// o número de um processo que acabou a outro que nasce, e sem a janela o programa novo herdaria o nome do velho
+    /// (outro programa tratado como o jogo, ou como o Guia). As janelas de um processo acabam junto com ele.
+    exes: HashMap<(isize, u32), Option<String>>,
     /// O deste programa, para reconhecer as janelas do Guia.
     own_exe: Option<PathBuf>,
     /// O número da área de transferência da última conferência, e o processo do jogo visto por último.
@@ -60,23 +62,23 @@ impl Win32Focus {
         }
     }
 
-    /// O executável dono do processo, uma consulta por processo.
-    fn exe(&mut self, pid: u32) -> Option<String> {
+    /// O executável dono da janela, uma consulta por janela.
+    fn exe(&mut self, window: isize, pid: u32) -> Option<String> {
         if pid == 0 {
             return None;
         }
         if self.exes.len() > EXE_CACHE_MAX {
             self.exes.clear();
         }
-        self.exes.entry(pid).or_insert_with(|| gde_win32::process::image_path(pid)).clone()
+        self.exes.entry((window, pid)).or_insert_with(|| gde_win32::process::image_path(pid)).clone()
     }
 
-    fn is_ours(&mut self, pid: u32) -> bool {
+    fn is_ours(&mut self, window: isize, pid: u32) -> bool {
         if pid == std::process::id() {
             return true;
         }
         let Some(own) = self.own_exe.clone() else { return false };
-        self.exe(pid).is_some_and(|exe| same_file(&exe, &own))
+        self.exe(window, pid).is_some_and(|exe| same_file(&exe, &own))
     }
 
     /// Quem está na frente, e por qual regra o jogo foi reconhecido.
@@ -86,7 +88,6 @@ impl Win32Focus {
             self.game_in_front = false;
             return Seen {
                 foreground: Foreground::other_window(FocusSource::Win32, String::new(), String::new()),
-                ours: false,
                 window: 0,
                 pid: 0,
             };
@@ -94,9 +95,9 @@ impl Win32Focus {
         let mut via = matcher.match_game(&janela.class, &janela.title);
         let mut ours = false;
         if !via.matched() {
-            ours = self.is_ours(janela.pid);
+            ours = self.is_ours(janela.handle, janela.pid);
             if !ours {
-                let exe = self.exe(janela.pid);
+                let exe = self.exe(janela.handle, janela.pid);
                 via = matcher.match_exe(exe.as_deref(), &janela.title);
             }
         }
@@ -112,8 +113,8 @@ impl Win32Focus {
                 source: FocusSource::Win32,
                 title: janela.title,
                 class: janela.class,
+                ours,
             },
-            ours,
             window: janela.handle,
             pid: janela.pid,
         }
@@ -210,9 +211,20 @@ mod tests {
     #[test]
     fn o_proprio_guia_e_reconhecido_pelo_programa() {
         let mut foco = Win32Focus::new();
-        assert!(foco.is_ours(std::process::id()));
+        assert!(foco.is_ours(0, std::process::id()));
         assert!(same_file(r"C:\APPS\GUIA.EXE", std::path::Path::new(r"C:\Apps\guia.exe")));
         assert!(!same_file(r"C:\Apps\outro.exe", std::path::Path::new(r"C:\Apps\guia.exe")));
+    }
+
+    /// O número de um processo que acabou volta noutro: a janela nova não herda o programa da velha.
+    #[test]
+    fn o_numero_reaproveitado_nao_herda_o_programa() {
+        let mut foco = Win32Focus::new();
+        // Um número alto, que nenhum processo desta máquina tem, com o nome do jogo guardado para a janela 1.
+        let pid = 0x7FFF_FFF0;
+        foco.exes.insert((1, pid), Some(r"C:\Jogo\PathOfExile.exe".into()));
+        assert_eq!(foco.exe(1, pid).as_deref(), Some(r"C:\Jogo\PathOfExile.exe"), "a mesma janela usa o guardado");
+        assert_eq!(foco.exe(2, pid), None, "a janela nova pergunta de novo ao Windows");
     }
 
     /// O teste roda com qualquer janela na frente (ou nenhuma, num serviço da CI): o que se cobra é a coerência.
@@ -223,7 +235,7 @@ mod tests {
         assert!(visto.foreground.available);
         assert_eq!(visto.foreground.source, FocusSource::Win32);
         assert_eq!(visto.foreground.poe_focused, visto.foreground.via.matched());
-        assert!(!(visto.ours && visto.foreground.poe_focused));
+        assert!(!(visto.foreground.ours && visto.foreground.poe_focused));
         let antes = foco.copies();
         assert!(foco.copies().all >= antes.all);
         if let Some(lugar) = foco.game_place(&GameMatcher::new(Host::Windows)) {

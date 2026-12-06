@@ -146,13 +146,15 @@ fn prefix_folders(prefixo: &Path) -> Vec<PathBuf> {
     ]
 }
 
-/// Pastas do jogo numa instalação do Windows, a busca da 0.6.0: as bibliotecas da Steam (a pasta do registro, as padrão,
-/// `Steam` e `SteamLibrary` em cada unidade, e o que o `libraryfolders.vdf` de cada uma listar) e, em cada unidade, as
-/// pastas da GGG e da Epic. `drives` são as raízes das unidades (`C:\`); `steam` é a pasta do registro, se houver.
-pub fn windows_game_folders(drives: &[PathBuf], steam: Option<PathBuf>) -> Vec<PathBuf> {
-    let mut raizes: Vec<PathBuf> = steam.into_iter().collect();
-    raizes.push(PathBuf::from(r"C:\Program Files (x86)\Steam"));
-    raizes.push(PathBuf::from(r"C:\Program Files\Steam"));
+/// As pastas padrão da Steam no Windows. Quem monta a busca põe a do registro na frente delas.
+pub const WINDOWS_STEAM_DEFAULTS: [&str; 2] = [r"C:\Program Files (x86)\Steam", r"C:\Program Files\Steam"];
+
+/// Pastas do jogo numa instalação do Windows, a busca da 0.6.0: as bibliotecas da Steam (as pastas em `steam`, `Steam` e
+/// `SteamLibrary` em cada unidade, e o que o `libraryfolders.vdf` de cada uma listar) e, em cada unidade, as pastas da
+/// GGG e da Epic. `drives` são as raízes das unidades (`C:\`); `steam`, as pastas da Steam conhecidas: a do registro e
+/// as [`WINDOWS_STEAM_DEFAULTS`]. Vêm de fora para o teste não depender da Steam da máquina onde roda.
+pub fn windows_game_folders(drives: &[PathBuf], steam: &[PathBuf]) -> Vec<PathBuf> {
+    let mut raizes: Vec<PathBuf> = steam.to_vec();
     raizes.extend(drives.iter().map(|unidade| unidade.join("Steam")));
     raizes.extend(drives.iter().map(|unidade| unidade.join("SteamLibrary")));
 
@@ -375,10 +377,11 @@ mod tests {
         fs::write(ggg.join("Client.txt"), b"ggg").unwrap();
 
         // A pasta da Steam fora do lugar padrão só aparece pelo registro.
-        let pastas = windows_game_folders(&[c.clone(), d.clone()], Some(steam.clone()));
+        let pastas = windows_game_folders(&[c.clone(), d.clone()], &[steam]);
         assert!(pastas.contains(&biblioteca.join("steamapps").join("common").join(GAME_DIR)), "{pastas:?}");
         assert_eq!(find_client_logs_in(&pastas).len(), 2);
-        assert_eq!(find_client_logs_in(&windows_game_folders(&[c, d], None)).len(), 1, "sem o registro, só a da GGG");
+        // Sem as pastas da Steam de fora, nada da Steam desta máquina entra: o teste vale com ou sem o jogo instalado.
+        assert_eq!(find_client_logs_in(&windows_game_folders(&[c, d], &[])).len(), 1, "sem o registro, só a da GGG");
         let _ = fs::remove_dir_all(&raiz);
     }
 

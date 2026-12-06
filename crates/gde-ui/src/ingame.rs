@@ -787,6 +787,10 @@ pub(crate) mod testes {
         pub debaixo_do_mouse: Option<String>,
         /// O jogador segura os modificadores do atalho (o `holding`).
         pub segura: bool,
+        /// A classe da janela da frente, quando não é o jogo (vazia = o sistema não diz qual é).
+        pub classe: String,
+        /// A janela da frente é do Guia.
+        pub nossa: bool,
     }
 
     #[derive(Clone, Default)]
@@ -824,7 +828,14 @@ pub(crate) mod testes {
         }
 
         fn foreground(&mut self) -> Foreground {
-            Foreground { available: true, poe_focused: self.0.lock().unwrap().focado, ..Default::default() }
+            let estado = self.0.lock().unwrap();
+            Foreground {
+                available: true,
+                poe_focused: estado.focado,
+                class: estado.classe.clone(),
+                ours: estado.nossa,
+                ..Default::default()
+            }
         }
 
         fn game_window_exists(&mut self) -> Option<bool> {

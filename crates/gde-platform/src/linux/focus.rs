@@ -180,6 +180,7 @@ impl X11Focus {
             source: FocusSource::X11,
             title: titulo,
             class: classe,
+            ours: false,
         })
     }
 

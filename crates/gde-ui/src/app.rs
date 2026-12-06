@@ -669,13 +669,14 @@ impl App {
             // O foco em todo pulso: é ele que abre e fecha o filtro dos atalhos, e quem registra a
             // estratégia no `debug.log` (só quando muda) é a própria camada.
             self.foreground = plataforma.foreground();
-            // Com o menu de macros à vista o teclado é dele: para o sistema, janela nenhuma está em foco. O
-            // jogador continua no jogo, e o HUD e o cronômetro não podem achar que ele saiu.
+            // Com o menu de macros à vista o teclado é dele: para o sistema, a janela da frente é a do Guia (no
+            // Windows) ou nenhuma (no Linux). O jogador continua no jogo, e o HUD e o cronômetro não podem achar que
+            // ele saiu.
             if self.ingame.holds_focus() && !self.foreground.poe_focused {
-                if self.foreground.class.is_empty() {
-                    self.foreground.poe_focused = true;
-                } else {
+                if self.foreground.someone_else() {
                     self.ingame.other_window();
+                } else {
+                    self.foreground.poe_focused = true;
                 }
             }
             if self.pulses.is_multiple_of(4) {
@@ -3810,6 +3811,32 @@ mod tests {
 
         evento(&mut app, overlays::Event::MenuClose);
         assert!(visto(&palco.menu).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// No Windows o menu com o teclado é uma janela do Guia, com classe e título: ele continua aberto. Uma janela de
+    /// outro programa na frente fecha o menu.
+    #[test]
+    fn o_menu_na_frente_continua_e_outra_janela_o_fecha() {
+        let (mut app, palco, sistema, dir) = app_no_jogo("menu-janela");
+        let _ = update(&mut app, Message::Outside(Outside::MacroMenu));
+        assert!(app.ingame.holds_focus());
+        sistema.com(|e| {
+            e.focado = false;
+            e.classe = "Window Class".into();
+            e.nossa = true;
+        });
+        let _ = update(&mut app, Message::Pulse);
+        assert!(app.ingame.holds_focus(), "a janela da frente é a do menu");
+        assert!(app.foreground.poe_focused);
+        assert!(visto(&palco.menu).is_some());
+
+        sistema.com(|e| {
+            e.classe = "Chrome_WidgetWin_1".into();
+            e.nossa = false;
+        });
+        let _ = update(&mut app, Message::Pulse);
+        assert!(!app.ingame.holds_focus(), "outro programa tomou a frente");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -71,6 +71,9 @@ pub struct HotkeySetup {
     /// A linha do aviso de jogo não encontrado e a do aviso de atalhos na mesma combinação (chaves do dicionário).
     pub nogame_hint: &'static str,
     pub conflict_hint: &'static str,
+    /// O (!) do cabeçalho quando há um aviso de acesso ([`access_warnings`]): no Linux, o teclado; no Windows, o jogo
+    /// como administrador (chave do dicionário).
+    pub access_alert: &'static str,
 }
 
 impl HotkeySetup {

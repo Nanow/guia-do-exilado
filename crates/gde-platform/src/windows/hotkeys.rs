@@ -151,8 +151,9 @@ impl Shared {
         let Some(watched) = lista.iter().find(|watched| watched.key.id == number) else { return };
         let focus = self.focus();
         // O registro acompanha o foco a cada 250 ms. Um aperto logo depois de trocar de janela chega com o registro
-        // antigo: não vira ação (a tecla já foi consumida, como acontecia na 0.6.0).
-        let now = gde_win32::window::foreground().map_or(0, |janela| janela.handle);
+        // antigo: não vira ação (a tecla já foi consumida, como acontecia na 0.6.0). Só o `HWND`, sem o título: ler o
+        // da janela principal daqui esperaria a interface, que pode estar esperando esta thread registrar os atalhos.
+        let now = gde_win32::window::foreground_handle();
         if now != focus.window || !self.wanted(watched, focus) {
             return;
         }

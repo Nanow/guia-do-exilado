@@ -85,6 +85,15 @@ pub fn foreground() -> Option<WindowInfo> {
     info_of(window)
 }
 
+/// Só o `HWND` de quem está em primeiro plano (0 = nenhuma janela), sem ler classe nem título.
+///
+/// É o que serve fora da thread da interface. Ler o título de uma janela deste processo que é de outra thread faz o
+/// Windows esperar a thread dona responder (`WM_GETTEXT`). Se ela estiver esperando quem perguntou, as duas travam.
+pub fn foreground_handle() -> isize {
+    // SAFETY: sem argumentos; devolve o `HWND` da janela em foco ou nulo.
+    unsafe { GetForegroundWindow() as isize }
+}
+
 /// A primeira janela de primeiro nível com esta classe (o `FindWindowW("POEWindowClass")` da 0.6.0).
 pub fn find_by_class(class: &str) -> Option<WindowInfo> {
     let class = crate::wide(class);
@@ -176,6 +185,10 @@ mod tests {
         if let Some(janela) = foreground() {
             assert_ne!(janela.handle, 0);
             assert!(bounds(janela.handle).is_some(), "a janela em foco tem um retângulo");
+        }
+        let so_o_handle = foreground_handle();
+        if so_o_handle != 0 {
+            assert!(bounds(so_o_handle).is_some(), "o mesmo tipo de handle que o foreground devolve");
         }
         for janela in visible_windows().iter().take(5) {
             assert_ne!(janela.handle, 0);

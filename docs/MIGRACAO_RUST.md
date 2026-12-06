@@ -3,9 +3,10 @@
 O Guia do Exilado foi reescrito de Angular + Electron para **Rust puro** (decisão de 30/11/2026). Prioridade: **Linux**; o
 Windows vem por último. Mantido por Nanow desde 02/12/2026.
 
-**Onde está (04/12/2026):** a migração do Linux está feita e publicada. A **0.7.0**, a primeira versão em Rust, saiu em
-03/12/2026 (tag `v0.7.0`, pelo `release.yml`); a 0.8.0, em 04/12/2026. Quem joga no Windows continua na 0.6.0 em Electron, que só existe no git
-(commit `5968c5e`). Pouco foi usado dentro do jogo: conferir isso é a Fase 2.
+**Onde está (06/12/2026):** a migração do Linux está feita e publicada. A **0.7.0**, a primeira versão em Rust, saiu em
+03/12/2026 (tag `v0.7.0`, pelo `release.yml`); a 0.8.0, em 04/12/2026; a **0.9.0**, a primeira com o Windows (em teste), em
+06/12/2026. Quem preferir continua no Windows com a 0.6.0 em Electron, que só existe no git (commit `5968c5e`). Pouco foi
+usado dentro do jogo: conferir isso é a Fase 2.
 
 Este arquivo guarda só o que serve daqui para frente: o que ficou fora de propósito, as decisões que continuam valendo, as
 fases que faltam, o checklist de paridade, os riscos e as decisões que esperam o mantenedor. Até 03/12/2026 ele ficava fora

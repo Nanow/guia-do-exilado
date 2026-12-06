@@ -8,7 +8,8 @@ runtime. *[English below](#english).*
 - **Limitações conhecidas:** [LIMITACOES.md](docs/LIMITACOES.md)
 - **Créditos:** [NOTICE.md](NOTICE.md)
 
-> **Esta versão roda só no Linux.** Quem joga no Windows continua com a versão 0.6.0, em Electron.
+> **Roda no Linux e, desde a 0.9.0, no Windows, ainda em teste.** No Windows, com o jogo, ela só foi usada na tela de
+> login e numa checagem de preço; quem preferir continua com a versão 0.6.0, em Electron, que lê a mesma config.
 
 ## O que tem
 
@@ -37,18 +38,26 @@ Na página de Releases deste repositório:
 | `.deb` | Debian, Ubuntu, Pop!_OS, Mint | O app avisa; quem instala é o gerenciador de pacotes |
 | `.rpm` | Fedora, openSUSE | O app avisa |
 | `.tar.gz` | Quem prefere descompactar e rodar | O app avisa |
+| `-portatil.exe` | Windows 10 ou 11: um arquivo só, sem instalar | Se atualiza sozinho, conferindo tamanho e SHA-256 |
+| `-instalador.exe` | Windows 10 ou 11: instala só para o seu usuário, sem administrador, com atalhos | Se atualiza sozinho |
 
-Precisa de glibc 2.35 ou mais nova (Ubuntu 22.04, Debian 12, Fedora 36 em diante) e de um desktop Wayland com
+No Windows, os `.exe` não são assinados, e o Windows pode avisar ("Mais informações → Executar assim mesmo"). A config é a
+mesma da 0.6.0 (`%APPDATA%\guia-do-exilado`).
+
+No Linux, precisa de glibc 2.35 ou mais nova (Ubuntu 22.04, Debian 12, Fedora 36 em diante) e de um desktop Wayland com
 `wlr-layer-shell` para os overlays (COSMIC, KDE, sway, Hyprland; no GNOME eles vão em janela comum pelo X11, sem a região de
 clique, e isso nunca foi testado). Só foi testado no COSMIC. Detalhes em
 [`empacotamento/linux/LEIA.md`](empacotamento/linux/LEIA.md).
 
-**Jogue em janela comum** para clicar no HUD: em fullscreen sem bordas o overlay aparece, mas o jogo prende o mouse (os atalhos
-continuam funcionando).
+**No Linux, jogue em janela comum** para clicar no HUD: em fullscreen sem bordas o overlay aparece, mas o jogo prende o mouse
+(os atalhos continuam funcionando). No Windows, o clique chega também em fullscreen sem bordas.
 
 ## Atalhos
 
-O Wayland não deixa um app registrar atalho global, então há dois modos (Configurações → Atalhos):
+**No Windows**, os atalhos são registrados no próprio Windows, só enquanto o jogo está na frente, como na 0.6.0: basta
+escolher as teclas em Configurações → Atalhos.
+
+**No Linux**, o Wayland não deixa um app registrar atalho global, então há dois modos (Configurações → Atalhos):
 
 - **Atalho do sistema** (padrão): você registra cada atalho no próprio desktop, chamando o comando abaixo. O app não lê o
   teclado. No COSMIC, `scripts/atalhos-cosmic.py` registra todos de uma vez.
@@ -109,7 +118,8 @@ A companion tool for **Path of Exile 2**, in Portuguese and English. Open source
 [Exile-UI](https://github.com/Lailloken/Exile-UI), written in pure Rust: a single executable, no embedded browser, no
 runtime.
 
-> **This version runs on Linux only.** Windows players stay on version 0.6.0 (Electron).
+> **Runs on Linux and, since 0.9.0, on Windows, still in testing.** On Windows it has only been used with the game on the
+> login screen and for one price check; if you prefer, stay on version 0.6.0 (Electron), which reads the same config.
 
 **Features:** campaign guide that advances by itself from the game log, with an in-game HUD and act timer · regex builder for
 vendors and gems, with a library and an in-game quick menu · waystone reader · economy (poe.ninja) · Craft
@@ -120,12 +130,15 @@ your computer (on Linux, [Rusty Path of Building](https://github.com/meehl/rusty
 login, also with the game in Portuguese; not yet used in-game (how it works, in Portuguese:
 [comparador.md](docs/funcionalidades/comparador.md)).
 
-**Download:** from this repository's Releases page. The AppImage updates itself (size and SHA-256 checked); the `.deb`, `.rpm`
-and `.tar.gz` only tell you there is a new version. Needs glibc 2.35+ and a Wayland desktop with `wlr-layer-shell` for the
-overlays (COSMIC, KDE, sway, Hyprland; on GNOME they open as plain always-on-top windows through X11, never tested); only tested on COSMIC. **Play in windowed mode** to click the HUD:
+**Download:** from this repository's Releases page. On Windows 10/11, `-portatil.exe` (a single portable file) or
+`-instalador.exe` (a per-user installer, no admin rights); both update themselves. The `.exe` files are not signed, so Windows
+may warn ("More info → Run anyway"). On Linux, the AppImage updates itself (size and SHA-256 checked); the `.deb`, `.rpm`
+and `.tar.gz` only tell you there is a new version. Linux needs glibc 2.35+ and a Wayland desktop with `wlr-layer-shell` for the
+overlays (COSMIC, KDE, sway, Hyprland; on GNOME they open as plain always-on-top windows through X11, never tested); only tested on COSMIC. **On Linux, play in windowed mode** to click the HUD:
 in borderless fullscreen the game grabs the mouse (shortcuts still work).
 
-**Shortcuts:** Wayland does not let an app register global shortcuts, so there are two modes (Settings → Hotkeys): *system
+**Shortcuts:** on Windows, they are registered with Windows itself, only while the game is in the foreground, as in 0.6.0.
+On Linux, Wayland does not let an app register global shortcuts, so there are two modes (Settings → Hotkeys): *system
 shortcuts* (default — you bind each one in your desktop to `guia-do-exilado --acao <id>`, and the app never reads the
 keyboard; see the table above) or *keyboard reading* (the app reads `/dev/input`, reacts only to your configured shortcuts,
 only with the game in the foreground, and never records anything).

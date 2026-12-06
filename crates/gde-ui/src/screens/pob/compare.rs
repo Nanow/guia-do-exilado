@@ -61,6 +61,8 @@ pub enum Message {
     Card(PobCommand),
     /// Buscar upgrade para o slot mostrado (abre a subaba Buscar upgrade).
     Upgrade(String),
+    /// Abre no navegador a página de onde baixar o PoB2 (só aparece quando ele não foi achado).
+    Download,
 }
 
 /// O que a subaba não resolve sozinha.
@@ -73,6 +75,18 @@ pub enum Action {
     Compare(String),
     /// Buscar upgrade para este slot (o nome do PoB2).
     Upgrade(String),
+    /// Abra este endereço no navegador.
+    Open(String),
+}
+
+/// De onde baixar o PoB2 que o Guia acha sozinho neste sistema: no Linux, o Rusty PoB na página do Flathub (o
+/// "Path of Building" de lá); no Windows, as Releases do PoB2 oficial no GitHub, que trazem o instalador e o portátil.
+fn download_url() -> String {
+    if cfg!(windows) {
+        "https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/releases/latest".to_owned()
+    } else {
+        format!("https://flathub.org/apps/{}", pob_paths::FLATPAK_ID)
+    }
 }
 
 /// O resultado mostrado no "Testar um item".
@@ -271,6 +285,7 @@ impl State {
                 false
             }
             Message::Upgrade(slot) => return Action::Upgrade(slot),
+            Message::Download => return Action::Open(download_url()),
         };
         if changed { Action::SaveConfig } else { Action::None }
     }
@@ -398,6 +413,8 @@ impl State {
             body = body.push(text(dict.t("pob.install.none")).font(tk::body_font()).size(theme.fs(Fs::Md)).color(tk::WARN));
             let hint = if cfg!(windows) { "pob.install.hint.windows" } else { "pob.install.hint" };
             body = body.push(small(theme, dict.t(hint)));
+            let download = if cfg!(windows) { "pob.install.download.windows" } else { "pob.install.download" };
+            body = body.push(widgets::small_btn(theme, format!("{} ↗", dict.t(download)), Message::Download, true));
         }
         for (index, install) in self.installs.iter().enumerate() {
             let version = match &install.version {
@@ -770,6 +787,17 @@ mod testes {
         assert!(state.builds.is_empty() && state.summary.is_none());
     }
 
+    /// O botão de baixar pede a página certa do sistema, e ela passa no filtro do `open_url` (só `https`, só ASCII).
+    #[test]
+    fn baixar_o_pob2_abre_a_pagina_do_sistema() {
+        let mut state = State::default();
+        state.scan_with(Vec::new());
+        let Action::Open(url) = state.update(Message::Download, &mut config::Pob::default()) else { panic!("abre a página") };
+        let esperado = if cfg!(windows) { "github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/" } else { "flathub.org/apps/" };
+        assert!(url.starts_with("https://") && url.contains(esperado), "{url}");
+        assert!(url.chars().all(|c| c.is_ascii_graphic()), "{url}");
+    }
+
     /// Um estado que procura nas pastas de teste, com a pasta pessoal em `casa`.
     fn com_casa(casa: &Path) -> State {
         State {
@@ -875,7 +903,8 @@ mod testes {
             "nav.pob", "pob.title", "pob.intro", "pob.install.tested", "pob.install.untested", "pob.folder.other",
             "pob.build.title", "pob.build.saved.1", "pob.build.saved.n", "pob.build.using", "pob.build.note",
             "pob.test.title", "pob.test.last", "pob.test.ph", "pob.test.run", "pob.test.upgrade", "pob.install.title", "pob.install.rescan",
-            "pob.install.none", "pob.install.hint", "pob.install.hint.windows", "pob.install.version",
+            "pob.install.none", "pob.install.hint", "pob.install.hint.windows", "pob.install.download",
+            "pob.install.download.windows", "pob.install.version",
             "pob.install.noVersion", "pob.install.builds", "pob.kind.flatpak", "pob.kind.rusty", "pob.kind.official",
             "pob.builds.title", "pob.builds.none", "pob.builds.all", "pob.builds.fewer", "pob.summary.title",
             "pob.summary.level", "pob.summary.unreadable", "pob.summary.notPob", "pob.summary.tooBig",

@@ -399,8 +399,14 @@ instalado. Falta tudo o que só o jogo mostra: passo 8 e [TESTES_PENDENTES.md](T
    sem bordas do tamanho do monitor, o modo de saída do jogo): o HUD aparece por cima e o clique nos botões vai para o
    Guia. O aviso de "o jogo prende o mouse", que é do Wine, deixou de aparecer no Windows (`GamePlace::clicks_blocked`).
    O menu de macros aberto pelo `--acao` (06/12/2026, mesma tela de login): o jogo continuou na frente, e as teclas do
-   menu entraram no registro e saíram com ele. Falta conferir a escala acima de 100%, monitores com escalas diferentes,
-   o clique atravessando até o jogo e as teclas do menu apertadas de verdade.
+   menu entraram no registro e saíram com ele. **A escala acima de 100% e monitores de escalas diferentes**
+   (06/12/2026, sem o jogo, pelo exemplo, com um segundo monitor de 1920x1080): a 125%, o HUD saía 25% maior, esticado
+   e cortado embaixo. O iced passa lugar e tamanho ao `winit` em medidas lógicas, que ele converte pela escala do
+   monitor onde a janela está (não do monitor para onde ela vai), e o Guia dividia o tamanho pela escala de lá também.
+   Agora, no Windows, lugar e tamanho vão em pixels de verdade pelo `gde-win32` (`window::place_overlay`), e o HUD e o
+   menu de macros batem com os de 100% nas duas telas, com 100%/125% e 150%/100%. Com o jogo na tela principal a 150%,
+   a janela de preço de uma checagem de verdade saiu do tamanho e no lugar pedidos. Falta o jogo na tela que não é a
+   principal, o clique atravessando até o jogo e as teclas do menu apertadas de verdade.
 5. [x] **Peças pequenas** (05/12/2026): som do alarme (`PlaySound`), bandeja, versão no `.exe`, os textos novos nos dois
    idiomas (os atalhos do Windows, o jogo como administrador, o atalho já usado) e o idioma da primeira abertura.
 6. [ ] **Pacotes.** O `cargo xtask pacotes --sistema windows` gera o `Guia-do-Exilado-<versão>-portatil.exe` e o

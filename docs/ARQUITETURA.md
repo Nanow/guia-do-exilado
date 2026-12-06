@@ -49,7 +49,7 @@ Workspace Cargo com seis crates (pacotes de código) do app, o binário `guia-do
 | `gde-net` | Rede: site de trade da GGG, poe.ninja e o atualizador pelo GitHub Releases | Só a rede |
 | `gde-ui` | Interface em iced: tema, componentes, as abas, os overlays e o laço do app | Pelo `gde-platform` |
 | `gde-pob` | O motor do PoB2: o PoB2 instalado num LuaJIT embutido (`mlua`), o processo `--pob` e o cliente que o abre, vigia e fecha | Só lê a pasta do PoB2, pela cerca, e a build que o app aponta |
-| `gde-win32` | As chamadas do Windows que pedem `unsafe` (janela em foco, `SendInput`, `RegisterHotKey`, monitores, o executável e a elevação do jogo), embrulhadas em funções seguras. O **único** crate com `unsafe`, cada bloco com o porquê; vazio fora do Windows | Sim, só pelo `gde-platform` e pelos overlays, e sem regra do jogo |
+| `gde-win32` | As chamadas do Windows que pedem `unsafe` (janela em foco, `SendInput`, `RegisterHotKey`, monitores, o lugar dos overlays em pixels de verdade, o executável e a elevação do jogo), embrulhadas em funções seguras. O **único** crate com `unsafe`, cada bloco com o porquê; vazio fora do Windows | Sim, só pelo `gde-platform` e pelos overlays, e sem regra do jogo |
 | `gde-importar` | **Fora do app**: refaz os dados do jogo em `assets/` (ver "Dados", abaixo). Não entra no pacote | Lê e grava `assets/`, pede aos sites |
 
 **A regra que paga depois: `gde-core` não conhece iced nem sistema operacional.** O instante, o sorteio e os dados da

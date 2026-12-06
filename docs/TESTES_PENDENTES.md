@@ -156,8 +156,21 @@ instalado (oficial 0.23.1, builds no OneDrive). Para testar no jogo, o `debug.lo
       apertar tecla: o jogo ficou na frente o tempo todo, as teclas entraram no registro com o menu à vista e saíram
       quando ele fechou (pelo atalho de novo e sozinho, depois de 15 s).
 - [ ] **Os overlays por cima do jogo:** o clique atravessando até o jogo fora dos botões do HUD; o clique nas linhas dos
-      menus; a janela de preço, o popup de item e os widgets; o arrasto do HUD; a escala de tela acima de 100% (125%,
-      150%) e dois monitores com escalas diferentes.
+      menus; a janela de preço, o popup de item e os widgets; o arrasto do HUD.
+- [ ] **O jogo num monitor de outra escala:** com dois monitores de escalas diferentes, o jogo no que não é o principal:
+      o HUD aparece embaixo e no meio dele, do mesmo tamanho que a 100%, e o menu de macros no meio. Levando o jogo de
+      uma tela para a outra, o HUD vai junto. Em 06/12/2026, sem o jogo, com o exemplo `overlays` (o HUD e o menu de
+      macros, `GDE_MENU=1`) em dois monitores, 2560x1440 e 1920x1080, com as escalas 100%/125% e 150%/100%: lugar e
+      tamanho iguais aos de 100% nas duas telas, com foto. Antes da correção do mesmo dia, o HUD a 125% saía 25% maior
+      (495x145 em vez de 396x116), esticado e cortado embaixo. Com o jogo, no mesmo dia, com o Guia de depuração: o
+      jogo na tela principal a 150% (a outra a 100%), e uma checagem de preço de verdade abriu a janela de preço em
+      `\\.\DISPLAY1` com 690x365, nítida e no lugar pedido (medida e foto); o menu de macros pelo `--acao` abriu na mesma
+      tela (só pelo `debug.log`, sem medida). Falta o jogo na tela que não é a principal, o HUD numa área da campanha e
+      levar o jogo de uma tela para a outra.
+- [ ] **O processo dos overlays nascendo junto com o menu:** em 06/12/2026, com o HUD escondido (fora da campanha), o
+      primeiro menu de macros pelo `--acao` depois de abrir o Guia de depuração recém-compilado fez o processo dos
+      overlays nascer, e ele ficou 2,5 s sem responder ao vigia: foi encerrado à força. Nas duas vezes seguintes, também
+      nascendo com o menu, não. Ver se acontece no Guia de release, no primeiro menu da sessão com o HUD escondido.
 - [ ] **O clique no HUD com o jogo em tela cheia sem bordas,** dentro de uma área: um clique de verdade na seta, no "Ver
       rota" e no X. Em 06/12/2026, com o jogo na tela de login, o HUD apareceu por cima sem o aviso de "o jogo prende o
       mouse", e o Windows mandava ao Guia o clique nesses botões; ninguém clicou, e o jogo não passou do login.

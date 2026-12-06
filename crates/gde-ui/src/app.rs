@@ -1967,6 +1967,10 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             }
             pob::Action::Compare(text) => app.pob_test(text),
             pob::Action::Upgrade(action) => app.upgrade_action(action),
+            pob::Action::Open(url) => {
+                app.open_url(&url);
+                Task::none()
+            }
         },
         Message::UpgradeDone(outcome) => {
             app.upgrade_done(outcome);

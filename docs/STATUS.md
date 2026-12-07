@@ -22,7 +22,8 @@ próprio, listado em "Onde está cada coisa".
    chegando ao Guia. O que falta conferir: [TESTES_PENDENTES.md](TESTES_PENDENTES.md).
 4. **Testes:** `cargo test --workspace --tests` com 1.491 testes passando (3 ignorados), e `cargo clippy --workspace --all-targets -- -D
    warnings` limpo (05/12/2026, no Linux, no ramo `divida-tecnica`). No Windows 11, com a camada nova: 1.468 passando (3
-   ignorados; os do Linux não rodam lá) e o clippy limpo (05/12/2026). **No GitHub, em 06/12/2026:** os workflows
+   ignorados; os do Linux não rodam lá) e o clippy limpo (05/12/2026); em 06/12/2026, 1.497 passando (3 ignorados) e o
+   clippy limpo. **No GitHub, em 06/12/2026:** os workflows
    "Linux" e "Windows" passaram no `main` (clippy, testes e os pacotes; a primeira vez da camada do Windows compilada e
    testada num Linux, e a primeira do `windows.yml`), e de novo na tag `v0.9.0`.
 5. **Mantido por Nanow desde 02/12/2026**, em `github.com/Nanow/guia-do-exilado`. O atualizador lê as Releases daqui, e não
@@ -35,9 +36,17 @@ próprio, listado em "Onde está cada coisa".
 - **`rustfmt`:** a CI do Linux instala o componente e nunca o roda, e o código não segue o formato dele (não há
   `rustfmt.toml`; o `cargo fmt --check` mexeria em quase todo arquivo). Adotar, com um `rustfmt.toml` de 120 colunas e um
   commit só de formatação, ou tirar da CI?
+- **`Ctrl+D` apertado demais num raro** (06/12/2026, sem o jogo): com todas as linhas marcadas, o peitoral raro dos
+  testes acha 0 itens no site, e o `Ctrl+Alt+D` acha 10.000. Marcar menos por padrão no `Ctrl+D`, ou deixar como está?
+- **Nomes que não conferem com o PoE2DB em português** (06/12/2026): o gerador de Regex e o Craft dizem "Soquetes", e o
+  PoE2DB, "encaixe"; o filtro de preço da busca de upgrade diz "Preço máximo", e o site de trade, "Preço de Compra".
+  Trocar?
 
 ## Pontos conhecidos, não corrigidos
 
+- O "Trade ↗" do câmbio sai vazio: o `exchange_url` (`gde-core/src/price_check.rs`) só aceita ids com letras e
+  números, e o site devolve `H4sI…`, com `-` e `_` (06/12/2026). O `trade_url` da busca de itens já foi corrigido
+  para isso.
 - O socket da instância única aceita recado de qualquer usuário da máquina (ver [SEGURANCA.md](SEGURANCA.md), "Pontos
   conhecidos").
 - No GNOME (sem `wlr-layer-shell`) os overlays vão em janela comum sempre por cima, pelo X11, sem a região de clique: só

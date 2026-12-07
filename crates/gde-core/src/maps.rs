@@ -47,10 +47,14 @@ pub const DEFAULT_RANKS: &[(&str, i64)] = &[("000", 3), ("048", 4)];
 
 /// Mods que rolam nos waystones da versão atual (poe2db). Os demais vêm de versões antigas (via
 /// Exile-UI) e ficam escondidos por padrão na página Mapas.
+///
+/// Conferido também no site de trade em 06/12/2026, na Runes of Aldur (0.5): numa amostra de 60 pedras-guia raras de
+/// tier 15, apareceram todos estes e nenhum outro. O `013` ("Rare Monsters have # additional Modifier"), o `045`
+/// ("Monsters fire # additional Projectiles") e o `046` ("Monsters have #% increased Area of Effect") saíram daqui: o
+/// poe2db ainda os lista, mas nenhuma pedra-guia anunciada na liga os tinha (nem como profanado ou fraturado).
 pub const CURRENT_WAYSTONE_MODS: &[&str] = &[
-    "013", "026", "027", "028", "029", "030", "031", "032", "033", "034", "035", "036", "037",
-    "038", "039", "040", "041", "042", "043", "044", "045", "046", "047", "048", "049", "050",
-    "051", "052", "053", "054", "055", "056", "057", "058", "059",
+    "026", "027", "028", "029", "030", "031", "032", "033", "034", "035", "036", "037", "038", "039", "040", "041",
+    "042", "043", "044", "047", "048", "049", "050", "051", "052", "053", "054", "055", "056", "057", "058", "059",
 ];
 
 /// Propriedades do waystone tratadas como itens de interesse (estrela + valor mínimo).
@@ -915,9 +919,9 @@ fn chosen<'d>(
 /// O filtro do site de trade de cada modificador das pedras-guia de hoje: `/api/trade2/data/stats`, grupo `explicit`,
 /// conferido em 03/12/2026. São os ids de stat do jogo, que não mudam de uma liga para outra. Modificador de duas
 /// linhas (031, 039) leva o filtro da primeira: as duas vêm sempre juntas. O 057 ("less Cooldown Recovery Rate") é o
-/// "more Cooldown Recovery Rate" do site, com valor negativo.
+/// "more Cooldown Recovery Rate" do site, com valor negativo. Em 06/12/2026, na Runes of Aldur (0.5), cada um destes
+/// apareceu com o mesmo id e o mesmo texto nos anúncios de pedras-guia (os `hash` dos `explicitMods`).
 pub const TRADE_STATS: &[(&str, &str)] = &[
-    ("013", "explicit.stat_2550456553"),
     ("026", "explicit.stat_92381065"),
     ("027", "explicit.stat_211727"),
     ("028", "explicit.stat_512071314"),
@@ -937,8 +941,6 @@ pub const TRADE_STATS: &[(&str, &str)] = &[
     ("042", "explicit.stat_2200661314"),
     ("043", "explicit.stat_115425161"),
     ("044", "explicit.stat_3877264671"),
-    ("045", "explicit.stat_1309819744"),
-    ("046", "explicit.stat_1708461270"),
     ("047", "explicit.stat_2029171424"),
     ("048", "explicit.stat_1629357380"),
     ("049", "explicit.stat_554690751"),
@@ -1107,7 +1109,8 @@ pub const FARM_PRESETS: &[FarmPreset] = &[
     },
     FarmPreset {
         id: "rares",
-        interest: &[("p-monsterRarity", 3), ("013", 3), ("p-pack", 2)],
+        // Até 06/12/2026 levava também o 013 ("Rare Monsters have # additional Modifier"), que não rola mais na 0.5.
+        interest: &[("p-monsterRarity", 3), ("p-pack", 2)],
         mins: &[],
     },
     FarmPreset {
@@ -1676,9 +1679,9 @@ Players are periodically Cursed with Temporal Chains";
     /// Quase todo modificador atual ganha um trecho. Os que não ganham são os que têm o texto
     /// inteiro contido no de outro modificador — procurar por eles acertaria o outro também.
     ///
-    /// Hoje são dois: o `013` ("Rare Monsters have # additional Modifier") cabe dentro do `205` e do
-    /// `206`, e o `031` (crítico dos monstros) tem duas linhas cujo texto comum já aparece no `058`.
-    /// Se o `map-mods.json` for gerado de novo e esta lista mudar, vale conferir a busca.
+    /// Hoje é um: o `031` (crítico dos monstros) tem duas linhas cujo texto comum já aparece no `058`. Até 06/12/2026
+    /// eram dois: o `013` ("Rare Monsters have # additional Modifier"), que cabe dentro do `205` e do `206`, saiu dos
+    /// atuais. Se o `map-mods.json` for gerado de novo e esta lista mudar, vale conferir a busca.
     #[test]
     fn quase_todo_mod_atual_ganha_um_trecho_de_busca() {
         let dados = dados();
@@ -1694,7 +1697,7 @@ Players are periodically Cursed with Temporal Chains";
             .filter(|def| !tokens.contains_key(&def.id))
             .map(|def| def.id.as_str())
             .collect();
-        assert_eq!(sem_trecho, vec!["013", "031"]);
+        assert_eq!(sem_trecho, vec!["031"]);
     }
 
     /// Modificador sem trecho não entra na busca, e o app avisa quais foram.
@@ -1702,10 +1705,10 @@ Players are periodically Cursed with Temporal Chains";
     fn mod_sem_trecho_e_avisado_na_busca_de_verdade() {
         let dados = dados();
         let mut cfg = config::MapInfo::default();
-        // Marca o 013, que não tem trecho único.
-        cfg.interest.insert("013".into(), 3);
+        // Marca o 031, que não tem trecho único.
+        cfg.interest.insert("031".into(), 3);
         let busca = search_by(&dados.map_mods, dados.map_tokens(), &cfg, opcoes(false, 3, true, 3, false));
-        assert!(busca.no_token.contains(&"013".to_string()));
+        assert!(busca.no_token.contains(&"031".to_string()));
     }
 
     /// O trecho de um mod não pode aparecer no texto de outro, senão a busca acerta o errado.
@@ -1923,7 +1926,7 @@ Players are periodically Cursed with Temporal Chains";
     fn cfg_do_exemplo() -> config::MapInfo {
         let mut cfg = config::MapInfo::default();
         cfg.mins.insert("rarity".into(), 40);
-        cfg.interest.insert("013".into(), 1);
+        cfg.interest.insert("035".into(), 1);
         cfg
     }
 
@@ -1996,7 +1999,7 @@ Players are periodically Cursed with Temporal Chains";
         let dados = dados();
         let site = trade_search_by(&dados.map_mods, &cfg_do_exemplo(), SearchOptions::default(), config::Listing::default());
         assert_eq!(site.avoided, ["048"]);
-        assert_eq!(site.wanted, ["013"]);
+        assert_eq!(site.wanted, ["035"]);
         assert!(site.mins.is_empty() && site.required.is_empty());
         assert_eq!(site.or_out, [("p-rarity".to_string(), 40), ("p-monsterRarity".to_string(), 1)]);
         assert_eq!(site.left_out, ["p-quantity"]);
@@ -2012,7 +2015,7 @@ Players are periodically Cursed with Temporal Chains";
         assert_eq!(grupos[1]["filters"][0]["id"], "explicit.stat_1629357380");
         assert_eq!(grupos[2]["type"], "count");
         assert_eq!(grupos[2]["value"]["min"], 1);
-        assert_eq!(grupos[2]["filters"][0]["id"], "explicit.stat_2550456553");
+        assert_eq!(grupos[2]["filters"][0]["id"], "explicit.stat_2570249991");
         assert_eq!(site.query["sort"]["price"], "asc");
     }
 
@@ -2028,7 +2031,7 @@ Players are periodically Cursed with Temporal Chains";
         let q = &site.query["query"];
         let grupos = q["stats"].as_array().expect("os grupos");
         assert_eq!(grupos[0]["type"], "and");
-        assert_eq!(grupos[0]["filters"][0]["id"], "explicit.stat_2550456553");
+        assert_eq!(grupos[0]["filters"][0]["id"], "explicit.stat_2570249991");
         assert!(grupos.iter().all(|grupo| grupo["type"] != "count"));
         assert_eq!(q["status"]["option"], "online");
         assert_eq!(q["filters"]["map_filters"]["disabled"], false);
@@ -2087,7 +2090,7 @@ Players are periodically Cursed with Temporal Chains";
         assert_eq!(farm_preset_id(&cfg), "currency");
 
         // Uma estrela a mais e já não é o modelo.
-        cfg.interest.insert("013".into(), 1);
+        cfg.interest.insert("035".into(), 1);
         assert_eq!(farm_preset_id(&cfg), "custom");
 
         // Perfil vazio também não é modelo nenhum.

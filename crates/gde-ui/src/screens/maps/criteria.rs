@@ -683,8 +683,8 @@ mod testes {
         manda(&mut mesa, &mut tela, Message::Picker(Kind::Farm));
         assert_eq!(tela.criteria.adding, Some(Kind::Farm));
         assert!(tela.criteria.query.is_empty());
-        assert_eq!(manda(&mut mesa, &mut tela, Message::Pick(Kind::Farm, "013".into())), Action::Save);
-        assert_eq!(interest(&mesa.config.map_info, "013"), 1);
+        assert_eq!(manda(&mut mesa, &mut tela, Message::Pick(Kind::Farm, "035".into())), Action::Save);
+        assert_eq!(interest(&mesa.config.map_info, "035"), 1);
         assert_eq!(tela.criteria.adding, Some(Kind::Farm), "dá para adicionar vários");
         manda(&mut mesa, &mut tela, Message::Picker(Kind::Farm));
         assert_eq!(tela.criteria.adding, None);

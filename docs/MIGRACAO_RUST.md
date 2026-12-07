@@ -43,8 +43,8 @@ Decisões de 30/11/2026. Não propor fase, crate nem teste para nenhuma:
 - **Os cinco endereços fixos do autor e do projeto** (Twitch, YouTube, Discord, GitHub, documentação). O app não abre
   nenhum. A Ajuda ficou só com os atalhos, e o Sobre mostra a licença em texto, sem link. O que o jogador abre pelo app é só
   o que ele usa jogando: poe2db, Craft of Exile, o site de trade e o guia da build escolhida. **Mudou em 07/12/2026**
-  (decisão do mantenedor): o GitHub atual do projeto (`github.com/Nanow/guia-do-exilado`) pode aparecer no app, por
-  exemplo no suporte da Ajuda. Os outros quatro continuam fora.
+  (decisão do mantenedor): o GitHub atual do projeto (`github.com/Nanow/guia-do-exilado`) pode aparecer no app, e
+  voltou no suporte da Ajuda ("Precisa de ajuda?" → "GitHub do projeto ↗"). Os outros quatro continuam fora.
 - **Links de perfil dos criadores de build.** Cada criador fica só com `id` e `name`. Os `links[]` da build (o guia dela)
   continuam, e a URL do guia já leva ao perfil.
 
@@ -494,8 +494,9 @@ pela Fase 2 e no Windows pela Fase 4.
 
 ## Decisões que esperam o mantenedor
 
-1. **Suporte sem o Discord** (decidido em 07/12/2026): a Ajuda pode apontar para o GitHub atual do projeto
-   (`github.com/Nanow/guia-do-exilado`), e só para ele. Falta fazer.
+1. **Suporte sem o Discord** (decidido e feito em 07/12/2026): a Ajuda aponta para o GitHub atual do projeto
+   (`github.com/Nanow/guia-do-exilado`), e só para ele. As Issues estão desligadas no repositório: ver
+   [STATUS.md](STATUS.md), "Decisões que esperam o mantenedor".
 2. **`malloc_trim` ao fechar a janela** (decidido em 07/12/2026): fica de fora. Levaria a bandeja de ~40 para ~30 MB,
    mas exige `unsafe`.
 3. **Assinar o `.exe`** do Windows, para o aviso do SmartScreen: custa dinheiro (Fase 4).

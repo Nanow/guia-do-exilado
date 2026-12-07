@@ -98,6 +98,7 @@ set.about.exileui = Exile-UI — Copyright (c) 2022 Lailloken — MIT License.
 
 # ── help ──
 help.compositor = In system shortcut mode, each action is the command next to its name, bound to a key in COSMIC. The keys below are the ones from Settings.
+help.project = Guia do Exilado is open source: the code, what's new in each release and the documentation are on the project's GitHub.
 set.price.core.game = Prices below 1 {divine} are shown in this currency.
 
 # ── the header (!) ──

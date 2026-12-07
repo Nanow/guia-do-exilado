@@ -208,6 +208,8 @@ pub enum Message {
     Help(bool),
     /// "Personalizar atalhos", da Ajuda.
     HelpCustomize,
+    /// O link do GitHub do projeto, no suporte da Ajuda.
+    HelpProject,
 }
 
 /// O que a tela pede ao app depois de tratar a mensagem.
@@ -240,6 +242,8 @@ pub enum Action {
     LoadLeagues,
     /// Abra os Ajustes de outra aba (ou esta tela).
     Open(Feature),
+    /// Abra a página do projeto no GitHub, no navegador (o suporte da Ajuda).
+    OpenProject,
 }
 
 /// O que a camada de sistema sabe agora, entregue pela raiz a cada desenho.
@@ -570,6 +574,8 @@ impl State {
                 self.section = Section::Hotkeys;
                 Action::Open(Feature::Settings)
             }
+            // A Ajuda fica aberta: a página vai para o navegador, e o jogador volta para onde estava.
+            Message::HelpProject => Action::OpenProject,
             Message::ShowLog => {
                 self.help = false;
                 self.section = Section::Game;
@@ -1032,6 +1038,10 @@ mod testes {
         assert_eq!(tela.update(Message::HelpCustomize, &mut config), Action::Open(Feature::Settings));
         assert!(!tela.help_open());
         assert_eq!(tela.section(), Section::Hotkeys);
+
+        tela.update(Message::Help(true), &mut config);
+        assert_eq!(tela.update(Message::HelpProject, &mut config), Action::OpenProject);
+        assert!(tela.help_open(), "o link vai para o navegador, e a Ajuda fica aberta");
     }
 
     #[test]

@@ -560,6 +560,7 @@ impl App {
                 );
             }
             settings::Action::Open(feature) => return self.open_feature(feature),
+            settings::Action::OpenProject => self.open_url(gde_net::updater::PROJECT_PAGE),
         }
         Task::none()
     }
@@ -2221,6 +2222,7 @@ fn main_view(app: &App) -> Element<'_, Message> {
             system::version(),
             Message::Settings(settings::Message::Help(false)),
             Message::Settings(settings::Message::HelpCustomize),
+            Message::Settings(settings::Message::HelpProject),
         ));
     }
     // As bordas de puxar ficam por cima até da Ajuda. Maximizada, a janela não tem borda.

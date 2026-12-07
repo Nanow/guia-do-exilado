@@ -73,6 +73,7 @@ fn main() {
                 "0.6.0",
                 settings::Message::Help(false),
                 settings::Message::HelpCustomize,
+                settings::Message::HelpProject,
             );
             let (w, h, pixels) = headless::picture(panel, units, scale, tk::BG);
             let file = dir.join(format!("ajuda-{name}-{}.png", lang.tag()));

@@ -98,6 +98,7 @@ set.about.exileui = Exile-UI — Copyright (c) 2022 Lailloken — MIT License.
 
 # ── ajuda ──
 help.compositor = No modo do atalho do sistema, cada ação é o comando ao lado do nome, ligado a uma tecla no COSMIC. As teclas abaixo são as das Configurações.
+help.project = O Guia do Exilado é aberto: o código, as novidades de cada versão e a documentação ficam no GitHub do projeto.
 set.price.core.game = Preços menores que 1 {divine} aparecem nesta moeda.
 
 # ── o (!) do cabeçalho ──

@@ -1,9 +1,9 @@
 //! Ajuda — porte de `shared/help-dialog.component.ts`: os atalhos que o jogador **realmente** configurou, nunca
 //! teclas escritas no código, com o que está desligado ou sem tecla, e a versão do app.
 //!
-//! Só a coluna dos atalhos, na largura inteira: a coluna "Precisa de ajuda?" e os cinco botões de link saíram do
-//! escopo (docs/MIGRACAO_RUST.md, "Fora do escopo"), e para onde mandar quem precisa de suporte é decisão pendente
-//! do mantenedor (docs/STATUS.md, "Decisões que esperam o mantenedor").
+//! Os atalhos ocupam a largura inteira. Da coluna "Precisa de ajuda?" do app em Electron só volta o GitHub atual do
+//! projeto, abaixo dos atalhos (decisão do mantenedor de 07/12/2026). Discord, bugs, sugestões e documentação
+//! continuam fora do escopo (docs/MIGRACAO_RUST.md, "Fora do escopo").
 //!
 //! No app em Electron é um diálogo aberto pelo "?" do cabeçalho; aqui é um painel por cima do conteúdo, com o mesmo
 //! comportamento: fecha no X, com Esc ou clicando fora, e "Personalizar atalhos" leva às Configurações.
@@ -95,7 +95,8 @@ pub fn groups(config: &AppConfig) -> Vec<Group> {
     out
 }
 
-/// O painel por cima do conteúdo. Genérico na mensagem: quem chama diz o que é fechar e o que é personalizar.
+/// O painel por cima do conteúdo. Genérico na mensagem: quem chama diz o que é fechar, o que é personalizar e o que é
+/// abrir o GitHub do projeto.
 pub fn view<'a, M: Clone + 'a>(
     theme: Theme,
     dict: Dictionary,
@@ -103,6 +104,7 @@ pub fn view<'a, M: Clone + 'a>(
     version: &str,
     close: M,
     customize: M,
+    project: M,
 ) -> Element<'a, M> {
     let setup = hotkey_setup::describe(config);
     // Cada ação é um comando ligado a uma tecla nos atalhos do sistema (o atalho do sistema do Linux).
@@ -161,6 +163,20 @@ pub fn view<'a, M: Clone + 'a>(
             .padding(Padding { top: theme.px(14.0), ..Padding::ZERO }),
     );
 
+    // O suporte: só o GitHub atual do projeto, fora da rolagem, para ficar à vista mesmo com a lista longa. O
+    // endereço é o das Releases, e o clique só o entrega ao navegador.
+    let support = column![
+        row![
+            widgets::glyph(theme, Icon::Globe, theme.px(18.0), tk::COPPER),
+            say(dict.t("help.need"), Fs::Md, tk::TEXT).width(Length::Fill),
+            widgets::accent_link(theme, format!("{} ↗", dict.t("help.github")), project),
+        ]
+        .spacing(theme.px(10.0))
+        .align_y(Alignment::Center),
+        say(dict.t("help.project"), Fs::Sm, tk::MUTED).line_height(1.45),
+    ]
+    .spacing(theme.px(4.0));
+
     let footer = row![
         say(dict.tp("help.version", &[("v", version)]), Fs::Sm, tk::MUTED).width(Length::Fill),
         say(dict.t("help.esc"), Fs::Sm, tk::MUTED),
@@ -175,6 +191,8 @@ pub fn view<'a, M: Clone + 'a>(
                 .height(Length::Fill)
                 .direction(widgets::slim_bar())
                 .style(widgets::slim_rail),
+            widgets::hairline(tk::LINE),
+            support,
             widgets::hairline(tk::LINE),
             footer,
         ]
@@ -258,16 +276,25 @@ mod testes {
         assert_eq!(estado(&c, hotkeys::ESC_MENU), KeyState::Off);
     }
 
-    /// A coluna "Precisa de ajuda?" saiu do escopo: nenhuma das dez chaves dela é usada aqui.
+    /// Da coluna "Precisa de ajuda?" só volta o GitHub do projeto (decisão de 07/12/2026). As chaves do Discord, dos
+    /// bugs, das sugestões e da documentação continuam sem uso aqui, e nenhum texto da Ajuda traz endereço: o único
+    /// endereço é o `PROJECT_PAGE`, que o app entrega ao navegador.
     #[test]
-    fn a_coluna_de_suporte_nao_volta() {
+    fn do_suporte_so_volta_o_github_do_projeto() {
         let fonte = include_str!("help.rs");
-        let fora = [
-            "help.need", "help.discord", "help.bug", "help.idea", "help.docs", "help.github", "help.supportNote",
-        ];
+        let fora = ["help.discord", "help.bug", "help.idea", "help.docs", "help.supportNote"];
         let (codigo, _) = fonte.split_once("#[cfg(test)]").unwrap();
         for chave in fora {
             assert!(!codigo.contains(&format!("\"{chave}")), "{chave}");
+        }
+        assert!(!codigo.contains("http"), "o endereço não fica nesta tela");
+        for lang in UiLang::ALL {
+            let dict = Dictionary::new(lang);
+            for chave in ["help.need", "help.project", "help.github"] {
+                let texto = dict.t(chave).to_lowercase();
+                let limpo = !texto.contains("http") && !texto.contains("discord") && !texto.contains('#');
+                assert!(limpo, "{chave}: {texto}");
+            }
         }
     }
 
@@ -277,7 +304,8 @@ mod testes {
             let dict = Dictionary::new(lang);
             let mut chaves = vec![
                 "help.title", "help.close", "help.shortcuts", "help.off", "help.unset", "help.customize",
-                "help.version", "help.esc", "help.holdEsc", "help.compositor", "help.btn",
+                "help.version", "help.esc", "help.holdEsc", "help.compositor", "help.btn", "help.need",
+                "help.project", "help.github",
             ];
             let mut c = config();
             hotkey_setup::store_mode(&mut c, gde_platform::HotkeyMode::Evdev);
@@ -294,11 +322,11 @@ mod testes {
     #[test]
     fn o_painel_monta_nos_dois_modos() {
         let mut c = config();
-        let _: Element<'_, ()> = view(Theme::default(), Dictionary::new(UiLang::PtBr), &c, "0.6.0", (), ());
+        let _: Element<'_, ()> = view(Theme::default(), Dictionary::new(UiLang::PtBr), &c, "0.6.0", (), (), ());
         for route in hotkey_setup::describe(&c).routes {
             hotkey_setup::store_mode(&mut c, route.mode);
             for lang in UiLang::ALL {
-                let _: Element<'_, ()> = view(Theme::default(), Dictionary::new(lang), &c, "0.6.0", (), ());
+                let _: Element<'_, ()> = view(Theme::default(), Dictionary::new(lang), &c, "0.6.0", (), (), ());
             }
         }
     }

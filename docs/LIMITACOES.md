@@ -99,5 +99,5 @@ Como funciona: [funcionalidades/comparador.md](funcionalidades/comparador.md).
   `.exe`). O `.deb`, o `.rpm` e o `.tar.gz` só avisam que há versão nova; quem instala é o gerenciador de pacotes ou o
   jogador.
 - **O atualizador nunca rodou de ponta a ponta:** a 0.7.0 e a 0.8.0 têm AppImage, mas ninguém abriu o AppImage da 0.7.0
-  para ver se ele acha a 0.8.0, baixa, confere e se troca. No Windows, a 0.9.0 é a primeira com `.exe`, e a 0.9.1, a
-  primeira que ela pode baixar: a troca ainda não foi vista.
+  para ver se ele acha a 0.8.0, baixa, confere e se troca. No Windows, a 0.9.0 é a primeira com `.exe`, e a 0.9.1 e a
+  0.9.2, as primeiras que ela pode baixar: a troca ainda não foi vista.

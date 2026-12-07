@@ -683,19 +683,25 @@ fn encode_component(text: &str) -> String {
     out
 }
 
-/// O endereço para abrir a mesma busca no site de trade. Vazio sem busca feita, ou com id que não é só letra, número,
-/// `-` e `_` (ele vem da rede, e vira endereço no navegador). Busca com grupos "Não" e "Contagem" volta com a busca
-/// inteira compactada no id, em base64 de endereço (`H4sI…`, com `-` e `_`): conferido no site em 04/12/2026.
+/// O id de uma busca pode ir no endereço? Só com letra, número, `-` e `_`: ele vem da rede, e vira endereço no
+/// navegador. Busca com grupos "Não" e "Contagem" volta com a busca inteira compactada no id, em base64 de endereço
+/// (`H4sI…`, com `-` e `_`): conferido no site em 04/12/2026. A de câmbio também volta assim (07/12/2026).
+fn safe_query_id(query_id: &str) -> bool {
+    !query_id.is_empty() && query_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// O endereço para abrir a mesma busca no site de trade. Vazio sem busca feita, ou com id que não pode ir no endereço
+/// ([`safe_query_id`]).
 pub fn trade_url(league: &str, query_id: &str) -> String {
-    if query_id.is_empty() || !query_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+    if !safe_query_id(query_id) {
         return String::new();
     }
     format!("https://www.pathofexile.com/trade2/search/poe2/{}/{query_id}", encode_component(league))
 }
 
-/// O endereço da busca de câmbio no site.
+/// O endereço da busca de câmbio no site. Vazio como o [`trade_url`].
 pub fn exchange_url(league: &str, query_id: &str) -> String {
-    if query_id.is_empty() || !query_id.chars().all(|c| c.is_ascii_alphanumeric()) {
+    if !safe_query_id(query_id) {
         return String::new();
     }
     format!("https://www.pathofexile.com/trade2/exchange/poe2/{}/{query_id}", encode_component(league))
@@ -1109,6 +1115,21 @@ mod testes {
             "https://www.pathofexile.com/trade2/search/poe2/Standard/H4sIAAAAAAAAA4WQXYrDMAyE76LnUNKm7t9VSgnaRC0Cxw620jYE333l7RJS2KV-svUNM2NNEAVliHCawPfC3sEJIjVDwC9LkIofrvg8gYw9KUXXQgFXtkIhg0sqZua8vLEJuNUxPXvLDcsqm9Xr3eZYmX11KFXbcsxJqrqijZSWbo0fXPa7ox0oN-xY663Tx4SNMeXW7Iyp_ky4"
         );
         assert_eq!(exchange_url("HC Liga", "Zz9"), "https://www.pathofexile.com/trade2/exchange/poe2/HC%20Liga/Zz9");
+    }
+
+    /// O câmbio também devolve o id compactado, com `-` e `_`: o "Trade ↗" saía vazio.
+    #[test]
+    fn o_endereco_do_cambio_aceita_o_id_compactado() {
+        // O id que o site devolveu para exalted → divine em 07/12/2026.
+        let id = "H4sIAAAAAAAAAxXKwQnAIAwF0F3-2QmyingIGGhAkoLRCuLuxevjbfTgGB204W-oGwhuTU1wEh6eAsqQxS2koiR8bHGp6rypnB_lH7JGQwAAAA";
+        assert_eq!(
+            exchange_url("Runes of Aldur", id),
+            format!("https://www.pathofexile.com/trade2/exchange/poe2/Runes%20of%20Aldur/{id}")
+        );
+        assert_eq!(exchange_url("Standard", ""), "");
+        assert_eq!(exchange_url("Standard", "../x"), "", "id de fora não vira caminho");
+        assert_eq!(exchange_url("Standard", "a/b"), "");
+        assert_eq!(exchange_url("Standard", "a?b=c"), "");
     }
 
     /// A janela comum some quando o mouse se afasta; a travada, nunca pelo mouse.

@@ -22,7 +22,7 @@ próprio, listado em "Onde está cada coisa".
    chegando ao Guia. O que falta conferir: [TESTES_PENDENTES.md](TESTES_PENDENTES.md).
 4. **Testes:** `cargo test --workspace --tests` com 1.491 testes passando (3 ignorados), e `cargo clippy --workspace --all-targets -- -D
    warnings` limpo (05/12/2026, no Linux, no ramo `divida-tecnica`). No Windows 11, com a camada nova: 1.468 passando (3
-   ignorados; os do Linux não rodam lá) e o clippy limpo (05/12/2026); em 07/12/2026, 1.500 passando (3 ignorados) e o
+   ignorados; os do Linux não rodam lá) e o clippy limpo (05/12/2026); em 07/12/2026, 1.501 passando (3 ignorados) e o
    clippy limpo. **No GitHub, em 06/12/2026:** os workflows
    "Linux" e "Windows" passaram no `main` (clippy, testes e os pacotes; a primeira vez da camada do Windows compilada e
    testada num Linux, e a primeira do `windows.yml`), e de novo na tag `v0.9.0`.
@@ -44,9 +44,6 @@ próprio, listado em "Onde está cada coisa".
 
 ## Pontos conhecidos, não corrigidos
 
-- O "Trade ↗" do câmbio sai vazio: o `exchange_url` (`gde-core/src/price_check.rs`) só aceita ids com letras e
-  números, e o site devolve `H4sI…`, com `-` e `_` (06/12/2026). O `trade_url` da busca de itens já foi corrigido
-  para isso.
 - O socket da instância única aceita recado de qualquer usuário da máquina (ver [SEGURANCA.md](SEGURANCA.md), "Pontos
   conhecidos").
 - No GNOME (sem `wlr-layer-shell`) os overlays vão em janela comum sempre por cima, pelo X11, sem a região de clique: só

@@ -156,10 +156,11 @@ O que acontece a cada aperto:
 - **Câmbio** (moedas e itens empilháveis que o site tem no mercado de câmbio): as 12 ofertas mais baratas, com o preço por
   unidade e o estoque. Em cima, a referência do poe.ninja: valor, total da pilha, mini-gráfico de 7 dias, variação e
   "Parecidos" (dois itens de valor próximo de cada lado). Clicar na referência abre a página da moeda no poe.ninja (só a
-  página de Currency tem endereço conhecido). Aqui o "Trade ↗" devia abrir `/trade2/exchange/...`; a 0.6.0 abria
-  `/search/`. **Não abre** (06/12/2026, conferido no site, sem o jogo): o site aceita a busca, mas devolve o id
-  compactado (`H4sI…`, com `-` e `_`), e o `exchange_url` (`gde-core/src/price_check.rs`) só aceita letras e números,
-  então o endereço sai vazio.
+  página de Currency tem endereço conhecido). Aqui o "Trade ↗" abre `/trade2/exchange/...`; a 0.6.0 abria `/search/`.
+  O site devolve o id da busca de câmbio compactado (`H4sI…`, com `-` e `_`): é a própria busca, em gzip e base64 de
+  endereço. Até 07/12/2026 o `exchange_url` (`gde-core/src/price_check.rs`) só aceitava letras e números, e o endereço
+  saía vazio; agora aceita o mesmo que o `trade_url`. O endereço novo não foi aberto num navegador (o daqui parou na
+  verificação de segurança do site).
 
 ## Mods marcados por padrão
 

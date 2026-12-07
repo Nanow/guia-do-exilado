@@ -73,8 +73,6 @@ não vale no menu: só o mouse.
 - **Modificadores novos de waystone** aparecem como "não reconhecidos" até os dados (`assets/data/map-mods.json`) serem
   atualizados. E um modificador que **deixa de rolar** só sai da regex e da busca no site quando a lista do código é
   atualizada: o poe2db pode continuar listando o que não rola mais (na 0.5, três deles; conferido em 06/12/2026).
-- **O "Trade ↗" do câmbio não abre nada:** o site devolve o id da busca de câmbio num formato que o app ainda não
-  aceita. O da busca de itens funciona.
 - **Profit Calculator** continua "em breve" dentro de Ferramentas.
 
 ## Comparador e busca de upgrades (PoB2)

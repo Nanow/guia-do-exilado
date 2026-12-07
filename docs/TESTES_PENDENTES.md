@@ -195,8 +195,8 @@ instalado (oficial 0.23.1, builds no OneDrive). Para testar no jogo, o `debug.lo
       forçando o caminho (`GDE_OVERLAYS=janela`), com o HUD do exemplo `overlays` (lugar, tamanho e altura seguindo o
       conteúdo). Os popups, os menus com teclado, a janela de preço, os widgets e o arrasto do HUD por esse caminho, nunca.
 - [ ] Num Windows: o portátil e o instalado se atualizando (o `.exe` em uso renomeado para `.old` e apagado na abertura
-      seguinte; o app novo esperando o antigo fechar), o instalador (pasta por usuário, atalhos, desinstalar), abrir pasta
-      e link pelo `ShellExecuteW` e o fuso do sistema.
+      seguinte; o app novo esperando o antigo fechar; dá para ver abrindo a 0.9.0 depois que a 0.9.1 for publicada), o
+      instalador (pasta por usuário, atalhos, desinstalar), abrir pasta e link pelo `ShellExecuteW` e o fuso do sistema.
 - [ ] Num Windows com a 0.6.0 instalada: qual pasta ela usa (`%APPDATA%\guia-do-exilado` ou `%APPDATA%\Guia do Exilado`), e
       que o app em Rust lê a mesma config.
 

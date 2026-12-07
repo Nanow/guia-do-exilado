@@ -12,8 +12,9 @@ Histórico: o texto nasceu no `STATUS.md` (o título antigo dizia "novo, não pu
 Electron). As melhorias da 0.5.3 estão em [../releases/NOTAS_TECNICAS_0.4-0.5.md](../releases/NOTAS_TECNICAS_0.4-0.5.md) e
 foram todas portadas.
 
-> **Nada disto foi usado dentro do PoE 2.** E a busca, os anúncios e o câmbio nunca foram pedidos ao site de trade de verdade
-> pelo app em Rust: só com respostas de exemplo. O que falta conferir está no fim deste arquivo.
+> **Pouco disto foi usado dentro do PoE 2:** duas checagens de preço no Linux (03/12/2026) e uma no Windows. Sem o jogo,
+> em 06/12/2026, a busca de itens e o câmbio foram pedidos ao site de trade de verdade pelo app em Rust, com itens de
+> teste. O que falta conferir está no fim deste arquivo.
 
 ## Os atalhos
 
@@ -155,8 +156,10 @@ O que acontece a cada aperto:
 - **Câmbio** (moedas e itens empilháveis que o site tem no mercado de câmbio): as 12 ofertas mais baratas, com o preço por
   unidade e o estoque. Em cima, a referência do poe.ninja: valor, total da pilha, mini-gráfico de 7 dias, variação e
   "Parecidos" (dois itens de valor próximo de cada lado). Clicar na referência abre a página da moeda no poe.ninja (só a
-  página de Currency tem endereço conhecido). Aqui o "Trade ↗" abre `/trade2/exchange/...`; a 0.6.0 abria `/search/`. Não
-  conferido no site.
+  página de Currency tem endereço conhecido). Aqui o "Trade ↗" devia abrir `/trade2/exchange/...`; a 0.6.0 abria
+  `/search/`. **Não abre** (06/12/2026, conferido no site, sem o jogo): o site aceita a busca, mas devolve o id
+  compactado (`H4sI…`, com `-` e `_`), e o `exchange_url` (`gde-core/src/price_check.rs`) só aceita letras e números,
+  então o endereço sai vazio.
 
 ## Mods marcados por padrão
 

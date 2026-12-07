@@ -38,7 +38,10 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
     no navegador. Evitar vira um grupo "não"; querer vira "e" (com "todos") ou "contagem, no mínimo 1"; os mínimos viram os
     filtros de mapa do site (o grupo Endgame Filters, mandado ligado: sem o `"disabled": false` o site aplica o mínimo, mas
     a página desenha o grupo desligado). O id de cada modificador no site está em `TRADE_STATS` (um teste cobra que todo
-    modificador do catálogo tem o seu). O site não faz "ou" entre propriedade e modificador, nem entre duas propriedades;
+    modificador que rola na versão atual tem o seu). Os de versões antigas (fora de `CURRENT_WAYSTONE_MODS`) ficam
+    escondidos no catálogo e fora da busca e da regex; na 0.5, entram aí o 013, o 045 e o 046, que o poe2db ainda
+    lista mas nenhuma pedra-guia da liga tem (conferido no site de trade em 06/12/2026). O site não faz "ou" entre
+    propriedade e modificador, nem entre duas propriedades;
     no modo "pelo menos um", a propriedade procurada junto de modificadores **fica de fora** (exigi-la esconderia as
     waystones que têm só o modificador, que a regex marca; de fora, o site só perde as que têm só a propriedade), e só
     propriedades, duas ou mais, viram obrigatórias. Item Quantity fica de fora (o site não tem esse filtro). Tudo isso é

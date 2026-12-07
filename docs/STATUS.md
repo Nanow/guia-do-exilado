@@ -23,7 +23,7 @@ próprio, listado em "Onde está cada coisa".
    chegando ao Guia. O que falta conferir: [TESTES_PENDENTES.md](TESTES_PENDENTES.md).
 4. **Testes:** `cargo test --workspace --tests` com 1.491 testes passando (3 ignorados), e `cargo clippy --workspace --all-targets -- -D
    warnings` limpo (05/12/2026, no Linux, no ramo `divida-tecnica`). No Windows 11, com a camada nova: 1.468 passando (3
-   ignorados; os do Linux não rodam lá) e o clippy limpo (05/12/2026); em 07/12/2026, 1.501 passando (3 ignorados) e o
+   ignorados; os do Linux não rodam lá) e o clippy limpo (05/12/2026); em 07/12/2026, 1.502 passando (3 ignorados) e o
    clippy limpo. **No GitHub, em 06/12/2026:** os workflows
    "Linux" e "Windows" passaram no `main` (clippy, testes e os pacotes; a primeira vez da camada do Windows compilada e
    testada num Linux, e a primeira do `windows.yml`), e de novo na tag `v0.9.0`.
@@ -35,9 +35,12 @@ próprio, listado em "Onde está cada coisa".
 - **`rustfmt`:** a CI do Linux instala o componente e nunca o roda, e o código não segue o formato dele (não há
   `rustfmt.toml`; o `cargo fmt --check` mexeria em quase todo arquivo). Adotar, com um `rustfmt.toml` de 120 colunas e um
   commit só de formatação, ou tirar da CI?
+- **Issues no GitHub:** estão desligadas no repositório (conferido em 07/12/2026), então o suporte da Ajuda leva só à
+  página do projeto, e ninguém consegue relatar um problema por lá. Ligar as Issues (no GitHub: Settings → General →
+  Features) e trocar o texto da Ajuda para mandar quem precisa de ajuda até elas?
 - Assinar o `.exe` e os defeitos que continuam na 0.6.0: [MIGRACAO_RUST.md](MIGRACAO_RUST.md), no fim.
 
-**Decididas em 07/12/2026:** o suporte da Ajuda pode apontar para o GitHub do projeto (falta fazer); "Soquetes" virou o
+**Decididas em 07/12/2026:** o suporte da Ajuda aponta para o GitHub do projeto (feito); "Soquetes" virou o
 nome do jogo, "Encaixes" (`{game:sockets}`); o `Ctrl+D` fica como está; o "Preço máximo" da busca de upgrade fica; o
 `malloc_trim` fica de fora.
 
@@ -191,8 +194,6 @@ vez da "(Local)". Hoje 856 de 858 linhas acham; as duas que sobram o site não t
 
 ## Próximos passos
 
-- **Suporte na Ajuda** (decidido em 07/12/2026): sem o Discord, a Ajuda não aponta para lugar nenhum; pode apontar para o
-  GitHub atual do projeto (`github.com/Nanow/guia-do-exilado`), e só para ele. Falta fazer.
 - **Windows:** a camada entrou em 05/12/2026 e saiu na 0.9.0 (seção acima). Falta usá-la com o jogo
   ([TESTES_PENDENTES.md](TESTES_PENDENTES.md), seção 8), conferir o instalador publicado (instalar, atalhos,
   desinstalar), ver o atualizador do Windows na próxima versão e decidir a assinatura do `.exe`. O caminho inteiro, as

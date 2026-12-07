@@ -83,8 +83,10 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
   preço, Comandos de chat), com "Desligado" quando a função está desligada e "Não configurado" quando não há tecla. O "Abrir o
   Guia: Segurar ESC" só aparece no modo que lê o teclado; no modo atalho do sistema, cada linha mostra o comando `--acao` e há
   uma explicação no alto. Link "Personalizar atalhos" (abre Configurações → Atalhos) e a versão do app (a do `Cargo.toml`).
-  Fecha com ESC, clique fora ou no X. **Ainda não tem suporte nem links.** Decidido em 07/12/2026: pode apontar para o GitHub
-  atual do projeto, e só para ele; falta fazer ([../STATUS.md](../STATUS.md), "Próximos passos").
+  Fecha com ESC, clique fora ou no X. Acima do rodapé, fora da rolagem, fica o suporte (desde 07/12/2026): "Precisa de
+  ajuda?", uma frase sobre o projeto e o link "GitHub do projeto ↗", que abre `github.com/Nanow/guia-do-exilado` no
+  navegador. É o único endereço do projeto no app (o `PROJECT_PAGE` de `gde-net/src/updater.rs`, o mesmo repositório das
+  Releases).
 - **O (!) do cabeçalho** só aparece quando há o que resolver: sem acesso ao teclado ou ao envio de tecla, atalho em conflito ou
   recusado, jogo não encontrado. Clicar leva a Configurações → Atalhos.
 
@@ -140,7 +142,7 @@ Decisões do autor de 30/11/2026, salvo onde diz outra data:
 - O selo da live no rodapé.
 - Os endereços fixos do autor e do projeto, inclusive a coluna "Precisa de ajuda?" da Central de ajuda (suporte, bugs e
   sugestões, documentação e GitHub). O app não abre nenhum deles. Exceção de 07/12/2026: o GitHub atual do projeto
-  (`github.com/Nanow/guia-do-exilado`) pode voltar, por exemplo no suporte da Ajuda.
+  (`github.com/Nanow/guia-do-exilado`), que voltou no suporte da Ajuda.
 - Os links de perfil dos criadores de build.
 - A opção "Desenhar o app sem a placa de vídeo" (decisão de 01/12/2026): o app em Rust desenha sempre com a placa.
 

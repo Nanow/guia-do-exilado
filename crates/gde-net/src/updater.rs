@@ -31,6 +31,9 @@ use crate::http::{host_allowed, Reply, Request, Transport, Ureq};
 
 /// O repositório das Releases.
 const REPO: &str = "Nanow/guia-do-exilado";
+/// A página do projeto no GitHub, que a Ajuda abre no navegador. É o único endereço do projeto que o app mostra
+/// (decisão do mantenedor de 07/12/2026), e o repositório é o mesmo das Releases.
+pub const PROJECT_PAGE: &str = "https://github.com/Nanow/guia-do-exilado";
 /// A API do GitHub, o site (de onde sai o endereço de download) e os dois hosts para onde o GitHub redireciona os
 /// arquivos (o de hoje, conferido em 02/12/2026, e o anterior).
 pub const ALLOWED_HOSTS: &[&str] =
@@ -973,6 +976,13 @@ mod tests {
 
     fn updater_for(target: &Path) -> (Updater, Arc<Fake>) {
         updater(200, RELEASE, "0.6.0", Install::AppImage(target.to_path_buf()))
+    }
+
+    /// A página da Ajuda e as Releases são do mesmo repositório.
+    #[test]
+    fn a_pagina_do_projeto_e_a_das_releases() {
+        assert_eq!(PROJECT_PAGE, format!("https://github.com/{REPO}"));
+        assert!(host_allowed(PROJECT_PAGE, ALLOWED_HOSTS));
     }
 
     #[test]

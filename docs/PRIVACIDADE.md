@@ -56,9 +56,10 @@ list). Item icons and pictures are bundled with the app; nothing is requested fo
 
 ### Links
 
-Links open in your browser **only when you click them**: the wiki, poe2db, the trade site, poe.ninja, and the links inside
-the guides and builds. **Craft of Exile** receives the copied item's text in the address (that is how the site imports the
-item), so clicking it sends that text to craftofexile.com.
+Links open in your browser **only when you click them**: the wiki, poe2db, the trade site, poe.ninja, the links inside
+the guides and builds, and the project's GitHub page (Help → "Project on GitHub"). **Craft of Exile** receives the
+copied item's text in the address (that is how the site imports the item), so clicking it sends that text to
+craftofexile.com.
 
 ### On your computer
 
@@ -131,8 +132,9 @@ dele). Os ícones e as imagens dos itens vão dentro do app; nada é pedido por 
 ### Links
 
 Os links abrem no navegador **só quando você clica**: a wiki, o poe2db, o site de trade, o poe.ninja, os links dentro dos
-guias e das builds e, sem o PoB2 instalado, a página de onde baixá-lo (o Flathub no Linux, o GitHub do PoB2 no Windows). O **Craft of Exile** recebe o texto do item copiado no endereço (é assim que o site importa o item),
-então clicar nele envia esse texto ao craftofexile.com.
+guias e das builds, a página do projeto no GitHub (Ajuda → "GitHub do projeto") e, sem o PoB2 instalado, a página de
+onde baixá-lo (o Flathub no Linux, o GitHub do PoB2 no Windows). O **Craft of Exile** recebe o texto do item copiado
+no endereço (é assim que o site importa o item), então clicar nele envia esse texto ao craftofexile.com.
 
 ### No seu computador
 

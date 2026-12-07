@@ -92,6 +92,8 @@ cargo run -p gde-platform --example log                     # o Client.txt desta
 ## 5. Telas e configurações
 
 - [ ] Clique e rolagem em Guias, Builds, Economia, Ferramentas, Configurações e Ajuda (só foram vistas em captura).
+- [ ] Ajuda → "GitHub do projeto ↗" abre `github.com/Nanow/guia-do-exilado` no navegador, no Linux e no Windows, e a
+  Ajuda continua aberta (07/12/2026: só visto em captura).
 - [ ] O caminho do `Client.txt` escrito à mão; o `Client.txt` dentro do prefixo do Proton (nesta máquina só havia o da Steam).
 - [ ] A pasta do jogo escrita em Integração com o jogo → **Onde o jogo foi instalado** (o campo que aparece quando nada é
       achado): o Guia passa a ler o `Client.txt` de dentro dela, e o aviso aparece numa pasta sem log. O clique no

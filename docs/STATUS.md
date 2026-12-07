@@ -1,7 +1,8 @@
 # Estado do projeto
 
-Última atualização: 06/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.0** (06/12/2026: tag `v0.9.0`,
-Release pelo `release.yml`, a primeira com o Windows; a primeira do app em Rust foi a 0.7.0, em 03/12/2026).
+Última atualização: 06/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.1** (06/12/2026: tag `v0.9.1`,
+Release pelo `release.yml`; a primeira com o Windows foi a 0.9.0, no mesmo dia, e a primeira do app em Rust, a 0.7.0, em
+03/12/2026).
 
 Ponto de partida para retomar o trabalho, inclusive num chat novo. **Mantenha-o curto**: o que não for estado atual tem lugar
 próprio, listado em "Onde está cada coisa".

@@ -207,6 +207,10 @@ impl Platform for WindowsPlatform {
         self.hotkeys.set_menu_keys(on);
     }
 
+    fn menu_keys_follow_focus(&self) -> bool {
+        true
+    }
+
     fn set_typing_keys(&mut self, on: bool) {
         self.hotkeys.set_typing_keys(on);
     }

@@ -476,6 +476,15 @@ pub trait Platform: Send {
         let _ = on;
     }
 
+    /// As teclas do menu acompanham o foco sozinhas ([`Platform::set_menu_keys`])? No Windows sim: elas só ficam
+    /// registradas com o jogo ou uma janela do Guia na frente, e com outro programa na frente já são dele. Ali o menu
+    /// continua à vista (decisão do mantenedor, 06/12/2026). Nos outros sistemas o menu pega o teclado, e outro
+    /// programa na frente o deixa sem ele: o menu fecha, porque à vista sem o teclado as teclas dele iriam ao jogo na
+    /// volta.
+    fn menu_keys_follow_focus(&self) -> bool {
+        false
+    }
+
     /// O jogador está digitando um número na janela de preço (chamada a cada volta; só muda algo quando o valor muda).
     ///
     /// No Windows a janela de preço não pega o teclado, pelo mesmo motivo do menu ([`Platform::set_menu_keys`]):

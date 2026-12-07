@@ -691,11 +691,13 @@ impl App {
             // Windows) ou nenhuma (no Linux). O jogador continua no jogo, e o HUD e o cronômetro não podem achar que
             // ele saiu. O mesmo com o campo de número da janela de preço aberto (no Linux ele pega o teclado), e
             // logo depois de ele fechar, enquanto o compositor devolve o foco: sem isto, a janela de preço fecharia.
+            // Com outro programa na frente, o jogador saiu de verdade. No Windows o menu continua à vista: as teclas
+            // dele já voltaram ao outro programa.
             let now = Instant::now();
             let price_holds = self.price.typing() || self.price_return.is_some_and(|until| now < until);
             if (self.ingame.holds_focus() || price_holds) && !self.foreground.poe_focused {
                 if self.foreground.someone_else() {
-                    self.ingame.other_window();
+                    self.ingame.other_window(plataforma.menu_keys_follow_focus());
                 } else {
                     self.foreground.poe_focused = true;
                 }
@@ -3917,8 +3919,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// No Windows o menu com o teclado é uma janela do Guia, com classe e título: ele continua aberto. Uma janela de
-    /// outro programa na frente fecha o menu.
+    /// Uma janela do Guia na frente, com classe e título, não fecha o menu. Onde o menu pega o teclado (fora do
+    /// Windows), uma janela de outro programa na frente o fecha.
     #[test]
     fn o_menu_na_frente_continua_e_outra_janela_o_fecha() {
         let (mut app, palco, sistema, dir) = app_no_jogo("menu-janela");
@@ -3940,6 +3942,30 @@ mod tests {
         });
         let _ = update(&mut app, Message::Pulse);
         assert!(!app.ingame.holds_focus(), "outro programa tomou a frente");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// No Windows as teclas do menu acompanham o foco sozinhas: com outro programa na frente elas já são dele, e o menu
+    /// continua à vista (decisão do mantenedor, 06/12/2026). O jogador saiu do jogo de verdade, e o app sabe disso.
+    #[test]
+    fn no_windows_outro_programa_na_frente_deixa_o_menu_a_vista() {
+        let (mut app, palco, sistema, dir) = app_no_jogo("menu-outro-programa");
+        sistema.com(|e| e.teclas_seguem_o_foco = true);
+        let _ = update(&mut app, Message::Outside(Outside::MacroMenu));
+        sistema.com(|e| {
+            e.focado = false;
+            e.classe = "Notepad".into();
+        });
+        let _ = update(&mut app, Message::Pulse);
+        assert!(visto(&palco.menu).is_some(), "o menu continua à vista");
+        assert!(!app.foreground.poe_focused, "o jogador está no outro programa");
+
+        sistema.com(|e| {
+            e.focado = true;
+            e.classe.clear();
+        });
+        let _ = update(&mut app, Message::Pulse);
+        assert!(visto(&palco.menu).is_some(), "de volta ao jogo, o menu continua");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

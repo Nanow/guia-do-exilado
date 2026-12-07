@@ -365,7 +365,12 @@ instalado. Falta tudo o que só o jogo mostra: passo 8 e [TESTES_PENDENTES.md](T
   menu, elas saem do registro na mesma volta, antes de qualquer tecla ir ao jogo (o `Enter` da macro de chat seria
   engolido). Tecla que outro programa já registrou fica fora, com uma linha no `debug.log`; no menu, ela vale só pelo
   mouse. Com outro programa na frente, as teclas voltam a ele, e o menu **não fecha** (decisão do mantenedor, 06/12/2026):
-  fica à vista até a escolha, o atalho de novo ou os 15 s sem escolha.
+  fica à vista até a escolha, o atalho de novo ou os 15 s sem escolha. Até 07/12/2026 o código fechava o menu na hora
+  (`ingame.other_window()`, chamado pelo `pulse` de `gde-ui/src/app.rs`). Agora ele só fecha onde o menu pega o teclado
+  (o Linux); no Windows (`Platform::menu_keys_follow_focus`) fica, e a escolha feita pelo mouse com o outro programa na
+  frente espera o jogo voltar, como as outras. Conferido no mesmo dia com o jogo na tela de login: com o Bloco de Notas
+  na frente o menu ficou à vista e o `2` foi para o Bloco de Notas; de volta ao jogo, a `↓` andou no menu, e ele fechou
+  sozinho aos 15 s.
 - **Escala de tela:** o iced multiplica pelo DPI do monitor, então a escala do app é dividida pela do Windows naquele
   monitor (`GetDpiForMonitor`), para o overlay ter o tamanho e o lugar pedidos.
 - **Idioma da primeira abertura:** o da interface do Windows (`GetUserPreferredUILanguages`, pelo `sys-locale`, que já vinha

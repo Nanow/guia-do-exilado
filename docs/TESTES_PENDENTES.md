@@ -164,11 +164,21 @@ instalado (oficial 0.23.1, builds no OneDrive). Para testar no jogo, o `debug.lo
 `%APPDATA%\guia-do-exilado\debug.log`.
 
 - [ ] **O foco do jogo:** com o PoE 2 na frente, o `debug.log` diz `foco: jogo=true ... fonte=win32`, pela Steam e pelo
-      cliente da GGG; o HUD aparece e some com o foco.
+      cliente da GGG; o HUD aparece e some com o foco. **Pela Steam, 07/12/2026**, com o Guia de release e o jogo na tela
+      de login: `foco: jogo=true via=classe+título classe=POEWindowClass fonte=win32` a cada vez que o jogo voltou para a
+      frente, e `jogo=false` com o Bloco de Notas na frente (quatro vezes). O HUD não aparece na tela de login, de
+      propósito (`HudGate`, `at_login`), então o "aparece e some" fica para dentro do jogo. O cliente da GGG, nunca.
 - [ ] **Os atalhos com o jogo em foco:** cada um da tela de atalhos, e, fora do jogo, as mesmas teclas voltando a funcionar
-      nos outros programas (o Guia só as registra com o jogo na frente).
+      nos outros programas (o Guia só as registra com o jogo na frente). **Em parte, 07/12/2026**, com o jogo na tela de
+      login e as teclas mandadas pelo controle do computador do Claude: o `F3` e o `F6` abriram os menus por cima do jogo;
+      o `Ctrl+D` e o `Ctrl+Alt+D`, sem item embaixo do mouse, não abriram nada (não havia o que copiar). Fora do jogo, no
+      Bloco de Notas, o `F5` escreveu a data e a hora, e o `F3`, o `F6` e o `Ctrl+D` não abriram nada do Guia. Faltam o
+      `F5` com o jogo na frente (a macro manda `Enter`, que na tela de login é o botão Log In), o `CapsLock` (omnikey) e o
+      `Insert` (comparar no PoB2), que a ferramenta do Claude não manda.
 - [ ] **O ESC:** o toque curto chega ao jogo (fecha o painel ou abre o menu dele); segurado, abre o Guia, e o jogo não
-      recebe nada.
+      recebe nada. Em 07/12/2026 não deu: com o controle do computador do Claude ligado, o Esc fica com ele (o Guia
+      aberto depois disso registrou `atalho recusado: escMenu = Escape (Taken)`, e todo menu avisou que o `menu.esc` estava
+      com outro programa). No log de 06/12/2026, sem o Claude no controle, esse aviso não aparece.
 - [ ] **As teclas chegando ao jogo:** a omnikey (`Ctrl+Alt+C`), a cópia para o preço, a macro de chat (`Enter`, `Ctrl+V`,
       `Enter`) e a busca do vendedor (`Ctrl+F`, `Ctrl+V`), num teclado ABNT2 (o scancode depende do layout).
 - [ ] **A cópia do jogo reconhecida:** a checagem de preço aceita o `Ctrl+C` feito no jogo (o Guia confere quem é o dono
@@ -182,9 +192,20 @@ instalado (oficial 0.23.1, builds no OneDrive). Para testar no jogo, o `debug.lo
       ao chat (o `Enter` dela não pode ser engolido pelo Guia). Com o menu aberto, trocar de programa (`Alt+Tab`): as
       teclas voltam ao outro programa, e o menu continua à vista (de propósito) até fechar sozinho. Em 06/12/2026, com o jogo na tela de login e o menu aberto pelo `--acao`, sem
       apertar tecla: o jogo ficou na frente o tempo todo, as teclas entraram no registro com o menu à vista e saíram
-      quando ele fechou (pelo atalho de novo e sozinho, depois de 15 s).
+      quando ele fechou (pelo atalho de novo e sozinho, depois de 15 s). **07/12/2026**, Guia de release, jogo na tela de
+      login: no menu de macros, `↓` duas vezes desceu até a 3ª linha; no de regex, o `2` abriu as variantes da 2ª linha e o
+      `1` escolheu uma (`busca enviada ao campo do vendedor`), com o jogo na frente o tempo todo. O `Enter` e o `Esc` ficaram
+      sem testar (o `Enter` que escapasse apertaria o Log In; o Esc estava com o Claude), e nenhuma macro foi escolhida (ela
+      manda `Enter` ao jogo). **O `Alt+Tab` com o menu de macros aberto:** primeiro, a `↑` seguinte foi para o Bloco de
+      Notas, mas o menu **fechou** na hora (`menu fechado: outra janela tomou a frente`), contra a decisão de 06/12/2026.
+      Corrigido no mesmo dia e conferido de novo: com o Bloco de Notas na frente o menu ficou à vista e o `2` foi para o
+      Bloco de Notas; de volta ao jogo, a `↓` andou no menu, e ele fechou sozinho aos 15 s (`menu fechado: ninguém
+      escolheu`). A macro escolhida pelo mouse com outro programa na frente não foi testada (só nos testes do código: ela
+      espera o jogo voltar).
 - [ ] **Os overlays por cima do jogo:** o clique atravessando até o jogo fora dos botões do HUD; o clique nas linhas dos
-      menus; a janela de preço, o popup de item e os widgets; o arrasto do HUD.
+      menus; a janela de preço, o popup de item e os widgets; o arrasto do HUD. **Em parte, 07/12/2026**, na tela de login:
+      um clique na linha "Vida máxima" do menu de regex escolheu a busca, e o jogo continuou na frente. Os dois menus
+      nasceram junto do mouse. O HUD não aparece na tela de login, e a janela de preço e o popup pedem um item do jogo.
 - [ ] **O jogo num monitor de outra escala:** com dois monitores de escalas diferentes, o jogo no que não é o principal:
       o HUD aparece embaixo e no meio dele, do mesmo tamanho que a 100%, e o menu de macros no meio. Levando o jogo de
       uma tela para a outra, o HUD vai junto. Em 06/12/2026, sem o jogo, com o exemplo `overlays` (o HUD e o menu de
@@ -194,15 +215,22 @@ instalado (oficial 0.23.1, builds no OneDrive). Para testar no jogo, o `debug.lo
       jogo na tela principal a 150% (a outra a 100%), e uma checagem de preço de verdade abriu a janela de preço em
       `\\.\DISPLAY1` com 690x365, nítida e no lugar pedido (medida e foto); o menu de macros pelo `--acao` abriu na mesma
       tela (só pelo `debug.log`, sem medida). Falta o jogo na tela que não é a principal, o HUD numa área da campanha e
-      levar o jogo de uma tela para a outra.
-- [ ] **O processo dos overlays nascendo junto com o menu:** em 06/12/2026, com o HUD escondido (fora da campanha), o
+      levar o jogo de uma tela para a outra. Em 07/12/2026 as duas telas estavam a 100%, e mover o jogo de tela poderia
+      mudar a resolução salva dele: ficou para o mantenedor.
+- [x] **O processo dos overlays nascendo junto com o menu:** em 06/12/2026, com o HUD escondido (fora da campanha), o
       primeiro menu de macros pelo `--acao` depois de abrir o Guia de depuração recém-compilado fez o processo dos
       overlays nascer, e ele ficou 2,5 s sem responder ao vigia: foi encerrado à força. Nas duas vezes seguintes, também
       nascendo com o menu, não. Ver se acontece no Guia de release, no primeiro menu da sessão com o HUD escondido. Pede o
-      jogo aberto: sem ele em foco, o menu não abre (`may_open`).
+      jogo aberto: sem ele em foco, o menu não abre (`may_open`). **Não se repetiu, 07/12/2026:** no Guia de release
+      (compilado do `main`), com o jogo na tela de login e o HUD escondido, duas sessões: o menu de macros pelo `--acao`
+      (processo aberto e menu à vista em 14 ms; fechou sozinho em 15 s) e o menu de regex pelo `F6` (16 ms). Nenhum
+      encerramento pelo vigia, e os dois processos seguiram respondendo.
 - [ ] **O clique no HUD com o jogo em tela cheia sem bordas,** dentro de uma área: um clique de verdade na seta, no "Ver
       rota" e no X. Em 06/12/2026, com o jogo na tela de login, o HUD apareceu por cima sem o aviso de "o jogo prende o
-      mouse", e o Windows mandava ao Guia o clique nesses botões; ninguém clicou, e o jogo não passou do login.
+      mouse", e o Windows mandava ao Guia o clique nesses botões; ninguém clicou, e o jogo não passou do login. Em
+      07/12/2026, mesmo com o HUD ligado, destravado e liberado fora da campanha numa cópia da config, ele não apareceu na
+      tela de login: é o que o `HudGate` manda (`at_login`). Em 06/12 o Guia talvez ainda não soubesse, pelo log, que o
+      jogo estava no login. Este teste pede o personagem dentro de uma área.
 - [ ] **O som do alarme** (`PlaySound`): nunca foi ouvido.
 - [ ] **A bandeja:** o clique mostra e esconde, o menu Abrir e Sair, o ícone nítido a 125% e 150%, e o menu mudando de
       idioma com a interface.
@@ -210,7 +238,8 @@ instalado (oficial 0.23.1, builds no OneDrive). Para testar no jogo, o `debug.lo
       escondida na bandeja e com o jogo na frente: o Guia continua respondendo e o "Sair" fecha. Até 06/12/2026 isso
       travava o Guia de vez (a janela escondida do OpenGL do wgpu, que saiu). Em 06/12/2026, mandando ao processo o
       pedido de troca que o Windows manda ao programa da frente: com o OpenGL ligado à força o Guia travou, e com a
-      correção não. Um Alt+Shift de verdade, só com outro programa na frente (aí nem o antigo trava).
+      correção não. Um Alt+Shift de verdade, só com outro programa na frente (aí nem o antigo trava). Em 07/12/2026 esta
+      máquina tinha um idioma de teclado só (pt-BR, Estados Unidos-Internacional): pede um segundo idioma no Windows.
 - [ ] **O `Client.txt` achado sozinho** numa instalação da Steam (inclusive numa biblioteca em outro disco), do cliente da
       GGG e da Epic. **Em parte, 06/12/2026:** numa biblioteca da Steam em outro disco (`D:\SteamLibrary`, pelo
       `libraryfolders.vdf`), o exemplo `log` achou o `Client.txt` e o `LatestClient.txt` e leu o personagem, o nível e a

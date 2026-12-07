@@ -7,3 +7,7 @@ Depois da [0.9.2](v0.9.2.md):
 - **A Ajuda ganhou o suporte de volta: "Precisa de ajuda?" com o link "GitHub do projeto ↗".** Fica acima do rodapé,
   sempre à vista, e abre a página do projeto no navegador. É o único endereço do projeto no app. Visto só em captura; o
   clique não foi testado na janela.
+- **Checagem de preço: a gema bruta (Uncut Skill/Spirit/Support Gem) vai ao câmbio, com o preço do poe.ninja.** Antes ela
+  caía na busca de gema comum e, com "compra imediata", o site não achava nenhuma: em 07/12/2026, a busca do `Ctrl+D`
+  deu 0 nos níveis 9, 19 e 20, e o câmbio tinha oferta. O erro vinha da 0.6.0. A gema lapidada continua na busca de
+  gema. Conferido só com os textos copiados do jogo e o site; não testado dentro do jogo.

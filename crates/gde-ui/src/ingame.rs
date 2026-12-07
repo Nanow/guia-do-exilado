@@ -250,9 +250,11 @@ impl InGame {
         self.effects.push(Effect::Log(text));
     }
 
-    /// Outra janela tomou a frente do jogo: o menu não fica com o teclado dela.
-    pub fn other_window(&mut self) {
-        if self.menu.take().is_some() {
+    /// Outra janela tomou a frente do jogo. Onde o menu pega o teclado, ele fecha: não fica com o teclado dela. Onde as
+    /// teclas dele acompanham o foco sozinhas (`keeps_menu`, o Windows), elas já são do outro programa, e o menu
+    /// continua à vista até a escolha, o atalho de novo ou os 15 s sem escolha (decisão do mantenedor, 06/12/2026).
+    pub fn other_window(&mut self, keeps_menu: bool) {
+        if !keeps_menu && self.menu.take().is_some() {
             self.log("menu fechado: outra janela tomou a frente");
         }
         self.returning = None;
@@ -793,6 +795,8 @@ pub(crate) mod testes {
         pub nossa: bool,
         /// As teclas do menu estão registradas como atalhos (`set_menu_keys`, o caminho do Windows).
         pub teclas_do_menu: bool,
+        /// As teclas do menu acompanham o foco sozinhas (`menu_keys_follow_focus`, o Windows).
+        pub teclas_seguem_o_foco: bool,
     }
 
     #[derive(Clone, Default)]
@@ -904,6 +908,10 @@ pub(crate) mod testes {
 
         fn set_menu_keys(&mut self, on: bool) {
             self.0.lock().unwrap().teclas_do_menu = on;
+        }
+
+        fn menu_keys_follow_focus(&self) -> bool {
+            self.0.lock().unwrap().teclas_seguem_o_foco
         }
 
         fn search_paste(&mut self) -> bool {
@@ -1438,13 +1446,42 @@ pub(crate) mod testes {
         assert_eq!(mesa.colados(), ["cola /hideout"]);
     }
 
+    /// Onde o menu pega o teclado (fora do Windows).
     #[test]
     fn outra_janela_na_frente_fecha_o_menu() {
         let mut mesa = Mesa::nova();
         mesa.menu();
-        mesa.jogo.other_window();
+        mesa.jogo.other_window(false);
         assert!(mesa.jogo.macro_frame().is_none());
         assert!(!mesa.jogo.holds_focus(), "o foco é da outra janela");
+    }
+
+    /// No Windows as teclas do menu acompanham o foco sozinhas: com outro programa na frente, o menu continua à vista
+    /// até fechar sozinho, e nada vai para lugar nenhum.
+    #[test]
+    fn no_windows_outra_janela_na_frente_nao_fecha_o_menu() {
+        let mut mesa = Mesa::nova();
+        mesa.menu();
+        mesa.focado(false);
+        mesa.jogo.other_window(true);
+        assert!(mesa.jogo.macro_frame().is_some(), "o menu continua à vista");
+        mesa.anda(14_000);
+        assert!(mesa.jogo.macro_frame().is_some());
+        mesa.anda(1_100);
+        assert!(mesa.jogo.macro_frame().is_none(), "ninguém escolheu em 15 s");
+        assert!(mesa.sistema.feito().is_empty());
+    }
+
+    /// A macro escolhida com outro programa na frente (pelo mouse, no Windows) não vai para ele: espera o jogo voltar.
+    #[test]
+    fn a_macro_escolhida_com_outro_programa_na_frente_nao_vai_para_ele() {
+        let mut mesa = Mesa::nova();
+        mesa.menu();
+        mesa.focado(false);
+        mesa.jogo.other_window(true);
+        mesa.escolhe(0);
+        mesa.anda(3000);
+        assert!(mesa.sistema.feito().is_empty(), "o foco não voltou ao jogo");
     }
 
     #[test]

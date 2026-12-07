@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Última atualização: 06/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.1** (06/12/2026: tag `v0.9.1`,
+Última atualização: 07/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.1** (06/12/2026: tag `v0.9.1`,
 Release pelo `release.yml`; a primeira com o Windows foi a 0.9.0, no mesmo dia, e a primeira do app em Rust, a 0.7.0, em
 03/12/2026).
 
@@ -22,7 +22,7 @@ próprio, listado em "Onde está cada coisa".
    chegando ao Guia. O que falta conferir: [TESTES_PENDENTES.md](TESTES_PENDENTES.md).
 4. **Testes:** `cargo test --workspace --tests` com 1.491 testes passando (3 ignorados), e `cargo clippy --workspace --all-targets -- -D
    warnings` limpo (05/12/2026, no Linux, no ramo `divida-tecnica`). No Windows 11, com a camada nova: 1.468 passando (3
-   ignorados; os do Linux não rodam lá) e o clippy limpo (05/12/2026); em 06/12/2026, 1.497 passando (3 ignorados) e o
+   ignorados; os do Linux não rodam lá) e o clippy limpo (05/12/2026); em 07/12/2026, 1.500 passando (3 ignorados) e o
    clippy limpo. **No GitHub, em 06/12/2026:** os workflows
    "Linux" e "Windows" passaram no `main` (clippy, testes e os pacotes; a primeira vez da camada do Windows compilada e
    testada num Linux, e a primeira do `windows.yml`), e de novo na tag `v0.9.0`.

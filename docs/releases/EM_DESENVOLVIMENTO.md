@@ -10,3 +10,7 @@ Depois da [0.9.1](v0.9.1.md):
   ficam junto dos modificadores de versões antigas: escondidos no catálogo e fora da regex e da busca no site. O
   modelo "Raros" ficou com a raridade de monstros e o pack size. Os outros 32 foram conferidos no site de trade em
   06/12/2026. Ainda não testado com o Guia aberto no jogo.
+- **Windows: o menu de macros ou de regex não fecha mais quando outro programa vem para a frente.** As teclas dele
+  voltam ao outro programa, e o menu fica à vista até a escolha, o atalho de novo ou os 15 s sem escolha. De volta ao
+  jogo, as teclas são do menu de novo. Conferido em 07/12/2026 com o jogo na tela de login; dentro de uma partida, não.
+  No Linux nada muda: lá o menu pega o teclado e fecha.

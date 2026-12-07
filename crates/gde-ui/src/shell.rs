@@ -4,10 +4,11 @@
 //! (eram 126), com o estandarte pendurado por cima do conteúdo em vez de empurrá-lo para baixo. A
 //! janela é desenhada pelo app (como no Windows, onde o app em Electron usa `titleBarStyle: 'hidden'`),
 //! então os botões de minimizar e esconder são nossos — e a área vazia do cabeçalho arrasta a janela,
-//! igual ao `-webkit-app-region: drag` de hoje.
+//! igual ao `-webkit-app-region: drag` de hoje. As bordas de puxar também são nossas ([`resize_grips`]).
 
 use iced::widget::{button, column, container, mouse_area, row, text, Row, Space};
-use iced::{Background, Border, Color, Element, Length, Padding, Size};
+use iced::window::Direction;
+use iced::{mouse, Background, Border, Color, Element, Length, Padding, Size};
 
 use gde_core::Dictionary;
 use gde_platform::LogStatus;
@@ -22,6 +23,9 @@ use crate::widgets::{self, DotState};
 const HEADER: f32 = 64.0;
 /// Margem esquerda da página.
 pub const PAGE_LEFT: f32 = 34.0;
+/// Largura das faixas de puxar nas bordas da janela ([`resize_grips`]), em pixels do desenho. Ficam do lado de
+/// dentro, por cima do conteúdo: finas, para não tomar a barra de rolagem que encosta na borda direita.
+const GRIP: f32 = 5.0;
 
 /// Recuo de cada lado do nome de uma aba; as 22 entre duas abas são dois destes. Com menos lugar
 /// (escala da interface em 150%, por exemplo) as abas se juntam, porque o que não cabe na linha é
@@ -74,6 +78,55 @@ pub fn topbar_space<'a>(theme: Theme) -> Element<'a, Message> {
 /// O que arrasta a janela (o `-webkit-app-region: drag` de hoje).
 fn drag<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
     mouse_area(content).on_press(Message::DragWindow).into()
+}
+
+/// As bordas de puxar: faixas invisíveis nos quatro lados e nos quatro cantos, numa camada por cima de tudo.
+/// Pegar uma delas entrega a janela ao sistema, que muda o tamanho enquanto o botão estiver apertado. O meio
+/// fica vazio e não segura o mouse: o que está embaixo continua clicável.
+///
+/// Sem elas a janela não muda de tamanho pelo mouse. Ela não tem moldura, e no Windows o winit estica a área de
+/// desenho até a ponta: o sistema não acha borda nenhuma para puxar. A janela sem moldura do Wayland também não
+/// tem. O app em Electron não tinha o problema, porque lá a biblioteca deixava as bordas.
+pub fn resize_grips<'a>(theme: Theme) -> Element<'a, Message> {
+    let edge = Length::Fixed(theme.px(GRIP));
+    let grip = |width: Length, height: Length, direction: Direction| -> Element<'a, Message> {
+        mouse_area(Space::new().width(width).height(height))
+            .on_press(Message::ResizeWindow(direction))
+            .interaction(grip_cursor(direction))
+            .into()
+    };
+    column![
+        row![
+            grip(edge, edge, Direction::NorthWest),
+            grip(Length::Fill, edge, Direction::North),
+            grip(edge, edge, Direction::NorthEast),
+        ],
+        row![
+            grip(edge, Length::Fill, Direction::West),
+            Space::new().width(Length::Fill).height(Length::Fill),
+            grip(edge, Length::Fill, Direction::East),
+        ]
+        .height(Length::Fill),
+        row![
+            grip(edge, edge, Direction::SouthWest),
+            grip(Length::Fill, edge, Direction::South),
+            grip(edge, edge, Direction::SouthEast),
+        ],
+    ]
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .into()
+}
+
+/// O cursor de cada faixa: a seta que aponta para onde ela puxa.
+fn grip_cursor(direction: Direction) -> mouse::Interaction {
+    match direction {
+        Direction::North | Direction::South => mouse::Interaction::ResizingVertically,
+        Direction::East | Direction::West => mouse::Interaction::ResizingHorizontally,
+        // Os nomes do iced: "para cima" é a diagonal que sobe para a direita.
+        Direction::NorthEast | Direction::SouthWest => mouse::Interaction::ResizingDiagonallyUp,
+        Direction::NorthWest | Direction::SouthEast => mouse::Interaction::ResizingDiagonallyDown,
+    }
 }
 
 /// O nome do app em duas linhas, à direita do estandarte.
@@ -312,5 +365,31 @@ fn game_state(status: SystemStatus<'_>) -> (DotState, &'static str) {
         (DotState::Idle, "status.game.open")
     } else {
         (DotState::Idle, "status.game.closed")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Cada faixa mostra a seta da direção em que puxa. Trocar uma diagonal pela outra é o erro fácil.
+    #[test]
+    fn cada_borda_mostra_a_seta_de_puxar_dela() {
+        use mouse::Interaction::{
+            ResizingDiagonallyDown, ResizingDiagonallyUp, ResizingHorizontally, ResizingVertically,
+        };
+        let casos = [
+            (Direction::North, ResizingVertically),
+            (Direction::South, ResizingVertically),
+            (Direction::East, ResizingHorizontally),
+            (Direction::West, ResizingHorizontally),
+            (Direction::NorthEast, ResizingDiagonallyUp),
+            (Direction::SouthWest, ResizingDiagonallyUp),
+            (Direction::NorthWest, ResizingDiagonallyDown),
+            (Direction::SouthEast, ResizingDiagonallyDown),
+        ];
+        for (direcao, seta) in casos {
+            assert_eq!(grip_cursor(direcao), seta, "{direcao:?}");
+        }
     }
 }

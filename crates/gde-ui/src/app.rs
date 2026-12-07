@@ -305,6 +305,10 @@ pub enum Message {
     Monitor(window::Id, f32),
     Go(Tab),
     DragWindow,
+    /// O jogador pegou uma borda ou um canto da janela (as faixas de [`shell::resize_grips`]).
+    ResizeWindow(window::Direction),
+    /// A janela principal está maximizada ou não. Maximizada, ela não tem borda para puxar.
+    Maximized(bool),
     Minimize,
     HideToTray,
     Outside(Outside),
@@ -440,6 +444,8 @@ pub struct App {
     focused: bool,
     /// O jogador minimizou a janela pelo botão dela.
     minimized: bool,
+    /// A janela principal está maximizada (Win+↑, ou arrastada até o alto da tela): as faixas de puxar somem.
+    maximized: bool,
     /// O tamanho em que o jogador deixou a janela: ela é fechada e aberta de novo, e volta igual.
     size: Option<Size>,
     /// O sistema deixa o app trazer uma janela para a frente. Ver [`system::can_raise_windows`].
@@ -1535,6 +1541,7 @@ impl App {
         self.windows.remove(&id);
         self.focused = false;
         self.minimized = false;
+        self.maximized = false;
         Some(id)
     }
 
@@ -1701,7 +1708,11 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 app.theme = Theme::for_width(size.width);
                 app.size = Some(size);
             }
-            Task::none()
+            // Maximizar e voltar também mudam o tamanho, e o iced não tem aviso próprio para isso: pergunta-se aqui.
+            match app.main_window() {
+                Some(id) => window::is_maximized(id).map(Message::Maximized),
+                None => Task::none(),
+            }
         }
         // Fechada por fora (o compositor a derrubou): sai do mapa, ou a bandeja falaria com um id morto. A
         // que o próprio app fechou já saiu, e o aviso atrasado dela não mexe na que está à vista.
@@ -1711,6 +1722,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 app.visible = false;
                 app.focused = false;
                 app.minimized = false;
+                app.maximized = false;
             }
             app.born(id)
         }
@@ -1762,6 +1774,15 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             Some(id) => window::drag(id),
             None => Task::none(),
         },
+        // O sistema muda o tamanho enquanto o botão estiver apertado; o tamanho novo chega pelo `Resized`.
+        Message::ResizeWindow(direction) => match app.main_window() {
+            Some(id) => window::drag_resize(id, direction),
+            None => Task::none(),
+        },
+        Message::Maximized(maximized) => {
+            app.maximized = maximized;
+            Task::none()
+        }
         Message::Minimize => match app.main_window() {
             Some(id) => {
                 app.minimized = true;
@@ -2177,7 +2198,7 @@ fn main_view(app: &App) -> Element<'_, Message> {
         .push(container(content).height(Length::Fill))
         .push(shell::statusbar(theme, dict, pace, system::version(), system_status(app)));
 
-    let layers = stack![
+    let mut layers = stack![
         container(layout).height(Length::Fill),
         shell::topbar(
             theme,
@@ -2190,18 +2211,21 @@ fn main_view(app: &App) -> Element<'_, Message> {
         shell::banner_layer(theme, pace),
     ];
     // A Ajuda é um painel por cima de tudo, como o diálogo do app em Electron.
-    if !app.settings.help_open() {
-        return layers.into();
+    if app.settings.help_open() {
+        layers = layers.push(help::view(
+            theme,
+            dict,
+            &app.config,
+            system::version(),
+            Message::Settings(settings::Message::Help(false)),
+            Message::Settings(settings::Message::HelpCustomize),
+        ));
     }
-    layers.push(help::view(
-        theme,
-        dict,
-        &app.config,
-        system::version(),
-        Message::Settings(settings::Message::Help(false)),
-        Message::Settings(settings::Message::HelpCustomize),
-    ))
-    .into()
+    // As bordas de puxar ficam por cima até da Ajuda. Maximizada, a janela não tem borda.
+    if !app.maximized {
+        layers = layers.push(shell::resize_grips(theme));
+    }
+    layers.into()
 }
 
 /// O que a barra de estado mostra, montado do que a camada de sistema contou no último pulso.
@@ -2501,6 +2525,7 @@ pub fn run() -> iced::Result {
             visible: !start_hidden,
             focused: false,
             minimized: false,
+            maximized: false,
             size: None,
             can_raise: system::can_raise_windows(),
             monitor: 1.0,
@@ -2659,6 +2684,7 @@ mod tests {
             visible: true,
             focused: false,
             minimized: false,
+            maximized: false,
             size: None,
             // Como no Wayland, que é onde o app roda hoje.
             can_raise: false,
@@ -3395,6 +3421,30 @@ mod tests {
         let min = main_window_settings(&app.config, Some(Size::new(10.0, 10.0)));
         assert_eq!(Some(min.size), min.min_size);
         assert_eq!(main_window_settings(&app.config, None).size, WINDOW_SIZE * (1.0 / 1.1));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// As bordas de puxar: pegar uma é um pedido ao sistema, e mudar de tamanho pergunta se a janela ficou
+    /// maximizada, que é quando elas somem. Escondida na bandeja maximizada, a janela nova nasce comum, com bordas.
+    #[test]
+    fn as_bordas_de_puxar_somem_so_com_a_janela_maximizada() {
+        let (mut sem_janela, dir_vazio) = app_de_teste("x-bordas-sem-janela");
+        assert_eq!(update(&mut sem_janela, Message::ResizeWindow(window::Direction::East)).units(), 0);
+        let _ = std::fs::remove_dir_all(&dir_vazio);
+
+        let (mut app, _, dir) = app_com_janela("x-bordas");
+        assert_eq!(update(&mut app, Message::ResizeWindow(window::Direction::SouthEast)).units(), 1);
+        assert_eq!(update(&mut app, Message::Resized(Size::new(1500.0, 900.0))).units(), 1, "pergunta se maximizou");
+        assert!(!app.maximized);
+        let _ = update(&mut app, Message::Maximized(true));
+        assert!(app.maximized);
+        let _ = update(&mut app, Message::Maximized(false));
+        assert!(!app.maximized);
+
+        let _ = update(&mut app, Message::Maximized(true));
+        let _ = update(&mut app, Message::HideToTray);
+        let _ = update(&mut app, Message::Outside(Outside::Show));
+        assert!(!app.maximized, "a janela nova nasce sem maximizar");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

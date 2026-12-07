@@ -35,7 +35,7 @@ craft.noPrices = No prices yet (poe.ninja)
 craft.tab.omens = {game:Omen}s
 craft.omenActive = Active {game:omen}
 craft.omenClear = Remove the {game:omen}
-craft.socketEmpty = Empty socket: pick one in the Sockets tab and click the item
+craft.socketEmpty = Empty {game:socket}: pick one in the {game:Sockets} tab and click the item
 # Odds (02/12/2026 expansion): what the material in hand can roll and the odds of the marked targets.
 craft.odds.title = Odds
 craft.odds.exact = Exact
@@ -77,8 +77,8 @@ craft.odds.targets = {n} targets marked
 craft.odds.perUse = of at least one target per use
 craft.odds.inUses = in {n} uses
 craft.historyUndo = Undo (Ctrl+Z) goes back one step at a time.
-craft.hist.unsocket = Socket emptied
-craft.hist.out = Removed from the socket: {name}
+craft.hist.unsocket = {game:Socket} emptied
+craft.hist.out = Removed from the {game:socket}: {name}
 # The reveal omen comes by its game name; and "Alloy" is "Liga" in the Portuguese game (Liga Soberana, Liga Protetora).
 craft.reveal.reroll = Reroll the options ({name})
 craft.tab.alloys = {game:Alloys}

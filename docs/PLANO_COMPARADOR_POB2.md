@@ -1818,4 +1818,5 @@ no código do PoB2 0.23.1 instalado.
 **Não conferido:** o singular dos slots e a coluna en inteira, que é proposta. **Conferido em 06/12/2026:** o site de
 trade em português chama o filtro de preço de "Preço de Compra" (`trade_filters`, `price`, em
 `br.pathofexile.com/api/trade2/data/filters`), com mínimo e máximo, e não "Preço máximo"; o PoE2DB em português chama as
-classes de Druida, Bruxa, Feiticeira, Guerreiro, Monge, Mercenário, Caçadora e Patrulheira.
+classes de Druida, Bruxa, Feiticeira, Guerreiro, Monge, Mercenário, Caçadora e Patrulheira. O "Preço máximo" fica
+(decisão do mantenedor, 07/12/2026): é texto do Guia, e não o nome do filtro.

@@ -7,7 +7,7 @@ pcheck.ago.yesterday = yesterday
 pcheck.ago.day = {n} days ago
 pcheck.ago.month = {n} mo. ago
 pcheck.tag.rune = augment
-pcheck.aug = {game:Rune}: {n} empty socket(s)
+pcheck.aug = {game:Rune}: {n} empty {game:socket}(s)
 pcheck.augKind.rune = {game:Rune}
 # A estimativa velha, depois que um filtro mudou e antes da nova busca.
 price.stale = Filters changed

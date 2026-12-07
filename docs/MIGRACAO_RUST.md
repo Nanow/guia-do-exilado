@@ -42,7 +42,9 @@ Decisões de 30/11/2026. Não propor fase, crate nem teste para nenhuma:
   uma pessoa e não é o que o app faz.
 - **Os cinco endereços fixos do autor e do projeto** (Twitch, YouTube, Discord, GitHub, documentação). O app não abre
   nenhum. A Ajuda ficou só com os atalhos, e o Sobre mostra a licença em texto, sem link. O que o jogador abre pelo app é só
-  o que ele usa jogando: poe2db, Craft of Exile, o site de trade e o guia da build escolhida.
+  o que ele usa jogando: poe2db, Craft of Exile, o site de trade e o guia da build escolhida. **Mudou em 07/12/2026**
+  (decisão do mantenedor): o GitHub atual do projeto (`github.com/Nanow/guia-do-exilado`) pode aparecer no app, por
+  exemplo no suporte da Ajuda. Os outros quatro continuam fora.
 - **Links de perfil dos criadores de build.** Cada criador fica só com `id` e `name`. Os `links[]` da build (o guia dela)
   continuam, e a URL do guia já leva ao perfil.
 
@@ -275,9 +277,10 @@ Calculator, o resto do Craft, as próximas etapas da checagem de preço) não s�
 - [ ] **Não conferidos:** os nomes de equipamento e de propriedade do gerador de Regex (Peitorais, Broquéis, Raro,
       Soquetes), que vieram da 0.6.0, e o "Ligas" (`{game:Alloys}`) do Craft. **No PoE2DB em português, 06/12/2026:**
       Peitorais, Broquéis, Focos, Aljavas, Escudos e Raro conferem, e os itens são Liga Soberana e Liga Protetora (a
-      categoria "Alloys" não tem página, então o plural "Ligas" segue sem conferir). **Soquetes não confere:** o PoE2DB
-      escreve "encaixe" ("Adiciona um encaixe de aprimoramento", Orbe do Artífice), e a janela de preço já usa "Encaixes
-      Aprimoráveis"; o gerador de Regex e o Craft ainda dizem "Soquetes".
+      categoria "Alloys" não tem página, então o plural "Ligas" segue sem conferir). **Soquetes não conferia:** o PoE2DB
+      escreve "encaixe" ("Adiciona um encaixe de aprimoramento", Orbe do Artífice), e o cliente em português, "Encaixes:
+      S S". Trocado em 07/12/2026, a pedido: o gerador de Regex diz "Encaixes", e o Craft, a janela de preço e o guia de
+      craft marcam o termo (`{game:sockets}`: "Encaixes" com o jogo em português, "Sockets" em inglês).
 - [ ] **Artigo errado no guia da campanha em português:** a frase foi escrita para o nome em inglês, e o nome traduzido pode
       ter outro gênero ("pegar **o** Relíquia…"). Reescrever as frases sem artigo antes do nome, como os Guias já fazem.
 
@@ -294,7 +297,7 @@ Calculator, o resto do Craft, as próximas etapas da checagem de preço) não s�
 - [ ] O pulso acorda o app ~73 vezes por segundo na bandeja (0,1 a 0,2% de um núcleo) e redesenha a janela sem mudança.
 - [ ] ~25 a 30 MB a mais na janela e nos overlays em relação a 01/12/2026, sem explicação.
 - [ ] Em desenho por software, as animações ocupam ~90% de um núcleo.
-- [ ] `malloc_trim` ao fechar a janela (ver as decisões, no fim).
+- [x] `malloc_trim` ao fechar a janela: fica de fora (decisão do mantenedor, 07/12/2026).
 
 **Overlays e sistema:**
 
@@ -491,10 +494,10 @@ pela Fase 2 e no Windows pela Fase 4.
 
 ## Decisões que esperam o mantenedor
 
-1. **Suporte sem o Discord:** a Ajuda não aponta para lugar nenhum. Outro destino, um texto explicando onde procurar ajuda, ou
-   nada?
-2. **`malloc_trim` ao fechar a janela:** levaria a bandeja de ~40 para ~30 MB, mas exige `unsafe`. O formato do crate do
-   Windows (um crate pequeno, só daquele sistema) serviria para um crate só do Linux.
+1. **Suporte sem o Discord** (decidido em 07/12/2026): a Ajuda pode apontar para o GitHub atual do projeto
+   (`github.com/Nanow/guia-do-exilado`), e só para ele. Falta fazer.
+2. **`malloc_trim` ao fechar a janela** (decidido em 07/12/2026): fica de fora. Levaria a bandeja de ~40 para ~30 MB,
+   mas exige `unsafe`.
 3. **Assinar o `.exe`** do Windows, para o aviso do SmartScreen: custa dinheiro (Fase 4).
 4. **Os defeitos que o porte corrigiu continuam na 0.6.0 em Electron**, que é o que roda no Windows: nomes de missão em
    português trocados, a revelação do profanado vazia, o cronômetro contando o tempo de mapa e encerrando a campanha no

@@ -451,7 +451,7 @@ pub const VENDOR_GROUPS: &[VendorGroup] = &[
         en: "Additional features",
         pt: "Características adicionais",
         options: &[
-            o("sockets", "Sockets", "Soquetes", "ts: s"),
+            o("sockets", "Sockets", "Encaixes", "ts: s"),
             o("quality", "Quality", "Qualidade", r"y: \+"),
         ],
     },

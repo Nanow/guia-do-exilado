@@ -252,7 +252,7 @@ glibc. O `.rpm` e o AppImage não foram gerados (faltam as ferramentas nesta má
   tem abertos, em vez de uma segunda cópia em memória estática. Até então as capas, a prévia e a cópia ficavam até o app
   sair. Quanto isso tira da bandeja **não foi medido**.
 - **`malloc_trim` ao fechar a janela** levaria a bandeja de 39/44 para 30/31 MB (medido em 01/12/2026), mas exige `unsafe`,
-  que o workspace proíbe. Ficou de fora; a decisão espera o mantenedor ([STATUS.md](STATUS.md)).
+  que o workspace proíbe. Ficou de fora, por decisão do mantenedor (07/12/2026).
 
 ### Na abertura
 
@@ -330,7 +330,8 @@ Anotado em 05/12/2026:
   efeito na memória. Seria no comando `figuras` do `gde-importar` (a regra 6, abaixo). A qualidade não foi conferida a olho.
 - **Coletar o lixo também no fim de subir o PoB2** tiraria mais 50 MB do motor, ao custo de +0,4 s na primeira comparação
   (ver a rodada de 05/12/2026). Ficou de fora; é escolha do mantenedor.
-- O `malloc_trim` ao fechar a janela continua esperando o mantenedor; o ajuste sem `unsafe` foi testado e não serve.
+- O `malloc_trim` ao fechar a janela ficou de fora (decisão do mantenedor, 07/12/2026); o ajuste sem `unsafe` foi
+  testado e não serve.
 
 ## O que não foi conferido
 

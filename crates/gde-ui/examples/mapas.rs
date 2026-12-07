@@ -42,7 +42,7 @@ fn main() {
                 map_profiles::click_skull(&mut config.map_info, id, level);
             }
             map_profiles::set_min(&mut config.map_info, "rarity", 40);
-            map_profiles::click_star(&mut config.map_info, "013", 1);
+            map_profiles::click_star(&mut config.map_info, "035", 1);
             map_profiles::create(&mut config.map_info, Kind::Risk, "Monge de gelo", "");
             for section in ["criteria", "picker", "site", "catalog", "search", "details", "profiles", "manage", "atlas", "settings"] {
                 std::env::set_var("GDE_SECTION", section);

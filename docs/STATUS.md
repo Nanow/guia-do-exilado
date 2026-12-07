@@ -47,6 +47,14 @@ próprio, listado em "Onde está cada coisa".
   02/12/2026). Eles valem fora do jogo também: o terminal e o navegador deixam de receber essas teclas. Para tirar:
   `python3 -I scripts/atalhos-cosmic.py priceCheck= priceLocked=`.
 
+## Waystones da 0.5 conferidas no site de trade (06/12/2026), sem o jogo
+
+A busca de Mapas → "Buscar no site de trade" achava 0 pedras-guia com o 013 marcado. Numa amostra de 60 pedras-guia
+raras de tier 15 da Runes of Aldur (0.5), os outros 32 modificadores têm o mesmo texto e o mesmo id da `TRADE_STATS`;
+o 013 (raros com modificador a mais), o 045 (projéteis) e o 046 (área de efeito) não aparecem em nenhuma da liga, embora
+o poe2db ainda os liste. Os três viraram "de versões antigas" (`CURRENT_WAYSTONE_MODS`, em `gde-core/src/maps.rs`) e o
+modelo "Raros" ficou com a raridade de monstros e o pack size. O `map-mods.json` não mudou.
+
 ## Medido antes da 1.0 (noite de 02 para 03/12/2026, sem o jogo)
 
 Todas as baterias passaram (testes, clippy, as 32 telas na bateria de captura, os comportamentos da abertura e dos overlays,

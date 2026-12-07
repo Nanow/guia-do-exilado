@@ -231,7 +231,11 @@ Também ficaram sem conferir, e ainda não estão no TESTES_PENDENTES (levar par
 - [ ] O HUD voltando quando o jogo reabre, depois de o processo dos overlays ser dispensado (30 s sem o jogo).
 - [ ] Placas AMD e Intel e notebook com duas placas: a escolha do driver só foi testada com os arquivos delas. E o efeito do
       Guia nos quadros do jogo.
-- [ ] "Trade ↗" do câmbio abrindo `/trade2/exchange/...` no site (a 0.6.0 abria `/search/`).
+- [ ] "Trade ↗" do câmbio abrindo `/trade2/exchange/...` no site (a 0.6.0 abria `/search/`). **06/12/2026, sem o jogo:**
+      o site aceita a busca de câmbio (200; divine por exalted, 97 ofertas com "qualquer vendedor"), mas devolve o id
+      compactado (`H4sI…`, com `-` e `_`), e o `exchange_url` (`gde-core/src/price_check.rs`) só aceita letras e números:
+      o endereço sai vazio e o "Trade ↗" do câmbio não tem para onde ir. O `trade_url` foi corrigido para isso em
+      04/12/2026; o do câmbio, não.
 - [ ] A busca de waystones achando os itens no baú (não foi comparada texto a texto com a 0.6.0, como a da Regex foi); a
       planilha da campanha ao virar o ato; acentos e teclado ABNT2 nos campos de texto.
 - [ ] Os soquetes das classes novas do Craft: conferir uma ou duas no jogo.
@@ -268,7 +272,11 @@ Calculator, o resto do Craft, as próximas etapas da checagem de preço) não s�
       Shrine, Silent Hall, Fallen Dekhara, Blood Sacrifice, Essence of Water); "Item Quantity"; "Salvage Bench" e
       "Reforging Bench"; o mapa "Abyss".
 - [ ] **Não conferidos:** os nomes de equipamento e de propriedade do gerador de Regex (Peitorais, Broquéis, Raro,
-      Soquetes), que vieram da 0.6.0, e o "Ligas" (`{game:Alloys}`) do Craft.
+      Soquetes), que vieram da 0.6.0, e o "Ligas" (`{game:Alloys}`) do Craft. **No PoE2DB em português, 06/12/2026:**
+      Peitorais, Broquéis, Focos, Aljavas, Escudos e Raro conferem, e os itens são Liga Soberana e Liga Protetora (a
+      categoria "Alloys" não tem página, então o plural "Ligas" segue sem conferir). **Soquetes não confere:** o PoE2DB
+      escreve "encaixe" ("Adiciona um encaixe de aprimoramento", Orbe do Artífice), e a janela de preço já usa "Encaixes
+      Aprimoráveis"; o gerador de Regex e o Craft ainda dizem "Soquetes".
 - [ ] **Artigo errado no guia da campanha em português:** a frase foi escrita para o nome em inglês, e o nome traduzido pode
       ter outro gênero ("pegar **o** Relíquia…"). Reescrever as frases sem artigo antes do nome, como os Guias já fazem.
 

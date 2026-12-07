@@ -42,7 +42,11 @@ cargo run -p gde-platform --example log                     # o Client.txt desta
       ao jogo no Enter, sem fechar no caminho? Só testado com testes automáticos, sem o jogo.
 - [ ] `Ctrl+D` num item raro: todas as linhas à vista vêm marcadas, e os mods somados num pseudo-mod continuam em
       **Ocultos**, desmarcados? O site acha algum item, ou a busca fica apertada demais? `Ctrl+Alt+D` no mesmo item: só os
-      pseudo-mods e as propriedades principais marcados, como antes (03/12/2026).
+      pseudo-mods e as propriedades principais marcados, como antes (03/12/2026). **Sem o jogo, 06/12/2026**, com o
+      peitoral raro dos testes (`armadura-rara-pain-guardian`) e o site de verdade: o `Ctrl+D` marca 12 linhas (o
+      `+46 to maximum Life` fica em Ocultos, desmarcado) e o site acha **0** itens; o `Ctrl+Alt+D` marca a vida somada e
+      a energia, e acha 10.000. Num raro com muitos modificadores, a busca do `Ctrl+D` fica apertada demais. Falta a
+      janela no jogo.
 - [ ] Um raro com runa, implícito, prefixos e sufixos (03/12/2026): os grupos saem na ordem do jogo, o "3 de 3" bate com o
       item, cada linha caiu no grupo certo (um profanado, um trincado, um refinado), e as duas linhas de um híbrido ficam
       juntas? Um único e um item normal continuam com a lista de sempre?
@@ -51,7 +55,10 @@ cargo run -p gde-platform --example log                     # o Client.txt desta
 - [ ] Os filtros novos de 02/12/2026 (ver [funcionalidades/checagem-preco.md](funcionalidades/checagem-preco.md), "Do texto
       do item ao modificador do site"): marcar `+# to Armour` num peitoral, a velocidade de ataque numa arma e um
       `reduced Attribute Requirements`, pesquisar, e ver se o site acha itens. Nenhuma linha do item fica "não reconhecida"
-      além das que o site não tem?
+      além das que o site não tem? **Em parte, 06/12/2026, sem o jogo:** com itens de teste e o site de verdade (liga Runes
+      of Aldur), o `+60 to Armour` de um peitoral foi pelo filtro "(Local)" e achou 10.000 itens; a velocidade de ataque
+      de um bastão, pelo "(Local)", 1.046; o `35% reduced Attribute Requirements` de um arco foi com o sinal trocado
+      (`max: -31`) e achou 10.000. Nenhuma linha não reconhecida nos quatro itens. Falta com um item copiado do jogo.
 
 ## 2. Teclas chegando ao jogo
 
@@ -96,6 +103,9 @@ cargo run -p gde-platform --example log                     # o Client.txt desta
 - [ ] **Craft, Flux:** desde 02/12/2026 o simulador troca todas as resistências (o texto do jogo diz "all"), e o item pode
       sair com duas da mesma. É o que o jogo faz? E com o item já tendo a resistência de destino?
 - [ ] Craft, "Copiar item": o texto colado no site de trade ou noutra ferramenta é aceito (`Item Class: Body Armours`)?
+      **Em parte, 06/12/2026:** o texto de 12 classes (peitoral, elmo, luvas, botas, anel, amuleto, cinto, varinha, arco,
+      bastão, foco e broquel), cada uma rara com 6 ou 7 modificadores do simulador, entrou no PoB2 desta máquina sem
+      nenhuma linha não lida. Falta o site de trade.
 - [ ] Craft, tier por tipo de modificador (02/12/2026): o tier que o cartão mostra bate com o do jogo (Ctrl+Alt+C) num cinto
       com Flask Mana Recovery rate e num amuleto com +1 Minion Skills? E o modificador de essência (ex.: +5 Spell num cajado)?
 - [ ] Fechar a janela em Guias, em Builds e em Configurações → Aparência, e reabrir pela bandeja: as capas e a prévia voltam?
@@ -104,10 +114,21 @@ cargo run -p gde-platform --example log                     # o Client.txt desta
       site foi aceito em 04/12/2026, e o autor abriu a página com o perfil Minions (os grupos "Not" e "Count" vieram
       certos; o Endgame Filters veio desligado, corrigido no mesmo dia, falta ver de novo). Conferir também os avisos
       (mínimo que fica de fora pelo "ou"; mínimos que viram obrigatórios, só com propriedades; Item Quantity de fora) e a
-      contagem do botão quando o site pede espera.
-- [ ] **Config com valor estranho** (04/12/2026): com o app fechado, trocar no `config.json` um número de `mapInfo.mins` por
+      contagem do botão quando o site pede espera. **06/12/2026, sem o jogo:** as buscas montadas pela config do mantenedor
+      ("pelo menos um" e "todos") e uma com mínimos foram aceitas pelo site (200, nenhum 429), e com os mínimos obrigatórios o
+      grupo vai com `disabled: false`. Mas as três acharam **0** pedras-guia: o 013 (`Rare Monsters have # additional
+      Modifier`, `explicit.stat_2550456553`), o único procurado dela, não acha nenhuma na Runes of Aldur (0.5),
+      nem com "qualquer vendedor", e o "Surpassing chance" do mesmo efeito (`stat_3732878551`) também não. O 026, o 027 e
+      o 048 juntos acham 10.000. **Corrigido no mesmo dia:** numa amostra de 60 pedras-guia raras de tier 15 da liga, os
+      32 outros modificadores apareceram com o mesmo texto e o mesmo id da `TRADE_STATS`, e nenhum desconhecido; o 013, o
+      045 (projéteis) e o 046 (área de efeito) não acham nenhuma pedra-guia na liga, de jeito nenhum. Os três viraram
+      "de versões antigas" (`CURRENT_WAYSTONE_MODS`): ficam fora das duas buscas, e o modelo "Raros" não marca mais o
+      013. Falta ver de novo, com o Guia, a busca da config do mantenedor no site.
+- [x] **Config com valor estranho** (04/12/2026): com o app fechado, trocar no `config.json` um número de `mapInfo.mins` por
       `7.5` e o `timer.afkSeconds` por `"abc"`, e abrir. As outras escolhas continuam, o mínimo vira 8, o tempo de AFK volta
-      a 10, e o original fica em `config.ilegivel.json` (o `debug.log` diz onde).
+      a 10, e o original fica em `config.ilegivel.json` (o `debug.log` diz onde). **Conferido em 06/12/2026, no Windows**,
+      com uma cópia da config de verdade numa pasta de teste: só os dois valores mudaram (7,5 → 8 e "abc" → 10), as
+      outras 111 escolhas ficaram iguais, e o `debug.log` disse o motivo e onde ficou o original.
 
 ## 6. Cliente do jogo em português
 
@@ -177,7 +198,8 @@ instalado (oficial 0.23.1, builds no OneDrive). Para testar no jogo, o `debug.lo
 - [ ] **O processo dos overlays nascendo junto com o menu:** em 06/12/2026, com o HUD escondido (fora da campanha), o
       primeiro menu de macros pelo `--acao` depois de abrir o Guia de depuração recém-compilado fez o processo dos
       overlays nascer, e ele ficou 2,5 s sem responder ao vigia: foi encerrado à força. Nas duas vezes seguintes, também
-      nascendo com o menu, não. Ver se acontece no Guia de release, no primeiro menu da sessão com o HUD escondido.
+      nascendo com o menu, não. Ver se acontece no Guia de release, no primeiro menu da sessão com o HUD escondido. Pede o
+      jogo aberto: sem ele em foco, o menu não abre (`may_open`).
 - [ ] **O clique no HUD com o jogo em tela cheia sem bordas,** dentro de uma área: um clique de verdade na seta, no "Ver
       rota" e no X. Em 06/12/2026, com o jogo na tela de login, o HUD apareceu por cima sem o aviso de "o jogo prende o
       mouse", e o Windows mandava ao Guia o clique nesses botões; ninguém clicou, e o jogo não passou do login.
@@ -190,7 +212,9 @@ instalado (oficial 0.23.1, builds no OneDrive). Para testar no jogo, o `debug.lo
       pedido de troca que o Windows manda ao programa da frente: com o OpenGL ligado à força o Guia travou, e com a
       correção não. Um Alt+Shift de verdade, só com outro programa na frente (aí nem o antigo trava).
 - [ ] **O `Client.txt` achado sozinho** numa instalação da Steam (inclusive numa biblioteca em outro disco), do cliente da
-      GGG e da Epic.
+      GGG e da Epic. **Em parte, 06/12/2026:** numa biblioteca da Steam em outro disco (`D:\SteamLibrary`, pelo
+      `libraryfolders.vdf`), o exemplo `log` achou o `Client.txt` e o `LatestClient.txt` e leu o personagem, o nível e a
+      área. Falta o cliente da GGG e a Epic.
 - [ ] Os overlays em janela comum no **GNOME** (sem `wlr-layer-shell`, pelo XWayland): só foram conferidos no COSMIC,
       forçando o caminho (`GDE_OVERLAYS=janela`), com o HUD do exemplo `overlays` (lugar, tamanho e altura seguindo o
       conteúdo). Os popups, os menus com teclado, a janela de preço, os widgets e o arrasto do HUD por esse caminho, nunca.
@@ -229,7 +253,9 @@ Antes de começar: na aba **PoB2 → Comparar**, escolher a build (o PoB2 do Fla
       legíveis no tamanho de texto que você usa.
 - [ ] **Os botões do candidato:** **Buscar por <preço>** abre no navegador a busca daquele anúncio (o vendedor aparece);
       **Abrir em Comparar** leva o item à subaba Comparar; **Copiar o item** copia o texto (colado no PoB2, em "Create custom
-      item from text", sai o mesmo item?).
+      item from text", sai o mesmo item?). **Em parte, 06/12/2026:** o texto copiado é o mesmo que a busca passa ao PoB2;
+      no teste com o PoB2 de verdade (`com_o_pob2_de_verdade_busca_de_verdade`), um capacete do site entrou sem linha não
+      lida. Colado à mão no PoB2, não.
 - [ ] **Item do cliente em português:** um raro copiado, no card e no "Testar um item". As linhas que o PoB2 não leu
       aparecem contadas no card: quantas, e quais?
 - [ ] **O motor fecha sozinho:** 5 minutos depois da última comparação ou busca, o processo do PoB2 some

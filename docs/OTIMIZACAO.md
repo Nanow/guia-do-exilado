@@ -181,7 +181,9 @@ o processo dos overlays saiu 30,3 s depois de o HUD sumir, em 154 ms. No fim, na
 Os pacotes refeitos na manhã de 02/12/2026, já com os ícones dos itens e as figuras das bases dentro: `.deb` 23 MB, `.rpm`
 27 MB, AppImage 27 MB e `.tar.gz` 27 MB (antes dos ícones: 13, 17, 16 e 17 MB). Tudo vai dentro do executável: fontes,
 dados, ilustrações e ícones (só os ícones dos itens são 6,7 MB, e as figuras das bases, 6,1 MB). Em troca, nenhum pedido
-de rede por imagem. O tamanho dos pacotes não foi medido de novo desde então.
+de rede por imagem. Na Release da 0.9.0 (06/12/2026, já com o motor do PoB2): `.deb` 32,6 MB, `.rpm` 36,3 MB, AppImage
+36,0 MB, `.tar.gz` 36,3 MB, e no Windows o `-portatil.exe` 59,0 MB e o `-instalador.exe` 30,5 MB (MiB, lidos dos arquivos
+da Release). De onde vieram os ~10 MB a mais dos pacotes Linux desde 02/12/2026 não foi medido.
 
 Na noite de 02/12/2026 os 576 ícones do poe.ninja passaram de PNG para **WebP sem perda** (`libwebp`, esforço máximo):
 os arquivos foram de 5,98 MB para 4,73 MB, com os mesmos pixels (conferido com o decodificador do app, arquivo por

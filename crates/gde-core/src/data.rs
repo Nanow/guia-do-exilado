@@ -1295,6 +1295,10 @@ mod testes {
         assert!(!por_id("000"));
         assert!(por_id("001"), "001 saiu dos waystones atuais");
         assert!(!por_id("048"), "048 (Temporal Chains) ainda rola");
+        // Na 0.5 o poe2db ainda os lista, mas nenhuma pedra-guia anunciada no site de trade os tinha (06/12/2026).
+        for id in ["013", "045", "046"] {
+            assert!(por_id(id), "{id} saiu dos waystones da 0.5");
+        }
     }
 
     #[test]

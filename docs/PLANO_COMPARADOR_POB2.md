@@ -1815,5 +1815,7 @@ no código do PoB2 0.23.1 instalado.
 | Rapture Shell, Vile Mantle, Doom Loop, Gloom Band, Woe Coil, Grim Visage, Storm Crown, Corpse Wrap, Wrath Coat, Gale Shell | — | inventados para o exemplo: o nome de item raro é sorteado pelo jogo, e o card mostra o que vem no item | não se aplica |
 | Fate of the Vaal | — | liga de exemplo; a lista vem do site de trade | não se aplica |
 
-**Não conferido:** "Preço máximo" no site de trade em português (o app guarda só a lista em inglês nesta máquina); o
-singular dos slots; o nome da classe em português; e a coluna en inteira, que é proposta.
+**Não conferido:** o singular dos slots e a coluna en inteira, que é proposta. **Conferido em 06/12/2026:** o site de
+trade em português chama o filtro de preço de "Preço de Compra" (`trade_filters`, `price`, em
+`br.pathofexile.com/api/trade2/data/filters`), com mínimo e máximo, e não "Preço máximo"; o PoE2DB em português chama as
+classes de Druida, Bruxa, Feiticeira, Guerreiro, Monge, Mercenário, Caçadora e Patrulheira.

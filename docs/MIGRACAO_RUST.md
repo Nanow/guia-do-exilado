@@ -235,7 +235,8 @@ Também ficaram sem conferir, e ainda não estão no TESTES_PENDENTES (levar par
       o site aceita a busca de câmbio (200; divine por exalted, 97 ofertas com "qualquer vendedor"), mas devolve o id
       compactado (`H4sI…`, com `-` e `_`), e o `exchange_url` (`gde-core/src/price_check.rs`) só aceita letras e números:
       o endereço sai vazio e o "Trade ↗" do câmbio não tem para onde ir. O `trade_url` foi corrigido para isso em
-      04/12/2026; o do câmbio, não.
+      04/12/2026, e o `exchange_url` em 07/12/2026 (o id que o site devolveu nesse dia, aberto, é a própria busca:
+      exalted por divine). Falta abrir o endereço num navegador: o daqui parou na verificação de segurança do site.
 - [ ] A busca de waystones achando os itens no baú (não foi comparada texto a texto com a 0.6.0, como a da Regex foi); a
       planilha da campanha ao virar o ato; acentos e teclado ABNT2 nos campos de texto.
 - [ ] Os soquetes das classes novas do Craft: conferir uma ou duas no jogo.

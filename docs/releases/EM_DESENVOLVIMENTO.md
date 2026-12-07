@@ -14,3 +14,6 @@ Depois da [0.9.1](v0.9.1.md):
   voltam ao outro programa, e o menu fica à vista até a escolha, o atalho de novo ou os 15 s sem escolha. De volta ao
   jogo, as teclas são do menu de novo. Conferido em 07/12/2026 com o jogo na tela de login; dentro de uma partida, não.
   No Linux nada muda: lá o menu pega o teclado e fecha.
+- **Checagem de preço: o "Trade ↗" do câmbio volta a ter endereço.** O site devolve a busca de câmbio num formato que o
+  app recusava (com `-` e `_`), e o botão não abria nada. Agora abre a mesma busca no site, como o da busca de itens. O
+  endereço foi montado com uma busca de verdade do site em 07/12/2026, mas não foi aberto num navegador.

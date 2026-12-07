@@ -1477,8 +1477,13 @@ pub fn build_plan(item: &ParsedItem, data: &PriceData, range: f64) -> PricePlan 
         });
     let empilhavel =
         stack.is_some() || rarity == "Currency" || EMPILHAVEL.is_match(&item.item_class);
+    // Só a gema lapidada fica fora do câmbio. A bruta (`Uncut Skill Gems`, raridade `Currency`) também tem a classe
+    // terminando em `Gems`, mas se vende no câmbio: pela busca de item, com "compra imediata", o site não devolve
+    // nenhuma (conferido em 07/12/2026). O app em Electron deixava a bruta cair na busca de gema.
+    let gema_lapidada = rarity == "Gem"
+        || (CLASSE_DE_GEMA.is_match(&item.item_class) && !item.item_class.starts_with("Uncut"));
     if let Some(moeda) = moeda {
-        if empilhavel && rarity != "Gem" && !CLASSE_DE_GEMA.is_match(&item.item_class) {
+        if empilhavel && !gema_lapidada {
             plan.mode = PriceMode::Bulk;
             plan.title = moeda.text.clone();
             plan.subtitle = stack
@@ -1499,7 +1504,7 @@ pub fn build_plan(item: &ParsedItem, data: &PriceData, range: f64) -> PricePlan 
         }
     }
 
-    // Gemas.
+    // Gemas. A bruta que não está na lista do câmbio (lista velha no disco) ainda cai aqui e procura pelo nome.
     if rarity == "Gem" || CLASSE_DE_GEMA.is_match(&item.item_class) {
         let nivel = prop("Level")
             .and_then(|texto| STACK.captures(texto))

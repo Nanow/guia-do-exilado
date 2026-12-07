@@ -27,6 +27,10 @@ cargo run -p gde-platform --example log                     # o Client.txt desta
       tecla; a busca saiu 48 ms depois disso, já contando ler as listas do disco e montar os índices); três buscas e seis pedidos de anúncios, todos com 200, de 228 a
       334 ms; nenhum 429. Um `Ctrl+D` apertado com o menu de regex aberto foi ignorado, como o código manda. Falta: que item
       era, a comparação com a 0.6.0, a moeda e a gema.
+- [ ] `Ctrl+D` numa gema bruta (Uncut Skill, Spirit e Support Gem): desde 07/12/2026 ela vai ao câmbio. A janela mostra
+      as ofertas do câmbio e o preço do poe.ninja, e o "Trade ↗" abre o câmbio no site? Aqui o resultado **não** bate com
+      o da 0.6.0, que procurava como gema comum e, com "compra imediata", não achava nada. E com o cliente em português
+      (o nome da bruta precisa virar o inglês para achar o câmbio)?
 - [ ] O mesmo com o cliente do jogo em português. Desde 02/12/2026 a janela mostra os nomes do jogo em português (moeda,
       item, base, classe, modificadores, propriedades): algum ficou em inglês ou diferente do que o jogo escreve? O ícone da
       moeda aparece ao lado do preço?

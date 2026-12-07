@@ -16,7 +16,8 @@ use gde_core::item::{parse_item, ModKind, ModOrigin, ParsedItem};
 use gde_core::item_lang::{build_stat_map, translate_item_text, PtDicts, StatEntry, StatGroup};
 use gde_core::maps::{is_map, read_waystone};
 use gde_core::price::{
-    build_plan, build_search_query, Corrupted, PriceData, PriceMode, RawStatGroup, StatKind,
+    build_plan, build_search_query, Corrupted, PriceData, PriceMode, RawStatGroup, RawStaticEntry,
+    RawStaticGroup, StatKind,
 };
 
 // ─────────────────────────── os itens ───────────────────────────
@@ -341,6 +342,49 @@ fn a_gema_bruta_e_moeda_com_nivel_no_nome() {
     assert_eq!(item.item_class, "Uncut Skill Gems");
     assert_eq!(item.rarity, "Currency");
     assert_eq!(item.name, "Uncut Skill Gem (Level 9)");
+}
+
+/// A gema bruta vai ao câmbio, como moeda; a lapidada continua na busca de gema. Pela busca de item, com
+/// "compra imediata", o site não devolvia nenhuma bruta (07/12/2026).
+#[test]
+fn a_gema_bruta_vai_ao_cambio_e_a_lapidada_nao() {
+    let bruta = |id: &str, texto: &str| RawStaticEntry {
+        id: id.to_string(),
+        text: texto.to_string(),
+        image: None,
+    };
+    let statics = vec![RawStaticGroup {
+        id: "UncutGems".into(),
+        entries: vec![
+            bruta("uncut-skill-gem-9", "Uncut Skill Gem (Level 9)"),
+            bruta("uncut-spirit-gem-16", "Uncut Spirit Gem (Level 16)"),
+        ],
+    }];
+    let dados = PriceData::new(&[], &[], &statics);
+
+    for (texto, id) in [
+        (GEMA_BRUTA, "uncut-skill-gem-9"),
+        (GEMA_ESPIRITO, "uncut-spirit-gem-16"),
+    ] {
+        let plan = build_plan(&ler(texto), &dados, 10.0);
+        assert_eq!(plan.mode, PriceMode::Bulk, "{id}");
+        assert_eq!(plan.gem, None, "{id}");
+        let bulk = plan.bulk.expect("vai ao câmbio");
+        assert_eq!(
+            (bulk.id.as_str(), bulk.group.as_str(), bulk.stack),
+            (id, "UncutGems", 1)
+        );
+    }
+
+    // A lapidada não passa pelo câmbio.
+    let gema = build_plan(&ler(GEMA), &dados, 10.0);
+    assert_eq!(gema.mode, PriceMode::Search);
+    assert_eq!(gema.gem.as_deref(), Some("Herald of Ice"));
+
+    // Lista velha, sem a bruta: ela ainda procura pelo nome, em vez de dizer que não tem busca.
+    let sem_lista = build_plan(&ler(GEMA_BRUTA), &PriceData::new(&[], &[], &[]), 10.0);
+    assert_eq!(sem_lista.mode, PriceMode::Search);
+    assert_eq!(sem_lista.gem.as_deref(), Some("Uncut Skill Gem (Level 9)"));
 }
 
 // ─────────────────────────── waystones ───────────────────────────

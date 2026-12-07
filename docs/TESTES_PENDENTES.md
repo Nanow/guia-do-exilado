@@ -45,8 +45,8 @@ cargo run -p gde-platform --example log                     # o Client.txt desta
       pseudo-mods e as propriedades principais marcados, como antes (03/12/2026). **Sem o jogo, 06/12/2026**, com o
       peitoral raro dos testes (`armadura-rara-pain-guardian`) e o site de verdade: o `Ctrl+D` marca 12 linhas (o
       `+46 to maximum Life` fica em Ocultos, desmarcado) e o site acha **0** itens; o `Ctrl+Alt+D` marca a vida somada e
-      a energia, e acha 10.000. Num raro com muitos modificadores, a busca do `Ctrl+D` fica apertada demais. Falta a
-      janela no jogo.
+      a energia, e acha 10.000. Num raro com muitos modificadores, a busca do `Ctrl+D` fica apertada demais; o mantenedor
+      decidiu deixar como está (07/12/2026). Falta a janela no jogo.
 - [ ] Um raro com runa, implícito, prefixos e sufixos (03/12/2026): os grupos saem na ordem do jogo, o "3 de 3" bate com o
       item, cada linha caiu no grupo certo (um profanado, um trincado, um refinado), e as duas linhas de um híbrido ficam
       juntas? Um único e um item normal continuam com a lista de sempre?

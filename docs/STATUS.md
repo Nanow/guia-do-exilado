@@ -11,8 +11,9 @@ próprio, listado em "Onde está cada coisa".
 
 1. **O app foi reescrito de Angular + Electron para Rust puro** (decisão do autor, 30/11/2026). As abas, os sete overlays, a
    checagem de preço e o atualizador da 0.6.0 foram portados, mais os pacotes Linux. Três funções ficaram fora de propósito:
-   a transmissão no OBS, o selo da live e os endereços fixos do autor (Twitch, YouTube, Discord, GitHub, docs). **Guias e
-   Builds estão ocultas** desde 02/12/2026, a pedido: fora do cabeçalho, com o código e os dados no lugar (`Tab::HIDDEN`).
+   a transmissão no OBS, o selo da live e os endereços fixos do autor (Twitch, YouTube, Discord, GitHub, docs; o GitHub
+   atual do projeto pode voltar desde 07/12/2026). **Guias e Builds estão ocultas** desde 02/12/2026, a pedido: fora do
+   cabeçalho, com o código e os dados no lugar (`Tab::HIDDEN`).
 2. **Linux e, desde a 0.9.0, Windows em teste.** A camada do Windows entrou em 05/12/2026 e abre num Windows 11 com
    bandeja, foco, atalhos e overlays; com o jogo, só foi usada na tela de login e numa checagem de preço
    ([MIGRACAO_RUST.md](MIGRACAO_RUST.md), Fase 4). A 0.9.0 é a primeira Release com o `-portatil.exe` e o `-instalador.exe`;
@@ -31,16 +32,14 @@ próprio, listado em "Onde está cada coisa".
 
 ## Decisões que esperam o mantenedor
 
-- **Suporte:** sem o Discord, a Ajuda não aponta para lugar nenhum. Outro destino, um texto, ou nada?
-- **`malloc_trim` ao fechar a janela** levaria a bandeja de ~40 para ~30 MB, mas exige `unsafe`, que o workspace proíbe.
 - **`rustfmt`:** a CI do Linux instala o componente e nunca o roda, e o código não segue o formato dele (não há
   `rustfmt.toml`; o `cargo fmt --check` mexeria em quase todo arquivo). Adotar, com um `rustfmt.toml` de 120 colunas e um
   commit só de formatação, ou tirar da CI?
-- **`Ctrl+D` apertado demais num raro** (06/12/2026, sem o jogo): com todas as linhas marcadas, o peitoral raro dos
-  testes acha 0 itens no site, e o `Ctrl+Alt+D` acha 10.000. Marcar menos por padrão no `Ctrl+D`, ou deixar como está?
-- **Nomes que não conferem com o PoE2DB em português** (06/12/2026): o gerador de Regex e o Craft dizem "Soquetes", e o
-  PoE2DB, "encaixe"; o filtro de preço da busca de upgrade diz "Preço máximo", e o site de trade, "Preço de Compra".
-  Trocar?
+- Assinar o `.exe` e os defeitos que continuam na 0.6.0: [MIGRACAO_RUST.md](MIGRACAO_RUST.md), no fim.
+
+**Decididas em 07/12/2026:** o suporte da Ajuda pode apontar para o GitHub do projeto (falta fazer); "Soquetes" virou o
+nome do jogo, "Encaixes" (`{game:sockets}`); o `Ctrl+D` fica como está; o "Preço máximo" da busca de upgrade fica; o
+`malloc_trim` fica de fora.
 
 ## Pontos conhecidos, não corrigidos
 
@@ -192,6 +191,8 @@ vez da "(Local)". Hoje 856 de 858 linhas acham; as duas que sobram o site não t
 
 ## Próximos passos
 
+- **Suporte na Ajuda** (decidido em 07/12/2026): sem o Discord, a Ajuda não aponta para lugar nenhum; pode apontar para o
+  GitHub atual do projeto (`github.com/Nanow/guia-do-exilado`), e só para ele. Falta fazer.
 - **Windows:** a camada entrou em 05/12/2026 e saiu na 0.9.0 (seção acima). Falta usá-la com o jogo
   ([TESTES_PENDENTES.md](TESTES_PENDENTES.md), seção 8), conferir o instalador publicado (instalar, atalhos,
   desinstalar), ver o atualizador do Windows na próxima versão e decidir a assinatura do `.exe`. O caminho inteiro, as

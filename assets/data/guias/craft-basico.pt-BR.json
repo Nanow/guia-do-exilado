@@ -249,7 +249,7 @@
     },
     {
       "id": "acabamento",
-      "title": "Acabamento: soquetes, runas e qualidade",
+      "title": "Acabamento: {game:sockets}, runas e qualidade",
       "intro": "Depois do craft principal, o acabamento custa pouco e rende bastante.",
       "blocks": [
         {
@@ -258,12 +258,12 @@
             {
               "cur": "Artificer's Orb",
               "name": "{name:Artificer's Orb}",
-              "desc": "Adiciona um soquete de aumento (augment socket) a um equipamento compatível. Aplique com o botão direito no orbe e clique no item."
+              "desc": "Adiciona um {game:socket} de aprimoramento a um equipamento compatível. Aplique com o botão direito no orbe e clique no item."
             },
             {
               "cur": "Greater Rune of Alacrity",
               "name": "{game:Rune}s",
-              "desc": "Encaixam nos soquetes e dão atributos extras (dano, resistências, vida e outros). Existem em vários níveis, como {name:Greater Rune of Alacrity}, com requisito de nível."
+              "desc": "Encaixam nos {game:sockets} e dão atributos extras (dano, resistências, vida e outros). Existem em vários níveis, como {name:Greater Rune of Alacrity}, com requisito de nível."
             }
           ]
         },

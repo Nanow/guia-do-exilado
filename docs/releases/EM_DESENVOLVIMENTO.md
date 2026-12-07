@@ -17,3 +17,6 @@ Depois da [0.9.1](v0.9.1.md):
 - **Checagem de preço: o "Trade ↗" do câmbio volta a ter endereço.** O site devolve a busca de câmbio num formato que o
   app recusava (com `-` e `_`), e o botão não abria nada. Agora abre a mesma busca no site, como o da busca de itens. O
   endereço foi montado com uma busca de verdade do site em 07/12/2026, mas não foi aberto num navegador.
+- **"Soquetes" virou o nome do jogo.** O Craft, o gerador de Regex, a janela de preço e o guia de craft diziam
+  "soquete", que não é o nome oficial. Agora dizem "Encaixes" com o jogo em português e "Sockets" com o jogo em inglês,
+  como o PoE2DB e o próprio jogo.

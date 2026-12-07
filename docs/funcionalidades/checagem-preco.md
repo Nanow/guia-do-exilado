@@ -93,7 +93,7 @@ O que acontece a cada aperto:
 - **Digitar o número** (desde 06/12/2026, decisão do mantenedor: só no `Ctrl+Alt+D`, com um clique):
   - Na janela "sem fechar sozinha", **um clique no número** abre o campo, aceso em cobre, com o valor de agora marcado: a
     primeira tecla o substitui, e o Backspace o apaga inteiro. Vale nos mínimos e máximos dos modificadores, nos números
-    do item (nível, qualidade, soquetes…) e na qualidade simulada.
+    do item (nível, qualidade, encaixes…) e na qualidade simulada.
   - Aceita `0`–`9` (das duas fileiras), a vírgula ou o ponto (um separador só; aparece como vírgula em português), o
     menos (só nos modificadores) e até 7 caracteres.
   - **Enter** leva o número ao filtro, que liga, como na roda; a busca não sai sozinha, o **Pesquisar** chama. **Esc**
@@ -116,12 +116,12 @@ O que acontece a cada aperto:
   Amulet") e de volta. Únicos, gemas e waystones têm faixa fixa. O corrompido fica à direita, e o clique alterna entre
   qualquer, sim e não.
 - **Waystone:** só "Waystone (Tier N)", sem nome nem iLvl, e o corrompido começa em "qualquer".
-- **Chips:** nível do item, qualidade, soquetes, nível exigido (só o máximo), nível da gema e tier do waystone, conforme o
+- **Chips:** nível do item, qualidade, encaixes, nível exigido (só o máximo), nível da gema e tier do waystone, conforme o
   item. Fora de únicos, gemas e waystones, também a raridade (desligada → a do item → qualquer não único), "sem espelhados" e
   "sem santificados". E quantos filtros estão marcados.
 - **Único não identificado:** a lista "Qual único?" traz os únicos daquela base; escolher um busca na hora.
 - **Simular qualidade:** recalcula a defesa e o dano físico para outra qualidade.
-- **Editor de runas:** simula encaixar runa, núcleo d'alma ou ídolo nos soquetes vazios. Sem busca por texto (a janela não
+- **Editor de runas:** simula encaixar runa, núcleo d'alma ou ídolo nos encaixes vazios. Sem busca por texto (a janela não
   tem teclado): a lista rola com a roda.
 - **Modificadores:** cada um com mínimo e máximo, e o tier colorido (T1 verde, T2 amarelo, T3 laranja; na 0.6.0 eram T1
   amarelo cheio, T2 verde e T3 dourado simples). Botões **Recolher/Expandir** e **Ocultos (N)**. As linhas que o site não
@@ -169,7 +169,7 @@ Depende do atalho (decisão do mantenedor, 03/12/2026):
 - **Ctrl+D** (`priceCheck`, a janela que fecha sozinha): **tudo o que a janela mostra vem marcado**, ou seja, pseudo-mods,
   propriedades e modificadores (`PricePlan::select_all`). Só os **Ocultos** ficam desmarcados: os mods que já entraram
   na soma de um pseudo-mod (marcá-los repetiria a mesma exigência) e os mods do waystone. Os outros filtros (raridade,
-  nível do item, qualidade, soquetes, corrompido) seguem a regra de baixo.
+  nível do item, qualidade, encaixes, corrompido) seguem a regra de baixo.
 - **Ctrl+Alt+D** (`priceLocked`, sem fechar sozinha): a escolha de sempre, descrita abaixo.
 
 A escolha do Ctrl+Alt+D segue o modelo do Exiled Exchange 2, com a mesma regra da 0.6.0: **nenhum modificador vem marcado.**

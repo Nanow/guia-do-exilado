@@ -4151,6 +4151,8 @@ mod tests {
             "waystone", "waystones", "pack size", "spirit", "omen", "omens", "rune", "runes", "charm", "charms", "flask",
             "flasks", "pedra-guia", "pedras-guia", "tamanho do grupo", "espírito", "presságio", "presságios", "patuá",
             "patuás", "frasco", "frascos", "book of specialisation", "livro de especialização",
+            // Não é do jogo: a interface dizia "soquete" até 07/12/2026, e o nome do PoE2DB é "encaixe".
+            "soquete", "soquetes",
         ];
         let raiz = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let mut fontes = String::new();

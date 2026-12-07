@@ -41,8 +41,9 @@ Regras que valem sempre (detalhes em docs/REGRAS.md):
 - Responder em português do Brasil, em linguagem simples. Dizer claramente o que não foi testado dentro do jogo.
 
 Fora do escopo (decisões de 30/11/2026) — não ressuscitar: transmissão de tela no OBS, selo da live, os endereços fixos do autor
-e do projeto (o app não abre nenhum; o nome do repositório só existe dentro do atualizador), links de perfil dos criadores de
-build.
+e do projeto (Twitch, YouTube, Discord, a documentação antiga), links de perfil dos criadores de build. **Exceção (07/12/2026):**
+o GitHub atual do projeto (`github.com/Nanow/guia-do-exilado`) pode aparecer no app, por exemplo no suporte da Ajuda; nenhum
+outro endereço do autor ou do projeto.
 
 Particularidades do Linux já medidas:
 - Foco do jogo pelo XWayland (`x11rb`, classe `steam_app_2694490`). Sem XWayland, o app assume o jogo em foco.

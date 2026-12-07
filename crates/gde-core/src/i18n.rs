@@ -169,6 +169,10 @@ const GAME_WORDS: &[(&str, &str, &str)] = &[
     ("mana", "mana", "mana"),
     ("omen", "omen", "presságio"),
     ("rune", "rune", "runa"),
+    // Onde a runa entra: "Sockets: S S" = "Encaixes: S S" no cliente em pt-BR (`item_lang.rs`), "Augment Sockets" =
+    // "encaixes de aprimoramento" no PoE2DB. Até 07/12/2026 a interface dizia "soquete", que não é o nome do jogo.
+    ("socket", "socket", "encaixe"),
+    ("sockets", "sockets", "encaixes"),
     ("charm", "charm", "patuá"),
     ("flask", "flask", "frasco"),
     ("potion", "potion", "poção"),
@@ -390,6 +394,8 @@ mod tests {
         assert_eq!(game_words("{game:unique}".into(), GameNames::Pt), "único");
         assert_eq!(game_words("{game:Exalted}".into(), GameNames::Pt), "Exaltado");
         assert_eq!(game_words("{game:Exalted}".into(), GameNames::En), "Exalted");
+        assert_eq!(game_words("{game:Sockets}".into(), GameNames::Pt), "Encaixes");
+        assert_eq!(game_words("{game:socket}".into(), GameNames::En), "socket");
         // Desconhecido ou sem fechar: fica como está, para aparecer.
         assert_eq!(game_words("a {game:nada} b".into(), GameNames::Pt), "a {game:nada} b");
         assert_eq!(game_words("a {game:waystone".into(), GameNames::Pt), "a {game:waystone");

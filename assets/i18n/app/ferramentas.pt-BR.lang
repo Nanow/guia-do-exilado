@@ -35,7 +35,7 @@ craft.noPrices = Sem cotações por enquanto (poe.ninja)
 craft.tab.omens = {game:Omen}s
 craft.omenActive = {game:Omen} ativo
 craft.omenClear = Tirar o {game:omen}
-craft.socketEmpty = Soquete vazio: escolha na aba Soquetes e clique no item
+craft.socketEmpty = {game:Socket} vazio: escolha na aba {game:Sockets} e clique no item
 # Chances (expansão de 02/12/2026): o que o material na mão pode dar e a conta dos alvos marcados.
 craft.odds.title = Chances
 craft.odds.exact = Conta exata
@@ -77,8 +77,8 @@ craft.odds.targets = {n} alvos marcados
 craft.odds.perUse = de pelo menos um alvo por uso
 craft.odds.inUses = em {n} usos
 craft.historyUndo = O Desfazer (Ctrl+Z) volta um passo de cada vez.
-craft.hist.unsocket = Soquete esvaziado
-craft.hist.out = Saiu do soquete: {name}
+craft.hist.unsocket = {game:Socket} esvaziado
+craft.hist.out = Saiu do {game:socket}: {name}
 # O presságio da revelação vem pelo nome do jogo; e "Alloy" é "Liga" no jogo em português (Liga Soberana, Liga Protetora).
 craft.reveal.reroll = Rerrolar as opções ({name})
 craft.tab.alloys = {game:Alloys}

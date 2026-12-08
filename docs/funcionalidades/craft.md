@@ -343,10 +343,11 @@ Texto novo na tela tem de cumprir os testes dos dicionários: a mesma chave nos 
 - **Importar o item do jogo** (Ctrl+C) e **salvar itens**; as abas "Planejador" (calculadora de chance por requisitos),
   "Modificadores" e "Meus itens" do desenho do autor; o simulador de fluxo. O painel de chances cobre só a chance por uso,
   sem requisitos E / OU / NÃO.
-- **Planejador:** o jogador informa a base e os modificadores que quer, e o app diz o caminho mais barato até eles
+- **Planejador:** o jogador cola o item (sempre o ponto de partida: uma base branca ou um item já começado) e diz os
+  modificadores que quer, e o app diz o caminho mais barato até eles
   (receitas comparadas por simulação e, depois, a estratégia achada pelo próprio app, incluindo quando recomeçar com base
-  nova). Estudo de 08/12/2026, com as decisões que esperam o mantenedor:
-  [../ESTUDO_PLANEJADOR_CRAFT.md](../ESTUDO_PLANEJADOR_CRAFT.md).
+  nova). Vai ser uma subaba do Craft, ao lado da bancada, que fica como está (decisão de 08/12/2026). Estudo de
+  08/12/2026, com as decisões que esperam o mantenedor: [../ESTUDO_PLANEJADOR_CRAFT.md](../ESTUDO_PLANEJADOR_CRAFT.md).
 - Outras classes: Claws, Daggers, Flails, One Hand Axes, One Hand Swords, Two Hand Axes, Two Hand Swords, Traps, Jewels, Life
   Flasks, Mana Flasks, Charms, Waystones, Tablet e Relics.
 

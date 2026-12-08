@@ -381,17 +381,28 @@ mod testes {
         assert!(odds.families.windows(2).all(|par| par[0].chance >= par[1].chance));
     }
 
-    /// A moeda Perfect só rola linha de nível alto: a pool encolhe e o melhor tier fica mais provável.
+    /// A moeda Perfect só rola linha de nível alto: a pool encolhe e o melhor tier fica mais provável. Nenhum tipo
+    /// sai: o que não chega ao mínimo fica só com o tier mais alto.
     #[test]
     fn perfect_corta_os_tiers_baixos() {
         let data = arco();
         let item = novo(&data, 82);
+        let minimo = moeda("transmute:perfect").min_lvl;
         let comum = odds(&item, &data, moeda("transmute"), &[]).expect("serve");
         let perfeita = odds(&item, &data, moeda("transmute:perfect"), &[]).expect("serve");
-        assert!(perfeita.families.len() <= comum.families.len());
+        assert_eq!(perfeita.families.len(), comum.families.len(), "o nível mínimo não tira tipo da pool");
+        let mut abaixo = 0;
         for familia in &perfeita.families {
-            assert!(familia.best.lvl >= moeda("transmute:perfect").min_lvl, "{}", familia.fam);
+            // O melhor tier ao alcance do item é o mesmo com e sem o mínimo.
+            let na_comum = comum.families.iter().find(|outra| outra.key == familia.key).expect("o mesmo tipo");
+            assert_eq!(familia.best.lvl, na_comum.best.lvl, "{}", familia.key);
+            if familia.best.lvl < minimo {
+                // Abaixo do mínimo, só o tier mais alto: toda a chance do tipo é a dele.
+                abaixo += 1;
+                assert!((familia.chance - familia.top).abs() < 1e-12, "{}", familia.key);
+            }
         }
+        assert!(abaixo > 0, "no arco de nível 82, algum tipo não chega ao nível 70");
         assert!((soma(&perfeita) - 1.0).abs() < 1e-9);
     }
 

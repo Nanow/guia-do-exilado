@@ -1129,13 +1129,14 @@ mod testes {
         let sinistro = craft::omen("om-sin-alch").unwrap();
         let (grupos, _) = bench.pool(Some(alchemy), &[sinistro]);
         assert!(grupos.iter().filter(|g| g.chance > 0.0).all(|g| g.gen == Side::Prefix));
-        // Moeda Perfect: só tiers a partir do nível dela.
+        // Moeda Perfect: só tiers a partir do nível dela; o tipo que não chega lá, só no tier mais alto do item.
         let perfeita = craft::currency("transmute:perfect").unwrap();
         let (grupos, _) = bench.pool(Some(perfeita), &[]);
         for grupo in &grupos {
+            let topo = grupo.rows.iter().map(|(linha, _)| linha.lvl).filter(|&nivel| nivel <= bench.item.ilvl).max();
             for (linha, chance) in &grupo.rows {
                 if *chance > 0.0 {
-                    assert!(linha.lvl >= perfeita.min_lvl);
+                    assert!(linha.lvl >= perfeita.min_lvl || Some(linha.lvl) == topo, "{}", grupo.key);
                 }
             }
         }

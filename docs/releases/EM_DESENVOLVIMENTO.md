@@ -19,3 +19,9 @@ Depois da [0.9.2](v0.9.2.md):
   Spiritbone Crown e as Kalguuran Forgehammer) ficavam com 1 encaixe e agora têm 3. O Corona Amulet, o Grasping Ring e o
   Stalking Belt, que contam a runa como elmo, luvas e botas, ficavam sem encaixe e agora têm 1, com as runas e os efeitos
   dessa peça. Não conferido no jogo; o número de encaixes dessas três bijuterias não está no PoE2DB.
+- **Craft: o nível mínimo das moedas Greater e Perfect não tira mais um tipo de modificador da pool.** O tipo que não tem
+  nenhum tier do nível mínimo para cima ainda pode sair, no tier mais alto que o item permite, como diz o PoE2DB. Antes
+  ele sumia: na Perfect Exalted, o arco de nível 82 perdia 3 de 21 famílias (o Attack Speed entre elas) e o anel, 7 de
+  31; na Perfect Transmutation, o anel perdia 13 de 31. Isso mudava o sorteio, as Chances e a aba Pool. E a moeda agora
+  é recusada em item de nível abaixo do mínimo ("o item precisa de nível 70 ou mais"), em vez de "pool vazia". Achado
+  comparando com o poe2-craftsim, um simulador aberto; não conferido no jogo.

@@ -1034,6 +1034,13 @@ pub struct PoolOpts {
 
 /// Linhas que podem ser sorteadas agora: nível do item, nível da moeda, família fora do item e lado
 /// com vaga.
+///
+/// O nível mínimo da moeda (Greater/Perfect) corta os tiers baixos, mas nunca tira um tipo de modificador
+/// ([`mod_type`]) da pool: o tipo sem nenhum tier que chegue ao mínimo fica com o tier mais alto que o item pode ter.
+/// É o que diz o PoE2DB (Minimum Modifier Level: "except if a specific Modifier type would be excluded entirely"), e
+/// jogadores relataram no fórum oficial casos assim (uma Perfect Transmutation num Foco de nível 75 deu um tier de
+/// nível 66, porque o T1 é de nível 81). Até 08/12/2026 o tipo saía da pool inteira: na Perfect Exalted, o arco
+/// perdia 3 de 21 famílias e o anel, 7 de 31.
 pub fn eligible_rows<'d>(
     item: &CraftItem,
     data: &'d CraftClassData,
@@ -1045,15 +1052,30 @@ pub fn eligible_rows<'d>(
         .map(|modificador| modificador.row.fam.as_str())
         .collect();
     let rarity = opts.rarity.unwrap_or(item.rarity);
-    data.mods
+    let linhas: Vec<&CraftRow> = data
+        .mods
         .iter()
         .filter(|linha| {
             linha.w > 0.0
                 && linha.lvl <= item.ilvl
-                && linha.lvl >= opts.min_lvl
                 && !familias.contains(linha.fam.as_str())
                 && opts.side.is_none_or(|lado| linha.gen == lado)
                 && slot_open(item, linha.gen, rarity)
+        })
+        .collect();
+    if opts.min_lvl == 0 {
+        return linhas;
+    }
+    let mut mais_alto: HashMap<Cow<'d, str>, u32> = HashMap::new();
+    for &linha in &linhas {
+        let nivel = mais_alto.entry(mod_type(linha)).or_default();
+        *nivel = (*nivel).max(linha.lvl);
+    }
+    linhas
+        .into_iter()
+        .filter(|linha| {
+            let topo = mais_alto.get(mod_type(linha).as_ref()).copied().unwrap_or(linha.lvl);
+            linha.lvl >= opts.min_lvl || (topo < opts.min_lvl && linha.lvl == topo)
         })
         .collect()
 }
@@ -1240,6 +1262,12 @@ pub fn apply(
     }
     if src.corrupted {
         return fail("craft.err.corrupted");
+    }
+    // Moeda com nível mínimo (Greater/Perfect) não serve em item de nível abaixo dele (PoE2DB, Minimum Modifier
+    // Level). O osso Ancient fica de fora: o piso dele vale para as opções da revelação, e o PoE2DB não diz se ele
+    // também recusa item de nível baixo.
+    if mat.action != Action::Desecrate && mat.min_lvl > src.ilvl {
+        return fail_n("craft.err.ilvlLow", mat.min_lvl);
     }
     let mut item = src.clone();
     let mut added: Vec<CraftMod> = Vec::new();
@@ -1670,15 +1698,18 @@ pub fn reveal_options<'d>(
     let mut resto = item.clone();
     let nao_revelado = resto.mods.remove(posicao);
     let lado = nao_revelado.row.gen;
-    let comuns = eligible_rows(
+    // O piso do osso (Ancient = 40) corta a linha abaixo dele, sem a exceção do nível mínimo das moedas
+    // ([`eligible_rows`]): o PoE2DB não diz se ela vale para a revelação.
+    let mut comuns = eligible_rows(
         &resto,
         data,
         PoolOpts {
-            min_lvl: nao_revelado.min_lvl,
+            min_lvl: 0,
             side: Some(lado),
             rarity: None,
         },
     );
+    comuns.retain(|linha| linha.lvl >= nao_revelado.min_lvl);
     let familias: HashSet<&str> = resto
         .mods
         .iter()
@@ -2420,11 +2451,22 @@ mod testes {
         assert!(apply(&raro_vazio(&data, 82), &data, moeda("exalt"), &[homogenising], &mut rnd).is_ok());
     }
 
+    /// O tier mais alto de cada tipo que o item de nível `ilvl` pode ter.
+    fn topo_por_tipo(data: &CraftClassData, ilvl: u32) -> HashMap<String, u32> {
+        let mut topo: HashMap<String, u32> = HashMap::new();
+        for linha in data.mods.iter().filter(|linha| linha.w > 0.0 && linha.lvl <= ilvl) {
+            let nivel = topo.entry(mod_type(linha).into_owned()).or_default();
+            *nivel = (*nivel).max(linha.lvl);
+        }
+        topo
+    }
+
     #[test]
     fn greater_e_perfect_respeitam_o_nivel_minimo() {
         let data = arco();
+        let topo = topo_por_tipo(&data, 82);
         let mut rnd = lcg();
-        for _ in 0..50 {
+        for _ in 0..200 {
             let resultado = apply(
                 &novo_item(&data),
                 &data,
@@ -2432,13 +2474,81 @@ mod testes {
                 &[],
                 &mut rnd,
             );
-            if let ApplyResult::Ok { item, .. } = resultado {
-                assert!(
-                    item.mods[0].row.lvl >= 70,
-                    "a Perfect só rola mods de nível 70 para cima"
-                );
+            let ApplyResult::Ok { item, .. } = resultado else {
+                panic!("a Perfect serve num arco normal de nível 82");
+            };
+            let linha = &item.mods[0].row;
+            let do_tipo = topo[mod_type(linha).as_ref()];
+            assert!(
+                linha.lvl >= 70 || (do_tipo < 70 && linha.lvl == do_tipo),
+                "a Perfect só rola nível 70 para cima, ou o tier mais alto do tipo que não chega lá: {} (nível {})",
+                linha.en,
+                linha.lvl
+            );
+        }
+    }
+
+    #[test]
+    fn o_nivel_minimo_nao_tira_o_tipo_da_pool() {
+        for (data, ilvl) in [(arco(), 82), (anel(), 82), (anel(), 60)] {
+            let topo = topo_por_tipo(&data, ilvl);
+            let item = raro_vazio(&data, ilvl);
+            let sem_minimo = eligible_rows(&item, &data, PoolOpts::default());
+            for minimo in [35, 44, 50, 70] {
+                let com_minimo = eligible_rows(&item, &data, PoolOpts { min_lvl: minimo, ..PoolOpts::default() });
+                // Os mesmos tipos, com e sem o mínimo.
+                let tipos = |linhas: &[&CraftRow]| -> HashSet<String> {
+                    linhas.iter().map(|linha| mod_type(linha).into_owned()).collect()
+                };
+                assert_eq!(tipos(&sem_minimo), tipos(&com_minimo), "{} iLvl {ilvl}, mínimo {minimo}", data.slug);
+                for linha in &com_minimo {
+                    let do_tipo = topo[mod_type(linha).as_ref()];
+                    assert!(
+                        linha.lvl >= minimo || (do_tipo < minimo && linha.lvl == do_tipo),
+                        "{}: {} (nível {}) com mínimo {minimo}",
+                        data.slug,
+                        linha.en,
+                        linha.lvl
+                    );
+                }
             }
         }
+        // O caso que mudou: no arco, o Attack Speed vai só até o nível 37. Na Perfect Exalted (mínimo 50), antes ele
+        // sumia da pool; agora fica, só com o tier de nível 37.
+        let data = arco();
+        let item = raro_vazio(&data, 82);
+        let com_minimo = eligible_rows(&item, &data, PoolOpts { min_lvl: moeda("exalt:perfect").min_lvl, ..PoolOpts::default() });
+        let velocidade: Vec<u32> = com_minimo
+            .iter()
+            .filter(|linha| linha.en.contains("increased Attack Speed"))
+            .map(|linha| linha.lvl)
+            .collect();
+        assert_eq!(velocidade, vec![37], "o Attack Speed do arco fica na Perfect Exalted, no tier mais alto");
+    }
+
+    #[test]
+    fn moeda_com_nivel_minimo_recusa_item_de_nivel_baixo() {
+        let data = arco();
+        let mut rnd = lcg();
+        let normal = |ilvl: u32| CraftItem { ilvl, ..novo_item(&data) };
+        let perfeita = moeda("transmute:perfect");
+        let resultado = apply(&normal(69), &data, perfeita, &[], &mut rnd);
+        assert_eq!(
+            resultado,
+            ApplyResult::Err(ApplyError { key: "craft.err.ilvlLow", n: Some(70) }),
+            "a Perfect Transmutation pede item de nível 70"
+        );
+        assert!(apply(&normal(70), &data, perfeita, &[], &mut rnd).is_ok());
+        // A Greater Exalted (mínimo 35) num raro de nível 34 também recusa; a comum serve.
+        let raro = raro_vazio(&data, 34);
+        assert_eq!(why_not(&raro, &data, moeda("exalt:greater"), &[]).map(|erro| erro.n), Some(Some(35)));
+        assert!(why_not(&raro, &data, moeda("exalt"), &[]).is_none());
+        // O osso Ancient (piso 40, das opções da revelação) continua servindo abaixo do 40.
+        let ancient = bone_materials(&data)
+            .into_iter()
+            .find(|osso| osso.name.starts_with("Ancient"))
+            .expect("tem o Ancient");
+        assert_ne!(why_not(&raro, &data, &ancient, &[]).map(|erro| erro.key), Some("craft.err.ilvlLow"));
     }
 
     #[test]

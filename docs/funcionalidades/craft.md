@@ -79,7 +79,7 @@ Material que não serve para o item agora fica apagado, com o **motivo escrito e
 | Annulment | mágico ou raro: tira 1 (não fraturado). Mágico que fica sem modificador volta a normal |
 | Divine | rola de novo os valores de todos os modificadores (precisa de pelo menos um) |
 | Fracturing | raro com 4 ou mais modificadores e nenhum fraturado: fratura 1, que não sai mais. Nunca cai no profanado não revelado |
-| Greater / Perfect | só rolam modificadores a partir de um nível mínimo: Transmutation e Augmentation 44 / 70; Regal, Chaos e Exalted 35 / 50 (valores do PoE2DB) |
+| Greater / Perfect | só rolam modificadores a partir de um nível mínimo: Transmutation e Augmentation 44 / 70; Regal, Chaos e Exalted 35 / 50 (valores do PoE2DB). **O mínimo nunca tira um tipo da pool:** o tipo sem nenhum tier que chegue lá fica com o tier mais alto que o item pode ter (PoE2DB, página Minimum Modifier Level). Em item de nível abaixo do mínimo, a moeda é recusada ("o item precisa de nível 70 ou mais"). Até 08/12/2026 o tipo saía da pool inteira (na Perfect Exalted, o arco de nível 82 perdia 3 de 21 famílias, entre elas o Attack Speed; o anel, 7 de 31), e o item de nível baixo dava "pool vazia" |
 | Profanar (ossos) | raro com vaga: põe **1 modificador profanado não revelado**, que ocupa a vaga. Um profanado por item, revelado ou não. O osso depende do grupo da classe: Rings, Amulets e Belts = **Collarbone**; armas = **Jawbone**; o resto (armaduras, Shields, Bucklers, Foci, Quivers) = **Rib**. **Gnawed** só em item de iLvl até 64; **Preserved** sem limite; **Ancient** só dá opções de nível 40 para cima na revelação |
 | Revelar | clicar na linha do profanado no item abre **3 opções**, sem custo, do lado da vaga e de famílias que o item ainda não tem. Saem dos modificadores **comuns** da classe (os mesmos de um Exalted: pelo nível do item e acima do piso do osso) e dos **exclusivos** da profanação (Amanamu, Kurgal, Ulaman; todos de nível 65). O revelado continua profanado (o Omen of Light ainda o tira). Com presságio de lorde, os exclusivos dos outros dois lordes ficam de fora da revelação (poe2wiki, Omen of the Liege) |
 | Altered Collarbone | só em Rings, Amulets e Belts (as classes com a fonte Otherworldly): como o Collarbone, e a revelação também oferece modificadores **Otherworldly** |
@@ -95,8 +95,11 @@ item" vem da prática do jogo; com um modificador de criação no item, se o jog
 bancada) ou troca o modificador antigo pelo novo (a regra "um por item" é das notas da 0.5, citadas no fórum oficial); o número de não revelados do Putrefaction; o osso de cada classe nova (Bucklers, Foci e Quivers
 usam o Rib).
 
-**Sorteio** (`eligible_rows` e `pick_weighted`): entram as linhas com peso, nível ≤ iLvl, nível ≥ mínimo do material, família
-ainda fora do item e vaga no lado (mágico 1 + 1, raro 3 + 3). A chance é o peso dividido pela soma dos pesos. Nos dados de hoje
+**Sorteio** (`eligible_rows` e `pick_weighted`): entram as linhas com peso, nível ≤ iLvl, nível ≥ mínimo do material (ou o
+tier mais alto do tipo, quando nenhum tier dele chega ao mínimo), família ainda fora do item e vaga no lado (mágico 1 + 1,
+raro 3 + 3). A exceção do mínimo é por **tipo** ("Família e tipo", abaixo), porque o texto do PoE2DB fala em "Modifier
+type"; o poe2-craftsim, simulador aberto usado na comparação de 08/12/2026, faz por família. O piso do osso Ancient (40)
+continua cortando sem exceção, porque o PoE2DB não diz se ela vale para a revelação. A chance é o peso dividido pela soma dos pesos. Nos dados de hoje
 os prefixos do arco somam 44755, o mesmo total que o PoE2DB e o Craft of Exile mostravam no estudo de 30/11/2026. O tier T1 é o
 de maior nível do tipo de modificador.
 
@@ -273,6 +276,7 @@ formato de arquivo.
 | `rotulo_da_classe_e_o_nome_do_jogo` | `gde-core/src/craft.rs` | **Os dois idiomas do jogo:** toda classe tem nome oficial em português no `names-pt.json`, e o rótulo começa pelo nome oficial em inglês e em português |
 | `toda_classe_revela_prefixo_e_sufixo` | `gde-core/src/craft.rs` | A revelação dá 3 opções de famílias diferentes nos dois lados |
 | `um_modificador_de_criacao_por_item` | `gde-core/src/craft.rs` | Com um modificador de essência no arco, outra Perfect e um Alloy são recusados; sem ele, os dois servem |
+| `o_nivel_minimo_nao_tira_o_tipo_da_pool` · `moeda_com_nivel_minimo_recusa_item_de_nivel_baixo` | `gde-core/src/craft.rs` | Com os mínimos 35, 44, 50 e 70, no arco e no anel, a pool tem os mesmos tipos que sem mínimo, e abaixo do mínimo só o tier mais alto do tipo (o Attack Speed do arco fica na Perfect Exalted, no nível 37); a Perfect Transmutation recusa item de nível 69 e serve no 70, e o osso Ancient não é recusado |
 | `os_soquetes_seguem_a_base` · `os_soquetes_trocam_com_a_base` | `gde-core/src/craft.rs` · `craft_bench.rs` | As bases com "Has 3 Sockets" têm 3; Corona Amulet, Grasping Ring e Stalking Belt têm 1, com os soquetáveis do elmo, das luvas e das botas; as outras bases seguem a classe; trocar a base troca os encaixes e a aba |
 | `toda_aba_moeda_e_fluxo_tem_icone` | `gde-core/src/craft_bench.rs` | Toda aba de material da classe tem ícone |
 | `cada_tipo_da_familia_tem_a_propria_linha_na_pool` · `o_tier_e_contado_por_tipo` · `o_tipo_no_item_bloqueia_os_irmaos_da_familia` | `gde-core/src/craft.rs` | Família e tipo (acima), com Wands, Amulets, Belts, Body Armours, Staves e Crossbows |
@@ -329,7 +333,8 @@ Continua: os Fluxes e os ossos não têm nome em português nos dados (ficam em 
 
 Nenhuma regra da bancada foi conferida dentro do jogo. Em especial: o Flux, o Alchemy com presságio de lado, "1 profanado
 por item", a essência ou o Alloy num item que já tem modificador de criação, os encaixes do Corona Amulet, do Grasping
-Ring e do Stalking Belt, o Putrefaction, as combinações de presságios (Sinistral com Dextral recusa a moeda ou desativa o anterior — as
+Ring e do Stalking Belt, o nível mínimo das Greater e Perfect (a exceção por tipo e não por família; a recusa em item de
+nível baixo; se o osso Ancient também tem a exceção), o Putrefaction, as combinações de presságios (Sinistral com Dextral recusa a moeda ou desativa o anterior — as
 fontes discordam —; dois lordes; Putrefaction com Necromancy ou lorde; Light com Greater ou com lado; o presságio de outra
 moeda ficar ativo), o osso e os encaixes das classes novas, a frequência dos exclusivos na revelação e o que as
 influências fazem. Clique e rolagem com a mão: [../TESTES_PENDENTES.md](../TESTES_PENDENTES.md), seção 5.

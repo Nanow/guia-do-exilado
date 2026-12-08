@@ -680,12 +680,47 @@ pub fn flux(id: &str) -> Option<&'static Material> {
     FLUXES.iter().find(|material| material.id == id)
 }
 
-/// Quantos soquetes a classe tem.
+/// A bijuteria que conta o soquetável como outra peça ("This item gains bonuses from Socketed Items as though it was a
+/// Helmet": Corona Amulet, Grasping Ring, Stalking Belt): a classe de onde vêm os efeitos das runas nela. Nos dados, os
+/// soquetáveis são os mesmos nas seis combinações de atributo da peça (126 nos elmos, 114 nas botas, 116 nas luvas).
+fn socketed_as(base: &CraftBase) -> Option<&'static str> {
+    const PECAS: &[(&str, &str)] = &[("a Helmet", "Helmets_str"), ("Boots", "Boots_str"), ("Gloves", "Gloves_str")];
+    base.implicit.iter().find_map(|linha| {
+        let (_, peca) = linha.split_once("Socketed Items as though it was ")?;
+        PECAS
+            .iter()
+            .find(|(nome, _)| peca.trim() == *nome)
+            .map(|(_, slug)| *slug)
+    })
+}
+
+/// Os soquetes que o implícito da base dá ("Has 3 Sockets": a Runemastered Spiritbone Crown e as Kalguuran
+/// Forgehammer).
+fn implicit_sockets(base: &CraftBase) -> Option<u32> {
+    base.implicit.iter().find_map(|linha| {
+        let resto = linha.trim().strip_prefix("Has ")?;
+        let numero = resto
+            .strip_suffix(" Sockets")
+            .or_else(|| resto.strip_suffix(" Socket"))?;
+        numero.trim().parse().ok()
+    })
+}
+
+/// Quantos soquetes a base pode ter.
 ///
-/// Expansão de 02/12/2026: as classes novas seguem a regra do jogo — armadura de corpo e arma de duas mãos com até
-/// dois, as outras armaduras e armas de uma mão com um —, e só têm soquete as classes em que o PoE2DB lista algum
-/// soquetável (bijuterias e aljavas não têm). **Não conferido dentro do jogo** para cada classe nova.
-pub fn max_sockets(data: &CraftClassData) -> u32 {
+/// Manda o implícito da base ("Has 3 Sockets"). A bijuteria que conta o soquetável como outra peça tem **um** (o PoE2DB
+/// não diz quantos; **não conferido no jogo**). O resto segue a classe, pela regra do jogo — armadura de corpo e arma de
+/// duas mãos com até dois, as outras armaduras e armas de uma mão com um —, e só têm soquete as classes em que o PoE2DB
+/// lista algum soquetável (bijuterias e aljavas não têm). **Não conferido dentro do jogo** para cada classe de
+/// 02/12/2026. A corrupção, que pode dar um soquete a mais, não existe na bancada. Até 08/12/2026 o número era só o da
+/// classe, e as bases do implícito ficavam com um (ou nenhum).
+pub fn max_sockets(data: &CraftClassData, base: &CraftBase) -> u32 {
+    if let Some(soquetes) = implicit_sockets(base) {
+        return soquetes;
+    }
+    if socketed_as(base).is_some() {
+        return 1;
+    }
     let por_tipo = match data.kind.as_str() {
         "body" | "bow" | "crossbow" | "quarterstaff" | "twomace" | "staff" | "talisman" => 2,
         "shield" | "helmet" | "gloves" | "boots" | "buckler" | "focus" | "onemace" | "spear" | "wand" | "sceptre" => 1,
@@ -733,9 +768,14 @@ pub fn class_label(info: &CraftClassInfo, game_pt: bool, pt: impl Fn(&str) -> Op
     format!("{nome} ({})", atributos.join("/"))
 }
 
-/// Os soquetáveis da classe, um material por efeito.
-pub fn socket_materials(data: &CraftClassData) -> Vec<Material> {
-    data.sockets
+/// Os soquetáveis que servem na base, um material por efeito: os da classe, ou, na bijuteria que conta o soquetável
+/// como outra peça, os dessa peça, com os efeitos dela.
+pub fn socket_materials(data: &CraftClassData, base: &CraftBase) -> Vec<Material> {
+    let emprestada = socketed_as(base).and_then(class_data);
+    emprestada
+        .as_ref()
+        .unwrap_or(data)
+        .sockets
         .iter()
         .enumerate()
         .map(|(posicao, soquete)| {
@@ -2815,9 +2855,10 @@ mod testes {
     fn soquetes_enchem_e_depois_recusam() {
         let data = arco();
         let mut rnd = lcg();
-        let soquetaveis = socket_materials(&data);
+        let base = novo_item(&data).base;
+        let soquetaveis = socket_materials(&data, &base);
         assert!(soquetaveis.len() > 20);
-        assert_eq!(max_sockets(&data), 2);
+        assert_eq!(max_sockets(&data, &base), 2);
 
         let mut item = novo_item(&data);
         for _ in 0..2 {
@@ -2837,6 +2878,60 @@ mod testes {
             apply(&sem_soquete, &data, &soquetaveis[0], &[], &mut rnd).key(),
             Some("craft.err.noSockets")
         );
+    }
+
+    #[test]
+    fn os_soquetes_seguem_a_base() {
+        let base = |slug: &str, nome: &str| {
+            let data = class_data(slug).unwrap_or_else(|| panic!("{slug} abre"));
+            let base = data
+                .bases
+                .iter()
+                .find(|base| base.name == nome)
+                .unwrap_or_else(|| panic!("{slug} tem a base {nome}"))
+                .clone();
+            (data, base)
+        };
+        // O implícito "Has 3 Sockets" passa por cima da classe (elmo e maça de uma mão têm um).
+        for (slug, nome) in [
+            ("Helmets_str_int", "Runemastered Spiritbone Crown"),
+            ("One_Hand_Maces", "Kalguuran Forgehammer"),
+            ("One_Hand_Maces", "Runeforged Kalguuran Forgehammer"),
+        ] {
+            let (data, base) = base(slug, nome);
+            assert_eq!(max_sockets(&data, &base), 3, "{nome}");
+        }
+        let (data, comum) = base("Helmets_str_int", "Runemastered Spiritbone Crown");
+        let outra = data
+            .bases
+            .iter()
+            .find(|base| base.implicit.iter().all(|linha| !linha.contains("Socket")))
+            .expect("o elmo tem base sem o implícito");
+        assert_eq!(max_sockets(&data, outra), 1, "as outras bases seguem a classe");
+        assert!(!socket_materials(&data, &comum).is_empty());
+
+        // A bijuteria que conta a runa como outra peça: um soquete, com os soquetáveis (e os efeitos) dessa peça.
+        let elmo = class_data("Helmets_str").expect("Helmets_str abre");
+        for (slug, nome, peca) in [
+            ("Amulets", "Corona Amulet", "Helmets_str"),
+            ("Rings", "Grasping Ring", "Gloves_str"),
+            ("Belts", "Stalking Belt", "Boots_str"),
+        ] {
+            let (data, base) = base(slug, nome);
+            assert_eq!(max_sockets(&data, &base), 1, "{nome}");
+            let peca = class_data(peca).expect("a peça abre");
+            assert_eq!(socket_materials(&data, &base).len(), peca.sockets.len(), "{nome}");
+            let comum = data
+                .bases
+                .iter()
+                .find(|base| base.implicit.iter().all(|linha| !linha.contains("Socket")))
+                .expect("a classe tem base comum");
+            assert_eq!(max_sockets(&data, comum), 0, "{slug}: a base comum continua sem soquete");
+            assert!(socket_materials(&data, comum).is_empty(), "{slug}");
+        }
+        let (amuletos, corona) = base("Amulets", "Corona Amulet");
+        let runas = socket_materials(&amuletos, &corona);
+        assert_eq!(runas[0].socket.as_ref(), elmo.sockets.first(), "o efeito é o do elmo");
     }
 
     /// Anel com duas resistências: o fluxo converte as duas, como diz o texto do jogo.
@@ -3161,7 +3256,7 @@ mod testes {
                 rarity: Rarity::Normal,
                 mods: Vec::new(),
                 corrupted: false,
-                sockets: max_sockets(&data),
+                sockets: max_sockets(&data, &data.bases[0]),
                 socketed: Vec::new(),
             };
             let mut rnd = lcg();

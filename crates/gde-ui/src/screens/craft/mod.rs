@@ -405,6 +405,10 @@ impl State {
             Message::Base(name) => {
                 if let Some(bench) = &mut self.bench {
                     bench.pick_base(&name);
+                    // Os soquetes são da base: a aba deles some numa base sem soquete.
+                    if !bench.materials.tabs().contains(&self.tab) {
+                        self.tab = MatTab::Currencies;
+                    }
                 }
                 self.forget();
             }

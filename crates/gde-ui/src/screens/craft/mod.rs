@@ -303,6 +303,15 @@ impl State {
         craft::has_effect(&self.omens(), craft::Effect::Echoes)
     }
 
+    /// Material na mão e revelação aberta não andam juntos: abrir a revelação solta o material, e pegar um material
+    /// fecha a revelação. Até 08/12/2026 a revelação ficava aberta, o material mudava o item e as opções velhas
+    /// continuavam clicáveis (uma delas podia ser de uma família que o material acabara de pôr).
+    fn close_reveal_if_holding(&mut self) {
+        if self.selected.is_some() {
+            self.revealing = None;
+        }
+    }
+
     /// Soltar tudo o que dependia do item de antes.
     fn forget(&mut self) {
         self.selected = None;
@@ -364,7 +373,9 @@ impl State {
     fn odds_key(&self) -> String {
         let (Some(bench), Some(selected)) = (&self.bench, &self.selected) else { return String::new() };
         let item = &bench.item;
-        let uids: Vec<u64> = item.mods.iter().map(|m| m.uid).collect();
+        // O fraturado entra na chave: o Fracturing (e o desfazer dele) muda o que o Chaos pode tirar sem trocar os
+        // uids. Até 08/12/2026, depois do Ctrl+Z num Fracturing, as Chances do Chaos ficavam com o item de antes.
+        let uids: Vec<(u64, bool)> = item.mods.iter().map(|m| (m.uid, m.fractured)).collect();
         let mut targets: Vec<&String> = self.targets.iter().collect();
         targets.sort();
         format!(
@@ -416,6 +427,8 @@ impl State {
                 self.ilvl_text = value.chars().filter(char::is_ascii_digit).take(3).collect();
                 if let (Ok(n), Some(bench)) = (self.ilvl_text.parse::<u32>(), &mut self.bench) {
                     bench.set_ilvl(n);
+                    // As opções da revelação dependem do nível do item.
+                    self.revealing = None;
                 }
             }
             Message::Sockets(n) => {
@@ -432,12 +445,14 @@ impl State {
             Message::Tab(tab) => self.tab = tab,
             Message::Pick(id) => {
                 self.selected = if self.selected.as_deref() == Some(id.as_str()) { None } else { Some(id) };
+                self.close_reveal_if_holding();
             }
             Message::PickGroup(key) => {
                 let group = self.bench.as_ref().and_then(|b| b.materials.groups(self.tab).into_iter().find(|g| g.key == key));
                 if let Some(group) = group {
                     let holding = self.selected.as_deref().is_some_and(|id| group.list.iter().any(|m| m.id == id));
                     self.selected = if holding { None } else { group.main().map(|m| m.id.clone()) };
+                    self.close_reveal_if_holding();
                 }
             }
             Message::Omen(id) => craft::toggle_omen(&mut self.omens, id),
@@ -543,6 +558,8 @@ impl State {
             }
             Ok(applied) => {
                 let lang = mod_lang(view);
+                // O item mudou: opções de revelação sorteadas antes não valem mais.
+                self.revealing = None;
                 self.flash = craft_bench::flashed(&bench.item, &applied);
                 self.fresh = applied.added.iter().map(|m| m.uid).collect();
                 self.flash_until = Some(now + FLASH);
@@ -1196,6 +1213,36 @@ mod testes {
         assert!(state.toast.as_ref().is_some_and(|t| t.ok));
     }
 
+    /// A revelação não fica aberta com um material na mão: as opções eram sorteadas para o item de antes, e um
+    /// Exalted aplicado por baixo dela podia trazer a família de uma delas (o defeito de 08/12/2026).
+    #[test]
+    fn pegar_material_ou_mudar_o_nivel_fecha_a_revelacao() {
+        let mut state = State::default();
+        manda(&mut state, Message::Pick("alchemy".into()));
+        manda(&mut state, Message::Apply);
+        manda(&mut state, Message::Pick("annul".into()));
+        manda(&mut state, Message::Apply);
+        let osso = bancada(&state).materials.bones[1].id.clone();
+        manda(&mut state, Message::Pick(osso));
+        manda(&mut state, Message::Apply);
+        assert!(bancada(&state).unrevealed(), "{:?}", state.toast);
+
+        manda(&mut state, Message::OpenReveal);
+        assert!(state.revealing.is_some());
+        manda(&mut state, Message::Pick("exalt".into()));
+        assert!(state.revealing.is_none(), "pegar a moeda fecha a revelação");
+        manda(&mut state, Message::Cancel);
+
+        manda(&mut state, Message::OpenReveal);
+        manda(&mut state, Message::PickGroup("Exalt".into()));
+        assert!(state.revealing.is_none(), "pela linha do material também");
+        manda(&mut state, Message::Cancel);
+
+        manda(&mut state, Message::OpenReveal);
+        manda(&mut state, Message::Ilvl("60".into()));
+        assert!(state.revealing.is_none(), "o nível do item muda as opções");
+    }
+
     #[test]
     fn trocar_de_classe_de_base_nivel_e_soquete() {
         let mut state = State::default();
@@ -1295,6 +1342,25 @@ mod testes {
         assert!(state.targets.is_empty());
         manda(&mut state, Message::Class("Rings".into()));
         assert!(state.odds.is_none() && state.targets.is_empty(), "outra classe, outra conta");
+    }
+
+    /// Desfazer um Fracturing não muda os uids, mas muda o que o Chaos pode tirar: as chances são refeitas. Até
+    /// 08/12/2026 ficavam as do item fraturado.
+    #[test]
+    fn desfazer_o_fracturing_refaz_as_chances() {
+        let mut state = State::default();
+        manda(&mut state, Message::Pick("alchemy".into()));
+        manda(&mut state, Message::Apply);
+        manda(&mut state, Message::Pick("fracture".into()));
+        manda(&mut state, Message::Apply);
+        assert!(bancada(&state).item.mods.iter().any(|m| m.fractured), "{:?}", state.toast);
+        manda(&mut state, Message::Pick("chaos".into()));
+        let fraturado = state.odds.clone().expect("o Chaos serve");
+        manda(&mut state, Message::Undo);
+        let chaos = bancada(&state).materials.find("chaos").cloned().unwrap();
+        let agora = bancada(&state).odds(&chaos, &[], &state.targets);
+        assert_ne!(Some(fraturado), agora, "o item mudou, a conta também");
+        assert_eq!(state.odds, agora, "as chances são as do item de agora");
     }
 
     /// Todas as abas de material, as três da direita e as de origem desenham, nos dois idiomas, com o jogo nos dois

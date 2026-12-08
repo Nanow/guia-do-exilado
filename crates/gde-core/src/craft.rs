@@ -1778,6 +1778,10 @@ pub fn reveal_options<'d>(
 }
 
 /// Revela: troca o não revelado pela opção escolhida, com valores rolados na hora.
+///
+/// `None` quando a opção não cabe mais: outro lado, ou uma família que o item já tem. A opção pode ter ficado velha
+/// (até 08/12/2026, um material usado com a revelação aberta podia trazer a família de uma das opções, e o item
+/// ficava com dois modificadores da mesma família).
 pub fn reveal(
     src: &CraftItem,
     row: &CraftRow,
@@ -1788,7 +1792,12 @@ pub fn reveal(
         .mods
         .iter()
         .position(|modificador| modificador.unrevealed)?;
-    if item.mods[posicao].row.gen != row.gen {
+    let repetida = item
+        .mods
+        .iter()
+        .enumerate()
+        .any(|(outra, modificador)| outra != posicao && modificador.row.fam == row.fam);
+    if item.mods[posicao].row.gen != row.gen || repetida {
         return None;
     }
     let modificador = CraftMod {
@@ -1848,7 +1857,28 @@ pub fn pool_groups(
 ) -> (Vec<PoolGroup>, f64) {
     let elegiveis = eligible_rows(item, data, opts);
     let total: f64 = elegiveis.iter().map(|linha| linha.w).sum();
-    let por_id: HashSet<&str> = elegiveis.iter().map(|linha| linha.id.as_str()).collect();
+    let chances: HashMap<&str, f64> = if total > 0.0 {
+        elegiveis.iter().map(|linha| (linha.id.as_str(), linha.w / total)).collect()
+    } else {
+        HashMap::new()
+    };
+    pool_groups_with(item, data, &chances)
+}
+
+/// Como [`pool_groups`], com a chance de cada linha já contada (pelo id; o id é único nas linhas da classe). Serve
+/// quando a chance não é só o peso sobre o peso da pool: o Chaos tira um antes de pôr ([`crate::craft_odds`]). O total
+/// devolvido é o peso das linhas que podem sair.
+pub fn pool_groups_with(
+    item: &CraftItem,
+    data: &CraftClassData,
+    chances: &HashMap<&str, f64>,
+) -> (Vec<PoolGroup>, f64) {
+    let total: f64 = data
+        .mods
+        .iter()
+        .filter(|linha| linha.w > 0.0 && chances.get(linha.id.as_str()).is_some_and(|chance| *chance > 0.0))
+        .map(|linha| linha.w)
+        .sum();
     let no_item: HashSet<Cow<'_, str>> = item
         .mods
         .iter()
@@ -1875,12 +1905,7 @@ pub fn pool_groups(
                 total: 0.0,
             }
         });
-        let pode = por_id.contains(linha.id.as_str());
-        let chance = if pode && total > 0.0 {
-            linha.w / total
-        } else {
-            0.0
-        };
+        let chance = chances.get(linha.id.as_str()).copied().unwrap_or(0.0);
         grupo.rows.push((linha.clone(), chance));
         grupo.chance += chance;
         grupo.total += linha.w;
@@ -2748,6 +2773,21 @@ mod testes {
                 assert_eq!(posto.src, ModSource::Desecrated, "{slug}: continua profanado");
             }
         }
+    }
+
+    /// A opção que ficou velha não entra: o defeito de 08/12/2026 punha no item uma família que ele já tinha (um
+    /// Exalted usado com a revelação aberta trazia a família de uma das opções).
+    #[test]
+    fn a_revelacao_recusa_familia_que_o_item_ja_tem() {
+        let data = arco();
+        let mut rnd = lcg();
+        let preserved = &bone_materials(&data)[1];
+        let profanado = profanar(&data, &raro_vazio(&data, 82), preserved, Side::Suffix, &mut rnd);
+        let opcao = reveal_options(&profanado, &data, &mut rnd)[0].clone();
+        let mut com_a_familia = profanado.clone();
+        com_a_familia.mods.push(make_mod(&opcao, &mut rnd, ModSource::Explicit));
+        assert!(reveal(&com_a_familia, &opcao, &mut rnd).is_none(), "a família já está no item");
+        assert!(reveal(&profanado, &opcao, &mut rnd).is_some(), "sem ela, a opção serve");
     }
 
     #[test]

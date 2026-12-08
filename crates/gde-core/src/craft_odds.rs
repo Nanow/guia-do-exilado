@@ -16,6 +16,8 @@
 //!   [`craft::apply`] roda [`TRIALS`] vezes com um gerador fixo — o resultado é sempre o mesmo para o mesmo item, e o
 //!   erro fica em torno de 1 ponto percentual.
 //!
+//! A aba Pool usa a mesma conta fechada ([`row_chances`]), linha por linha, para as duas abas não discordarem.
+//!
 //! Tudo é função pura (sem iced, sem disco): a tela só pede e desenha.
 
 use std::collections::{HashMap, HashSet};
@@ -117,38 +119,71 @@ pub fn odds_for_targets(
     // Só os presságios desta moeda contam; os outros ficam na mão, sem efeito aqui.
     let omens = craft::omens_for_action(omens, mat.action);
     let omens = omens.as_slice();
-    let tem = |efeito: Effect| craft::has_effect(omens, efeito);
-    let lado = craft::side_of(omens);
     let tiers = tier_map(data);
-    let fechada = |item: &CraftItem, opts: PoolOpts, same_tag: bool| {
-        let pool = pool(item, data, opts, same_tag);
-        single_add(&pool, &tiers)
-    };
-    let odds = match mat.action {
+    let varios = mat.action == Action::Alchemy || (mat.action == Action::Exalt && craft::has_effect(omens, Effect::Greater));
+    if varios {
+        return Some(sampled(item, data, mat, omens, targets, &tiers));
+    }
+    let mut tally = Tally::default();
+    for (linha, chance) in exact_rows(item, data, mat, omens)? {
+        tally.add(linha, chance, &tiers);
+    }
+    let odds = tally.finish(true, 1);
+    let hit = odds.any_of(targets);
+    Some((odds, hit))
+}
+
+/// A chance de cada linha da pool (pelo id) entrar na próxima adição com `mat` e os presságios ativos, pela mesma
+/// conta fechada das Chances: é o que a aba Pool mostra. O Chaos conta a pool que sobra depois de tirar um (e o lado
+/// do Erasure diz o que sai, não o que entra); o lado do Exalted e o Homogenising valem. Com o Omen of Greater
+/// Exaltation, é a chance do primeiro dos dois. `None` quando o material não serve agora ou não põe um modificador só
+/// da pool (Alchemy, essência, profanação...).
+pub fn row_chances<'d>(
+    item: &CraftItem,
+    data: &'d CraftClassData,
+    mat: &Material,
+    omens: &[&Omen],
+) -> Option<HashMap<&'d str, f64>> {
+    if craft::why_not(item, data, mat, omens).is_some() {
+        return None;
+    }
+    let omens = craft::omens_for_action(omens, mat.action);
+    let mut chances: HashMap<&'d str, f64> = HashMap::new();
+    for (linha, chance) in exact_rows(item, data, mat, &omens)? {
+        *chances.entry(linha.id.as_str()).or_default() += chance;
+    }
+    Some(chances)
+}
+
+/// As linhas que podem entrar e a chance de cada uma, quando o material põe **um** modificador da pool:
+/// Transmutation, Augmentation, Regal, Exalted (com o lado e o Homogenising; com o Greater, o primeiro dos dois) e
+/// Chaos. `omens` já são só os desta moeda. `None` para os outros materiais. A mesma linha pode vir mais de uma vez
+/// (no Chaos, uma por modificador que pode sair): as chances se somam.
+fn exact_rows<'d>(
+    item: &CraftItem,
+    data: &'d CraftClassData,
+    mat: &Material,
+    omens: &[&Omen],
+) -> Option<Vec<(&'d CraftRow, f64)>> {
+    let tem = |efeito: Effect| craft::has_effect(omens, efeito);
+    let opts = |side: Option<Side>| PoolOpts { min_lvl: mat.min_lvl, side, rarity: None };
+    let linhas = match mat.action {
         Action::Transmute => {
             let mut magico = item.clone();
             magico.rarity = Rarity::Magic;
-            fechada(&magico, PoolOpts { min_lvl: mat.min_lvl, side: None, rarity: None }, false)
+            single_add(&pool(&magico, data, opts(None), false))
         }
-        Action::Augment => fechada(item, PoolOpts { min_lvl: mat.min_lvl, side: None, rarity: None }, false),
+        Action::Augment => single_add(&pool(item, data, opts(None), false)),
         Action::Regal => {
             let mut raro = item.clone();
             raro.rarity = Rarity::Rare;
-            fechada(&raro, PoolOpts { min_lvl: mat.min_lvl, side: None, rarity: None }, false)
+            single_add(&pool(&raro, data, opts(None), false))
         }
-        Action::Exalt if !tem(Effect::Greater) => fechada(
-            item,
-            PoolOpts { min_lvl: mat.min_lvl, side: lado, rarity: None },
-            tem(Effect::Homogenising),
-        ),
-        Action::Chaos => chaos(item, data, mat, lado, tem(Effect::Whittling), &tiers),
-        Action::Alchemy | Action::Exalt => {
-            return Some(sampled(item, data, mat, omens, targets, &tiers));
-        }
+        Action::Exalt => single_add(&pool(item, data, opts(craft::side_of(omens)), tem(Effect::Homogenising))),
+        Action::Chaos => chaos(item, data, mat, craft::side_of(omens), tem(Effect::Whittling)),
         _ => return None,
     };
-    let hit = odds.any_of(targets);
-    Some((odds, hit))
+    Some(linhas)
 }
 
 /// A pool de um sorteio, com o filtro do Homogenising (só quem divide etiqueta com o que o item já tem; sem
@@ -202,27 +237,23 @@ impl Tally {
 }
 
 /// Um modificador só: a chance de cada linha é o peso dela sobre o peso da pool.
-fn single_add(pool: &[&CraftRow], tiers: &craft::TierMap) -> Odds {
-    let mut tally = Tally::default();
+fn single_add<'d>(pool: &[&'d CraftRow]) -> Vec<(&'d CraftRow, f64)> {
     let total: f64 = pool.iter().map(|linha| linha.w).sum();
-    if total > 0.0 {
-        for linha in pool {
-            tally.add(linha, linha.w / total, tiers);
-        }
+    if total <= 0.0 {
+        return Vec::new();
     }
-    tally.finish(true, 1)
+    pool.iter().map(|linha| (*linha, linha.w / total)).collect()
 }
 
 /// Chaos: tira um (sorteado entre os removíveis do lado do presságio, ou o de nível mais baixo com o Whittling) e põe
 /// um da pool que sobra. Cada saída possível é uma parcela.
-fn chaos(
+fn chaos<'d>(
     item: &CraftItem,
-    data: &CraftClassData,
+    data: &'d CraftClassData,
     mat: &Material,
     lado: Option<Side>,
     whittling: bool,
-    tiers: &craft::TierMap,
-) -> Odds {
+) -> Vec<(&'d CraftRow, f64)> {
     let candidatos: Vec<usize> = item
         .mods
         .iter()
@@ -236,21 +267,14 @@ fn chaos(
         _ => candidatos,
     };
     let cada = 1.0 / candidatos.len().max(1) as f64;
-    let saidas: Vec<(usize, f64)> = candidatos.iter().map(|&posicao| (posicao, cada)).collect();
-    let mut tally = Tally::default();
-    for (posicao, chance_de_sair) in saidas {
+    let mut linhas = Vec::new();
+    for posicao in candidatos {
         let mut sem = item.clone();
         sem.mods.remove(posicao);
         let pool = pool(&sem, data, PoolOpts { min_lvl: mat.min_lvl, side: None, rarity: None }, false);
-        let total: f64 = pool.iter().map(|linha| linha.w).sum();
-        if total <= 0.0 {
-            continue;
-        }
-        for linha in pool {
-            tally.add(linha, chance_de_sair * linha.w / total, tiers);
-        }
+        linhas.extend(single_add(&pool).into_iter().map(|(linha, chance)| (linha, cada * chance)));
     }
-    tally.finish(true, 1)
+    linhas
 }
 
 /// Gerador fixo do sorteio repetido (xorshift64*): o mesmo item dá sempre o mesmo resultado, e o teste confere.

@@ -19,7 +19,11 @@ item, análise) e a faixa do gasto.
    nível mais alto. Trocar a base recomeça o item; trocar o iLvl vale para o item de agora, sem apagar o que já foi feito.
    Bases com encaixe têm o campo **Encaixes** (− e +; "Sockets" com o jogo em inglês), até o máximo da base. O botão redondo (↻,
    "Reiniciar") volta ao item normal, sem histórico e sem gasto. **Copiar item** põe o item na área de transferência, em
-   texto no formato que o jogo copia, sempre em inglês. Na janela estreita, a frase embaixo do título some, para a bancada
+   texto no formato que o jogo copia, sempre em inglês: uma linha de nome no item normal e no mágico (o mágico com os
+   afixos), nome e base no raro (o nome é a própria base: a bancada não sorteia nome), o nível, as runas, os implícitos da
+   base (`... (implicit)`), os modificadores e, no item corrompido, `Corrupted`. A bancada não rola o implícito: o que tem
+   faixa sai com ela (`+(10-15) to Strength (implicit)`). Até 08/12/2026 o normal e o mágico repetiam a base numa segunda
+   linha, e os implícitos e o `Corrupted` não saíam. Na janela estreita, a frase embaixo do título some, para a bancada
    não perder altura.
 2. Na coluna da esquerda, escolhe o **tipo de material** na trilha de ícones (Moedas — o nome segue o idioma do jogo —,
    Essências, Profanar, Ligas, Fluxes, Encaixes e Presságios; Ligas e Encaixes só nas classes que têm) e o **material** na
@@ -42,11 +46,16 @@ item, análise) e a faixa do gasto.
    nenhum campo de texto está usando a tecla.
 5. O profanado por revelar aparece no item em cobre; clicar nele abre a **revelação logo embaixo dele**, com as 3 opções
    (o lorde ou o tier de cada uma) e, com o Presságio dos Ecos Abissais entre os ativos, o botão de rerrolar as opções.
+   Abrir a revelação solta o material da mão, e pegar um material (ou mudar o iLvl) fecha a revelação: as opções valem
+   para o item de quando foram sorteadas. A opção cuja família o item já tem é recusada. Até 08/12/2026 a revelação
+   ficava aberta com um material na mão, e um Exalted aplicado por baixo dela podia trazer a família de uma das opções:
+   revelada essa opção, o item ficava com dois modificadores da mesma família.
 6. A coluna da direita tem três abas. **Chances**: com um material na mão, a **estrela** marca tipos de modificador como
    alvo, e a caixa de cima diz, em destaque, a chance de acertar pelo menos um alvo por uso, quantos usos em média e a chance
    em 5, 10 e 20 usos (com barras); embaixo, os tipos que podem sair, do mais provável para o menos, com a chance no melhor
    tier e uma barrinha do tamanho da chance. **Pool**: cada tipo de modificador com a **chance** de cair na próxima adição,
-   com o material e os presságios escolhidos; clicar num tipo abre os tiers (tier, iLvl, peso e chance); há busca (no idioma
+   com o material e os presságios escolhidos — a mesma conta da aba Chances (ver "Chances", abaixo); clicar num tipo abre
+   os tiers (tier, iLvl, peso e chance); há busca (no idioma
    do jogo ou em inglês, em todos os tiers do tipo), filtro de prefixo e sufixo e as listas de origem (abaixo). O que é
    "tipo" está em "Família e tipo", abaixo. **Histórico**: cada passo, do mais novo para o mais
    velho, com o material e o que ele fez no item (o que entrou, o que saiu, a raridade nova, os valores rerrolados, a runa).
@@ -142,7 +151,15 @@ discordam.
 - Material que não sorteia modificador (Divine, Annulment, essência, profanação...) não tem conta.
 - Presságio de outra moeda não muda a conta; combinação inválida de presságios não tem conta (o painel diz por quê).
 - "Usos em média" é 1 dividido pela chance, recomeçando sempre do mesmo item.
-- A conta é refeita só quando a escolha muda (item, material, presságios ou alvos), na própria interface.
+- A conta é refeita só quando a escolha muda (item, material, presságios ou alvos), na própria interface. O item conta
+  também o que está fraturado: até 08/12/2026, desfazer um Fracturing deixava as chances do Chaos com o item de antes.
+- **A aba Pool usa a mesma conta fechada**, linha por linha (`craft_odds::row_chances`), então as duas abas dão o mesmo
+  número: com o Chaos, a pool que sobra depois de tirar um (o lado do Erasure diz o que sai, não o que entra); com o
+  Exalted, o lado do presságio e o Homogenising; com o Omen of Greater Exaltation, a chance do primeiro dos dois. Sem
+  conta fechada (Alchemy, material que não serve agora, nenhum material), a Pool mostra a pool da raridade que o material
+  dá, com o lado do presságio (no Alchemy, o do primeiro dos quatro). Até 08/12/2026 a Pool tinha conta própria: com o
+  Chaos num raro cheio dava 0 em tudo (contava o item antes de o Chaos tirar um), com o Erasure só deixava entrar o lado
+  do presságio, e o Homogenising não mudava nada nela.
 
 ## Gasto e cotações (`crates/gde-core/src/craft_prices.rs`; o pedido em `crates/gde-ui/src/app.rs`, `craft_prices`)
 
@@ -279,6 +296,10 @@ formato de arquivo.
 | `o_nivel_minimo_nao_tira_o_tipo_da_pool` · `moeda_com_nivel_minimo_recusa_item_de_nivel_baixo` | `gde-core/src/craft.rs` | Com os mínimos 35, 44, 50 e 70, no arco e no anel, a pool tem os mesmos tipos que sem mínimo, e abaixo do mínimo só o tier mais alto do tipo (o Attack Speed do arco fica na Perfect Exalted, no nível 37); a Perfect Transmutation recusa item de nível 69 e serve no 70, e o osso Ancient não é recusado |
 | `os_soquetes_seguem_a_base` · `os_soquetes_trocam_com_a_base` | `gde-core/src/craft.rs` · `craft_bench.rs` | As bases com "Has 3 Sockets" têm 3; Corona Amulet, Grasping Ring e Stalking Belt têm 1, com os soquetáveis do elmo, das luvas e das botas; as outras bases seguem a classe; trocar a base troca os encaixes e a aba |
 | `toda_aba_moeda_e_fluxo_tem_icone` | `gde-core/src/craft_bench.rs` | Toda aba de material da classe tem ícone |
+| `a_pool_e_as_chances_dao_o_mesmo_numero` | `gde-core/src/craft_bench.rs` | No arco, a aba Pool e a aba Chances dão a mesma chance a cada tipo, com o Chaos (raro cheio, Erasure, Whittling) e com o Homogenising |
+| `o_texto_copiado_segue_o_ctrl_c_do_jogo` | `gde-core/src/craft_bench.rs` | Uma linha de nome no normal, nome e base no raro, o implícito com a faixa e o `Corrupted`, e o leitor do app lê de volta |
+| `a_revelacao_recusa_familia_que_o_item_ja_tem` · `pegar_material_ou_mudar_o_nivel_fecha_a_revelacao` | `gde-core/src/craft.rs` · `gde-ui/src/screens/craft/mod.rs` | A opção velha não entra, e a tela fecha a revelação ao pegar um material ou mudar o iLvl |
+| `desfazer_o_fracturing_refaz_as_chances` | `gde-ui/src/screens/craft/mod.rs` | Depois do Ctrl+Z num Fracturing, as Chances do Chaos são as do item de agora |
 | `cada_tipo_da_familia_tem_a_propria_linha_na_pool` · `o_tier_e_contado_por_tipo` · `o_tipo_no_item_bloqueia_os_irmaos_da_familia` | `gde-core/src/craft.rs` | Família e tipo (acima), com Wands, Amulets, Belts, Body Armours, Staves e Crossbows |
 | `toda_base_do_craft_tem_a_figura` · `todo_nome_do_mapa_tem_o_arquivo_e_todo_arquivo_tem_nome` | `gde-ui/src/game_icons.rs` | Toda base tem a figura em `assets/icons/bases/`, e nenhum arquivo de `assets/icons/` sobra |
 
@@ -326,6 +347,12 @@ Os achados na revisão dos documentos (02/12/2026) foram corrigidos no mesmo dia
   parte.
 - As chaves sem uso `craft.class.*` e `craft.keys` saíram dos dicionários.
 
+Os achados na revisão do Craft de 08/12/2026, conferidos rodando o código, foram corrigidos no mesmo dia: a revelação
+que ficava aberta com um material na mão (item com duas da mesma família), a aba Pool com conta própria (o Chaos, o
+Erasure e o Homogenising; ver "Chances"), o "Copiar item" fora do formato do jogo (a base repetida, sem implícitos e sem
+`Corrupted`) e as chances velhas depois de desfazer um Fracturing. Duas regras ficaram em dúvida: ver "O que conferir no
+jogo".
+
 Continua: os Fluxes e os ossos não têm nome em português nos dados (ficam em inglês com o jogo em português). O PoE2DB dá
 "Fluxo Fulgente" e "Fluxo do Vazio"; os outros dois não foram procurados.
 
@@ -338,3 +365,11 @@ nível baixo; se o osso Ancient também tem a exceção), o Putrefaction, as com
 fontes discordam —; dois lordes; Putrefaction com Necromancy ou lorde; Light com Greater ou com lado; o presságio de outra
 moeda ficar ativo), o osso e os encaixes das classes novas, a frequência dos exclusivos na revelação e o que as
 influências fazem. Clique e rolagem com a mão: [../TESTES_PENDENTES.md](../TESTES_PENDENTES.md), seção 5.
+
+Duas regras ficaram em dúvida na revisão de 08/12/2026, sem fonte que as resolvesse (o poe2wiki recusa a leitura
+automática):
+
+- **Divine em modificador fraturado:** a bancada rola de novo o valor dele, como o dos outros. No PoE1 o fraturado fica
+  com o valor travado; no PoE2, não conferido.
+- **Whittling com profanado por revelar:** na bancada o não revelado tem nível 0, então o Chaos com o Omen of Whittling
+  tira sempre ele (e as Chances contam igual). Não se sabe que nível o jogo dá ao não revelado, nem se o Chaos o tira.

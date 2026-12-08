@@ -452,9 +452,19 @@ impl Bench {
             .unwrap_or_else(|| id.to_owned())
     }
 
-    /// A pool para a próxima adição, com o material escolhido: a raridade que ele dá e o lado que os presságios
-    /// ativos pedem. Porte do `pool` computado do app em Electron.
+    /// A pool para a próxima adição, com o material escolhido e os presságios ativos. Porte do `pool` computado do app
+    /// em Electron.
+    ///
+    /// Com um material que põe um modificador só da pool, a chance de cada linha é a mesma da aba Chances
+    /// ([`craft_odds::row_chances`]): o Chaos conta a pool que sobra depois de tirar um, o lado do Exalted e o
+    /// Homogenising valem. Sem essa conta (Alchemy, material que não serve agora, nenhum material), a pool da raridade
+    /// que o material dá, com o lado do presságio. Até 08/12/2026 a Pool usava o item de antes do Chaos (num raro
+    /// cheio, tudo saía com chance 0), tomava o lado do Erasure, que diz o que sai, pelo lado do que entra e ignorava o
+    /// Homogenising.
     pub fn pool(&self, mat: Option<&Material>, omens: &[&Omen]) -> (Vec<PoolGroup>, f64) {
+        if let Some(chances) = mat.and_then(|m| craft_odds::row_chances(&self.item, &self.data, m, omens)) {
+            return craft::pool_groups_with(&self.item, &self.data, &chances);
+        }
         let action = mat.map(|m| m.action);
         let adds = action.is_none_or(|a| {
             matches!(a, Action::Transmute | Action::Augment | Action::Regal | Action::Alchemy | Action::Chaos | Action::Exalt)
@@ -465,8 +475,10 @@ impl Bench {
             (Rarity::Magic, Some(Action::Regal)) => Rarity::Rare,
             (rarity, _) => rarity,
         };
-        let side = match (adds, action) {
-            (true, Some(action)) => craft::side_of(&craft::omens_for_action(omens, action)),
+        // O presságio de lado diz o que entra no Exalted e no Alchemy (o primeiro dos quatro); no Chaos, o Erasure diz
+        // o que sai.
+        let side = match action {
+            Some(action) if adds && action != Action::Chaos => craft::side_of(&craft::omens_for_action(omens, action)),
             _ => None,
         };
         let min_lvl = if adds { mat.map_or(0, |m| m.min_lvl) } else { 0 };
@@ -480,6 +492,12 @@ impl Bench {
     }
 
     /// O item em texto, no formato que o jogo copia (para colar em outras ferramentas). Sempre em inglês.
+    ///
+    /// Como no Ctrl+C do jogo: o item normal e o mágico têm **uma** linha de nome (o mágico, com os afixos); o raro, o
+    /// nome e a base (aqui o nome é a própria base: a bancada não sorteia nome). Depois do nível vêm as runas, os
+    /// implícitos da base (`... (implicit)`), os modificadores e, no item corrompido, `Corrupted`. A bancada não rola o
+    /// implícito: o que tem faixa sai com ela (`+(10-15) to Strength (implicit)`). Até 08/12/2026 o normal e o mágico
+    /// repetiam a base numa segunda linha, e os implícitos e o `Corrupted` não saíam.
     pub fn copy_text(&self) -> String {
         let item = &self.item;
         let view = item_view(item, &self.tiers, ModLang::En);
@@ -493,13 +511,26 @@ impl Bench {
             format!("Item Class: {}", craft::class_name_en(&self.data.slug)),
             format!("Rarity: {rarity}"),
             view.name,
-            item.base.name.clone(),
-            "--------".to_owned(),
-            format!("Item Level: {}", item.ilvl),
         ];
+        if item.rarity == Rarity::Rare {
+            lines.push(item.base.name.clone());
+        }
+        lines.push("--------".to_owned());
+        lines.push(format!("Item Level: {}", item.ilvl));
         if !item.socketed.is_empty() {
             lines.push("--------".to_owned());
             lines.extend(item.socketed.iter().map(|rune| format!("{} (rune)", rune.en)));
+        }
+        let implicits: Vec<String> = item
+            .base
+            .implicit
+            .iter()
+            .filter(|line| !line.to_lowercase().contains("hidden"))
+            .map(|line| format!("{} (implicit)", RANGE_DASH.replace_all(line, "($1-$2)")))
+            .collect();
+        if !implicits.is_empty() {
+            lines.push("--------".to_owned());
+            lines.extend(implicits);
         }
         if !item.mods.is_empty() {
             lines.push("--------".to_owned());
@@ -512,6 +543,10 @@ impl Bench {
                     craft::mod_text(m, ModLang::En)
                 });
             }
+        }
+        if item.corrupted {
+            lines.push("--------".to_owned());
+            lines.push("Corrupted".to_owned());
         }
         lines.join("\n")
     }
@@ -1148,6 +1183,57 @@ mod testes {
         assert!(!busca.is_empty(), "a busca acha em inglês mesmo com o jogo em português");
     }
 
+    /// A aba Pool e a aba Chances dão o mesmo número, tipo por tipo. O defeito de 08/12/2026: com o Chaos num raro
+    /// cheio a Pool dava 0 em tudo (contava o item antes de o Chaos tirar um), com o Erasure ela só deixava entrar o
+    /// lado do presságio (que diz o que sai), e o Homogenising não mudava nada nela.
+    #[test]
+    fn a_pool_e_as_chances_dao_o_mesmo_numero() {
+        fn por_tipo_na_pool(bench: &Bench, mat: &Material, omens: &[&Omen]) -> HashMap<String, f64> {
+            let (grupos, total) = bench.pool(Some(mat), omens);
+            assert!(total > 0.0, "{}: há o que sair", mat.name);
+            grupos.into_iter().filter(|g| g.chance > 0.0).map(|g| (g.key, g.chance)).collect()
+        }
+        fn por_tipo_nas_chances(bench: &Bench, mat: &Material, omens: &[&Omen]) -> HashMap<String, f64> {
+            let (odds, _) = bench.odds(mat, omens, &HashSet::new()).expect("o material serve");
+            assert!(odds.exact);
+            odds.families.into_iter().map(|f| (f.key, f.chance)).collect()
+        }
+        fn iguais(bench: &Bench, mat: &Material, omens: &[&Omen]) {
+            let pool = por_tipo_na_pool(bench, mat, omens);
+            let chances = por_tipo_nas_chances(bench, mat, omens);
+            assert_eq!(pool.len(), chances.len(), "{}: os mesmos tipos", mat.name);
+            for (tipo, chance) in &chances {
+                let na_pool = pool.get(tipo).copied().unwrap_or_default();
+                assert!((na_pool - chance).abs() < 1e-9, "{}: {tipo} {na_pool} ≠ {chance}", mat.name);
+            }
+            assert!((pool.values().sum::<f64>() - 1.0).abs() < 1e-9, "{}: somam 100%", mat.name);
+        }
+
+        let mut bench = arco();
+        let mut rnd = dado();
+        bench.apply(craft::currency("alchemy").unwrap(), &[], &mut rnd).unwrap();
+        let exalt = craft::currency("exalt").unwrap();
+        while bench.item.mods.len() < 6 {
+            bench.apply(exalt, &[], &mut rnd).unwrap();
+        }
+        let chaos = craft::currency("chaos").unwrap();
+        let erasure = craft::omen("om-sin-eras").unwrap();
+        let whittling = craft::omen("om-whit").unwrap();
+        // Raro cheio: o Chaos tira um e põe outro.
+        iguais(&bench, chaos, &[]);
+        iguais(&bench, chaos, &[erasure]);
+        iguais(&bench, chaos, &[erasure, whittling]);
+        // Com vaga dos dois lados: o Erasure tira um prefixo, e o que entra pode ser sufixo.
+        bench.apply(craft::currency("annul").unwrap(), &[craft::omen("om-dex-ann").unwrap()], &mut rnd).unwrap();
+        iguais(&bench, chaos, &[erasure]);
+        let (grupos, _) = bench.pool(Some(chaos), &[erasure]);
+        assert!(grupos.iter().any(|g| g.gen == Side::Suffix && g.chance > 0.0), "o Erasure não escolhe o que entra");
+        // Homogenising: só o que divide etiqueta com o item.
+        let homogenising = craft::omen("om-homo").unwrap();
+        iguais(&bench, exalt, &[homogenising]);
+        assert!(por_tipo_na_pool(&bench, exalt, &[homogenising]).len() < por_tipo_na_pool(&bench, exalt, &[]).len());
+    }
+
     #[test]
     fn profanar_revelar_e_as_listas_de_origem() {
         let mut bench = arco();
@@ -1214,11 +1300,37 @@ mod testes {
         let linhas: Vec<&str> = texto.lines().collect();
         assert_eq!(linhas[0], "Item Class: Bows");
         assert_eq!(linhas[1], "Rarity: Magic");
-        assert_eq!(linhas[3], bench.item.base.name);
+        assert_eq!(linhas[2], view.name, "o mágico tem uma linha de nome só, como no jogo");
+        assert_eq!(linhas[3], "--------", "{texto}");
         assert!(linhas.contains(&"Item Level: 82"));
-        assert_eq!(linhas.len(), 8, "{texto}");
         let pt = item_view(&bench.item, &bench.tiers, ModLang::Pt);
         assert_eq!(pt.base, if bench.item.base.pt.is_empty() { bench.item.base.name.clone() } else { bench.item.base.pt.clone() });
+    }
+
+    /// O texto copiado segue o Ctrl+C do jogo: uma linha de nome no normal e no mágico, nome e base no raro, os
+    /// implícitos da base (com a faixa, que a bancada não rola) e o `Corrupted`. Até 08/12/2026 o normal e o mágico
+    /// repetiam a base, e os implícitos e o `Corrupted` não saíam.
+    #[test]
+    fn o_texto_copiado_segue_o_ctrl_c_do_jogo() {
+        let mut amuleto = Bench::open("Amulets", 82).expect("o amuleto abre");
+        amuleto.pick_base("Amber Amulet");
+        let normal = amuleto.copy_text();
+        let linhas: Vec<&str> = normal.lines().collect();
+        assert_eq!(&linhas[1..4], ["Rarity: Normal", "Amber Amulet", "--------"], "{normal}");
+        assert!(linhas.contains(&"+(10-15) to Strength (implicit)"), "o implícito com a faixa: {normal}");
+        let lido = crate::item::parse_item(&normal).expect("o leitor do app lê");
+        assert_eq!((lido.name.as_str(), lido.rarity.as_str()), ("Amber Amulet", "Normal"));
+        assert!(lido.mods.iter().any(|m| m.kind == crate::item::ModKind::Implicit), "{:?}", lido.mods);
+
+        let mut rnd = dado();
+        amuleto.apply(craft::currency("alchemy").unwrap(), &[], &mut rnd).unwrap();
+        let raro = amuleto.copy_text();
+        let linhas: Vec<&str> = raro.lines().collect();
+        assert_eq!(&linhas[1..5], ["Rarity: Rare", "Amber Amulet", "Amber Amulet", "--------"], "{raro}");
+        assert!(!raro.contains("Corrupted"));
+        amuleto.item.corrupted = true;
+        assert!(amuleto.copy_text().ends_with("--------\nCorrupted"));
+        assert!(crate::item::parse_item(&amuleto.copy_text()).expect("lê").corrupted);
     }
 
     /// O "Copiar item" escreve a classe como o jogo escreve, em todas as classes: sem o atributo e sem `_`. Os dados

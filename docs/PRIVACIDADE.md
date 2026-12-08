@@ -42,7 +42,8 @@ Two things, both can be turned off:
   from poe.ninja.
 - **Craft tab**: the first time it opens, it reads current prices from poe.ninja and, if no league was chosen in
   Settings → Price, the league list (trade site and poe.ninja). It reads the prices again when they are more than 30
-  minutes old, only with the tab open and the window on screen (hidden in the tray, never).
+  minutes old, only with the tab open and the window on screen (hidden in the tray, never). The **Planner** subtab makes
+  no request of its own: it uses those same prices, and the item you paste stays on this computer.
 - **Settings → Price check**: opening it reads the league list.
 
 The item text itself, your account name, the game log and any personal data are **never** sent by these requests (the
@@ -65,7 +66,8 @@ craftofexile.com.
 ### On your computer
 
 The app reads the game's `Client.txt` log, which window is in the foreground, and the clipboard — only right after you copy
-something with the game in the foreground. In the optional keyboard-reading mode (evdev), it filters keys on the spot,
+something with the game in the foreground, or when you click **Paste** (or press Ctrl+V) in the Craft tab's Planner, with
+the Guia window in the foreground: one read per click or key. In the optional keyboard-reading mode (evdev), it filters keys on the spot,
 reacts only to the shortcuts you configured, only with the game in the foreground, and never writes any key anywhere. It
 does not read game memory, inject code or capture the screen. See [SEGURANCA.md](SEGURANCA.md).
 
@@ -118,7 +120,8 @@ Duas coisas, e as duas podem ser desligadas:
   poe.ninja.
 - **Aba Craft**: na primeira vez que abre, lê os preços atuais no poe.ninja e, se nenhuma liga foi escolhida em
   Configurações → Preço, a lista de ligas (site de trade e poe.ninja). Lê os preços de novo quando eles passam de 30
-  minutos, só com a aba aberta e a janela à vista (escondido na bandeja, nunca).
+  minutos, só com a aba aberta e a janela à vista (escondido na bandeja, nunca). A subaba **Planejador** não faz pedido
+  próprio: usa esses mesmos preços, e o item colado fica neste computador.
 - **Configurações → Preço**: abrir a seção lê a lista de ligas.
 
 O texto do item, o nome da sua conta, o log do jogo e dados pessoais **nunca** são enviados nesses pedidos (o único nome
@@ -141,7 +144,8 @@ no endereço (é assim que o site importa o item), então clicar nele envia esse
 ### No seu computador
 
 O app lê o log do jogo (`Client.txt`), qual janela está na frente e a área de transferência — só logo depois de você copiar
-algo com o jogo na frente. No modo opcional de leitura do teclado (evdev), ele filtra as teclas na hora, reage só aos
+algo com o jogo na frente, ou quando você clica em **Colar** (ou aperta Ctrl+V) no Planejador da aba Craft, com a janela
+do Guia na frente: uma leitura por clique ou tecla. No modo opcional de leitura do teclado (evdev), ele filtra as teclas na hora, reage só aos
 atalhos configurados, só com o jogo na frente, e nunca grava tecla nenhuma. Não lê a memória do jogo, não injeta código e
 não captura a tela. Ver [SEGURANCA.md](SEGURANCA.md).
 

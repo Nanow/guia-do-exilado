@@ -15,14 +15,19 @@
 //! | [`odds`] | a aba Chances da coluna da direita: a chance de cada modificador e a conta dos alvos |
 //! | [`pool`] | a aba Pool: a pool com a chance de cada tipo de modificador e as listas de origem |
 //! | [`history`] | a aba Histórico: o que cada passo fez no item |
+//! | [`planner`] | a subaba Planejador: o item colado, os alvos e as receitas da mais barata para a mais cara |
 //!
 //! O ícone que seguia o mouse no app em Electron virou a faixa "na mão" embaixo do item; o Shift + clique virou a
 //! opção "manter na mão".
+//!
+//! Desde 08/12/2026 a aba tem duas subabas: a Bancada (tudo o que havia antes, sem mudança) e o Planejador, uma função a
+//! mais, a pedido do mantenedor.
 
 mod history;
 mod item_card;
 mod materials;
 mod odds;
+pub mod planner;
 mod pool;
 
 use std::collections::HashSet;
@@ -110,13 +115,107 @@ impl Pane {
     }
 }
 
-/// As teclas da bancada, que a janela principal repassa quando nenhum campo as usou e a aba está aberta.
+/// As duas subabas do Craft.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Sub {
+    #[default]
+    Bench,
+    Planner,
+}
+
+impl Sub {
+    pub const ALL: [Self; 2] = [Self::Bench, Self::Planner];
+
+    const fn label_key(self) -> &'static str {
+        match self {
+            Self::Bench => "craft.subBench",
+            Self::Planner => "craft.subPlanner",
+        }
+    }
+}
+
+/// A moeda em que os valores aparecem, na Bancada e no Planejador (o seletor de ícones ao lado das subabas). As
+/// contas são em Exalted; a troca é só na tela, pelas cotações do poe.ninja.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Unit {
+    Divine,
+    #[default]
+    Exalted,
+    Chaos,
+}
+
+impl Unit {
+    pub const ALL: [Self; 3] = [Self::Divine, Self::Exalted, Self::Chaos];
+
+    /// O nome oficial em inglês.
+    const fn orb(self) -> &'static str {
+        match self {
+            Self::Divine => "Divine Orb",
+            Self::Exalted => "Exalted Orb",
+            Self::Chaos => "Chaos Orb",
+        }
+    }
+
+    /// Quantos Exalted vale uma desta moeda (`None` = sem cotação).
+    fn per(self, prices: Option<&CraftPrices>) -> Option<f64> {
+        let per = match self {
+            Self::Exalted => Some(1.0),
+            Self::Divine => prices.and_then(CraftPrices::ex_per_divine),
+            Self::Chaos => prices.and_then(|p| p.ex_of("Chaos Orb")),
+        };
+        per.filter(|p| p.is_finite() && *p > 0.0)
+    }
+}
+
+/// Como os valores aparecem: a moeda escolhida (ou o Exalted, quando ela não tem cotação) e quantos Exalted ela vale.
+#[derive(Debug, Clone)]
+struct Money {
+    /// A moeda escolhida (a do seletor, mesmo sem cotação).
+    unit: Unit,
+    per: f64,
+    orb: String,
+    /// A moeda escolhida não tem cotação: os valores ficam em Exalted.
+    fell_back: bool,
+}
+
+impl Money {
+    fn new(unit: Unit, view: GameView<'_>, prices: Option<&CraftPrices>) -> Self {
+        match unit.per(prices) {
+            Some(per) => Self { unit, per, orb: orb_word(view, unit.orb()), fell_back: false },
+            None => Self { unit, per: 1.0, orb: orb_word(view, Unit::Exalted.orb()), fell_back: unit != Unit::Exalted },
+        }
+    }
+
+    /// O número na moeda escolhida (de um valor em Exalted).
+    fn number(&self, dict: Dictionary, ex: f64) -> String {
+        amount(dict, ex / self.per)
+    }
+
+    /// "≈ 12 Exaltado".
+    fn about(&self, dict: Dictionary, ex: f64) -> String {
+        format!("≈ {} {}", self.number(dict, ex), self.orb)
+    }
+
+    /// "12 Exaltado".
+    fn exact(&self, dict: Dictionary, ex: f64) -> String {
+        format!("{} {}", self.number(dict, ex), self.orb)
+    }
+
+    /// "Sem a cotação de Divino: os valores ficam em Exaltado." (`None` quando a moeda escolhida tem cotação).
+    fn missing(&self, dict: Dictionary, view: GameView<'_>) -> Option<String> {
+        self.fell_back.then(|| dict.tp("plan.unitMissing", &[("orb", &orb_word(view, self.unit.orb())), ("ex", &self.orb)]))
+    }
+}
+
+/// As teclas da aba, que a janela principal repassa quando nenhum campo as usou e a aba está aberta.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Key {
-    /// Esc: fecha a revelação do profanado, ou solta o material.
+    /// Esc: fecha a revelação do profanado, ou solta o material (na Bancada).
     Escape,
-    /// Ctrl+Z: desfaz o último passo.
+    /// Ctrl+Z: desfaz o último passo (na Bancada).
     Undo,
+    /// Ctrl+V: cola o item no Planejador (uma leitura da área de transferência por tecla).
+    Paste,
 }
 
 #[derive(Debug, Clone)]
@@ -158,14 +257,31 @@ pub enum Message {
     ClearTargets,
     /// As cotações do poe.ninja chegaram (vazias = sem rede: a próxima abertura pede de novo).
     Prices(CraftPrices),
+    /// Troca a subaba (Bancada ou Planejador).
+    Sub(Sub),
+    /// Troca a moeda em que os valores aparecem (na Bancada e no Planejador).
+    Unit(Unit),
+    /// Mensagem do Planejador.
+    Plan(planner::Message),
+}
+
+impl Message {
+    /// O texto que a área de transferência devolveu para o Planejador.
+    pub fn pasted(text: Option<String>) -> Self {
+        Self::Plan(planner::Message::Pasted(text))
+    }
 }
 
 /// O que a tela não resolve sozinha.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub enum Action {
     None,
     /// Pôr este texto na área de transferência (o item no formato do jogo).
     Copy(String),
+    /// Ler a área de transferência uma vez (o Colar ou o Ctrl+V do Planejador) e devolver em [`Message::pasted`].
+    Paste,
+    /// Rodar uma conta do Planejador fora da interface: [`planner::Job::run`] devolve a mensagem.
+    Work(planner::Job),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -220,6 +336,11 @@ pub struct State {
     prices_due: Option<Instant>,
     /// A última resposta veio vazia (sem rede, ou o poe.ninja fora do ar).
     prices_failed: bool,
+    /// A subaba aberta.
+    sub: Sub,
+    /// A moeda dos valores, na Bancada e no Planejador.
+    unit: Unit,
+    planner: planner::Planner,
 }
 
 impl Default for State {
@@ -258,6 +379,9 @@ impl Default for State {
             prices_pending: false,
             prices_due: None,
             prices_failed: false,
+            sub: Sub::Bench,
+            unit: Unit::default(),
+            planner: planner::Planner::default(),
         }
     }
 }
@@ -297,6 +421,38 @@ fn base_name(view: GameView<'_>, en: &str, pt: &str) -> String {
 }
 
 impl State {
+    /// O estado de partida. `GDE_SECTION` abre o Planejador (`planner`), já com um arco raro colado e dois alvos
+    /// (`planner-item`), com as contas (`planner-calc`) ou com elas e o melhor caminho à vista (`planner-best`); com
+    /// `-steps` no fim, na prioridade "Menos passos". As contas
+    /// começam quando as cotações do poe.ninja chegam e levam alguns segundos: capturar com um `GDE_SNAPSHOT_FRAME` alto.
+    /// Só serve ao modo captura.
+    pub fn from_env() -> Self {
+        let wanted = std::env::var("GDE_SECTION").unwrap_or_default();
+        let mut state = Self::default();
+        if !wanted.starts_with("planner") {
+            return state;
+        }
+        state.sub = Sub::Planner;
+        if wanted == "planner" {
+            return state;
+        }
+        let rng = &mut state.rng;
+        let text = state.bench.as_mut().and_then(|bench| {
+            let alchemy = craft::currency("alchemy")?;
+            bench.apply(alchemy, &[], &mut || rng.next_f64()).ok()?;
+            Some(bench.copy_text())
+        });
+        if let Some(text) = text {
+            // `-steps` no fim pede a prioridade "Menos passos" (`planner-calc-steps`, `planner-best-steps`).
+            let (wanted, priority) = match wanted.strip_suffix("-steps") {
+                Some(rest) => (rest, gde_core::craft_plan::Priority::Steps),
+                None => (wanted.as_str(), gde_core::craft_plan::Priority::Cost),
+            };
+            state.planner.demo(&text, wanted != "planner-item", wanted == "planner-best", priority);
+        }
+        state
+    }
+
     fn say(&mut self, text: String, ok: bool, now: Instant) {
         let until = now + if ok { TOAST_OK } else { TOAST_ERR };
         self.toast = Some(Toast { text, ok, until });
@@ -370,32 +526,76 @@ impl State {
         self.prices.as_ref()
     }
 
-    /// O preço de `n` unidades de um material, em Exalted (o nome do jogo sem "Orb"), quando o poe.ninja cota.
+    /// O preço de `n` unidades de um material na moeda escolhida (o nome do jogo sem "Orb"), quando o poe.ninja cota.
     fn price_text(&self, name: &str, n: u32, dict: Dictionary, view: GameView<'_>) -> Option<String> {
-        let ex = self.prices()?.ex_of(name)?;
-        Some(format!("{} {}", amount(dict, ex * f64::from(n)), orb_word(view, "Exalted Orb")))
+        let prices = self.prices()?;
+        let ex = prices.ex_of(name)?;
+        Some(Money::new(self.unit, view, Some(prices)).exact(dict, ex * f64::from(n)))
+    }
+
+    /// A moeda dos valores, com as cotações que já chegaram.
+    fn money(&self, view: GameView<'_>) -> Money {
+        Money::new(self.unit, view, self.prices())
     }
 
     pub fn update(&mut self, message: Message, view: GameView<'_>, now: Instant) -> Action {
-        if let Message::Prices(prices) = message {
-            self.prices_arrived(prices, now);
-            return Action::None;
-        }
+        let message = match message {
+            Message::Prices(prices) => {
+                self.prices_arrived(prices, now);
+                if self.prices.is_some() && self.planner.wants_demo_calc() {
+                    return self.update(Message::Plan(planner::Message::Calc), view, now);
+                }
+                return Action::None;
+            }
+            Message::Plan(message) => {
+                let action = match self.planner.update(message, view, self.prices.as_ref()) {
+                    planner::Act::None => Action::None,
+                    planner::Act::Paste => Action::Paste,
+                    planner::Act::Work(job) => Action::Work(job),
+                    planner::Act::Bench(bench, targets) => {
+                        self.open_bench(*bench, targets);
+                        Action::None
+                    }
+                };
+                self.refresh_odds();
+                return action;
+            }
+            other => other,
+        };
         let action = self.handle(message, view, now);
         self.refresh_odds();
         action
     }
 
-    /// Esc e Ctrl+Z, como o `@HostListener('window:keydown')` do app em Electron.
-    pub fn key(&mut self, key: Key, view: GameView<'_>, now: Instant) {
+    /// "Abrir na bancada" do Planejador: o craft de exemplo vai para a bancada, com o histórico, e os alvos da conta
+    /// viram os alvos das Chances.
+    fn open_bench(&mut self, bench: Bench, targets: Vec<String>) {
+        self.slug = bench.data.slug.clone();
+        self.ilvl_text = bench.ilvl.to_string();
+        if !bench.materials.tabs().contains(&self.tab) {
+            self.tab = MatTab::Currencies;
+        }
+        self.bench = Some(bench);
+        self.forget();
+        self.targets = targets.into_iter().collect();
+        self.sub = Sub::Bench;
+    }
+
+    /// Esc e Ctrl+Z na Bancada, como o `@HostListener('window:keydown')` do app em Electron; Ctrl+V no Planejador.
+    pub fn key(&mut self, key: Key, view: GameView<'_>, now: Instant) -> Action {
+        if self.sub == Sub::Planner {
+            return if key == Key::Paste { Action::Paste } else { Action::None };
+        }
         let messages: &[Message] = match key {
             // Abrir a revelação já solta o material: fechar e soltar juntos é o mesmo que o app em Electron fazia.
             Key::Escape => &[Message::CloseReveal, Message::Cancel],
             Key::Undo => &[Message::Undo],
+            Key::Paste => &[],
         };
         for message in messages {
             let _ = self.update(message.clone(), view, now);
         }
+        Action::None
     }
 
     /// De que escolha seriam as chances agora: o item, o material e o presságio na mão e os alvos.
@@ -568,8 +768,10 @@ impl State {
                 }
             }
             Message::ClearTargets => self.targets.clear(),
-            // Atendida em `update`, antes de chegar aqui.
-            Message::Prices(_) => {}
+            Message::Sub(sub) => self.sub = sub,
+            Message::Unit(unit) => self.unit = unit,
+            // Atendidas em `update`, antes de chegar aqui.
+            Message::Prices(_) | Message::Plan(_) => {}
         }
         Action::None
     }
@@ -646,7 +848,62 @@ impl State {
         self.say(dict.t(key), done, now);
     }
 
+    /// A subaba aberta.
+    pub fn sub(&self) -> Sub {
+        self.sub
+    }
+
+    /// O seletor da moeda dos valores, ao lado das subabas: o ícone de cada moeda, com o nome ao passar o mouse. Vale
+    /// para a Bancada e para o Planejador.
+    fn unit_picker<'a>(&self, theme: Theme, pace: Pace, dict: Dictionary, view: GameView<'_>) -> Element<'a, Message> {
+        let options = Unit::ALL
+            .iter()
+            .map(|&unit| {
+                let chosen = unit == self.unit;
+                let word = orb_word(view, unit.orb());
+                let names = craft_bench::material_icon_names(unit.orb());
+                let face: Element<'a, Message> = match craft_bench::icon_path(&view.data.icons, names.iter().map(String::as_str))
+                    .and_then(crate::game_icons::by_path)
+                {
+                    Some(handle) => iced::widget::image(handle)
+                        .width(Length::Fixed(theme.px(26.0)))
+                        .height(Length::Fixed(theme.px(26.0)))
+                        .opacity(if chosen { 1.0 } else { tk::UNCHOSEN })
+                        .into(),
+                    // Sem o ícone, o nome da moeda.
+                    None => text(word.clone())
+                        .font(tk::body_font())
+                        .size(theme.fs(Fs::Xs))
+                        .color(if chosen { tk::FORGE_TEXT } else { tk::TEXT_2 })
+                        .into(),
+                };
+                (face, dict.tp("craft.unit", &[("orb", &word)]), Message::Unit(unit))
+            })
+            .collect();
+        widgets::icon_segmented(theme, pace, options, Unit::ALL.iter().position(|&unit| unit == self.unit))
+    }
+
     pub fn view<'a>(&'a self, scene: Scene<'a>) -> Element<'a, Message> {
+        let Scene { theme, dict, pace, view } = scene;
+        let tabs = widgets::segmented(
+            theme,
+            pace,
+            380.0,
+            Sub::ALL.iter().map(|sub| (dict.t(sub.label_key()), Message::Sub(*sub))).collect(),
+            Sub::ALL.iter().position(|sub| *sub == self.sub),
+        );
+        let tabs = row![tabs, self.unit_picker(theme, pace, dict, view)].spacing(theme.px(12.0)).align_y(iced::Alignment::Center);
+        let tabs = container(tabs).padding(Padding { top: theme.px(14.0), right: theme.px(SIDE), bottom: theme.px(2.0), left: theme.px(LEFT) });
+        let body = match self.sub {
+            Sub::Bench => self.bench_view(Scene { theme, dict, pace, view }),
+            Sub::Planner => self.planner.view(theme, dict, pace, view, self.prices.as_ref(), self.unit),
+        };
+        let body = motion::reveal(pace, motion::key(self.sub.label_key()), body).rise(theme.px(12.0)).veil(tk::BG);
+        column![tabs, body].height(Length::Fill).into()
+    }
+
+    /// A Bancada: a faixa de cima, as três colunas e a faixa do gasto.
+    fn bench_view<'a>(&'a self, scene: Scene<'a>) -> Element<'a, Message> {
         let Scene { theme, dict, pace, view } = scene;
         let head = container(self.header(theme, dict, view)).padding(Padding {
             top: theme.px(10.0),
@@ -810,18 +1067,28 @@ impl State {
                 Some(prices) => {
                     let names: Vec<(String, u32)> = bench.used_list().into_iter().map(|(id, n)| (bench.used_name(&id), n)).collect();
                     let spent = prices.spent(names.iter().map(|(name, n)| (name.as_str(), *n)));
+                    let money = self.money(view);
                     let mut total = Row::new()
                         .spacing(theme.px(10.0))
                         .align_y(iced::Alignment::Center)
                         .push(note(theme, dict.t("craft.total"), tk::MUTED))
                         .push(
-                            text(format!("{} {}", amount(dict, spent.ex), orb_word(view, "Exalted Orb")))
+                            text(money.exact(dict, spent.ex))
                                 .font(tk::body_font())
                                 .size(theme.fs(Fs::Lg))
                                 .color(tk::COPPER_2),
                         );
-                    if let Some(divine) = spent.divine {
-                        total = total.push(note(theme, format!("≈ {} {}", amount(dict, divine), orb_word(view, "Divine Orb")), tk::MUTED));
+                    // A outra moeda, de referência: o Divine, ou o Exalted quando o total já está em Divine.
+                    let other = if money.unit == Unit::Divine && !money.fell_back {
+                        Some(format!("≈ {} {}", amount(dict, spent.ex), orb_word(view, "Exalted Orb")))
+                    } else {
+                        spent.divine.map(|divine| format!("≈ {} {}", amount(dict, divine), orb_word(view, "Divine Orb")))
+                    };
+                    if let Some(other) = other {
+                        total = total.push(note(theme, other, tk::MUTED));
+                    }
+                    if let Some(missing) = money.missing(dict, view) {
+                        total = total.push(note(theme, missing, tk::WARN));
                     }
                     if spent.unpriced > 0 {
                         total = total.push(note(theme, dict.tp("craft.unpriced", &[("n", &spent.unpriced.to_string())]), tk::MUTED));
@@ -993,6 +1260,52 @@ fn badge<'a>(theme: Theme, label: String, color: Color) -> Element<'a, Message> 
         .into()
 }
 
+/// A cor de uma tag de modificador: os tokens `TAG_*` do tema e, para as outras, os de sempre. As raras (lacaio, gema,
+/// aura, maldição, afecção, patuá) e o "dano", que está em quase tudo, ficam discretas.
+fn tag_color(tag: &str) -> Color {
+    match tag {
+        "fire" => tk::TAG_FIRE,
+        "cold" => tk::TAG_COLD,
+        "lightning" => tk::TAG_LIGHTNING,
+        "chaos" => tk::TAG_CHAOS,
+        "physical" => tk::TAG_PHYSICAL,
+        "elemental" => tk::TAG_ELEMENTAL,
+        "life" => tk::TAG_LIFE,
+        "mana" => tk::TAG_MANA,
+        "energy_shield" => tk::TAG_ENERGY_SHIELD,
+        "armour" => tk::TAG_ARMOUR,
+        "evasion" => tk::TAG_EVASION,
+        "resistance" => tk::TAG_RESISTANCE,
+        "caster" => tk::TAG_CASTER,
+        "attack" => tk::COPPER_2,
+        "critical" => tk::TAG_CRITICAL,
+        "speed" => tk::OK,
+        "attribute" => tk::ROSE,
+        _ => tk::MUTED,
+    }
+}
+
+/// As tags de um modificador, cada uma numa pílula da cor dela, pelo nome do jogo (como o PoE2DB mostra). `None` =
+/// linha sem tag.
+fn tag_chips<'a>(theme: Theme, row: &CraftRow, lang: ModLang) -> Option<Element<'a, Message>> {
+    if row.tags.is_empty() {
+        return None;
+    }
+    let chips = row.tags.iter().fold(Row::new().spacing(theme.px(4.0)), |line, tag| {
+        let color = tag_color(tag);
+        line.push(
+            container(text(craft::tag_name(tag, lang)).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(color))
+                .padding(Padding::from([0.0, theme.px(6.0)]))
+                .style(move |_| container::Style {
+                    background: Some(Background::Color(tk::with_alpha(color, 0.10))),
+                    border: Border { color: tk::with_alpha(color, 0.35), width: 1.0, radius: Radius::new(999.0) },
+                    ..Default::default()
+                }),
+        )
+    });
+    Some(chips.wrap().vertical_spacing(theme.px(3.0)).into())
+}
+
 /// A pílula do tier ("T2"), em cobre.
 fn tier_pill<'a>(theme: Theme, label: String, color: Color) -> Element<'a, Message> {
     container(text(label).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(color))
@@ -1023,6 +1336,28 @@ mod testes {
 
     use gde_core::craft::Rarity;
     use gde_core::{GameData, UiLang};
+
+    /// As tags que têm cor própria não repetem cor (as que aparecem juntas no mesmo modificador, como ataque, elemental,
+    /// fogo e crítico, ficam distinguíveis); as outras ficam discretas.
+    #[test]
+    fn cada_tag_tem_a_propria_cor() {
+        let coloridas = [
+            "fire", "cold", "lightning", "chaos", "physical", "elemental", "life", "mana", "energy_shield", "armour", "evasion",
+            "resistance", "caster", "attack", "critical", "speed", "attribute",
+        ];
+        let cores: Vec<Color> = coloridas.iter().map(|tag| tag_color(tag)).collect();
+        for (i, a) in cores.iter().enumerate() {
+            assert_ne!(*a, tk::MUTED, "{}", coloridas[i]);
+            for (j, b) in cores.iter().enumerate().skip(i + 1) {
+                assert_ne!(a, b, "{} e {} com a mesma cor", coloridas[i], coloridas[j]);
+            }
+        }
+        assert_eq!(tag_color("damage"), tk::MUTED);
+        assert_eq!(tag_color("nada"), tk::MUTED);
+        let linha = CraftRow { tags: vec!["fire".into(), "attack".into()], ..CraftRow::default() };
+        assert!(tag_chips(Theme::default(), &linha, ModLang::Pt).is_some());
+        assert!(tag_chips(Theme::default(), &CraftRow::default(), ModLang::Pt).is_none());
+    }
 
     fn dados() -> &'static GameData {
         static DATA: OnceLock<GameData> = OnceLock::new();
@@ -1077,6 +1412,23 @@ mod testes {
         let dict = Dictionary::new(UiLang::En);
         assert_eq!(state.price_text("Chaos Orb", 1, dict, jogo(GameNames::En)).as_deref(), Some("10 Exalted"));
         assert_eq!(state.price_text("Mirror of Kalandra", 1, dict, jogo(GameNames::En)), None);
+    }
+
+    /// A moeda do seletor ao lado das subabas troca os valores da Bancada (o Planejador recebe a mesma): o preço de
+    /// cada material sai nela, pelas cotações do poe.ninja.
+    #[test]
+    fn a_moeda_troca_os_valores_da_bancada() {
+        let mut state = State::default();
+        cotacao(&mut state, 0.05, Instant::now());
+        let dict = Dictionary::new(UiLang::En);
+        let en = jogo(GameNames::En);
+        assert_eq!(state.unit, Unit::Exalted, "o Exalted é o padrão");
+        assert_eq!(state.price_text("Chaos Orb", 3, dict, en).as_deref(), Some("30 Exalted"));
+        manda(&mut state, Message::Unit(Unit::Divine));
+        assert_eq!(state.price_text("Chaos Orb", 3, dict, en).as_deref(), Some("0.15 Divine"));
+        manda(&mut state, Message::Unit(Unit::Chaos));
+        assert_eq!(state.price_text("Chaos Orb", 3, dict, en).as_deref(), Some("3 Chaos"));
+        assert!(state.money(en).missing(dict, en).is_none());
     }
 
     /// A cotação passa de 30 min: a bancada pede de novo (no pulso, com a aba aberta, ou ao abrir a aba), e a velha
@@ -1439,6 +1791,58 @@ mod testes {
 
     /// Todas as abas de material, as três da direita e as de origem desenham, nos dois idiomas, com o jogo nos dois
     /// idiomas, com e sem material na mão, com a revelação aberta e com o gasto cotado.
+    #[test]
+    fn o_planejador_do_colar_a_bancada() {
+        let view = jogo(GameNames::En);
+        let mut state = State::default();
+        manda(&mut state, Message::Pick("alchemy".into()));
+        manda(&mut state, Message::Apply);
+        let texto = bancada(&state).copy_text();
+        let passos = state.steps();
+
+        // Na Bancada, o Ctrl+V não faz nada; no Planejador, pede a leitura (e o Ctrl+Z não mexe na bancada escondida).
+        assert!(matches!(state.key(Key::Paste, view, Instant::now()), Action::None));
+        manda(&mut state, Message::Sub(Sub::Planner));
+        assert_eq!(state.sub(), Sub::Planner);
+        assert!(matches!(state.key(Key::Paste, view, Instant::now()), Action::Paste));
+        assert!(matches!(state.key(Key::Undo, view, Instant::now()), Action::None));
+        assert_eq!(state.steps(), passos);
+        assert!(matches!(manda(&mut state, Message::Plan(planner::Message::Paste)), Action::Paste));
+
+        // O item colado, um alvo que ele tem e um que falta, e a primeira conta.
+        manda(&mut state, Message::pasted(Some(texto)));
+        manda(&mut state, Message::Plan(planner::Message::ToggleMod(0)));
+        let kind = {
+            let item = &bancada(&state).item;
+            let livre = |side: craft::Side| item.mods.iter().filter(|m| m.row.gen == side).count() < 3;
+            gde_core::craft_plan::target_options(&bancada(&state).data, item.ilvl)
+                .into_iter()
+                .find(|o| o.currency && livre(o.side) && item.mods.iter().all(|m| m.row.fam != o.fam))
+                .map(|o| o.kind)
+                .expect("um tipo que falta")
+        };
+        manda(&mut state, Message::Plan(planner::Message::Add(kind)));
+        let Action::Work(job) = manda(&mut state, Message::Plan(planner::Message::Calc)) else { panic!("a primeira conta") };
+        // A conta roda (aqui, na mesma thread) e volta como mensagem; depois, Cancelar solta o resto.
+        manda(&mut state, job.run());
+        manda(&mut state, Message::Plan(planner::Message::Cancel));
+        for (lang, names) in [(UiLang::PtBr, GameNames::Pt), (UiLang::En, GameNames::En), (UiLang::PtBr, GameNames::En)] {
+            for pane in [planner::View::Recipes, planner::View::Best] {
+                manda(&mut state, Message::Plan(planner::Message::View(pane)));
+                let _ = state.view(cena(lang, names));
+            }
+        }
+
+        // "Abrir na bancada": o craft de exemplo vai para a bancada, e a subaba volta para ela.
+        let key = state.planner.first_recipe_key().expect("uma receita calculada");
+        manda(&mut state, Message::Plan(planner::Message::Open(key.clone())));
+        let _ = state.view(cena(UiLang::PtBr, GameNames::Pt));
+        let Action::Work(job) = manda(&mut state, Message::Plan(planner::Message::Example(key))) else { panic!("o exemplo") };
+        manda(&mut state, job.run());
+        assert_eq!(state.sub(), Sub::Bench);
+        assert_eq!(state.targets.len(), 2, "os alvos da conta viram os alvos das Chances");
+    }
+
     #[test]
     fn tudo_desenha_sem_cair() {
         for (lang, names) in [(UiLang::PtBr, GameNames::Pt), (UiLang::En, GameNames::En), (UiLang::PtBr, GameNames::En)] {

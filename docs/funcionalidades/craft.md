@@ -55,15 +55,122 @@ item, análise) e a faixa do gasto.
    em 5, 10 e 20 usos (com barras); embaixo, os tipos que podem sair, do mais provável para o menos, com a chance no melhor
    tier e uma barrinha do tamanho da chance. **Pool**: cada tipo de modificador com a **chance** de cair na próxima adição,
    com o material e os presságios escolhidos — a mesma conta da aba Chances (ver "Chances", abaixo); clicar num tipo abre
-   os tiers (tier, iLvl, peso e chance); há busca (no idioma
-   do jogo ou em inglês, em todos os tiers do tipo), filtro de prefixo e sufixo e as listas de origem (abaixo). O que é
+   os tiers (tier, iLvl, peso e chance); embaixo do texto de cada tipo, as **tags** dele (as etiquetas do PoE2DB, pelo nome
+   do jogo: Dano, Fogo, Ataque), cada uma numa pílula com a cor dela (`TAG_*` em `theme.rs`: fogo vermelho, frio azul,
+   raio amarelo, caos roxo, vida carmim, escudo de energia ciano...; as raras e o "Dano", que está em quase tudo, ficam
+   discretas); há busca (no idioma
+   do jogo ou em inglês, em todos os tiers do tipo, e pelo nome da tag), filtro de prefixo e sufixo e as listas de origem (abaixo). O que é
    "tipo" está em "Família e tipo", abaixo. **Histórico**: cada passo, do mais novo para o mais
    velho, com o material e o que ele fez no item (o que entrou, o que saiu, a raridade nova, os valores rerrolados, a runa).
-7. A faixa de baixo é o **gasto**: cada material usado, com o ícone, a quantidade e o preço, e o total em Exalted ≈ Divine
-   (o nome do jogo sem "Orb", no idioma do jogo: Exaltado e Divino em português).
+7. A faixa de baixo é o **gasto**: cada material usado, com o ícone, a quantidade e o preço, e o total na moeda escolhida
+   ao lado das subabas (abaixo), com o Divine de referência (ou o Exalted, quando o total já está em Divine). O nome é o
+   do jogo sem "Orb", no idioma do jogo: Exaltado e Divino em português.
 
 Material que não serve para o item agora fica apagado, com o **motivo escrito embaixo do nome**. Quando nenhum serve e o motivo
 é o mesmo para todos (os encaixes cheios, por exemplo), ele aparece uma vez só, em cima da lista.
+
+## Planejador (subaba, desde 08/12/2026)
+
+Logo abaixo do menu, o controle **Bancada / Planejador** troca de subaba. Ao lado dele, três ícones (Divine, Exalted e
+Chaos, com o nome ao passar o mouse) escolhem a **moeda dos valores** das duas subabas, desde 08/12/2026, a pedido do
+mantenedor: o preço de cada material, o gasto, o custo das receitas e o do melhor caminho. As contas são sempre em
+Exalted; a troca é só na tela, pelas cotações do poe.ninja (o Divine pela taxa, o Chaos pelo preço do Chaos Orb). Sem a
+cotação da moeda escolhida, os valores ficam em Exalted, com aviso. A escolha vale até fechar o app (não vai para o
+`config.json`), e o Exalted é o padrão. A bancada fica como está; o Planejador é uma
+função a mais, com o seu próprio item (o colado), sem seletor de tipo, base e iLvl. O estudo, com as decisões do
+mantenedor: [../ESTUDO_PLANEJADOR_CRAFT.md](../ESTUDO_PLANEJADOR_CRAFT.md). **Nada disto foi usado dentro do jogo**; na
+tela, só pelos testes e pelo modo captura (abaixo).
+
+1. **Colar o item.** No jogo, Ctrl+C com o mouse no item (Ctrl+Alt+C traz os tiers); no Guia, o botão **Colar** ou
+   **Ctrl+V** com a subaba aberta. Cada clique ou tecla lê a área de transferência **uma vez**, pela própria janela
+   (`iced::clipboard::read`), com o Guia em foco ([../POLITICAS_GGG.md](../POLITICAS_GGG.md), item 7). O texto é lido por
+   `craft_paste::read`: a classe, a base, o iLvl, a raridade, os modificadores (com o lado e o tier, quando o texto os
+   traz; no Ctrl+C simples, deduzidos, com aviso) e se o item está corrompido ou espelhado. O que não é item, o único, o
+   não identificado, o que não é equipamento e a classe sem dados são recusados com o motivo, sem trocar o item de antes.
+   O item colado é sempre o **ponto de partida**: uma base branca começa do zero; um mágico ou raro pode continuar dali
+   ou recomeçar numa base nova. O que já foi gasto nele não entra na conta. O painel encolhe numa linha (nome,
+   raridade, iLvl).
+2. **Os alvos.** Clicar num modificador do item o pede como alvo, no tier dele ou melhor; a busca acha os outros tipos da
+   pool do item (até 8 resultados, no idioma do jogo ou em inglês, ou pelo nome da tag). Cada resultado e cada alvo
+   mostram as **tags** do tipo, coloridas como na pool (as etiquetas do PoE2DB, pelo nome do jogo: "Vida", "Eletricidade"), as mesmas que o Omen
+   of Homogenising Exaltation usa. Cada alvo tem o tier mínimo (T1, T2... ou qualquer),
+   diz se já está no item, se está abaixo do tier ou se falta, e sai com o ×. Todos os alvos são obrigatórios; o lado
+   vem dos dados. A **checagem do impossível** (`craft_plan::check`) roda a cada mudança: dois da mesma família, mais de
+   3 de um lado, tier ou tipo que o iLvl não deixa, dois que só vêm de essência ou Alloy, dois que só saem por
+   profanação (só cabe um profanado por item). A busca também acha os exclusivos dos lordes ("só profanação"): um deles
+   pode ser alvo. Com problema, o Calcular fica apagado.
+3. **Prioridade** (desde 08/12/2026, a pedido do mantenedor): **Mais barato** (o menor custo médio, como antes) ou
+   **Menos passos** (o menor número de passos em média, mesmo pagando mais; no empate, o mais barato). Um passo é cada
+   material usado (com os presságios dele), cada base nova e cada nova sorteada das opções da revelação. Trocar a
+   prioridade reordena a tabela das receitas na hora (cada receita já tem os dois números), com o aviso de que cada
+   receita escolheu a versão das moedas (normal, Greater, Perfect) pela prioridade de antes; o melhor caminho é achado
+   para a prioridade da conta, e a vista avisa quando a escolhida é outra. Os valores saem na moeda escolhida ao lado das
+   subabas (acima); os campos de preço (base e materiais sem cotação) continuam em Exalted.
+4. **Preço da base nova**, opcional: vazio, a base não tem valor (entra como 0 e não vira "sem cotação"); com um número,
+   cada base nova entra no custo por ele.
+5. **Calcular** roda as contas **fora da interface**, uma de cada vez, com progresso e **Cancelar**; mudar um alvo ou um
+   preço depois disso avisa que a conta ficou velha. As contas usam só as cotações que a bancada já tem: **nenhuma
+   consulta nova**.
+6. **Receitas** (Etapa 1, `craft_plan`): cada receita do catálogo (Exaltar o que falta, Mágico e Regal, Essência
+   primeiro, Essência que troca no fim, Alchemy e Chaos, **Profanação** e **presságio da mesma tag**; cada uma
+   "continua" ou "recomeça") é simulada pelo motor da bancada, de 200 a 4.000 crafts, até a margem do número que a
+   prioridade olha cair a 2% (ou 4 s por receita). Desde 08/12/2026 os crafts se dividem entre os núcleos do
+   processador (os núcleos menos um, até 8 linhas); cada craft tem a sua semente e entra na conta em ordem, então o
+   resultado é o mesmo com qualquer número de núcleos (um teste confere). As moedas que põem modificador entram nas versões normal, Greater e
+   Perfect que o nível do item deixa, e fica a melhor pela prioridade. A tabela mostra o custo médio, o "9 em 10 gastam
+   até", os **passos em média**, o "**9 em 10 terminam em até**" (passos) e as bases novas, com a coluna da prioridade
+   primeiro, da melhor para a pior (no empate, decide o outro número e depois a que gasta menos base; as incompletas
+   depois; no "Mais barato", as sem cotação também vão depois, e no "Menos passos" não, porque o número de passos não
+   depende do preço: o Omen of Homogenising Exaltation, por exemplo, não tinha cotação no poe.ninja em 08/12/2026). Abrir
+   uma receita mostra os passos (material, presságios e usos em média), "metade gasta até
+   ... e termina em até ... passos", a chance de **terminar em até 10, 20 e 50 passos**, as notas (bases, margem, crafts
+   que não chegaram, revelação aproximada) e os materiais **sem cotação**, com um campo para digitar o preço por unidade
+   (vale só no planejador, até fechar o app). Na receita de **Profanação**, o osso vai para o alvo que só sai por
+   profanação (ou, sem ele, o alvo mais difícil pelas moedas): Ancient quando todas as linhas do alvo são de nível 40
+   para cima, senão o mais barato entre Gnawed (iLvl até 64) e Preserved; com o Omen of Sinistral/Dextral Necromancy
+   (quando o outro lado tem vaga), o presságio do lorde (alvo só de um lorde, em arma e bijuteria) e o Omen of Abyssal
+   Echoes. Na revelação, fica a opção do alvo; sem ela, o Echoes sorteia outras três; sem ele, fica a opção que não
+   ocupa a família de um alvo. A receita do **presságio da mesma tag** (Omen of Homogenising Exaltation) só entra
+   quando dois alvos dividem etiqueta, e põe o presságio no Exalted quando ele aumenta a chance de sair um alvo que
+   falta (pela conta das Chances). **Essência primeiro, Essência que troca no fim e Profanação ganham uma segunda
+   versão "+ presságio da mesma tag"** (desde 08/12/2026, a pedido do mantenedor, para depender menos da sorte) quando um
+   alvo que sai do Exalted divide etiqueta com o que pode estar no item antes dele (outro alvo, a essência ou, continuando
+   o item, o que já está nele); as duas versões são simuladas e a tabela as ordena. Na versão de Essência primeiro, a
+   essência vai logo no primeiro item mágico, mesmo com lixo: ela **planta a tag**, e os Exalted com o presságio só puxam
+   o que divide etiqueta com ela. (Tirar o lixo do mágico antes não serve: sem modificador, ele volta a normal.) Nas
+   versões com o presságio, o item raro também **tira o lixo antes do Exalted** (Annulment com o presságio do lado, só
+   quando aquele lado tem só lixo) quando a chance com o presságio, sem aquele lixo, poupa mais Exalted do que o
+   Annulment gasta. Medido numa simulação de 08/12/2026, com 3 alvos de vida no anel: a Essência primeiro cai de 105 para 9 passos em média
+   (e o custo, de 1.900 para 150 Exalted, com os preços de teste do `craft_plan`). **Fraturar primeiro** fica em "Fora da conta" até o
+   patch 1.0 (11/12/2026), que muda o Fracturing.
+7. **Melhor caminho** (Etapa 2, `craft_optimizer`): o app acha a estratégia sozinho, pela equação de Bellman sobre a
+   situação simplificada do item (raridade, cada alvo ausente, bom ou fraco, quantos modificadores a mais de cada lado,
+   a vaga do modificador de criação, o profanado), com Transmutation, Augmentation, Regal, Alchemy, Exalted (com ou sem
+   presságio de lado e com ou sem o Homogenising), Annulment e Chaos (com ou sem presságio de lado), as essências e
+   Alloys que garantem um alvo, os ossos (o mais barato e o Ancient, com ou sem Necromancy, presságio de lorde e
+   Abyssal Echoes) e **base nova**. Até 6 alvos e 40 mil situações. A conta é em duas voltas: primeiro o número da
+   prioridade (custo ou passos), depois, entre as ações empatadas nele, o outro. Em cada volta (desde 08/12/2026), o
+   recomeço vira um número só, o valor da base nova, acertado pela secante de cima para baixo (poucas rodadas, em vez
+   de girar a conta inteira pelo recomeço); com ele fixo, as situações se dividem em blocos que só caem para a frente,
+   resolvidos do item pronto para trás, o bloco de até 300 situações de forma exata e o maior por iteração de valor. Um
+   teste confere o resultado contra a iteração de valor antiga. A estratégia achada roda depois na
+   simulação da Etapa 1, e os números mostrados são os **medidos**, com a diferença para o calculado e, ao lado, a
+   melhor receita pronta. A vista compara **continuar** com **recomeçar** pela prioridade (no empate, continua: não gasta
+   base), mostra custo e passos de cada um e o **caminho principal**, passo a passo, com o "**Se** ficar assim (x%)" de
+   cada passo. **A revelação é aproximada**: o PoE2DB não traz os pesos dela, então as três opções são sorteadas com
+   chances iguais entre as linhas possíveis (o aviso aparece na receita e no melhor caminho que profanam). No modelo do
+   melhor caminho, o Homogenising só entra com o item sem modificador a mais.
+8. **Abrir na bancada**: faz um craft **típico** da receita, o do meio entre 24 sorteados (pelo custo ou pelos passos, conforme a
+   prioridade da conta), e põe o resultado na bancada,
+   com o histórico e o gasto, e os alvos marcados com a estrela; a subaba passa para a Bancada. Numa receita de Chaos
+   para alvos difíceis, o craft típico tem mesmo dezenas ou centenas de Chaos: é a receita, não o exemplo. Quando o
+   craft recomeça numa base nova, a bancada mostra só a última base (o histórico e o gasto recomeçam com ela).
+
+Os textos seguem as duas línguas e os nomes do jogo seguem o idioma do jogo, como a bancada. Para ver sem o jogo:
+`GDE_TAB=craft` com `GDE_SECTION=planner` (vazio), `planner-item` (um arco raro colado e dois alvos), `planner-calc` (com as
+contas) ou `planner-best` (com o melhor caminho à vista); com `-steps` no fim (`planner-calc-steps`, `planner-best-steps`),
+na prioridade "Menos passos". As contas começam quando as cotações do poe.ninja chegam: use
+um `GDE_SNAPSHOT_FRAME` alto (4200, cerca de 70 s, bastou em 08/12/2026).
 
 ### O que o app em Electron fazia e o app em Rust não faz
 
@@ -250,7 +357,9 @@ prática** não foi conferido no jogo.
   (`craft::class_data`).
 - Cada arquivo traz as bases (nome em inglês e português, figura, propriedades, requisitos, implícitos), os modificadores tier
   a tier (família, lado, nível, peso, etiquetas, texto em inglês e português com as faixas), as essências, os alloys, os
-  profanados (com o lorde), os soquetáveis e as outras fontes.
+  profanados (com o lorde), os soquetáveis e as outras fontes. O `index.json` traz também o nome de cada etiqueta
+  (`tags`: `lightning` = Lightning / Eletricidade, como as páginas do PoE2DB mostram), que a pool e o Planejador mostram
+  (`craft::tag_name`); um teste cobra que toda etiqueta dos dados tenha nome nos dois idiomas.
 - As classes: Bows, Rings, Amulets, Belts; Body Armours, Helmets, Gloves e Boots, cada uma nas seis combinações de atributo;
   Shields (STR, STR/DEX, STR/INT); Bucklers, Foci, Quivers; Wands, Staves, Sceptres, One Hand Maces, Two Hand Maces,
   Quarterstaves, Crossbows, Spears e Talismans. Do app em Electron vieram 13: Bows, Rings, Amulets, Belts, as seis Body
@@ -278,7 +387,9 @@ O que ele faz:
    outras fontes) e a lista de bases, no HTML. Junta inglês e português pela posição, conferindo família e nível; a linha
    que não confere fica sem português. Acha as bases das maças (`OneHandMacesItem`), que o script em Node do app antigo não
    achava.
-3. Grava `assets/data/craft/<Slug>.json` e refaz o `index.json` com as classes que têm arquivo.
+3. Grava `assets/data/craft/<Slug>.json` e refaz o `index.json` com as classes que têm arquivo e o nome de cada tag
+   (`tags`: o texto do `<span data-tag="...">` da página em inglês e da em português; os nomes que já estavam ficam quando
+   a importação é de uma classe só).
 4. Baixa para `assets/icons/bases/` a figura de base que ainda não existe: só do `cdn.poe2db.tw` e só se for WebP de verdade.
    Falha vira aviso.
 5. Uma classe que falha não para as outras; o script sai com erro no fim.
@@ -302,6 +413,7 @@ formato de arquivo.
 | Teste | Onde | O que cobra |
 | --- | --- | --- |
 | `todas_as_classes_abrem` | `gde-core/src/craft.rs` | O `index.json` e a lista embutida têm as mesmas classes; cada uma abre, tem base, prefixo e sufixo e aceita uma Transmutation |
+| `toda_etiqueta_tem_nome` | `gde-core/src/craft.rs` | Toda etiqueta dos 43 arquivos tem nome em inglês e em português no `index.json` (Lightning = Eletricidade); o texto das tags e a busca por tag |
 | `os_arquivos_de_craft_abrem` | `gde-core/src/craft.rs` | O número de classes (hoje 43): mudar junto |
 | `rotulo_da_classe_e_o_nome_do_jogo` | `gde-core/src/craft.rs` | **Os dois idiomas do jogo:** toda classe tem nome oficial em português no `names-pt.json`, e o rótulo começa pelo nome oficial em inglês e em português |
 | `toda_classe_revela_prefixo_e_sufixo` | `gde-core/src/craft.rs` | A revelação dá 3 opções de famílias diferentes nos dois lados |
@@ -329,6 +441,10 @@ Texto novo na tela tem de cumprir os testes dos dicionários: a mesma chave nos 
 | `crates/gde-core/src/craft_bench.rs` | A bancada: materiais por aba, histórico de 200 passos, gasto, cartão do item, listas de origem, ícones, texto copiado |
 | `crates/gde-core/src/craft_odds.rs` | O painel de chances |
 | `crates/gde-core/src/craft_prices.rs` | A conta do gasto com as cotações |
+| `crates/gde-core/src/craft_paste.rs` | Planejador: o leitor do item colado (texto do jogo → item da bancada) |
+| `crates/gde-core/src/craft_plan.rs` | Planejador, Etapa 1: os alvos, a checagem do impossível, as receitas e a simulação |
+| `crates/gde-core/src/craft_optimizer.rs` | Planejador, Etapa 2: o melhor caminho (a conta em blocos, com o recomeço como um número só) e a conferência pela simulação |
+| `crates/gde-ui/src/screens/craft/planner.rs` | A subaba Planejador; o Colar e as contas fora da interface ficam em `craft_action` (`app.rs`) |
 | `crates/gde-ui/src/screens/craft/` | A tela: `mod.rs` (estado, cabeçalho, rodapé), `materials.rs`, `item_card.rs`, `pool.rs`, `odds.rs`, `history.rs` (a aba Histórico) |
 | `crates/gde-ui/src/app.rs` | O pedido das cotações (`craft_prices`) e as teclas Esc e Ctrl+Z |
 | `crates/gde-ui/examples/craft.rs` | Capturas da bancada em PNG, sem janela e sem rede |
@@ -340,14 +456,14 @@ Texto novo na tela tem de cumprir os testes dos dicionários: a mesma chave nos 
   **Catalysts** e qualidade (os valores do item não mudam com qualidade), efeitos **Bonded** das runas, aplicar as
   influências da liga (Medved's Tending, Thrud's Might...) e a The Genesis Tree (só aparecem listadas).
 - Outros presságios (Omen of Catalysing Exaltation, Omen of Sanctification, Omen of the Blessed, Omen of Corruption...).
-- **Importar o item do jogo** (Ctrl+C) e **salvar itens**; as abas "Planejador" (calculadora de chance por requisitos),
-  "Modificadores" e "Meus itens" do desenho do autor; o simulador de fluxo. O painel de chances cobre só a chance por uso,
-  sem requisitos E / OU / NÃO.
-- **Planejador:** o jogador cola o item (sempre o ponto de partida: uma base branca ou um item já começado) e diz os
-  modificadores que quer, e o app diz o caminho mais barato até eles
-  (receitas comparadas por simulação e, depois, a estratégia achada pelo próprio app, incluindo quando recomeçar com base
-  nova). Vai ser uma subaba do Craft, ao lado da bancada, que fica como está (decisão de 08/12/2026). Estudo de
-  08/12/2026, com as decisões que esperam o mantenedor: [../ESTUDO_PLANEJADOR_CRAFT.md](../ESTUDO_PLANEJADOR_CRAFT.md).
+- **Importar o item do jogo na bancada** (o Planejador já cola o item; a bancada, não) e **salvar itens**; as abas
+  "Modificadores" e "Meus itens" do desenho do autor; o simulador de fluxo. O painel de chances cobre só a chance por
+  uso, sem requisitos E / OU / NÃO.
+- **No Planejador:** alvos "N de M" e "NÃO"; valores rolados (só tiers); a receita de fraturar (depois do patch 1.0);
+  os pesos da revelação do profanado (hoje, opções com chances iguais); mais de um alvo que só sai por profanação; a
+  escolha do presságio de lado pelo preço (hoje a receita usa sempre o Sinistral ou o Dextral, mesmo quando ele é caro;
+  o melhor caminho compara com e sem); um limite de passos ("terminar em até N"), além da prioridade. Ver "Planejador",
+  acima.
 - Outras classes: Claws, Daggers, Flails, One Hand Axes, One Hand Swords, Two Hand Axes, Two Hand Swords, Traps, Jewels, Life
   Flasks, Mana Flasks, Charms, Waystones, Tablet e Relics.
 

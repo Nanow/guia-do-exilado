@@ -1654,6 +1654,25 @@ fn measure(id: window::Id) -> Task<Message> {
     ])
 }
 
+/// O que a aba Craft pede à raiz.
+///
+/// - Copiar: o item da bancada vai para a área de transferência.
+/// - Colar (o botão Colar ou o Ctrl+V do Planejador): **uma** leitura da área de transferência pela janela do Guia, que
+///   está em foco porque o clique ou a tecla vieram dela (docs/POLITICAS_GGG.md). Não passa pela camada de sistema, que só
+///   lê com o jogo em foco, para a consulta de preço.
+/// - Uma conta do Planejador: roda numa thread fora da interface e volta como mensagem.
+fn craft_action(app: &mut App, action: craft::Action) -> Task<Message> {
+    match action {
+        craft::Action::None => Task::none(),
+        craft::Action::Copy(text) => app.copy(text),
+        craft::Action::Paste => iced::clipboard::read().map(|text| Message::Craft(craft::Message::pasted(text))),
+        craft::Action::Work(job) => {
+            let lost = job.lost();
+            crate::net_task::blocking(move || job.run(), move |done| Message::Craft(done.unwrap_or(lost)))
+        }
+    }
+}
+
 fn update(app: &mut App, message: Message) -> Task<Message> {
     match message {
         Message::Ready => {
@@ -1893,18 +1912,17 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         }
         Message::Craft(message) => {
             let view = app.progress.view(&app.config);
-            match app.craft.update(message, view, Instant::now()) {
-                craft::Action::None => Task::none(),
-                craft::Action::Copy(text) => app.copy(text),
-            }
+            let action = app.craft.update(message, view, Instant::now());
+            craft_action(app, action)
         }
-        // Como o `@HostListener('window:keydown')` do Craft de lá: as teclas só valem com a bancada aberta.
+        // Como o `@HostListener('window:keydown')` do Craft de lá: as teclas só valem com a aba aberta.
         Message::CraftKey(key) => {
-            if app.tab == Tab::Craft {
-                let view = app.progress.view(&app.config);
-                app.craft.key(key, view, Instant::now());
+            if app.tab != Tab::Craft {
+                return Task::none();
             }
-            Task::none()
+            let view = app.progress.view(&app.config);
+            let action = app.craft.key(key, view, Instant::now());
+            craft_action(app, action)
         }
         Message::Updates(message) => {
             if let updates::Message::Checked(result) = &message {
@@ -2348,6 +2366,12 @@ fn window_event(event: iced::Event, status: iced::event::Status, id: window::Id)
         {
             Some(Message::CraftKey(craft::Key::Undo))
         }
+        // O Ctrl+V do Planejador do Craft, quando nenhum campo usou a tecla (num campo, o Ctrl+V cola no campo).
+        iced::Event::Keyboard(Key::KeyPressed { key: Pressed::Character(letter), modifiers, .. })
+            if status == iced::event::Status::Ignored && modifiers.command() && letter.eq_ignore_ascii_case("v") =>
+        {
+            Some(Message::CraftKey(craft::Key::Paste))
+        }
         iced::Event::Window(window::Event::Focused) => Some(Message::Focus(id, true)),
         iced::Event::Window(window::Event::Unfocused) => Some(Message::Focus(id, false)),
         iced::Event::Window(window::Event::Rescaled(scale)) => Some(Message::Monitor(id, scale)),
@@ -2522,7 +2546,7 @@ pub fn run() -> iced::Result {
                 .map(|dir| builds::State::open_store(JsonStore::new(dir, "builds-favoritas")))
                 .unwrap_or_default(),
             economy: economy::State::open(economy_store.clone()),
-            craft: craft::State::default(),
+            craft: craft::State::from_env(),
             tools: tools::State::from_env(&config),
             pob: pob::State::from_env(),
             card: crate::comparator::Card::default(),

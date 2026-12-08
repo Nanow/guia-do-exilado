@@ -78,7 +78,7 @@ por ali (ver "Para o Windows", no fim).
 | `timer` · `level` · `rewards` · `campaign` | Cronômetro por ato, indicador de nível, recompensas e as contas de Recompensas e Desempenho |
 | `item` · `item_lang` · `item_card` | Lê o item copiado (Ctrl+C e Ctrl+Alt+C), traduz o copiado em português e monta o popup |
 | `price` · `price_check` · `price_tip` | Do item lido à busca no site de trade, o resultado pronto para a janela e a prévia do anúncio |
-| `craft` · `craft_bench` · `craft_odds` · `craft_prices` | O simulador de craft (patch 0.5.x), a bancada, as chances e o gasto |
+| `craft` · `craft_bench` · `craft_odds` · `craft_prices` · `craft_paste` · `craft_plan` · `craft_optimizer` | O simulador de craft (patch 0.5.x), a bancada, as chances, o gasto e o Planejador (o item colado, as receitas e o melhor caminho) |
 | `regex_tools` · `regex_library` · `regex_saved` | As buscas que o jogador cola no jogo, a biblioteca e Meus RegEx com o menu rápido |
 | `maps` · `map_profiles` | Waystones (leitura, notas, busca) e os perfis de risco e de farm |
 | `economy` · `builds` · `guides` · `tools` | As contas da Economia, o catálogo de builds, a biblioteca de guias e a aba Ferramentas |
@@ -161,7 +161,7 @@ testes e para depurar. Com o PoB2 de mentira de `crates/gde-pob/tests/pob-falso/
 | `app.rs` | Junta tudo: estado, mensagens, as janelas (`iced::daemon`) e a abertura. Não sabe em qual sistema está |
 | `machine.rs` | A camada de sistema desta máquina: bandeja, plataforma, overlays, instância única e o que só um sistema tem |
 | `shell.rs` | O quadro da janela: cabeçalho com a marca e as abas, barra de estado embaixo |
-| `screens/` | Uma pasta por aba: `campaign`, `regex`, `maps`, `guides`, `builds`, `craft` (a bancada, aba própria desde 02/12/2026), `pob` (subabas Comparar e Buscar upgrade, desde 05/12/2026), `economy`, `tools` (alarmes, notas, macros, trocas), `settings`, mais `help` e `coming_soon` |
+| `screens/` | Uma pasta por aba: `campaign`, `regex`, `maps`, `guides`, `builds`, `craft` (a bancada, aba própria desde 02/12/2026, e a subaba Planejador, desde 08/12/2026), `pob` (subabas Comparar e Buscar upgrade, desde 05/12/2026), `economy`, `tools` (alarmes, notas, macros, trocas), `settings`, mais `help` e `coming_soon` |
 | `overlays/` | Os overlays: `hud`, `item` (popup de item e waystone), `macros`, `quick` (menu rápido de regex), `price` (janela de preço e prévia), `pob_card` (o card do comparador, no lugar da janela de preço), `widget_alarm` e `widget_note`; `process` (o lado do app), `stage` (o motor do processo dos overlays), `layer` e `windowed` (os dois caminhos das janelas), `wire` (a conversa), `measure` (onde cada um recebe clique) |
 | `ingame.rs` | O que o jogador faz dentro do jogo: copiar um item, abrir um menu, mandar uma macro, procurar no vendedor |
 | `progress.rs` · `map_log.rs` · `tools_desk.rs` | Os arquivos do jogador: `state.json`, `mapas.json`, `ferramentas.json` |

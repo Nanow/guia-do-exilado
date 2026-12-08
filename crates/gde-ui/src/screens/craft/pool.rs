@@ -153,6 +153,11 @@ fn pool_group<'a>(state: &'a State, bench: &Bench, theme: Theme, dict: Dictionar
     let key = group.key.clone();
     let open = state.open.contains(&key);
     let first = group.rows.first().map(|(row, _)| craft::generic_text(row, lang)).unwrap_or_default();
+    // As tags do tipo (as do primeiro tier: os tiers de um tipo têm as mesmas), embaixo do texto, cada uma na cor dela.
+    let mut words = Column::new().spacing(theme.px(2.0)).width(Length::Fill).push(text(first).font(tk::body_font()).size(theme.fs(Fs::Sm)));
+    if let Some(chips) = group.rows.first().and_then(|(row, _)| super::tag_chips(theme, row, lang)) {
+        words = words.push(chips);
+    }
     let chance = if group.on_item {
         dict.t("craft.onItem")
     } else if group.chance > 0.0 {
@@ -170,7 +175,7 @@ fn pool_group<'a>(state: &'a State, bench: &Bench, theme: Theme, dict: Dictionar
     let head = button(
         row![
             text(if open { "⌄" } else { "›" }).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::MUTED),
-            text(first).font(tk::body_font()).size(theme.fs(Fs::Sm)).width(Length::Fill),
+            words,
             text(chance).font(tk::body_font()).size(theme.fs(Fs::Sm)),
         ]
         .spacing(theme.px(8.0))

@@ -51,12 +51,36 @@ pub const EDGE: Color = hex(0xe8, 0xd3, 0x6a);
 pub const WARN: Color = hex(0xf0, 0xa0, 0x4b);
 pub const DANGER: Color = hex(0xec, 0x6a, 0x5a);
 
+// ── tags dos modificadores (Craft) ──
+// Uma cor por tag, como no Craft of Exile: os elementos pela cor de sempre no jogo (fogo vermelho-alaranjado, frio azul
+// gelo, raio amarelo, caos roxo, físico cor de osso), as defesas e os recursos (vida carmim, mana azul, escudo de
+// energia ciano, armadura cinza, evasão verde, resistência areia), o elemental verde-água, o crítico magenta e o
+// conjurador lilás. As que aparecem juntas no mesmo modificador (ataque, elemental, fogo, crítico) ficam bem diferentes.
+// As outras usam os tokens de cima (`tag_color`, na tela do Craft). Claras o bastante para texto pequeno no painel.
+pub const TAG_FIRE: Color = hex(0xf0, 0x7a, 0x4a);
+pub const TAG_COLD: Color = hex(0x7c, 0xb8, 0xec);
+pub const TAG_LIGHTNING: Color = hex(0xec, 0xd8, 0x5c);
+pub const TAG_CHAOS: Color = hex(0xbc, 0x8e, 0xe8);
+pub const TAG_PHYSICAL: Color = hex(0xd2, 0xbe, 0x9a);
+pub const TAG_ELEMENTAL: Color = hex(0x62, 0xc9, 0xb4);
+pub const TAG_LIFE: Color = hex(0xe4, 0x5e, 0x80);
+pub const TAG_MANA: Color = hex(0x74, 0x90, 0xe8);
+pub const TAG_ENERGY_SHIELD: Color = hex(0x84, 0xd6, 0xe0);
+pub const TAG_ARMOUR: Color = hex(0xb6, 0xae, 0xa4);
+pub const TAG_EVASION: Color = hex(0x8e, 0xce, 0x7c);
+pub const TAG_RESISTANCE: Color = hex(0xd9, 0xc0, 0x86);
+pub const TAG_CASTER: Color = hex(0xb0, 0xaa, 0xf2);
+pub const TAG_CRITICAL: Color = hex(0xe2, 0x8e, 0xd2);
+
 /// O escurecido do clique. No CSS o `:active` empurrava o botão 1px para baixo; o iced não mexe na
 /// posição do conteúdo pelo estilo, então o botão afunda escurecendo o fundo.
 pub const SINK: Color = Color { r: 0.0, g: 0.0, b: 0.0, a: 0.22 };
 
 /// `opacity: 0.4` — quanto um controle desabilitado apaga, no CSS.
 pub const DISABLED: f32 = 0.4;
+/// Quanto apaga o ícone de uma opção que não é a escolhida (a moeda dos valores do Craft): menos que o desabilitado,
+/// porque ela continua clicável.
+pub const UNCHOSEN: f32 = 0.55;
 
 /// Cor da marca no cabeçalho (`.brand .name`).
 pub const BRAND_TEXT: Color = hex(0xec, 0xe0, 0xcf);

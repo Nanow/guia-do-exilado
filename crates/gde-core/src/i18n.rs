@@ -185,6 +185,16 @@ const GAME_WORDS: &[(&str, &str, &str)] = &[
     // As ligas do Templo (Sovereign Alloy = Liga Soberana, Protective Alloy = Liga Protetora: `names-pt.json`, itens).
     ("alloy", "alloy", "liga"),
     ("alloys", "alloys", "ligas"),
+    // As raridades, como o cliente em pt-BR escreve na linha "Raridade:" (`item_lang.rs`), e a essência (PoE2DB). O
+    // planejador do Craft cita as três sozinhas ("Raro · 2 de 4 alvos"), sem frase que dependa do gênero.
+    ("normal", "normal", "normal"),
+    ("magic", "magic", "mágico"),
+    ("rare", "rare", "raro"),
+    ("essence", "essence", "essência"),
+    // Moedas das receitas do planejador, encurtadas do nome oficial (Regal Orb = Orbe Régio, Orb of Alchemy = Orbe da
+    // Alquimia: `names-pt.json`, itens).
+    ("regal", "regal", "régio"),
+    ("alchemy", "alchemy", "alquimia"),
     // As moedas do filtro de preço, encurtadas do nome oficial (Exalted Orb = Orbe Exaltado, Chaos Orb = Orbe do
     // Caos, Divine Orb = Orbe Divino: `names-pt.json`, itens).
     ("exalted", "exalted", "exaltado"),

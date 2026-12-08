@@ -133,6 +133,30 @@ pub fn odds_for_targets(
     Some((odds, hit))
 }
 
+/// Só a chance de pelo menos um dos tipos de `targets` sair, a mesma de [`odds_for_targets`], sem montar a tabela dos
+/// tipos e dos tiers: é o que a estratégia das receitas pergunta, várias vezes a cada passo da simulação.
+pub fn target_chance(
+    item: &CraftItem,
+    data: &CraftClassData,
+    mat: &Material,
+    omens: &[&Omen],
+    targets: &HashSet<String>,
+) -> Option<f64> {
+    let validos = craft::omens_for_action(omens, mat.action);
+    if mat.action == Action::Alchemy || (mat.action == Action::Exalt && craft::has_effect(&validos, Effect::Greater)) {
+        return odds_for_targets(item, data, mat, omens, targets).map(|(_, hit)| hit);
+    }
+    if craft::why_not(item, data, mat, omens).is_some() {
+        return None;
+    }
+    let soma: f64 = exact_rows(item, data, mat, &validos)?
+        .into_iter()
+        .filter(|(linha, _)| targets.contains(craft::mod_type(linha).as_ref()))
+        .map(|(_, chance)| chance)
+        .sum();
+    Some(soma.min(1.0))
+}
+
 /// A chance de cada linha da pool (pelo id) entrar na próxima adição com `mat` e os presságios ativos, pela mesma
 /// conta fechada das Chances: é o que a aba Pool mostra. O Chaos conta a pool que sobra depois de tirar um (e o lado
 /// do Erasure diz o que sai, não o que entra); o lado do Exalted e o Homogenising valem. Com o Omen of Greater
@@ -573,6 +597,42 @@ mod testes {
         let (_, hit) = odds_for_targets(&item, &data, moeda("transmute"), &[], &alvos).expect("serve");
         let esperado: f64 = todas.families.iter().take(3).map(|familia| familia.chance).sum();
         assert!((hit - esperado).abs() < 1e-12);
+    }
+
+    /// A conta curta da chance dos alvos dá o mesmo número da conta inteira, com e sem presságios.
+    #[test]
+    fn a_chance_dos_alvos_bate_com_a_conta_inteira() {
+        let data = arco();
+        let mut raro = novo(&data, 82);
+        raro.rarity = Rarity::Rare;
+        let prefixo = data.mods.iter().find(|linha| linha.gen == Side::Prefix && linha.w > 0.0 && !linha.tags.is_empty());
+        let sufixo = data.mods.iter().find(|linha| linha.gen == Side::Suffix && linha.w > 0.0 && !linha.tags.is_empty());
+        let raro = com(raro, &data, prefixo.expect("há prefixo com etiqueta").fam.as_str());
+        let raro = com(raro, &data, sufixo.expect("há sufixo com etiqueta").fam.as_str());
+        let normal = novo(&data, 82);
+        let todas = odds(&normal, &data, moeda("transmute"), &[]).expect("serve");
+        let alvos: HashSet<String> = todas.families.iter().step_by(3).map(|familia| familia.key.clone()).collect();
+        let p = |id: &str| pressagio(id).expect("existe");
+        let casos: Vec<(&CraftItem, &Material, Vec<&Omen>)> = vec![
+            (&normal, moeda("transmute"), vec![]),
+            (&normal, moeda("regal"), vec![]),
+            (&normal, moeda("augment"), vec![]),
+            (&normal, moeda("alchemy"), vec![]),
+            (&raro, moeda("exalt"), vec![]),
+            (&raro, moeda("exalt"), vec![p("om-homo")]),
+            (&raro, moeda("exalt"), vec![p("om-sin-exal"), p("om-homo")]),
+            (&raro, moeda("exalt"), vec![p("om-gr-exal")]),
+            (&raro, moeda("chaos"), vec![p("om-whit")]),
+            (&raro, moeda("chaos"), vec![p("om-dex-eras")]),
+        ];
+        for (item, mat, omens) in casos {
+            let inteira = odds_for_targets(item, &data, mat, &omens, &alvos).map(|(_, hit)| hit);
+            let curta = target_chance(item, &data, mat, &omens, &alvos);
+            match (inteira, curta) {
+                (Some(a), Some(b)) => assert!((a - b).abs() < 1e-12, "{} {omens:?}: {a} e {b}", mat.id),
+                (a, b) => assert_eq!(a, b, "{} {omens:?}", mat.id),
+            }
+        }
     }
 
     /// Material que não serve agora, ou que não sorteia, não tem chance para mostrar.

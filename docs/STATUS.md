@@ -39,8 +39,13 @@ próprio, listado em "Onde está cada coisa".
   página do projeto, e ninguém consegue relatar um problema por lá. Ligar as Issues (no GitHub: Settings → General →
   Features) e trocar o texto da Ajuda para mandar quem precisa de ajuda até elas?
 - Assinar o `.exe` e os defeitos que continuam na 0.6.0: [MIGRACAO_RUST.md](MIGRACAO_RUST.md), no fim.
-- **Planejador de Craft** (o caminho mais barato até o item): as decisões antes do código estão no
-  [ESTUDO_PLANEJADOR_CRAFT.md](ESTUDO_PLANEJADOR_CRAFT.md), seção 11.
+- **Planejador de Craft** (o caminho mais barato até o item): **implementado em 08/12/2026** no ramo `craft-planejador`,
+  como subaba do Craft ([funcionalidades/craft.md](funcionalidades/craft.md), "Planejador"); nada usado no jogo. Ainda
+  esperam o mantenedor: "N de M" e o catálogo de receitas; desde a tarde de 08/12/2026 há a prioridade "Menos passos", a
+  profanação, o Homogenising (também nas receitas de Essência e Profanação), as tags na tela e os valores em Divine,
+  Exalted ou Chaos (o seletor de ícones ao lado das subabas vale também para a bancada)
+  ([ESTUDO_PLANEJADOR_CRAFT.md](ESTUDO_PLANEJADOR_CRAFT.md), seção 11). Depois, ainda em 08/12/2026, o começo do motor novo:
+  a conta em blocos com o recomeço como um número só, e a simulação dividida entre os núcleos (seções 4 e 7).
 
 **Decididas em 07/12/2026:** o suporte da Ajuda aponta para o GitHub do projeto (feito); "Soquetes" virou o
 nome do jogo, "Encaixes" (`{game:sockets}`); o `Ctrl+D` fica como está; o "Preço máximo" da busca de upgrade fica; o

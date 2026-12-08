@@ -344,7 +344,8 @@ fn base_name(view: GameView<'_>, en: &str, pt: &str) -> String {
 
 impl State {
     /// O estado de partida. `GDE_SECTION` abre o Planejador (`planner`), já com um arco raro colado e dois alvos
-    /// (`planner-item`), com as contas (`planner-calc`) ou com elas e o melhor caminho à vista (`planner-best`). As contas
+    /// (`planner-item`), com as contas (`planner-calc`) ou com elas e o melhor caminho à vista (`planner-best`); com
+    /// `-steps` no fim, na prioridade "Menos passos". As contas
     /// começam quando as cotações do poe.ninja chegam e levam alguns segundos: capturar com um `GDE_SNAPSHOT_FRAME` alto.
     /// Só serve ao modo captura.
     pub fn from_env() -> Self {
@@ -364,7 +365,12 @@ impl State {
             Some(bench.copy_text())
         });
         if let Some(text) = text {
-            state.planner.demo(&text, wanted != "planner-item", wanted == "planner-best");
+            // `-steps` no fim pede a prioridade "Menos passos" (`planner-calc-steps`, `planner-best-steps`).
+            let (wanted, priority) = match wanted.strip_suffix("-steps") {
+                Some(rest) => (rest, gde_core::craft_plan::Priority::Steps),
+                None => (wanted.as_str(), gde_core::craft_plan::Priority::Cost),
+            };
+            state.planner.demo(&text, wanted != "planner-item", wanted == "planner-best", priority);
         }
         state
     }
@@ -1128,6 +1134,52 @@ fn badge<'a>(theme: Theme, label: String, color: Color) -> Element<'a, Message> 
         .into()
 }
 
+/// A cor de uma tag de modificador: os tokens `TAG_*` do tema e, para as outras, os de sempre. As raras (lacaio, gema,
+/// aura, maldição, afecção, patuá) e o "dano", que está em quase tudo, ficam discretas.
+fn tag_color(tag: &str) -> Color {
+    match tag {
+        "fire" => tk::TAG_FIRE,
+        "cold" => tk::TAG_COLD,
+        "lightning" => tk::TAG_LIGHTNING,
+        "chaos" => tk::TAG_CHAOS,
+        "physical" => tk::TAG_PHYSICAL,
+        "elemental" => tk::TAG_ELEMENTAL,
+        "life" => tk::TAG_LIFE,
+        "mana" => tk::TAG_MANA,
+        "energy_shield" => tk::TAG_ENERGY_SHIELD,
+        "armour" => tk::TAG_ARMOUR,
+        "evasion" => tk::TAG_EVASION,
+        "resistance" => tk::TAG_RESISTANCE,
+        "caster" => tk::TAG_CASTER,
+        "attack" => tk::COPPER_2,
+        "critical" => tk::TAG_CRITICAL,
+        "speed" => tk::OK,
+        "attribute" => tk::ROSE,
+        _ => tk::MUTED,
+    }
+}
+
+/// As tags de um modificador, cada uma numa pílula da cor dela, pelo nome do jogo (como o PoE2DB mostra). `None` =
+/// linha sem tag.
+fn tag_chips<'a>(theme: Theme, row: &CraftRow, lang: ModLang) -> Option<Element<'a, Message>> {
+    if row.tags.is_empty() {
+        return None;
+    }
+    let chips = row.tags.iter().fold(Row::new().spacing(theme.px(4.0)), |line, tag| {
+        let color = tag_color(tag);
+        line.push(
+            container(text(craft::tag_name(tag, lang)).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(color))
+                .padding(Padding::from([0.0, theme.px(6.0)]))
+                .style(move |_| container::Style {
+                    background: Some(Background::Color(tk::with_alpha(color, 0.10))),
+                    border: Border { color: tk::with_alpha(color, 0.35), width: 1.0, radius: Radius::new(999.0) },
+                    ..Default::default()
+                }),
+        )
+    });
+    Some(chips.wrap().vertical_spacing(theme.px(3.0)).into())
+}
+
 /// A pílula do tier ("T2"), em cobre.
 fn tier_pill<'a>(theme: Theme, label: String, color: Color) -> Element<'a, Message> {
     container(text(label).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(color))
@@ -1158,6 +1210,28 @@ mod testes {
 
     use gde_core::craft::Rarity;
     use gde_core::{GameData, UiLang};
+
+    /// As tags que têm cor própria não repetem cor (as que aparecem juntas no mesmo modificador, como ataque, elemental,
+    /// fogo e crítico, ficam distinguíveis); as outras ficam discretas.
+    #[test]
+    fn cada_tag_tem_a_propria_cor() {
+        let coloridas = [
+            "fire", "cold", "lightning", "chaos", "physical", "elemental", "life", "mana", "energy_shield", "armour", "evasion",
+            "resistance", "caster", "attack", "critical", "speed", "attribute",
+        ];
+        let cores: Vec<Color> = coloridas.iter().map(|tag| tag_color(tag)).collect();
+        for (i, a) in cores.iter().enumerate() {
+            assert_ne!(*a, tk::MUTED, "{}", coloridas[i]);
+            for (j, b) in cores.iter().enumerate().skip(i + 1) {
+                assert_ne!(a, b, "{} e {} com a mesma cor", coloridas[i], coloridas[j]);
+            }
+        }
+        assert_eq!(tag_color("damage"), tk::MUTED);
+        assert_eq!(tag_color("nada"), tk::MUTED);
+        let linha = CraftRow { tags: vec!["fire".into(), "attack".into()], ..CraftRow::default() };
+        assert!(tag_chips(Theme::default(), &linha, ModLang::Pt).is_some());
+        assert!(tag_chips(Theme::default(), &CraftRow::default(), ModLang::Pt).is_none());
+    }
 
     fn dados() -> &'static GameData {
         static DATA: OnceLock<GameData> = OnceLock::new();

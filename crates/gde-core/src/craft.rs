@@ -8,7 +8,7 @@
 //! gerador de números e as mesmas conferências.
 
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::LazyLock;
 
@@ -165,6 +165,9 @@ pub struct CraftIndex {
     pub source: String,
     pub generated: String,
     pub classes: Vec<CraftClassInfo>,
+    /// O nome de cada etiqueta dos modificadores ([`CraftRow::tags`]) como as páginas do PoE2DB mostram: `lightning` =
+    /// Lightning / Eletricidade.
+    pub tags: BTreeMap<String, Bilingual>,
 }
 
 /// Raridade do item em construção.
@@ -918,6 +921,35 @@ pub fn generic_text(row: &CraftRow, lang: ModLang) -> String {
     let texto = text_of(row, lang);
     let quantas = FAIXA.find_iter(texto).count();
     fill(texto, &vec![Some("#".to_string()); quantas])
+}
+
+// ─────────────────────────── etiquetas ───────────────────────────
+
+/// Os nomes das etiquetas, do `index.json`.
+static TAG_NAMES: LazyLock<BTreeMap<String, Bilingual>> = LazyLock::new(|| index().tags);
+
+/// O nome de uma etiqueta no idioma do jogo, como o PoE2DB mostra (`energy_shield` = Energy Shield / Escudo de
+/// Energia). Etiqueta sem nome no índice sai como está.
+pub fn tag_name(tag: &str, lang: ModLang) -> String {
+    match TAG_NAMES.get(tag) {
+        Some(nome) if lang == ModLang::Pt && !nome.pt.is_empty() => nome.pt.clone(),
+        Some(nome) if !nome.en.is_empty() => nome.en.clone(),
+        _ => tag.to_owned(),
+    }
+}
+
+/// As etiquetas da linha pelo nome, na ordem do PoE2DB: "Dano · Elemental · Fogo · Ataque". Vazio = linha sem etiqueta
+/// (o Omen of Homogenising Exaltation nunca a traz).
+pub fn tags_text(row: &CraftRow, lang: ModLang) -> String {
+    row.tags.iter().map(|tag| tag_name(tag, lang)).collect::<Vec<_>>().join(" · ")
+}
+
+/// A busca (já em minúsculas) acha a linha pelo nome de alguma etiqueta, em inglês ou em português.
+pub fn tag_matches(row: &CraftRow, query: &str) -> bool {
+    !query.is_empty()
+        && row.tags.iter().any(|tag| {
+            [ModLang::En, ModLang::Pt].iter().any(|&lang| tag_name(tag, lang).to_lowercase().contains(query))
+        })
 }
 
 // ─────────────────────────── tipo de modificador ───────────────────────────
@@ -2115,6 +2147,30 @@ mod testes {
             assert_eq!(dados.bases.len(), classe.bases as usize);
             assert!(!dados.mods.is_empty());
         }
+    }
+
+    /// Toda etiqueta dos dados tem nome nos dois idiomas no `index.json` (o importador grava os nomes das páginas).
+    #[test]
+    fn toda_etiqueta_tem_nome() {
+        for classe in index().classes {
+            let dados = class_data(&classe.slug).expect("a classe abre");
+            for row in dados.mods.iter().chain(&dados.essences).chain(&dados.desecrated).chain(&dados.alloys) {
+                for tag in &row.tags {
+                    let nome = TAG_NAMES.get(tag).unwrap_or_else(|| panic!("{}: a etiqueta {tag} não tem nome", classe.slug));
+                    assert!(!nome.en.is_empty() && !nome.pt.is_empty(), "{tag}");
+                }
+            }
+        }
+        assert_eq!(tag_name("lightning", ModLang::Pt), "Eletricidade");
+        assert_eq!(tag_name("energy_shield", ModLang::En), "Energy Shield");
+        assert_eq!(tag_name("nada", ModLang::Pt), "nada");
+        let mut linha = CraftRow { tags: vec!["damage".into(), "fire".into(), "attack".into()], ..CraftRow::default() };
+        assert_eq!(tags_text(&linha, ModLang::Pt), "Dano · Fogo · Ataque");
+        assert_eq!(tags_text(&linha, ModLang::En), "Damage · Fire · Attack");
+        assert!(tag_matches(&linha, "fogo") && tag_matches(&linha, "attack"));
+        assert!(!tag_matches(&linha, "vida") && !tag_matches(&linha, ""));
+        linha.tags.clear();
+        assert_eq!(tags_text(&linha, ModLang::Pt), "");
     }
 
     #[test]

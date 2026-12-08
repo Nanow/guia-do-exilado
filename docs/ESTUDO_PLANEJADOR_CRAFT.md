@@ -1,9 +1,12 @@
 # Estudo: planejador de Craft (o caminho mais barato até o item)
 
 > **Estado (08/12/2026): implementado** no ramo `craft-planejador`, as duas etapas, como subaba do Craft. Como ficou na
-> tela e no código: [funcionalidades/craft.md](funcionalidades/craft.md), "Planejador". Do catálogo da seção 4, cinco
+> tela e no código: [funcionalidades/craft.md](funcionalidades/craft.md), "Planejador". Do catálogo da seção 4, sete
 > receitas entram na conta (Exaltar o que falta, Mágico e Regal, Essência primeiro, Essência que troca no fim, Alchemy e
-> Chaos); Profanação, Fraturar e Homogenising ficam em "Fora da conta", com o motivo. O tempo medido do que foi feito
+> Chaos, Profanação e Homogenising, as duas últimas desde a tarde de 08/12/2026); Fraturar fica em "Fora da conta" até o
+> patch 1.0. Também desde a tarde de 08/12/2026, a pedido do mantenedor ("o objetivo é conseguir algo com um número
+> menor de passos e de forma menos randômica"), a **prioridade** "Mais barato" ou "Menos passos", os passos de cada
+> receita e caminho e a moeda dos valores (Divine, Exalted ou Chaos). O tempo medido do que foi feito
 > está na seção 7. **Nada foi usado dentro do jogo.** O texto abaixo é o do estudo, para decidir antes de escrever
 > código; as decisões que ainda esperam o mantenedor estão na seção 11. A bancada em que o planejador se apoia:
 > [funcionalidades/craft.md](funcionalidades/craft.md). O estudo que deu origem à bancada: [ESTUDO_CRAFT.md](ESTUDO_CRAFT.md)
@@ -331,11 +334,11 @@ simulação segue as regras de uma receita.
   PRIVACIDADE.md (nos dois idiomas) contam isso quando o código entrar (seção 8). Era o item 8 desta lista.
 
 1. **Começar pela Etapa 1** e só depois a Etapa 2? Feito: as duas entraram juntas em 08/12/2026, a Etapa 1 primeiro.
-2. **Quando:** feito agora, com as regras do patch 0.5 e sem as receitas que dependem do Fracturing (e da profanação);
-   elas entram depois do patch.
+2. **Quando:** feito agora, com as regras do patch 0.5 e sem a receita que depende do Fracturing (a profanação entrou na
+   tarde de 08/12/2026); ela entra depois do patch.
 3. **Onde na tela:** decidido (acima).
 4. **Preço da base:** decidido (acima).
 5. **Alvos:** só "todos" no começo, ou já "N de M"?
-6. **Unidade do custo:** Exalted ≈ Divine, como a bancada, ou também Chaos?
+6. **Unidade do custo:** decidido em 08/12/2026: o jogador escolhe Divine, Exalted ou Chaos para os valores.
 7. **Catálogo de receitas:** as oito da seção 4 estão boas para começar? Falta alguma que o mantenedor usa no jogo?
 8. **Como o item do jogo entra no planejador:** decidido (acima).

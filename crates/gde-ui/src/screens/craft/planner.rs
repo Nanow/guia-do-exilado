@@ -16,16 +16,18 @@ use iced::border::Radius;
 use iced::widget::{button, column, container, row, scrollable, text, Column, Row, Space};
 use iced::{Background, Border, Color, Element, Length, Padding};
 
-use gde_core::craft::{self, CraftMod, Rarity, Side, TierMap};
+use gde_core::craft::{self, CraftMod, CraftRow, Rarity, Side, TierMap};
 use gde_core::craft_bench::Bench;
 use gde_core::craft_optimizer::{self, BestPath, Facts, OptError, OptOpts, PathStep};
 use gde_core::craft_paste::{self, PasteError, Pasted};
-use gde_core::craft_plan::{self, OutOfScope, Plan, PriceBook, RecipeId, RecipeResult, RecipeSpec, SimOpts, Step, Target, TargetOption};
+use gde_core::craft_plan::{
+    self, OutOfScope, Plan, PriceBook, Priority, RecipeId, RecipeResult, RecipeSpec, SimOpts, Step, Target, TargetOption, WITHIN,
+};
 use gde_core::craft_prices::CraftPrices;
 use gde_core::data::NameKind;
 use gde_core::{Dictionary, GameView};
 
-use super::{amount, base_name, frame, mat_name, mod_lang, named_icon, note, orb_word, panel_title, shown, Choice, Message as Up};
+use super::{amount, base_name, frame, mat_name, mod_lang, named_icon, note, orb_word, panel_title, shown, tag_chips, Choice, Message as Up};
 use crate::motion::{self, Look, Pace};
 use crate::theme::{self as tk, Fs, Theme};
 use crate::widgets::{self, Icon, Touch};
@@ -33,9 +35,11 @@ use crate::widgets::{self, Icon, Touch};
 /// A largura da coluna da esquerda (o item colado e o que você quer), em pixels do desenho.
 const LEFT_WIDTH: f32 = 400.0;
 /// As colunas de número da tabela das receitas.
-const NUMBER_COL: f32 = 92.0;
-const BASES_COL: f32 = 60.0;
+const NUMBER_COL: f32 = 84.0;
+const BASES_COL: f32 = 56.0;
 const RANK_COL: f32 = 24.0;
+/// A largura dos seletores da coluna da esquerda (a coluna menos o recuo do painel).
+const PICKER_WIDTH: f32 = LEFT_WIDTH - 42.0;
 /// Quantos tipos a busca "Adicionar modificador" mostra de uma vez.
 const SEARCH_MAX: usize = 8;
 /// O medido e o calculado do melhor caminho estão "perto" até esta diferença (0,15 = 15%).
@@ -60,6 +64,76 @@ impl View {
     }
 }
 
+/// A moeda em que os valores aparecem. As contas são em Exalted; a troca é só na tela, pelas cotações da bancada.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Unit {
+    Divine,
+    #[default]
+    Exalted,
+    Chaos,
+}
+
+impl Unit {
+    const ALL: [Self; 3] = [Self::Divine, Self::Exalted, Self::Chaos];
+
+    /// O nome oficial em inglês.
+    const fn orb(self) -> &'static str {
+        match self {
+            Self::Divine => "Divine Orb",
+            Self::Exalted => "Exalted Orb",
+            Self::Chaos => "Chaos Orb",
+        }
+    }
+
+    /// Quantos Exalted vale uma desta moeda (`None` = sem cotação).
+    fn per(self, prices: Option<&CraftPrices>) -> Option<f64> {
+        let per = match self {
+            Self::Exalted => Some(1.0),
+            Self::Divine => prices.and_then(CraftPrices::ex_per_divine),
+            Self::Chaos => prices.and_then(|p| p.ex_of("Chaos Orb")),
+        };
+        per.filter(|p| p.is_finite() && *p > 0.0)
+    }
+}
+
+/// Como os valores aparecem: a moeda escolhida (ou o Exalted, quando ela não tem cotação) e quantos Exalted ela vale.
+#[derive(Debug, Clone)]
+struct Money {
+    per: f64,
+    orb: String,
+    /// A moeda escolhida não tem cotação: os valores ficam em Exalted.
+    fell_back: bool,
+}
+
+impl Money {
+    fn new(unit: Unit, view: GameView<'_>, prices: Option<&CraftPrices>) -> Self {
+        match unit.per(prices) {
+            Some(per) => Self { per, orb: orb_word(view, unit.orb()), fell_back: false },
+            None => Self { per: 1.0, orb: orb_word(view, Unit::Exalted.orb()), fell_back: unit != Unit::Exalted },
+        }
+    }
+
+    /// O número na moeda escolhida (de um valor em Exalted).
+    fn number(&self, dict: Dictionary, ex: f64) -> String {
+        amount(dict, ex / self.per)
+    }
+
+    /// "≈ 12 Exaltado".
+    fn about(&self, dict: Dictionary, ex: f64) -> String {
+        format!("≈ {} {}", self.number(dict, ex), self.orb)
+    }
+
+    /// "12 Exaltado".
+    fn exact(&self, dict: Dictionary, ex: f64) -> String {
+        format!("{} {}", self.number(dict, ex), self.orb)
+    }
+}
+
+/// "≈ 34 passos".
+fn moves_text(dict: Dictionary, moves: f64) -> String {
+    dict.tp("plan.movesN", &[("n", &amount(dict, moves))])
+}
+
 #[derive(Debug, Clone)]
 pub enum Message {
     /// O botão Colar (ou o Ctrl+V da subaba): a raiz lê a área de transferência uma vez.
@@ -81,6 +155,10 @@ pub enum Message {
     Typed(String, String),
     Calc,
     Cancel,
+    /// O que a conta procura: o mais barato ou o de menos passos.
+    Priority(Priority),
+    /// A moeda em que os valores aparecem.
+    Unit(Unit),
     View(View),
     /// Abre ou fecha os passos de uma receita (pela chave dela).
     Open(String),
@@ -170,6 +248,9 @@ pub struct Planner {
     base_text: String,
     /// Os preços digitados dos materiais sem cotação: nome em inglês e o texto do campo.
     typed: Vec<(String, String)>,
+    /// O que a conta procura. A tabela das receitas troca de ordem na hora; o melhor caminho pede outra conta.
+    priority: Priority,
+    unit: Unit,
     view: View,
     open: Option<String>,
     gen: u64,
@@ -190,7 +271,7 @@ pub struct Planner {
 /// A chave de uma receita na tela (a ordem muda enquanto as contas chegam).
 fn recipe_key(spec: &RecipeSpec) -> String {
     let essence = spec.essence.as_ref().map(|(mat, _)| mat.id.as_str()).unwrap_or_default();
-    format!("{:?}|{}|{essence}", spec.id, spec.restart)
+    format!("{:?}|{}|{essence}|{}", spec.id, spec.restart, spec.homo)
 }
 
 /// Um número digitado ("1,5" ou "1.5"), maior ou igual a zero.
@@ -264,6 +345,12 @@ impl Planner {
                     self.note = Some("plan.cancelled");
                 }
             }
+            Message::Priority(priority) => {
+                // As receitas já têm o custo e os passos: só a ordem muda.
+                self.priority = priority;
+                craft_plan::rank(&mut self.results, priority);
+            }
+            Message::Unit(unit) => self.unit = unit,
             Message::View(pane) => self.view = pane,
             Message::Open(key) => {
                 self.open = if self.open.as_deref() == Some(key.as_str()) { None } else { Some(key) };
@@ -322,9 +409,10 @@ impl Planner {
 
     /// Só para a captura de tela (`GDE_SECTION`, ver `State::from_env` do Craft): cola o texto, pede o primeiro
     /// modificador do item e um tipo que falta e, com `calc`, faz as contas aqui mesmo, na thread da chamada.
-    pub fn demo(&mut self, text: &str, calc: bool, best: bool) {
+    pub fn demo(&mut self, text: &str, calc: bool, best: bool, priority: Priority) {
         let Ok(pasted) = craft_paste::read(text, &gde_core::data::ReverseNames::default()) else { return };
         self.take(pasted);
+        self.priority = priority;
         self.toggle_mod(0);
         if let Some(kind) = self.missing_kind() {
             self.targets.push(Target::new(kind, None));
@@ -397,7 +485,7 @@ impl Planner {
         }
         let Some(pasted) = &self.pasted else { return Act::None };
         let book = PriceBook { quotes: prices.cloned().unwrap_or_default(), typed: self.typed_prices(), base: self.base_price() };
-        let plan = Plan::new(pasted.data.clone(), pasted.item.clone(), self.targets.clone(), book);
+        let plan = Plan::new(pasted.data.clone(), pasted.item.clone(), self.targets.clone(), book).with_priority(self.priority);
         self.results.clear();
         self.outs.clear();
         self.best = None;
@@ -457,7 +545,7 @@ impl Planner {
         match out {
             Some(Outcome::Recipe(result)) => {
                 self.results.push(*result);
-                craft_plan::rank(&mut self.results);
+                craft_plan::rank(&mut self.results, self.priority);
                 if self.demo {
                     self.open = self.results.first().map(|r| recipe_key(&r.spec));
                 }
@@ -775,8 +863,25 @@ impl Planner {
             Some(_) => dict.t("plan.baseHintPriced"),
             None => dict.t("plan.baseHint"),
         };
+        // A prioridade da conta e a moeda dos valores.
+        let priorities: Vec<(String, Up)> =
+            Priority::ALL.iter().map(|&p| (dict.t(p.key()), Up::Plan(Message::Priority(p)))).collect();
+        let chosen = Priority::ALL.iter().position(|&p| p == self.priority);
+        let priority_hint = match self.priority {
+            Priority::Cost => dict.t("plan.priority.costHint"),
+            Priority::Steps => dict.t("plan.priority.stepsHint"),
+        };
+        let units: Vec<(String, Up)> = Unit::ALL.iter().map(|&u| (orb_word(view, u.orb()), Up::Plan(Message::Unit(u)))).collect();
+        let unit_chosen = Unit::ALL.iter().position(|&u| u == self.unit);
         let mut foot = Column::new()
             .spacing(theme.px(6.0))
+            .push(note(theme, dict.t("plan.priority"), tk::MUTED))
+            .push(widgets::segmented(theme, pace, PICKER_WIDTH, priorities, chosen))
+            .push(note(theme, priority_hint, tk::MUTED))
+            .push(Space::new().height(theme.px(6.0)))
+            .push(note(theme, dict.t("plan.totalIn"), tk::MUTED))
+            .push(widgets::segmented(theme, pace, PICKER_WIDTH, units, unit_chosen))
+            .push(Space::new().height(theme.px(6.0)))
             .push(note(theme, dict.t("plan.basePrice"), tk::MUTED))
             .push(price)
             .push(note(theme, hint, tk::MUTED))
@@ -808,6 +913,15 @@ impl Planner {
         }
         let pasted = self.pasted.as_ref().and_then(|p| p.item.mods.iter().find(|m| craft::mod_type(&m.row) == target.kind));
         pasted.map_or_else(|| target.kind.clone(), |m| craft::generic_text(&m.row, lang))
+    }
+
+    /// A linha de onde saem as tags de um alvo: a do tipo na pool do item; sem ela, a do item colado.
+    fn target_source(&self, target: &Target) -> Option<&CraftRow> {
+        if let Some(option) = self.options.iter().find(|o| o.kind == target.kind) {
+            return Some(&option.best);
+        }
+        let pasted = self.pasted.as_ref().and_then(|p| p.item.mods.iter().find(|m| craft::mod_type(&m.row) == target.kind));
+        pasted.map(|m| &m.row)
     }
 
     fn target_row<'a>(&'a self, theme: Theme, dict: Dictionary, lang: craft::ModLang, pasted: &'a Pasted, index: usize) -> Element<'a, Up> {
@@ -849,9 +963,11 @@ impl Planner {
         let selected = Some(tier_choice(target.min_tier));
         let select = widgets::select(theme, choices, selected, move |c: Choice| Up::Plan(Message::Tier(index, c.value.parse().ok())));
         let remove = widgets::tool(theme, Icon::Hide, tk::MUTED, dict.t("plan.remove"), Some(Up::Plan(Message::Remove(index))));
-        let words = column![line(theme, self.target_text(lang, target), tk::TEXT), note(theme, status, ink)]
-            .spacing(theme.px(1.0))
-            .width(Length::Fill);
+        let mut words = column![line(theme, self.target_text(lang, target), tk::TEXT)].spacing(theme.px(1.0)).width(Length::Fill);
+        if let Some(chips) = self.target_source(target).and_then(|row| tag_chips(theme, row, lang)) {
+            words = words.push(chips);
+        }
+        let words = words.push(note(theme, status, ink));
         column![
             container(
                 row![words, container(select).width(Length::Fixed(theme.px(128.0))), remove]
@@ -874,7 +990,11 @@ impl Planner {
             .options
             .iter()
             .filter(|o| !self.targets.iter().any(|t| t.kind == o.kind))
-            .filter(|o| craft::generic_text(&o.best, lang).to_lowercase().contains(&query) || o.best.en.to_lowercase().contains(&query))
+            .filter(|o| {
+                craft::generic_text(&o.best, lang).to_lowercase().contains(&query)
+                    || o.best.en.to_lowercase().contains(&query)
+                    || craft::tag_matches(&o.best, &query)
+            })
             .take(SEARCH_MAX)
             .collect();
         if found.is_empty() {
@@ -885,12 +1005,23 @@ impl Planner {
             let side = if option.side == Side::Prefix { dict.t("plan.prefix") } else { dict.t("plan.suffix") };
             let mut tags = vec![side];
             if !option.currency {
-                tags.push(if option.essence { dict.t("plan.srcEssence") } else { dict.t("plan.srcPerfect") });
+                tags.push(dict.t(if option.essence {
+                    "plan.srcEssence"
+                } else if option.perfect {
+                    "plan.srcPerfect"
+                } else {
+                    "plan.srcDesecrated"
+                }));
             }
-            let face = row![
-                text(craft::generic_text(&option.best, lang)).font(tk::body_font()).size(theme.fs(Fs::Sm)).width(Length::Fill),
-                text(tags.join(" · ")).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(tk::MUTED),
-            ]
+            // O texto e, embaixo, as tags do tipo (as do jogo, como o PoE2DB mostra), cada uma na cor dela.
+            let mut words = Column::new()
+                .spacing(theme.px(2.0))
+                .width(Length::Fill)
+                .push(text(craft::generic_text(&option.best, lang)).font(tk::body_font()).size(theme.fs(Fs::Sm)));
+            if let Some(chips) = tag_chips(theme, &option.best, lang) {
+                words = words.push(chips);
+            }
+            let face = row![words, text(tags.join(" · ")).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(tk::MUTED)]
             .spacing(theme.px(8.0))
             .align_y(iced::Alignment::Center);
             list = list.push(
@@ -998,6 +1129,11 @@ impl Planner {
         if self.stale {
             lines = lines.push(note(theme, dict.t("plan.stale"), tk::WARN));
         }
+        // A ordem já é a da prioridade nova, mas cada receita escolheu a versão das moedas pela de antes.
+        let other = self.plan.as_ref().is_some_and(|plan| plan.priority != self.priority);
+        if other && !self.results.is_empty() && self.run.is_none() {
+            lines = lines.push(note(theme, dict.t("plan.stalePriority"), tk::WARN));
+        }
         if let Some(key) = self.note {
             lines = lines.push(note(theme, dict.t(key), tk::TEXT_2));
         }
@@ -1018,20 +1154,22 @@ impl Planner {
             }
             return page.into();
         }
-        let unit = orb_word(view, "Exalted Orb");
-        // A mais barata: a primeira da ordem, que já põe as incompletas e as sem cotação no fim.
+        let money = Money::new(self.unit, view, prices);
+        // A melhor pela prioridade: a primeira da ordem, que já põe as incompletas e as sem cotação no fim.
         if let Some(best) = self.results.first().filter(|r| r.complete() && r.unpriced.is_empty()) {
             let mean = best.mean.unwrap_or(0.0);
-            let mut right = Row::new()
+            let moves = best.moves.unwrap_or(0.0);
+            let (label, big, small) = match self.priority {
+                Priority::Cost => ("plan.cheapest", money.about(dict, mean), dict.tp("plan.avgMoves", &[("n", &amount(dict, moves))])),
+                Priority::Steps => ("plan.shortest", moves_text(dict, moves), dict.tp("plan.avgCost", &[("n", &money.exact(dict, mean))])),
+            };
+            let right = Row::new()
                 .spacing(theme.px(10.0))
                 .align_y(iced::Alignment::Center)
-                .push(text(format!("≈ {} {unit}", amount(dict, mean))).font(tk::body_font()).size(theme.fs(Fs::Lg)).color(tk::COPPER_2));
-            if let Some(per) = prices.and_then(CraftPrices::ex_per_divine).filter(|p| *p > 0.0) {
-                let divine = dict.tp("plan.avgDivine", &[("n", &amount(dict, mean / per)), ("orb", &orb_word(view, "Divine Orb"))]);
-                right = right.push(note(theme, divine, tk::MUTED));
-            }
+                .push(text(big).font(tk::body_font()).size(theme.fs(Fs::Lg)).color(tk::COPPER_2))
+                .push(note(theme, small, tk::MUTED));
             let top = row![
-                eyebrow(theme, dict.t("plan.cheapest"), tk::COPPER),
+                eyebrow(theme, dict.t(label), tk::COPPER),
                 container(text(recipe_name(dict, view, &best.spec)).font(tk::body_font()).size(theme.fs(Fs::Lg)).color(tk::TITLE))
                     .width(Length::Fill),
                 right,
@@ -1040,18 +1178,22 @@ impl Planner {
             .align_y(iced::Alignment::Center);
             page = page.push(highlight(theme, top.into(), tk::COPPER_DIM));
         }
-        page = page.push(note(theme, dict.tp("plan.unit", &[("orb", &unit)]), tk::MUTED));
+        page = page.push(note(theme, dict.tp("plan.unit", &[("orb", &money.orb)]), tk::MUTED));
+        if money.fell_back {
+            page = page.push(note(theme, dict.tp("plan.unitMissing", &[("orb", &orb_word(view, self.unit.orb())), ("ex", &money.orb)]), tk::WARN));
+        }
 
         let header = table_row(
             theme,
             note(theme, String::new(), tk::MUTED),
             note(theme, dict.t("plan.col.recipe"), tk::MUTED),
-            [dict.t("plan.col.mean"), dict.t("plan.col.median"), dict.t("plan.col.p90"), dict.t("plan.col.bases")]
-                .map(|label| -> Element<'a, Up> { text(label).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(tk::MUTED).into() }),
+            self.columns().map(|column| -> Element<'a, Up> {
+                text(dict.t(column.label_key())).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(tk::MUTED).into()
+            }),
         );
         let mut table = Column::new().push(header).push(widgets::hairline(tk::LINE));
         for (rank, result) in self.results.iter().enumerate() {
-            table = table.push(self.recipe_row(theme, dict, view, rank, result)).push(widgets::hairline(tk::LINE));
+            table = table.push(self.recipe_row(theme, dict, view, &money, rank, result)).push(widgets::hairline(tk::LINE));
         }
         page = page.push(table);
         if !self.outs.is_empty() {
@@ -1062,6 +1204,14 @@ impl Planner {
             page = page.push(self.typed_view(theme, dict, view, &unpriced));
         }
         page.into()
+    }
+
+    /// As colunas de número da tabela, na ordem da prioridade (o número que ela olha primeiro).
+    fn columns(&self) -> [Col; 5] {
+        match self.priority {
+            Priority::Cost => [Col::Mean, Col::P90, Col::Moves, Col::MovesP90, Col::Bases],
+            Priority::Steps => [Col::Moves, Col::MovesP90, Col::Mean, Col::P90, Col::Bases],
+        }
     }
 
     /// Antes de colar: o convite para colar o item.
@@ -1094,7 +1244,15 @@ impl Planner {
     }
 
     /// Uma linha da tabela, que abre os passos da receita.
-    fn recipe_row<'a>(&'a self, theme: Theme, dict: Dictionary, view: GameView<'_>, rank: usize, result: &'a RecipeResult) -> Element<'a, Up> {
+    fn recipe_row<'a>(
+        &'a self,
+        theme: Theme,
+        dict: Dictionary,
+        view: GameView<'_>,
+        money: &Money,
+        rank: usize,
+        result: &'a RecipeResult,
+    ) -> Element<'a, Up> {
         let key = recipe_key(&result.spec);
         let open = self.open.as_deref() == Some(key.as_str());
         let partial = !result.unpriced.is_empty();
@@ -1115,24 +1273,27 @@ impl Planner {
         }
         let icons = step_icons(theme, view, &result.steps, theme.px(22.0));
         let name = column![badges.wrap(), icons].spacing(theme.px(4.0));
-        let money = |value: Option<f64>| match value {
-            Some(v) if partial => format!("≥ {}", amount(dict, v)),
-            Some(v) => amount(dict, v),
+        let cost = |value: Option<f64>| match value {
+            Some(v) if partial => format!("≥ {}", money.number(dict, v)),
+            Some(v) => money.number(dict, v),
             None => "—".to_owned(),
         };
-        let mean_ink = if partial {
-            tk::WARN
-        } else if first {
-            tk::COPPER_2
-        } else {
-            tk::TEXT
-        };
-        let cells: [Element<'a, Up>; 4] = [
-            text(money(result.mean)).font(tk::body_font()).size(theme.fs(Fs::Md)).color(mean_ink).into(),
-            text(money(result.median)).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::TEXT_2).into(),
-            text(money(result.p90)).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::TEXT_2).into(),
-            text(amount(dict, result.bases)).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::MUTED).into(),
-        ];
+        let moves = |value: Option<f64>| value.map_or_else(|| "—".to_owned(), |v| amount(dict, v));
+        let columns = self.columns();
+        let cells = columns.map(|column| -> Element<'a, Up> {
+            let (value, ink) = match column {
+                Col::Mean => (cost(result.mean), if partial { tk::WARN } else { tk::TEXT }),
+                Col::P90 => (cost(result.p90), tk::TEXT_2),
+                Col::Moves => (moves(result.moves), tk::TEXT),
+                Col::MovesP90 => (moves(result.moves_p90), tk::TEXT_2),
+                Col::Bases => (amount(dict, result.bases), tk::MUTED),
+            };
+            // A primeira coluna é a que a prioridade olha: maior, e em cobre na melhor receita.
+            let lead = column == columns[0];
+            let ink = if lead && first { tk::COPPER_2 } else { ink };
+            let size = if lead { Fs::Md } else { Fs::Sm };
+            text(value).font(tk::body_font()).size(theme.fs(size)).color(ink).into()
+        });
         let rank_ink = if first { tk::COPPER_2 } else { tk::MUTED };
         let face = table_row(theme, text((rank + 1).to_string()).font(tk::body_font()).size(theme.fs(Fs::Md)).color(rank_ink).into(), name.into(), cells);
         let toggle = button(face)
@@ -1146,14 +1307,21 @@ impl Planner {
             });
         let mut block = Column::new().push(toggle);
         if open {
-            block = block.push(self.recipe_steps(theme, dict, view, result, key));
+            block = block.push(self.recipe_steps(theme, dict, view, money, result, key));
         }
         block.into()
     }
 
     /// Os passos de uma receita aberta, as notas e os botões.
-    fn recipe_steps<'a>(&'a self, theme: Theme, dict: Dictionary, view: GameView<'_>, result: &'a RecipeResult, key: String) -> Element<'a, Up> {
-        let unit = orb_word(view, "Exalted Orb");
+    fn recipe_steps<'a>(
+        &'a self,
+        theme: Theme,
+        dict: Dictionary,
+        view: GameView<'_>,
+        money: &Money,
+        result: &'a RecipeResult,
+        key: String,
+    ) -> Element<'a, Up> {
         let mut steps: Vec<&craft_plan::StepStat> = result.steps.iter().filter(|s| s.per_run > 0.0).collect();
         steps.sort_by(|a, b| a.first.total_cmp(&b.first));
         let mut list = Column::new().spacing(theme.px(8.0));
@@ -1161,7 +1329,7 @@ impl Planner {
             let uses = dict.tp("plan.uses", &[("n", &amount(dict, stat.per_run))]);
             let each = match (&stat.step, stat.price) {
                 (Step::NewBase, _) if self.plan.as_ref().is_none_or(|p| p.prices.base.is_none()) => dict.t("plan.baseFree"),
-                (_, Some(price)) => dict.tp("plan.each", &[("price", &format!("{} {unit}", amount(dict, price)))]),
+                (_, Some(price)) => dict.tp("plan.each", &[("price", &money.exact(dict, price))]),
                 (_, None) => dict.t("craft.noPrice"),
             };
             let icons = Row::new().spacing(theme.px(2.0)).extend(step_icon_list(theme, view, &stat.step, theme.px(26.0)));
@@ -1178,13 +1346,23 @@ impl Planner {
             );
         }
         let mut notes = Column::new().spacing(theme.px(6.0));
+        if let (Some(cost), Some(moves)) = (result.median, result.moves_median) {
+            let half = dict.tp("plan.note.half", &[("cost", &money.exact(dict, cost)), ("moves", &amount(dict, moves))]);
+            notes = notes.push(note(theme, half, tk::TEXT_2));
+        }
+        if result.runs > 0 {
+            notes = notes.push(note(theme, within_text(dict, &result.within), tk::TEXT_2));
+        }
         if result.bases > 0.0 {
             let n = amount(dict, result.bases);
             let text = match self.plan.as_ref().and_then(|p| p.prices.base) {
-                Some(price) => dict.tp("plan.note.bases", &[("n", &n), ("price", &format!("{} {unit}", amount(dict, price)))]),
+                Some(price) => dict.tp("plan.note.bases", &[("n", &n), ("price", &money.exact(dict, price))]),
                 None => dict.tp("plan.note.basesFree", &[("n", &n)]),
             };
             notes = notes.push(note(theme, text, tk::MUTED));
+        }
+        if result.reveals {
+            notes = notes.push(note(theme, dict.t("plan.note.reveal"), tk::WARN));
         }
         if !result.unpriced.is_empty() {
             let names: Vec<String> = result.unpriced.iter().map(|n| shown(view, n)).collect();
@@ -1271,8 +1449,14 @@ impl Planner {
             }
             Some(Ok(best)) => best,
         };
-        let unit = orb_word(view, "Exalted Orb");
-        let money = |v: f64| format!("≈ {} {unit}", amount(dict, v));
+        let money = Money::new(self.unit, view, prices);
+        let steps_first = best.priority == Priority::Steps;
+        // O número grande de cada opção é o que a prioridade da conta olha; o outro vai embaixo.
+        let measure = |cost: Option<f64>, moves: Option<f64>| -> (Option<String>, Option<String>) {
+            let cost = cost.map(|c| money.about(dict, c));
+            let moves = moves.map(|m| moves_text(dict, m));
+            if steps_first { (moves, cost) } else { (cost, moves) }
+        };
 
         // Continuar ou recomeçar.
         let start = best.steps.first().map(|s| &s.before);
@@ -1280,36 +1464,48 @@ impl Planner {
         if let Some(facts) = start {
             head = head.push(note(theme, dict.tp("plan.best.startFacts", &[("facts", &self.facts_text(dict, facts))]), tk::MUTED));
         }
-        let continues = match (best.continue_cost, best.restart_cost) {
-            (Some(c), Some(r)) => c <= r,
-            (Some(_), None) => true,
-            _ => false,
-        };
+        let continues = best.continues();
         let base_note = match self.plan.as_ref().and_then(|p| p.prices.base) {
-            Some(price) => dict.tp("plan.best.basePriced", &[("price", &money(price))]),
+            Some(price) => dict.tp("plan.best.basePriced", &[("price", &money.about(dict, price))]),
             None => dict.t("plan.best.baseFree"),
         };
-        let choice = |label: String, cost: Option<f64>, sub: String, chosen: bool| -> Element<'a, Up> {
-            let value = cost.map_or_else(|| dict.t("plan.best.cant"), money);
-            let ink = if chosen { tk::COPPER_2 } else if cost.is_some() { tk::TEXT } else { tk::MUTED };
-            let body = column![
-                note(theme, label, tk::TEXT_2),
-                text(value).font(tk::body_font()).size(theme.fs(Fs::Xl)).color(ink),
-                note(theme, sub, tk::MUTED),
-            ]
-            .spacing(theme.px(2.0));
-            highlight(theme, body.into(), if chosen { tk::COPPER } else { tk::LINE_2 })
+        let choice = |label: String, (big, small): (Option<String>, Option<String>), sub: String, chosen: bool| -> Element<'a, Up> {
+            let can = big.is_some();
+            let ink = if chosen { tk::COPPER_2 } else if can { tk::TEXT } else { tk::MUTED };
+            let mut body = Column::new()
+                .spacing(theme.px(2.0))
+                .push(note(theme, label, tk::TEXT_2))
+                .push(text(big.unwrap_or_else(|| dict.t("plan.best.cant"))).font(tk::body_font()).size(theme.fs(Fs::Xl)).color(ink));
+            if let Some(small) = small {
+                body = body.push(note(theme, small, tk::TEXT_2));
+            }
+            highlight(theme, body.push(note(theme, sub, tk::MUTED)).into(), if chosen { tk::COPPER } else { tk::LINE_2 })
         };
         let cards = row![
-            container(choice(dict.t("plan.best.continue"), best.continue_cost, dict.t("plan.best.continueSub"), continues)).width(Length::FillPortion(1)),
-            container(choice(dict.t("plan.best.restart"), best.restart_cost, base_note, !continues && best.restart_cost.is_some()))
+            container(choice(
+                dict.t("plan.best.continue"),
+                measure(best.continue_cost, best.continue_moves),
+                dict.t("plan.best.continueSub"),
+                continues == Some(true),
+            ))
+            .width(Length::FillPortion(1)),
+            container(choice(dict.t("plan.best.restart"), measure(best.restart_cost, best.restart_moves), base_note, continues == Some(false)))
                 .width(Length::FillPortion(1)),
         ]
         .spacing(theme.px(10.0));
-        let verdict = match (best.continue_cost, best.restart_cost) {
-            (Some(c), Some(r)) if (c - r).abs() <= f64::EPSILON.max(c * 1e-9) => dict.t("plan.best.tie"),
-            (Some(c), Some(r)) if c < r => dict.tp("plan.best.goContinue", &[("n", &money(r - c))]),
-            (Some(c), Some(r)) => dict.tp("plan.best.goRestart", &[("n", &money(c - r))]),
+        let (continue_value, restart_value) =
+            if steps_first { (best.continue_moves, best.restart_moves) } else { (best.continue_cost, best.restart_cost) };
+        let difference = |n: f64| if steps_first { amount(dict, n) } else { money.about(dict, n) };
+        let verdict = match (continue_value, restart_value) {
+            (Some(c), Some(r)) if (c - r).abs() <= 1e-9 * c.abs().max(1.0) => {
+                dict.t(if steps_first { "plan.best.tieSteps" } else { "plan.best.tie" })
+            }
+            (Some(c), Some(r)) if c < r => {
+                dict.tp(if steps_first { "plan.best.goContinueSteps" } else { "plan.best.goContinue" }, &[("n", &difference(r - c))])
+            }
+            (Some(c), Some(r)) => {
+                dict.tp(if steps_first { "plan.best.goRestartSteps" } else { "plan.best.goRestart" }, &[("n", &difference(c - r))])
+            }
             (None, Some(_)) => dict.t("plan.best.onlyRestart"),
             _ => String::new(),
         };
@@ -1318,16 +1514,29 @@ impl Planner {
             decide = decide.push(line(theme, format!("{verdict} {}", dict.t("plan.spentNote")), tk::TEXT));
         }
         page = page.push(highlight(theme, decide.into(), tk::COPPER_DIM));
+        // A conta foi feita com a outra prioridade: o caminho é o dela até Calcular de novo.
+        if best.priority != self.priority {
+            page = page.push(note(theme, dict.tp("plan.best.otherPriority", &[("p", &dict.t(best.priority.key()))]), tk::WARN));
+        }
+        if money.fell_back {
+            page = page.push(note(theme, dict.tp("plan.unitMissing", &[("orb", &orb_word(view, self.unit.orb())), ("ex", &money.orb)]), tk::WARN));
+        }
 
         // O medido.
         if let Some(measured) = &best.measured {
             let mean = measured.mean.unwrap_or(0.0);
+            let moves = measured.moves.unwrap_or(0.0);
             let mut sub = Vec::new();
-            if let Some(per) = prices.and_then(CraftPrices::ex_per_divine).filter(|p| *p > 0.0) {
-                sub.push(format!("≈ {} {}", amount(dict, mean / per), orb_word(view, "Divine Orb")));
-            }
-            if let Some(calc) = best.calculated() {
-                sub.push(dict.tp("plan.best.calculated", &[("n", &amount(dict, calc))]));
+            if steps_first {
+                sub.push(money.about(dict, mean));
+                if let Some(calc) = best.calculated_moves() {
+                    sub.push(dict.tp("plan.best.calculated", &[("n", &amount(dict, calc))]));
+                }
+            } else {
+                sub.push(moves_text(dict, moves));
+                if let Some(calc) = best.calculated() {
+                    sub.push(dict.tp("plan.best.calculated", &[("n", &money.number(dict, calc))]));
+                }
             }
             let stat = |label: String, value: String, sub: Element<'a, Up>, lit: bool| -> Element<'a, Up> {
                 container(
@@ -1347,12 +1556,29 @@ impl Planner {
                 })
                 .into()
             };
-            let half = measured.median.map(|m| dict.tp("plan.best.half", &[("n", &amount(dict, m))])).unwrap_or_default();
+            let (this, spread, half) = if steps_first {
+                (
+                    moves_text(dict, moves),
+                    (dict.t("plan.col.movesP90"), measured.moves_p90.map_or_else(|| "—".to_owned(), |m| moves_text(dict, m))),
+                    measured.moves_median.map(|m| dict.tp("plan.best.halfMoves", &[("n", &amount(dict, m))])),
+                )
+            } else {
+                (
+                    money.about(dict, mean),
+                    (dict.t("plan.col.p90"), measured.p90.map_or_else(|| "—".to_owned(), |c| money.about(dict, c))),
+                    measured.median.map(|m| dict.tp("plan.best.half", &[("n", &money.number(dict, m))])),
+                )
+            };
+            // A melhor receita pronta, pela prioridade (a tabela já está nessa ordem).
             let ready = self.results.iter().find(|r| r.complete() && r.unpriced.is_empty());
             let ready_card = match ready {
                 Some(r) => stat(
                     dict.t("plan.best.bestRecipe"),
-                    money(r.mean.unwrap_or(0.0)),
+                    if self.priority == Priority::Steps {
+                        moves_text(dict, r.moves.unwrap_or(0.0))
+                    } else {
+                        money.about(dict, r.mean.unwrap_or(0.0))
+                    },
                     widgets::accent_link(theme, format!("{} →", recipe_name(dict, view, &r.spec)), Up::Plan(Message::View(View::Recipes))),
                     false,
                 ),
@@ -1360,15 +1586,23 @@ impl Planner {
             };
             page = page.push(
                 row![
-                    stat(dict.t("plan.best.this"), money(mean), note(theme, sub.join(" · "), tk::MUTED), true),
-                    stat(dict.t("plan.col.p90"), measured.p90.map_or_else(|| "—".to_owned(), money), note(theme, half, tk::MUTED), false),
+                    stat(dict.t("plan.best.this"), this, note(theme, sub.join(" · "), tk::MUTED), true),
+                    stat(spread.0, spread.1, note(theme, half.unwrap_or_default(), tk::MUTED), false),
                     ready_card,
                 ]
                 .spacing(theme.px(10.0)),
             );
+            page = page.push(note(theme, within_text(dict, &measured.within), tk::TEXT_2));
             if let Some(gap) = best.gap() {
                 let pct = format!("{:.0}", gap * 100.0);
-                let (color, key) = if gap <= NEAR_GAP { (tk::OK, "plan.best.near") } else { (tk::WARN, "plan.best.far") };
+                let near = gap <= NEAR_GAP;
+                let key = match (near, steps_first) {
+                    (true, false) => "plan.best.near",
+                    (false, false) => "plan.best.far",
+                    (true, true) => "plan.best.nearSteps",
+                    (false, true) => "plan.best.farSteps",
+                };
+                let color = if near { tk::OK } else { tk::WARN };
                 page = page.push(
                     row![container(dot(theme, color)).padding(Padding { top: theme.px(7.0), ..Padding::ZERO }), line(theme, dict.tp(key, &[("n", &pct)]), tk::TEXT_2)]
                         .spacing(theme.px(10.0)),
@@ -1377,6 +1611,9 @@ impl Planner {
             if !measured.complete() {
                 let pct = format!("{:.0}", measured.success() * 100.0);
                 page = page.push(note(theme, dict.tp("plan.note.success", &[("n", &pct)]), tk::WARN));
+            }
+            if measured.reveals {
+                page = page.push(note(theme, dict.t("plan.note.reveal"), tk::WARN));
             }
         }
         if !best.excluded.is_empty() {
@@ -1523,6 +1760,10 @@ impl Planner {
                 };
                 dict.tp("plan.step.newBase", &[("base", &base), ("ilvl", &ilvl)])
             }
+            Step::Reroll(id) => {
+                let omen = craft::omen(id).map(|o| shown(view, o.name)).unwrap_or_default();
+                dict.tp("plan.step.reroll", &[("extra", &omen)])
+            }
         }
     }
 
@@ -1551,12 +1792,18 @@ impl Planner {
     }
 }
 
-/// O nome de uma receita, com o material dela (a essência).
+/// O nome de uma receita, com o material dela (a essência) e, na versão com o Omen of Homogenising Exaltation das
+/// receitas de Essência, Perfect e Profanação, o presságio.
 fn recipe_name(dict: Dictionary, view: GameView<'_>, spec: &RecipeSpec) -> String {
     let name = dict.t(spec.id.key());
-    match (&spec.essence, spec.id) {
+    let name = match (&spec.essence, spec.id) {
         (Some((mat, _)), RecipeId::Essence | RecipeId::Perfect) => format!("{name}: {}", mat_name(view, mat)),
         _ => name,
+    };
+    if spec.homo && spec.id != RecipeId::Homogenising {
+        dict.tp("plan.recipe.withHomo", &[("name", &name)])
+    } else {
+        name
     }
 }
 
@@ -1578,6 +1825,54 @@ fn step_icon_list<'a>(theme: Theme, view: GameView<'_>, step: &Step, side: f32) 
             icons
         }
         Step::NewBase => vec![widgets::glyph(theme, Icon::Plus, side * 0.6, tk::MUTED)],
+        Step::Reroll(id) => craft::omen(id).and_then(|o| named_icon(view, o.name, side)).into_iter().collect(),
+    }
+}
+
+/// Os nomes em inglês dos materiais e presságios de um passo.
+fn step_names(step: &Step) -> Vec<&str> {
+    match step {
+        Step::Use { mat, omens } => std::iter::once(mat.name.as_str()).chain(omens.iter().filter_map(|id| craft::omen(id)).map(|o| o.name)).collect(),
+        Step::NewBase => Vec::new(),
+        Step::Reroll(id) => craft::omen(id).map(|o| o.name).into_iter().collect(),
+    }
+}
+
+/// "Terminam em até 10 passos: 12% · em até 20: 40% · em até 50: 85%."
+fn within_text(dict: Dictionary, within: &[f64; 3]) -> String {
+    let pct = |p: f64| format!("{:.0}", p * 100.0);
+    dict.tp(
+        "plan.note.within",
+        &[
+            ("n1", &WITHIN[0].to_string()),
+            ("a", &pct(within[0])),
+            ("n2", &WITHIN[1].to_string()),
+            ("b", &pct(within[1])),
+            ("n3", &WITHIN[2].to_string()),
+            ("c", &pct(within[2])),
+        ],
+    )
+}
+
+/// As colunas de número da tabela das receitas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Col {
+    Mean,
+    P90,
+    Moves,
+    MovesP90,
+    Bases,
+}
+
+impl Col {
+    const fn label_key(self) -> &'static str {
+        match self {
+            Self::Mean => "plan.col.mean",
+            Self::P90 => "plan.col.p90",
+            Self::Moves => "plan.col.moves",
+            Self::MovesP90 => "plan.col.movesP90",
+            Self::Bases => "plan.col.bases",
+        }
     }
 }
 
@@ -1588,15 +1883,12 @@ fn step_icons<'a>(theme: Theme, view: GameView<'_>, steps: &[craft_plan::StepSta
     ordered.sort_by(|a, b| a.first.total_cmp(&b.first));
     let mut line = Row::new().spacing(theme.px(2.0));
     for stat in ordered {
-        if let Step::Use { mat, omens } = &stat.step {
-            let names = std::iter::once(mat.name.as_str()).chain(omens.iter().filter_map(|id| craft::omen(id)).map(|o| o.name));
-            for name in names {
-                if seen.iter().any(|n| n == name) || seen.len() >= 8 {
-                    continue;
-                }
-                seen.push(name.to_owned());
-                line = line.extend(named_icon(view, name, side));
+        for name in step_names(&stat.step) {
+            if seen.iter().any(|n| n == name) || seen.len() >= 8 {
+                continue;
             }
+            seen.push(name.to_owned());
+            line = line.extend(named_icon(view, name, side));
         }
     }
     line.into()
@@ -1666,20 +1958,19 @@ fn circle<'a>(theme: Theme, label: String, color: Color) -> Element<'a, Up> {
         .into()
 }
 
-/// Uma linha da tabela das receitas: a posição, a receita e as quatro colunas de número, alinhadas à direita.
-fn table_row<'a>(theme: Theme, rank: Element<'a, Up>, name: Element<'a, Up>, numbers: [Element<'a, Up>; 4]) -> Element<'a, Up> {
-    let [mean, median, p90, bases] = numbers;
-    let cell = |content: Element<'a, Up>, width: f32| -> Element<'a, Up> {
+/// Uma linha da tabela das receitas: a posição, a receita e as cinco colunas de número, alinhadas à direita (a última,
+/// das bases, mais estreita).
+fn table_row<'a>(theme: Theme, rank: Element<'a, Up>, name: Element<'a, Up>, numbers: [Element<'a, Up>; 5]) -> Element<'a, Up> {
+    let last = numbers.len() - 1;
+    let cells = numbers.into_iter().enumerate().map(|(i, content)| -> Element<'a, Up> {
+        let width = if i == last { BASES_COL } else { NUMBER_COL };
         container(content).width(Length::Fixed(theme.px(width))).align_x(iced::alignment::Horizontal::Right).into()
-    };
+    });
     row![
         container(rank).width(Length::Fixed(theme.px(RANK_COL))).align_x(iced::alignment::Horizontal::Center),
         container(name).width(Length::Fill),
-        cell(mean, NUMBER_COL),
-        cell(median, NUMBER_COL),
-        cell(p90, NUMBER_COL),
-        cell(bases, BASES_COL),
     ]
+    .extend(cells)
     .spacing(theme.px(12.0))
     .align_y(iced::Alignment::Center)
     .into()
@@ -1751,6 +2042,62 @@ mod testes {
             assert_eq!(planner.paste_error.as_ref().map(|e| e.0), Some("plan.paste.notItem"));
             let _ = planner.update(Message::Pasted(None), view, None);
             assert_eq!(planner.paste_error.as_ref().map(|e| e.0), Some("plan.paste.empty"));
+        });
+    }
+
+    /// A moeda dos valores troca só a tela: sem a cotação dela, os valores ficam em Exalted, com o aviso.
+    #[test]
+    fn a_moeda_do_total() {
+        com_dados(|view| {
+            let mut quotes = CraftPrices::default();
+            // 1 Divine = 100 Exalted; o Chaos sai a 0,05 Divine, 5 Exalted.
+            quotes.add("Currency", Some(100.0), [("Chaos Orb".to_owned(), 0.05)]);
+            let divine = Money::new(Unit::Divine, view, Some(&quotes));
+            assert!((divine.per - 100.0).abs() < 1e-9 && !divine.fell_back);
+            let chaos = Money::new(Unit::Chaos, view, Some(&quotes));
+            assert!((chaos.per - 5.0).abs() < 1e-9 && !chaos.fell_back);
+            let sem = Money::new(Unit::Divine, view, None);
+            assert!(sem.fell_back && (sem.per - 1.0).abs() < 1e-9);
+            assert!(!Money::new(Unit::Exalted, view, None).fell_back);
+            let mut planner = Planner::default();
+            let _ = planner.update(Message::Unit(Unit::Chaos), view, None);
+            assert_eq!(planner.unit, Unit::Chaos);
+        });
+    }
+
+    /// A prioridade reordena as receitas que já estão na tela, sem conta nova, e troca a ordem das colunas.
+    #[test]
+    fn a_prioridade_reordena_as_receitas() {
+        com_dados(|view| {
+            let receita = |id, mean: f64, moves: f64| RecipeResult {
+                spec: RecipeSpec { id, restart: false, essence: None, homo: false },
+                tier: craft::MatTier::Normal,
+                runs: 100,
+                finished: 100,
+                mean: Some(mean),
+                median: Some(mean),
+                p90: Some(mean),
+                bases: 0.0,
+                rel_error: 0.01,
+                unpriced: Vec::new(),
+                steps: Vec::new(),
+                moves: Some(moves),
+                moves_median: Some(moves),
+                moves_p90: Some(moves),
+                within: [0.0; 3],
+                reveals: false,
+            };
+            let mut planner = Planner {
+                results: vec![receita(RecipeId::Chaos, 10.0, 200.0), receita(RecipeId::Essence, 50.0, 8.0)],
+                ..Planner::default()
+            };
+            let _ = planner.update(Message::Priority(Priority::Steps), view, None);
+            assert_eq!(planner.results[0].spec.id, RecipeId::Essence, "menos passos primeiro");
+            assert_eq!(planner.columns()[0], Col::Moves);
+            let _ = planner.update(Message::Priority(Priority::Cost), view, None);
+            assert_eq!(planner.results[0].spec.id, RecipeId::Chaos, "mais barata primeiro");
+            assert_eq!(planner.columns()[0], Col::Mean);
+            assert!(!planner.busy(), "trocar a prioridade não faz conta");
         });
     }
 

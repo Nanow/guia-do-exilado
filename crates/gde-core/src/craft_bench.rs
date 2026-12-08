@@ -706,6 +706,7 @@ pub fn pool_shown<'g>(groups: &'g [PoolGroup], side: SideFilter, query: &str, la
                 || group.rows.iter().any(|(row, _)| {
                     craft::generic_text(row, lang).to_lowercase().contains(&query)
                         || craft::generic_text(row, ModLang::En).to_lowercase().contains(&query)
+                        || craft::tag_matches(row, &query)
                 })
         })
         .collect()
@@ -1183,6 +1184,10 @@ mod testes {
         assert!(!mostradas.is_empty() && mostradas.iter().all(|g| g.gen == Side::Suffix));
         let busca = pool_shown(&grupos, SideFilter::All, "ACCURACY", ModLang::Pt);
         assert!(!busca.is_empty(), "a busca acha em inglês mesmo com o jogo em português");
+        // E pelo nome da etiqueta, nos dois idiomas: "eletricidade" (o nome da etiqueta) acha o dano elétrico.
+        let etiqueta = pool_shown(&grupos, SideFilter::All, "Eletricidade", ModLang::Pt);
+        assert!(!etiqueta.is_empty());
+        assert!(etiqueta.iter().all(|g| g.rows.iter().any(|(linha, _)| linha.tags.iter().any(|t| t == "lightning"))));
     }
 
     /// A aba Pool e a aba Chances dão o mesmo número, tipo por tipo. O defeito de 08/12/2026: com o Chaos num raro

@@ -19,7 +19,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::craft::{self, CraftItem, MatTier, Material, ModSource, Omen, PoolOpts, Rarity, Side};
-use crate::craft_plan::{Next, Plan, Policy, RecipeId, RecipePolicy, RecipeResult, RecipeSpec, SimOpts, Step};
+use crate::craft::CraftRow;
+use crate::craft_plan::{
+    ECHOES, Next, Plan, Policy, Priority, RecipeId, RecipePolicy, RecipeResult, RecipeSpec, Reveal, SimOpts, Step, lord_omen,
+};
 
 /// Quantos alvos o otimizador aceita.
 pub const MAX_TARGETS: usize = 6;
@@ -34,6 +37,10 @@ const GOOD: u8 = 1;
 const WEAK: u8 = 2;
 /// O modificador de criação não é um alvo (veio no item colado).
 const CREATION_OTHER: u8 = u8::MAX;
+/// O profanado é lixo: `DESE_JUNK + lado` (0 prefixo, 1 sufixo). Ele conta no lixo daquele lado.
+const DESE_JUNK: u8 = 200;
+/// O profanado é fraturado no item colado: o lugar dele não abre mais.
+const DESE_FIXED: u8 = 250;
 
 /// A situação simplificada do item.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -46,6 +53,15 @@ struct State {
     junk: [u8; 2],
     /// 0 = nenhum; `1 + i` = o alvo `i` é o modificador de criação; [`CREATION_OTHER`] = outro.
     creation: u8,
+    /// O profanado (um por item): 0 = nenhum; `1 + i` = é o alvo `i`; [`DESE_JUNK`] + lado = é lixo; [`DESE_FIXED`].
+    dese: u8,
+}
+
+/// O que a conta soma: o preço ou os passos.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Obj {
+    Cost,
+    Moves,
 }
 
 const fn rarity_code(rarity: Rarity) -> u8 {
@@ -83,6 +99,11 @@ enum Kind {
     Chaos(Option<Side>),
     Essence(usize),
     Perfect(usize),
+    /// Exalted com o Omen of Homogenising Exaltation (e o presságio do lado, quando há um).
+    ExaltHomo(Option<Side>),
+    /// O osso, com a revelação logo depois: o lado (Necromancy), o piso do osso, o presságio do lorde e o Omen of Abyssal
+    /// Echoes (outras três opções, quando nenhuma serve).
+    Desecrate { side: Option<Side>, floor: u32, lord: bool, echoes: bool },
     NewBase,
 }
 
@@ -92,7 +113,17 @@ struct ActionDef {
     kind: Kind,
     mat: Option<Material>,
     omens: Vec<&'static Omen>,
+    /// O preço do material e dos presságios, sem o do Omen of Abyssal Echoes (que só é gasto se as opções forem
+    /// sorteadas de novo).
     cost: f64,
+}
+
+/// Uma linha da revelação, como a conta precisa: de que alvo é a família, se serve e se é do lorde do presságio.
+#[derive(Debug, Clone, Copy)]
+struct RevealRow {
+    family_of: Option<usize>,
+    good: bool,
+    of_lord: bool,
 }
 
 impl ActionDef {
@@ -161,6 +192,11 @@ pub struct BestPath {
     pub continue_cost: Option<f64>,
     /// O custo calculado de recomeçar numa base nova (com o preço dela).
     pub restart_cost: Option<f64>,
+    /// Os passos calculados de continuar e de recomeçar (a base nova conta um).
+    pub continue_moves: Option<f64>,
+    pub restart_moves: Option<f64>,
+    /// O que a conta procurou: o mais barato ou o de menos passos.
+    pub priority: Priority,
     /// O que a estratégia faz a partir do item colado.
     pub steps: Vec<PathStep>,
     /// O que ficou fora da conta por não ter cotação, pelo nome em inglês.
@@ -175,18 +211,38 @@ pub struct BestPath {
 }
 
 impl BestPath {
-    /// O custo calculado de onde o item está (o menor de continuar e recomeçar).
-    pub fn calculated(&self) -> Option<f64> {
-        match (self.continue_cost, self.restart_cost) {
-            (Some(a), Some(b)) => Some(a.min(b)),
-            (a, b) => a.or(b),
+    /// O caminho continua o item colado (e não recomeça): o melhor dos dois pela prioridade; no empate, continua.
+    /// `None` quando nenhum dos dois dá.
+    pub fn continues(&self) -> Option<bool> {
+        let (continuar, recomecar) = match self.priority {
+            Priority::Cost => (self.continue_cost, self.restart_cost),
+            Priority::Steps => (self.continue_moves, self.restart_moves),
+        };
+        match (continuar, recomecar) {
+            (Some(a), Some(b)) => Some(a <= b + 1e-9 * b.abs().max(1.0)),
+            (Some(_), None) => Some(true),
+            (None, Some(_)) => Some(false),
+            (None, None) => None,
         }
     }
 
-    /// Quanto o medido se afasta do calculado (0,15 = 15%).
+    /// O custo calculado de onde o item está (o do melhor entre continuar e recomeçar).
+    pub fn calculated(&self) -> Option<f64> {
+        if self.continues()? { self.continue_cost } else { self.restart_cost }
+    }
+
+    /// Os passos calculados de onde o item está.
+    pub fn calculated_moves(&self) -> Option<f64> {
+        if self.continues()? { self.continue_moves } else { self.restart_moves }
+    }
+
+    /// Quanto o medido se afasta do calculado (0,15 = 15%), no número que a prioridade olha.
     pub fn gap(&self) -> Option<f64> {
-        let calculado = self.calculated()?;
-        let medido = self.measured.as_ref()?.mean?;
+        let medido = self.measured.as_ref()?;
+        let (calculado, medido) = match self.priority {
+            Priority::Cost => (self.calculated()?, medido.mean?),
+            Priority::Steps => (self.calculated_moves()?, medido.moves?),
+        };
         (calculado > 0.0).then(|| (medido - calculado).abs() / calculado)
     }
 }
@@ -244,7 +300,13 @@ struct Model<'p> {
     /// Os fraturados do item colado (pelo identificador), para reconhecer o item colado na simulação.
     fixed_uids: Vec<u64>,
     pools: HashMap<u32, Pool>,
+    /// As pools do Homogenising: pelo nível mínimo e pelos alvos no item (um bit por alvo).
+    homo_pools: HashMap<(u32, u8), Pool>,
+    /// As linhas da revelação: pelo piso do osso, pelo lado e com ou sem o presságio do lorde.
+    reveal_rows: HashMap<(u32, usize, bool), Vec<RevealRow>>,
     actions: Vec<ActionDef>,
+    /// O preço do Omen of Abyssal Echoes (quando ele tem cotação).
+    echoes_price: f64,
 }
 
 impl<'p> Model<'p> {
@@ -264,7 +326,7 @@ impl<'p> Model<'p> {
             }
         }
         let lineage = !fixed_uids.is_empty();
-        let (actions, excluded) = build_actions(plan, tiers);
+        let (actions, excluded, echoes_price) = build_actions(plan, tiers);
         let mut model = Self {
             plan,
             n,
@@ -275,21 +337,84 @@ impl<'p> Model<'p> {
             fixed_junk,
             fixed_uids,
             pools: HashMap::new(),
+            homo_pools: HashMap::new(),
+            reveal_rows: HashMap::new(),
             actions,
+            echoes_price,
         };
         let niveis: HashSet<u32> = model.actions.iter().map(ActionDef::min_lvl).collect();
-        for nivel in niveis {
-            let pool = model.pool_at(nivel);
+        for &nivel in &niveis {
+            let pool = model.pool_at(nivel, None);
             model.pools.insert(nivel, pool);
+        }
+        let homo_niveis: HashSet<u32> =
+            model.actions.iter().filter(|a| matches!(a.kind, Kind::ExaltHomo(_))).map(ActionDef::min_lvl).collect();
+        for nivel in homo_niveis {
+            for mascara in 1..(1u8 << n) {
+                let etiquetas: HashSet<String> = (0..n)
+                    .filter(|i| mascara & (1 << i) != 0)
+                    .flat_map(|i| plan.target_tags[i].iter().cloned())
+                    .collect();
+                if !etiquetas.is_empty() {
+                    let pool = model.pool_at(nivel, Some(&etiquetas));
+                    model.homo_pools.insert((nivel, mascara), pool);
+                }
+            }
+        }
+        let ossos: HashSet<(u32, bool)> = model
+            .actions
+            .iter()
+            .filter_map(|a| match a.kind {
+                Kind::Desecrate { floor, lord, .. } => Some((floor, lord)),
+                _ => None,
+            })
+            .collect();
+        for (piso, lorde) in ossos {
+            for lado in [Side::Prefix, Side::Suffix] {
+                let linhas = model.reveal_rows_at(piso, lado, lorde);
+                model.reveal_rows.insert((piso, side_index(lado), lorde), linhas);
+            }
         }
         (model, excluded)
     }
 
-    /// Os pesos da pool num item raro vazio, com o nível mínimo da moeda.
-    fn pool_at(&self, min_lvl: u32) -> Pool {
+    /// As linhas que a revelação pode mostrar num lado, como no [`craft::reveal_options`]: as comuns do nível do item
+    /// (acima do piso do osso) e os exclusivos dos lordes; com o presságio do lorde, sem os dos outros dois.
+    fn reveal_rows_at(&self, floor: u32, side: Side, lord: bool) -> Vec<RevealRow> {
+        let plan = self.plan;
+        let mut vazio = plan.fresh.clone();
+        vazio.rarity = Rarity::Rare;
+        let comuns = craft::eligible_rows(&vazio, &plan.data, PoolOpts { min_lvl: 0, side: Some(side), rarity: Some(Rarity::Rare) });
+        let exclusivos = plan.data.desecrated.iter().filter(|row| row.gen == side && row.lvl <= plan.start.ilvl);
+        let lorde = if lord { (0..self.n).find_map(|i| plan.lord_of(i)) } else { None };
+        comuns
+            .into_iter()
+            .chain(exclusivos)
+            .filter(|row| row.lvl >= floor)
+            .filter(|row| {
+                let dele = row.lord.as_deref().filter(|l| !l.is_empty());
+                lorde.is_none() || dele.is_none() || dele == lorde
+            })
+            .map(|row| {
+                let family_of = plan.targets.iter().position(|t| t.fam() == row.fam && t.side() == row.gen);
+                RevealRow {
+                    family_of,
+                    good: family_of.is_some_and(|i| plan.targets[i].accepts(row, &plan.tiers)),
+                    of_lord: lorde.is_some() && row.lord.as_deref() == lorde,
+                }
+            })
+            .collect()
+    }
+
+    /// Os pesos da pool num item raro vazio, com o nível mínimo da moeda; com `tags`, só as linhas que dividem alguma
+    /// etiqueta com elas (o Homogenising).
+    fn pool_at(&self, min_lvl: u32, tags: Option<&HashSet<String>>) -> Pool {
         let mut vazio = self.plan.fresh.clone();
         vazio.rarity = Rarity::Rare;
-        let linhas = craft::eligible_rows(&vazio, &self.plan.data, PoolOpts { min_lvl, side: None, rarity: Some(Rarity::Rare) });
+        let mut linhas = craft::eligible_rows(&vazio, &self.plan.data, PoolOpts { min_lvl, side: None, rarity: Some(Rarity::Rare) });
+        if let Some(etiquetas) = tags {
+            linhas.retain(|row| row.tags.iter().any(|etiqueta| etiquetas.contains(etiqueta)));
+        }
         let mut good = vec![0.0; self.n];
         let mut weak = vec![0.0; self.n];
         let mut junk = [0.0; 2];
@@ -310,10 +435,11 @@ impl<'p> Model<'p> {
     }
 
     fn fresh_state(&self) -> State {
-        State { lineage: 1, rarity: 0, tgt: [ABSENT; MAX_TARGETS], junk: [0; 2], creation: 0 }
+        State { lineage: 1, rarity: 0, tgt: [ABSENT; MAX_TARGETS], junk: [0; 2], creation: 0, dese: 0 }
     }
 
-    /// A situação de um item de verdade. `None` quando ela não cabe no modelo (mais de 3 de lixo num lado, por exemplo).
+    /// A situação de um item de verdade. `None` quando ela não cabe no modelo (mais de 3 de lixo num lado, ou um
+    /// profanado por revelar, por exemplo).
     fn state_of(&self, item: &CraftItem) -> Option<State> {
         let colado = self.lineage && self.fixed_uids.iter().all(|uid| item.mods.iter().any(|m| m.uid == *uid));
         let mut estado = State {
@@ -322,9 +448,20 @@ impl<'p> Model<'p> {
             tgt: [ABSENT; MAX_TARGETS],
             junk: [0; 2],
             creation: 0,
+            dese: 0,
         };
         for m in &item.mods {
+            if m.unrevealed {
+                return None;
+            }
             let alvo = self.plan.target_of(m);
+            if m.src == ModSource::Desecrated {
+                estado.dese = match alvo {
+                    _ if m.fractured => DESE_FIXED,
+                    Some(i) => 1 + i as u8,
+                    None => DESE_JUNK + side_index(m.row.gen) as u8,
+                };
+            }
             match alvo {
                 Some(i) => estado.tgt[i] = if self.plan.targets[i].accepts(&m.row, &self.plan.tiers) { GOOD } else { WEAK },
                 None if m.fractured => {
@@ -366,6 +503,16 @@ impl<'p> Model<'p> {
     /// Põe um modificador sorteado, só do lado `allowed` quando há um.
     fn add(&self, s: State, allowed: Option<Side>, min_lvl: u32) -> Vec<(State, f64)> {
         let Some(pool) = self.pools.get(&min_lvl) else { return Vec::new() };
+        self.add_from(s, allowed, pool)
+    }
+
+    /// Os alvos no item, um bit por alvo (a chave das pools do Homogenising).
+    fn present_mask(&self, s: &State) -> u8 {
+        (0..self.n).filter(|&i| s.tgt[i] != ABSENT).fold(0u8, |m, i| m | (1 << i))
+    }
+
+    /// Põe um modificador sorteado da pool dada.
+    fn add_from(&self, s: State, allowed: Option<Side>, pool: &Pool) -> Vec<(State, f64)> {
         let maximo = craft::max_per_side(rarity_of(s.rarity));
         let mut saidas: Vec<(State, f64)> = Vec::new();
         for lado in [Side::Prefix, Side::Suffix] {
@@ -408,21 +555,69 @@ impl<'p> Model<'p> {
                 if t.creation == 1 + i as u8 {
                     t.creation = 0;
                 }
+                if t.dese == 1 + i as u8 {
+                    t.dese = 0;
+                }
                 saidas.push((t, 1.0));
             }
             if s.junk[l] > 0 {
                 let mut t = s;
                 t.junk[l] -= 1;
-                saidas.push((t, f64::from(s.junk[l])));
+                // O profanado que é lixo deste lado sai em uma de cada `junk` vezes, e o lugar dele abre.
+                if s.dese == DESE_JUNK + l as u8 {
+                    let mut livre = t;
+                    livre.dese = 0;
+                    saidas.push((livre, 1.0));
+                    if s.junk[l] > 1 {
+                        saidas.push((t, f64::from(s.junk[l] - 1)));
+                    }
+                } else {
+                    saidas.push((t, f64::from(s.junk[l])));
+                }
             }
         }
         normalize(saidas)
     }
 
-    /// As saídas de uma ação, com as chances. `None` quando ela não serve (ou é igual a outra mais simples).
-    fn outcomes(&self, s: &State, a: &ActionDef) -> Option<Vec<(State, f64)>> {
+    /// A revelação num lado: a chance de ficar com cada alvo que falta (pela [`Plan::reveal_order`]) e a de nenhum
+    /// servir. As opções saem das linhas com a mesma chance cada (como no [`craft::reveal_options`]); a conta trata as
+    /// três como sorteios independentes, uma aproximação conferida depois na simulação.
+    fn reveal_odds(&self, s: &State, side: Side, floor: u32, lord: bool) -> (Vec<(usize, f64)>, f64) {
+        let Some(linhas) = self.reveal_rows.get(&(floor, side_index(side), lord)) else { return (Vec::new(), 1.0) };
+        let livres: Vec<&RevealRow> = linhas.iter().filter(|r| r.family_of.is_none_or(|i| s.tgt[i] == ABSENT)).collect();
+        if livres.is_empty() {
+            return (Vec::new(), 1.0);
+        }
+        let do_lorde: Vec<&&RevealRow> = livres.iter().filter(|r| r.of_lord).collect();
+        let total = livres.len() as f64;
+        let mut saidas = Vec::new();
+        let mut nenhum = 1.0;
+        for &i in &self.plan.reveal_order {
+            if self.sides[i] != side || s.tgt[i] != ABSENT {
+                continue;
+            }
+            let bons = livres.iter().filter(|r| r.good && r.family_of == Some(i)).count() as f64;
+            let falha = if do_lorde.is_empty() {
+                (1.0 - bons / total).powi(3)
+            } else {
+                let bons_lorde = do_lorde.iter().filter(|r| r.good && r.family_of == Some(i)).count() as f64;
+                (1.0 - bons_lorde / do_lorde.len() as f64) * (1.0 - bons / total).powi(2)
+            };
+            let q = 1.0 - falha;
+            if q > 0.0 {
+                saidas.push((i, nenhum * q));
+                nenhum *= 1.0 - q;
+            }
+        }
+        (saidas, nenhum)
+    }
+
+    /// As saídas de uma ação, com as chances, e a chance de as opções da revelação serem sorteadas de novo (o Omen of
+    /// Abyssal Echoes gasto). `None` quando ela não serve (ou é igual a outra mais simples).
+    fn outcomes(&self, s: &State, a: &ActionDef) -> Option<(Vec<(State, f64)>, f64)> {
         let raridade = rarity_of(s.rarity);
         let lado_livre = |lado: Side| self.count(s, lado) < craft::max_per_side(raridade);
+        let mut de_novo = 0.0;
         let saidas = match a.kind {
             Kind::Transmute if raridade == Rarity::Normal && self.total(s) == 0 => {
                 let mut t = *s;
@@ -518,10 +713,77 @@ impl<'p> Model<'p> {
                         .collect(),
                 )
             }
+            Kind::ExaltHomo(lado) if raridade == Rarity::Rare && self.total(s) < 6 => {
+                // Só no item sem lixo: o lixo tem etiquetas que a conta não conhece. Com fraturado que não é alvo, também
+                // não.
+                let fixo = s.lineage == 0 && self.fixed_junk != [0, 0];
+                if s.junk != [0, 0] || fixo {
+                    return None;
+                }
+                if let Some(lado) = lado {
+                    if !lado_livre(lado) || !lado_livre(lado.other()) {
+                        return None;
+                    }
+                }
+                let pool = self.homo_pools.get(&(a.min_lvl(), self.present_mask(s)))?;
+                self.add_from(*s, lado, pool)
+            }
+            Kind::Desecrate { side, floor, lord, echoes } if raridade == Rarity::Rare && s.dese == 0 => {
+                if let Some(lado) = side {
+                    if !lado_livre(lado) || !lado_livre(lado.other()) {
+                        return None;
+                    }
+                }
+                let abertos: Vec<Side> =
+                    [Side::Prefix, Side::Suffix].into_iter().filter(|&l| lado_livre(l) && side.is_none_or(|so| so == l)).collect();
+                if abertos.is_empty() {
+                    return None;
+                }
+                let parte = 1.0 / abertos.len() as f64;
+                let mut tudo = Vec::new();
+                for lado in abertos {
+                    let (alvos, nenhum) = self.reveal_odds(s, lado, floor, lord);
+                    if alvos.is_empty() && lord {
+                        // O presságio do lorde não ajuda aqui: é igual ao osso sem ele.
+                        return None;
+                    }
+                    // Com o Echoes, quando nenhuma serve, outras três.
+                    let (fator, sobra) = if echoes { (1.0 + nenhum, nenhum * nenhum) } else { (1.0, nenhum) };
+                    if echoes {
+                        de_novo += parte * nenhum;
+                    }
+                    for (i, p) in alvos {
+                        let mut t = *s;
+                        t.tgt[i] = GOOD;
+                        t.dese = 1 + i as u8;
+                        tudo.push((t, parte * p * fator));
+                    }
+                    if sobra > 0.0 {
+                        let l = side_index(lado);
+                        let mut t = *s;
+                        t.junk[l] += 1;
+                        t.dese = DESE_JUNK + l as u8;
+                        tudo.push((t, parte * sobra));
+                    }
+                }
+                if echoes && de_novo <= 0.0 {
+                    // Nunca sorteia de novo: é igual ao osso sem o Echoes.
+                    return None;
+                }
+                merge(tudo)
+            }
             Kind::NewBase if *s != self.fresh_state() => vec![(self.fresh_state(), 1.0)],
             _ => return None,
         };
-        (!saidas.is_empty()).then_some(saidas)
+        (!saidas.is_empty()).then_some((saidas, de_novo))
+    }
+
+    /// O peso de uma ação no que a conta soma: o preço (com o Echoes pela chance de ser gasto) ou os passos.
+    fn weight(&self, obj: Obj, action: usize, reroll: f64) -> f64 {
+        match obj {
+            Obj::Cost => self.actions[action].cost + reroll * self.echoes_price,
+            Obj::Moves => 1.0 + reroll,
+        }
     }
 }
 
@@ -551,7 +813,7 @@ fn merge(saidas: Vec<(State, f64)>) -> Vec<(State, f64)> {
 
 /// As ações com preço. O que não tem cotação fica de fora (e é listado): o otimizador acharia "de graça" e o
 /// recomendaria sempre.
-fn build_actions(plan: &Plan, tiers: &[MatTier]) -> (Vec<ActionDef>, Vec<String>) {
+fn build_actions(plan: &Plan, tiers: &[MatTier]) -> (Vec<ActionDef>, Vec<String>, f64) {
     let ilvl = plan.start.ilvl;
     let mut acoes = Vec::new();
     let mut fora: HashSet<String> = HashSet::new();
@@ -593,7 +855,16 @@ fn build_actions(plan: &Plan, tiers: &[MatTier]) -> (Vec<ActionDef>, Vec<String>
         if let Some(mat) = versao("exalt") {
             poe(Kind::Exalt(None), mat.clone(), Vec::new(), &mut fora);
             poe(Kind::Exalt(Some(Side::Prefix)), mat.clone(), vec![omen("om-sin-exal")], &mut fora);
-            poe(Kind::Exalt(Some(Side::Suffix)), mat, vec![omen("om-dex-exal")], &mut fora);
+            poe(Kind::Exalt(Some(Side::Suffix)), mat.clone(), vec![omen("om-dex-exal")], &mut fora);
+            // O Homogenising, só quando algum alvo divide etiqueta com outro.
+            let dividem = (0..plan.targets.len()).any(|i| {
+                (0..plan.targets.len()).any(|j| i != j && !plan.target_tags[i].is_disjoint(&plan.target_tags[j]))
+            });
+            if dividem {
+                poe(Kind::ExaltHomo(None), mat.clone(), vec![omen("om-homo")], &mut fora);
+                poe(Kind::ExaltHomo(Some(Side::Prefix)), mat.clone(), vec![omen("om-sin-exal"), omen("om-homo")], &mut fora);
+                poe(Kind::ExaltHomo(Some(Side::Suffix)), mat, vec![omen("om-dex-exal"), omen("om-homo")], &mut fora);
+            }
         }
         if let Some(mat) = versao("chaos") {
             poe(Kind::Chaos(None), mat.clone(), Vec::new(), &mut fora);
@@ -627,12 +898,82 @@ fn build_actions(plan: &Plan, tiers: &[MatTier]) -> (Vec<ActionDef>, Vec<String>
             None => fora.extend(fontes.perfect.iter().map(|mat| mat.name.clone())),
         }
     }
+    // Os ossos: o mais barato sem piso (Gnawed até o iLvl 64, ou Preserved) e o Ancient (piso 40), com ou sem o lado
+    // (Necromancy), com ou sem o Echoes e, havendo alvo só da profanação de um lorde, com ou sem o presságio dele.
+    let ossos = craft::bone_materials(&plan.data);
+    let serve = |mat: &&Material| !mat.altered && mat.max_ilvl.is_none_or(|maximo| ilvl <= maximo);
+    let sem_piso = ossos
+        .iter()
+        .filter(serve)
+        .filter(|mat| mat.min_lvl == 0)
+        .filter_map(|mat| plan.prices.of(&mat.name).map(|preco| (preco, mat)))
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, mat)| mat.clone());
+    let antigo = ossos.iter().filter(serve).find(|mat| mat.min_lvl > 0).cloned();
+    let preco_eco = plan.prices.of(omen(ECHOES).name);
+    if preco_eco.is_none() {
+        fora.insert(omen(ECHOES).name.to_owned());
+    }
+    let lorde = (0..plan.targets.len()).find_map(|i| plan.lord_of(i)).and_then(lord_omen);
+    for osso in sem_piso.iter().chain(antigo.iter()) {
+        let piso = osso.min_lvl;
+        if plan.prices.of(&osso.name).is_none() {
+            fora.insert(osso.name.clone());
+        }
+        for lado in [None, Some(Side::Prefix), Some(Side::Suffix)] {
+            let mut base = Vec::new();
+            if let Some(lado) = lado {
+                base.push(omen(if lado == Side::Prefix { "om-sin-necro" } else { "om-dex-necro" }));
+            }
+            for com_lorde in [false, true] {
+                let mut omens = base.clone();
+                if com_lorde {
+                    let Some(lorde) = lorde else { continue };
+                    omens.push(lorde);
+                }
+                // O preço do osso e dos presságios; o Echoes fica fora: entra pela chance de ser gasto
+                // ([`Model::weight`]).
+                let mut custo = plan.prices.of(&osso.name);
+                for pressagio in &omens {
+                    let preco = plan.prices.of(pressagio.name);
+                    if preco.is_none() {
+                        fora.insert(pressagio.name.to_owned());
+                    }
+                    custo = custo.zip(preco).map(|(a, b)| a + b);
+                }
+                let Some(custo) = custo else { continue };
+                for echoes in [false, true] {
+                    if echoes && preco_eco.is_none() {
+                        continue;
+                    }
+                    let mut todos = omens.clone();
+                    if echoes {
+                        todos.push(omen(ECHOES));
+                    }
+                    acoes.push(ActionDef {
+                        kind: Kind::Desecrate { side: lado, floor: piso, lord: com_lorde, echoes },
+                        mat: Some(osso.clone()),
+                        omens: todos,
+                        cost: custo.max(MIN_COST),
+                    });
+                }
+            }
+        }
+    }
+    if let Some(osso) = ossos.iter().filter(serve).find(|mat| mat.min_lvl == 0 && plan.prices.of(&mat.name).is_none()) {
+        if sem_piso.is_none() {
+            fora.insert(osso.name.clone());
+        }
+    }
     acoes.push(ActionDef { kind: Kind::NewBase, mat: None, omens: Vec::new(), cost: plan.prices.base_price().max(MIN_COST) });
     // Fora da conta só o que não entrou por nenhuma versão.
-    let dentro: HashSet<String> = acoes.iter().filter_map(|a| a.mat.as_ref().map(|m| m.name.clone())).collect();
+    let dentro: HashSet<String> = acoes
+        .iter()
+        .flat_map(|a| a.mat.iter().map(|m| m.name.clone()).chain(a.omens.iter().map(|o| o.name.to_owned())))
+        .collect();
     let mut fora: Vec<String> = fora.into_iter().filter(|nome| !dentro.contains(nome)).collect();
     fora.sort();
-    (acoes, fora)
+    (acoes, fora, preco_eco.unwrap_or(0.0))
 }
 
 /// As saídas de uma ação: a situação (o índice) e a chance.
@@ -642,8 +983,8 @@ type Edges = Vec<(u32, f64)>;
 struct Graph {
     states: Vec<State>,
     index: HashMap<State, u32>,
-    /// Por situação: as ações (o índice em `Model::actions` e as saídas).
-    acts: Vec<Vec<(u16, Edges)>>,
+    /// Por situação: as ações (o índice em `Model::actions`, as saídas e a chance de gastar o Echoes).
+    acts: Vec<Vec<(u16, Edges, f64)>>,
 }
 
 fn explore(model: &Model<'_>, starts: &[State], cancel: &AtomicBool) -> Result<Graph, OptError> {
@@ -667,7 +1008,7 @@ fn explore(model: &Model<'_>, starts: &[State], cancel: &AtomicBool) -> Result<G
         }
         let mut acoes = Vec::new();
         for (a, def) in model.actions.iter().enumerate() {
-            let Some(saidas) = model.outcomes(&s, def) else { continue };
+            let Some((saidas, de_novo)) = model.outcomes(&s, def) else { continue };
             let mut arestas = Vec::with_capacity(saidas.len());
             for (t, p) in saidas {
                 let ti = match grafo.index.get(&t) {
@@ -686,27 +1027,39 @@ fn explore(model: &Model<'_>, starts: &[State], cancel: &AtomicBool) -> Result<G
                 };
                 arestas.push((ti, p));
             }
-            acoes.push((a as u16, arestas));
+            acoes.push((a as u16, arestas, de_novo));
         }
         grafo.acts[si] = acoes;
     }
     Ok(grafo)
 }
 
-/// A conta resolvida: o custo de cada situação e a melhor ação.
+/// A conta resolvida: o valor de cada situação no que a prioridade olha, o custo e os passos da estratégia, e a melhor
+/// ação.
 struct Solved {
+    /// O número que a prioridade olha (o custo, ou os passos).
     value: Vec<f64>,
+    cost: Vec<f64>,
+    moves: Vec<f64>,
     policy: Vec<Option<u16>>,
     sweeps: u32,
     converged: bool,
 }
 
-fn solve(model: &Model<'_>, grafo: &Graph, opts: &OptOpts, cancel: &AtomicBool) -> Result<Solved, OptError> {
+/// Quem chega ao item pronto, as ações que só caem onde se chega e a ordem da conta (da mais perto do pronto para a
+/// mais longe).
+struct Reach {
+    alive: Vec<Vec<usize>>,
+    order: Vec<usize>,
+    reaches: Vec<bool>,
+}
+
+fn reach(model: &Model<'_>, grafo: &Graph) -> Reach {
     let n = grafo.states.len();
     // Quem chega ao item pronto: busca de trás para frente a partir dos prontos.
     let mut de_volta: Vec<Vec<u32>> = vec![Vec::new(); n];
     for (s, acoes) in grafo.acts.iter().enumerate() {
-        for (_, arestas) in acoes {
+        for (_, arestas, _) in acoes {
             for &(t, _) in arestas {
                 de_volta[t as usize].push(s as u32);
             }
@@ -728,19 +1081,31 @@ fn solve(model: &Model<'_>, grafo: &Graph, opts: &OptOpts, cancel: &AtomicBool) 
             }
         }
     }
-    let chega = |s: u32| distancia[s as usize] != u32::MAX;
+    let chega: Vec<bool> = distancia.iter().map(|&d| d != u32::MAX).collect();
     // A ação com chance de cair onde não se chega ao item tem custo infinito: fica de fora.
     let vivas: Vec<Vec<usize>> = grafo
         .acts
         .iter()
-        .map(|acoes| {
-            (0..acoes.len()).filter(|&k| acoes[k].1.iter().all(|&(t, _)| chega(t))).collect()
-        })
+        .map(|acoes| (0..acoes.len()).filter(|&k| acoes[k].1.iter().all(|&(t, _)| chega[t as usize])).collect())
         .collect();
-    let mut ordem: Vec<usize> = (0..n).filter(|&s| chega(s as u32) && !model.is_goal(&grafo.states[s])).collect();
+    let mut ordem: Vec<usize> = (0..n).filter(|&s| chega[s] && !model.is_goal(&grafo.states[s])).collect();
     ordem.sort_by_key(|&s| distancia[s]);
+    Reach { alive: vivas, order: ordem, reaches: chega }
+}
 
-    let mut valor: Vec<f64> = (0..n).map(|s| if chega(s as u32) { 0.0 } else { f64::INFINITY }).collect();
+/// A iteração de valor sobre as ações permitidas (`allowed`), somando o que `obj` pede.
+fn iterate(
+    model: &Model<'_>,
+    grafo: &Graph,
+    obj: Obj,
+    allowed: &[Vec<usize>],
+    alcance: &Reach,
+    opts: &OptOpts,
+    cancel: &AtomicBool,
+) -> Result<(Vec<f64>, u32, bool), OptError> {
+    let n = grafo.states.len();
+    let ordem = &alcance.order;
+    let mut valor: Vec<f64> = (0..n).map(|s| if alcance.reaches[s] { 0.0 } else { f64::INFINITY }).collect();
     let inicio = Instant::now();
     let mut voltas = 0;
     let mut convergiu = false;
@@ -755,10 +1120,10 @@ fn solve(model: &Model<'_>, grafo: &Graph, opts: &OptOpts, cancel: &AtomicBool) 
         desde_o_salto += 1;
         anterior.copy_from_slice(&valor);
         let mut mudanca: f64 = 0.0;
-        for &s in &ordem {
-            let melhor = vivas[s]
+        for &s in ordem {
+            let melhor = allowed[s]
                 .iter()
-                .map(|&k| q_value(model, grafo, &valor, s, k))
+                .map(|&k| q_value(model, grafo, obj, &valor, s, k))
                 .fold(f64::INFINITY, f64::min);
             let antes = valor[s];
             valor[s] = melhor;
@@ -781,7 +1146,7 @@ fn solve(model: &Model<'_>, grafo: &Graph, opts: &OptOpts, cancel: &AtomicBool) 
         // a iteração de valor converge de cima também.
         if desde_o_salto >= 25 && razao > 0.5 && razao < 1.0 {
             let fator = razao / (1.0 - razao);
-            for &s in &ordem {
+            for &s in ordem {
                 let passo = valor[s] - anterior[s];
                 if passo.is_finite() && valor[s].is_finite() {
                     valor[s] = (valor[s] + passo * fator).max(0.0);
@@ -794,20 +1159,46 @@ fn solve(model: &Model<'_>, grafo: &Graph, opts: &OptOpts, cancel: &AtomicBool) 
             break;
         }
     }
-    // A política: a ação de menor custo; base nova só quando sai estritamente mais barata.
+    Ok((valor, voltas, convergiu))
+}
+
+/// A folga do empate: ações a menos disto do melhor valor contam como empatadas (a iteração de valor para com um erro
+/// pequeno, e duas ações iguais no jogo dariam números um pouco diferentes).
+fn tie(v: f64) -> f64 {
+    1e-4 * v.abs().max(1e-3)
+}
+
+/// Resolve pela prioridade: primeiro o que ela olha (o custo, ou os passos); entre as ações empatadas nisso, decide o
+/// outro. Base nova só ganha quando sai estritamente melhor: no empate, o item continua.
+fn solve(model: &Model<'_>, grafo: &Graph, priority: Priority, opts: &OptOpts, cancel: &AtomicBool) -> Result<Solved, OptError> {
+    let alcance = reach(model, grafo);
+    let (primeiro, segundo) = match priority {
+        Priority::Cost => (Obj::Cost, Obj::Moves),
+        Priority::Steps => (Obj::Moves, Obj::Cost),
+    };
+    let (v1, voltas1, conv1) = iterate(model, grafo, primeiro, &alcance.alive, &alcance, opts, cancel)?;
+    let n = grafo.states.len();
+    let quase: Vec<Vec<usize>> = (0..n)
+        .map(|s| {
+            let qs: Vec<(usize, f64)> =
+                alcance.alive[s].iter().map(|&k| (k, q_value(model, grafo, primeiro, &v1, s, k))).collect();
+            let menor = qs.iter().map(|&(_, q)| q).fold(f64::INFINITY, f64::min);
+            qs.into_iter().filter(|&(_, q)| q.is_finite() && q <= menor + tie(menor)).map(|(k, _)| k).collect()
+        })
+        .collect();
+    let (v2, voltas2, conv2) = iterate(model, grafo, segundo, &quase, &alcance, opts, cancel)?;
     let mut politica = vec![None; n];
-    for &s in &ordem {
+    for &s in &alcance.order {
         let mut melhor: Option<(f64, u16)> = None;
-        for &k in &vivas[s] {
-            let q = q_value(model, grafo, &valor, s, k);
+        for &k in &quase[s] {
+            let q = q_value(model, grafo, segundo, &v2, s, k);
             let acao = grafo.acts[s][k].0;
             let nova_base = model.actions[acao as usize].kind == Kind::NewBase;
             let ganha = match melhor {
                 None => q.is_finite(),
                 Some((atual, a)) => {
                     let atual_nova_base = model.actions[a as usize].kind == Kind::NewBase;
-                    let folga = 1e-9 * atual.abs().max(1.0);
-                    if nova_base { q < atual - folga } else if atual_nova_base { q <= atual + folga } else { q < atual }
+                    if nova_base { q < atual - tie(atual) } else if atual_nova_base { q <= atual + tie(atual) } else { q < atual }
                 }
             };
             if ganha {
@@ -816,13 +1207,18 @@ fn solve(model: &Model<'_>, grafo: &Graph, opts: &OptOpts, cancel: &AtomicBool) 
         }
         politica[s] = melhor.map(|(_, a)| a);
     }
-    Ok(Solved { value: valor, policy: politica, sweeps: voltas, converged: convergiu })
+    let (cost, moves) = match priority {
+        Priority::Cost => (v1.clone(), v2),
+        Priority::Steps => (v2, v1.clone()),
+    };
+    Ok(Solved { value: v1, cost, moves, policy: politica, sweeps: voltas1 + voltas2, converged: conv1 && conv2 })
 }
 
-/// O custo de fazer a ação `k` na situação `s`, com o laço de volta à mesma situação em conta fechada.
-fn q_value(model: &Model<'_>, grafo: &Graph, valor: &[f64], s: usize, k: usize) -> f64 {
-    let (acao, arestas) = &grafo.acts[s][k];
-    let mut soma = model.actions[*acao as usize].cost;
+/// O que somar ao fazer a ação `k` na situação `s` (o custo ou os passos), com o laço de volta à mesma situação em
+/// conta fechada.
+fn q_value(model: &Model<'_>, grafo: &Graph, obj: Obj, valor: &[f64], s: usize, k: usize) -> f64 {
+    let (acao, arestas, de_novo) = &grafo.acts[s][k];
+    let mut soma = model.weight(obj, *acao as usize, *de_novo);
     let mut fica = 0.0;
     for &(t, p) in arestas {
         if t as usize == s {
@@ -866,6 +1262,10 @@ impl Policy for OptPolicy<'_, '_> {
             None => Next::NewBase,
         }
     }
+
+    fn reveal(&self, item: &CraftItem, options: &[&CraftRow], can_reroll: bool) -> Reveal {
+        self.model.plan.reveal_choice(item, options, can_reroll)
+    }
 }
 
 /// Acha o melhor caminho, mostra o caminho principal e confere na simulação.
@@ -890,25 +1290,17 @@ pub fn best_path(plan: &Plan, opts: &OptOpts, cancel: &AtomicBool) -> Result<Bes
         Err(OptError::TooBig) => tentativa(&[MatTier::Normal])?,
         outro => outro?,
     };
-    let solved = solve(&model, &grafo, opts, cancel)?;
+    let solved = solve(&model, &grafo, plan.priority, opts, cancel)?;
     let fresco = grafo.index[&model.fresh_state()] as usize;
     let inicio = if plan.start.corrupted { None } else { model.state_of(&plan.start).and_then(|s| grafo.index.get(&s).copied()) };
     let finito = |v: f64| v.is_finite().then_some(v);
-    let restart_cost = finito(solved.value[fresco]).map(|v| v + plan.prices.base_price());
+    let restart_cost = finito(solved.cost[fresco]).map(|v| v + plan.prices.base_price());
+    let restart_moves = finito(solved.moves[fresco]).map(|v| v + 1.0);
     // O item colado já é a base nova (normal, sem fraturado): continuar e recomeçar são a mesma coisa sem a base.
-    let continue_cost = match inicio {
-        Some(s) if model.is_goal(&grafo.states[s as usize]) => Some(0.0),
-        Some(s) => {
-            // O valor de continuar é o da melhor ação que não seja base nova.
-            let s = s as usize;
-            grafo.acts[s]
-                .iter()
-                .enumerate()
-                .filter(|(_, (a, _))| model.actions[*a as usize].kind != Kind::NewBase)
-                .map(|(k, _)| q_value(&model, &grafo, &solved.value, s, k))
-                .fold(None, |melhor: Option<f64>, q| if q.is_finite() { Some(melhor.map_or(q, |m| m.min(q))) } else { melhor })
-        }
-        None => None,
+    let (continue_cost, continue_moves) = match inicio {
+        Some(s) if model.is_goal(&grafo.states[s as usize]) => (Some(0.0), Some(0.0)),
+        Some(s) => continue_values(&model, &grafo, &solved, plan.priority, s as usize),
+        None => (None, None),
     };
     if continue_cost.is_none() && restart_cost.is_none() {
         return Err(OptError::Unreachable);
@@ -918,11 +1310,14 @@ pub fn best_path(plan: &Plan, opts: &OptOpts, cancel: &AtomicBool) -> Result<Bes
     // A conferência: a estratégia roda no motor completo.
     let fallback = RecipePolicy::new(plan, RecipeId::Exalt, None, MatTier::Normal);
     let politica = OptPolicy { model: &model, graph: &grafo, solved: &solved, fallback, misses: Cell::new(0) };
-    let spec = RecipeSpec { id: RecipeId::Best, restart: false, essence: None };
+    let spec = RecipeSpec { id: RecipeId::Best, restart: false, essence: None, homo: false };
     let measured = (!cancel.load(Ordering::Relaxed)).then(|| plan.measure(&politica, &spec, MatTier::Normal, &opts.check, cancel));
     Ok(BestPath {
         continue_cost,
         restart_cost,
+        continue_moves,
+        restart_moves,
+        priority: plan.priority,
         steps,
         excluded,
         measured,
@@ -931,6 +1326,38 @@ pub fn best_path(plan: &Plan, opts: &OptOpts, cancel: &AtomicBool) -> Result<Bes
         sweeps: solved.sweeps,
         converged: solved.converged,
     })
+}
+
+/// O custo e os passos de continuar o item na situação `s`: a melhor ação que não seja base nova, pela prioridade (no
+/// empate, pelo outro número).
+fn continue_values(model: &Model<'_>, grafo: &Graph, solved: &Solved, priority: Priority, s: usize) -> (Option<f64>, Option<f64>) {
+    let mut melhor: Option<(f64, f64)> = None;
+    for (k, (a, _, _)) in grafo.acts[s].iter().enumerate() {
+        if model.actions[*a as usize].kind == Kind::NewBase {
+            continue;
+        }
+        let custo = q_value(model, grafo, Obj::Cost, &solved.cost, s, k);
+        let passos = q_value(model, grafo, Obj::Moves, &solved.moves, s, k);
+        if !custo.is_finite() || !passos.is_finite() {
+            continue;
+        }
+        let (q1, q2) = match priority {
+            Priority::Cost => (custo, passos),
+            Priority::Steps => (passos, custo),
+        };
+        let ganha = match melhor {
+            None => true,
+            Some((m1, m2)) => q1 < m1 - tie(m1) || (q1 <= m1 + tie(m1) && q2 < m2),
+        };
+        if ganha {
+            melhor = Some((q1, q2));
+        }
+    }
+    match (melhor, priority) {
+        (Some((q1, q2)), Priority::Cost) => (Some(q1), Some(q2)),
+        (Some((q1, q2)), Priority::Steps) => (Some(q2), Some(q1)),
+        (None, _) => (None, None),
+    }
 }
 
 fn facts(model: &Model<'_>, s: &State) -> Facts {
@@ -950,7 +1377,7 @@ fn main_path(model: &Model<'_>, grafo: &Graph, solved: &Solved, inicio: usize) -
     let mut vistos = HashSet::new();
     while passos.len() < 16 && vistos.insert(s) && !model.is_goal(&grafo.states[s]) {
         let Some(acao) = solved.policy[s] else { break };
-        let Some((_, arestas)) = grafo.acts[s].iter().find(|(a, _)| *a == acao) else { break };
+        let Some((_, arestas, _)) = grafo.acts[s].iter().find(|(a, _, _)| *a == acao) else { break };
         let fica: f64 = arestas.iter().filter(|(t, _)| *t as usize == s).map(|(_, p)| p).sum();
         let Some(&(melhor, chance)) = arestas
             .iter()
@@ -1040,16 +1467,16 @@ mod testes {
         for (base, esperado, nova_base) in [(100.0, 28.0, false), (1.0, 19.0, true)] {
             let n = 1;
             let estados = [
-                State { lineage: 1, rarity: 0, tgt: [ABSENT; MAX_TARGETS], junk: [0; 2], creation: 0 },
-                State { lineage: 1, rarity: 1, tgt: [ABSENT; MAX_TARGETS], junk: [1, 0], creation: 0 },
-                State { lineage: 1, rarity: 1, tgt: [GOOD, 0, 0, 0, 0, 0], junk: [0; 2], creation: 0 },
+                State { lineage: 1, rarity: 0, tgt: [ABSENT; MAX_TARGETS], junk: [0; 2], creation: 0, dese: 0 },
+                State { lineage: 1, rarity: 1, tgt: [ABSENT; MAX_TARGETS], junk: [1, 0], creation: 0, dese: 0 },
+                State { lineage: 1, rarity: 1, tgt: [GOOD, 0, 0, 0, 0, 0], junk: [0; 2], creation: 0, dese: 0 },
             ];
             let grafo = Graph {
                 states: estados.to_vec(),
                 index: estados.iter().enumerate().map(|(i, s)| (*s, i as u32)).collect(),
                 acts: vec![
-                    vec![(0, vec![(2, 0.1), (1, 0.9)]), (2, vec![(0, 1.0)])],
-                    vec![(1, vec![(0, 1.0)]), (2, vec![(0, 1.0)])],
+                    vec![(0, vec![(2, 0.1), (1, 0.9)], 0.0), (2, vec![(0, 1.0)], 0.0)],
+                    vec![(1, vec![(0, 1.0)], 0.0), (2, vec![(0, 1.0)], 0.0)],
                     vec![],
                 ],
             };
@@ -1064,7 +1491,7 @@ mod testes {
                 ActionDef { kind: Kind::Annul(None), mat: craft::currency("annul").cloned(), omens: Vec::new(), cost: 2.0 },
                 ActionDef { kind: Kind::NewBase, mat: None, omens: Vec::new(), cost: base },
             ];
-            let solved = solve(&model, &grafo, &OptOpts::default(), &AtomicBool::new(false)).expect("resolve");
+            let solved = solve(&model, &grafo, Priority::Cost, &OptOpts::default(), &AtomicBool::new(false)).expect("resolve");
             assert!((solved.value[0] - esperado).abs() < 1e-3, "base {base}: {} em vez de {esperado}", solved.value[0]);
             assert!(solved.converged);
             let no_magico = solved.policy[1].expect("ação");
@@ -1076,14 +1503,14 @@ mod testes {
     #[test]
     fn no_empate_continua() {
         let estados = [
-            State { lineage: 1, rarity: 0, tgt: [ABSENT; MAX_TARGETS], junk: [0; 2], creation: 0 },
-            State { lineage: 1, rarity: 1, tgt: [ABSENT; MAX_TARGETS], junk: [1, 0], creation: 0 },
-            State { lineage: 1, rarity: 1, tgt: [GOOD, 0, 0, 0, 0, 0], junk: [0; 2], creation: 0 },
+            State { lineage: 1, rarity: 0, tgt: [ABSENT; MAX_TARGETS], junk: [0; 2], creation: 0, dese: 0 },
+            State { lineage: 1, rarity: 1, tgt: [ABSENT; MAX_TARGETS], junk: [1, 0], creation: 0, dese: 0 },
+            State { lineage: 1, rarity: 1, tgt: [GOOD, 0, 0, 0, 0, 0], junk: [0; 2], creation: 0, dese: 0 },
         ];
         let grafo = Graph {
             states: estados.to_vec(),
             index: estados.iter().enumerate().map(|(i, s)| (*s, i as u32)).collect(),
-            acts: vec![vec![(0, vec![(2, 0.1), (1, 0.9)])], vec![(1, vec![(0, 1.0)]), (2, vec![(0, 1.0)])], vec![]],
+            acts: vec![vec![(0, vec![(2, 0.1), (1, 0.9)], 0.0)], vec![(1, vec![(0, 1.0)], 0.0), (2, vec![(0, 1.0)], 0.0)], vec![]],
         };
         let data = craft::class_data("Bows").expect("arco");
         let item = craft_bench::fresh(&data, "Heavy Bow", 82);
@@ -1095,7 +1522,7 @@ mod testes {
             ActionDef { kind: Kind::Annul(None), mat: craft::currency("annul").cloned(), omens: Vec::new(), cost: 2.0 },
             ActionDef { kind: Kind::NewBase, mat: None, omens: Vec::new(), cost: 2.0 },
         ];
-        let solved = solve(&model, &grafo, &OptOpts::default(), &AtomicBool::new(false)).expect("resolve");
+        let solved = solve(&model, &grafo, Priority::Cost, &OptOpts::default(), &AtomicBool::new(false)).expect("resolve");
         let acao = solved.policy[1].expect("ação");
         assert_eq!(model.actions[acao as usize].kind, Kind::Annul(None), "empate: Annulment, não base nova");
     }
@@ -1149,5 +1576,77 @@ mod testes {
         let melhor = best_path(&plan, &rapido(), &AtomicBool::new(false)).expect("caminho");
         assert!(melhor.continue_cost.is_none());
         assert!(matches!(melhor.steps.first().map(|p| &p.step), Some(Step::Use { .. })), "da base nova em diante");
+    }
+
+    /// "Menos passos" acha um caminho de menos passos (pagando, quando precisa, mais caro), e "Mais barato" o contrário.
+    #[test]
+    fn menos_passos_troca_custo_por_passos() {
+        let data = craft::class_data("Bows").expect("arco");
+        let item = craft_bench::fresh(&data, "Heavy Bow", 82);
+        let alvos = vec![
+            Target::new(tipo(&data, "LocalPhysicalDamagePercent"), Some(5)),
+            Target::new(tipo(&data, "Dexterity"), None),
+        ];
+        let plan = Plan::new(data, item, alvos, precos(None));
+        let barato = best_path(&plan, &rapido(), &AtomicBool::new(false)).expect("caminho");
+        let curto = best_path(&plan.clone().with_priority(Priority::Steps), &rapido(), &AtomicBool::new(false)).expect("caminho");
+        assert_eq!(curto.priority, Priority::Steps);
+        let folga = 1.0 + 1e-3;
+        let (custo_barato, passos_barato) = (barato.calculated().expect("custo"), barato.calculated_moves().expect("passos"));
+        let (custo_curto, passos_curto) = (curto.calculated().expect("custo"), curto.calculated_moves().expect("passos"));
+        assert!(passos_curto <= passos_barato * folga, "passos: {passos_curto} contra {passos_barato}");
+        assert!(custo_barato <= custo_curto * folga, "custo: {custo_barato} contra {custo_curto}");
+        // O medido confere o calculado nos passos.
+        let medido = curto.measured.as_ref().expect("conferido");
+        assert!(medido.complete(), "chegou em {}", medido.success());
+        assert!(curto.gap().expect("os dois") < 0.25, "calculado {passos_curto}, medido {:?}", medido.moves);
+    }
+
+    /// Um alvo que só a profanação dá: o otimizador usa o osso e a revelação, e a simulação chega.
+    #[test]
+    fn o_alvo_so_da_profanacao_tem_caminho() {
+        let data = craft::class_data("Bows").expect("arco");
+        let mut exclusivos: Vec<_> = crate::craft_plan::target_options(&data, 82)
+            .into_iter()
+            .filter(|o| o.desecrated && !o.currency && !o.essence && !o.perfect)
+            .collect();
+        exclusivos.sort_by(|a, b| a.kind.cmp(&b.kind));
+        let exclusivo = exclusivos.first().expect("exclusivo de lorde");
+        let item = craft_bench::fresh(&data, "Heavy Bow", 82);
+        let alvos = vec![Target::new(tipo(&data, "Dexterity"), None), Target::new(&exclusivo.kind, None)];
+        let mut precos = precos(None);
+        precos.quotes.add(
+            "Abyss",
+            Some(100.0),
+            [
+                ("Gnawed Jawbone".to_owned(), 0.01),
+                ("Preserved Jawbone".to_owned(), 0.03),
+                ("Ancient Jawbone".to_owned(), 0.1),
+            ],
+        );
+        precos.quotes.add(
+            "Ritual",
+            Some(100.0),
+            [
+                ("Omen of Sinistral Necromancy".to_owned(), 0.05),
+                ("Omen of Dextral Necromancy".to_owned(), 0.05),
+                ("Omen of the Blackblooded".to_owned(), 0.05),
+                ("Omen of the Liege".to_owned(), 0.05),
+                ("Omen of the Sovereign".to_owned(), 0.05),
+                ("Omen of Abyssal Echoes".to_owned(), 0.1),
+            ],
+        );
+        let plan = Plan::new(data, item, alvos, precos);
+        let melhor = best_path(&plan, &rapido(), &AtomicBool::new(false)).expect("caminho");
+        assert!(melhor.calculated().is_some_and(f64::is_finite), "{melhor:?}");
+        assert!(
+            melhor.steps.iter().any(|p| matches!(&p.step, Step::Use { mat, .. } if mat.action == craft::Action::Desecrate)),
+            "{:?}",
+            melhor.steps.iter().map(|p| &p.step).collect::<Vec<_>>()
+        );
+        let medido = melhor.measured.as_ref().expect("conferido");
+        assert!(medido.complete(), "chegou em {}", medido.success());
+        assert!(medido.reveals);
+        assert!(melhor.gap().expect("os dois") < 0.3, "calculado {:?}, medido {:?}", melhor.calculated(), medido.mean);
     }
 }

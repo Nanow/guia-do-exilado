@@ -41,7 +41,9 @@ próprio, listado em "Onde está cada coisa".
 - Assinar o `.exe` e os defeitos que continuam na 0.6.0: [MIGRACAO_RUST.md](MIGRACAO_RUST.md), no fim.
 - **Planejador de Craft** (o caminho mais barato até o item): **implementado em 08/12/2026** no ramo `craft-planejador`,
   como subaba do Craft ([funcionalidades/craft.md](funcionalidades/craft.md), "Planejador"); nada usado no jogo. Ainda
-  esperam o mantenedor: "N de M", a unidade em Chaos e o catálogo de receitas
+  esperam o mantenedor: "N de M" e o catálogo de receitas; desde a tarde de 08/12/2026 há a prioridade "Menos passos", a
+  profanação, o Homogenising (também nas receitas de Essência e Profanação), as tags na tela e os valores em Divine,
+  Exalted ou Chaos
   ([ESTUDO_PLANEJADOR_CRAFT.md](ESTUDO_PLANEJADOR_CRAFT.md), seção 11).
 
 **Decididas em 07/12/2026:** o suporte da Ajuda aponta para o GitHub do projeto (feito); "Soquetes" virou o

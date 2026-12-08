@@ -160,12 +160,26 @@ def etiquetas(linha) -> list[str]:
     return out
 
 
+# Os nomes das etiquetas como a página mostra (`<span data-tag="lightning">Lightning</span>`, "Eletricidade" na página
+# em português): vão para o `tags` do index.json, que a tela do Craft usa.
+NOMES_DAS_ETIQUETAS: dict[str, dict[str, str]] = {}
+
+
+def guardar_nomes_das_etiquetas(linha, idioma: str) -> None:
+    for h in (linha or {}).get("mod_no") or []:
+        m = re.search(r'data-tag="([^"]+)">([^<]*)<', str(h))
+        if m and not m.group(1).endswith("_mod") and texto(m.group(2)).strip():
+            NOMES_DAS_ETIQUETAS.setdefault(m.group(1), {})[idioma] = texto(m.group(2)).strip()
+
+
 def nome_do_link(html) -> str:
     m = re.search(r">([^<]+)</a>", str(html))
     return texto(m.group(1) if m else html)
 
 
 def linha_mod(r: dict, pt: dict | None, src: str) -> dict:
+    guardar_nomes_das_etiquetas(r, "en")
+    guardar_nomes_das_etiquetas(pt, "pt")
     out = {
         "id": id_de(r["hover"]) if r.get("hover") else (r.get("Code") or ""),
         "fam": (r.get("ModFamilyList") or [""])[0] if r.get("ModFamilyList") else "",
@@ -361,9 +375,18 @@ def indice() -> None:
         dados = json.loads(arquivo.read_text(encoding="utf-8"))
         classes.append({"slug": cls["slug"], "group": cls["group"], "kind": cls["kind"], "attr": cls.get("attr", ""),
                         "title": dados["title"], "bases": len(dados["bases"])})
+    # Os nomes das etiquetas: os desta importação por cima dos que já estavam (importar só uma classe, ou só o índice,
+    # não apaga os nomes das outras).
+    antigo = SAIDA / "index.json"
+    nomes = (json.loads(antigo.read_text(encoding="utf-8")).get("tags") or {}) if antigo.exists() else {}
+    for etiqueta, nome in NOMES_DAS_ETIQUETAS.items():
+        velho = nomes.get(etiqueta) or {}
+        en = nome.get("en") or velho.get("en") or etiqueta
+        nomes[etiqueta] = {"en": en, "pt": nome.get("pt") or velho.get("pt") or en}
     (SAIDA / "index.json").write_text(json.dumps({"source": "poe2db.tw", "generated": datetime.date.today().isoformat(),
-                                                  "classes": classes}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    print(f"index.json: {len(classes)} classes")
+                                                  "classes": classes, "tags": dict(sorted(nomes.items()))},
+                                                 ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    print(f"index.json: {len(classes)} classes, {len(nomes)} etiquetas")
 
 
 def main() -> int:

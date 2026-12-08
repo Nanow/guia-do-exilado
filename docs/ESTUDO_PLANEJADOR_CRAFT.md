@@ -151,6 +151,26 @@ e repete a equação até os custos pararem de mudar. Se ficar lento, **iteraç�
 alternativas conhecidas. Aprendizado por reforço (Q-learning) foi descartado: é exagero e difícil de conferir. Tudo deve
 caber em algumas centenas de linhas escritas à mão (estimativa), **sem biblioteca nova**.
 
+**Como ficou (08/12/2026, o "motor novo").** A iteração de valor do grafo inteiro foi trocada por três peças, para a
+conta aguentar a situação maior que os métodos dos tutoriais de craft vão pedir:
+
+- **O recomeço como um número só.** "Base nova" leva sempre à mesma situação, então o valor dela, `r`, é um número só.
+  Com `r` fixo, a base nova vira uma saída de preço conhecido (`r` + preço da base) e o maior laço do grafo some. A conta
+  devolve o valor da base nova, `f(r)`, e o certo é `f(r) = r`. Como `f` é côncava, crescente e de inclinação entre 0 e 1
+  (a chance de a estratégia recomeçar), a **secante vindo de cima** (de `r` = sem recomeço) desce até a raiz sem passar
+  dela, em poucas rodadas (é o algoritmo de Dinkelbach para razões: custo por tentativa ÷ chance de acertar). De baixo
+  não serve: com a base de graça, "recomeçar sempre" dá `f(r) = r` + o custo de uma tentativa, e a secante salta longe.
+- **Blocos.** Sem as saídas do recomeço, o grafo se parte nas componentes fortemente conexas (Tarjan), resolvidas do
+  item pronto para trás: cada bloco só depende dos que já foram feitos.
+- **Dentro do bloco:** uma situação só, uma conta; até 300 situações, **iteração de política** com a conta exata da
+  estratégia (eliminação de Gauss); maior que isso, ou se a conta exata falhar, iteração de valor com a extrapolação de
+  antes.
+
+Medido no arco com 6 alvos: o Annulment e o Chaos ligam quase tudo com tudo, e o grafo de hoje sai num bloco de 399 das
+425 situações; a conta ficou com o mesmo tempo da antiga (10 a 12 ms contra 12 a 16 ms). Os blocos e a secante valem
+para a situação maior, que ainda não existe. Um teste (`a_conta_em_blocos_bate_com_a_iteracao_de_valor`) confere a conta
+nova contra a iteração de valor antiga, com 1 a 3 alvos, base de graça e com preço, por custo e por passos.
+
 **A conferência:** a estratégia achada roda no motor completo (a mesma simulação da Etapa 1), e o custo mostrado é o
 **medido**. Se o medido se afastar muito do calculado, a tela avisa. Isso protege contra a aproximação e contra o risco do
 otimizador: **ele acha os furos do modelo**. Se uma regra da bancada estiver errada e deixar um caminho barato demais, é
@@ -228,8 +248,9 @@ O que isso quer dizer:
   de rede, com progresso e botão de cancelar.
 - Os testes rodam em compilação de depuração, bem mais lenta: os testes do planejador usam poucas simulações e casos
   pequenos.
-- A conta exata das Chances refaz o mapa de tiers (`tier_map`) a cada chamada; guardar o mapa deve baixar esse tempo. Não
-  medido.
+- A conta exata das Chances refaz o mapa de tiers (`tier_map`) a cada chamada. As receitas com o presságio da mesma tag
+  perguntam essa chance várias vezes por passo; desde 08/12/2026 usam a conta curta (`craft_odds::target_chance`), que
+  só soma a chance dos alvos, sem o mapa (ver a medição abaixo).
 - O otimizador (Etapa 2) calcula as chances pelos pesos, sem chamar o `craft::apply`, então o custo dele depende do número
   de situações e de ações. Só um protótipo diz se cabe em segundos.
 
@@ -253,6 +274,25 @@ simulação segue as regras de uma receita.
   ganha das receitas escritas à mão.
 - A diferença entre o calculado e o medido ficou abaixo de 5% em todos: a aproximação do lixo pela média serviu nesses
   casos. Não foi medido com item colado já começado, nem em outras classes.
+
+**Com o motor novo (08/12/2026, mesmo Windows, 16 núcleos lógicos, compilação release, teste temporário apagado
+depois).** A simulação divide os crafts em linhas (os núcleos menos um, até 8): cada craft tem a sua semente e entra na
+conta em ordem, então o resultado não muda com o número de núcleos. Mesmo arco, base branca, sem preço na base:
+
+| Alvos | Receitas (todas) | Melhor caminho (conta + conferência) |
+| --- | --- | --- |
+| 1 | — | 0,04 s (antes 0,2 s) |
+| 2 | — | 0,10 s (antes 0,6 s) |
+| 3 | 4,0 s, 7 receitas (12 s só com as linhas; 15,7 s em uma linha) | 0,5 s (antes 1,7 s) |
+| 4 | — | 1,0 a 1,3 s (antes 4,0 s) |
+| 6 | 21 s, 11 receitas (25 s só com as linhas; 44 s em uma linha) | 2,7 a 3,4 s (antes 4,0 s, no limite) |
+
+- As receitas contam agora as versões "+ presságio da mesma tag" (por isso 7 e 11, e não 3 e 4 como na tabela de cima).
+  Essas versões gastavam ~50 vezes mais por passo: antes da conta curta das chances, 5 das 11 receitas de 6 alvos
+  paravam no limite de 4 s com 150 a 180 crafts e margem de 6% a 8%; agora todas chegam à margem de 2% (as com o
+  presságio em 2,3 a 3,7 s, ainda ~4 vezes mais caras por passo que as outras).
+- Com o preço de 0,5 na base, o melhor caminho de 6 alvos ficou em 1,1 a 1,5 s.
+- Não medido no Linux nem num processador de poucos núcleos (com 2 núcleos, é uma linha só, como antes).
 
 ## 8. Onde fica no código e na tela
 

@@ -114,7 +114,9 @@ tela, só pelos testes e pelo modo captura (abaixo).
 6. **Receitas** (Etapa 1, `craft_plan`): cada receita do catálogo (Exaltar o que falta, Mágico e Regal, Essência
    primeiro, Essência que troca no fim, Alchemy e Chaos, **Profanação** e **presságio da mesma tag**; cada uma
    "continua" ou "recomeça") é simulada pelo motor da bancada, de 200 a 4.000 crafts, até a margem do número que a
-   prioridade olha cair a 2% (ou 4 s por receita). As moedas que põem modificador entram nas versões normal, Greater e
+   prioridade olha cair a 2% (ou 4 s por receita). Desde 08/12/2026 os crafts se dividem entre os núcleos do
+   processador (os núcleos menos um, até 8 linhas); cada craft tem a sua semente e entra na conta em ordem, então o
+   resultado é o mesmo com qualquer número de núcleos (um teste confere). As moedas que põem modificador entram nas versões normal, Greater e
    Perfect que o nível do item deixa, e fica a melhor pela prioridade. A tabela mostra o custo médio, o "9 em 10 gastam
    até", os **passos em média**, o "**9 em 10 terminam em até**" (passos) e as bases novas, com a coluna da prioridade
    primeiro, da melhor para a pior (no empate, decide o outro número e depois a que gasta menos base; as incompletas
@@ -147,7 +149,11 @@ tela, só pelos testes e pelo modo captura (abaixo).
    presságio de lado e com ou sem o Homogenising), Annulment e Chaos (com ou sem presságio de lado), as essências e
    Alloys que garantem um alvo, os ossos (o mais barato e o Ancient, com ou sem Necromancy, presságio de lorde e
    Abyssal Echoes) e **base nova**. Até 6 alvos e 40 mil situações. A conta é em duas voltas: primeiro o número da
-   prioridade (custo ou passos), depois, entre as ações empatadas nele, o outro. A estratégia achada roda depois na
+   prioridade (custo ou passos), depois, entre as ações empatadas nele, o outro. Em cada volta (desde 08/12/2026), o
+   recomeço vira um número só, o valor da base nova, acertado pela secante de cima para baixo (poucas rodadas, em vez
+   de girar a conta inteira pelo recomeço); com ele fixo, as situações se dividem em blocos que só caem para a frente,
+   resolvidos do item pronto para trás, o bloco de até 300 situações de forma exata e o maior por iteração de valor. Um
+   teste confere o resultado contra a iteração de valor antiga. A estratégia achada roda depois na
    simulação da Etapa 1, e os números mostrados são os **medidos**, com a diferença para o calculado e, ao lado, a
    melhor receita pronta. A vista compara **continuar** com **recomeçar** pela prioridade (no empate, continua: não gasta
    base), mostra custo e passos de cada um e o **caminho principal**, passo a passo, com o "**Se** ficar assim (x%)" de
@@ -437,7 +443,7 @@ Texto novo na tela tem de cumprir os testes dos dicionários: a mesma chave nos 
 | `crates/gde-core/src/craft_prices.rs` | A conta do gasto com as cotações |
 | `crates/gde-core/src/craft_paste.rs` | Planejador: o leitor do item colado (texto do jogo → item da bancada) |
 | `crates/gde-core/src/craft_plan.rs` | Planejador, Etapa 1: os alvos, a checagem do impossível, as receitas e a simulação |
-| `crates/gde-core/src/craft_optimizer.rs` | Planejador, Etapa 2: o melhor caminho (iteração de valor) e a conferência pela simulação |
+| `crates/gde-core/src/craft_optimizer.rs` | Planejador, Etapa 2: o melhor caminho (a conta em blocos, com o recomeço como um número só) e a conferência pela simulação |
 | `crates/gde-ui/src/screens/craft/planner.rs` | A subaba Planejador; o Colar e as contas fora da interface ficam em `craft_action` (`app.rs`) |
 | `crates/gde-ui/src/screens/craft/` | A tela: `mod.rs` (estado, cabeçalho, rodapé), `materials.rs`, `item_card.rs`, `pool.rs`, `odds.rs`, `history.rs` (a aba Histórico) |
 | `crates/gde-ui/src/app.rs` | O pedido das cotações (`craft_prices`) e as teclas Esc e Ctrl+Z |

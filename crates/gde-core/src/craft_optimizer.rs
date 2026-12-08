@@ -9,13 +9,14 @@
 //! as famílias dos alvos presentes, e o lixo entra pela média das famílias que não são alvo. É uma aproximação; por isso
 //! a estratégia achada roda depois na simulação da Etapa 1 ([`Plan::measure`]), e o custo mostrado é o medido.
 //!
-//! A conta é a equação de Bellman, resolvida por iteração de valor (Gauss-Seidel, da situação mais perto do item pronto
-//! para a mais longe), sobre as situações alcançáveis a partir do item colado e da base nova. Base nova só ganha quando
+//! A conta é a equação de Bellman sobre as situações alcançáveis a partir do item colado e da base nova ([`iterate`]).
+//! O recomeço vira um número só, o valor da base nova, acertado pela secante de cima para baixo; com ele fixo, o grafo
+//! se parte em blocos (componentes fortemente conexas), resolvidos do item pronto para trás: o bloco pequeno de forma
+//! exata (iteração de política com eliminação de Gauss), o grande por iteração de valor. Base nova só ganha quando
 //! sai estritamente mais barata: no empate, o item continua.
 
-use std::cell::Cell;
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::craft::{self, CraftItem, MatTier, Material, ModSource, Omen, PoolOpts, Rarity, Side};
@@ -1093,23 +1094,122 @@ fn reach(model: &Model<'_>, grafo: &Graph) -> Reach {
     Reach { alive: vivas, order: ordem, reaches: chega }
 }
 
-/// A iteração de valor sobre as ações permitidas (`allowed`), somando o que `obj` pede.
-fn iterate(
-    model: &Model<'_>,
-    grafo: &Graph,
-    obj: Obj,
-    allowed: &[Vec<usize>],
-    alcance: &Reach,
-    opts: &OptOpts,
-    cancel: &AtomicBool,
-) -> Result<(Vec<f64>, u32, bool), OptError> {
+/// Quantas vezes a conta acerta o valor do recomeço antes de desistir (costuma bastar de 3 a 6).
+const MAX_RESTART_ROUNDS: u32 = 60;
+/// Até este tamanho, um bloco se resolve de forma exata (iteração de política com o sistema linear do bloco); acima, por
+/// iteração de valor. O sistema custa o cubo do tamanho: 300 situações são uns 10 milhões de contas.
+const EXACT_BLOCK: usize = 300;
+/// Quantas trocas de estratégia a iteração de política de um bloco faz antes de desistir dela.
+const MAX_POLICY_ROUNDS: u32 = 60;
+
+/// A ação `k` da situação `s` é a base nova (o recomeço)?
+fn is_restart(model: &Model<'_>, grafo: &Graph, s: usize, k: usize) -> bool {
+    model.actions[grafo.acts[s][k].0 as usize].kind == Kind::NewBase
+}
+
+/// O [`q_value`] com o recomeço valendo `r` (o preço da base nova mais `r`), em vez do valor da base nova no grafo.
+fn q_at(model: &Model<'_>, grafo: &Graph, obj: Obj, valor: &[f64], s: usize, k: usize, r: f64) -> f64 {
+    if is_restart(model, grafo, s, k) {
+        let (acao, _, de_novo) = &grafo.acts[s][k];
+        model.weight(obj, *acao as usize, *de_novo) + r
+    } else {
+        q_value(model, grafo, obj, valor, s, k)
+    }
+}
+
+/// Os blocos da conta: grupos de situações que podem voltar umas às outras sem recomeçar (as componentes fortemente
+/// conexas do grafo sem a base nova, pelo algoritmo de Tarjan, sem recursão). Saem na ordem em que se resolvem: cada
+/// bloco só cai nele mesmo, nos blocos de antes, no item pronto ou no recomeço. Dentro do bloco, da situação mais perto do
+/// item pronto para a mais longe.
+fn blocks(model: &Model<'_>, grafo: &Graph, allowed: &[Vec<usize>], alcance: &Reach) -> Vec<Vec<usize>> {
     let n = grafo.states.len();
-    let ordem = &alcance.order;
-    let mut valor: Vec<f64> = (0..n).map(|s| if alcance.reaches[s] { 0.0 } else { f64::INFINITY }).collect();
-    let inicio = Instant::now();
+    let mut posicao = vec![usize::MAX; n];
+    for (i, &s) in alcance.order.iter().enumerate() {
+        posicao[s] = i;
+    }
+    let vizinhos: Vec<Vec<usize>> = (0..n)
+        .map(|s| {
+            if posicao[s] == usize::MAX {
+                return Vec::new();
+            }
+            let mut lista: Vec<usize> = allowed[s]
+                .iter()
+                .filter(|&&k| !is_restart(model, grafo, s, k))
+                .flat_map(|&k| grafo.acts[s][k].1.iter().map(|&(t, _)| t as usize))
+                .filter(|&t| t != s && posicao[t] != usize::MAX)
+                .collect();
+            lista.sort_unstable();
+            lista.dedup();
+            lista
+        })
+        .collect();
+    let mut indice = vec![usize::MAX; n];
+    let mut menor = vec![0usize; n];
+    let mut na_pilha = vec![false; n];
+    let mut pilha = Vec::new();
+    let mut chamadas: Vec<(usize, usize)> = Vec::new();
+    let mut proximo = 0;
+    let mut blocos = Vec::new();
+    for &raiz in &alcance.order {
+        if indice[raiz] != usize::MAX {
+            continue;
+        }
+        indice[raiz] = proximo;
+        menor[raiz] = proximo;
+        proximo += 1;
+        pilha.push(raiz);
+        na_pilha[raiz] = true;
+        chamadas.push((raiz, 0));
+        while let Some(&(v, i)) = chamadas.last() {
+            if let Some(&w) = vizinhos[v].get(i) {
+                if let Some(topo) = chamadas.last_mut() {
+                    topo.1 += 1;
+                }
+                if indice[w] == usize::MAX {
+                    indice[w] = proximo;
+                    menor[w] = proximo;
+                    proximo += 1;
+                    pilha.push(w);
+                    na_pilha[w] = true;
+                    chamadas.push((w, 0));
+                } else if na_pilha[w] {
+                    menor[v] = menor[v].min(indice[w]);
+                }
+                continue;
+            }
+            chamadas.pop();
+            if let Some(&(u, _)) = chamadas.last() {
+                menor[u] = menor[u].min(menor[v]);
+            }
+            if menor[v] == indice[v] {
+                let mut bloco = Vec::new();
+                while let Some(w) = pilha.pop() {
+                    na_pilha[w] = false;
+                    bloco.push(w);
+                    if w == v {
+                        break;
+                    }
+                }
+                bloco.sort_by_key(|&s| posicao[s]);
+                blocos.push(bloco);
+            }
+        }
+    }
+    blocos
+}
+
+/// Iteração de valor num bloco (Gauss-Seidel), com os valores de fora do bloco já prontos. `novo(s, valor)` dá o novo
+/// valor de `s`. Devolve as voltas e se convergiu.
+fn sweep_block(
+    bloco: &[usize],
+    valor: &mut [f64],
+    opts: &OptOpts,
+    deadline: Instant,
+    cancel: &AtomicBool,
+    novo: impl Fn(usize, &[f64]) -> f64,
+) -> Result<(u32, bool), OptError> {
+    let mut anterior: Vec<f64> = bloco.iter().map(|&s| valor[s]).collect();
     let mut voltas = 0;
-    let mut convergiu = false;
-    let mut anterior = valor.clone();
     let mut mudanca_anterior = f64::INFINITY;
     let mut desde_o_salto = 0u32;
     while voltas < opts.max_sweeps {
@@ -1118,13 +1218,12 @@ fn iterate(
         }
         voltas += 1;
         desde_o_salto += 1;
-        anterior.copy_from_slice(&valor);
+        for (i, &s) in bloco.iter().enumerate() {
+            anterior[i] = valor[s];
+        }
         let mut mudanca: f64 = 0.0;
-        for &s in ordem {
-            let melhor = allowed[s]
-                .iter()
-                .map(|&k| q_value(model, grafo, obj, &valor, s, k))
-                .fold(f64::INFINITY, f64::min);
+        for &s in bloco {
+            let melhor = novo(s, valor);
             let antes = valor[s];
             valor[s] = melhor;
             if melhor.is_finite() {
@@ -1139,15 +1238,14 @@ fn iterate(
         mudanca_anterior = mudanca;
         let falta = if razao < 1.0 { mudanca * razao / (1.0 - razao) } else { f64::INFINITY };
         if mudanca == 0.0 || (voltas > 2 && mudanca < opts.tolerance && falta < opts.tolerance) {
-            convergiu = true;
-            break;
+            return Ok((voltas, true));
         }
         // De tempos em tempos, soma a série de uma vez (extrapolação). Se passar do ponto, as voltas seguintes descem:
         // a iteração de valor converge de cima também.
         if desde_o_salto >= 25 && razao > 0.5 && razao < 1.0 {
             let fator = razao / (1.0 - razao);
-            for &s in ordem {
-                let passo = valor[s] - anterior[s];
+            for (i, &s) in bloco.iter().enumerate() {
+                let passo = valor[s] - anterior[i];
                 if passo.is_finite() && valor[s].is_finite() {
                     valor[s] = (valor[s] + passo * fator).max(0.0);
                 }
@@ -1155,8 +1253,226 @@ fn iterate(
             desde_o_salto = 0;
             mudanca_anterior = f64::INFINITY;
         }
-        if inicio.elapsed() > opts.budget {
+        if Instant::now() > deadline {
             break;
+        }
+    }
+    Ok((voltas, false))
+}
+
+/// Resolve `a · x = b` (a matriz `m × m`, por linhas) pela eliminação de Gauss com pivô parcial. `None` quando a matriz
+/// é singular: a estratégia não sai do bloco (fica rodando para sempre).
+fn solve_linear(mut a: Vec<f64>, mut b: Vec<f64>, m: usize) -> Option<Vec<f64>> {
+    for col in 0..m {
+        let pivo = (col..m).max_by(|&i, &j| a[i * m + col].abs().total_cmp(&a[j * m + col].abs()))?;
+        if a[pivo * m + col].abs() < 1e-12 {
+            return None;
+        }
+        if pivo != col {
+            for j in 0..m {
+                a.swap(col * m + j, pivo * m + j);
+            }
+            b.swap(col, pivo);
+        }
+        let diagonal = a[col * m + col];
+        for linha in col + 1..m {
+            let fator = a[linha * m + col] / diagonal;
+            if fator == 0.0 {
+                continue;
+            }
+            for j in col..m {
+                a[linha * m + j] -= fator * a[col * m + j];
+            }
+            b[linha] -= fator * b[col];
+        }
+    }
+    let mut x = vec![0.0; m];
+    for linha in (0..m).rev() {
+        let soma: f64 = (linha + 1..m).map(|j| a[linha * m + j] * x[j]).sum();
+        x[linha] = (b[linha] - soma) / a[linha * m + linha];
+    }
+    x.iter().all(|v| v.is_finite()).then_some(x)
+}
+
+/// Iteração de política num bloco pequeno: a estratégia de cada situação é a melhor ação pelos valores de agora, e o
+/// valor da estratégia sai exato, do sistema linear do bloco (cada situação vale o preço da ação mais a média do que vem
+/// depois). Repete até a estratégia parar de mudar. `None` quando uma estratégia do caminho não sai do bloco (aí o bloco
+/// vai pela iteração de valor).
+#[expect(clippy::too_many_arguments, reason = "a conta de um bloco precisa do modelo, do grafo e do recomeço")]
+fn policy_block(
+    model: &Model<'_>,
+    grafo: &Graph,
+    obj: Obj,
+    allowed: &[Vec<usize>],
+    bloco: &[usize],
+    valor: &mut [f64],
+    r: f64,
+    cancel: &AtomicBool,
+) -> Result<Option<u32>, OptError> {
+    let m = bloco.len();
+    let mut lugar: HashMap<usize, usize> = HashMap::with_capacity(m);
+    for (i, &s) in bloco.iter().enumerate() {
+        lugar.insert(s, i);
+    }
+    let mut politica: Vec<Option<usize>> = vec![None; m];
+    for rodada in 1..=MAX_POLICY_ROUNDS {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(OptError::Cancelled);
+        }
+        // A melhor ação pelos valores de agora; a de antes fica no empate (senão a estratégia pode trocar sem fim entre
+        // duas iguais).
+        let mut mudou = false;
+        for (i, &s) in bloco.iter().enumerate() {
+            let q = |k: usize| q_at(model, grafo, obj, valor, s, k, r);
+            let mut melhor = politica[i].map(|k| (k, q(k)));
+            for &k in &allowed[s] {
+                let qk = q(k);
+                if melhor.is_none_or(|(_, atual)| qk < atual - tie(atual)) {
+                    melhor = Some((k, qk));
+                }
+            }
+            let escolhida = melhor.filter(|(_, q)| q.is_finite()).map(|(k, _)| k);
+            if escolhida != politica[i] {
+                politica[i] = escolhida;
+                mudou = true;
+            }
+        }
+        if !mudou && rodada > 1 {
+            return Ok(Some(rodada));
+        }
+        // O valor exato da estratégia: x_s − Σ p·x_t (t no bloco) = preço + Σ p·valor_t (t fora do bloco).
+        let mut a = vec![0.0; m * m];
+        let mut b = vec![0.0; m];
+        for (i, &s) in bloco.iter().enumerate() {
+            a[i * m + i] = 1.0;
+            let Some(k) = politica[i] else { return Ok(None) };
+            let (acao, arestas, de_novo) = &grafo.acts[s][k];
+            b[i] = model.weight(obj, *acao as usize, *de_novo);
+            if is_restart(model, grafo, s, k) {
+                b[i] += r;
+                continue;
+            }
+            for &(t, p) in arestas {
+                match lugar.get(&(t as usize)) {
+                    Some(&j) => a[i * m + j] -= p,
+                    None => b[i] += p * valor[t as usize],
+                }
+            }
+        }
+        let Some(x) = solve_linear(a, b, m) else { return Ok(None) };
+        if x.iter().any(|&v| v < -1e-9) {
+            return Ok(None);
+        }
+        for (i, &s) in bloco.iter().enumerate() {
+            valor[s] = x[i].max(0.0);
+        }
+    }
+    Ok(None)
+}
+
+/// A conta sobre as ações permitidas (`allowed`), somando o que `obj` pede.
+///
+/// O recomeço vira um número só, `r` (o valor da base nova): com ele fixo, a base nova é uma saída de preço conhecido e o
+/// maior laço do grafo some. O grafo que sobra é resolvido em blocos ([`blocks`]), do item pronto para trás: bloco de
+/// uma situação numa conta só, bloco pequeno de forma exata ([`policy_block`]), bloco grande por iteração de valor
+/// ([`sweep_block`]). O valor da base nova assim calculado, `f(r)`, é acertado até `f(r) = r` pelo método da secante
+/// (o algoritmo de Dinkelbach para razões: custo por tentativa ÷ chance de acertar por tentativa); como `f` é feita de
+/// retas, isso leva poucas rodadas, em vez dos milhares de voltas que o custo daria girando pelo recomeço.
+fn iterate(
+    model: &Model<'_>,
+    grafo: &Graph,
+    obj: Obj,
+    allowed: &[Vec<usize>],
+    alcance: &Reach,
+    opts: &OptOpts,
+    cancel: &AtomicBool,
+) -> Result<(Vec<f64>, u32, bool), OptError> {
+    let n = grafo.states.len();
+    let mut valor: Vec<f64> = (0..n).map(|s| if alcance.reaches[s] { 0.0 } else { f64::INFINITY }).collect();
+    let blocos = blocks(model, grafo, allowed, alcance);
+    let deadline = Instant::now() + opts.budget;
+    let fresco = grafo.index.get(&model.fresh_state()).map(|&f| f as usize);
+    let mut voltas = 0u32;
+    let mut convergiu = true;
+    // O valor da base nova com o recomeço valendo `r`.
+    let mut avalia = |r: f64, valor: &mut Vec<f64>| -> Result<f64, OptError> {
+        for bloco in &blocos {
+            let melhor = |s: usize, valor: &[f64]| {
+                allowed[s].iter().map(|&k| q_at(model, grafo, obj, valor, s, k, r)).fold(f64::INFINITY, f64::min)
+            };
+            if let [s] = bloco.as_slice() {
+                // Sem laço com outra situação: uma conta só (o laço de volta à mesma situação já fecha na q).
+                valor[*s] = melhor(*s, valor);
+                voltas += 1;
+                continue;
+            }
+            if bloco.len() <= EXACT_BLOCK {
+                if let Some(rodadas) = policy_block(model, grafo, obj, allowed, bloco, valor, r, cancel)? {
+                    voltas += rodadas;
+                    continue;
+                }
+            }
+            let (v, c) = sweep_block(bloco, valor, opts, deadline, cancel, melhor)?;
+            voltas += v;
+            convergiu &= c;
+        }
+        Ok(fresco.map_or(r, |f| valor[f]))
+    };
+    let recomeca = alcance.order.iter().any(|&s| allowed[s].iter().any(|&k| is_restart(model, grafo, s, k)));
+    match fresco {
+        Some(f) if recomeca && alcance.reaches[f] => {
+            // A busca vem de cima. `f` é côncava e crescente, com inclinação entre 0 e 1 (a chance de a estratégia
+            // recomeçar); de um ponto acima da raiz (onde f(r) ≤ r), a secante entre dois pontos acima não passa da raiz
+            // e desce até ela. De baixo, não: com a base de graça, "recomeçar sempre" dá f(r) = r + custo, inclinação 1,
+            // e a secante salta para longe.
+            // O ponto de partida é a conta sem recomeço (r infinito); se nada chega ao alvo sem recomeçar, um r que
+            // cresce até f(r) ≤ r.
+            let mut r0 = f64::INFINITY;
+            let mut f0 = avalia(r0, &mut valor)?;
+            if f0.is_finite() {
+                r0 = f0;
+                f0 = avalia(r0, &mut valor)?;
+            } else {
+                valor.iter_mut().enumerate().for_each(|(s, v)| *v = if alcance.reaches[s] { 0.0 } else { f64::INFINITY });
+                r0 = 1.0;
+                for _ in 0..MAX_RESTART_ROUNDS {
+                    f0 = avalia(r0, &mut valor)?;
+                    if f0 <= r0 || Instant::now() > deadline {
+                        break;
+                    }
+                    r0 *= 8.0;
+                }
+            }
+            let mut acertou = f0.is_finite() && (f0 - r0).abs() <= opts.tolerance * f0.max(1e-9);
+            let (mut baixo, mut alto) = (0.0, r0);
+            let mut r1 = f0;
+            let mut rodada = 0;
+            while !acertou && r1.is_finite() && rodada < MAX_RESTART_ROUNDS && Instant::now() <= deadline {
+                rodada += 1;
+                let f1 = avalia(r1, &mut valor)?;
+                let g1 = f1 - r1;
+                if g1.abs() <= opts.tolerance * f1.max(1e-9) {
+                    acertou = true;
+                    break;
+                }
+                // Com arredondamento, um ponto pode cair abaixo da raiz: o intervalo guarda os dois lados.
+                if g1 > 0.0 {
+                    baixo = r1;
+                } else {
+                    alto = r1;
+                }
+                let inclinacao = if r1 == r0 { 0.0 } else { ((f1 - f0) / (r1 - r0)).clamp(0.0, 1.0 - 1e-12) };
+                let mut r2 = r1 + g1 / (1.0 - inclinacao);
+                if !(r2 > baixo && r2 < alto) {
+                    r2 = (baixo + alto) / 2.0;
+                }
+                (r0, f0, r1) = (r1, f1, r2);
+            }
+            convergiu &= acertou;
+        }
+        _ => {
+            // Sem recomeço, ou a base nova não chega ao alvo: recomeçar não ajuda e custa infinito.
+            avalia(f64::INFINITY, &mut valor)?;
         }
     }
     Ok((valor, voltas, convergiu))
@@ -1236,7 +1552,7 @@ struct OptPolicy<'m, 'p> {
     graph: &'m Graph,
     solved: &'m Solved,
     fallback: RecipePolicy<'p>,
-    misses: Cell<u32>,
+    misses: AtomicU32,
 }
 
 impl Policy for OptPolicy<'_, '_> {
@@ -1245,7 +1561,7 @@ impl Policy for OptPolicy<'_, '_> {
             return Next::NewBase;
         }
         let Some(estado) = self.model.state_of(item) else {
-            self.misses.set(self.misses.get() + 1);
+            self.misses.fetch_add(1, Ordering::Relaxed);
             return self.fallback.next(item);
         };
         if self.model.is_goal(&estado) {
@@ -1253,7 +1569,7 @@ impl Policy for OptPolicy<'_, '_> {
         }
         let acao = self.graph.index.get(&estado).and_then(|&s| self.solved.policy[s as usize]);
         let Some(acao) = acao else {
-            self.misses.set(self.misses.get() + 1);
+            self.misses.fetch_add(1, Ordering::Relaxed);
             return self.fallback.next(item);
         };
         let def = &self.model.actions[acao as usize];
@@ -1309,7 +1625,7 @@ pub fn best_path(plan: &Plan, opts: &OptOpts, cancel: &AtomicBool) -> Result<Bes
 
     // A conferência: a estratégia roda no motor completo.
     let fallback = RecipePolicy::new(plan, RecipeId::Exalt, None, MatTier::Normal);
-    let politica = OptPolicy { model: &model, graph: &grafo, solved: &solved, fallback, misses: Cell::new(0) };
+    let politica = OptPolicy { model: &model, graph: &grafo, solved: &solved, fallback, misses: AtomicU32::new(0) };
     let spec = RecipeSpec { id: RecipeId::Best, restart: false, essence: None, homo: false };
     let measured = (!cancel.load(Ordering::Relaxed)).then(|| plan.measure(&politica, &spec, MatTier::Normal, &opts.check, cancel));
     Ok(BestPath {
@@ -1321,7 +1637,7 @@ pub fn best_path(plan: &Plan, opts: &OptOpts, cancel: &AtomicBool) -> Result<Bes
         steps,
         excluded,
         measured,
-        misses: politica.misses.get(),
+        misses: politica.misses.load(Ordering::Relaxed),
         states: grafo.states.len(),
         sweeps: solved.sweeps,
         converged: solved.converged,
@@ -1457,6 +1773,96 @@ mod testes {
             check: SimOpts { min_runs: 80, max_runs: 300, rel_error: 0.04, budget: Duration::from_secs(30), ..SimOpts::default() },
             budget: Duration::from_secs(30),
             ..OptOpts::default()
+        }
+    }
+
+    /// A conta de antes do motor novo, como referência: iteração de valor (Gauss-Seidel) no grafo inteiro, com o recomeço
+    /// girando pelo grafo e a soma da série geométrica nos laços de chance pequena.
+    fn conta_de_referencia(model: &Model<'_>, grafo: &Graph, obj: Obj, allowed: &[Vec<usize>], alcance: &Reach) -> Vec<f64> {
+        let n = grafo.states.len();
+        let mut valor: Vec<f64> = (0..n).map(|s| if alcance.reaches[s] { 0.0 } else { f64::INFINITY }).collect();
+        let mut anterior = valor.clone();
+        let mut mudanca_anterior = f64::INFINITY;
+        let mut desde_o_salto = 0u32;
+        for voltas in 1..=500_000u32 {
+            desde_o_salto += 1;
+            anterior.copy_from_slice(&valor);
+            let mut mudanca: f64 = 0.0;
+            for &s in &alcance.order {
+                let melhor = allowed[s].iter().map(|&k| q_value(model, grafo, obj, &valor, s, k)).fold(f64::INFINITY, f64::min);
+                if melhor.is_finite() {
+                    mudanca = mudanca.max((melhor - valor[s]).abs() / melhor.max(1e-9));
+                }
+                valor[s] = melhor;
+            }
+            let razao = if mudanca_anterior.is_finite() && mudanca_anterior > 0.0 { mudanca / mudanca_anterior } else { f64::NAN };
+            mudanca_anterior = mudanca;
+            let falta = if razao < 1.0 { mudanca * razao / (1.0 - razao) } else { f64::INFINITY };
+            if mudanca == 0.0 || (voltas > 2 && mudanca < 1e-8 && falta < 1e-8) {
+                return valor;
+            }
+            if desde_o_salto >= 25 && razao > 0.5 && razao < 1.0 {
+                let fator = razao / (1.0 - razao);
+                for &s in &alcance.order {
+                    let passo = valor[s] - anterior[s];
+                    if passo.is_finite() && valor[s].is_finite() {
+                        valor[s] = (valor[s] + passo * fator).max(0.0);
+                    }
+                }
+                desde_o_salto = 0;
+                mudanca_anterior = f64::INFINITY;
+            }
+        }
+        panic!("a conta de referência não convergiu");
+    }
+
+    /// O motor novo (o recomeço pela secante, os blocos, os pequenos de forma exata) dá os mesmos valores que a iteração
+    /// de valor no grafo inteiro, com base de graça, barata e cara, no custo e nos passos. E os blocos só caem para trás.
+    #[test]
+    fn a_conta_em_blocos_bate_com_a_iteracao_de_valor() {
+        let data = craft::class_data("Bows").expect("arco");
+        let familias = ["LocalPhysicalDamagePercent", "Dexterity", "IncreasedAttackSpeed"];
+        let cancel = AtomicBool::new(false);
+        for base in [None, Some(0.5), Some(50.0)] {
+            for n in 1..=familias.len() {
+                let alvos: Vec<Target> = familias[..n].iter().map(|f| Target::new(tipo(&data, f), None)).collect();
+                let item = craft_bench::fresh(&data, "Heavy Bow", 82);
+                let plan = Plan::new(data.clone(), item, alvos, precos(base));
+                let (model, _) = Model::new(&plan, &[MatTier::Normal, MatTier::Greater, MatTier::Perfect]);
+                let grafo = explore(&model, &[model.fresh_state()], &cancel).expect("grafo");
+                let alcance = reach(&model, &grafo);
+                // Cada situação num bloco só, e cada bloco só cai nele mesmo ou nos de antes (sem contar o recomeço).
+                let blocos = blocks(&model, &grafo, &alcance.alive, &alcance);
+                let mut bloco_de = vec![usize::MAX; grafo.states.len()];
+                for (b, bloco) in blocos.iter().enumerate() {
+                    for &s in bloco {
+                        assert_eq!(bloco_de[s], usize::MAX, "situação em dois blocos");
+                        bloco_de[s] = b;
+                    }
+                }
+                assert_eq!(blocos.iter().map(Vec::len).sum::<usize>(), alcance.order.len());
+                for &s in &alcance.order {
+                    for &k in &alcance.alive[s] {
+                        if is_restart(&model, &grafo, s, k) {
+                            continue;
+                        }
+                        for &(t, _) in &grafo.acts[s][k].1 {
+                            let t = t as usize;
+                            assert!(bloco_de[t] == usize::MAX || bloco_de[t] <= bloco_de[s], "o bloco {} cai no {}", bloco_de[s], bloco_de[t]);
+                        }
+                    }
+                }
+                for obj in [Obj::Cost, Obj::Moves] {
+                    let (novo, _, convergiu) =
+                        iterate(&model, &grafo, obj, &alcance.alive, &alcance, &OptOpts::default(), &cancel).expect("conta");
+                    assert!(convergiu, "base {base:?}, {n} alvos, {obj:?}");
+                    let antigo = conta_de_referencia(&model, &grafo, obj, &alcance.alive, &alcance);
+                    for &s in &alcance.order {
+                        let erro = (novo[s] - antigo[s]).abs() / antigo[s].max(1e-9);
+                        assert!(erro < 1e-3, "base {base:?}, {n} alvos, {obj:?}: {} contra {}", novo[s], antigo[s]);
+                    }
+                }
+            }
         }
     }
 

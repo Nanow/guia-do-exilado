@@ -17,7 +17,7 @@
 //! Tudo puro, sem iced e sem disco: a tela roda cada receita fora da interface e só desenha.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::craft::{self, CraftClassData, CraftItem, CraftMod, CraftRow, MatTier, Material, ModSource, Omen, Rarity, Side, TierMap};
@@ -357,6 +357,36 @@ pub struct SimOpts {
     /// milhares de bases (cada uma é um passo).
     pub max_moves: u32,
     pub seed: u64,
+    /// Linhas da medição (0 = os núcleos do processador menos um, até [`MAX_THREADS`]). O resultado não depende delas:
+    /// cada craft tem a sua semente, e os crafts entram na conta em ordem.
+    pub threads: usize,
+}
+
+/// O máximo de linhas da medição: mais que isso não encurta a conta o bastante para tomar o computador do jogador.
+pub const MAX_THREADS: usize = 8;
+
+/// Crafts de cada linha por lote da medição. Um lote roda inteiro antes de a conta olhar o erro: lote grande desperdiça
+/// crafts depois da parada, lote pequeno deixa linhas paradas esperando a mais lenta.
+const RUNS_PER_THREAD: u32 = 16;
+
+impl SimOpts {
+    /// Quantas linhas a medição usa.
+    pub fn workers(&self) -> usize {
+        if self.threads > 0 {
+            return self.threads.min(MAX_THREADS);
+        }
+        // Um núcleo fica com a interface (e com o jogo).
+        std::thread::available_parallelism().map_or(1, |n| n.get().saturating_sub(1)).clamp(1, MAX_THREADS)
+    }
+}
+
+/// A semente do craft `i` da medição: a da medição misturada com o número dele (splitmix64). Assim cada craft sai
+/// igual, seja qual for a linha que o pegou.
+fn run_seed(seed: u64, i: u32) -> u64 {
+    let mut z = seed.wrapping_add((u64::from(i) + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
 }
 
 impl Default for SimOpts {
@@ -369,6 +399,7 @@ impl Default for SimOpts {
             screen_runs: 120,
             max_moves: 50_000,
             seed: 0x5EED_C0FF_EE15_2026,
+            threads: 0,
         }
     }
 }
@@ -484,8 +515,8 @@ pub enum Next<'p> {
     Stuck,
 }
 
-/// Uma estratégia: o próximo passo para o item de agora.
-pub trait Policy {
+/// Uma estratégia: o próximo passo para o item de agora. A medição a usa de várias linhas ao mesmo tempo.
+pub trait Policy: Sync {
     fn next(&self, item: &CraftItem) -> Next<'_>;
 
     /// A revelação do profanado: a opção que fica, ou outras três (com o Omen of Abyssal Echoes, quando `can_reroll`).
@@ -775,52 +806,108 @@ impl Plan {
     }
 
     /// Roda uma estratégia qualquer e mede (a simulação da [`Plan::simulate`], sem a escolha da versão).
+    ///
+    /// Os crafts rodam em lotes, divididos entre as linhas ([`SimOpts::workers`]); cada craft tem a sua semente
+    /// ([`run_seed`]) e entra na conta em ordem, com a parada olhando o erro depois de cada um, como numa linha só. Por
+    /// isso o resultado é o mesmo com qualquer número de linhas (fora o tempo e o `cancel`, que cortam onde estiverem).
     pub fn measure(&self, policy: &dyn Policy, spec: &RecipeSpec, tier: MatTier, opts: &SimOpts, cancel: &AtomicBool) -> RecipeResult {
         let inicio = Instant::now();
-        let mut rng = Rng::new(opts.seed);
+        let linhas = opts.workers();
+        // Cada linha anota os passos na sua lista; a conta junta pela chave, na ordem dos crafts.
+        let mut locais: Vec<Tally> = (0..linhas).map(|_| Tally::default()).collect();
+        // Roda os crafts `faixa` e devolve (craft, linha, resultado), em ordem. Para de pegar crafts novos com `cancel`
+        // ou passado o tempo (o primeiro de todos roda sempre, fora o `cancel`).
+        let lote = |faixa: std::ops::Range<u32>, locais: &mut [Tally]| -> Vec<(u32, usize, Run)> {
+            let proximo = AtomicU32::new(faixa.start);
+            let trabalho = |linha: usize, tally: &mut Tally| {
+                let mut feitos = Vec::new();
+                loop {
+                    let i = proximo.fetch_add(1, Ordering::Relaxed);
+                    if i >= faixa.end || cancel.load(Ordering::Relaxed) || (i > 0 && inicio.elapsed() > opts.budget) {
+                        return feitos;
+                    }
+                    let mut rng = Rng::new(run_seed(opts.seed, i));
+                    feitos.push((i, linha, self.run_once(policy, spec.restart, &mut rng, opts.max_moves, tally)));
+                }
+            };
+            let mut feitos = match locais {
+                [tally] => trabalho(0, tally),
+                _ => std::thread::scope(|escopo| {
+                    let trabalho = &trabalho;
+                    let filas: Vec<_> =
+                        locais.iter_mut().enumerate().map(|(linha, tally)| escopo.spawn(move || trabalho(linha, tally))).collect();
+                    filas.into_iter().flat_map(|fila| fila.join().unwrap_or_else(|erro| std::panic::resume_unwind(erro))).collect()
+                }),
+            };
+            feitos.sort_unstable_by_key(|&(i, ..)| i);
+            feitos
+        };
         let mut custos: Vec<f64> = Vec::new();
         let mut passos_todos: Vec<f64> = Vec::new();
         let mut dentro = [0u32; 3];
         let mut bases_total = 0u64;
         let mut rodadas = 0u32;
         let mut tally = Tally::default();
+        let mut sem_cotacao: HashSet<String> = HashSet::new();
+        let mut revelou = false;
         let (mut soma, mut soma2) = (0.0, 0.0);
         let mut erro = f64::INFINITY;
         // O erro olha o número que a prioridade escolhe.
         let por_passos = self.priority == Priority::Steps;
-        while rodadas < opts.max_runs {
+        'medida: while rodadas < opts.max_runs {
             if cancel.load(Ordering::Relaxed) || (rodadas >= 1 && inicio.elapsed() > opts.budget) {
                 break;
             }
-            let craft = self.run_once(policy, spec.restart, &mut rng, opts.max_moves, &mut tally);
-            rodadas += 1;
-            if craft.finished {
-                custos.push(craft.cost);
-                passos_todos.push(f64::from(craft.moves));
-                for (k, limite) in WITHIN.iter().enumerate() {
-                    if craft.moves <= *limite {
-                        dentro[k] += 1;
+            let fim = rodadas.saturating_add(linhas as u32 * RUNS_PER_THREAD).min(opts.max_runs);
+            let feitos = lote(rodadas..fim, &mut locais);
+            if feitos.is_empty() {
+                break;
+            }
+            for (i, linha, craft) in feitos {
+                // Um buraco: o tempo ou o `cancel` cortaram o lote, e o que veio depois dele não entra.
+                if i != rodadas {
+                    break 'medida;
+                }
+                rodadas += 1;
+                revelou |= craft.reveals;
+                sem_cotacao.extend(craft.unpriced);
+                if craft.finished {
+                    custos.push(craft.cost);
+                    passos_todos.push(f64::from(craft.moves));
+                    for (k, limite) in WITHIN.iter().enumerate() {
+                        if craft.moves <= *limite {
+                            dentro[k] += 1;
+                        }
+                    }
+                    bases_total += u64::from(craft.bases);
+                    let medida = if por_passos { f64::from(craft.moves) } else { craft.cost };
+                    soma += medida;
+                    soma2 += medida * medida;
+                    for (indice, usos, primeiro) in craft.uses {
+                        let local = &locais[linha].steps[indice];
+                        let global = match tally.by_key.get(&local.key) {
+                            Some(&g) => g,
+                            None => {
+                                tally.steps.push(StepAgg { total: 0, first_sum: 0.0, seen: 0, ..local.clone() });
+                                tally.by_key.insert(local.key.clone(), tally.steps.len() - 1);
+                                tally.steps.len() - 1
+                            }
+                        };
+                        let passo = &mut tally.steps[global];
+                        passo.total += u64::from(usos);
+                        passo.first_sum += f64::from(primeiro);
+                        passo.seen += 1;
                     }
                 }
-                bases_total += u64::from(craft.bases);
-                let medida = if por_passos { f64::from(craft.moves) } else { craft.cost };
-                soma += medida;
-                soma2 += medida * medida;
-                for (indice, usos, primeiro) in craft.uses {
-                    let passo = &mut tally.steps[indice];
-                    passo.total += u64::from(usos);
-                    passo.first_sum += f64::from(primeiro);
-                    passo.seen += 1;
+                let n = custos.len() as f64;
+                if n >= 2.0 {
+                    let media = soma / n;
+                    let variancia = ((soma2 - n * media * media) / (n - 1.0)).max(0.0);
+                    erro = if media > 0.0 { (variancia / n).sqrt() / media } else { 0.0 };
                 }
-            }
-            let n = custos.len() as f64;
-            if n >= 2.0 {
-                let media = soma / n;
-                let variancia = ((soma2 - n * media * media) / (n - 1.0)).max(0.0);
-                erro = if media > 0.0 { (variancia / n).sqrt() / media } else { 0.0 };
-            }
-            if rodadas >= opts.min_runs && erro <= opts.rel_error {
-                break;
+                if rodadas >= opts.min_runs && erro <= opts.rel_error {
+                    break 'medida;
+                }
             }
         }
         let chegaram = custos.len() as u32;
@@ -844,7 +931,7 @@ impl Plan {
             })
             .collect();
         steps.sort_by(|a, b| a.first.total_cmp(&b.first));
-        let mut unpriced: Vec<String> = tally.unpriced.into_iter().collect();
+        let mut unpriced: Vec<String> = sem_cotacao.into_iter().collect();
         unpriced.sort();
         let parte = |n: u32| if rodadas == 0 { 0.0 } else { f64::from(n) / f64::from(rodadas) };
         RecipeResult {
@@ -858,7 +945,7 @@ impl Plan {
             bases: if chegaram > 0 { bases_total as f64 / f64::from(chegaram) } else { 0.0 },
             rel_error: if erro.is_finite() { erro } else { 0.0 },
             unpriced,
-            reveals: tally.reveals,
+            reveals: revelou,
             steps,
             moves: passos_medio,
             moves_median: quantil_de(&passos_todos, 0.5),
@@ -870,16 +957,17 @@ impl Plan {
     /// Um craft, do item colado (ou de uma base nova) até o fim.
     fn run_once(&self, policy: &dyn Policy, restart: bool, rng: &mut Rng, max_moves: u32, tally: &mut Tally) -> Run {
         let mut item = if restart { self.fresh.clone() } else { self.start.clone() };
-        let mut run = Run { cost: 0.0, bases: 0, finished: false, uses: Vec::new(), moves: 0 };
+        let mut run =
+            Run { cost: 0.0, bases: 0, finished: false, uses: Vec::new(), moves: 0, reveals: false, unpriced: Vec::new() };
         if restart {
             run.cost += self.prices.base_price();
             run.bases += 1;
         }
-        let Tally { steps: passos, by_key: por_chave, unpriced: sem_cotacao, reveals: revelou } = tally;
+        let Tally { steps: passos, by_key: por_chave } = tally;
         let mut anota = |chave: String, step: &dyn Fn() -> (Step, Option<f64>), ordem: u32, uses: &mut Vec<(usize, u32, u32)>| {
-            let indice = *por_chave.entry(chave).or_insert_with(|| {
+            let indice = *por_chave.entry(chave).or_insert_with_key(|chave| {
                 let (step, price) = step();
-                passos.push(StepAgg { step, price, total: 0, first_sum: 0.0, seen: 0 });
+                passos.push(StepAgg { key: chave.clone(), step, price, total: 0, first_sum: 0.0, seen: 0 });
                 passos.len() - 1
             });
             match uses.iter_mut().find(|(i, _, _)| *i == indice) {
@@ -894,7 +982,7 @@ impl Plan {
         for ordem in 0..max_moves {
             // A revelação vem logo depois do osso (ou antes de tudo, no item colado com um profanado por revelar).
             if craft::first_unrevealed(&item).is_some() {
-                *revelou = true;
+                run.reveals = true;
                 let mut opcoes = craft::reveal_options(&item, &self.data, &mut || rng.next_f64());
                 loop {
                     match policy.reveal(&item, &opcoes, eco) {
@@ -904,9 +992,7 @@ impl Plan {
                             anota(ECHOES.to_owned(), &|| (Step::Reroll(ECHOES), preco_eco), ordem, &mut run.uses);
                             match preco_eco {
                                 Some(p) => run.cost += p,
-                                None => {
-                                    sem_cotacao.insert(omen(ECHOES).name.to_owned());
-                                }
+                                None => run.missing_price(omen(ECHOES).name),
                             }
                             opcoes = craft::reveal_options(&item, &self.data, &mut || rng.next_f64());
                         }
@@ -968,16 +1054,12 @@ impl Plan {
                             // O que tem cotação entra; o que não tem fica marcado.
                             match self.prices.of(&mat.name) {
                                 Some(p) => run.cost += p,
-                                None => {
-                                    sem_cotacao.insert(mat.name.clone());
-                                }
+                                None => run.missing_price(&mat.name),
                             }
                             for omen in &validos {
                                 match self.prices.of(omen.name) {
                                     Some(p) => run.cost += p,
-                                    None => {
-                                        sem_cotacao.insert(omen.name.to_owned());
-                                    }
+                                    None => run.missing_price(omen.name),
                                 }
                             }
                         }
@@ -1100,20 +1182,19 @@ impl Plan {
     }
 }
 
-/// Os acumuladores da medição.
+/// Os passos da medição: os de uma linha (o `uses` de cada craft aponta para eles) ou os da conta toda.
 #[derive(Debug, Default)]
 struct Tally {
     steps: Vec<StepAgg>,
     /// O passo pela chave (`id do material+presságios`, ou `base`).
     by_key: HashMap<String, usize>,
-    unpriced: HashSet<String>,
-    /// Algum craft revelou um profanado.
-    reveals: bool,
 }
 
 /// Os acumuladores de um passo na medição.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct StepAgg {
+    /// A chave do passo, para juntar os das linhas.
+    key: String,
     step: Step,
     price: Option<f64>,
     total: u64,
@@ -1130,6 +1211,18 @@ struct Run {
     uses: Vec<(usize, u32, u32)>,
     /// Usos de material, bases novas e novas opções da revelação.
     moves: u32,
+    /// O craft revelou um profanado.
+    reveals: bool,
+    /// O que ele usou sem cotação (sem repetir).
+    unpriced: Vec<String>,
+}
+
+impl Run {
+    fn missing_price(&mut self, name: &str) {
+        if !self.unpriced.iter().any(|n| n == name) {
+            self.unpriced.push(name.to_owned());
+        }
+    }
 }
 
 /// O item de agora, olhando os alvos.
@@ -1372,7 +1465,7 @@ impl<'p> RecipePolicy<'p> {
             }
             let homo = omen("om-homo");
             let chance = |omens: &[&Omen]| {
-                craft_odds::odds_for_targets(item, &self.plan.data, self.coins.exalt, omens, &tipos).map_or(0.0, |(_, p)| p)
+                craft_odds::target_chance(item, &self.plan.data, self.coins.exalt, omens, &tipos).unwrap_or(0.0)
             };
             let com: Vec<&Omen> = omens.iter().copied().chain([homo]).collect();
             (chance(&com) > chance(omens)).then_some(homo)
@@ -1451,7 +1544,7 @@ impl<'p> RecipePolicy<'p> {
         let tipos: HashSet<String> = faltam.iter().map(|&i| self.plan.targets[i].kind.clone()).collect();
         let homo = [omen("om-homo")];
         let chance = |it: &CraftItem| {
-            craft_odds::odds_for_targets(it, &self.plan.data, self.coins.exalt, &homo, &tipos).map_or(0.0, |(_, p)| p)
+            craft_odds::target_chance(it, &self.plan.data, self.coins.exalt, &homo, &tipos).unwrap_or(0.0)
         };
         let agora = chance(item);
         SIDES.iter().copied().find(|&lado| {
@@ -1731,6 +1824,24 @@ mod testes {
         let b = plan.simulate(spec, &rapido(), &AtomicBool::new(false));
         assert_eq!(a.mean, b.mean);
         assert_eq!(a.runs, b.runs);
+    }
+
+    #[test]
+    fn a_medicao_nao_depende_do_numero_de_linhas() {
+        let data = arco();
+        let alvos = vec![
+            Target::new(tipo(&data, "LocalPhysicalDamagePercent"), Some(4)),
+            Target::new(tipo(&data, "Dexterity"), None),
+        ];
+        let plan = Plan::new(data.clone(), base_branca(&data, 82), alvos, precos());
+        let (specs, _) = plan.recipes();
+        for spec in specs.iter().take(3) {
+            let uma = plan.simulate(spec, &SimOpts { threads: 1, ..rapido() }, &AtomicBool::new(false));
+            for linhas in [2, 5] {
+                let varias = plan.simulate(spec, &SimOpts { threads: linhas, ..rapido() }, &AtomicBool::new(false));
+                assert_eq!(uma, varias, "{:?} com {linhas} linhas", spec.id);
+            }
+        }
     }
 
     #[test]

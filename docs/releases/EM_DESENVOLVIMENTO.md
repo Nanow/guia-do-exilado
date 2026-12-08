@@ -43,3 +43,13 @@ Depois da [0.9.2](v0.9.2.md):
   novas chegarem, e sem rede ficam as que já estavam. O tempo é o mesmo do cache do app, então cada renovação sai uma
   vez para a rede, e o que outra tela pediu nesse meio tempo não sai de novo. Conferido pelos testes; não visto na
   janela nem no jogo.
+- **Janela: botão de maximizar, entre o de minimizar e o de fechar.** Maximizada, o mesmo botão vira "Restaurar" e
+  devolve a janela ao tamanho de antes; o ícone acompanha também quando ela maximiza ou volta pelo sistema (Win+↑,
+  arrastar o cabeçalho). No Windows, maximizar foi clicado na janela e respeita a barra de tarefas; o clique em
+  "Restaurar" não foi testado. No Linux não foi testado.
+- **Cabeçalho: os botões da janela não saem mais da tela com a escala da interface alta.** Em 160% o botão de fechar
+  já ficava fora da janela antes do botão de maximizar, porque o que não cabia na fila empurrava para fora o último. Agora os botões da
+  janela são medidos primeiro e ficam sempre inteiros; as abas ficam com o resto. No aperto, a margem, os espaços e os
+  botões se estreitam junto com as abas, e em 160% na janela padrão cabe tudo. Só no aperto extremo (160% e a janela
+  no tamanho mínimo) a última aba é cortada na lateral, e aparece inteira com a janela um pouco maior. Na escala padrão
+  nada muda. Conferido em capturas de 110% a 160%, na janela padrão e na mínima; não testado no Linux.

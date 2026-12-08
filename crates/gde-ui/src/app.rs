@@ -309,6 +309,8 @@ pub enum Message {
     ResizeWindow(window::Direction),
     /// A janela principal está maximizada ou não. Maximizada, ela não tem borda para puxar.
     Maximized(bool),
+    /// O botão de maximizar: maximiza a janela principal ou, maximizada, a devolve ao tamanho de antes.
+    ToggleMaximize,
     Minimize,
     HideToTray,
     Outside(Outside),
@@ -1788,6 +1790,12 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             app.maximized = maximized;
             Task::none()
         }
+        // Só o pedido: o `maximized` muda quando o tamanho novo chega pelo `Resized`, que pergunta ao sistema. Se ele
+        // recusar, o botão e as bordas de puxar continuam dizendo a verdade.
+        Message::ToggleMaximize => match app.main_window() {
+            Some(id) => window::maximize(id, !app.maximized),
+            None => Task::none(),
+        },
         Message::Minimize => match app.main_window() {
             Some(id) => {
                 app.minimized = true;
@@ -2222,6 +2230,7 @@ fn main_view(app: &App) -> Element<'_, Message> {
             app.tab,
             app.settings.help_open(),
             app.settings.problem(&app.config, app.game_open).map(|key| dict.t(key)),
+            app.maximized,
         ),
         shell::banner_layer(theme, pace),
     ];
@@ -3457,8 +3466,13 @@ mod tests {
         let _ = update(&mut app, Message::Maximized(false));
         assert!(!app.maximized);
 
+        // O botão de maximizar só pede; quem diz como a janela ficou é o sistema, pelo `Resized`.
+        assert_eq!(update(&mut app, Message::ToggleMaximize).units(), 1);
+        assert!(!app.maximized, "o pedido sozinho não maximiza");
+
         let _ = update(&mut app, Message::Maximized(true));
         let _ = update(&mut app, Message::HideToTray);
+        assert_eq!(update(&mut app, Message::ToggleMaximize).units(), 0, "sem janela, nada a pedir");
         let _ = update(&mut app, Message::Outside(Outside::Show));
         assert!(!app.maximized, "a janela nova nasce sem maximizar");
         let _ = std::fs::remove_dir_all(&dir);

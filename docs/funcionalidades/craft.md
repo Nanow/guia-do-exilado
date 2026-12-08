@@ -65,6 +65,58 @@ item, análise) e a faixa do gasto.
 Material que não serve para o item agora fica apagado, com o **motivo escrito embaixo do nome**. Quando nenhum serve e o motivo
 é o mesmo para todos (os encaixes cheios, por exemplo), ele aparece uma vez só, em cima da lista.
 
+## Planejador (subaba, desde 08/12/2026)
+
+Logo abaixo do menu, o controle **Bancada / Planejador** troca de subaba. A bancada fica como está; o Planejador é uma
+função a mais, com o seu próprio item (o colado), sem seletor de tipo, base e iLvl. O estudo, com as decisões do
+mantenedor: [../ESTUDO_PLANEJADOR_CRAFT.md](../ESTUDO_PLANEJADOR_CRAFT.md). **Nada disto foi usado dentro do jogo**; na
+tela, só pelos testes e pelo modo captura (abaixo).
+
+1. **Colar o item.** No jogo, Ctrl+C com o mouse no item (Ctrl+Alt+C traz os tiers); no Guia, o botão **Colar** ou
+   **Ctrl+V** com a subaba aberta. Cada clique ou tecla lê a área de transferência **uma vez**, pela própria janela
+   (`iced::clipboard::read`), com o Guia em foco ([../POLITICAS_GGG.md](../POLITICAS_GGG.md), item 7). O texto é lido por
+   `craft_paste::read`: a classe, a base, o iLvl, a raridade, os modificadores (com o lado e o tier, quando o texto os
+   traz; no Ctrl+C simples, deduzidos, com aviso) e se o item está corrompido ou espelhado. O que não é item, o único, o
+   não identificado, o que não é equipamento e a classe sem dados são recusados com o motivo, sem trocar o item de antes.
+   O item colado é sempre o **ponto de partida**: uma base branca começa do zero; um mágico ou raro pode continuar dali
+   ou recomeçar numa base nova. O que já foi gasto nele não entra na conta. O painel encolhe numa linha (nome,
+   raridade, iLvl).
+2. **Os alvos.** Clicar num modificador do item o pede como alvo, no tier dele ou melhor; a busca acha os outros tipos da
+   pool do item (até 8 resultados, no idioma do jogo ou em inglês). Cada alvo tem o tier mínimo (T1, T2... ou qualquer),
+   diz se já está no item, se está abaixo do tier ou se falta, e sai com o ×. Todos os alvos são obrigatórios; o lado
+   vem dos dados. A **checagem do impossível** (`craft_plan::check`) roda a cada mudança: dois da mesma família, mais de
+   3 de um lado, tier ou tipo que o iLvl não deixa, dois que só vêm de essência ou Alloy, alvo que só sai por profanação.
+   Com problema, o Calcular fica apagado.
+3. **Preço da base nova**, opcional: vazio, a base não tem valor (entra como 0 e não vira "sem cotação"); com um número,
+   cada base nova entra no custo por ele.
+4. **Calcular** roda as contas **fora da interface**, uma de cada vez, com progresso e **Cancelar**; mudar um alvo ou um
+   preço depois disso avisa que a conta ficou velha. As contas usam só as cotações que a bancada já tem: **nenhuma
+   consulta nova**.
+5. **Receitas** (Etapa 1, `craft_plan`): cada receita do catálogo (Exaltar o que falta, Mágico e Regal, Essência
+   primeiro, Essência que troca no fim, Alchemy e Chaos; cada uma "continua" ou "recomeça") é simulada pelo motor da
+   bancada, de 200 a 4.000 crafts, até a margem do custo médio cair a 2% (ou 4 s por receita). As moedas que põem
+   modificador entram nas versões normal, Greater e Perfect que o nível do item deixa, e fica a mais barata. A tabela
+   mostra o custo médio, a mediana ("metade gasta até"), o "9 em 10 gastam até" e as bases novas, da mais barata para a
+   mais cara (em empate, a que gasta menos base; as incompletas, depois). Abrir uma receita mostra os passos (material,
+   presságios e usos em média), as notas (bases, margem, crafts que não chegaram) e os materiais **sem cotação**, com um
+   campo para digitar o preço por unidade (vale só no planejador, até fechar o app). Profanação, Fraturar primeiro e o
+   presságio da mesma tag ficam em "Fora da conta", com o motivo, como as receitas que não se aplicam ao item.
+6. **Melhor caminho** (Etapa 2, `craft_optimizer`): o app acha a estratégia sozinho, pela equação de Bellman sobre a
+   situação simplificada do item (raridade, cada alvo ausente, bom ou fraco, quantos modificadores a mais de cada lado,
+   a vaga do modificador de criação), com Transmutation, Augmentation, Regal, Alchemy, Exalted, Annulment e Chaos (com
+   ou sem presságio de lado), as essências e Alloys que garantem um alvo e **base nova**. Até 6 alvos e 40 mil
+   situações. A estratégia achada roda depois na simulação da Etapa 1, e o custo mostrado é o **medido**, com a
+   diferença para o calculado e, ao lado, a melhor receita pronta. A vista compara **continuar** com **recomeçar** (no
+   empate, continua: não gasta base) e mostra o **caminho principal**, passo a passo, com o "**Se** ficar assim (x%)"
+   de cada passo.
+7. **Abrir na bancada**: faz um craft de exemplo seguindo a receita (ou o melhor caminho) e põe o resultado na bancada,
+   com o histórico e o gasto, e os alvos marcados com a estrela; a subaba passa para a Bancada.
+
+Os textos seguem as duas línguas e os nomes do jogo seguem o idioma do jogo, como a bancada. Para ver sem o jogo:
+`GDE_TAB=craft` com `GDE_SECTION=planner` (vazio), `planner-item` (um arco raro colado e dois alvos), `planner-calc` (com as
+contas) ou `planner-best` (com o melhor caminho à vista). As contas começam quando as cotações do poe.ninja chegam: use
+um `GDE_SNAPSHOT_FRAME` alto (4200, cerca de 70 s, bastou em 08/12/2026).
+
 ### O que o app em Electron fazia e o app em Rust não faz
 
 - O ícone do material **não acompanha o mouse**: o material na mão aparece na faixa "Na mão", embaixo do item. A decisão do autor de
@@ -329,6 +381,10 @@ Texto novo na tela tem de cumprir os testes dos dicionários: a mesma chave nos 
 | `crates/gde-core/src/craft_bench.rs` | A bancada: materiais por aba, histórico de 200 passos, gasto, cartão do item, listas de origem, ícones, texto copiado |
 | `crates/gde-core/src/craft_odds.rs` | O painel de chances |
 | `crates/gde-core/src/craft_prices.rs` | A conta do gasto com as cotações |
+| `crates/gde-core/src/craft_paste.rs` | Planejador: o leitor do item colado (texto do jogo → item da bancada) |
+| `crates/gde-core/src/craft_plan.rs` | Planejador, Etapa 1: os alvos, a checagem do impossível, as receitas e a simulação |
+| `crates/gde-core/src/craft_optimizer.rs` | Planejador, Etapa 2: o melhor caminho (iteração de valor) e a conferência pela simulação |
+| `crates/gde-ui/src/screens/craft/planner.rs` | A subaba Planejador; o Colar e as contas fora da interface ficam em `craft_action` (`app.rs`) |
 | `crates/gde-ui/src/screens/craft/` | A tela: `mod.rs` (estado, cabeçalho, rodapé), `materials.rs`, `item_card.rs`, `pool.rs`, `odds.rs`, `history.rs` (a aba Histórico) |
 | `crates/gde-ui/src/app.rs` | O pedido das cotações (`craft_prices`) e as teclas Esc e Ctrl+Z |
 | `crates/gde-ui/examples/craft.rs` | Capturas da bancada em PNG, sem janela e sem rede |
@@ -340,14 +396,13 @@ Texto novo na tela tem de cumprir os testes dos dicionários: a mesma chave nos 
   **Catalysts** e qualidade (os valores do item não mudam com qualidade), efeitos **Bonded** das runas, aplicar as
   influências da liga (Medved's Tending, Thrud's Might...) e a The Genesis Tree (só aparecem listadas).
 - Outros presságios (Omen of Catalysing Exaltation, Omen of Sanctification, Omen of the Blessed, Omen of Corruption...).
-- **Importar o item do jogo** (Ctrl+C) e **salvar itens**; as abas "Planejador" (calculadora de chance por requisitos),
-  "Modificadores" e "Meus itens" do desenho do autor; o simulador de fluxo. O painel de chances cobre só a chance por uso,
-  sem requisitos E / OU / NÃO.
-- **Planejador:** o jogador cola o item (sempre o ponto de partida: uma base branca ou um item já começado) e diz os
-  modificadores que quer, e o app diz o caminho mais barato até eles
-  (receitas comparadas por simulação e, depois, a estratégia achada pelo próprio app, incluindo quando recomeçar com base
-  nova). Vai ser uma subaba do Craft, ao lado da bancada, que fica como está (decisão de 08/12/2026). Estudo de
-  08/12/2026, com as decisões que esperam o mantenedor: [../ESTUDO_PLANEJADOR_CRAFT.md](../ESTUDO_PLANEJADOR_CRAFT.md).
+- **Importar o item do jogo na bancada** (o Planejador já cola o item; a bancada, não) e **salvar itens**; as abas
+  "Modificadores" e "Meus itens" do desenho do autor; o simulador de fluxo. O painel de chances cobre só a chance por
+  uso, sem requisitos E / OU / NÃO.
+- **No Planejador:** alvos "N de M" e "NÃO"; valores rolados (só tiers); as receitas de profanação, de fraturar e do
+  presságio da mesma tag (ficam em "Fora da conta"); a escolha do presságio de lado pelo preço (hoje a receita usa
+  sempre o Sinistral ou o Dextral, mesmo quando ele é caro; o melhor caminho compara com e sem). Ver "Planejador",
+  acima.
 - Outras classes: Claws, Daggers, Flails, One Hand Axes, One Hand Swords, Two Hand Axes, Two Hand Swords, Traps, Jewels, Life
   Flasks, Mana Flasks, Charms, Waystones, Tablet e Relics.
 

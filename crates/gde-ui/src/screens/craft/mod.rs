@@ -15,14 +15,19 @@
 //! | [`odds`] | a aba Chances da coluna da direita: a chance de cada modificador e a conta dos alvos |
 //! | [`pool`] | a aba Pool: a pool com a chance de cada tipo de modificador e as listas de origem |
 //! | [`history`] | a aba Histórico: o que cada passo fez no item |
+//! | [`planner`] | a subaba Planejador: o item colado, os alvos e as receitas da mais barata para a mais cara |
 //!
 //! O ícone que seguia o mouse no app em Electron virou a faixa "na mão" embaixo do item; o Shift + clique virou a
 //! opção "manter na mão".
+//!
+//! Desde 08/12/2026 a aba tem duas subabas: a Bancada (tudo o que havia antes, sem mudança) e o Planejador, uma função a
+//! mais, a pedido do mantenedor.
 
 mod history;
 mod item_card;
 mod materials;
 mod odds;
+pub mod planner;
 mod pool;
 
 use std::collections::HashSet;
@@ -110,13 +115,34 @@ impl Pane {
     }
 }
 
-/// As teclas da bancada, que a janela principal repassa quando nenhum campo as usou e a aba está aberta.
+/// As duas subabas do Craft.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Sub {
+    #[default]
+    Bench,
+    Planner,
+}
+
+impl Sub {
+    pub const ALL: [Self; 2] = [Self::Bench, Self::Planner];
+
+    const fn label_key(self) -> &'static str {
+        match self {
+            Self::Bench => "craft.subBench",
+            Self::Planner => "craft.subPlanner",
+        }
+    }
+}
+
+/// As teclas da aba, que a janela principal repassa quando nenhum campo as usou e a aba está aberta.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Key {
-    /// Esc: fecha a revelação do profanado, ou solta o material.
+    /// Esc: fecha a revelação do profanado, ou solta o material (na Bancada).
     Escape,
-    /// Ctrl+Z: desfaz o último passo.
+    /// Ctrl+Z: desfaz o último passo (na Bancada).
     Undo,
+    /// Ctrl+V: cola o item no Planejador (uma leitura da área de transferência por tecla).
+    Paste,
 }
 
 #[derive(Debug, Clone)]
@@ -158,14 +184,29 @@ pub enum Message {
     ClearTargets,
     /// As cotações do poe.ninja chegaram (vazias = sem rede: a próxima abertura pede de novo).
     Prices(CraftPrices),
+    /// Troca a subaba (Bancada ou Planejador).
+    Sub(Sub),
+    /// Mensagem do Planejador.
+    Plan(planner::Message),
+}
+
+impl Message {
+    /// O texto que a área de transferência devolveu para o Planejador.
+    pub fn pasted(text: Option<String>) -> Self {
+        Self::Plan(planner::Message::Pasted(text))
+    }
 }
 
 /// O que a tela não resolve sozinha.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub enum Action {
     None,
     /// Pôr este texto na área de transferência (o item no formato do jogo).
     Copy(String),
+    /// Ler a área de transferência uma vez (o Colar ou o Ctrl+V do Planejador) e devolver em [`Message::pasted`].
+    Paste,
+    /// Rodar uma conta do Planejador fora da interface: [`planner::Job::run`] devolve a mensagem.
+    Work(planner::Job),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -220,6 +261,9 @@ pub struct State {
     prices_due: Option<Instant>,
     /// A última resposta veio vazia (sem rede, ou o poe.ninja fora do ar).
     prices_failed: bool,
+    /// A subaba aberta.
+    sub: Sub,
+    planner: planner::Planner,
 }
 
 impl Default for State {
@@ -258,6 +302,8 @@ impl Default for State {
             prices_pending: false,
             prices_due: None,
             prices_failed: false,
+            sub: Sub::Bench,
+            planner: planner::Planner::default(),
         }
     }
 }
@@ -297,6 +343,32 @@ fn base_name(view: GameView<'_>, en: &str, pt: &str) -> String {
 }
 
 impl State {
+    /// O estado de partida. `GDE_SECTION` abre o Planejador (`planner`), já com um arco raro colado e dois alvos
+    /// (`planner-item`), com as contas (`planner-calc`) ou com elas e o melhor caminho à vista (`planner-best`). As contas
+    /// começam quando as cotações do poe.ninja chegam e levam alguns segundos: capturar com um `GDE_SNAPSHOT_FRAME` alto.
+    /// Só serve ao modo captura.
+    pub fn from_env() -> Self {
+        let wanted = std::env::var("GDE_SECTION").unwrap_or_default();
+        let mut state = Self::default();
+        if !wanted.starts_with("planner") {
+            return state;
+        }
+        state.sub = Sub::Planner;
+        if wanted == "planner" {
+            return state;
+        }
+        let rng = &mut state.rng;
+        let text = state.bench.as_mut().and_then(|bench| {
+            let alchemy = craft::currency("alchemy")?;
+            bench.apply(alchemy, &[], &mut || rng.next_f64()).ok()?;
+            Some(bench.copy_text())
+        });
+        if let Some(text) = text {
+            state.planner.demo(&text, wanted != "planner-item", wanted == "planner-best");
+        }
+        state
+    }
+
     fn say(&mut self, text: String, ok: bool, now: Instant) {
         let until = now + if ok { TOAST_OK } else { TOAST_ERR };
         self.toast = Some(Toast { text, ok, until });
@@ -377,25 +449,63 @@ impl State {
     }
 
     pub fn update(&mut self, message: Message, view: GameView<'_>, now: Instant) -> Action {
-        if let Message::Prices(prices) = message {
-            self.prices_arrived(prices, now);
-            return Action::None;
-        }
+        let message = match message {
+            Message::Prices(prices) => {
+                self.prices_arrived(prices, now);
+                if self.prices.is_some() && self.planner.wants_demo_calc() {
+                    return self.update(Message::Plan(planner::Message::Calc), view, now);
+                }
+                return Action::None;
+            }
+            Message::Plan(message) => {
+                let action = match self.planner.update(message, view, self.prices.as_ref()) {
+                    planner::Act::None => Action::None,
+                    planner::Act::Paste => Action::Paste,
+                    planner::Act::Work(job) => Action::Work(job),
+                    planner::Act::Bench(bench, targets) => {
+                        self.open_bench(*bench, targets);
+                        Action::None
+                    }
+                };
+                self.refresh_odds();
+                return action;
+            }
+            other => other,
+        };
         let action = self.handle(message, view, now);
         self.refresh_odds();
         action
     }
 
-    /// Esc e Ctrl+Z, como o `@HostListener('window:keydown')` do app em Electron.
-    pub fn key(&mut self, key: Key, view: GameView<'_>, now: Instant) {
+    /// "Abrir na bancada" do Planejador: o craft de exemplo vai para a bancada, com o histórico, e os alvos da conta
+    /// viram os alvos das Chances.
+    fn open_bench(&mut self, bench: Bench, targets: Vec<String>) {
+        self.slug = bench.data.slug.clone();
+        self.ilvl_text = bench.ilvl.to_string();
+        if !bench.materials.tabs().contains(&self.tab) {
+            self.tab = MatTab::Currencies;
+        }
+        self.bench = Some(bench);
+        self.forget();
+        self.targets = targets.into_iter().collect();
+        self.sub = Sub::Bench;
+    }
+
+    /// Esc e Ctrl+Z na Bancada, como o `@HostListener('window:keydown')` do app em Electron; Ctrl+V no Planejador.
+    pub fn key(&mut self, key: Key, view: GameView<'_>, now: Instant) -> Action {
+        if self.sub == Sub::Planner {
+            return if key == Key::Paste { Action::Paste } else { Action::None };
+        }
         let messages: &[Message] = match key {
             // Abrir a revelação já solta o material: fechar e soltar juntos é o mesmo que o app em Electron fazia.
             Key::Escape => &[Message::CloseReveal, Message::Cancel],
             Key::Undo => &[Message::Undo],
+            Key::Paste => &[],
         };
         for message in messages {
             let _ = self.update(message.clone(), view, now);
         }
+        Action::None
     }
 
     /// De que escolha seriam as chances agora: o item, o material e o presságio na mão e os alvos.
@@ -568,8 +678,9 @@ impl State {
                 }
             }
             Message::ClearTargets => self.targets.clear(),
-            // Atendida em `update`, antes de chegar aqui.
-            Message::Prices(_) => {}
+            Message::Sub(sub) => self.sub = sub,
+            // Atendidas em `update`, antes de chegar aqui.
+            Message::Prices(_) | Message::Plan(_) => {}
         }
         Action::None
     }
@@ -646,7 +757,31 @@ impl State {
         self.say(dict.t(key), done, now);
     }
 
+    /// A subaba aberta.
+    pub fn sub(&self) -> Sub {
+        self.sub
+    }
+
     pub fn view<'a>(&'a self, scene: Scene<'a>) -> Element<'a, Message> {
+        let Scene { theme, dict, pace, view } = scene;
+        let tabs = widgets::segmented(
+            theme,
+            pace,
+            380.0,
+            Sub::ALL.iter().map(|sub| (dict.t(sub.label_key()), Message::Sub(*sub))).collect(),
+            Sub::ALL.iter().position(|sub| *sub == self.sub),
+        );
+        let tabs = container(tabs).padding(Padding { top: theme.px(14.0), right: theme.px(SIDE), bottom: theme.px(2.0), left: theme.px(LEFT) });
+        let body = match self.sub {
+            Sub::Bench => self.bench_view(Scene { theme, dict, pace, view }),
+            Sub::Planner => self.planner.view(theme, dict, pace, view, self.prices.as_ref()),
+        };
+        let body = motion::reveal(pace, motion::key(self.sub.label_key()), body).rise(theme.px(12.0)).veil(tk::BG);
+        column![tabs, body].height(Length::Fill).into()
+    }
+
+    /// A Bancada: a faixa de cima, as três colunas e a faixa do gasto.
+    fn bench_view<'a>(&'a self, scene: Scene<'a>) -> Element<'a, Message> {
         let Scene { theme, dict, pace, view } = scene;
         let head = container(self.header(theme, dict, view)).padding(Padding {
             top: theme.px(10.0),
@@ -1439,6 +1574,58 @@ mod testes {
 
     /// Todas as abas de material, as três da direita e as de origem desenham, nos dois idiomas, com o jogo nos dois
     /// idiomas, com e sem material na mão, com a revelação aberta e com o gasto cotado.
+    #[test]
+    fn o_planejador_do_colar_a_bancada() {
+        let view = jogo(GameNames::En);
+        let mut state = State::default();
+        manda(&mut state, Message::Pick("alchemy".into()));
+        manda(&mut state, Message::Apply);
+        let texto = bancada(&state).copy_text();
+        let passos = state.steps();
+
+        // Na Bancada, o Ctrl+V não faz nada; no Planejador, pede a leitura (e o Ctrl+Z não mexe na bancada escondida).
+        assert!(matches!(state.key(Key::Paste, view, Instant::now()), Action::None));
+        manda(&mut state, Message::Sub(Sub::Planner));
+        assert_eq!(state.sub(), Sub::Planner);
+        assert!(matches!(state.key(Key::Paste, view, Instant::now()), Action::Paste));
+        assert!(matches!(state.key(Key::Undo, view, Instant::now()), Action::None));
+        assert_eq!(state.steps(), passos);
+        assert!(matches!(manda(&mut state, Message::Plan(planner::Message::Paste)), Action::Paste));
+
+        // O item colado, um alvo que ele tem e um que falta, e a primeira conta.
+        manda(&mut state, Message::pasted(Some(texto)));
+        manda(&mut state, Message::Plan(planner::Message::ToggleMod(0)));
+        let kind = {
+            let item = &bancada(&state).item;
+            let livre = |side: craft::Side| item.mods.iter().filter(|m| m.row.gen == side).count() < 3;
+            gde_core::craft_plan::target_options(&bancada(&state).data, item.ilvl)
+                .into_iter()
+                .find(|o| o.currency && livre(o.side) && item.mods.iter().all(|m| m.row.fam != o.fam))
+                .map(|o| o.kind)
+                .expect("um tipo que falta")
+        };
+        manda(&mut state, Message::Plan(planner::Message::Add(kind)));
+        let Action::Work(job) = manda(&mut state, Message::Plan(planner::Message::Calc)) else { panic!("a primeira conta") };
+        // A conta roda (aqui, na mesma thread) e volta como mensagem; depois, Cancelar solta o resto.
+        manda(&mut state, job.run());
+        manda(&mut state, Message::Plan(planner::Message::Cancel));
+        for (lang, names) in [(UiLang::PtBr, GameNames::Pt), (UiLang::En, GameNames::En), (UiLang::PtBr, GameNames::En)] {
+            for pane in [planner::View::Recipes, planner::View::Best] {
+                manda(&mut state, Message::Plan(planner::Message::View(pane)));
+                let _ = state.view(cena(lang, names));
+            }
+        }
+
+        // "Abrir na bancada": o craft de exemplo vai para a bancada, e a subaba volta para ela.
+        let key = state.planner.first_recipe_key().expect("uma receita calculada");
+        manda(&mut state, Message::Plan(planner::Message::Open(key.clone())));
+        let _ = state.view(cena(UiLang::PtBr, GameNames::Pt));
+        let Action::Work(job) = manda(&mut state, Message::Plan(planner::Message::Example(key))) else { panic!("o exemplo") };
+        manda(&mut state, job.run());
+        assert_eq!(state.sub(), Sub::Bench);
+        assert_eq!(state.targets.len(), 2, "os alvos da conta viram os alvos das Chances");
+    }
+
     #[test]
     fn tudo_desenha_sem_cair() {
         for (lang, names) in [(UiLang::PtBr, GameNames::Pt), (UiLang::En, GameNames::En), (UiLang::PtBr, GameNames::En)] {

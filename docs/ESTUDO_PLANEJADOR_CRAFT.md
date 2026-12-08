@@ -1,7 +1,11 @@
 # Estudo: planejador de Craft (o caminho mais barato até o item)
 
-> **Estado (08/12/2026):** estudo pedido pelo mantenedor, para decidir antes de escrever código. **Nada disto está
-> implementado.** As decisões que esperam o mantenedor estão na seção 11. A bancada em que o planejador se apoia:
+> **Estado (08/12/2026): implementado** no ramo `craft-planejador`, as duas etapas, como subaba do Craft. Como ficou na
+> tela e no código: [funcionalidades/craft.md](funcionalidades/craft.md), "Planejador". Do catálogo da seção 4, cinco
+> receitas entram na conta (Exaltar o que falta, Mágico e Regal, Essência primeiro, Essência que troca no fim, Alchemy e
+> Chaos); Profanação, Fraturar e Homogenising ficam em "Fora da conta", com o motivo. O tempo medido do que foi feito
+> está na seção 7. **Nada foi usado dentro do jogo.** O texto abaixo é o do estudo, para decidir antes de escrever
+> código; as decisões que ainda esperam o mantenedor estão na seção 11. A bancada em que o planejador se apoia:
 > [funcionalidades/craft.md](funcionalidades/craft.md). O estudo que deu origem à bancada: [ESTUDO_CRAFT.md](ESTUDO_CRAFT.md)
 > (as fases 2 e 3 de lá, "Calculadora" e "Simulador", são o que este estudo detalha de outro jeito). Há um desenho da
 > tela num canvas de design de 08/12/2026 (o link fica fora do repositório, como os da aba PoB2).
@@ -64,7 +68,7 @@ do custo). Se a Etapa 2 nunca for feita, a 1 já é útil sozinha.
   ele já tem (seção 5);
 - os alvos: cada um é um **tipo** de modificador (`mod_type`) com um **tier mínimo** (T1, T2...; "qualquer" também). O lado
   (prefixo ou sufixo) vem dos dados;
-- o preço de uma base nova, para as receitas que recomeçam (seção 5).
+- o preço de uma base nova, para as receitas que recomeçam. É **opcional**: vazio, a base não tem valor (seção 5).
 
 No começo, todos os alvos são obrigatórios (E). "N de M" e "NÃO" ficam para depois (seção 9).
 
@@ -92,8 +96,8 @@ o mantenedor ajustar (seção 11):
 
 **Do item colado.** As receitas partem do item colado. Com uma base branca, todas começam do zero. Com um item mágico ou
 raro, entram as que continuam dali (as que mudam a raridade pulam esse passo, como o Chaos com Whittling num raro, sem o
-Alchemy), e as outras aparecem como "recomeça": partem de uma base nova, pelo preço digitado. A que não se aplica ao item
-(Mágico e Regal num item que já é raro, sem recomeçar) vai para "Fora da conta", com o motivo.
+Alchemy), e as outras aparecem como "recomeça": partem de uma base nova (sem valor, ou pelo preço digitado). A que não
+se aplica ao item (Mágico e Regal num item que já é raro, sem recomeçar) vai para "Fora da conta", com o motivo.
 
 Cada receita testa também a versão Greater e Perfect das moedas: elas custam mais, mas cortam os tiers baixos e podem
 sair mais baratas para alvo de tier alto.
@@ -106,8 +110,8 @@ de partida até o item pronto, muitas vezes, com o gerador de semente fixa. Para
 - quanto de cada material é gasto, em média;
 - os materiais **sem cotação** (o custo fica marcado como incompleto, e não entra na ordem como se fosse grátis).
 
-As receitas aparecem da mais barata para a mais cara. A que não chega ao item (o alvo não está ao alcance dela) some da
-lista, com o motivo.
+As receitas aparecem da mais barata para a mais cara (em empate, a que gasta menos bases). A que não chega ao item (o
+alvo não está ao alcance dela) some da lista, com o motivo.
 
 ### Etapa 2 — Otimizador (o app acha a estratégia sozinho)
 
@@ -156,13 +160,21 @@ dá certo) e, para cada passo, "**se der errado**" (a ação mais provável de s
 
 - É a ação "base nova", com o preço da base, disponível em toda situação. O item corrompido, ou com lixo fraturado, só tem
   essa saída, e o otimizador trata isso sem regra especial.
-- **O preço da base:** o poe.ninja não cota bases, então o jogador **digita** o preço (base comum que cai no chão pode
-  ser 0). Buscar no site de trade fica de fora: seria uma consulta nova, e o planejador não faz nenhuma (seção 6).
+- **O preço da base é opcional** (decisão do mantenedor, 08/12/2026: a base pode não ter valor). O poe.ninja não cota
+  bases, e muitas não valem nada (a que cai no chão, a que ninguém vende). Campo vazio quer dizer **base sem valor**: cada
+  base nova entra na conta como 0 e **não** vira aviso de "sem cotação" (ao contrário do material sem cotação, seção 6).
+  Quem compra a base digita o preço, e ele entra no custo de cada base nova. Buscar no site de trade fica de fora: seria
+  uma consulta nova, e o planejador não faz nenhuma (seção 6).
+- **Base sem valor não é base infinita.** Toda receita e todo caminho mostram quantas bases gastam em média (a coluna
+  "Bases novas" e o "+ 1 base" do recomeçar). Quando consertar e recomeçar empatam, o planejador continua o item, sem
+  gastar base à toa; entre receitas de mesmo custo, vem primeiro a que gasta menos bases. Quem tem poucas bases pode
+  digitar um preço pequeno, e a conta passa a poupar base.
 - **O ponto de partida é sempre o item colado** (pedido do mantenedor, 08/12/2026; não há escolha "Começar de"). Uma
   base branca começa do zero. Um item mágico ou raro já começado entra na situação em que está, e o planejador compara
-  "continuar" com "recomeçar" numa base nova, pelo preço digitado; o que já foi gasto nele não entra na conta. O leitor
-  do texto copiado já existe (`parse_item`, em `crates/gde-core/src/item.rs`): dá a classe, a raridade, a base, o iLvl,
-  os soquetes, os modificadores e se o item está corrompido; com Ctrl+Alt+C, o texto traz também os tiers.
+  "continuar" com "recomeçar" numa base nova (sem valor, ou pelo preço digitado); o que já foi gasto nele não entra na
+  conta. O leitor do texto copiado já existe (`parse_item`, em `crates/gde-core/src/item.rs`): dá a classe, a raridade,
+  a base, o iLvl, os soquetes, os modificadores e se o item está corrompido; com Ctrl+Alt+C, o texto traz também os
+  tiers.
 - **Item que não serve:** o corrompido só recomeça (as receitas partem de uma base nova da mesma base e iLvl); o único não
   se crafta; texto que não é item, ou classe sem dados de craft (Claws, por exemplo), não troca o item de antes. Nos três
   casos, o motivo aparece no painel do item. Antes do primeiro item colado, a subaba mostra só como copiar o item.
@@ -174,7 +186,8 @@ dá certo) e, para cada passo, "**se der errado**" (a ação mais provável de s
   mais uma conversão (decisão na seção 11).
 - Os presságios entram no custo, como no gasto da bancada (cada moeda gasta só os presságios dela).
 - Material sem cotação (em 02/12/2026, por exemplo, o Greater Orb of Transmutation): a receita fica marcada, e o jogador
-  pode digitar o preço que falta. Sem isso, o otimizador trataria o material como grátis e o recomendaria.
+  pode digitar o preço que falta. Sem isso, o otimizador trataria o material como grátis e o recomendaria. A base é a
+  exceção (seção 5): com o preço vazio, ela não tem valor, de propósito, e a tela mostra quantas bases cada caminho gasta.
 - **Nenhuma consulta nova** (decisão do mantenedor, 08/12/2026). O planejador usa só as cotações que a bancada já tem
   na memória (`CraftPrices`) e nunca pede nada ao poe.ninja, nem a outro site. Toda conta nova (trocar um alvo, o preço
   da base, colar outro item) é feita com os mesmos preços, sem rede.
@@ -217,10 +230,32 @@ O que isso quer dizer:
 - O otimizador (Etapa 2) calcula as chances pelos pesos, sem chamar o `craft::apply`, então o custo dele depende do número
   de situações e de ações. Só um protótipo diz se cabe em segundos.
 
+**O que foi feito, medido (08/12/2026, mesmo Windows, compilação release, teste temporário apagado depois).** Arco
+(Heavy Bow), iLvl 82, base branca, alvos em qualquer tier, com as opções de fábrica: cada receita simula de 200 a 4.000
+crafts e para com a margem do custo médio em 2% ou com 4 s; o otimizador tem 8 s para a conta, e a conferência pela
+simulação segue as regras de uma receita.
+
+| Alvos | Receitas (todas) | Melhor caminho (conta + conferência) | Situações | Calculado × medido |
+| --- | --- | --- | --- | --- |
+| 1 | 1,0 s (2 receitas) | 0,2 s | 34 | 0,6% |
+| 2 | 1,0 s (2) | 0,6 s | 58 | 2,7% |
+| 3 | 2,6 s (3) | 1,7 s | 96 | 4,3% |
+| 4 | 2,5 s (3) | 4,0 s | 160 | 2,9% |
+| 6 | 16 s (4, cada uma no limite de 4 s) | 4,0 s | 425 | 1,4% |
+
+- Com 4 alvos ou mais, o tempo do melhor caminho é quase todo da conferência, que bate no limite de 4 s; a conta em si
+  convergiu em todos os casos, longe das 40 mil situações do limite.
+- Com 6 alvos e os preços dos testes (inventados, não os do poe.ninja), as receitas do catálogo saíram de cerca de 1.100
+  a 7.000 Exalted, e o melhor caminho, medido, cerca de 970: a estratégia achada pelo app (que recomeça quando vale)
+  ganha das receitas escritas à mão.
+- A diferença entre o calculado e o medido ficou abaixo de 5% em todos: a aproximação do lixo pela média serviu nesses
+  casos. Não foi medido com item colado já começado, nem em outras classes.
+
 ## 8. Onde fica no código e na tela
 
-- **`crates/gde-core/src/craft_plan.rs`** (nome sugerido): os alvos, a checagem do impossível, o catálogo de receitas, a
-  simulação e, na Etapa 2, o otimizador. Sem iced e sem sistema, testável com `cargo test` (REGRAS, seção 8).
+- **`crates/gde-core/src/craft_plan.rs`**: os alvos, a checagem do impossível, o catálogo de receitas e a simulação. Na
+  implementação, o otimizador ficou à parte, em `craft_optimizer.rs`, e o leitor do item colado em `craft_paste.rs`. Sem
+  iced e sem sistema, testável com `cargo test` (REGRAS, seção 8).
 - **`crates/gde-ui/src/screens/craft/`**: a tela. **Decidido em 08/12/2026: o planejador é uma subaba do Craft**, ao lado
   da bancada ("Bancada" e "Planejador"), com o mesmo controle das subabas da PoB2 (`widgets::segmented`), logo abaixo do
   menu. A bancada fica como está: o planejador é uma função a mais e não substitui nada. Cada subaba tem o seu item: a
@@ -232,14 +267,13 @@ O que isso quer dizer:
 - **Painel "Ponto de partida"**, no alto da coluna da esquerda: mostra o item colado (a figura, as propriedades, o
   requisito e os modificadores que ele já tem, cada um marcado como alvo ou "a mais") e encolhe numa linha só, com o
   nome, a raridade e o iLvl. Cada alvo diz se já está no item ou se falta. Antes de colar, o painel e a área das receitas
-  explicam como copiar o item, e o Calcular fica apagado. É por ele que o item do jogo entra no planejador. Como ele entra é decisão
-  (seção 11, item 8), por causa da regra da área de transferência:
-  - **pelo popup da omnikey:** um botão ao lado do "Buscar upgrade", que abre a janela do Guia na subaba com o item que o
-    popup já leu. Segue a regra de hoje: a área de transferência só é lida com o PoE 2 em foco e depois de uma cópia do
-    lado do jogo ([POLITICAS_GGG.md](POLITICAS_GGG.md), item 7; [SEGURANCA.md](SEGURANCA.md));
-  - **por um botão "Colar" (ou Ctrl+V) na janela do Guia**, como está no desenho: também é ação do jogador, mas lê a área
-    de transferência com o Guia em foco, o que a regra de hoje não permite. Pede mudar a regra e contar isso em
-    POLITICAS_GGG.md, SEGURANCA.md e PRIVACIDADE.md (nos dois idiomas).
+  explicam como copiar o item, e o Calcular fica apagado. É por ele que o item do jogo entra no planejador: **decidido em
+  08/12/2026, por um botão "Colar" (ou Ctrl+V) na janela do Guia**, como está no desenho. É ação do jogador (uma leitura
+  da área de transferência a cada clique ou tecla), mas com o Guia em foco, o que a regra de hoje não permite: ela só lê
+  com o PoE 2 em foco e depois de uma cópia do lado do jogo ([POLITICAS_GGG.md](POLITICAS_GGG.md), item 7;
+  [SEGURANCA.md](SEGURANCA.md)). Por isso a regra muda, e POLITICAS_GGG.md, SEGURANCA.md e PRIVACIDADE.md (nos dois
+  idiomas) contam isso quando o código entrar. A outra opção, um botão no popup da omnikey ao lado do "Buscar upgrade",
+  ficou de fora.
 - **Abrir na bancada:** um botão que roda um craft de exemplo a partir do item colado, seguindo a estratégia, e põe o
   resultado na bancada, com o histórico,
   para o jogador ver um exemplo passo a passo (o Craft of Exile tem um "Simular este resultado" parecido).
@@ -279,6 +313,8 @@ O que isso quer dizer:
 - A estratégia do otimizador, conferida pela simulação, fica dentro da margem do custo calculado nos casos de teste.
 - A mesma semente dá o mesmo resultado.
 - Material sem cotação nunca entra como grátis.
+- Com o preço da base vazio, a base entra como 0, o custo não fica marcado como incompleto e o número de bases aparece;
+  quando consertar e recomeçar empatam, o caminho continua o item.
 - Os textos novos passam nos testes dos dicionários.
 
 ## 11. Decisões para o mantenedor
@@ -287,18 +323,19 @@ O que isso quer dizer:
 
 - o planejador não faz consulta nova; usa só as cotações que a bancada já tem (seção 6);
 - o planejador é uma **subaba do Craft**, ao lado da bancada, que fica como está (seção 8). Era o item 3 desta lista;
-- o ponto de partida é **sempre o item colado**; não há escolha "Começar de" (seções 5 e 8). Como o item entra continua
-  em aberto (item 8).
+- o ponto de partida é **sempre o item colado**; não há escolha "Começar de" (seções 5 e 8);
+- o **preço da base é opcional**: vazio, a base não tem valor e não entra no custo, e cada receita e caminho mostra
+  quantas bases gasta (seção 5). Era o item 4 desta lista;
+- o item do jogo entra por um botão **"Colar" (ou Ctrl+V) na janela do Guia**: a área de transferência é lida uma vez a
+  cada clique ou tecla do jogador, com o Guia em foco. Muda a regra de hoje, e POLITICAS_GGG.md, SEGURANCA.md e
+  PRIVACIDADE.md (nos dois idiomas) contam isso quando o código entrar (seção 8). Era o item 8 desta lista.
 
-1. **Começar pela Etapa 1** (comparador de receitas) e só depois a Etapa 2 (otimizador)? Recomendado.
-2. **Quando:** agora, com as regras do patch 0.5, ou depois do lançamento da 1.0? A Etapa 1 pode ser feita agora com as
-   receitas que não dependem do Flux e do Fracturing, e as outras entram depois do patch.
+1. **Começar pela Etapa 1** e só depois a Etapa 2? Feito: as duas entraram juntas em 08/12/2026, a Etapa 1 primeiro.
+2. **Quando:** feito agora, com as regras do patch 0.5 e sem as receitas que dependem do Fracturing (e da profanação);
+   elas entram depois do patch.
 3. **Onde na tela:** decidido (acima).
-4. **Preço da base:** digitado pelo jogador, com 0 como padrão? (A busca no site de trade ficou de fora: o planejador
-   não faz consulta nova.)
+4. **Preço da base:** decidido (acima).
 5. **Alvos:** só "todos" no começo, ou já "N de M"?
 6. **Unidade do custo:** Exalted ≈ Divine, como a bancada, ou também Chaos?
 7. **Catálogo de receitas:** as oito da seção 4 estão boas para começar? Falta alguma que o mantenedor usa no jogo?
-8. **Como o item do jogo entra no planejador:** por um botão no popup da omnikey, ao lado do "Buscar upgrade" (segue a
-   regra de hoje da área de transferência), ou por um "Colar" na janela do Guia, como no desenho (muda a regra e os
-   documentos de privacidade e segurança)? Seção 8.
+8. **Como o item do jogo entra no planejador:** decidido (acima).

@@ -118,6 +118,12 @@ exceção é a macro de chat, que guarda o que estava lá e devolve 500 ms depoi
 omnikey lê 220 ms depois de copiar (`ingame.rs:272`). Se o texto lido ainda é o anterior (a cópia não chegou), o app olha
 mais uma vez, 160 ms depois (`ingame.rs:301`): são até duas leituras por tecla, à espera da mesma cópia.
 
+**O Colar do Planejador do Craft (08/12/2026).** A subaba Planejador lê a área de transferência por outro caminho: o
+botão Colar ou o `Ctrl+V` com a **janela do Guia em foco** (não o jogo) leem o texto uma vez, pelo próprio iced
+(`iced::clipboard::read`, `craft_action` em `gde-ui/src/app.rs`). É uma leitura por clique ou tecla do jogador, sem nada
+que leia sozinho, sem tecla mandada ao jogo e sem o leitor da plataforma (que só lê com o jogo em foco). O texto fica só
+na memória da tela, não vai para o `debug.log`, para a config nem para a rede; o que não é item é recusado com um aviso.
+
 ### Pontos de atenção (app em Rust)
 
 Nenhum viola o texto das regras, mas são os mais próximos do limite.
@@ -156,6 +162,8 @@ Nenhum viola o texto das regras, mas são os mais próximos do limite.
   (aba Builds), tudo dentro do executável. Continua valendo: manter o aviso de não afiliação e nunca monetizar.
 - **29/11/2026: pedidos automáticos de dados públicos aceitos** (ponto 4).
 - **30/11/2026: o colar automático do menu de regex fica**, com a opção de desligar (ponto 2).
+- **08/12/2026: o Planejador do Craft lê a área de transferência na janela do Guia**, uma vez por clique no Colar ou por
+  `Ctrl+V`, com o Guia em foco (item 7).
 
 ### As auditorias do app em Electron (29 e 30/11/2026)
 

@@ -936,6 +936,13 @@ fn shape(text: &str) -> String {
     PLURAL.replace_all(&texto, "$1").into_owned()
 }
 
+/// O texto sem o que muda de um tier para outro, o mesmo que o tipo do modificador usa ([`mod_type`]). Serve para ligar
+/// a linha de um item copiado do jogo (`+19 to Dexterity`) à linha dos dados (`+(17—20) to Dexterity`), em inglês ou
+/// em português: os dois lados passam pela mesma conta.
+pub fn text_shape(text: &str) -> String {
+    shape(text)
+}
+
 fn type_of(row: &CraftRow) -> String {
     format!("{}|{}|{}", row.fam, row.gen.code(), shape(&row.en))
 }

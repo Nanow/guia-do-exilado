@@ -558,7 +558,9 @@ fn sorted_bases(data: &CraftClassData) -> Vec<&CraftBase> {
     bases
 }
 
-fn fresh(data: &CraftClassData, base: &str, ilvl: u32) -> CraftItem {
+/// O item normal, sem modificadores, de uma base e um nível (a base que não existe cai na primeira da classe). É o
+/// "base nova" do planejador.
+pub fn fresh(data: &CraftClassData, base: &str, ilvl: u32) -> CraftItem {
     let base = data.bases.iter().find(|b| b.name == base).or_else(|| data.bases.first()).cloned().unwrap_or_default();
     CraftItem {
         slug: data.slug.clone(),

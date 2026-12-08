@@ -69,7 +69,7 @@ Material que não serve para o item agora fica apagado, com o **motivo escrito e
 
 - O ícone do material **não acompanha o mouse**: o material na mão aparece na faixa "Na mão", embaixo do item. A decisão do autor de
   30/11/2026 pedia o ícone grudado no mouse; a mudança é do porte para Rust.
-- **Shift + clique** não existe: virou a opção "Manter o material na mão".
+- **Shift + clique** não existe: virou a opção "Manter na mão".
 - O cartão **não treme** quando o material não serve.
 - Material sem ícone embutido **não busca a imagem no site do jogo**: aparece só com o nome.
 - As cotações **não ficam no disco** (o app em Electron guardava 6 h no `localStorage`, chave `gde.craft.prices.v1`) e são
@@ -217,16 +217,21 @@ prática** não foi conferido no jogo.
 
 ## Ícones e figuras
 
-- Os ícones dos materiais vêm do poe.ninja e ficam **dentro do executável** (decisão do autor, 02/12/2026):
-  `assets/icons/ninja/` (576 arquivos) e `assets/icons/misc/` (as 3 alloys que o poe.ninja não lista, do PoE2DB), achados pelo
-  `assets/data/icons.json` (nome em inglês, minúsculo → arquivo). O `build.rs` do `gde-ui` embute tudo de `assets/icons/`.
-  Nada é pedido à internet por eles.
+- Os ícones dos materiais ficam **dentro do executável** (decisão do autor, 02/12/2026), achados pelo
+  `assets/data/icons.json` (nome em inglês, minúsculo → arquivo), em três pastas: `assets/icons/ninja/` (576 arquivos, do
+  poe.ninja), `assets/icons/misc/` (as 3 alloys que o poe.ninja não lista, do PoE2DB) e, desde 04/12/2026,
+  `assets/icons/poe2db/` (1.346 figuras do PoE2DB, a maior parte de itens fora do Craft; para a bancada, trouxeram os
+  materiais que o poe.ninja não lista, como os quatro presságios e os níveis de essência que faltavam). O `build.rs` do
+  `gde-ui` embute tudo de `assets/icons/`. Nada é pedido à internet por eles.
 - A procura (`craft_bench::icon_path`): o nome do material; depois o tipo sem Lesser/Greater/Perfect; no botão do grupo, o
   nível normal primeiro e depois os outros. Alloy sem ícone próprio usa o da Sovereign Alloy.
-- Sem ícone, o material aparece só com o nome (no encaixe, a primeira letra). Hoje faltam, entre outros: vários níveis Lesser
-  e normal das essências, os soquetáveis "Legacy of…", alguns ídolos, runas e núcleos d'alma, e quatro presságios (Omen of
-  Sinistral Alchemy, Omen of Dextral Alchemy, Omen of Greater Annulment, Omen of Homogenising Exaltation).
-- Refazer os ícones: `cargo run -p gde-importar -- icones` (pede ao poe.ninja e só acrescenta).
+- Sem ícone, o material aparece só com o nome (no encaixe, a primeira letra). Em 08/12/2026, em todas as bases das 43
+  classes, só a **Tempered Rune** (nos três níveis) ficava sem ícone, e a Lesser Charging Rune usava o da Charging Rune.
+  Todos os presságios têm ícone. Até 04/12/2026 faltavam vários níveis das essências, os soquetáveis "Legacy of…", alguns
+  ídolos, runas e núcleos d'alma e quatro presságios.
+- Refazer os ícones: `cargo run -p gde-importar -- icones` (pede ao poe.ninja e só acrescenta) e `cargo run -p
+  gde-importar -- figuras` (a lista de itens do site de trade, com a figura do PoE2DB para o que ainda não tem; também só
+  acrescenta).
 - As **figuras das bases** (no cartão do item, no máximo 128 × 152, sem aumentar as pequenas; a pedido do autor, 02/12/2026)
   ficam em `assets/icons/bases/`: 435 WebP, as de todas as 43 classes, do `cdn.poe2db.tw`, baixadas pelo importador do Craft.
 
@@ -316,7 +321,7 @@ Texto novo na tela tem de cumprir os testes dos dicionários: a mesma chave nos 
 | `crates/gde-core/src/craft_bench.rs` | A bancada: materiais por aba, histórico de 200 passos, gasto, cartão do item, listas de origem, ícones, texto copiado |
 | `crates/gde-core/src/craft_odds.rs` | O painel de chances |
 | `crates/gde-core/src/craft_prices.rs` | A conta do gasto com as cotações |
-| `crates/gde-ui/src/screens/craft/` | A tela: `mod.rs` (estado, cabeçalho, rodapé), `materials.rs`, `item_card.rs`, `pool.rs`, `odds.rs` |
+| `crates/gde-ui/src/screens/craft/` | A tela: `mod.rs` (estado, cabeçalho, rodapé), `materials.rs`, `item_card.rs`, `pool.rs`, `odds.rs`, `history.rs` (a aba Histórico) |
 | `crates/gde-ui/src/app.rs` | O pedido das cotações (`craft_prices`) e as teclas Esc e Ctrl+Z |
 | `crates/gde-ui/examples/craft.rs` | Capturas da bancada em PNG, sem janela e sem rede |
 | `scripts/importar-craft-poe2db.py` | O importador dos dados do Craft |

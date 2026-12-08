@@ -102,20 +102,26 @@ pub struct Materials {
     pub essences: Vec<Material>,
     pub bones: Vec<Material>,
     pub alloys: Vec<Material>,
+    /// Os soquetáveis e o máximo de soquetes dependem da **base** (ver [`craft::max_sockets`]).
     pub sockets: Vec<Material>,
-    /// A classe tem soquetes.
     pub socket_max: u32,
 }
 
 impl Materials {
-    pub fn of(data: &CraftClassData) -> Self {
+    pub fn of(data: &CraftClassData, base: &CraftBase) -> Self {
         Self {
             essences: essence_materials(data),
             bones: bone_materials(data),
             alloys: alloy_materials(data),
-            sockets: socket_materials(data),
-            socket_max: max_sockets(data),
+            sockets: socket_materials(data, base),
+            socket_max: max_sockets(data, base),
         }
+    }
+
+    /// Troca de base: só os soquetes mudam.
+    fn set_base(&mut self, data: &CraftClassData, base: &CraftBase) {
+        self.sockets = socket_materials(data, base);
+        self.socket_max = max_sockets(data, base);
     }
 
     /// Todos (para escurecer o que não serve e para dar nome ao gasto).
@@ -293,9 +299,9 @@ impl Bench {
 
     pub fn with(data: CraftClassData, ilvl: u32) -> Self {
         let base = sorted_bases(&data).first().map(|base| base.name.clone()).unwrap_or_default();
-        let materials = Materials::of(&data);
-        let tiers = craft::tier_map(&data);
         let item = fresh(&data, &base, ilvl);
+        let materials = Materials::of(&data, &item.base);
+        let tiers = craft::tier_map(&data);
         Self { data, materials, tiers, base, ilvl: ilvl.clamp(1, 100), item, history: Vec::new(), used: Vec::new() }
     }
 
@@ -315,6 +321,7 @@ impl Bench {
         if self.data.bases.iter().any(|base| base.name == name) {
             self.base = name.to_owned();
             self.reset();
+            self.materials.set_base(&self.data, &self.item.base);
         }
     }
 
@@ -520,12 +527,12 @@ fn fresh(data: &CraftClassData, base: &str, ilvl: u32) -> CraftItem {
     let base = data.bases.iter().find(|b| b.name == base).or_else(|| data.bases.first()).cloned().unwrap_or_default();
     CraftItem {
         slug: data.slug.clone(),
+        sockets: max_sockets(data, &base),
         base,
         ilvl: ilvl.clamp(1, 100),
         rarity: Rarity::Normal,
         mods: Vec::new(),
         corrupted: false,
-        sockets: max_sockets(data),
         socketed: Vec::new(),
     }
 }
@@ -1063,6 +1070,49 @@ mod testes {
         assert!(!bench.unsocket(0));
         assert!(bench.undo());
         assert_eq!(bench.item.socketed.len(), 1, "tirar a runa também se desfaz");
+    }
+
+    #[test]
+    fn os_soquetes_trocam_com_a_base() {
+        // Elmo comum: um soquete; a base com "Has 3 Sockets": três.
+        let mut elmo = Bench::open("Helmets_str_int", DEFAULT_ILVL).expect("o elmo abre");
+        let comum = elmo
+            .bases()
+            .iter()
+            .find(|base| base.implicit.is_empty())
+            .expect("base sem implícito")
+            .name
+            .clone();
+        elmo.pick_base(&comum);
+        assert_eq!((elmo.item.sockets, elmo.materials.socket_max), (1, 1));
+        elmo.pick_base("Runemastered Spiritbone Crown");
+        assert_eq!((elmo.item.sockets, elmo.materials.socket_max), (3, 3), "nasce com os três");
+        let runa = elmo.materials.sockets[0].clone();
+        for _ in 0..3 {
+            elmo.apply(&runa, &[], &mut dado()).unwrap();
+        }
+        assert_eq!(elmo.item.socketed.len(), 3);
+
+        // Amuleto: só o Corona Amulet tem soquete, e a aba dos soquetes vem e vai com ele.
+        let mut amuleto = Bench::open("Amulets", DEFAULT_ILVL).expect("o amuleto abre");
+        let comum = amuleto
+            .bases()
+            .iter()
+            .find(|base| base.name != "Corona Amulet")
+            .expect("outra base")
+            .name
+            .clone();
+        amuleto.pick_base(&comum);
+        assert!(!amuleto.materials.tabs().contains(&MatTab::Sockets));
+        amuleto.pick_base("Corona Amulet");
+        assert_eq!(amuleto.item.sockets, 1);
+        assert!(amuleto.materials.tabs().contains(&MatTab::Sockets));
+        let runa = amuleto.materials.sockets[0].clone();
+        amuleto.apply(&runa, &[], &mut dado()).unwrap();
+        assert_eq!(amuleto.item.socketed.len(), 1);
+        amuleto.pick_base(&comum);
+        assert_eq!(amuleto.item.sockets, 0);
+        assert!(amuleto.materials.sockets.is_empty());
     }
 
     #[test]

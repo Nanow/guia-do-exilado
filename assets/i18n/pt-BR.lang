@@ -1425,6 +1425,7 @@ craft.omenFx.ulaman = garante uma opção de Ulaman na revelação
 craft.err.corrupted = o item está corrompido
 craft.err.maxIlvl = o item precisa ter nível {n} ou menos
 craft.err.hasDesecrated = o item já tem um modificador profanado
+craft.err.hasCrafted = o item já tem um modificador de essência ou de {game:alloy}, e só cabe um por item
 craft.err.noDesecrated = o item não tem modificador profanado para remover
 craft.err.omenLord = este presságio só vale para armas e bijuterias
 craft.tab.alloys = Alloys

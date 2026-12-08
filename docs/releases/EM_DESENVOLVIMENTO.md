@@ -11,3 +11,11 @@ Depois da [0.9.2](v0.9.2.md):
   caía na busca de gema comum e, com "compra imediata", o site não achava nenhuma: em 07/12/2026, a busca do `Ctrl+D`
   deu 0 nos níveis 9, 19 e 20, e o câmbio tinha oferta. O erro vinha da 0.6.0. A gema lapidada continua na busca de
   gema. Conferido só com os textos copiados do jogo e o site; não testado dentro do jogo.
+- **Craft: um modificador de criação por item, como na 0.5.** A bancada deixava pôr uma essência Perfect (ou corrompida,
+  ou um Alloy) num item que já tinha um modificador de essência; agora recusa, com o motivo embaixo do material. Desde a
+  0.5 o jogo só aceita um modificador de criação por item, e essência, Perfect e Alloy disputam essa vaga. Não conferido
+  no jogo se ele recusa a moeda (como a bancada) ou troca o modificador antigo.
+- **Craft: os encaixes seguem a base, não só a classe.** As bases com "Has 3 Sockets" no implícito (Runemastered
+  Spiritbone Crown e as Kalguuran Forgehammer) ficavam com 1 encaixe e agora têm 3. O Corona Amulet, o Grasping Ring e o
+  Stalking Belt, que contam a runa como elmo, luvas e botas, ficavam sem encaixe e agora têm 1, com as runas e os efeitos
+  dessa peça. Não conferido no jogo; o número de encaixes dessas três bijuterias não está no PoE2DB.

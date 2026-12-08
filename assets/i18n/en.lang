@@ -1425,6 +1425,7 @@ craft.omenFx.ulaman = guarantees an Ulaman option on reveal
 craft.err.corrupted = the item is corrupted
 craft.err.maxIlvl = the item must be level {n} or lower
 craft.err.hasDesecrated = the item already has a desecrated modifier
+craft.err.hasCrafted = the item already has an essence or {game:alloy} modifier, and only one fits per item
 craft.err.noDesecrated = the item has no desecrated modifier to remove
 craft.err.omenLord = this omen only works on weapons and jewellery
 craft.tab.alloys = Alloys

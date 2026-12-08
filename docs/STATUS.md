@@ -39,6 +39,8 @@ próprio, listado em "Onde está cada coisa".
   página do projeto, e ninguém consegue relatar um problema por lá. Ligar as Issues (no GitHub: Settings → General →
   Features) e trocar o texto da Ajuda para mandar quem precisa de ajuda até elas?
 - Assinar o `.exe` e os defeitos que continuam na 0.6.0: [MIGRACAO_RUST.md](MIGRACAO_RUST.md), no fim.
+- **Planejador de Craft** (o caminho mais barato até o item): as decisões antes do código estão no
+  [ESTUDO_PLANEJADOR_CRAFT.md](ESTUDO_PLANEJADOR_CRAFT.md), seção 11.
 
 **Decididas em 07/12/2026:** o suporte da Ajuda aponta para o GitHub do projeto (feito); "Soquetes" virou o
 nome do jogo, "Encaixes" (`{game:sockets}`); o `Ctrl+D` fica como está; o "Preço máximo" da busca de upgrade fica; o
@@ -215,7 +217,7 @@ vez da "(Local)". Hoje 856 de 858 linhas acham; as duas que sobram o site não t
 | Limitações conhecidas · o que testar no jogo | [LIMITACOES.md](LIMITACOES.md) · [TESTES_PENDENTES.md](TESTES_PENDENTES.md) |
 | Como cada função funciona | [Visão por aba](funcionalidades/visao-por-aba.md) e os outros arquivos de `funcionalidades/` |
 | Memória e desempenho · o que veio do Exile-UI | [OTIMIZACAO.md](OTIMIZACAO.md) · [migracao-exile-ui.md](migracao-exile-ui.md) |
-| Estudos e a arte dos atos | [ESTUDO_CRAFT.md](ESTUDO_CRAFT.md) · [ESTUDO_PRICE_CHECK.md](ESTUDO_PRICE_CHECK.md) · [ARTE_PROMPTS.md](ARTE_PROMPTS.md) |
+| Estudos e a arte dos atos | [ESTUDO_CRAFT.md](ESTUDO_CRAFT.md) · [ESTUDO_PLANEJADOR_CRAFT.md](ESTUDO_PLANEJADOR_CRAFT.md) · [ESTUDO_PRICE_CHECK.md](ESTUDO_PRICE_CHECK.md) · [ARTE_PROMPTS.md](ARTE_PROMPTS.md) |
 | Histórico (até a 0.6.0, em Electron) | [CHANGELOG.md](CHANGELOG.md) · [`releases/`](releases/) · [BRIEFING_INICIAL.md](BRIEFING_INICIAL.md) · [PROPOSTA_ORGANIZACAO_DOCS.md](PROPOSTA_ORGANIZACAO_DOCS.md) |
 | Pacotes Linux | [`empacotamento/linux/LEIA.md`](../empacotamento/linux/LEIA.md) |
 | Dependências corrigidas à mão | [`vendor/LEIA.md`](../vendor/LEIA.md) |

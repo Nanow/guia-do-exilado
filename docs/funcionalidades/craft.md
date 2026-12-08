@@ -19,7 +19,11 @@ item, análise) e a faixa do gasto.
    nível mais alto. Trocar a base recomeça o item; trocar o iLvl vale para o item de agora, sem apagar o que já foi feito.
    Bases com encaixe têm o campo **Encaixes** (− e +; "Sockets" com o jogo em inglês), até o máximo da base. O botão redondo (↻,
    "Reiniciar") volta ao item normal, sem histórico e sem gasto. **Copiar item** põe o item na área de transferência, em
-   texto no formato que o jogo copia, sempre em inglês. Na janela estreita, a frase embaixo do título some, para a bancada
+   texto no formato que o jogo copia, sempre em inglês: uma linha de nome no item normal e no mágico (o mágico com os
+   afixos), nome e base no raro (o nome é a própria base: a bancada não sorteia nome), o nível, as runas, os implícitos da
+   base (`... (implicit)`), os modificadores e, no item corrompido, `Corrupted`. A bancada não rola o implícito: o que tem
+   faixa sai com ela (`+(10-15) to Strength (implicit)`). Até 08/12/2026 o normal e o mágico repetiam a base numa segunda
+   linha, e os implícitos e o `Corrupted` não saíam. Na janela estreita, a frase embaixo do título some, para a bancada
    não perder altura.
 2. Na coluna da esquerda, escolhe o **tipo de material** na trilha de ícones (Moedas — o nome segue o idioma do jogo —,
    Essências, Profanar, Ligas, Fluxes, Encaixes e Presságios; Ligas e Encaixes só nas classes que têm) e o **material** na
@@ -42,11 +46,16 @@ item, análise) e a faixa do gasto.
    nenhum campo de texto está usando a tecla.
 5. O profanado por revelar aparece no item em cobre; clicar nele abre a **revelação logo embaixo dele**, com as 3 opções
    (o lorde ou o tier de cada uma) e, com o Presságio dos Ecos Abissais entre os ativos, o botão de rerrolar as opções.
+   Abrir a revelação solta o material da mão, e pegar um material (ou mudar o iLvl) fecha a revelação: as opções valem
+   para o item de quando foram sorteadas. A opção cuja família o item já tem é recusada. Até 08/12/2026 a revelação
+   ficava aberta com um material na mão, e um Exalted aplicado por baixo dela podia trazer a família de uma das opções:
+   revelada essa opção, o item ficava com dois modificadores da mesma família.
 6. A coluna da direita tem três abas. **Chances**: com um material na mão, a **estrela** marca tipos de modificador como
    alvo, e a caixa de cima diz, em destaque, a chance de acertar pelo menos um alvo por uso, quantos usos em média e a chance
    em 5, 10 e 20 usos (com barras); embaixo, os tipos que podem sair, do mais provável para o menos, com a chance no melhor
    tier e uma barrinha do tamanho da chance. **Pool**: cada tipo de modificador com a **chance** de cair na próxima adição,
-   com o material e os presságios escolhidos; clicar num tipo abre os tiers (tier, iLvl, peso e chance); há busca (no idioma
+   com o material e os presságios escolhidos — a mesma conta da aba Chances (ver "Chances", abaixo); clicar num tipo abre
+   os tiers (tier, iLvl, peso e chance); há busca (no idioma
    do jogo ou em inglês, em todos os tiers do tipo), filtro de prefixo e sufixo e as listas de origem (abaixo). O que é
    "tipo" está em "Família e tipo", abaixo. **Histórico**: cada passo, do mais novo para o mais
    velho, com o material e o que ele fez no item (o que entrou, o que saiu, a raridade nova, os valores rerrolados, a runa).
@@ -60,11 +69,12 @@ Material que não serve para o item agora fica apagado, com o **motivo escrito e
 
 - O ícone do material **não acompanha o mouse**: o material na mão aparece na faixa "Na mão", embaixo do item. A decisão do autor de
   30/11/2026 pedia o ícone grudado no mouse; a mudança é do porte para Rust.
-- **Shift + clique** não existe: virou a opção "Manter o material na mão".
+- **Shift + clique** não existe: virou a opção "Manter na mão".
 - O cartão **não treme** quando o material não serve.
 - Material sem ícone embutido **não busca a imagem no site do jogo**: aparece só com o nome.
 - As cotações **não ficam no disco** (o app em Electron guardava 6 h no `localStorage`, chave `gde.craft.prices.v1`) e são
-  pedidas uma categoria por vez, não em paralelo. O pedido sai na primeira abertura da aba Craft.
+  pedidas uma categoria por vez, não em paralelo. O pedido sai na primeira abertura da aba Craft e se renova a cada 30
+  min (ver "Gasto e cotações").
 
 ## Regras implementadas (`crates/gde-core/src/craft.rs`, função `apply`)
 
@@ -79,7 +89,7 @@ Material que não serve para o item agora fica apagado, com o **motivo escrito e
 | Annulment | mágico ou raro: tira 1 (não fraturado). Mágico que fica sem modificador volta a normal |
 | Divine | rola de novo os valores de todos os modificadores (precisa de pelo menos um) |
 | Fracturing | raro com 4 ou mais modificadores e nenhum fraturado: fratura 1, que não sai mais. Nunca cai no profanado não revelado |
-| Greater / Perfect | só rolam modificadores a partir de um nível mínimo: Transmutation e Augmentation 44 / 70; Regal, Chaos e Exalted 35 / 50 (valores do PoE2DB) |
+| Greater / Perfect | só rolam modificadores a partir de um nível mínimo: Transmutation e Augmentation 44 / 70; Regal, Chaos e Exalted 35 / 50 (valores do PoE2DB). **O mínimo nunca tira um tipo da pool:** o tipo sem nenhum tier que chegue lá fica com o tier mais alto que o item pode ter (PoE2DB, página Minimum Modifier Level). Em item de nível abaixo do mínimo, a moeda é recusada ("o item precisa de nível 70 ou mais"). Até 08/12/2026 o tipo saía da pool inteira (na Perfect Exalted, o arco de nível 82 perdia 3 de 21 famílias, entre elas o Attack Speed; o anel, 7 de 31), e o item de nível baixo dava "pool vazia" |
 | Profanar (ossos) | raro com vaga: põe **1 modificador profanado não revelado**, que ocupa a vaga. Um profanado por item, revelado ou não. O osso depende do grupo da classe: Rings, Amulets e Belts = **Collarbone**; armas = **Jawbone**; o resto (armaduras, Shields, Bucklers, Foci, Quivers) = **Rib**. **Gnawed** só em item de iLvl até 64; **Preserved** sem limite; **Ancient** só dá opções de nível 40 para cima na revelação |
 | Revelar | clicar na linha do profanado no item abre **3 opções**, sem custo, do lado da vaga e de famílias que o item ainda não tem. Saem dos modificadores **comuns** da classe (os mesmos de um Exalted: pelo nível do item e acima do piso do osso) e dos **exclusivos** da profanação (Amanamu, Kurgal, Ulaman; todos de nível 65). O revelado continua profanado (o Omen of Light ainda o tira). Com presságio de lorde, os exclusivos dos outros dois lordes ficam de fora da revelação (poe2wiki, Omen of the Liege) |
 | Altered Collarbone | só em Rings, Amulets e Belts (as classes com a fonte Otherworldly): como o Collarbone, e a revelação também oferece modificadores **Otherworldly** |
@@ -95,8 +105,11 @@ item" vem da prática do jogo; com um modificador de criação no item, se o jog
 bancada) ou troca o modificador antigo pelo novo (a regra "um por item" é das notas da 0.5, citadas no fórum oficial); o número de não revelados do Putrefaction; o osso de cada classe nova (Bucklers, Foci e Quivers
 usam o Rib).
 
-**Sorteio** (`eligible_rows` e `pick_weighted`): entram as linhas com peso, nível ≤ iLvl, nível ≥ mínimo do material, família
-ainda fora do item e vaga no lado (mágico 1 + 1, raro 3 + 3). A chance é o peso dividido pela soma dos pesos. Nos dados de hoje
+**Sorteio** (`eligible_rows` e `pick_weighted`): entram as linhas com peso, nível ≤ iLvl, nível ≥ mínimo do material (ou o
+tier mais alto do tipo, quando nenhum tier dele chega ao mínimo), família ainda fora do item e vaga no lado (mágico 1 + 1,
+raro 3 + 3). A exceção do mínimo é por **tipo** ("Família e tipo", abaixo), porque o texto do PoE2DB fala em "Modifier
+type"; o poe2-craftsim, simulador aberto usado na comparação de 08/12/2026, faz por família. O piso do osso Ancient (40)
+continua cortando sem exceção, porque o PoE2DB não diz se ela vale para a revelação. A chance é o peso dividido pela soma dos pesos. Nos dados de hoje
 os prefixos do arco somam 44755, o mesmo total que o PoE2DB e o Craft of Exile mostravam no estudo de 30/11/2026. O tier T1 é o
 de maior nível do tipo de modificador.
 
@@ -139,7 +152,15 @@ discordam.
 - Material que não sorteia modificador (Divine, Annulment, essência, profanação...) não tem conta.
 - Presságio de outra moeda não muda a conta; combinação inválida de presságios não tem conta (o painel diz por quê).
 - "Usos em média" é 1 dividido pela chance, recomeçando sempre do mesmo item.
-- A conta é refeita só quando a escolha muda (item, material, presságios ou alvos), na própria interface.
+- A conta é refeita só quando a escolha muda (item, material, presságios ou alvos), na própria interface. O item conta
+  também o que está fraturado: até 08/12/2026, desfazer um Fracturing deixava as chances do Chaos com o item de antes.
+- **A aba Pool usa a mesma conta fechada**, linha por linha (`craft_odds::row_chances`), então as duas abas dão o mesmo
+  número: com o Chaos, a pool que sobra depois de tirar um (o lado do Erasure diz o que sai, não o que entra); com o
+  Exalted, o lado do presságio e o Homogenising; com o Omen of Greater Exaltation, a chance do primeiro dos dois. Sem
+  conta fechada (Alchemy, material que não serve agora, nenhum material), a Pool mostra a pool da raridade que o material
+  dá, com o lado do presságio (no Alchemy, o do primeiro dos quatro). Até 08/12/2026 a Pool tinha conta própria: com o
+  Chaos num raro cheio dava 0 em tudo (contava o item antes de o Chaos tirar um), com o Erasure só deixava entrar o lado
+  do presságio, e o Homogenising não mudava nada nela.
 
 ## Gasto e cotações (`crates/gde-core/src/craft_prices.rs`; o pedido em `crates/gde-ui/src/app.rs`, `craft_prices`)
 
@@ -147,11 +168,18 @@ discordam.
   (presságios), Abyss (ossos), Expedition (fluxes), Runes, SoulCores e Idols. A liga é a da checagem de preço; vazia, a
   sugerida (antes, o app pede a lista de ligas ao site de trade e ao poe.ninja). O que sai na rede:
   [../PRIVACIDADE.md](../PRIVACIDADE.md).
-- Os pedidos rodam fora da interface, um depois do outro. A resposta fica no cache em memória do `gde-net` (30 min); nada vai
-  para o disco.
+- Os pedidos rodam fora da interface, um depois do outro. A resposta fica no cache em memória do `gde-net` (30 min),
+  dividido com a checagem de preço, a aba Economia e a busca de upgrade: categoria pedida por outra tela nesse tempo não
+  sai de novo para a rede. Nada vai para o disco.
+- **As cotações se renovam a cada 30 min** (pedido do mantenedor, 08/12/2026; antes, a bancada ficava com as da primeira
+  abertura até o app fechar). Quando elas passam de 30 min, o app pede de novo ao abrir a aba ou, com ela aberta e a
+  janela à vista, sozinho (pelo pulso do app); escondido na bandeja, não pede. As velhas valem até as novas chegarem. O
+  tempo é o mesmo do cache do `gde-net`, então cada renovação sai uma vez para a rede (`PRICES_MAX_AGE` em
+  `crates/gde-ui/src/screens/craft/mod.rs`; teste `as_cotacoes_se_renovam_depois_de_30_min`).
 - Preço em Exalted = preço em Divine × a taxa da categoria. A procura é pelo nome em inglês, sem diferença de maiúscula. O
   gasto soma o que tem preço e conta os usos sem cotação ("N sem cotação").
-- Sem rede, a tela diz "sem cotação", e a próxima abertura da aba Craft pede de novo.
+- Sem rede, a tela diz "sem cotação" (ou fica com as cotações que já tinha), e o app pede de novo na próxima abertura
+  da aba ou, com ela aberta, a cada 5 min.
 - Num pedido de 02/12/2026, o Greater Orb of Transmutation não tinha cotação no poe.ninja.
 
 ## De onde vem cada modificador (aba Pool)
@@ -197,16 +225,21 @@ prática** não foi conferido no jogo.
 
 ## Ícones e figuras
 
-- Os ícones dos materiais vêm do poe.ninja e ficam **dentro do executável** (decisão do autor, 02/12/2026):
-  `assets/icons/ninja/` (576 arquivos) e `assets/icons/misc/` (as 3 alloys que o poe.ninja não lista, do PoE2DB), achados pelo
-  `assets/data/icons.json` (nome em inglês, minúsculo → arquivo). O `build.rs` do `gde-ui` embute tudo de `assets/icons/`.
-  Nada é pedido à internet por eles.
+- Os ícones dos materiais ficam **dentro do executável** (decisão do autor, 02/12/2026), achados pelo
+  `assets/data/icons.json` (nome em inglês, minúsculo → arquivo), em três pastas: `assets/icons/ninja/` (576 arquivos, do
+  poe.ninja), `assets/icons/misc/` (as 3 alloys que o poe.ninja não lista, do PoE2DB) e, desde 04/12/2026,
+  `assets/icons/poe2db/` (1.346 figuras do PoE2DB, a maior parte de itens fora do Craft; para a bancada, trouxeram os
+  materiais que o poe.ninja não lista, como os quatro presságios e os níveis de essência que faltavam). O `build.rs` do
+  `gde-ui` embute tudo de `assets/icons/`. Nada é pedido à internet por eles.
 - A procura (`craft_bench::icon_path`): o nome do material; depois o tipo sem Lesser/Greater/Perfect; no botão do grupo, o
   nível normal primeiro e depois os outros. Alloy sem ícone próprio usa o da Sovereign Alloy.
-- Sem ícone, o material aparece só com o nome (no encaixe, a primeira letra). Hoje faltam, entre outros: vários níveis Lesser
-  e normal das essências, os soquetáveis "Legacy of…", alguns ídolos, runas e núcleos d'alma, e quatro presságios (Omen of
-  Sinistral Alchemy, Omen of Dextral Alchemy, Omen of Greater Annulment, Omen of Homogenising Exaltation).
-- Refazer os ícones: `cargo run -p gde-importar -- icones` (pede ao poe.ninja e só acrescenta).
+- Sem ícone, o material aparece só com o nome (no encaixe, a primeira letra). Em 08/12/2026, em todas as bases das 43
+  classes, só a **Tempered Rune** (nos três níveis) ficava sem ícone, e a Lesser Charging Rune usava o da Charging Rune.
+  Todos os presságios têm ícone. Até 04/12/2026 faltavam vários níveis das essências, os soquetáveis "Legacy of…", alguns
+  ídolos, runas e núcleos d'alma e quatro presságios.
+- Refazer os ícones: `cargo run -p gde-importar -- icones` (pede ao poe.ninja e só acrescenta) e `cargo run -p
+  gde-importar -- figuras` (a lista de itens do site de trade, com a figura do PoE2DB para o que ainda não tem; também só
+  acrescenta).
 - As **figuras das bases** (no cartão do item, no máximo 128 × 152, sem aumentar as pequenas; a pedido do autor, 02/12/2026)
   ficam em `assets/icons/bases/`: 435 WebP, as de todas as 43 classes, do `cdn.poe2db.tw`, baixadas pelo importador do Craft.
 
@@ -273,8 +306,13 @@ formato de arquivo.
 | `rotulo_da_classe_e_o_nome_do_jogo` | `gde-core/src/craft.rs` | **Os dois idiomas do jogo:** toda classe tem nome oficial em português no `names-pt.json`, e o rótulo começa pelo nome oficial em inglês e em português |
 | `toda_classe_revela_prefixo_e_sufixo` | `gde-core/src/craft.rs` | A revelação dá 3 opções de famílias diferentes nos dois lados |
 | `um_modificador_de_criacao_por_item` | `gde-core/src/craft.rs` | Com um modificador de essência no arco, outra Perfect e um Alloy são recusados; sem ele, os dois servem |
+| `o_nivel_minimo_nao_tira_o_tipo_da_pool` · `moeda_com_nivel_minimo_recusa_item_de_nivel_baixo` | `gde-core/src/craft.rs` | Com os mínimos 35, 44, 50 e 70, no arco e no anel, a pool tem os mesmos tipos que sem mínimo, e abaixo do mínimo só o tier mais alto do tipo (o Attack Speed do arco fica na Perfect Exalted, no nível 37); a Perfect Transmutation recusa item de nível 69 e serve no 70, e o osso Ancient não é recusado |
 | `os_soquetes_seguem_a_base` · `os_soquetes_trocam_com_a_base` | `gde-core/src/craft.rs` · `craft_bench.rs` | As bases com "Has 3 Sockets" têm 3; Corona Amulet, Grasping Ring e Stalking Belt têm 1, com os soquetáveis do elmo, das luvas e das botas; as outras bases seguem a classe; trocar a base troca os encaixes e a aba |
 | `toda_aba_moeda_e_fluxo_tem_icone` | `gde-core/src/craft_bench.rs` | Toda aba de material da classe tem ícone |
+| `a_pool_e_as_chances_dao_o_mesmo_numero` | `gde-core/src/craft_bench.rs` | No arco, a aba Pool e a aba Chances dão a mesma chance a cada tipo, com o Chaos (raro cheio, Erasure, Whittling) e com o Homogenising |
+| `o_texto_copiado_segue_o_ctrl_c_do_jogo` | `gde-core/src/craft_bench.rs` | Uma linha de nome no normal, nome e base no raro, o implícito com a faixa e o `Corrupted`, e o leitor do app lê de volta |
+| `a_revelacao_recusa_familia_que_o_item_ja_tem` · `pegar_material_ou_mudar_o_nivel_fecha_a_revelacao` | `gde-core/src/craft.rs` · `gde-ui/src/screens/craft/mod.rs` | A opção velha não entra, e a tela fecha a revelação ao pegar um material ou mudar o iLvl |
+| `desfazer_o_fracturing_refaz_as_chances` | `gde-ui/src/screens/craft/mod.rs` | Depois do Ctrl+Z num Fracturing, as Chances do Chaos são as do item de agora |
 | `cada_tipo_da_familia_tem_a_propria_linha_na_pool` · `o_tier_e_contado_por_tipo` · `o_tipo_no_item_bloqueia_os_irmaos_da_familia` | `gde-core/src/craft.rs` | Família e tipo (acima), com Wands, Amulets, Belts, Body Armours, Staves e Crossbows |
 | `toda_base_do_craft_tem_a_figura` · `todo_nome_do_mapa_tem_o_arquivo_e_todo_arquivo_tem_nome` | `gde-ui/src/game_icons.rs` | Toda base tem a figura em `assets/icons/bases/`, e nenhum arquivo de `assets/icons/` sobra |
 
@@ -291,7 +329,7 @@ Texto novo na tela tem de cumprir os testes dos dicionários: a mesma chave nos 
 | `crates/gde-core/src/craft_bench.rs` | A bancada: materiais por aba, histórico de 200 passos, gasto, cartão do item, listas de origem, ícones, texto copiado |
 | `crates/gde-core/src/craft_odds.rs` | O painel de chances |
 | `crates/gde-core/src/craft_prices.rs` | A conta do gasto com as cotações |
-| `crates/gde-ui/src/screens/craft/` | A tela: `mod.rs` (estado, cabeçalho, rodapé), `materials.rs`, `item_card.rs`, `pool.rs`, `odds.rs` |
+| `crates/gde-ui/src/screens/craft/` | A tela: `mod.rs` (estado, cabeçalho, rodapé), `materials.rs`, `item_card.rs`, `pool.rs`, `odds.rs`, `history.rs` (a aba Histórico) |
 | `crates/gde-ui/src/app.rs` | O pedido das cotações (`craft_prices`) e as teclas Esc e Ctrl+Z |
 | `crates/gde-ui/examples/craft.rs` | Capturas da bancada em PNG, sem janela e sem rede |
 | `scripts/importar-craft-poe2db.py` | O importador dos dados do Craft |
@@ -305,6 +343,10 @@ Texto novo na tela tem de cumprir os testes dos dicionários: a mesma chave nos 
 - **Importar o item do jogo** (Ctrl+C) e **salvar itens**; as abas "Planejador" (calculadora de chance por requisitos),
   "Modificadores" e "Meus itens" do desenho do autor; o simulador de fluxo. O painel de chances cobre só a chance por uso,
   sem requisitos E / OU / NÃO.
+- **Planejador:** o jogador informa a base e os modificadores que quer, e o app diz o caminho mais barato até eles
+  (receitas comparadas por simulação e, depois, a estratégia achada pelo próprio app, incluindo quando recomeçar com base
+  nova). Estudo de 08/12/2026, com as decisões que esperam o mantenedor:
+  [../ESTUDO_PLANEJADOR_CRAFT.md](../ESTUDO_PLANEJADOR_CRAFT.md).
 - Outras classes: Claws, Daggers, Flails, One Hand Axes, One Hand Swords, Two Hand Axes, Two Hand Swords, Traps, Jewels, Life
   Flasks, Mana Flasks, Charms, Waystones, Tablet e Relics.
 
@@ -322,6 +364,12 @@ Os achados na revisão dos documentos (02/12/2026) foram corrigidos no mesmo dia
   parte.
 - As chaves sem uso `craft.class.*` e `craft.keys` saíram dos dicionários.
 
+Os achados na revisão do Craft de 08/12/2026, conferidos rodando o código, foram corrigidos no mesmo dia: a revelação
+que ficava aberta com um material na mão (item com duas da mesma família), a aba Pool com conta própria (o Chaos, o
+Erasure e o Homogenising; ver "Chances"), o "Copiar item" fora do formato do jogo (a base repetida, sem implícitos e sem
+`Corrupted`) e as chances velhas depois de desfazer um Fracturing. Duas regras ficaram em dúvida: ver "O que conferir no
+jogo".
+
 Continua: os Fluxes e os ossos não têm nome em português nos dados (ficam em inglês com o jogo em português). O PoE2DB dá
 "Fluxo Fulgente" e "Fluxo do Vazio"; os outros dois não foram procurados.
 
@@ -329,7 +377,16 @@ Continua: os Fluxes e os ossos não têm nome em português nos dados (ficam em 
 
 Nenhuma regra da bancada foi conferida dentro do jogo. Em especial: o Flux, o Alchemy com presságio de lado, "1 profanado
 por item", a essência ou o Alloy num item que já tem modificador de criação, os encaixes do Corona Amulet, do Grasping
-Ring e do Stalking Belt, o Putrefaction, as combinações de presságios (Sinistral com Dextral recusa a moeda ou desativa o anterior — as
+Ring e do Stalking Belt, o nível mínimo das Greater e Perfect (a exceção por tipo e não por família; a recusa em item de
+nível baixo; se o osso Ancient também tem a exceção), o Putrefaction, as combinações de presságios (Sinistral com Dextral recusa a moeda ou desativa o anterior — as
 fontes discordam —; dois lordes; Putrefaction com Necromancy ou lorde; Light com Greater ou com lado; o presságio de outra
 moeda ficar ativo), o osso e os encaixes das classes novas, a frequência dos exclusivos na revelação e o que as
 influências fazem. Clique e rolagem com a mão: [../TESTES_PENDENTES.md](../TESTES_PENDENTES.md), seção 5.
+
+Duas regras ficaram em dúvida na revisão de 08/12/2026, sem fonte que as resolvesse (o poe2wiki recusa a leitura
+automática):
+
+- **Divine em modificador fraturado:** a bancada rola de novo o valor dele, como o dos outros. No PoE1 o fraturado fica
+  com o valor travado; no PoE2, não conferido.
+- **Whittling com profanado por revelar:** na bancada o não revelado tem nível 0, então o Chaos com o Omen of Whittling
+  tira sempre ele (e as Chances contam igual). Não se sabe que nível o jogo dá ao não revelado, nem se o Chaos o tira.

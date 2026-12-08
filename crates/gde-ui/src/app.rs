@@ -580,7 +580,8 @@ impl App {
     }
 
     /// As cotações do gasto da bancada de Craft: as oito categorias do poe.ninja, na liga da checagem de preço (vazia =
-    /// a sugerida). Roda fora da interface; sem rede, a bancada continua dizendo "sem cotação".
+    /// a sugerida). Roda fora da interface; sem rede, a bancada fica com as que tinha (ou "sem cotação"). Categoria
+    /// pedida há menos de 30 min, por esta ou por outra tela, vem do cache do `gde-net`, sem pedido novo.
     fn craft_prices(&self) -> Task<Message> {
         use gde_core::craft_prices::{CraftPrices, KINDS};
         let net = std::sync::Arc::clone(&self.net);
@@ -1767,8 +1768,9 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                     app.pob.opened(&app.config);
                     Task::none()
                 }
-                // Como o `loadPrices()` do Craft de lá: na primeira vez que a bancada abre, as cotações do gasto.
-                Tab::Craft if app.craft.wants_prices() => app.craft_prices(),
+                // Como o `loadPrices()` do Craft de lá: na primeira vez que a bancada abre, as cotações do gasto; depois,
+                // de novo quando elas passam de 30 min (o pulso também renova, com a aba aberta).
+                Tab::Craft if app.craft.wants_prices(Instant::now(), true) => app.craft_prices(),
                 _ => Task::none(),
             };
             Task::batch([app.follow(), opened])
@@ -2075,7 +2077,17 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             app.craft.tick(Instant::now());
             app.desk.tick(now_ms() as f64);
             app.pob.upgrade.tick();
-            Task::batch([app.follow(), app.price_jobs(), app.pob_jobs(), app.pob_idle()])
+            // As cotações do Craft passam de 30 min com a aba aberta: renova. Só com a janela à vista, para o app
+            // escondido na bandeja não ficar pedindo ao poe.ninja durante a partida.
+            let craft_prices = if app.tab == Tab::Craft
+                && app.main_window().is_some()
+                && app.craft.wants_prices(Instant::now(), false)
+            {
+                app.craft_prices()
+            } else {
+                Task::none()
+            };
+            Task::batch([app.follow(), app.price_jobs(), app.pob_jobs(), app.pob_idle(), craft_prices])
         }
         // Modo captura: espera a tela assentar (fontes e primeiro desenho) e salva o PNG.
         Message::Frame => {
@@ -3288,8 +3300,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// A bancada de Craft virou aba própria em 02/12/2026: saiu das Ferramentas, pede as cotações do gasto só na
-    /// primeira abertura, e o Esc e o Ctrl+Z só valem com ela aberta.
+    /// A bancada de Craft virou aba própria em 02/12/2026: saiu das Ferramentas, pede as cotações do gasto ao abrir
+    /// (e de novo só quando elas passam de 30 min), e o Esc e o Ctrl+Z só valem com ela aberta.
     #[test]
     fn o_craft_e_uma_aba_propria() {
         let (mut app, dir) = app_de_teste("craft-aba");
@@ -3301,7 +3313,7 @@ mod tests {
 
         let _ = update(&mut app, Message::Go(Tab::Craft));
         assert_eq!(app.tab, Tab::Craft);
-        assert!(!app.craft.wants_prices(), "a primeira abertura já pediu as cotações");
+        assert!(!app.craft.wants_prices(Instant::now(), true), "a primeira abertura já pediu as cotações");
         let _ = update(&mut app, Message::Craft(craft::Message::Pick("alchemy".into())));
         let _ = update(&mut app, Message::Craft(craft::Message::Apply));
         assert_eq!(app.craft.steps(), 1);

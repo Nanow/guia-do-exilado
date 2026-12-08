@@ -1,8 +1,9 @@
 # Estudo: simulador de Craft (Craft of Exile 2)
 
 > **Nota (02/12/2026):** este estudo é de 30/11/2026, anterior ao porte do app para Rust, e descreve o Craft of Exile 2
-> daquela data. A bancada que nasceu dele está no app (Ferramentas → Craft, BETA). O que ela faz hoje, de onde vêm os dados
-> e o que falta: [funcionalidades/craft.md](funcionalidades/craft.md).
+> daquela data. A bancada que nasceu dele está no app: começou em Ferramentas → Craft (BETA) e, desde 02/12/2026, é uma aba
+> própria do cabeçalho, sem o BETA. O que ela faz hoje, de onde vêm os dados e o que falta:
+> [funcionalidades/craft.md](funcionalidades/craft.md).
 
 > **Decisões do autor (30/11/2026):** primeira fase só com o **emulador**; itens: corpo, arco, anel, amuleto, cinto, escudo; mostrar o **gasto em preço do poe.ninja** e contar as moedas; fica em **Ferramentas → Craft**; PoE2DB como fonte dos pesos, com cache, **sem aviso de "estimativa"**. O visual **não** deve parecer o do Craft of Exile: três colunas (Materiais · Item atual · Pool), **ícone da moeda grudado no mouse** e clique no item para aplicar (erro visível se não der). Implementação e o que falta: [funcionalidades/craft.md](funcionalidades/craft.md).
 
@@ -12,7 +13,7 @@ na 0.6.0 e foi portada para o app em Rust em 02/12/2026. Leia junto com [funcion
 "Craft básico" e a oficina didática).
 
 > Regra de ouro do projeto: tudo que o simulador mostrar tem que existir **em português e em inglês** (REGRAS 4) e os nomes do jogo seguem o
-> idioma do jogo (PoE2DB). Na época, a aba **Ferramentas → Craft** era um "em breve"; hoje é a bancada de Craft (BETA).
+> idioma do jogo (PoE2DB). Na época, a aba **Ferramentas → Craft** era um "em breve"; hoje a bancada de Craft é uma aba própria do cabeçalho.
 
 ## 1. O que é e como o site se organiza
 

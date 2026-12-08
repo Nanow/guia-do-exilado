@@ -49,6 +49,12 @@ const TOAST_OK: Duration = Duration::from_millis(6000);
 const TOAST_ERR: Duration = Duration::from_millis(4500);
 /// Quanto o modificador novo fica aceso.
 const FLASH: Duration = Duration::from_millis(1400);
+/// De quanto em quanto tempo a bancada renova as cotações do gasto: o mesmo tempo que o `gde-net` guarda cada categoria
+/// do poe.ninja na memória. Assim cada renovação sai uma vez para a rede, e o que outra tela (a checagem de preço, a
+/// Economia) pediu nesse tempo vem do cache, sem pedido novo.
+const PRICES_MAX_AGE: Duration = Duration::from_secs(30 * 60);
+/// Sem cotação (sem rede, ou o poe.ninja fora do ar) e com a aba aberta: quanto esperar para tentar de novo.
+const PRICES_RETRY: Duration = Duration::from_secs(5 * 60);
 
 /// A margem esquerda da faixa do título: a ponta do estandarte pende ali, como nas outras abas.
 const LEFT: f32 = 100.0;
@@ -207,8 +213,13 @@ pub struct State {
     odds_key: String,
     /// As cotações do poe.ninja para o gasto (`None` = ainda não chegaram).
     prices: Option<CraftPrices>,
-    /// O pedido das cotações já saiu.
-    prices_asked: bool,
+    /// Um pedido das cotações está a caminho.
+    prices_pending: bool,
+    /// Quando pedir de novo: [`PRICES_MAX_AGE`] depois da última cotação, [`PRICES_RETRY`] depois de uma resposta vazia.
+    /// `None` = nunca pediu.
+    prices_due: Option<Instant>,
+    /// A última resposta veio vazia (sem rede, ou o poe.ninja fora do ar).
+    prices_failed: bool,
 }
 
 impl Default for State {
@@ -244,7 +255,9 @@ impl Default for State {
             odds: None,
             odds_key: String::new(),
             prices: None,
-            prices_asked: false,
+            prices_pending: false,
+            prices_due: None,
+            prices_failed: false,
         }
     }
 }
@@ -303,6 +316,15 @@ impl State {
         craft::has_effect(&self.omens(), craft::Effect::Echoes)
     }
 
+    /// Material na mão e revelação aberta não andam juntos: abrir a revelação solta o material, e pegar um material
+    /// fecha a revelação. Até 08/12/2026 a revelação ficava aberta, o material mudava o item e as opções velhas
+    /// continuavam clicáveis (uma delas podia ser de uma família que o material acabara de pôr).
+    fn close_reveal_if_holding(&mut self) {
+        if self.selected.is_some() {
+            self.revealing = None;
+        }
+    }
+
     /// Soltar tudo o que dependia do item de antes.
     fn forget(&mut self) {
         self.selected = None;
@@ -314,13 +336,33 @@ impl State {
         self.fresh.clear();
     }
 
-    /// A bancada ainda não tem cotação e ninguém pediu: marca o pedido e diz à raiz para pedir ao poe.ninja.
-    pub fn wants_prices(&mut self) -> bool {
-        if self.prices.is_some() || self.prices_asked {
+    /// Está na hora de pedir as cotações ao poe.ninja: marca o pedido e diz à raiz para pedir. A raiz pergunta ao abrir a
+    /// aba (`opening`) e a cada pulso com a aba aberta.
+    ///
+    /// Pede na primeira vez, e de novo quando a cotação passa de [`PRICES_MAX_AGE`]. Enquanto isso, as cotações velhas
+    /// continuam valendo. Sem resposta, tenta de novo ao abrir a aba ou, com ela aberta, a cada [`PRICES_RETRY`].
+    pub fn wants_prices(&mut self, now: Instant, opening: bool) -> bool {
+        if self.prices_pending {
             return false;
         }
-        self.prices_asked = true;
+        let due = self.prices_due.is_none_or(|due| now >= due);
+        if !due && !(opening && self.prices_failed) {
+            return false;
+        }
+        self.prices_pending = true;
         true
+    }
+
+    /// A resposta do pedido das cotações. Vazia (sem rede), as velhas ficam.
+    fn prices_arrived(&mut self, prices: CraftPrices, now: Instant) {
+        self.prices_pending = false;
+        self.prices_failed = prices.is_empty();
+        if self.prices_failed {
+            self.prices_due = Some(now + PRICES_RETRY);
+        } else {
+            self.prices = Some(prices);
+            self.prices_due = Some(now + PRICES_MAX_AGE);
+        }
     }
 
     /// As cotações, quando já chegaram.
@@ -336,11 +378,7 @@ impl State {
 
     pub fn update(&mut self, message: Message, view: GameView<'_>, now: Instant) -> Action {
         if let Message::Prices(prices) = message {
-            if prices.is_empty() {
-                self.prices_asked = false;
-            } else {
-                self.prices = Some(prices);
-            }
+            self.prices_arrived(prices, now);
             return Action::None;
         }
         let action = self.handle(message, view, now);
@@ -364,7 +402,9 @@ impl State {
     fn odds_key(&self) -> String {
         let (Some(bench), Some(selected)) = (&self.bench, &self.selected) else { return String::new() };
         let item = &bench.item;
-        let uids: Vec<u64> = item.mods.iter().map(|m| m.uid).collect();
+        // O fraturado entra na chave: o Fracturing (e o desfazer dele) muda o que o Chaos pode tirar sem trocar os
+        // uids. Até 08/12/2026, depois do Ctrl+Z num Fracturing, as Chances do Chaos ficavam com o item de antes.
+        let uids: Vec<(u64, bool)> = item.mods.iter().map(|m| (m.uid, m.fractured)).collect();
         let mut targets: Vec<&String> = self.targets.iter().collect();
         targets.sort();
         format!(
@@ -416,6 +456,8 @@ impl State {
                 self.ilvl_text = value.chars().filter(char::is_ascii_digit).take(3).collect();
                 if let (Ok(n), Some(bench)) = (self.ilvl_text.parse::<u32>(), &mut self.bench) {
                     bench.set_ilvl(n);
+                    // As opções da revelação dependem do nível do item.
+                    self.revealing = None;
                 }
             }
             Message::Sockets(n) => {
@@ -432,12 +474,14 @@ impl State {
             Message::Tab(tab) => self.tab = tab,
             Message::Pick(id) => {
                 self.selected = if self.selected.as_deref() == Some(id.as_str()) { None } else { Some(id) };
+                self.close_reveal_if_holding();
             }
             Message::PickGroup(key) => {
                 let group = self.bench.as_ref().and_then(|b| b.materials.groups(self.tab).into_iter().find(|g| g.key == key));
                 if let Some(group) = group {
                     let holding = self.selected.as_deref().is_some_and(|id| group.list.iter().any(|m| m.id == id));
                     self.selected = if holding { None } else { group.main().map(|m| m.id.clone()) };
+                    self.close_reveal_if_holding();
                 }
             }
             Message::Omen(id) => craft::toggle_omen(&mut self.omens, id),
@@ -543,6 +587,8 @@ impl State {
             }
             Ok(applied) => {
                 let lang = mod_lang(view);
+                // O item mudou: opções de revelação sorteadas antes não valem mais.
+                self.revealing = None;
                 self.flash = craft_bench::flashed(&bench.item, &applied);
                 self.fresh = applied.added.iter().map(|m| m.uid).collect();
                 self.flash_until = Some(now + FLASH);
@@ -999,25 +1045,70 @@ mod testes {
         Scene { theme: Theme::default(), dict: Dictionary::new(lang).with_game(names), pace: Pace::POSED, view: GameView { data: dados(), lang, names } }
     }
 
-    /// As cotações do gasto (expansão de 02/12/2026): a bancada pede uma vez; sem rede, pede de novo na próxima
+    /// As cotações do gasto chegam: `chaos` é o preço do Chaos Orb em Divine (0 = resposta vazia, sem rede), com 1
+    /// Divine = 200 Exalted.
+    fn cotacao(state: &mut State, chaos: f64, quando: Instant) {
+        let mut prices = CraftPrices::default();
+        if chaos > 0.0 {
+            prices.add("Currency", Some(200.0), [("Chaos Orb".to_owned(), chaos)]);
+        }
+        state.update(Message::Prices(prices), jogo(GameNames::En), quando);
+    }
+
+    fn chaos_em_exalted(state: &State) -> Option<f64> {
+        state.prices().and_then(|prices| prices.ex_of("Chaos Orb"))
+    }
+
+    /// As cotações do gasto (expansão de 02/12/2026): a bancada pede ao abrir; sem rede, pede de novo na próxima
     /// abertura; com preço, o material e o gasto saem em Exalted.
     #[test]
     fn as_cotacoes_do_gasto() {
         let mut state = State::default();
-        assert!(state.wants_prices(), "a primeira abertura pede");
-        assert!(!state.wants_prices(), "não pede duas vezes");
-        manda(&mut state, Message::Prices(CraftPrices::default()));
+        let agora = Instant::now();
+        assert!(state.wants_prices(agora, true), "a primeira abertura pede");
+        assert!(!state.wants_prices(agora, true), "não pede duas vezes");
+        cotacao(&mut state, 0.0, agora);
         assert!(state.prices().is_none());
-        assert!(state.wants_prices(), "sem rede, a próxima abertura pede de novo");
-        let mut prices = CraftPrices::default();
-        prices.add("Currency", Some(200.0), [("Chaos Orb".to_owned(), 0.05)]);
-        manda(&mut state, Message::Prices(prices));
-        assert!(!state.wants_prices(), "com preço, não pede mais");
+        assert!(state.wants_prices(agora, true), "sem rede, a próxima abertura pede de novo");
+        cotacao(&mut state, 0.05, agora);
+        assert!(!state.wants_prices(agora, true), "com preço, não pede de novo logo");
         let dict = Dictionary::new(UiLang::PtBr).with_game(GameNames::Pt);
         assert_eq!(state.price_text("Chaos Orb", 3, dict, jogo(GameNames::Pt)).as_deref(), Some("30 Exaltado"));
         let dict = Dictionary::new(UiLang::En);
         assert_eq!(state.price_text("Chaos Orb", 1, dict, jogo(GameNames::En)).as_deref(), Some("10 Exalted"));
         assert_eq!(state.price_text("Mirror of Kalandra", 1, dict, jogo(GameNames::En)), None);
+    }
+
+    /// A cotação passa de 30 min: a bancada pede de novo (no pulso, com a aba aberta, ou ao abrir a aba), e a velha
+    /// vale até a nova chegar. Sem rede, fica a velha, e o pulso tenta de novo a cada 5 min (pedido do mantenedor,
+    /// 08/12/2026).
+    #[test]
+    fn as_cotacoes_se_renovam_depois_de_30_min() {
+        let segundo = Duration::from_secs(1);
+        let mut state = State::default();
+        let inicio = Instant::now();
+        assert!(state.wants_prices(inicio, true));
+        cotacao(&mut state, 0.05, inicio);
+
+        let quase = inicio + PRICES_MAX_AGE - segundo;
+        assert!(!state.wants_prices(quase, false), "antes de 30 min, o pulso não pede");
+        assert!(!state.wants_prices(quase, true), "nem a abertura da aba");
+
+        let vencida = inicio + PRICES_MAX_AGE;
+        assert!(state.wants_prices(vencida, false), "com 30 min, o pulso pede");
+        assert!(!state.wants_prices(vencida, true), "um pedido por vez");
+        assert_eq!(chaos_em_exalted(&state), Some(10.0), "a velha vale até a nova chegar");
+
+        cotacao(&mut state, 0.0, vencida);
+        assert_eq!(chaos_em_exalted(&state), Some(10.0), "sem rede, fica a velha");
+        assert!(!state.wants_prices(vencida + PRICES_RETRY - segundo, false), "o pulso espera 5 min");
+        let de_novo = vencida + PRICES_RETRY;
+        assert!(state.wants_prices(de_novo, false), "e tenta de novo");
+
+        cotacao(&mut state, 0.1, de_novo);
+        assert_eq!(chaos_em_exalted(&state), Some(20.0), "a nova toma o lugar da velha");
+        assert!(!state.wants_prices(de_novo + PRICES_MAX_AGE - segundo, false));
+        assert!(state.wants_prices(de_novo + PRICES_MAX_AGE, true), "e o ciclo recomeça");
     }
 
     #[test]
@@ -1196,6 +1287,36 @@ mod testes {
         assert!(state.toast.as_ref().is_some_and(|t| t.ok));
     }
 
+    /// A revelação não fica aberta com um material na mão: as opções eram sorteadas para o item de antes, e um
+    /// Exalted aplicado por baixo dela podia trazer a família de uma delas (o defeito de 08/12/2026).
+    #[test]
+    fn pegar_material_ou_mudar_o_nivel_fecha_a_revelacao() {
+        let mut state = State::default();
+        manda(&mut state, Message::Pick("alchemy".into()));
+        manda(&mut state, Message::Apply);
+        manda(&mut state, Message::Pick("annul".into()));
+        manda(&mut state, Message::Apply);
+        let osso = bancada(&state).materials.bones[1].id.clone();
+        manda(&mut state, Message::Pick(osso));
+        manda(&mut state, Message::Apply);
+        assert!(bancada(&state).unrevealed(), "{:?}", state.toast);
+
+        manda(&mut state, Message::OpenReveal);
+        assert!(state.revealing.is_some());
+        manda(&mut state, Message::Pick("exalt".into()));
+        assert!(state.revealing.is_none(), "pegar a moeda fecha a revelação");
+        manda(&mut state, Message::Cancel);
+
+        manda(&mut state, Message::OpenReveal);
+        manda(&mut state, Message::PickGroup("Exalt".into()));
+        assert!(state.revealing.is_none(), "pela linha do material também");
+        manda(&mut state, Message::Cancel);
+
+        manda(&mut state, Message::OpenReveal);
+        manda(&mut state, Message::Ilvl("60".into()));
+        assert!(state.revealing.is_none(), "o nível do item muda as opções");
+    }
+
     #[test]
     fn trocar_de_classe_de_base_nivel_e_soquete() {
         let mut state = State::default();
@@ -1295,6 +1416,25 @@ mod testes {
         assert!(state.targets.is_empty());
         manda(&mut state, Message::Class("Rings".into()));
         assert!(state.odds.is_none() && state.targets.is_empty(), "outra classe, outra conta");
+    }
+
+    /// Desfazer um Fracturing não muda os uids, mas muda o que o Chaos pode tirar: as chances são refeitas. Até
+    /// 08/12/2026 ficavam as do item fraturado.
+    #[test]
+    fn desfazer_o_fracturing_refaz_as_chances() {
+        let mut state = State::default();
+        manda(&mut state, Message::Pick("alchemy".into()));
+        manda(&mut state, Message::Apply);
+        manda(&mut state, Message::Pick("fracture".into()));
+        manda(&mut state, Message::Apply);
+        assert!(bancada(&state).item.mods.iter().any(|m| m.fractured), "{:?}", state.toast);
+        manda(&mut state, Message::Pick("chaos".into()));
+        let fraturado = state.odds.clone().expect("o Chaos serve");
+        manda(&mut state, Message::Undo);
+        let chaos = bancada(&state).materials.find("chaos").cloned().unwrap();
+        let agora = bancada(&state).odds(&chaos, &[], &state.targets);
+        assert_ne!(Some(fraturado), agora, "o item mudou, a conta também");
+        assert_eq!(state.odds, agora, "as chances são as do item de agora");
     }
 
     /// Todas as abas de material, as três da direita e as de origem desenham, nos dois idiomas, com o jogo nos dois

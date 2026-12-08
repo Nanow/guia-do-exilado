@@ -1536,6 +1536,16 @@ pub fn apply(
             } else if src.rarity != Rarity::Magic {
                 return fail("craft.err.needMagic");
             }
+            // Desde o patch 0.5, um modificador de criação por item, e essência, Perfect e alloy disputam a mesma vaga
+            // (as notas do patch, citadas no fórum oficial). Não conferido no jogo se ele recusa a moeda ou troca o
+            // modificador de criação antigo: a bancada recusa.
+            if src
+                .mods
+                .iter()
+                .any(|modificador| modificador.src == ModSource::Essence)
+            {
+                return fail("craft.err.hasCrafted");
+            }
             if item
                 .mods
                 .iter()
@@ -2743,6 +2753,62 @@ mod testes {
             apply(&novo_item(&data), &data, &escolhido, &[], &mut rnd).key(),
             Some("craft.err.needRare")
         );
+    }
+
+    #[test]
+    fn um_modificador_de_criacao_por_item() {
+        let data = arco();
+        let mut rnd = lcg();
+        // Material com o modificador garantido de uma família que o item ainda não tem.
+        let livre = |item: &CraftItem, material: &Material| {
+            material.row.as_ref().is_some_and(|linha| {
+                linha.lvl <= item.ilvl
+                    && !item
+                        .mods
+                        .iter()
+                        .any(|modificador| modificador.row.fam == linha.fam)
+            })
+        };
+        let perfect_que_serve = |item: &CraftItem| {
+            essence_materials(&data)
+                .into_iter()
+                .find(|material| material.tier == MatTier::Perfect && livre(item, material))
+                .expect("o arco tem Perfect que serve")
+        };
+
+        let raro = usar(&novo_item(&data), &data, moeda("alchemy"), &[], &mut rnd);
+        let com_essencia = usar(&raro, &data, &perfect_que_serve(&raro), &[], &mut rnd);
+        assert!(com_essencia
+            .mods
+            .iter()
+            .any(|modificador| modificador.src == ModSource::Essence));
+
+        // Outra Perfect e um alloy, de famílias que o item não tem: a vaga de criação já está ocupada.
+        let outra = perfect_que_serve(&com_essencia);
+        let alloy = alloy_materials(&data)
+            .into_iter()
+            .find(|material| livre(&com_essencia, material))
+            .expect("o arco tem alloy que serve");
+        for material in [&outra, &alloy] {
+            assert_eq!(
+                apply(&com_essencia, &data, material, &[], &mut rnd).key(),
+                Some("craft.err.hasCrafted"),
+                "{}",
+                material.name
+            );
+        }
+
+        // Sem o modificador de essência, os dois voltam a servir.
+        let mut sem = com_essencia.clone();
+        sem.mods
+            .retain(|modificador| modificador.src != ModSource::Essence);
+        for material in [&outra, &alloy] {
+            assert!(
+                apply(&sem, &data, material, &[], &mut rnd).is_ok(),
+                "{}",
+                material.name
+            );
+        }
     }
 
     #[test]

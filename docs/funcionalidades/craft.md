@@ -62,15 +62,21 @@ item, análise) e a faixa do gasto.
    do jogo ou em inglês, em todos os tiers do tipo, e pelo nome da tag), filtro de prefixo e sufixo e as listas de origem (abaixo). O que é
    "tipo" está em "Família e tipo", abaixo. **Histórico**: cada passo, do mais novo para o mais
    velho, com o material e o que ele fez no item (o que entrou, o que saiu, a raridade nova, os valores rerrolados, a runa).
-7. A faixa de baixo é o **gasto**: cada material usado, com o ícone, a quantidade e o preço, e o total em Exalted ≈ Divine
-   (o nome do jogo sem "Orb", no idioma do jogo: Exaltado e Divino em português).
+7. A faixa de baixo é o **gasto**: cada material usado, com o ícone, a quantidade e o preço, e o total na moeda escolhida
+   ao lado das subabas (abaixo), com o Divine de referência (ou o Exalted, quando o total já está em Divine). O nome é o
+   do jogo sem "Orb", no idioma do jogo: Exaltado e Divino em português.
 
 Material que não serve para o item agora fica apagado, com o **motivo escrito embaixo do nome**. Quando nenhum serve e o motivo
 é o mesmo para todos (os encaixes cheios, por exemplo), ele aparece uma vez só, em cima da lista.
 
 ## Planejador (subaba, desde 08/12/2026)
 
-Logo abaixo do menu, o controle **Bancada / Planejador** troca de subaba. A bancada fica como está; o Planejador é uma
+Logo abaixo do menu, o controle **Bancada / Planejador** troca de subaba. Ao lado dele, três ícones (Divine, Exalted e
+Chaos, com o nome ao passar o mouse) escolhem a **moeda dos valores** das duas subabas, desde 08/12/2026, a pedido do
+mantenedor: o preço de cada material, o gasto, o custo das receitas e o do melhor caminho. As contas são sempre em
+Exalted; a troca é só na tela, pelas cotações do poe.ninja (o Divine pela taxa, o Chaos pelo preço do Chaos Orb). Sem a
+cotação da moeda escolhida, os valores ficam em Exalted, com aviso. A escolha vale até fechar o app (não vai para o
+`config.json`), e o Exalted é o padrão. A bancada fica como está; o Planejador é uma
 função a mais, com o seu próprio item (o colado), sem seletor de tipo, base e iLvl. O estudo, com as decisões do
 mantenedor: [../ESTUDO_PLANEJADOR_CRAFT.md](../ESTUDO_PLANEJADOR_CRAFT.md). **Nada disto foi usado dentro do jogo**; na
 tela, só pelos testes e pelo modo captura (abaixo).
@@ -98,11 +104,8 @@ tela, só pelos testes e pelo modo captura (abaixo).
    material usado (com os presságios dele), cada base nova e cada nova sorteada das opções da revelação. Trocar a
    prioridade reordena a tabela das receitas na hora (cada receita já tem os dois números), com o aviso de que cada
    receita escolheu a versão das moedas (normal, Greater, Perfect) pela prioridade de antes; o melhor caminho é achado
-   para a prioridade da conta, e a vista avisa quando a escolhida é outra. **Valores em**: Divine, Exalted ou Chaos. As
-   contas são sempre em Exalted; a troca é só na tela, pelas cotações da bancada (o Divine pela taxa do poe.ninja, o
-   Chaos pelo preço do Chaos Orb). Sem a cotação da moeda escolhida, os valores ficam em Exalted, com aviso. A escolha
-   vale até fechar o app (não vai para o `config.json`). Os campos de preço (base e materiais sem cotação) continuam em
-   Exalted.
+   para a prioridade da conta, e a vista avisa quando a escolhida é outra. Os valores saem na moeda escolhida ao lado das
+   subabas (acima); os campos de preço (base e materiais sem cotação) continuam em Exalted.
 4. **Preço da base nova**, opcional: vazio, a base não tem valor (entra como 0 e não vira "sem cotação"); com um número,
    cada base nova entra no custo por ele.
 5. **Calcular** roda as contas **fora da interface**, uma de cada vez, com progresso e **Cancelar**; mudar um alvo ou um

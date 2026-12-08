@@ -27,7 +27,9 @@ use gde_core::craft_prices::CraftPrices;
 use gde_core::data::NameKind;
 use gde_core::{Dictionary, GameView};
 
-use super::{amount, base_name, frame, mat_name, mod_lang, named_icon, note, orb_word, panel_title, shown, tag_chips, Choice, Message as Up};
+use super::{
+    amount, base_name, frame, mat_name, mod_lang, named_icon, note, orb_word, panel_title, shown, tag_chips, Choice, Message as Up, Money, Unit,
+};
 use crate::motion::{self, Look, Pace};
 use crate::theme::{self as tk, Fs, Theme};
 use crate::widgets::{self, Icon, Touch};
@@ -64,71 +66,6 @@ impl View {
     }
 }
 
-/// A moeda em que os valores aparecem. As contas são em Exalted; a troca é só na tela, pelas cotações da bancada.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum Unit {
-    Divine,
-    #[default]
-    Exalted,
-    Chaos,
-}
-
-impl Unit {
-    const ALL: [Self; 3] = [Self::Divine, Self::Exalted, Self::Chaos];
-
-    /// O nome oficial em inglês.
-    const fn orb(self) -> &'static str {
-        match self {
-            Self::Divine => "Divine Orb",
-            Self::Exalted => "Exalted Orb",
-            Self::Chaos => "Chaos Orb",
-        }
-    }
-
-    /// Quantos Exalted vale uma desta moeda (`None` = sem cotação).
-    fn per(self, prices: Option<&CraftPrices>) -> Option<f64> {
-        let per = match self {
-            Self::Exalted => Some(1.0),
-            Self::Divine => prices.and_then(CraftPrices::ex_per_divine),
-            Self::Chaos => prices.and_then(|p| p.ex_of("Chaos Orb")),
-        };
-        per.filter(|p| p.is_finite() && *p > 0.0)
-    }
-}
-
-/// Como os valores aparecem: a moeda escolhida (ou o Exalted, quando ela não tem cotação) e quantos Exalted ela vale.
-#[derive(Debug, Clone)]
-struct Money {
-    per: f64,
-    orb: String,
-    /// A moeda escolhida não tem cotação: os valores ficam em Exalted.
-    fell_back: bool,
-}
-
-impl Money {
-    fn new(unit: Unit, view: GameView<'_>, prices: Option<&CraftPrices>) -> Self {
-        match unit.per(prices) {
-            Some(per) => Self { per, orb: orb_word(view, unit.orb()), fell_back: false },
-            None => Self { per: 1.0, orb: orb_word(view, Unit::Exalted.orb()), fell_back: unit != Unit::Exalted },
-        }
-    }
-
-    /// O número na moeda escolhida (de um valor em Exalted).
-    fn number(&self, dict: Dictionary, ex: f64) -> String {
-        amount(dict, ex / self.per)
-    }
-
-    /// "≈ 12 Exaltado".
-    fn about(&self, dict: Dictionary, ex: f64) -> String {
-        format!("≈ {} {}", self.number(dict, ex), self.orb)
-    }
-
-    /// "12 Exaltado".
-    fn exact(&self, dict: Dictionary, ex: f64) -> String {
-        format!("{} {}", self.number(dict, ex), self.orb)
-    }
-}
-
 /// "≈ 34 passos".
 fn moves_text(dict: Dictionary, moves: f64) -> String {
     dict.tp("plan.movesN", &[("n", &amount(dict, moves))])
@@ -157,8 +94,6 @@ pub enum Message {
     Cancel,
     /// O que a conta procura: o mais barato ou o de menos passos.
     Priority(Priority),
-    /// A moeda em que os valores aparecem.
-    Unit(Unit),
     View(View),
     /// Abre ou fecha os passos de uma receita (pela chave dela).
     Open(String),
@@ -250,7 +185,6 @@ pub struct Planner {
     typed: Vec<(String, String)>,
     /// O que a conta procura. A tabela das receitas troca de ordem na hora; o melhor caminho pede outra conta.
     priority: Priority,
-    unit: Unit,
     view: View,
     open: Option<String>,
     gen: u64,
@@ -350,7 +284,6 @@ impl Planner {
                 self.priority = priority;
                 craft_plan::rank(&mut self.results, priority);
             }
-            Message::Unit(unit) => self.unit = unit,
             Message::View(pane) => self.view = pane,
             Message::Open(key) => {
                 self.open = if self.open.as_deref() == Some(key.as_str()) { None } else { Some(key) };
@@ -582,7 +515,15 @@ impl Planner {
 
     // ───────────────────────────── o desenho ─────────────────────────────
 
-    pub fn view<'a>(&'a self, theme: Theme, dict: Dictionary, pace: Pace, view: GameView<'_>, prices: Option<&CraftPrices>) -> Element<'a, Up> {
+    pub fn view<'a>(
+        &'a self,
+        theme: Theme,
+        dict: Dictionary,
+        pace: Pace,
+        view: GameView<'_>,
+        prices: Option<&CraftPrices>,
+        unit: Unit,
+    ) -> Element<'a, Up> {
         let mut title = Column::new()
             .spacing(theme.px(2.0))
             .push(text(dict.t("plan.title")).font(tk::title_font()).size(theme.fs(Fs::Xl)).color(tk::TITLE));
@@ -604,7 +545,7 @@ impl Planner {
         .style(widgets::slim_rail)
         .width(Length::Fixed(theme.px(LEFT_WIDTH)))
         .height(Length::Fill);
-        let body = row![left, self.results_panel(theme, dict, pace, view, prices)].spacing(theme.px(16.0)).height(Length::Fill);
+        let body = row![left, self.results_panel(theme, dict, pace, view, prices, unit)].spacing(theme.px(16.0)).height(Length::Fill);
         column![
             head,
             widgets::hairline(tk::with_alpha(tk::LINE, 0.7)),
@@ -863,7 +804,7 @@ impl Planner {
             Some(_) => dict.t("plan.baseHintPriced"),
             None => dict.t("plan.baseHint"),
         };
-        // A prioridade da conta e a moeda dos valores.
+        // A prioridade da conta.
         let priorities: Vec<(String, Up)> =
             Priority::ALL.iter().map(|&p| (dict.t(p.key()), Up::Plan(Message::Priority(p)))).collect();
         let chosen = Priority::ALL.iter().position(|&p| p == self.priority);
@@ -871,16 +812,11 @@ impl Planner {
             Priority::Cost => dict.t("plan.priority.costHint"),
             Priority::Steps => dict.t("plan.priority.stepsHint"),
         };
-        let units: Vec<(String, Up)> = Unit::ALL.iter().map(|&u| (orb_word(view, u.orb()), Up::Plan(Message::Unit(u)))).collect();
-        let unit_chosen = Unit::ALL.iter().position(|&u| u == self.unit);
         let mut foot = Column::new()
             .spacing(theme.px(6.0))
             .push(note(theme, dict.t("plan.priority"), tk::MUTED))
             .push(widgets::segmented(theme, pace, PICKER_WIDTH, priorities, chosen))
             .push(note(theme, priority_hint, tk::MUTED))
-            .push(Space::new().height(theme.px(6.0)))
-            .push(note(theme, dict.t("plan.totalIn"), tk::MUTED))
-            .push(widgets::segmented(theme, pace, PICKER_WIDTH, units, unit_chosen))
             .push(Space::new().height(theme.px(6.0)))
             .push(note(theme, dict.t("plan.basePrice"), tk::MUTED))
             .push(price)
@@ -1078,7 +1014,15 @@ impl Planner {
     }
 
     /// A coluna da direita: as abas Receitas e Melhor caminho.
-    fn results_panel<'a>(&'a self, theme: Theme, dict: Dictionary, pace: Pace, view: GameView<'_>, prices: Option<&CraftPrices>) -> Element<'a, Up> {
+    fn results_panel<'a>(
+        &'a self,
+        theme: Theme,
+        dict: Dictionary,
+        pace: Pace,
+        view: GameView<'_>,
+        prices: Option<&CraftPrices>,
+        unit: Unit,
+    ) -> Element<'a, Up> {
         let tabs = View::ALL.iter().fold(Row::new().spacing(theme.px(22.0)).height(Length::Fill), |line, pane| {
             let active = *pane == self.view;
             let face = text(tk::spaced(&dict.t(pane.label_key()).to_uppercase()))
@@ -1113,8 +1057,8 @@ impl Planner {
             .align_y(iced::Alignment::Center)
             .height(Length::Fill);
         let body = match self.view {
-            View::Recipes => self.recipes_view(theme, dict, view, prices),
-            View::Best => self.best_view(theme, dict, view, prices),
+            View::Recipes => self.recipes_view(theme, dict, view, prices, unit),
+            View::Best => self.best_view(theme, dict, view, prices, unit),
         };
         let body = motion::reveal(pace, motion::key(self.view.label_key()), body).rise(theme.px(10.0)).veil(tk::PANEL);
         frame(theme, head.into(), super::scroll(theme, body.into()), None)
@@ -1140,7 +1084,7 @@ impl Planner {
         lines
     }
 
-    fn recipes_view<'a>(&'a self, theme: Theme, dict: Dictionary, view: GameView<'_>, prices: Option<&CraftPrices>) -> Element<'a, Up> {
+    fn recipes_view<'a>(&'a self, theme: Theme, dict: Dictionary, view: GameView<'_>, prices: Option<&CraftPrices>, unit: Unit) -> Element<'a, Up> {
         if self.pasted.is_none() {
             return self.empty_state(theme, dict);
         }
@@ -1154,7 +1098,7 @@ impl Planner {
             }
             return page.into();
         }
-        let money = Money::new(self.unit, view, prices);
+        let money = Money::new(unit, view, prices);
         // A melhor pela prioridade: a primeira da ordem, que já põe as incompletas e as sem cotação no fim.
         if let Some(best) = self.results.first().filter(|r| r.complete() && r.unpriced.is_empty()) {
             let mean = best.mean.unwrap_or(0.0);
@@ -1179,8 +1123,8 @@ impl Planner {
             page = page.push(highlight(theme, top.into(), tk::COPPER_DIM));
         }
         page = page.push(note(theme, dict.tp("plan.unit", &[("orb", &money.orb)]), tk::MUTED));
-        if money.fell_back {
-            page = page.push(note(theme, dict.tp("plan.unitMissing", &[("orb", &orb_word(view, self.unit.orb())), ("ex", &money.orb)]), tk::WARN));
+        if let Some(missing) = money.missing(dict, view) {
+            page = page.push(note(theme, missing, tk::WARN));
         }
 
         let header = table_row(
@@ -1433,7 +1377,7 @@ impl Planner {
     }
 
     /// O melhor caminho: continuar ou recomeçar, o medido e o caminho principal com os "se".
-    fn best_view<'a>(&'a self, theme: Theme, dict: Dictionary, view: GameView<'_>, prices: Option<&CraftPrices>) -> Element<'a, Up> {
+    fn best_view<'a>(&'a self, theme: Theme, dict: Dictionary, view: GameView<'_>, prices: Option<&CraftPrices>, unit: Unit) -> Element<'a, Up> {
         if self.pasted.is_none() {
             return self.empty_state(theme, dict);
         }
@@ -1449,7 +1393,7 @@ impl Planner {
             }
             Some(Ok(best)) => best,
         };
-        let money = Money::new(self.unit, view, prices);
+        let money = Money::new(unit, view, prices);
         let steps_first = best.priority == Priority::Steps;
         // O número grande de cada opção é o que a prioridade da conta olha; o outro vai embaixo.
         let measure = |cost: Option<f64>, moves: Option<f64>| -> (Option<String>, Option<String>) {
@@ -1518,8 +1462,8 @@ impl Planner {
         if best.priority != self.priority {
             page = page.push(note(theme, dict.tp("plan.best.otherPriority", &[("p", &dict.t(best.priority.key()))]), tk::WARN));
         }
-        if money.fell_back {
-            page = page.push(note(theme, dict.tp("plan.unitMissing", &[("orb", &orb_word(view, self.unit.orb())), ("ex", &money.orb)]), tk::WARN));
+        if let Some(missing) = money.missing(dict, view) {
+            page = page.push(note(theme, missing, tk::WARN));
         }
 
         // O medido.
@@ -2059,9 +2003,8 @@ mod testes {
             let sem = Money::new(Unit::Divine, view, None);
             assert!(sem.fell_back && (sem.per - 1.0).abs() < 1e-9);
             assert!(!Money::new(Unit::Exalted, view, None).fell_back);
-            let mut planner = Planner::default();
-            let _ = planner.update(Message::Unit(Unit::Chaos), view, None);
-            assert_eq!(planner.unit, Unit::Chaos);
+            assert!(sem.missing(Dictionary::new(gde_core::UiLang::En), view).is_some());
+            assert!(divine.missing(Dictionary::new(gde_core::UiLang::En), view).is_none());
         });
     }
 

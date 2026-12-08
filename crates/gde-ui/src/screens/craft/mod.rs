@@ -134,6 +134,79 @@ impl Sub {
     }
 }
 
+/// A moeda em que os valores aparecem, na Bancada e no Planejador (o seletor de ícones ao lado das subabas). As
+/// contas são em Exalted; a troca é só na tela, pelas cotações do poe.ninja.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Unit {
+    Divine,
+    #[default]
+    Exalted,
+    Chaos,
+}
+
+impl Unit {
+    pub const ALL: [Self; 3] = [Self::Divine, Self::Exalted, Self::Chaos];
+
+    /// O nome oficial em inglês.
+    const fn orb(self) -> &'static str {
+        match self {
+            Self::Divine => "Divine Orb",
+            Self::Exalted => "Exalted Orb",
+            Self::Chaos => "Chaos Orb",
+        }
+    }
+
+    /// Quantos Exalted vale uma desta moeda (`None` = sem cotação).
+    fn per(self, prices: Option<&CraftPrices>) -> Option<f64> {
+        let per = match self {
+            Self::Exalted => Some(1.0),
+            Self::Divine => prices.and_then(CraftPrices::ex_per_divine),
+            Self::Chaos => prices.and_then(|p| p.ex_of("Chaos Orb")),
+        };
+        per.filter(|p| p.is_finite() && *p > 0.0)
+    }
+}
+
+/// Como os valores aparecem: a moeda escolhida (ou o Exalted, quando ela não tem cotação) e quantos Exalted ela vale.
+#[derive(Debug, Clone)]
+struct Money {
+    /// A moeda escolhida (a do seletor, mesmo sem cotação).
+    unit: Unit,
+    per: f64,
+    orb: String,
+    /// A moeda escolhida não tem cotação: os valores ficam em Exalted.
+    fell_back: bool,
+}
+
+impl Money {
+    fn new(unit: Unit, view: GameView<'_>, prices: Option<&CraftPrices>) -> Self {
+        match unit.per(prices) {
+            Some(per) => Self { unit, per, orb: orb_word(view, unit.orb()), fell_back: false },
+            None => Self { unit, per: 1.0, orb: orb_word(view, Unit::Exalted.orb()), fell_back: unit != Unit::Exalted },
+        }
+    }
+
+    /// O número na moeda escolhida (de um valor em Exalted).
+    fn number(&self, dict: Dictionary, ex: f64) -> String {
+        amount(dict, ex / self.per)
+    }
+
+    /// "≈ 12 Exaltado".
+    fn about(&self, dict: Dictionary, ex: f64) -> String {
+        format!("≈ {} {}", self.number(dict, ex), self.orb)
+    }
+
+    /// "12 Exaltado".
+    fn exact(&self, dict: Dictionary, ex: f64) -> String {
+        format!("{} {}", self.number(dict, ex), self.orb)
+    }
+
+    /// "Sem a cotação de Divino: os valores ficam em Exaltado." (`None` quando a moeda escolhida tem cotação).
+    fn missing(&self, dict: Dictionary, view: GameView<'_>) -> Option<String> {
+        self.fell_back.then(|| dict.tp("plan.unitMissing", &[("orb", &orb_word(view, self.unit.orb())), ("ex", &self.orb)]))
+    }
+}
+
 /// As teclas da aba, que a janela principal repassa quando nenhum campo as usou e a aba está aberta.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Key {
@@ -186,6 +259,8 @@ pub enum Message {
     Prices(CraftPrices),
     /// Troca a subaba (Bancada ou Planejador).
     Sub(Sub),
+    /// Troca a moeda em que os valores aparecem (na Bancada e no Planejador).
+    Unit(Unit),
     /// Mensagem do Planejador.
     Plan(planner::Message),
 }
@@ -263,6 +338,8 @@ pub struct State {
     prices_failed: bool,
     /// A subaba aberta.
     sub: Sub,
+    /// A moeda dos valores, na Bancada e no Planejador.
+    unit: Unit,
     planner: planner::Planner,
 }
 
@@ -303,6 +380,7 @@ impl Default for State {
             prices_due: None,
             prices_failed: false,
             sub: Sub::Bench,
+            unit: Unit::default(),
             planner: planner::Planner::default(),
         }
     }
@@ -448,10 +526,16 @@ impl State {
         self.prices.as_ref()
     }
 
-    /// O preço de `n` unidades de um material, em Exalted (o nome do jogo sem "Orb"), quando o poe.ninja cota.
+    /// O preço de `n` unidades de um material na moeda escolhida (o nome do jogo sem "Orb"), quando o poe.ninja cota.
     fn price_text(&self, name: &str, n: u32, dict: Dictionary, view: GameView<'_>) -> Option<String> {
-        let ex = self.prices()?.ex_of(name)?;
-        Some(format!("{} {}", amount(dict, ex * f64::from(n)), orb_word(view, "Exalted Orb")))
+        let prices = self.prices()?;
+        let ex = prices.ex_of(name)?;
+        Some(Money::new(self.unit, view, Some(prices)).exact(dict, ex * f64::from(n)))
+    }
+
+    /// A moeda dos valores, com as cotações que já chegaram.
+    fn money(&self, view: GameView<'_>) -> Money {
+        Money::new(self.unit, view, self.prices())
     }
 
     pub fn update(&mut self, message: Message, view: GameView<'_>, now: Instant) -> Action {
@@ -685,6 +769,7 @@ impl State {
             }
             Message::ClearTargets => self.targets.clear(),
             Message::Sub(sub) => self.sub = sub,
+            Message::Unit(unit) => self.unit = unit,
             // Atendidas em `update`, antes de chegar aqui.
             Message::Prices(_) | Message::Plan(_) => {}
         }
@@ -768,6 +853,36 @@ impl State {
         self.sub
     }
 
+    /// O seletor da moeda dos valores, ao lado das subabas: o ícone de cada moeda, com o nome ao passar o mouse. Vale
+    /// para a Bancada e para o Planejador.
+    fn unit_picker<'a>(&self, theme: Theme, pace: Pace, dict: Dictionary, view: GameView<'_>) -> Element<'a, Message> {
+        let options = Unit::ALL
+            .iter()
+            .map(|&unit| {
+                let chosen = unit == self.unit;
+                let word = orb_word(view, unit.orb());
+                let names = craft_bench::material_icon_names(unit.orb());
+                let face: Element<'a, Message> = match craft_bench::icon_path(&view.data.icons, names.iter().map(String::as_str))
+                    .and_then(crate::game_icons::by_path)
+                {
+                    Some(handle) => iced::widget::image(handle)
+                        .width(Length::Fixed(theme.px(26.0)))
+                        .height(Length::Fixed(theme.px(26.0)))
+                        .opacity(if chosen { 1.0 } else { tk::UNCHOSEN })
+                        .into(),
+                    // Sem o ícone, o nome da moeda.
+                    None => text(word.clone())
+                        .font(tk::body_font())
+                        .size(theme.fs(Fs::Xs))
+                        .color(if chosen { tk::FORGE_TEXT } else { tk::TEXT_2 })
+                        .into(),
+                };
+                (face, dict.tp("craft.unit", &[("orb", &word)]), Message::Unit(unit))
+            })
+            .collect();
+        widgets::icon_segmented(theme, pace, options, Unit::ALL.iter().position(|&unit| unit == self.unit))
+    }
+
     pub fn view<'a>(&'a self, scene: Scene<'a>) -> Element<'a, Message> {
         let Scene { theme, dict, pace, view } = scene;
         let tabs = widgets::segmented(
@@ -777,10 +892,11 @@ impl State {
             Sub::ALL.iter().map(|sub| (dict.t(sub.label_key()), Message::Sub(*sub))).collect(),
             Sub::ALL.iter().position(|sub| *sub == self.sub),
         );
+        let tabs = row![tabs, self.unit_picker(theme, pace, dict, view)].spacing(theme.px(12.0)).align_y(iced::Alignment::Center);
         let tabs = container(tabs).padding(Padding { top: theme.px(14.0), right: theme.px(SIDE), bottom: theme.px(2.0), left: theme.px(LEFT) });
         let body = match self.sub {
             Sub::Bench => self.bench_view(Scene { theme, dict, pace, view }),
-            Sub::Planner => self.planner.view(theme, dict, pace, view, self.prices.as_ref()),
+            Sub::Planner => self.planner.view(theme, dict, pace, view, self.prices.as_ref(), self.unit),
         };
         let body = motion::reveal(pace, motion::key(self.sub.label_key()), body).rise(theme.px(12.0)).veil(tk::BG);
         column![tabs, body].height(Length::Fill).into()
@@ -951,18 +1067,28 @@ impl State {
                 Some(prices) => {
                     let names: Vec<(String, u32)> = bench.used_list().into_iter().map(|(id, n)| (bench.used_name(&id), n)).collect();
                     let spent = prices.spent(names.iter().map(|(name, n)| (name.as_str(), *n)));
+                    let money = self.money(view);
                     let mut total = Row::new()
                         .spacing(theme.px(10.0))
                         .align_y(iced::Alignment::Center)
                         .push(note(theme, dict.t("craft.total"), tk::MUTED))
                         .push(
-                            text(format!("{} {}", amount(dict, spent.ex), orb_word(view, "Exalted Orb")))
+                            text(money.exact(dict, spent.ex))
                                 .font(tk::body_font())
                                 .size(theme.fs(Fs::Lg))
                                 .color(tk::COPPER_2),
                         );
-                    if let Some(divine) = spent.divine {
-                        total = total.push(note(theme, format!("≈ {} {}", amount(dict, divine), orb_word(view, "Divine Orb")), tk::MUTED));
+                    // A outra moeda, de referência: o Divine, ou o Exalted quando o total já está em Divine.
+                    let other = if money.unit == Unit::Divine && !money.fell_back {
+                        Some(format!("≈ {} {}", amount(dict, spent.ex), orb_word(view, "Exalted Orb")))
+                    } else {
+                        spent.divine.map(|divine| format!("≈ {} {}", amount(dict, divine), orb_word(view, "Divine Orb")))
+                    };
+                    if let Some(other) = other {
+                        total = total.push(note(theme, other, tk::MUTED));
+                    }
+                    if let Some(missing) = money.missing(dict, view) {
+                        total = total.push(note(theme, missing, tk::WARN));
                     }
                     if spent.unpriced > 0 {
                         total = total.push(note(theme, dict.tp("craft.unpriced", &[("n", &spent.unpriced.to_string())]), tk::MUTED));
@@ -1286,6 +1412,23 @@ mod testes {
         let dict = Dictionary::new(UiLang::En);
         assert_eq!(state.price_text("Chaos Orb", 1, dict, jogo(GameNames::En)).as_deref(), Some("10 Exalted"));
         assert_eq!(state.price_text("Mirror of Kalandra", 1, dict, jogo(GameNames::En)), None);
+    }
+
+    /// A moeda do seletor ao lado das subabas troca os valores da Bancada (o Planejador recebe a mesma): o preço de
+    /// cada material sai nela, pelas cotações do poe.ninja.
+    #[test]
+    fn a_moeda_troca_os_valores_da_bancada() {
+        let mut state = State::default();
+        cotacao(&mut state, 0.05, Instant::now());
+        let dict = Dictionary::new(UiLang::En);
+        let en = jogo(GameNames::En);
+        assert_eq!(state.unit, Unit::Exalted, "o Exalted é o padrão");
+        assert_eq!(state.price_text("Chaos Orb", 3, dict, en).as_deref(), Some("30 Exalted"));
+        manda(&mut state, Message::Unit(Unit::Divine));
+        assert_eq!(state.price_text("Chaos Orb", 3, dict, en).as_deref(), Some("0.15 Divine"));
+        manda(&mut state, Message::Unit(Unit::Chaos));
+        assert_eq!(state.price_text("Chaos Orb", 3, dict, en).as_deref(), Some("3 Chaos"));
+        assert!(state.money(en).missing(dict, en).is_none());
     }
 
     /// A cotação passa de 30 min: a bancada pede de novo (no pulso, com a aba aberta, ou ao abrir a aba), e a velha

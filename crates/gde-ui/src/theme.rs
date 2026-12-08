@@ -78,6 +78,9 @@ pub const SINK: Color = Color { r: 0.0, g: 0.0, b: 0.0, a: 0.22 };
 
 /// `opacity: 0.4` — quanto um controle desabilitado apaga, no CSS.
 pub const DISABLED: f32 = 0.4;
+/// Quanto apaga o ícone de uma opção que não é a escolhida (a moeda dos valores do Craft): menos que o desabilitado,
+/// porque ela continua clicável.
+pub const UNCHOSEN: f32 = 0.55;
 
 /// Cor da marca no cabeçalho (`.brand .name`).
 pub const BRAND_TEXT: Color = hex(0xec, 0xe0, 0xcf);

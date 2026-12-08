@@ -27,7 +27,8 @@ mais barato até eles:
 - **Melhor caminho:** a estratégia achada pelo próprio app, conferida pela simulação, com a comparação entre continuar o
   item colado e recomeçar numa base nova (custo e passos de cada um), e o caminho principal com o que fazer quando dá
   errado.
-- **Valores em** Divine, Exalted ou Chaos, à escolha, pelas cotações da bancada.
+- **Valores em** Divine, Exalted ou Chaos, à escolha, pelos ícones ao lado de Bancada e Planejador: a troca vale para
+  as duas subabas (o preço dos materiais e o gasto da bancada, o custo das receitas e do melhor caminho).
 - A revelação do profanado é **aproximada** (os pesos dela não estão no PoE2DB: as três opções saem com chances iguais),
   e a tela avisa. Fraturar entra depois do patch 1.0.
 - **Abrir na bancada:** um craft de exemplo, seguindo a receita, vai para a bancada com o histórico.

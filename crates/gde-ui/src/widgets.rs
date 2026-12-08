@@ -1022,12 +1022,43 @@ pub fn segmented<'a, M: Clone + 'a>(
     container(motion::marker(pace, Look::Slab, selected, items))
         .width(Length::Fixed(theme.px(width)))
         .padding(1)
-        .style(|_| container::Style {
-            background: Some(Background::Color(tk::PANEL)),
-            border: Border { color: tk::LINE_2, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
-            ..Default::default()
-        })
+        .style(segmented_skin)
         .into()
+}
+
+/// O [`segmented`] só de ícones (a moeda dos valores do Craft), na mesma altura. Cada opção diz o nome ao passar o
+/// mouse, porque ícone sem nome é adivinhação. O ícone vem pronto de quem chama, apagado quando não é o escolhido;
+/// com o mouse em cima, a opção ganha um fundo quente.
+pub fn icon_segmented<'a, M: Clone + 'a>(
+    theme: Theme,
+    pace: Pace,
+    options: Vec<(Element<'a, M>, String, M)>,
+    selected: Option<usize>,
+) -> Element<'a, M> {
+    let items = options.into_iter().enumerate().fold(Row::new(), |items, (i, (face, label, message))| {
+        let chosen = selected == Some(i);
+        let face = button(container(face).center_x(Length::Fill).center_y(Length::Fill))
+            .width(Length::Fixed(theme.px(46.0)))
+            .height(Length::Fixed(theme.px(42.0)))
+            .padding(0)
+            .on_press(message)
+            .style(move |_, status| button::Style {
+                background: (!chosen && Touch::of(status).lit()).then_some(Background::Color(tk::with_alpha(tk::EMBER, 0.08))),
+                border: Border { radius: Radius::new(tk::RADIUS_SM), ..Default::default() },
+                ..Default::default()
+            });
+        items.push(hint(theme, face, label, tooltip::Position::Bottom))
+    });
+    container(motion::marker(pace, Look::Slab, selected, items)).padding(1).style(segmented_skin).into()
+}
+
+/// A moldura dos seletores de opções lado a lado.
+fn segmented_skin(_: &iced::Theme) -> container::Style {
+    container::Style {
+        background: Some(Background::Color(tk::PANEL)),
+        border: Border { color: tk::LINE_2, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
+        ..Default::default()
+    }
 }
 
 /// A lista de escolha acende como o botão: borda de cobre com o mouse em cima, fundo afundado

@@ -1465,6 +1465,7 @@ craft.err.socketsFull = all {game:sockets} are full (click a {game:socket} to re
 # Craft — the subtabs and the Planner (08/12/2026; docs/ESTUDO_PLANEJADOR_CRAFT.md)
 craft.subBench = Bench
 craft.subPlanner = Planner
+craft.unit = Values in {orb}
 plan.title = Craft planner
 plan.intro = Paste the item you will craft and say what you want on it. The app compares the recipes from that item, with the prices the bench already has.
 plan.start = Starting point
@@ -1547,7 +1548,6 @@ plan.priority.cost = Cheapest
 plan.priority.steps = Fewest steps
 plan.priority.costHint = The lowest average cost, even if it takes many steps.
 plan.priority.stepsHint = The fewest steps on average, even if it costs more. Each material used and each new base count as one step; on a tie, the cheapest wins.
-plan.totalIn = Show values in
 plan.avgMoves = ≈ {n} steps on average
 plan.avgCost = ≈ {n} on average
 plan.movesN = ≈ {n} steps

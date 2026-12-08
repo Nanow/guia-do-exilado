@@ -43,7 +43,7 @@ próprio, listado em "Onde está cada coisa".
   como subaba do Craft ([funcionalidades/craft.md](funcionalidades/craft.md), "Planejador"); nada usado no jogo. Ainda
   esperam o mantenedor: "N de M" e o catálogo de receitas; desde a tarde de 08/12/2026 há a prioridade "Menos passos", a
   profanação, o Homogenising (também nas receitas de Essência e Profanação), as tags na tela e os valores em Divine,
-  Exalted ou Chaos
+  Exalted ou Chaos (o seletor de ícones ao lado das subabas vale também para a bancada)
   ([ESTUDO_PLANEJADOR_CRAFT.md](ESTUDO_PLANEJADOR_CRAFT.md), seção 11).
 
 **Decididas em 07/12/2026:** o suporte da Ajuda aponta para o GitHub do projeto (feito); "Soquetes" virou o

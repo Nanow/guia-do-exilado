@@ -1465,6 +1465,7 @@ craft.err.socketsFull = todos os {game:sockets} estão ocupados (clique no {game
 # Craft — as subabas e o Planejador (08/12/2026; docs/ESTUDO_PLANEJADOR_CRAFT.md)
 craft.subBench = Bancada
 craft.subPlanner = Planejador
+craft.unit = Valores em {orb}
 plan.title = Planejador de craft
 plan.intro = Cole o item que você vai craftar e diga o que quer nele. O app compara as receitas a partir desse item, com as cotações que a bancada já tem.
 plan.start = Ponto de partida
@@ -1547,7 +1548,6 @@ plan.priority.cost = Mais barato
 plan.priority.steps = Menos passos
 plan.priority.costHint = O menor custo médio, mesmo que leve muitos passos.
 plan.priority.stepsHint = O menor número de passos em média, mesmo pagando mais. Cada material usado e cada base nova contam um passo; no empate, fica o mais barato.
-plan.totalIn = Valores em
 plan.avgMoves = ≈ {n} passos em média
 plan.avgCost = ≈ {n} em média
 plan.movesN = ≈ {n} passos

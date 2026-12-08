@@ -430,6 +430,10 @@ pub enum Icon {
     Minus,
     /// Minimizar a janela.
     Minimize,
+    /// Maximizar a janela.
+    Maximize,
+    /// Devolver a janela maximizada ao tamanho de antes.
+    Restore,
     /// Esconder na bandeja.
     Hide,
     // ── Os ícones do HUD e dos overlays ──
@@ -559,6 +563,8 @@ const RESET: &[u8] = include_bytes!("../../../assets/icones/ui/recomecar.svg");
 const PLUS: &[u8] = include_bytes!("../../../assets/icones/ui/mais.svg");
 const MINUS: &[u8] = include_bytes!("../../../assets/icones/ui/menos.svg");
 const MINIMIZE: &[u8] = include_bytes!("../../../assets/icones/ui/minimizar.svg");
+const MAXIMIZE: &[u8] = include_bytes!("../../../assets/icones/ui/maximizar.svg");
+const RESTORE: &[u8] = include_bytes!("../../../assets/icones/ui/restaurar.svg");
 const HIDE: &[u8] = include_bytes!("../../../assets/icones/ui/esconder.svg");
 const CHEVRON_LEFT: &[u8] = include_bytes!("../../../assets/icones/ui/seta-esquerda.svg");
 const CHEVRON_RIGHT: &[u8] = include_bytes!("../../../assets/icones/ui/seta-direita.svg");
@@ -622,8 +628,8 @@ const EYE_OFF: &[u8] = include_bytes!("../../../assets/icones/ui/olho-fechado.sv
 
 impl Icon {
     /// Todos, para o teste do recorte conseguir percorrê-los.
-    pub const ALL: [Self; 65] = [
-        Self::Gear, Self::Reset, Self::Plus, Self::Minus, Self::Minimize, Self::Hide,
+    pub const ALL: [Self; 67] = [
+        Self::Gear, Self::Reset, Self::Plus, Self::Minus, Self::Minimize, Self::Maximize, Self::Restore, Self::Hide,
         Self::ChevronLeft, Self::ChevronRight, Self::Timer, Self::Map, Self::Pin, Self::Bag,
         Self::Skull, Self::Route, Self::Diamond, Self::Grip, Self::Globe, Self::Window, Self::Info,
         Self::Gift, Self::Chat, Self::Search, Self::Scroll, Self::Shield, Self::Coins, Self::Hammer,
@@ -643,6 +649,8 @@ impl Icon {
             Self::Plus => PLUS,
             Self::Minus => MINUS,
             Self::Minimize => MINIMIZE,
+            Self::Maximize => MAXIMIZE,
+            Self::Restore => RESTORE,
             Self::Hide => HIDE,
             Self::ChevronLeft => CHEVRON_LEFT,
             Self::ChevronRight => CHEVRON_RIGHT,

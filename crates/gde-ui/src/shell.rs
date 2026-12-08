@@ -3,12 +3,15 @@
 //! Porte de `shell.component.html` / `.scss`, no desenho aprovado em 01/12/2026: cabeçalho de 64
 //! (eram 126), com o estandarte pendurado por cima do conteúdo em vez de empurrá-lo para baixo. A
 //! janela é desenhada pelo app (como no Windows, onde o app em Electron usa `titleBarStyle: 'hidden'`),
-//! então os botões de minimizar e esconder são nossos — e a área vazia do cabeçalho arrasta a janela,
+//! então os botões de minimizar, maximizar e esconder são nossos — e a área vazia do cabeçalho arrasta a janela,
 //! igual ao `-webkit-app-region: drag` de hoje. As bordas de puxar também são nossas ([`resize_grips`]).
 
+use iced::advanced::layout::{self, Layout};
+use iced::advanced::widget::{Operation, Tree, Widget};
+use iced::advanced::{overlay, renderer, Clipboard, Renderer as _, Shell};
 use iced::widget::{button, column, container, mouse_area, row, text, Row, Space};
 use iced::window::Direction;
-use iced::{mouse, Background, Border, Color, Element, Length, Padding, Size};
+use iced::{mouse, Background, Border, Color, Element, Event, Length, Padding, Rectangle, Renderer, Size, Vector};
 
 use gde_core::Dictionary;
 use gde_platform::LogStatus;
@@ -28,10 +31,9 @@ pub const PAGE_LEFT: f32 = 34.0;
 const GRIP: f32 = 5.0;
 
 /// Recuo de cada lado do nome de uma aba; as 22 entre duas abas são dois destes. Com menos lugar
-/// (escala da interface em 150%, por exemplo) as abas se juntam, porque o que não cabe na linha é
-/// empurrado para fora — e o que está na ponta são os botões da janela.
+/// (escala da interface em 150%, por exemplo) as abas se juntam, para caberem inteiras ao lado dos botões da janela.
 fn tab_inset(theme: Theme) -> f32 {
-    theme.px(motion::lerp(4.0, 11.0, roomy(theme)))
+    theme.px(motion::lerp(3.5, 11.0, roomy(theme)))
 }
 
 /// De 0 (apertado) a 1 (a janela padrão ou maior).
@@ -41,7 +43,8 @@ fn roomy(theme: Theme) -> f32 {
 
 /// Cabeçalho: marca, abas, Ajuda, engrenagem e os botões da janela. O estandarte não está aqui: ele fica
 /// por cima de tudo ([`banner_layer`]). `help_open` acende o botão da Ajuda enquanto ela está aberta; `alert` é o texto
-/// do aviso vermelho (!) — atalho que não funciona, jogo não encontrado —, que leva às Configurações → Atalhos.
+/// do aviso vermelho (!) — atalho que não funciona, jogo não encontrado —, que leva às Configurações → Atalhos. `maximized`
+/// troca o quadrado do botão de maximizar pelo de voltar ao tamanho de antes.
 pub fn topbar<'a>(
     theme: Theme,
     dict: Dictionary,
@@ -49,6 +52,7 @@ pub fn topbar<'a>(
     current: Tab,
     help_open: bool,
     alert: Option<String>,
+    maximized: bool,
 ) -> Element<'a, Message> {
     let tabs = Tab::NAV
         .iter()
@@ -56,16 +60,22 @@ pub fn topbar<'a>(
     let selected = Tab::NAV.iter().position(|tab| *tab == current);
     let look = Look::Wire { inset: tab_inset(theme) };
 
-    let line = row![
+    // Os botões da janela são medidos antes de tudo (a fila da esquerda é `Fill`, e o iced mede o `Fill` por último):
+    // ficam sempre inteiros na ponta. A marca e as abas ficam com o que sobra; no aperto extremo (escala alta e janela
+    // estreita), as abas que não cabem são cortadas ([`Cede`]), em vez de empurrarem o botão de fechar para fora.
+    let left = row![
         drag(brand(theme, dict)),
-        Space::new().width(theme.px(motion::lerp(6.0, 27.0, roomy(theme)))),
-        motion::marker(pace, look, selected, tabs),
+        Space::new().width(theme.px(motion::lerp(3.0, 27.0, roomy(theme)))),
+        Cede::new(motion::marker(pace, look, selected, tabs)),
         drag(Space::new().width(Length::Fill).height(Length::Fill)),
-        window_tools(theme, dict, pace, current, help_open, alert),
     ]
-    .height(Length::Fixed(theme.px(HEADER)))
-    .align_y(iced::Alignment::Center)
-    .padding(Padding { top: 0.0, right: theme.px(16.0), bottom: 0.0, left: 0.0 });
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .align_y(iced::Alignment::Center);
+    let line = row![left, window_tools(theme, dict, pace, current, help_open, alert, maximized)]
+        .height(Length::Fixed(theme.px(HEADER)))
+        .align_y(iced::Alignment::Center)
+        .padding(Padding { top: 0.0, right: theme.px(motion::lerp(4.0, 16.0, roomy(theme))), bottom: 0.0, left: 0.0 });
 
     column![line, widgets::hairline(tk::LINE)].into()
 }
@@ -78,6 +88,155 @@ pub fn topbar_space<'a>(theme: Theme) -> Element<'a, Message> {
 /// O que arrasta a janela (o `-webkit-app-region: drag` de hoje).
 fn drag<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
     mouse_area(content).on_press(Message::DragWindow).into()
+}
+
+/// As abas, que cedem lugar aos botões da janela. Ocupa a largura das abas, ou só o lugar que sobrou quando ela não
+/// cabe; aí o que passa da borda direita não aparece nem ouve o mouse, e quem está ali (os botões da janela) continua
+/// inteiro e clicável. O corte é só dos lados: a marca da aba aberta passa da borda de baixo do cabeçalho, de propósito.
+///
+/// O iced não tem isto pronto: um `container` com `clip` cortaria também a marca, e numa fila o que não cabe empurra
+/// para fora o que vem depois — o botão de fechar, que é o último.
+struct Cede<'a> {
+    content: Element<'a, Message>,
+}
+
+impl<'a> Cede<'a> {
+    fn new(content: impl Into<Element<'a, Message>>) -> Self {
+        Self { content: content.into() }
+    }
+}
+
+/// O mouse só conta para as abas dentro do lugar que elas têm: em cima de uma aba cortada está um botão da janela.
+fn within(layout: Layout<'_>, cursor: mouse::Cursor) -> mouse::Cursor {
+    if cursor.is_over(layout.bounds()) {
+        cursor
+    } else {
+        mouse::Cursor::Unavailable
+    }
+}
+
+impl Widget<Message, iced::Theme, Renderer> for Cede<'_> {
+    fn children(&self) -> Vec<Tree> {
+        vec![Tree::new(&self.content)]
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        tree.diff_children(std::slice::from_ref(&self.content));
+    }
+
+    fn size(&self) -> Size<Length> {
+        Size::new(Length::Shrink, self.content.as_widget().size().height)
+    }
+
+    fn layout(&mut self, tree: &mut Tree, renderer: &Renderer, limits: &layout::Limits) -> layout::Node {
+        // As abas se medem sem limite de largura, para não quebrarem nem se espremerem; quem fica com o limite é o
+        // lugar delas.
+        let room = limits.max();
+        let free = layout::Limits::new(Size::ZERO, Size::new(f32::INFINITY, room.height));
+        let tabs = self.content.as_widget_mut().layout(&mut tree.children[0], renderer, &free);
+        let size = tabs.size();
+        layout::Node::with_children(Size::new(size.width.min(room.width), size.height), vec![tabs])
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        if let Some(tabs) = layout.children().next() {
+            self.content.as_widget_mut().operate(&mut tree.children[0], tabs, renderer, operation);
+        }
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        if let Some(tabs) = layout.children().next() {
+            let cursor = within(layout, cursor);
+            self.content.as_widget_mut().update(
+                &mut tree.children[0],
+                event,
+                tabs,
+                cursor,
+                renderer,
+                clipboard,
+                shell,
+                viewport,
+            );
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        layout.children().next().map_or(mouse::Interaction::None, |tabs| {
+            self.content.as_widget().mouse_interaction(
+                &tree.children[0],
+                tabs,
+                within(layout, cursor),
+                viewport,
+                renderer,
+            )
+        })
+    }
+
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &iced::Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        let Some(tabs) = layout.children().next() else { return };
+        let cursor = within(layout, cursor);
+        let place = layout.bounds();
+        // Cabendo, nada muda: nem camada nova.
+        if tabs.bounds().width <= place.width {
+            self.content.as_widget().draw(&tree.children[0], renderer, theme, style, tabs, cursor, viewport);
+            return;
+        }
+        // Corta à direita e deixa folga de uma altura de cabeçalho para cima e para baixo, por onde a marca passa.
+        let sides = Rectangle { y: place.y - place.height, height: place.height * 3.0, ..place };
+        renderer.with_layer(sides, |renderer| {
+            self.content.as_widget().draw(&tree.children[0], renderer, theme, style, tabs, cursor, viewport);
+        });
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        layout: Layout<'b>,
+        renderer: &Renderer,
+        viewport: &Rectangle,
+        translation: Vector,
+    ) -> Option<overlay::Element<'b, Message, iced::Theme, Renderer>> {
+        let tabs = layout.children().next()?;
+        self.content.as_widget_mut().overlay(&mut tree.children[0], tabs, renderer, viewport, translation)
+    }
+}
+
+impl<'a> From<Cede<'a>> for Element<'a, Message> {
+    fn from(cede: Cede<'a>) -> Self {
+        Self::new(cede)
+    }
 }
 
 /// As bordas de puxar: faixas invisíveis nos quatro lados e nos quatro cantos, numa camada por cima de tudo.
@@ -188,12 +347,15 @@ fn window_tools<'a>(
     current: Tab,
     help_open: bool,
     alert: Option<String>,
+    maximized: bool,
 ) -> Element<'a, Message> {
     let in_settings = current == Tab::Settings;
     // Cada botão diz o nome ao passar o mouse, como o `title` do app em Electron. A dica vai para baixo: em cima é a
-    // borda da janela.
+    // borda da janela. No aperto os botões se estreitam junto com as abas ([`tab_inset`]), para as abas caberem inteiras
+    // até 160% de escala na janela padrão. O desenho do ícone não muda de tamanho.
+    let width = theme.px(motion::lerp(28.0, 44.0, roomy(theme)));
     let tool = |icon, label: String, message, base, height: f32| {
-        let size = Size::new(theme.px(44.0), theme.px(height));
+        let size = Size::new(width, theme.px(height));
         let face = widgets::ghost_btn(theme, icon, theme.px(20.0), size, base, Some(message));
         widgets::hint(theme, face, label, iced::widget::tooltip::Position::Bottom)
     };
@@ -224,14 +386,21 @@ fn window_tools<'a>(
         ),
         None => Space::new().width(0).height(0).into(),
     };
+    // Como na barra do Windows: maximizada, o mesmo botão devolve a janela ao tamanho de antes.
+    let (resize_icon, resize_label) = if maximized {
+        (widgets::Icon::Restore, dict.t("win.restore"))
+    } else {
+        (widgets::Icon::Maximize, dict.t("win.maximize"))
+    };
     row![
         alert,
         help,
         motion::marker(pace, look, in_settings.then_some(0), row![gear]),
         tool(widgets::Icon::Minimize, dict.t("win.minimize"), Message::Minimize, tk::TEXT_2, 44.0),
+        tool(resize_icon, resize_label, Message::ToggleMaximize, tk::TEXT_2, 44.0),
         tool(widgets::Icon::Hide, dict.t("win.hide"), Message::HideToTray, tk::TEXT_2, 44.0),
     ]
-    .spacing(theme.px(4.0))
+    .spacing(theme.px(motion::lerp(1.0, 4.0, roomy(theme))))
     .align_y(iced::Alignment::Center)
     .into()
 }

@@ -148,9 +148,8 @@ dá certo) e, para cada passo, "**se der errado**" (a ação mais provável de s
 
 - É a ação "base nova", com o preço da base, disponível em toda situação. O item corrompido, ou com lixo fraturado, só tem
   essa saída, e o otimizador trata isso sem regra especial.
-- **O preço da base:** o poe.ninja não cota bases. No começo, o jogador **digita** o preço (base comum que cai no chão
-  pode ser 0). Buscar no site de trade, como a checagem de preço faz, fica para depois: gasta pedidos de um site com limite,
-  e o preço varia muito com o iLvl.
+- **O preço da base:** o poe.ninja não cota bases, então o jogador **digita** o preço (base comum que cai no chão pode
+  ser 0). Buscar no site de trade fica de fora: seria uma consulta nova, e o planejador não faz nenhuma (seção 6).
 - **A partir do item atual:** o planejador começa da situação do item da bancada e compara "continuar" com "recomeçar".
   Com o **Importar item** (Ctrl+C do jogo), que ainda não existe na bancada, daria para fazer isso com um item real; o leitor
   do texto copiado já existe (`crates/gde-core/src/item.rs`).
@@ -163,8 +162,18 @@ dá certo) e, para cada passo, "**se der errado**" (a ação mais provável de s
 - Os presságios entram no custo, como no gasto da bancada (cada moeda gasta só os presságios dela).
 - Material sem cotação (em 02/12/2026, por exemplo, o Greater Orb of Transmutation): a receita fica marcada, e o jogador
   pode digitar o preço que falta. Sem isso, o otimizador trataria o material como grátis e o recomendaria.
-- O preço muda com o dia e com a liga: a conta é refeita com os preços de cada abertura (o cache em memória do `gde-net`
-  já dura 30 min).
+- **Nenhuma consulta nova** (decisão do mantenedor, 08/12/2026). O planejador usa só as cotações que a bancada já tem
+  na memória (`CraftPrices`) e nunca pede nada ao poe.ninja, nem a outro site. Toda conta nova (trocar um alvo, o preço
+  da base, o ponto de partida) é feita com os mesmos preços, sem rede.
+- **Como os preços chegam hoje** (conferido no código em 08/12/2026): a bancada pede as oito categorias **uma vez**, na
+  primeira abertura da aba Craft (`craft_prices` em `crates/gde-ui/src/app.rs`), e fica com elas até o app fechar. Se a
+  resposta vem vazia (sem rede), ela pede de novo na próxima abertura da aba. Cada categoria fica 30 min no cache em
+  memória do `gde-net` (`ninja:<liga>:<categoria>`), dividido com a checagem de preço, a aba Economia e a busca de
+  upgrade: o que outra tela pediu nesse tempo não sai de novo para a rede.
+- Por isso, numa sessão longa, os preços do planejador podem ter horas: a tela deve dizer de quando é a cotação. Atualizar
+  os preços da bancada durante a sessão seria uma mudança da bancada, não do planejador, e pede decisão à parte.
+- Sem cotação nenhuma (sem rede), o planejador ainda calcula, com tudo marcado "sem cotação"; ele não pede de novo por
+  conta própria.
 
 ## 7. Desempenho (medido em 08/12/2026)
 
@@ -206,8 +215,8 @@ O que isso quer dizer:
   para o jogador ver um exemplo passo a passo (o Craft of Exile tem um "Simular este resultado" parecido).
 - **Textos:** tudo em português e em inglês, nos dicionários, com os termos do jogo marcados (`{game:...}`) e os nomes
   oficiais do PoE2DB (REGRAS, seção 4).
-- **Rede e jogo:** nenhum pedido novo (os preços já vêm do poe.ninja), e nada toca o jogo: é conta local, sem tecla, sem
-  leitura de tela ([POLITICAS_GGG.md](POLITICAS_GGG.md)).
+- **Rede e jogo:** nenhum pedido novo (usa as cotações que a bancada já tem; seção 6), e nada toca o jogo: é conta
+  local, sem tecla, sem leitura de tela ([POLITICAS_GGG.md](POLITICAS_GGG.md)).
 
 ## 9. Limites (o que o planejador não pode prometer)
 
@@ -240,11 +249,14 @@ O que isso quer dizer:
 
 ## 11. Decisões para o mantenedor
 
+**Decidido em 08/12/2026:** o planejador não faz consulta nova; usa só as cotações que a bancada já tem (seção 6).
+
 1. **Começar pela Etapa 1** (comparador de receitas) e só depois a Etapa 2 (otimizador)? Recomendado.
 2. **Quando:** agora, com as regras do patch 0.5, ou depois do lançamento da 1.0? A Etapa 1 pode ser feita agora com as
    receitas que não dependem do Flux e do Fracturing, e as outras entram depois do patch.
 3. **Onde na tela:** um modo "Planejador" no cabeçalho do Craft (recomendado) ou uma aba na coluna da direita?
-4. **Preço da base:** digitado pelo jogador, com 0 como padrão? A busca no site de trade fica para depois?
+4. **Preço da base:** digitado pelo jogador, com 0 como padrão? (A busca no site de trade ficou de fora: o planejador
+   não faz consulta nova.)
 5. **Alvos:** só "todos" no começo, ou já "N de M"?
 6. **Unidade do custo:** Exalted ≈ Divine, como a bancada, ou também Chaos?
 7. **Catálogo de receitas:** as sete da seção 4 estão boas para começar? Falta alguma que o mantenedor usa no jogo?

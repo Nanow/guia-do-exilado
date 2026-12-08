@@ -40,8 +40,9 @@ Two things, both can be turned off:
   build by PoB2, on this computer.
 - **Economy tab**: opening it, filtering and the Refresh button read the league list (trade site and poe.ninja) and prices
   from poe.ninja.
-- **Craft bench** (Tools → Craft): the first time it opens, it reads current prices from poe.ninja and, if no league was
-  chosen in Settings → Price, the league list (trade site and poe.ninja).
+- **Craft tab**: the first time it opens, it reads current prices from poe.ninja and, if no league was chosen in
+  Settings → Price, the league list (trade site and poe.ninja). It reads the prices again when they are more than 30
+  minutes old, only with the tab open and the window on screen (hidden in the tray, never).
 - **Settings → Price check**: opening it reads the league list.
 
 The item text itself, your account name, the game log and any personal data are **never** sent by these requests (the
@@ -115,8 +116,9 @@ Duas coisas, e as duas podem ser desligadas:
   neste computador.
 - **Aba Economia**: abrir, filtrar e o botão Atualizar leem a lista de ligas (site de trade e poe.ninja) e os preços do
   poe.ninja.
-- **Bancada de Craft** (Ferramentas → Craft): na primeira vez que abre, lê os preços atuais no poe.ninja e, se nenhuma liga
-  foi escolhida em Configurações → Preço, a lista de ligas (site de trade e poe.ninja).
+- **Aba Craft**: na primeira vez que abre, lê os preços atuais no poe.ninja e, se nenhuma liga foi escolhida em
+  Configurações → Preço, a lista de ligas (site de trade e poe.ninja). Lê os preços de novo quando eles passam de 30
+  minutos, só com a aba aberta e a janela à vista (escondido na bandeja, nunca).
 - **Configurações → Preço**: abrir a seção lê a lista de ligas.
 
 O texto do item, o nome da sua conta, o log do jogo e dados pessoais **nunca** são enviados nesses pedidos (o único nome

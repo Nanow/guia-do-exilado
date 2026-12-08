@@ -73,7 +73,8 @@ Material que não serve para o item agora fica apagado, com o **motivo escrito e
 - O cartão **não treme** quando o material não serve.
 - Material sem ícone embutido **não busca a imagem no site do jogo**: aparece só com o nome.
 - As cotações **não ficam no disco** (o app em Electron guardava 6 h no `localStorage`, chave `gde.craft.prices.v1`) e são
-  pedidas uma categoria por vez, não em paralelo. O pedido sai na primeira abertura da aba Craft.
+  pedidas uma categoria por vez, não em paralelo. O pedido sai na primeira abertura da aba Craft e se renova a cada 30
+  min (ver "Gasto e cotações").
 
 ## Regras implementadas (`crates/gde-core/src/craft.rs`, função `apply`)
 
@@ -167,11 +168,18 @@ discordam.
   (presságios), Abyss (ossos), Expedition (fluxes), Runes, SoulCores e Idols. A liga é a da checagem de preço; vazia, a
   sugerida (antes, o app pede a lista de ligas ao site de trade e ao poe.ninja). O que sai na rede:
   [../PRIVACIDADE.md](../PRIVACIDADE.md).
-- Os pedidos rodam fora da interface, um depois do outro. A resposta fica no cache em memória do `gde-net` (30 min); nada vai
-  para o disco.
+- Os pedidos rodam fora da interface, um depois do outro. A resposta fica no cache em memória do `gde-net` (30 min),
+  dividido com a checagem de preço, a aba Economia e a busca de upgrade: categoria pedida por outra tela nesse tempo não
+  sai de novo para a rede. Nada vai para o disco.
+- **As cotações se renovam a cada 30 min** (pedido do mantenedor, 08/12/2026; antes, a bancada ficava com as da primeira
+  abertura até o app fechar). Quando elas passam de 30 min, o app pede de novo ao abrir a aba ou, com ela aberta e a
+  janela à vista, sozinho (pelo pulso do app); escondido na bandeja, não pede. As velhas valem até as novas chegarem. O
+  tempo é o mesmo do cache do `gde-net`, então cada renovação sai uma vez para a rede (`PRICES_MAX_AGE` em
+  `crates/gde-ui/src/screens/craft/mod.rs`; teste `as_cotacoes_se_renovam_depois_de_30_min`).
 - Preço em Exalted = preço em Divine × a taxa da categoria. A procura é pelo nome em inglês, sem diferença de maiúscula. O
   gasto soma o que tem preço e conta os usos sem cotação ("N sem cotação").
-- Sem rede, a tela diz "sem cotação", e a próxima abertura da aba Craft pede de novo.
+- Sem rede, a tela diz "sem cotação" (ou fica com as cotações que já tinha), e o app pede de novo na próxima abertura
+  da aba ou, com ela aberta, a cada 5 min.
 - Num pedido de 02/12/2026, o Greater Orb of Transmutation não tinha cotação no poe.ninja.
 
 ## De onde vem cada modificador (aba Pool)

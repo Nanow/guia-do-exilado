@@ -37,3 +37,9 @@ Depois da [0.9.2](v0.9.2.md):
   31; na Perfect Transmutation, o anel perdia 13 de 31. Isso mudava o sorteio, as Chances e a aba Pool. E a moeda agora
   é recusada em item de nível abaixo do mínimo ("o item precisa de nível 70 ou mais"), em vez de "pool vazia". Achado
   comparando com o poe2-craftsim, um simulador aberto; não conferido no jogo.
+- **Craft: as cotações do gasto se renovam a cada 30 min.** Antes a bancada pedia os preços ao poe.ninja só na primeira
+  abertura da aba e ficava com eles até o app fechar. Agora, quando passam de 30 min, ela pede de novo ao abrir a aba
+  ou, com a aba aberta e a janela à vista, sozinha; escondido na bandeja, não pede. As cotações velhas valem até as
+  novas chegarem, e sem rede ficam as que já estavam. O tempo é o mesmo do cache do app, então cada renovação sai uma
+  vez para a rede, e o que outra tela pediu nesse meio tempo não sai de novo. Conferido pelos testes; não visto na
+  janela nem no jogo.

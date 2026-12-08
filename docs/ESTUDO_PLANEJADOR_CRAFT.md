@@ -165,13 +165,15 @@ dá certo) e, para cada passo, "**se der errado**" (a ação mais provável de s
 - **Nenhuma consulta nova** (decisão do mantenedor, 08/12/2026). O planejador usa só as cotações que a bancada já tem
   na memória (`CraftPrices`) e nunca pede nada ao poe.ninja, nem a outro site. Toda conta nova (trocar um alvo, o preço
   da base, o ponto de partida) é feita com os mesmos preços, sem rede.
-- **Como os preços chegam hoje** (conferido no código em 08/12/2026): a bancada pede as oito categorias **uma vez**, na
-  primeira abertura da aba Craft (`craft_prices` em `crates/gde-ui/src/app.rs`), e fica com elas até o app fechar. Se a
-  resposta vem vazia (sem rede), ela pede de novo na próxima abertura da aba. Cada categoria fica 30 min no cache em
-  memória do `gde-net` (`ninja:<liga>:<categoria>`), dividido com a checagem de preço, a aba Economia e a busca de
-  upgrade: o que outra tela pediu nesse tempo não sai de novo para a rede.
-- Por isso, numa sessão longa, os preços do planejador podem ter horas: a tela deve dizer de quando é a cotação. Atualizar
-  os preços da bancada durante a sessão seria uma mudança da bancada, não do planejador, e pede decisão à parte.
+- **Como os preços chegam** (no código desde 08/12/2026, a pedido do mantenedor): a bancada pede as oito categorias na
+  primeira abertura da aba Craft (`craft_prices` em `crates/gde-ui/src/app.rs`) e **renova a cada 30 min**, ao abrir a
+  aba ou, com ela aberta e a janela à vista, sozinha; escondido na bandeja, não pede. As velhas valem até as novas
+  chegarem. Cada categoria fica 30 min no cache em memória do `gde-net` (`ninja:<liga>:<categoria>`), dividido com a
+  checagem de preço, a aba Economia e a busca de upgrade: o que outra tela pediu nesse tempo não sai de novo para a rede.
+  Detalhes: [funcionalidades/craft.md](funcionalidades/craft.md), "Gasto e cotações". Antes, a bancada ficava com as
+  cotações da primeira abertura até o app fechar.
+- O planejador pega a cotação que a bancada tiver na hora da conta. A tela deve dizer de quando ela é (com a aba
+  esquecida aberta, ou sem rede, ela pode ser mais velha que 30 min).
 - Sem cotação nenhuma (sem rede), o planejador ainda calcula, com tudo marcado "sem cotação"; ele não pede de novo por
   conta própria.
 

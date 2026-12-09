@@ -103,6 +103,12 @@ repositório de onde este fork saiu, MIT) três ideias, reescritas aqui sem copi
 durante a conta, buscar com os pesos do PoB2 e simular cada anúncio na build, e a busca sem login com os 12
 modificadores de maior ganho num grupo de contagem.
 
+Da versão 0.8 do `upstream` (MIT) vieram, também reescritas sem copiar código: a base do item Normal na checagem de
+preço (com o "Exceptional"), o "Item Rompido" e o "Resta(m) N utilização(ões)" do cliente em português, a regex que
+acompanha a busca de Mapas no site de trade, o modificador posto à mão no Craft, a coluna do preço que cresce com o valor,
+a regra do cronômetro com personagem recriado (`timer-reset.ts`: o dono da run, os 20 min, os 10 min e a volta à
+primeira área) e a busca nas Configurações (sem acento, com todas as palavras).
+
 No Linux, o PoB2 que o Guia acha sozinho é o do [Rusty Path of Building](https://github.com/meehl/rusty-path-of-building)
 (MIT), que roda o PoB2 fora do Windows e é o "Path of Building" do Flathub. Nenhum código dele foi copiado: o Guia só
 sabe onde ele instala o PoB2 e onde guarda as builds.

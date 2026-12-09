@@ -304,6 +304,7 @@ mod testes {
             current_act: 2,
             manual_pause: false,
             history: vec![run("recorde", true, [60.0, 70.0, 90.0, 10.0, 10.0, 10.0, 10.0])],
+            ..Timer::default()
         };
         let perf = performance(&pages, &timer);
         let [um, dois, tres] = [perf.acts[0], perf.acts[1], perf.acts[2]];

@@ -23,6 +23,10 @@ pub struct TimerRun {
     /// Segundos de cada ato, sempre com [`crate::timer::TIMER_ACTS`] posições.
     pub acts: Vec<f64>,
     pub finished: bool,
+    /// O personagem dono da campanha (a regra do personagem novo, em `timer.rs`). O app em Electron não conhece: se
+    /// ele regravar o arquivo sem o campo, a campanha só volta a não ter dono. O nome é o do `upstream`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub character: Option<String>,
 }
 
 /// Estado do cronômetro.
@@ -81,6 +85,7 @@ mod testes {
                     started_at: "2026-11-30T12:00:00.000Z".into(),
                     acts: vec![1.5, 0.0],
                     finished: false,
+                    character: Some("Exilado".into()),
                 }),
                 current_act: 2,
                 manual_pause: true,
@@ -92,6 +97,10 @@ mod testes {
         assert!(texto.contains("\"startedAt\""), "{texto}");
         assert!(texto.contains("\"currentAct\":2"), "{texto}");
         assert!(texto.contains("\"manualPause\":true"), "{texto}");
+        assert!(texto.contains("\"character\":\"Exilado\""), "{texto}");
+        // Sem dono, a chave nem aparece: o arquivo continua igual ao do app em Electron.
+        let sem_dono = TimerRun { id: "y".into(), ..TimerRun::default() };
+        assert!(!serde_json::to_string(&sem_dono).unwrap().contains("character"));
         // Ida e volta sem perder nada.
         assert_eq!(
             serde_json::from_str::<PersistedState>(&texto).unwrap(),

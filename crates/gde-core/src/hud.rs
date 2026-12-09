@@ -546,12 +546,12 @@ mod testes {
             mesa.timer.start(
                 &mesa.env,
                 &mesa.data,
-                crate::timer::NewRun { id: "x".into(), started_at: String::new() },
+                crate::timer::NewRun { id: "x".into(), ..Default::default() },
             );
             mesa.timer.toggle_pause(
                 &mesa.env,
                 &mesa.data,
-                crate::timer::NewRun { id: "x".into(), started_at: String::new() },
+                crate::timer::NewRun { id: "x".into(), ..Default::default() },
             );
             let r = mesa.retrato(None);
             assert_eq!(r.timer.status, TimerStatus::Paused, "em {}", lang.tag());

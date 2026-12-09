@@ -1,6 +1,6 @@
 # Plano: as funções novas do `upstream` (0.8.0 e 0.8.1)
 
-Escrito em 09/12/2026, a pedido. **Nada foi implementado.** O plano diz o que o `upstream` fez depois que este fork saiu, o
+Escrito em 09/12/2026, a pedido. **Feitos:** o bloco U (no `main` pelo PR #67) e, no mesmo dia, A2 e C1 (ramo `cronometro-e-busca-configuracoes`). O plano diz o que o `upstream` fez depois que este fork saiu, o
 que vale trazer para o app em Rust, por onde entra, o que bate nas regras do projeto e o que espera o mantenedor.
 
 ## De onde vem
@@ -35,7 +35,7 @@ Tamanho, como nos outros planos: **P** 1 a 3 dias · **M** 4 a 8 · **G** 9 a 15
 | W3 | Windows: perceber a troca de janela na hora, sem perder o primeiro aperto | P a M | Fase 4 |
 | W4 | Atalhos em teclado não americano (AZERTY) | M | Dá para conferir sem o jogo |
 | A1 | Unções (Ferramentas) | P a M | Sem atrito, com um ajuste |
-| A2 | Cronômetro reinicia com personagem recriado | P a M | Sem atrito |
+| A2 | Cronômetro reinicia com personagem recriado | P a M | Feito (09/12/2026) |
 | A3 | Figura dos itens de recompensa na campanha | P | Depois da 1.0 |
 | A4 | Preços no baú (segurar F7) | M | Sem atrito; dados do Exile-UI |
 | A5 | Runeshape com preço (Alt+R) | P a M | Esperar a 1.0: a mecânica é da liga 0.5 |
@@ -47,7 +47,7 @@ Tamanho, como nos outros planos: **P** 1 a 3 dias · **M** 4 a 8 · **G** 9 a 15
 | B4 | Árvore de passivas por cima do jogo (Alt+T) | M a G | "Acompanhar" o mouse fica de fora no Wayland |
 | B5 | Aba PoB2: o que o Upgrader tem a mais, sem login | M a G | Junta com o "ficou para depois" do comparador |
 | A8 | Gemas da build com a omnikey numa gema (e nas uncut) | M | Depende de B1 |
-| C1 | Busca nas Configurações (Ctrl+F) | M | Sem reorganizar as seções |
+| C1 | Busca nas Configurações (Ctrl+F) | M | Feito (09/12/2026) |
 | C2 | Ajuda nova, em página | M | Conteúdo reescrito só com o que o app tem |
 | C3 | Overlays: tamanho por overlay, tachinha e ESC que fecha | M | Decisão sobre o ESC |
 | C4 | HUD em barra horizontal | M | Sem piscar contínuo |
@@ -62,7 +62,7 @@ Tamanho, como nos outros planos: **P** 1 a 3 dias · **M** 4 a 8 · **G** 9 a 15
 
 Pequenas, sem decisão e sem relação com a 1.0. Cada uma com teste no `gde-core`.
 
-**Feito em 09/12/2026** (ramo `correcoes-upstream`, sem commit; nada usado no jogo):
+**Feito em 09/12/2026** (no `main` pelo PR #67; nada usado no jogo):
 
 - **U1** só no item Normal identificado, que tem a linha do nome e nenhuma de base; o não identificado continua como
   estava. O "Exceptional" vem do `upstream` e não foi conferido no jogo.
@@ -150,6 +150,12 @@ a troca de 3 emoções por uma acima, e filtro por palavra. No `upstream`:
 (o nome do personagem): nível 1 ou 2 com a run já velha reinicia; nome novo numa run recém-começada só troca o dono; até 10
 min já jogados são aproveitados. Aqui o `gde-core/src/timer.rs` só começa com o cronômetro parado e não guarda dono; o
 nome já vem do `Client.txt` (`log_watcher.rs`). Só se confere recriando um personagem (e jogando em grupo).
+
+**Feito em 09/12/2026** (sem uso no jogo): `restart_decision` e `seed_seconds` em `gde-core/src/timer.rs`, com os
+casos do `upstream` num teste. A run guarda o dono no campo `character` do `state.json`, o mesmo nome do `upstream` (o app
+em Electron não o conhece e, se regravar o arquivo, a run só perde o dono). O nível 2 é tarde a partir de 10 min de jogo, e
+a volta à primeira área conta só vindo de fora do Ato 1 e de fora de um esconderijo, como lá. A run interrompida vai para
+o histórico (que não vira recorde: os recordes só olham as runs terminadas).
 
 **A3. Figura dos itens de recompensa na campanha.** 47 figuras do PoE2DB no `upstream`. Aqui entra pelo `gde-importar
 figuras`, com o crédito que o NOTICE já tem para essas figuras. **Depois da 1.0**: as recompensas mudam com os Atos 5 e
@@ -240,6 +246,13 @@ rótulo de cada linha, filtrando sem acento. **Sem reorganizar as seções:** o 
 Regex para dentro das Configurações, o contrário da regra daqui ("cada aba guarda os próprios ajustes", REGRAS, seção
 8), e juntou Suporte/doação, Comunidade e OBS, que estão fora.
 
+**Feito em 09/12/2026** (sem uso no jogo): o índice em `gde-ui/src/screens/settings/search.rs` (seção, grupo, rótulo e
+explicação de cada linha, pelas chaves do dicionário; os atalhos vêm da lista do `gde-core`). O campo fica em cima do menu
+lateral; com palavras, o lugar da seção mostra os resultados, e o clique abre a seção da linha. Procura no idioma da
+interface, sem maiúscula nem acento, com todas as palavras; o rótulo que acha vem antes da explicação. Ctrl+F leva o cursor
+ao campo; Esc limpa. Um teste cobra que toda chave do índice existe nos dois idiomas e que toda seção tem o que achar;
+**linha nova numa seção precisa entrar no índice** (a busca não vê a tela).
+
 **C2. Ajuda nova.** Uma página com seções, menu lateral, busca, perguntas frequentes e botões "Abrir X", no lugar do
 painel de atalhos de hoje (`screens/help.rs`). O conteúdo do `upstream` não serve como está: descreve abas que não
 existem aqui, leva ao Discord e à documentação antiga (fora do escopo) e as demonstrações usam o personagem e o filtro
@@ -324,12 +337,12 @@ A aba Guias está **oculta** desde 02/12/2026. O `upstream` trouxe 8 guias (pt e
 
 | Fase | O quê | Quando |
 | --- | --- | --- |
-| F1 | U1 a U5 (cada um pequeno, um PR só) | Feito em 09/12/2026, sem commit |
+| F1 | U1 a U5 (cada um pequeno, um PR só) | Feito em 09/12/2026 (PR #67) |
 | F2 | W2 e W3 agora; W1 e W4 com o Windows e o jogo | Já, na Fase 4 |
 | F3 | B1, B2, B3 e A8: "Minha build" sem rede | Depois da 1.0 (o PoB2 1.0 muda as builds) |
-| F4 | A1 Unções, A2 cronômetro, A3 figuras da campanha | Depois da 1.0 |
+| F4 | A1 Unções e A3 figuras da campanha (o A2 foi adiantado: feito em 09/12/2026) | Depois da 1.0 |
 | F5 | B4 árvore e B5 extras do comparador | Depois de F3 |
-| F6 | C1 busca nas Configurações e C2 Ajuda | Quando quiser; a Ajuda depois das funções novas |
+| F6 | C2 Ajuda (o C1 foi feito em 09/12/2026) | Depois das funções novas |
 | F7 | A4 baú, A5 Runeshape, A6 tábuas, A7 layouts, C3 a C5, D1 Filtro, guias | Cada um depois da sua decisão |
 
 Cada fase termina como as outras: testes e clippy do que mudou, captura nos dois idiomas, o STATUS e o

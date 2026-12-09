@@ -24,6 +24,12 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
   etapa; dados em `assets/data/campaign-bonuses.json`), *Desempenho* (tempo por ato contra a melhor campanha concluída,
   gráfico, iniciar, pausar, zerar, exportar o CSV e abrir a pasta; o CSV também sai sozinho ao virar o ato e no fim) e *Ajustes*
   (guia, cronômetro e HUD, e os comandos dos atalhos de navegação). Regras do guia em [guide-engine.md](guide-engine.md).
+  **Personagem recriado** (regra do `upstream`, `gde-core/src/timer.rs`): a run guarda o dono (o personagem), e a decisão
+  vem a cada nível ganho no Ato 1. Com o mesmo nome, nível 1 ou 2 recomeça a campanha se a run já tem 10 min de jogo, se
+  começou há mais de 20 min, se já passou do Ato 1 ou se o personagem voltou à primeira área vindo de fora do Ato 1 (o
+  nível 2 de quem só está começando não recomeça nada). Com um nome novo, nível 1 ou 2 numa run recém-começada só troca o
+  dono; numa run mais velha, recomeça. Uma run sem dono ganha o personagem que passar do nível 2. A run interrompida vai
+  para o histórico (não vira recorde), e a nova aproveita até 10 min já jogados desde a volta à primeira área.
 - **Regex** (`screens/regex/`): *Criar Regex* (tudo à vista em três colunas: equipamentos, modificadores e o resumo com a busca
   pronta, até 250 caracteres por parte), *Biblioteca* (buscas prontas para a campanha), *Meus RegEx* (o acesso rápido, na ordem
   do menu F6, e as demais) e *Ajustes* (menu rápido ligado, tecla, só favoritas, fechar depois de escolher, lembrar a última,
@@ -74,7 +80,8 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
   com barra de progresso, fixar por cima do jogo), *Trocas* (calculadora de razão e diário de compras e vendas com saldo). Alarmes, notas e trocas ficam em `ferramentas.json`.
 - **Preço** (sem aba própria): atalhos Ctrl+D (fecha sozinho) e Ctrl+Alt+D (fica na tela), a janela de preço por cima do jogo e
   os ajustes em Configurações → Preço. Ver [checagem-preco.md](checagem-preco.md).
-- **Configurações** (a engrenagem; `screens/settings/`, menu lateral): Aparência e idioma (com a prévia) · Integração com o jogo
+- **Configurações** (a engrenagem; `screens/settings/`, menu lateral): a busca em cima do menu (Ctrl+F; Esc limpa), que acha
+  a linha pelo rótulo ou pela explicação, sem acento, e abre a seção dela (o índice está em `settings/search.rs`) · Aparência e idioma (com a prévia) · Integração com o jogo
   (o `Client.txt`, com a lista dos achados e um campo para a pasta do jogo ou o caminho do arquivo, que aparece sozinho
   quando nada é achado; o personagem; o título da janela) · Atalhos (o modo
   no Linux, a captura de tecla, os conflitos, os avisos de acesso e o comando `--acao` de cada ação) · Overlays (o que aparece

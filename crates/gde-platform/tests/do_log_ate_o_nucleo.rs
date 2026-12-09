@@ -60,7 +60,7 @@ impl Nucleo {
                 self.guide.on_area(area_id, *initial, view, &self.cfg.guide, agora);
                 self.maps.on_area(area_id, *area_level, seed.as_deref(), agora, &self.data.atlas_maps);
                 if !*initial {
-                    let novo = NewRun { id: "teste".into(), started_at: "2026-11-30T21:00:00.000Z".into() };
+                    let novo = NewRun { id: "teste".into(), started_at: "2026-11-30T21:00:00.000Z".into(), now_ms: agora, ..NewRun::default() };
                     let evento = self.timer.on_area(area_id, &self.cfg.timer, &self.data, novo);
                     self.eventos_do_cronometro.push(evento);
                 }

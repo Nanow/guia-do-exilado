@@ -1162,12 +1162,24 @@ pub fn search_field<'a, M: Clone + 'a>(
     value: &str,
     on_input: impl Fn(String) -> M + 'a,
 ) -> Element<'a, M> {
+    with_lens(theme, field(theme, placeholder, value, on_input))
+}
+
+/// O mesmo campo de busca, com um nome, para receber o cursor de fora (o Ctrl+F das Configurações).
+pub fn search_field_with_id<'a, M: Clone + 'a>(
+    theme: Theme,
+    placeholder: &str,
+    value: &str,
+    on_input: impl Fn(String) -> M + 'a,
+    id: &'static str,
+) -> Element<'a, M> {
+    with_lens(theme, field(theme, placeholder, value, on_input).id(id))
+}
+
+/// O campo com a lupa na frente. A lupa é desenho por cima: o clique nela chega ao campo.
+fn with_lens<'a, M: Clone + 'a>(theme: Theme, input: text_input::TextInput<'a, M>) -> Element<'a, M> {
     let left = theme.px(40.0);
-    let input = field(theme, placeholder, value, on_input).padding(Padding {
-        left,
-        ..Padding::from([theme.px(9.0), theme.px(14.0)])
-    });
-    // A lupa é desenho por cima: o clique nela chega ao campo.
+    let input = input.padding(Padding { left, ..Padding::from([theme.px(9.0), theme.px(14.0)]) });
     let mark = container(glyph(theme, Icon::Search, theme.px(16.0), tk::MUTED))
         .width(Length::Fixed(left))
         .height(Length::Fill)

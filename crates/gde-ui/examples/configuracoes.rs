@@ -5,7 +5,7 @@
 //! ```
 //!
 //! Os atalhos saem com os avisos ligados (acesso negado, um conflito, um atalho recusado), para conferir o desenho de
-//! cada um; a Ajuda sai nos dois modos dos atalhos.
+//! cada um; a Ajuda sai nos dois modos dos atalhos, e a busca (Ctrl+F) com três palavras.
 
 use std::path::PathBuf;
 
@@ -77,6 +77,16 @@ fn main() {
             );
             let (w, h, pixels) = headless::picture(panel, units, scale, tk::BG);
             let file = dir.join(format!("ajuda-{name}-{}.png", lang.tag()));
+            image::RgbaImage::from_raw(w, h, pixels).expect("a imagem").save(&file).expect("o PNG");
+        }
+        // A busca (Ctrl+F): uma palavra que acha em várias seções, uma de uma seção só e uma que não acha nada.
+        let palavras = if lang == UiLang::PtBr { ["atalho", "bandeja", "xyz"] } else { ["hotkey", "tray", "xyz"] };
+        for (n, palavra) in palavras.into_iter().enumerate() {
+            let mut state = settings::State::default();
+            let _ = state.update(settings::Message::Search(palavra.into()), &mut config);
+            let view = state.view(theme, dict, Pace::POSED, &config, facts);
+            let (w, h, pixels) = headless::picture(view, units, scale, tk::BG);
+            let file = dir.join(format!("busca-{n}-{}.png", lang.tag()));
             image::RgbaImage::from_raw(w, h, pixels).expect("a imagem").save(&file).expect("o PNG");
         }
     }

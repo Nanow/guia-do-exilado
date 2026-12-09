@@ -18,6 +18,8 @@
 //! gravar, falar com a bandeja, registrar os atalhos de novo, reler o `Client.txt`, perguntar à rede. O que a camada de
 //! sistema sabe chega pronto em [`Facts`] (a cada desenho) ou pelos `set_*` (quando a raiz pergunta).
 //!
+//! A busca (Ctrl+F) mora em `search`: um índice das linhas, e o resultado leva à seção.
+//!
 //! A Ajuda (o "?" do cabeçalho) mora em `screens::help`; o estado dela (aberta ou não) fica aqui, porque o "Personalizar
 //! atalhos" dela abre esta tela na seção de atalhos.
 
@@ -28,6 +30,7 @@ mod game;
 mod hotkeys;
 mod overlays;
 mod price;
+mod search;
 mod version;
 
 use std::cell::OnceCell;
@@ -146,6 +149,8 @@ pub struct KeyPress {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Message {
     SetSection(Section),
+    /// O texto da busca. Vazio = a seção aberta volta.
+    Search(String),
     // ── aparência ──
     SetLang(UiLang),
     SetGameNames(GameNames),
@@ -314,6 +319,8 @@ pub struct State {
     leagues: LeagueList,
     /// A Ajuda está aberta por cima do conteúdo.
     help: bool,
+    /// O texto da busca (Ctrl+F). Com palavras, o lugar da seção mostra os resultados.
+    query: String,
     /// A arte da prévia (2,3 MB aberta), aberta no primeiro desenho e solta quando a janela fecha.
     preview: OnceCell<Option<iced::widget::image::Handle>>,
 }
@@ -413,6 +420,8 @@ impl State {
         match message {
             Message::SetSection(section) => {
                 self.section = section;
+                // Escolher uma seção (no menu ou num resultado) fecha a busca.
+                self.query.clear();
                 // Entrar na seção já traz o que ela precisa saber do sistema ou da rede.
                 match section {
                     Section::Game if self.logs.is_none() => Action::FindLogs,
@@ -572,6 +581,7 @@ impl State {
             Message::HelpCustomize => {
                 self.help = false;
                 self.section = Section::Hotkeys;
+                self.query.clear();
                 Action::Open(Feature::Settings)
             }
             // A Ajuda fica aberta: a página vai para o navegador, e o jogador volta para onde estava.
@@ -579,9 +589,19 @@ impl State {
             Message::ShowLog => {
                 self.help = false;
                 self.section = Section::Game;
+                self.query.clear();
                 Action::Open(Feature::Settings)
             }
+            Message::Search(query) => {
+                self.query = query;
+                Action::None
+            }
         }
+    }
+
+    /// O texto da busca (vazio quando não há busca).
+    pub fn query(&self) -> &str {
+        &self.query
     }
 
     /// Grava o `Client.txt` do caminho escrito. Vale a pasta onde o jogo foi instalado, e não só o arquivo: é o que o
@@ -659,17 +679,25 @@ impl State {
                 item.icon(),
                 dict.t(item.label_key()),
                 Message::SetSection(*item),
-                *item == self.section,
+                *item == self.section && self.query.trim().is_empty(),
             ))
         });
-        // A folga de cima é onde a ponta do estandarte pende.
+        // A folga de cima é onde a ponta do estandarte pende. A busca fica em cima do menu, fora da rolagem.
         let side_width = motion::lerp(230.0, 300.0, ((theme.room() - 0.75) / 0.2).clamp(0.0, 1.0));
-        let side = container(scrollable(menu).direction(widgets::slim_bar()).style(widgets::slim_rail))
-            .width(Length::Fixed(theme.px(side_width)))
-            .padding(Padding { top: theme.px(64.0), right: theme.px(14.0), bottom: theme.px(20.0), left: theme.px(26.0) });
+        let find = widgets::search_field_with_id(theme, &dict.t("set.search.ph"), &self.query, Message::Search, SEARCH_ID);
+        let side = container(
+            Column::new()
+                .spacing(theme.px(14.0))
+                .push(find)
+                .push(scrollable(menu).direction(widgets::slim_bar()).style(widgets::slim_rail)),
+        )
+        .width(Length::Fixed(theme.px(side_width)))
+        .padding(Padding { top: theme.px(64.0), right: theme.px(14.0), bottom: theme.px(20.0), left: theme.px(26.0) });
 
         let scene = Scene { theme, dict, pace, config, facts, state: self };
+        let searching = !self.query.trim().is_empty();
         let body = match self.section {
+            _ if searching => results(scene, &self.query),
             Section::Appearance => appearance::view(scene),
             Section::Game => game::view(scene),
             Section::Hotkeys => hotkeys::view(scene),
@@ -685,13 +713,61 @@ impl State {
             bottom: theme.px(34.0),
             left: theme.px(48.0),
         });
-        // Trocar de seção: o conteúdo sobe de trás de um véu da cor do fundo.
-        let page = motion::reveal(pace, motion::key(self.section.label_key()), page).rise(theme.px(12.0)).veil(tk::BG);
+        // Trocar de seção: o conteúdo sobe de trás de um véu da cor do fundo. A busca não sobe a cada letra.
+        let shown = if searching { "set.search.title" } else { self.section.label_key() };
+        let page = motion::reveal(pace, motion::key(shown), page).rise(theme.px(12.0)).veil(tk::BG);
 
         row![side, vertical_line(), container(scrollable(page).height(Length::Fill)).width(Length::Fill)]
             .height(Length::Fill)
             .into()
     }
+}
+
+/// O campo da busca, que o Ctrl+F da janela procura ([`focus_search`]).
+const SEARCH_ID: &str = "settings-search";
+
+/// O Ctrl+F nas Configurações: o cursor vai para a busca, com o texto dela selecionado.
+pub fn focus_search<T: Send + 'static>() -> iced::Task<T> {
+    use iced::widget::operation;
+    iced::Task::batch([operation::focus(SEARCH_ID), operation::select_all(SEARCH_ID)])
+}
+
+/// Os resultados da busca, no lugar da seção: o caminho (seção › grupo), o rótulo e a explicação de cada linha. O clique
+/// abre a seção dela.
+fn results<'a>(scene: Scene<'_>, query: &str) -> Element<'a, Message> {
+    let Scene { theme, dict, .. } = scene;
+    let hits = search::find(query, dict);
+    let count = match hits.len() {
+        0 => dict.tp("set.search.none", &[("q", query.trim())]),
+        1 => dict.t("set.search.count.1"),
+        n => dict.tp("set.search.count.n", &[("n", &n.to_string())]),
+    };
+    let head = widgets::section_head(theme, dict.t("set.search.title"), count);
+    let list = hits.into_iter().fold(Column::new().spacing(theme.px(4.0)), |list, hit| {
+        let mut words = Column::new().spacing(theme.px(3.0)).width(Length::Fill);
+        if let Some(path) = hit.path {
+            words = words.push(say(theme, path, Fs::Xs, tk::MUTED));
+        }
+        words = words.push(text(hit.label).font(tk::body_font()).size(theme.fs(Fs::Md)));
+        if let Some(about) = hit.about {
+            words = words.push(say(theme, about, Fs::Sm, tk::TEXT_2).line_height(1.4));
+        }
+        let line = iced::widget::button(words)
+            .width(Length::Fill)
+            .padding(Padding::from([theme.px(10.0), theme.px(14.0)]))
+            .on_press(Message::SetSection(hit.section))
+            .style(|_, status| {
+                let touch = widgets::Touch::of(status);
+                iced::widget::button::Style {
+                    background: Some(iced::Background::Color(widgets::veil(touch, 0.03))),
+                    text_color: if touch.lit() { tk::EMBER } else { tk::TEXT },
+                    border: iced::Border { radius: iced::border::Radius::new(tk::RADIUS_SM), ..Default::default() },
+                    ..Default::default()
+                }
+            });
+        list.push(line)
+    });
+    sheet(theme, vec![head, list.into()])
 }
 
 /// O que os Ajustes das outras abas mostram no lugar de um atalho: no modo em que as teclas não são escolhidas no Guia,
@@ -863,6 +939,31 @@ mod testes {
 
         assert_eq!(acao, Action::None, "mudar de seção não precisa gravar nada");
         assert_eq!(tela.section(), Section::Behavior);
+    }
+
+    /// A busca não grava nada nem troca de seção; escolher uma seção (o clique num resultado) a fecha.
+    #[test]
+    fn a_busca_e_da_tela_e_o_resultado_leva_a_secao() {
+        let mut tela = State::default();
+        let mut config = config_de_teste();
+        let antes = config.clone();
+
+        assert_eq!(tela.update(Message::Search("bandeja".into()), &mut config), Action::None);
+        assert_eq!(tela.query(), "bandeja");
+        assert_eq!(tela.section(), Section::Appearance, "buscar não troca de seção");
+        for pace in [Pace::STILL, Pace::POSED] {
+            for lang in UiLang::ALL {
+                let _ = tela.view(Theme::default(), Dictionary::new(lang), pace, &config, Facts::default());
+            }
+        }
+        // Sem resultado também monta.
+        tela.update(Message::Search("zzzz".into()), &mut config);
+        let _ = tela.view(Theme::default(), Dictionary::new(UiLang::PtBr), Pace::STILL, &config, Facts::default());
+
+        tela.update(Message::SetSection(Section::Behavior), &mut config);
+        assert_eq!(tela.query(), "", "o resultado abre a seção e fecha a busca");
+        assert_eq!(tela.section(), Section::Behavior);
+        assert_eq!(config, antes, "a busca não mexe na config");
     }
 
     /// Entrar numa seção pede à raiz o que ela precisa saber — uma vez só.

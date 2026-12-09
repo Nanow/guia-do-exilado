@@ -124,21 +124,24 @@ impl Progress {
 
     // ── o que o log conta ──
 
-    /// Um sinal do log. Devolve `true` quando o progresso mudou (e já foi gravado).
-    pub fn signal(&mut self, signal: &Signal, cfg: &AppConfig, now: i64) -> bool {
+    /// Um sinal do log. Devolve `true` quando o progresso mudou (e já foi gravado). `game` é o que o log já contou
+    /// (o personagem e a área de agora), com este sinal incluído.
+    pub fn signal(&mut self, signal: &Signal, game: &LogState, cfg: &AppConfig, now: i64) -> bool {
         match signal {
             Signal::Area { area_id, initial, .. } => {
                 let view = self.data.view(cfg.ui.lang, cfg.ui.game_names);
                 let moved = self.guide.on_area(area_id, *initial, view, &cfg.guide, now);
                 self.dirty.guide |= moved;
-                // A área recuperada do histórico do log não é entrada agora: o cronômetro não a conta.
+                // A área recuperada do histórico do log não é entrada agora: o cronômetro não a conta, só guarda de onde
+                // vem a próxima.
                 let event = if *initial {
+                    self.timer.already_in(area_id);
                     TimerEvent::Nothing
                 } else {
-                    self.timer.on_area(area_id, &cfg.timer, &self.data, new_run(now))
+                    self.timer.on_area(area_id, &cfg.timer, &self.data, new_run(now, &game.character))
                 };
                 let timed = event != TimerEvent::Nothing;
-                self.export_due |= matches!(event, TimerEvent::ActAdvanced(_) | TimerEvent::Finished);
+                self.export_due |= matches!(event, TimerEvent::ActAdvanced(_) | TimerEvent::Finished | TimerEvent::Restarted);
                 self.dirty.timer |= timed;
                 if moved || timed {
                     self.save(now);
@@ -153,7 +156,19 @@ impl Progress {
                 self.guide.on_death(now);
                 false
             }
-            Signal::LevelUp { .. } | Signal::StatusChanged => false,
+            // Personagem novo: a campanha recomeça (e a velha vai para a planilha) ou só troca de dono.
+            Signal::LevelUp { character, level, .. } => {
+                let area = game.area_id.as_deref().unwrap_or_default();
+                let event = self.timer.on_level(character, *level, area, &self.data, new_run(now, character));
+                if event == TimerEvent::Nothing {
+                    return false;
+                }
+                self.export_due |= event == TimerEvent::Restarted;
+                self.dirty.timer = true;
+                self.save(now);
+                true
+            }
+            Signal::StatusChanged => false,
         }
     }
 
@@ -211,10 +226,10 @@ impl Progress {
     pub fn toggle_timer(&mut self, cfg: &AppConfig, env: &TimerEnv, now: i64) {
         match self.timer_status(cfg, env) {
             TimerStatus::Idle | TimerStatus::Finished => {
-                self.timer.start(env, &self.data, new_run(now));
+                self.timer.start(env, &self.data, new_run(now, &env.character));
             }
             TimerStatus::Running | TimerStatus::Paused => {
-                self.timer.toggle_pause(env, &self.data, new_run(now));
+                self.timer.toggle_pause(env, &self.data, new_run(now, &env.character));
             }
         }
         self.dirty.timer = true;
@@ -271,7 +286,7 @@ impl Progress {
         if changed {
             if let Some(theirs) = parse(now.text.as_deref()) {
                 self.guide.adopt(&theirs);
-                self.timer = Timer::from_state(&theirs);
+                self.timer.adopt_saved(&theirs);
             }
         }
         self.seen = now;
@@ -296,7 +311,7 @@ impl Progress {
                 let missing: Vec<_> = missing.cloned().collect();
                 ours.extend(missing);
             } else {
-                self.timer = Timer::from_state(theirs);
+                self.timer.adopt_saved(theirs);
             }
         }
         if parsed.is_none() && self.store.path().exists() {
@@ -349,8 +364,8 @@ pub fn now_ms() -> i64 {
 }
 
 /// A identidade de uma campanha nova, no formato do app em Electron (`crypto.randomUUID()` e
-/// `toISOString()`).
-fn new_run(now: i64) -> NewRun {
+/// `toISOString()`), com o momento e o personagem de agora (o dono, se ela começar).
+fn new_run(now: i64, character: &str) -> NewRun {
     use std::hash::{BuildHasher, Hasher};
     // O `RandomState` é semeado pelo sistema a cada processo e a cada instância: para um id que só
     // precisa ser diferente dos outros cinquenta do histórico, sobra.
@@ -370,6 +385,8 @@ fn new_run(now: i64) -> NewRun {
             low & 0xffff_ffff_ffff,
         ),
         started_at: gde_platform::log::iso_from_millis(now),
+        now_ms: now,
+        character: character.to_owned(),
     }
 }
 
@@ -456,7 +473,7 @@ mod tests {
     fn o_log_anda_com_o_guia() {
         let mesa = Mesa::nova("log");
         let mut progress = mesa.abre();
-        assert!(progress.signal(&area("g1_town", false), &mesa.cfg, T0));
+        assert!(progress.signal(&area("g1_town", false), &LogState::default(), &mesa.cfg, T0));
         assert_eq!(mesa.passo(&progress), "a1-02");
         assert_eq!(mesa.gravado()["guide"]["stepId"], "a1-02");
     }
@@ -466,9 +483,9 @@ mod tests {
     fn renascer_nao_avanca() {
         let mesa = Mesa::nova("morte");
         let mut progress = mesa.abre();
-        progress.signal(&area("g1_1", false), &mesa.cfg, T0);
-        progress.signal(&Signal::Death, &mesa.cfg, T0 + 1_000);
-        progress.signal(&area("g1_town", false), &mesa.cfg, T0 + 2_000);
+        progress.signal(&area("g1_1", false), &LogState::default(), &mesa.cfg, T0);
+        progress.signal(&Signal::Death, &LogState::default(), &mesa.cfg, T0 + 1_000);
+        progress.signal(&area("g1_town", false), &LogState::default(), &mesa.cfg, T0 + 2_000);
         assert_eq!(mesa.passo(&progress), "a1-01");
     }
 
@@ -476,13 +493,50 @@ mod tests {
     fn entrar_na_praia_comeca_o_cronometro_so_ao_vivo() {
         let mesa = Mesa::nova("praia");
         let mut progress = mesa.abre();
-        progress.signal(&area("g1_1", true), &mesa.cfg, T0);
+        progress.signal(&area("g1_1", true), &LogState::default(), &mesa.cfg, T0);
         assert!(progress.timer().run.is_none(), "a área do histórico não começa campanha");
-        progress.signal(&area("g1_town", false), &mesa.cfg, T0);
-        progress.signal(&area("g1_1", false), &mesa.cfg, T0 + 5_000);
+        progress.signal(&area("g1_town", false), &LogState::default(), &mesa.cfg, T0);
+        progress.signal(&area("g1_1", false), &LogState::default(), &mesa.cfg, T0 + 5_000);
         let run = progress.timer().run.clone().expect("a campanha começou");
         assert_eq!(run.started_at, gde_platform::log::iso_from_millis(T0 + 5_000));
         assert_eq!(mesa.gravado()["timer"]["run"]["id"], run.id.as_str());
+    }
+
+    /// Do log ao arquivo: a campanha começa com o dono, o personagem recriado a recomeça e a velha vai para o
+    /// histórico gravado, com a planilha pedida.
+    #[test]
+    fn personagem_recriado_recomeca_a_campanha_gravada() {
+        let mesa = Mesa::nova("recriado");
+        let mut progress = mesa.abre();
+        let mut game = LogState { character: "Zed".into(), area_id: Some("g1_1".into()), ..LogState::default() };
+        progress.signal(&area("g1_town", true), &game, &mesa.cfg, T0);
+        progress.signal(&area("g1_1", false), &game, &mesa.cfg, T0);
+        assert_eq!(mesa.gravado()["timer"]["run"]["character"], "Zed");
+        let env = TimerEnv { character: "Zed".into(), ..jogando() };
+        // Meia hora de jogo, de segundo em segundo.
+        for s in 1..=1_800 {
+            progress.pass(&mesa.cfg, &env, T0 + s * 1_000);
+        }
+        progress.signal(&area("g2_1", false), &game, &mesa.cfg, T0 + 1_900_000);
+        let velha = progress.timer().run.clone().expect("a campanha");
+
+        // O personagem estava no Ato 2. O mesmo nome, recriado: entra na primeira área e chega ao nível 2.
+        game.area_id = Some("g1_1".into());
+        progress.signal(&Signal::Login, &game, &mesa.cfg, T0 + 2_000_000);
+        progress.signal(&area("g1_1", false), &game, &mesa.cfg, T0 + 2_000_000);
+        let subiu = Signal::LevelUp { character: "Zed".into(), class_name: "Witch".into(), level: 2 };
+        assert!(progress.signal(&subiu, &game, &mesa.cfg, T0 + 2_060_000), "o cronômetro mudou");
+        let nova = progress.timer().run.clone().expect("a campanha nova");
+        assert_ne!(nova.id, velha.id);
+        assert_eq!(nova.acts[0], 60.0, "o minuto desde a primeira área");
+        assert!(progress.take_export(), "a velha vai para a planilha");
+        let gravado = mesa.gravado();
+        assert_eq!(gravado["timer"]["run"]["id"], nova.id.as_str());
+        assert_eq!(gravado["history"][0]["id"], velha.id.as_str());
+
+        // Subir de nível de novo, como dono, não mexe em nada.
+        let de_novo = Signal::LevelUp { character: "Zed".into(), class_name: "Witch".into(), level: 3 };
+        assert!(!progress.signal(&de_novo, &game, &mesa.cfg, T0 + 2_100_000));
     }
 
     #[test]
@@ -621,8 +675,9 @@ mod tests {
 
     #[test]
     fn o_id_da_campanha_e_um_uuid_e_nao_repete() {
-        let a = new_run(T0);
-        let b = new_run(T0);
+        let a = new_run(T0, "Zed");
+        let b = new_run(T0, "Zed");
+        assert_eq!((a.now_ms, a.character.as_str()), (T0, "Zed"));
         assert_ne!(a.id, b.id);
         for id in [&a.id, &b.id] {
             let partes: Vec<_> = id.split('-').map(str::len).collect();

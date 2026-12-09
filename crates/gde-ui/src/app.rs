@@ -330,8 +330,13 @@ pub enum Message {
     Economy(economy::Message),
     /// Mensagem da aba Craft.
     Craft(craft::Message),
-    /// Esc ou Ctrl+Z que nenhum campo usou: valem para a bancada de Craft, quando ela está aberta.
+    /// Esc ou Ctrl+Z que nenhum campo usou: valem para a bancada de Craft, quando ela está aberta. Nas Configurações, o
+    /// Esc limpa a busca.
     CraftKey(craft::Key),
+    /// Ctrl+F que nenhum campo usou: nas Configurações, o cursor vai para a busca.
+    Find,
+    /// Esc que um campo usou (para soltar o cursor): no campo da busca das Configurações, também limpa a busca.
+    FieldEscape,
     /// Mensagem da aba Ferramentas.
     Tools(tools::Message),
     /// Resposta da rede para a checagem de preço (ou o clique na janela dela, pelo app).
@@ -632,7 +637,7 @@ impl App {
             if sinal == gde_platform::Signal::StatusChanged {
                 self.log.line(&format!("leitura do log: {:?}", self.game.status));
             }
-            if self.progress.signal(&sinal, &self.config, agora) {
+            if self.progress.signal(&sinal, &self.game, &self.config, agora) {
                 self.log.line("o log mexeu no progresso (guia ou cronômetro)");
             }
             // Virou o ato ou acabou a campanha: a planilha acompanha, como no app em Electron.
@@ -1932,6 +1937,21 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             craft_action(app, action)
         }
         // Como o `@HostListener('window:keydown')` do Craft de lá: as teclas só valem com a aba aberta.
+        // Com a busca aberta, as linhas da seção não estão na tela: o Esc, solto ou do campo, é da busca. Com a Ajuda
+        // aberta, o Esc é dela.
+        Message::CraftKey(craft::Key::Escape) | Message::FieldEscape
+            if app.tab == Tab::Settings && !app.settings.query().is_empty() && !app.settings.help_open() =>
+        {
+            update(app, Message::Settings(settings::Message::Search(String::new())))
+        }
+        Message::FieldEscape => Task::none(),
+        Message::Find => {
+            if app.tab == Tab::Settings {
+                settings::focus_search()
+            } else {
+                Task::none()
+            }
+        }
         Message::CraftKey(key) => {
             if app.tab != Tab::Craft {
                 return Task::none();
@@ -2381,10 +2401,17 @@ fn window_event(event: iced::Event, status: iced::event::Status, id: window::Id)
         {
             Some(Message::CraftKey(craft::Key::Escape))
         }
+        iced::Event::Keyboard(Key::KeyPressed { key: Pressed::Named(Named::Escape), .. }) => Some(Message::FieldEscape),
         iced::Event::Keyboard(Key::KeyPressed { key: Pressed::Character(letter), modifiers, .. })
             if status == iced::event::Status::Ignored && modifiers.command() && letter.eq_ignore_ascii_case("z") =>
         {
             Some(Message::CraftKey(craft::Key::Undo))
+        }
+        // O Ctrl+F das Configurações (a busca), quando nenhum campo usou a tecla.
+        iced::Event::Keyboard(Key::KeyPressed { key: Pressed::Character(letter), modifiers, .. })
+            if status == iced::event::Status::Ignored && modifiers.command() && letter.eq_ignore_ascii_case("f") =>
+        {
+            Some(Message::Find)
         }
         // O Ctrl+V do Planejador do Craft, quando nenhum campo usou a tecla (num campo, o Ctrl+V cola no campo).
         iced::Event::Keyboard(Key::KeyPressed { key: Pressed::Character(letter), modifiers, .. })
@@ -3002,6 +3029,51 @@ mod tests {
         let _ = update(&mut app, Message::Settings(settings::Message::SetHudOpacity(0.6)));
         assert_eq!(palco.visto().unwrap().snap.opacity, 0.6);
         assert_eq!(app.store.read().unwrap()["hud"]["opacity"], 0.6);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// O Ctrl+F que nenhum campo usou vira a busca; o Esc limpa a busca das Configurações e não chega ao Craft.
+    #[test]
+    fn o_ctrl_f_e_o_esc_da_busca_das_configuracoes() {
+        use iced::keyboard::{key::Named, Event as Key, Key as Pressed, Location, Modifiers};
+        let tecla = |key: Pressed, modifiers: Modifiers| {
+            iced::Event::Keyboard(Key::KeyPressed {
+                key: key.clone(),
+                modified_key: key.clone(),
+                physical_key: iced::keyboard::key::Physical::Unidentified(
+                    iced::keyboard::key::NativeCode::Unidentified,
+                ),
+                location: Location::Standard,
+                modifiers,
+                text: None,
+                repeat: false,
+            })
+        };
+        let id = window::Id::unique();
+        let ctrl_f = tecla(Pressed::Character("f".into()), Modifiers::CTRL);
+        assert!(matches!(window_event(ctrl_f.clone(), iced::event::Status::Ignored, id), Some(Message::Find)));
+        assert!(window_event(ctrl_f, iced::event::Status::Captured, id).is_none(), "o campo que usou a tecla fica com ela");
+        assert!(window_event(tecla(Pressed::Character("f".into()), Modifiers::empty()), iced::event::Status::Ignored, id)
+            .is_none());
+
+        let (mut app, dir) = app_de_teste("busca-configuracoes");
+        app.tab = Tab::Settings;
+        let _ = update(&mut app, Message::Settings(settings::Message::Search("hud".into())));
+        assert_eq!(app.settings.query(), "hud");
+        let esc = window_event(tecla(Pressed::Named(Named::Escape), Modifiers::empty()), iced::event::Status::Ignored, id);
+        let _ = update(&mut app, esc.expect("o Esc solto vira mensagem"));
+        assert_eq!(app.settings.query(), "", "o Esc limpa a busca");
+        // O Esc com o cursor no campo (o campo usa a tecla para soltar o cursor) também limpa.
+        let _ = update(&mut app, Message::Settings(settings::Message::Search("hud".into())));
+        let esc = window_event(tecla(Pressed::Named(Named::Escape), Modifiers::empty()), iced::event::Status::Captured, id);
+        assert!(matches!(esc, Some(Message::FieldEscape)));
+        let _ = update(&mut app, esc.unwrap());
+        assert_eq!(app.settings.query(), "", "o Esc do campo também limpa");
+        // Em outra aba, o Esc do campo não faz nada com a busca.
+        let _ = update(&mut app, Message::Settings(settings::Message::Search("hud".into())));
+        app.tab = Tab::Craft;
+        let _ = update(&mut app, Message::FieldEscape);
+        assert_eq!(app.settings.query(), "hud");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

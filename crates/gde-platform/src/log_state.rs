@@ -144,6 +144,7 @@ impl LogState {
             on_login_screen: self.on_login_screen,
             area_id: self.area_id.clone().unwrap_or_default(),
             area_level: self.area_level,
+            character: self.character.clone(),
         }
     }
 }

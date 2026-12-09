@@ -3,6 +3,11 @@
 //! Porte de `timer.service.ts`. O que é do sistema fica fora: quem lê o log, quem conta o tempo e
 //! quem grava o arquivo é o chamador. Aqui só entram as regras — quando pausa, quando troca de ato,
 //! quando termina — e elas são testáveis sem abrir janela.
+//!
+//! **Personagem novo** (a regra veio do `upstream`, `timer-reset.ts`, MIT, reescrita aqui): a campanha guarda o dono, o
+//! personagem que a começou. Subir ao nível 1 ou 2 no Ato 1 com a campanha já velha é um personagem recriado, e ela
+//! recomeça; nome novo numa campanha recém-começada só troca o dono. Antes, a campanha em andamento ganhava o tempo do
+//! personagem novo.
 
 use crate::config;
 use crate::data::{GameData, ENDGAME_ACT};
@@ -87,6 +92,8 @@ pub struct TimerEnv {
     pub area_id: String,
     /// O nível dela. `None` = o log não disse.
     pub area_level: Option<i64>,
+    /// O personagem que o log está seguindo. Vazio = ainda não se sabe.
+    pub character: String,
 }
 
 /// Identificação de uma campanha nova. Vem de fora porque `gde-core` não sorteia id nem olha o
@@ -96,6 +103,10 @@ pub struct NewRun {
     pub id: String,
     /// ISO-8601, como o `toISOString()` do app em Electron.
     pub started_at: String,
+    /// O mesmo momento, em milissegundos (o relógio também vem de fora).
+    pub now_ms: i64,
+    /// O personagem de agora, que vira o dono da campanha nova. Vazio = não se sabe.
+    pub character: String,
 }
 
 /// O que mudou depois de uma entrada de área: o chamador grava o estado e exporta o CSV.
@@ -109,10 +120,91 @@ pub enum TimerEvent {
     ActAdvanced(u32),
     /// Chegou ao endgame: a campanha está terminada.
     Finished,
+    /// Personagem novo: a campanha velha foi para o histórico e outra começou no Ato 1.
+    Restarted,
+    /// A campanha recém-começada passou a ser do personagem que subiu de nível.
+    Adopted,
 }
 
 /// Quantas campanhas ficam no histórico.
 const HISTORY_LIMIT: usize = 50;
+
+/// Campanha "nova": começou há menos de 20 minutos e contou menos de 20 minutos.
+const YOUNG_RUN_MS: i64 = 20 * 60_000;
+const YOUNG_RUN_S: f64 = 1200.0;
+/// A primeira área, entrada mais de um minuto depois do começo da campanha, é de outro personagem.
+const REENTRY_MS: i64 = 60_000;
+/// O nível 2 chega nos primeiros minutos: chegar a ele de novo depois de tanto jogo é personagem recriado.
+pub const LEVEL2_LATE_S: f64 = 600.0;
+/// O personagem novo aproveita no máximo isto do tempo que já jogou antes de a campanha recomeçar.
+const MAX_SEED_S: f64 = 600.0;
+
+/// O que o cronômetro sabe quando o personagem sobe de nível.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RestartInput<'a> {
+    /// O dono da campanha. `None` = campanha de antes desta regra, ou começada sem saber o personagem.
+    pub owner: Option<&'a str>,
+    /// Quem subiu de nível.
+    pub character: &'a str,
+    pub level: i64,
+    /// O personagem está no Ato 1 (ou numa área sem ato, como o hideout).
+    pub in_first_act: bool,
+    pub started_at_ms: i64,
+    pub now_ms: i64,
+    pub total_seconds: f64,
+    pub current_act: u32,
+    /// A última entrada na primeira área vinda de fora do Ato 1 (0 = não se sabe).
+    pub first_area_at: i64,
+}
+
+/// O que fazer com a campanha quando o personagem sobe de nível.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Restart {
+    /// Personagem novo: a campanha recomeça.
+    Restart,
+    /// A campanha passa a ser deste personagem, sem perder o tempo.
+    Adopt,
+    /// Nada muda.
+    Keep,
+}
+
+/// A regra do personagem novo (a do `upstream`, com os mesmos números e os mesmos casos de teste).
+///
+/// - **O dono** só recomeça no nível 1 ou 2, no Ato 1, e com sinal de recriação: a campanha já não é nova, ou ele voltou
+///   à primeira área vindo de fora, ou o nível 2 veio depois de 10 minutos, ou a campanha já passou do Ato 1.
+/// - **Campanha sem dono** com alguém acima do nível 2: passa a ser dele.
+/// - **Outro nome** acima do nível 2, ou fora do Ato 1 (um companheiro de grupo): nada muda.
+/// - **Outro nome** no nível 1 ou 2 no Ato 1: numa campanha recém-começada, só troca o dono; senão, recomeça.
+pub fn restart_decision(input: &RestartInput<'_>) -> Restart {
+    let young = input.now_ms - input.started_at_ms < YOUNG_RUN_MS && input.total_seconds < YOUNG_RUN_S;
+    let came_back = input.first_area_at > input.started_at_ms + REENTRY_MS;
+    if input.owner == Some(input.character) {
+        let late = input.total_seconds >= LEVEL2_LATE_S;
+        let recreated = !young || came_back || late || input.current_act > 1;
+        return if input.level <= 2 && input.in_first_act && recreated { Restart::Restart } else { Restart::Keep };
+    }
+    if input.owner.is_none() && input.level > 2 {
+        return Restart::Adopt;
+    }
+    if input.level > 2 || !input.in_first_act {
+        return Restart::Keep;
+    }
+    if young && !came_back {
+        Restart::Adopt
+    } else {
+        Restart::Restart
+    }
+}
+
+/// O tempo que o personagem novo já jogou, contado só desde uma entrada na primeira área feita depois do começo da
+/// campanha velha, e no máximo 10 minutos.
+pub fn seed_seconds(first_area_at: i64, started_at_ms: i64, now_ms: i64) -> f64 {
+    if first_area_at > started_at_ms {
+        ((now_ms - first_area_at) as f64 / 1000.0).clamp(0.0, MAX_SEED_S)
+    } else {
+        0.0
+    }
+}
 
 /// O cronômetro. É o estado de `state.json` mais as regras.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -121,6 +213,10 @@ pub struct Timer {
     pub current_act: u32,
     pub manual_pause: bool,
     pub history: Vec<TimerRun>,
+    /// Da sessão, não vão para o arquivo: a última entrada na primeira área vinda de fora do Ato 1 (em ms; 0 = não se
+    /// sabe) e a área anterior.
+    pub(crate) first_area_at: i64,
+    pub(crate) last_area: String,
 }
 
 impl Timer {
@@ -135,6 +231,82 @@ impl Timer {
             },
             manual_pause: state.timer.manual_pause,
             history: state.history.clone(),
+            ..Self::default()
+        }
+    }
+
+    /// Passa a valer o estado gravado por fora, sem esquecer o que só esta sessão viu (as áreas).
+    pub fn adopt_saved(&mut self, state: &PersistedState) {
+        let first_area_at = self.first_area_at;
+        let last_area = std::mem::take(&mut self.last_area);
+        *self = Self { first_area_at, last_area, ..Self::from_state(state) };
+    }
+
+    /// A área em que o personagem já estava quando o app abriu (do histórico do log): não é entrada agora, mas diz de
+    /// onde vem a próxima.
+    pub fn already_in(&mut self, area_id: &str) {
+        area_id.clone_into(&mut self.last_area);
+    }
+
+    /// Guarda a entrada na primeira área vinda de fora do Ato 1: voltar da cidade, de uma morte ou do hideout não conta.
+    fn note_area(&mut self, area_id: &str, data: &GameData, now_ms: i64) {
+        let from_act_1 = data.act_of(&self.last_area) == Some(1) || data.is_hideout(&self.last_area);
+        if area_id == FIRST_AREA && !from_act_1 {
+            self.first_area_at = now_ms;
+        }
+        area_id.clone_into(&mut self.last_area);
+    }
+
+    /// O personagem subiu de nível (só ao vivo): a campanha pode recomeçar ou trocar de dono ([`restart_decision`]).
+    /// `area_id` é onde ele está agora.
+    pub fn on_level(&mut self, character: &str, level: i64, area_id: &str, data: &GameData, novo: NewRun) -> TimerEvent {
+        if character.is_empty() {
+            return TimerEvent::Nothing;
+        }
+        let Some(run) = self.run.as_ref().filter(|run| !run.finished) else {
+            return TimerEvent::Nothing;
+        };
+        // Data ilegível: a campanha conta como recém-começada, o lado que não joga tempo fora.
+        let started_at_ms = crate::price_check::iso_ms(&run.started_at).unwrap_or(novo.now_ms);
+        let input = RestartInput {
+            owner: run.character.as_deref(),
+            character,
+            level,
+            in_first_act: data.act_of(area_id).unwrap_or(1) <= 1,
+            started_at_ms,
+            now_ms: novo.now_ms,
+            total_seconds: self.total_seconds(),
+            current_act: self.current_act,
+            first_area_at: self.first_area_at,
+        };
+        match restart_decision(&input) {
+            Restart::Keep => TimerEvent::Nothing,
+            Restart::Adopt => {
+                if let Some(run) = &mut self.run {
+                    run.character = Some(character.to_owned());
+                }
+                TimerEvent::Adopted
+            }
+            Restart::Restart => {
+                let total = self.total_seconds();
+                if let Some(velha) = self.run.take().filter(|_| total > 0.0) {
+                    self.history.retain(|antiga| antiga.id != velha.id);
+                    self.history.insert(0, velha);
+                    self.history.truncate(HISTORY_LIMIT);
+                }
+                let mut acts = vec![0.0; TIMER_ACTS];
+                acts[0] = seed_seconds(self.first_area_at, started_at_ms, novo.now_ms);
+                self.run = Some(TimerRun {
+                    id: novo.id,
+                    started_at: novo.started_at,
+                    acts,
+                    finished: false,
+                    character: Some(character.to_owned()),
+                });
+                self.current_act = 1;
+                self.manual_pause = false;
+                TimerEvent::Restarted
+            }
         }
     }
 
@@ -246,6 +418,7 @@ impl Timer {
             started_at: novo.started_at,
             acts: vec![0.0; TIMER_ACTS],
             finished: false,
+            character: (!novo.character.is_empty()).then_some(novo.character),
         });
         self.current_act = ato;
         self.manual_pause = false;
@@ -286,6 +459,7 @@ impl Timer {
         data: &GameData,
         novo: NewRun,
     ) -> TimerEvent {
+        self.note_area(area_id, data, novo.now_ms);
         let parada = self.run.as_ref().is_none_or(|run| run.finished);
         if cfg.enabled && cfg.auto_start && area_id == FIRST_AREA && parada {
             let env = TimerEnv {
@@ -381,6 +555,8 @@ mod testes {
         NewRun {
             id: id.into(),
             started_at: "2026-11-30T12:00:00.000Z".into(),
+            now_ms: 0,
+            character: String::new(),
         }
     }
 
@@ -402,6 +578,147 @@ mod testes {
         assert_eq!(format_seconds(7325.0), "2:02:05");
         // Tempo negativo não existe: vira zero.
         assert_eq!(format_seconds(-5.0), "00:00");
+    }
+
+    /// Os 18 casos do teste do `upstream` (`test-timer-reset.mjs`), com os mesmos números.
+    #[test]
+    fn a_regra_do_personagem_novo_segue_os_casos_do_upstream() {
+        const MIN: i64 = 60_000;
+        const T0: i64 = 1_000_000_000_000;
+        let base = RestartInput {
+            owner: Some("Zed"),
+            character: "Zed",
+            level: 2,
+            in_first_act: true,
+            started_at_ms: T0,
+            now_ms: T0 + 2 * MIN,
+            total_seconds: 100.0,
+            current_act: 1,
+            first_area_at: T0,
+        };
+        type Mexe = dyn Fn(&mut RestartInput<'static>);
+        let d = |mexe: &Mexe| {
+            let mut input = base;
+            mexe(&mut input);
+            restart_decision(&input)
+        };
+        use Restart::{Adopt, Keep, Restart as Recomeca};
+        let casos: [(&str, Restart, &Mexe); 14] = [
+            ("dono chega ao nível 2 no começo da campanha", Keep, &|_| {}),
+            ("jogador lento (até 10 min) não perde a campanha", Keep, &|i| {
+                i.total_seconds = LEVEL2_LATE_S - 1.0;
+                i.now_ms = T0 + 9 * MIN;
+            }),
+            ("mesmo nome, nível 2 depois de 10 min de jogo", Recomeca, &|i| {
+                i.total_seconds = LEVEL2_LATE_S;
+                i.now_ms = T0 + 11 * MIN;
+            }),
+            ("mesmo nome voltou à primeira área vindo de fora", Recomeca, &|i| {
+                i.first_area_at = T0 + 5 * MIN;
+                i.now_ms = T0 + 6 * MIN;
+                i.total_seconds = 300.0;
+            }),
+            ("mesmo nome no Ato 1 com a campanha já no Ato 2", Recomeca, &|i| i.current_act = 2),
+            ("campanha antiga (não é mais nova)", Recomeca, &|i| {
+                i.now_ms = T0 + 30 * MIN;
+                i.total_seconds = 1500.0;
+            }),
+            ("fora do Ato 1 nunca recomeça", Keep, &|i| {
+                i.in_first_act = false;
+                i.current_act = 2;
+            }),
+            ("dono subindo de nível", Keep, &|i| i.level = 5),
+            ("companheiro de grupo em outro ato", Keep, &|i| {
+                i.character = "Amigo";
+                i.in_first_act = false;
+            }),
+            ("nome novo numa campanha recém-começada só troca o dono", Adopt, &|i| i.character = "Novo"),
+            ("nome novo que entrou de novo na primeira área", Recomeca, &|i| {
+                i.character = "Novo";
+                i.first_area_at = T0 + 5 * MIN;
+                i.now_ms = T0 + 6 * MIN;
+            }),
+            ("nome novo com a campanha antiga", Recomeca, &|i| {
+                i.character = "Novo";
+                i.now_ms = T0 + 30 * MIN;
+                i.total_seconds = 1500.0;
+            }),
+            ("campanha sem dono pega o personagem", Adopt, &|i| {
+                i.owner = None;
+                i.level = 7;
+            }),
+            ("outro personagem de nível alto", Keep, &|i| {
+                i.character = "Outro";
+                i.level = 9;
+            }),
+        ];
+        for (nome, esperado, mexe) in casos {
+            assert_eq!(d(mexe), esperado, "{nome}");
+        }
+
+        assert_eq!(seed_seconds(T0 - MIN, T0, T0 + 5 * MIN), 0.0, "entrada antiga na primeira área não conta");
+        assert_eq!(seed_seconds(0, T0, T0 + 5 * MIN), 0.0, "sem entrada conhecida");
+        assert_eq!(seed_seconds(T0 + MIN, T0, T0 + 3 * MIN), 120.0, "conta desde a entrada do personagem novo");
+        assert_eq!(seed_seconds(T0 + MIN, T0, T0 + 60 * MIN), 600.0, "no máximo 10 min");
+    }
+
+    /// Do log ao cronômetro: o personagem recriado leva a campanha velha para o histórico e começa outra no Ato 1,
+    /// com o tempo que já jogou; o personagem de grupo não mexe em nada.
+    #[test]
+    fn personagem_recriado_recomeca_a_campanha() {
+        let dados = dados();
+        let cfg = config::Timer { enabled: true, auto_start: true, ..config::Timer::default() };
+        let t0 = crate::price_check::iso_ms("2026-11-30T12:00:00.000Z").expect("a data do teste");
+        let agora = |ms: i64, personagem: &str| NewRun {
+            id: format!("run-{ms}"),
+            started_at: format!("2026-11-30T{:02}:{:02}:00.000Z", 12 + ms / 3_600_000, ms / 60_000 % 60),
+            now_ms: t0 + ms,
+            character: personagem.into(),
+        };
+        let mut timer = Timer::default();
+        timer.already_in("g1_town");
+        assert_eq!(timer.on_area(FIRST_AREA, &cfg, &dados, agora(0, "Zed")), TimerEvent::Started);
+        assert_eq!(timer.run.as_ref().and_then(|run| run.character.as_deref()), Some("Zed"), "começa com dono");
+        // Joga meia hora e chega ao Ato 2.
+        timer.run.as_mut().expect("começou").acts[0] = 1500.0;
+        timer.on_area("g2_1", &cfg, &dados, agora(30 * 60_000, "Zed"));
+        assert_eq!(timer.current_act, 2);
+
+        // Um companheiro de grupo sobe de nível em outro ato: nada muda.
+        let amigo = timer.on_level("Amigo", 2, "g2_1", &dados, agora(31 * 60_000, "Zed"));
+        assert_eq!(amigo, TimerEvent::Nothing);
+
+        // O jogador cria outro personagem: entra na primeira área vindo da tela de login e sobe ao nível 2.
+        timer.already_in("");
+        timer.on_area(FIRST_AREA, &cfg, &dados, agora(40 * 60_000, "Novo"));
+        let evento = timer.on_level("Novo", 2, FIRST_AREA, &dados, agora(42 * 60_000, "Novo"));
+        assert_eq!(evento, TimerEvent::Restarted);
+        let run = timer.run.as_ref().expect("a campanha nova");
+        assert_eq!(run.character.as_deref(), Some("Novo"));
+        assert_eq!(run.acts[0], 120.0, "os 2 minutos desde a primeira área");
+        assert_eq!(timer.current_act, 1);
+        assert_eq!(timer.history.len(), 1, "a velha foi para o histórico");
+        assert!(!timer.history[0].finished, "sem virar recorde");
+
+        // Voltar à primeira área pela cidade do Ato 1 é o mesmo personagem.
+        timer.on_area("g1_town", &cfg, &dados, agora(43 * 60_000, "Novo"));
+        timer.on_area(FIRST_AREA, &cfg, &dados, agora(44 * 60_000, "Novo"));
+        assert_eq!(timer.on_level("Novo", 2, FIRST_AREA, &dados, agora(45 * 60_000, "Novo")), TimerEvent::Nothing);
+    }
+
+    /// A campanha de antes desta regra (sem dono) passa a ser do personagem que sobe de nível, sem perder tempo.
+    #[test]
+    fn campanha_sem_dono_ganha_o_personagem() {
+        let dados = dados();
+        let mut timer = Timer::default();
+        timer.start(&em("g2_1"), &dados, novo("velha"));
+        assert_eq!(timer.run.as_ref().and_then(|run| run.character.clone()), None);
+        timer.run.as_mut().expect("começou").acts[1] = 300.0;
+        let mut quando = novo("outra");
+        quando.now_ms = crate::price_check::iso_ms("2026-11-30T13:00:00.000Z").expect("a data");
+        assert_eq!(timer.on_level("Zed", 20, "g2_1", &dados, quando), TimerEvent::Adopted);
+        let run = timer.run.as_ref().expect("a mesma campanha");
+        assert_eq!((run.id.as_str(), run.character.as_deref(), run.acts[1]), ("velha", Some("Zed"), 300.0));
     }
 
     #[test]
@@ -661,7 +978,8 @@ mod testes {
                 assert_eq!(timer.pause_reason(&cfg, &env, &dados), TimerReason::Endgame);
                 assert_eq!(timer.status(&cfg, &env, &dados), TimerStatus::Paused);
             }
-            assert_eq!(timer, antes, "a campanha do {ato} fica como estava");
+            let salvo = |t: &Timer| (t.run.clone(), t.current_act, t.history.clone());
+            assert_eq!(salvo(&timer), salvo(&antes), "a campanha do {ato} fica como estava");
 
             // De volta ao personagem dela, retoma sozinha.
             assert!(timer.tick(3.0, &cfg, &em(ato), &dados));
@@ -758,6 +1076,7 @@ mod testes {
                 started_at: "qualquer".into(),
                 acts: vec![0.0; TIMER_ACTS],
                 finished: true,
+                character: None,
             }),
             ..Timer::default()
         };

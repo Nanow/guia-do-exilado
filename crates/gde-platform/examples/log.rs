@@ -49,7 +49,12 @@ fn main() {
                 guide.on_area(area_id, *initial, view, &cfg.guide, agora);
                 maps.on_area(area_id, *area_level, seed.as_deref(), agora, &data.atlas_maps);
                 if !*initial {
-                    let novo = NewRun { id: format!("exemplo-{agora}"), started_at: gde_platform::log::iso_now() };
+                    let novo = NewRun {
+                        id: format!("exemplo-{agora}"),
+                        started_at: gde_platform::log::iso_now(),
+                        now_ms: agora,
+                        character: estado.character.clone(),
+                    };
                     let evento = timer.on_area(area_id, &cfg.timer, &data, novo);
                     println!("   cronômetro: {evento:?}");
                 }

@@ -79,6 +79,8 @@ craft.odds.inUses = em {n} usos
 craft.historyUndo = O Desfazer (Ctrl+Z) volta um passo de cada vez.
 craft.hist.unsocket = {game:Socket} esvaziado
 craft.hist.out = Saiu do {game:socket}: {name}
+craft.hist.manual = Posto à mão
+craft.addToItem = Pôr no item
 # O presságio da revelação vem pelo nome do jogo; e "Alloy" é "Liga" no jogo em português (Liga Soberana, Liga Protetora).
 craft.reveal.reroll = Rerrolar as opções ({name})
 craft.tab.alloys = {game:Alloys}

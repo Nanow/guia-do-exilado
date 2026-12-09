@@ -45,7 +45,9 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
     no modo "pelo menos um", a propriedade procurada junto de modificadores **fica de fora** (exigi-la esconderia as
     waystones que têm só o modificador, que a regex marca; de fora, o site só perde as que têm só a propriedade), e só
     propriedades, duas ou mais, viram obrigatórias. Item Quantity fica de fora (o site não tem esse filtro). Tudo isso é
-    avisado na tela. Não há o limite de 250 caracteres da regex, e vale com o jogo em qualquer idioma.
+    avisado na tela. Não há o limite de 250 caracteres da regex, e vale com o jogo em qualquer idioma. Desde 09/12/2026 (ideia do
+    `upstream`), o botão também copia a regex da aba, com o aviso "Copiado! No jogo: Ctrl+F e Ctrl+V.", para marcar no baú
+    as waystones que vierem do site; a regex vazia ou acima de 250 caracteres não é copiada.
     A liga e o tipo de anúncio são os de Configurações → Preço. Um clique, uma busca; se o site pedir espera, o botão mostra
     a contagem. O detalhe dobrável mostra cada grupo como vai para o site.
 - **Guias** (`screens/guides/`, oculta): biblioteca com busca, assunto, dificuldade, favoritos, ler mais tarde e histórico; leitor com

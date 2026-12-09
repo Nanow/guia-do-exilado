@@ -373,6 +373,20 @@ impl Bench {
         }
     }
 
+    /// Põe no item o modificador escolhido na lista da Pool ([`craft::add_manual`]). Entra no histórico, como um passo
+    /// (`manual`), e não no gasto: não sai moeda nenhuma.
+    pub fn add_manual(&mut self, row: &CraftRow, rnd: &mut dyn FnMut() -> f64) -> Result<CraftMod, ApplyError> {
+        match craft::add_manual(&self.item, row, rnd) {
+            ApplyResult::Err(err) => Err(err),
+            ApplyResult::Ok { item, added, .. } => {
+                let novo = added.into_iter().next().ok_or(ApplyError { key: "craft.err.full", n: None })?;
+                self.remember("manual");
+                self.item = item;
+                Ok(novo)
+            }
+        }
+    }
+
     /// Volta um passo. `false` quando não há o que desfazer.
     pub fn undo(&mut self) -> bool {
         let Some(step) = self.history.pop() else { return false };
@@ -906,6 +920,65 @@ mod testes {
             .map(|linha| linha.text)
             .collect();
         assert_eq!(textos.len(), 2, "{textos:?}");
+    }
+
+    /// O modificador escolhido na lista entra no item e a raridade sobe só o que precisa; as travas do jogo valem.
+    #[test]
+    fn o_modificador_da_lista_entra_no_item_com_as_travas() {
+        let mut bench = arco();
+        let mut rnd = || 0.5;
+        let linha = |bench: &Bench, lado: Side, fora: &[&str]| -> CraftRow {
+            bench
+                .data
+                .mods
+                .iter()
+                .find(|row| row.gen == lado && row.w > 0.0 && row.lvl <= bench.ilvl && !fora.contains(&row.fam.as_str()))
+                .cloned()
+                .expect("a classe tem linhas dos dois lados")
+        };
+
+        let prefixo = linha(&bench, Side::Prefix, &[]);
+        let posto = bench.add_manual(&prefixo, &mut rnd).expect("cabe no item normal");
+        assert_eq!(posto.row.id, prefixo.id);
+        assert_eq!(bench.item.rarity, Rarity::Magic, "o normal vira mágico");
+        assert_eq!(bench.history.last().map(|step| step.label.as_str()), Some("manual"));
+        assert!(bench.used.is_empty(), "não gasta moeda");
+
+        let erro = bench.add_manual(&prefixo, &mut rnd).expect_err("a família já está no item");
+        assert_eq!(erro.key, "craft.err.sameFamily");
+
+        let sufixo = linha(&bench, Side::Suffix, &[]);
+        bench.add_manual(&sufixo, &mut rnd).expect("o sufixo cabe no mágico");
+        assert_eq!(bench.item.rarity, Rarity::Magic, "um de cada lado ainda é mágico");
+
+        let outro = linha(&bench, Side::Prefix, &[prefixo.fam.as_str()]);
+        bench.add_manual(&outro, &mut rnd).expect("o segundo prefixo pede raro");
+        assert_eq!(bench.item.rarity, Rarity::Rare);
+
+        // Nível de item abaixo do da linha.
+        bench.reset();
+        let alta = bench.data.mods.iter().filter(|row| row.w > 0.0).max_by_key(|row| row.lvl).cloned().expect("tem linhas");
+        bench.set_ilvl(alta.lvl - 1);
+        let erro = bench.add_manual(&alta, &mut rnd).expect_err("nível baixo");
+        assert_eq!((erro.key, erro.n), ("craft.err.ilvlLow", Some(alta.lvl)));
+
+        // Corrompido não aceita nada.
+        bench.reset();
+        bench.item.corrupted = true;
+        assert_eq!(bench.add_manual(&prefixo, &mut rnd).expect_err("corrompido").key, "craft.err.corrupted");
+
+        // Raro com os três prefixos: sem vaga.
+        bench.reset();
+        let mut fora: Vec<String> = Vec::new();
+        for _ in 0..3 {
+            let refs: Vec<&str> = fora.iter().map(String::as_str).collect();
+            let row = linha(&bench, Side::Prefix, &refs);
+            fora.push(row.fam.clone());
+            bench.add_manual(&row, &mut rnd).expect("cabe até três");
+        }
+        let refs: Vec<&str> = fora.iter().map(String::as_str).collect();
+        let quarto = linha(&bench, Side::Prefix, &refs);
+        assert_eq!(bench.add_manual(&quarto, &mut rnd).expect_err("cheio").key, "craft.err.noPrefix");
     }
 
     fn icones() -> HashMap<String, String> {

@@ -250,6 +250,8 @@ pub enum Message {
     Query(String),
     /// Abre ou fecha um tipo de modificador da pool (a chave de `craft::mod_type`).
     Toggle(String),
+    /// O "+" de um tier da pool: põe a linha (pelo id) no item, sem moeda.
+    AddMod(String),
     Origin(Origin),
     Copy,
     /// Marca (ou desmarca) um tipo de modificador como alvo, pela chave de `craft::mod_type`.
@@ -750,6 +752,7 @@ impl State {
                     self.open.insert(key);
                 }
             }
+            Message::AddMod(id) => self.add_mod(&id, dict, view, now),
             Message::Origin(origin) => self.origin = origin,
             Message::Copy => {
                 if let Some(bench) = &self.bench {
@@ -814,6 +817,29 @@ impl State {
                     self.selected = None;
                 }
                 self.say(parts.join(" · "), true, now);
+            }
+        }
+    }
+
+    /// O "+" de um tier da pool: o modificador entra no item sem moeda, e o aviso diz o que entrou (ou por que não).
+    fn add_mod(&mut self, id: &str, dict: Dictionary, view: GameView<'_>, now: Instant) {
+        let Some(bench) = self.bench.as_mut() else { return };
+        let Some(row) = bench.data.mods.iter().find(|row| row.id == id).cloned() else { return };
+        let rng = &mut self.rng;
+        match bench.add_manual(&row, &mut || rng.next_f64()) {
+            Err(err) => {
+                let n = err.n.map(|n| n.to_string()).unwrap_or_default();
+                let why = dict.tp(err.key, &[("n", &n)]);
+                self.say(dict.tp("craft.blocked", &[("why", &why)]), false, now);
+            }
+            Ok(added) => {
+                // O item mudou: opções de revelação sorteadas antes não valem mais.
+                self.revealing = None;
+                self.flash = HashSet::from([added.uid]);
+                self.fresh = self.flash.clone();
+                self.flash_until = Some(now + FLASH);
+                let what = dict.tp("craft.added", &[("mod", &craft::mod_text(&added, mod_lang(view)))]);
+                self.say(format!("{} · {what}", dict.t("craft.hist.manual")), true, now);
             }
         }
     }
@@ -1490,6 +1516,27 @@ mod testes {
         assert_eq!(mat_name(jogo(GameNames::En), protective), "Protective Alloy");
         let sovereign = alloys.iter().find(|m| m.name == "Sovereign Alloy").expect("a Sovereign no arco");
         assert_eq!(mat_name(jogo(GameNames::Pt), sovereign), "Liga Soberana");
+    }
+
+    /// O "+" de um tier da pool põe o modificador no item, conta um passo no histórico e o Desfazer o tira.
+    #[test]
+    fn o_mais_da_pool_poe_o_modificador_e_o_desfazer_tira() {
+        let mut state = State::default();
+        let (grupos, _) = bancada(&state).pool(None, &[]);
+        let linha = grupos.iter().find(|g| !g.on_item).and_then(|g| g.rows.last()).map(|(row, _)| row.clone()).expect("a pool tem linhas");
+        manda(&mut state, Message::AddMod(linha.id.clone()));
+        assert!(bancada(&state).item.mods.iter().any(|m| m.row.id == linha.id), "{:?}", state.toast);
+        assert_eq!(bancada(&state).item.rarity, Rarity::Magic);
+        assert!(state.toast.as_ref().is_some_and(|t| t.ok));
+        assert_eq!(state.steps(), 1);
+
+        manda(&mut state, Message::AddMod(linha.id.clone()));
+        let toast = state.toast.clone().expect("explica a recusa");
+        assert!(!toast.ok, "a mesma família não entra duas vezes: {}", toast.text);
+
+        manda(&mut state, Message::Undo);
+        assert!(bancada(&state).item.mods.is_empty());
+        assert_eq!(bancada(&state).item.rarity, Rarity::Normal);
     }
 
     #[test]

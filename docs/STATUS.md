@@ -39,6 +39,10 @@ próprio, listado em "Onde está cada coisa".
   página do projeto, e ninguém consegue relatar um problema por lá. Ligar as Issues (no GitHub: Settings → General →
   Features) e trocar o texto da Ajuda para mandar quem precisa de ajuda até elas?
 - Assinar o `.exe` e os defeitos que continuam na 0.6.0: [MIGRACAO_RUST.md](MIGRACAO_RUST.md), no fim.
+- **As funções novas do `upstream`** (a 0.8.0 e a 0.8.1 dele, ainda em Electron): o plano de 09/12/2026, com o que entra,
+  o que fica de fora e oito decisões, em [PLANO_FUNCOES_UPSTREAM.md](PLANO_FUNCOES_UPSTREAM.md). As cinco correções
+  pequenas (o bloco U) entraram em 09/12/2026 no ramo `correcoes-upstream`, sem commit e sem uso no jogo; o resto
+  espera as decisões.
 - **Planejador de Craft** (o caminho mais barato até o item): **implementado em 08/12/2026** no ramo `craft-planejador`,
   como subaba do Craft ([funcionalidades/craft.md](funcionalidades/craft.md), "Planejador"); nada usado no jogo. Ainda
   esperam o mantenedor: "N de M" e o catálogo de receitas; desde a tarde de 08/12/2026 há a prioridade "Menos passos", a
@@ -229,6 +233,7 @@ vez da "(Local)". Hoje 856 de 858 linhas acham; as duas que sobram o site não t
 | Como o código é organizado | [ARQUITETURA.md](ARQUITETURA.md) |
 | Regras do projeto e como trabalhar | [REGRAS.md](REGRAS.md) |
 | O plano da migração: as fases que faltam (o Windows inclusive), decisões e riscos | [MIGRACAO_RUST.md](MIGRACAO_RUST.md) |
+| O que trazer das versões novas do `upstream` | [PLANO_FUNCOES_UPSTREAM.md](PLANO_FUNCOES_UPSTREAM.md) |
 | Segurança, privacidade, regras da GGG | [SEGURANCA.md](SEGURANCA.md) · [PRIVACIDADE.md](PRIVACIDADE.md) · [POLITICAS_GGG.md](POLITICAS_GGG.md) |
 | Limitações conhecidas · o que testar no jogo | [LIMITACOES.md](LIMITACOES.md) · [TESTES_PENDENTES.md](TESTES_PENDENTES.md) |
 | Como cada função funciona | [Visão por aba](funcionalidades/visao-por-aba.md) e os outros arquivos de `funcionalidades/` |

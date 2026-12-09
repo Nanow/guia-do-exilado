@@ -1151,6 +1151,39 @@ fn make_mod(row: &CraftRow, rnd: &mut dyn FnMut() -> f64, src: ModSource) -> Cra
     }
 }
 
+/// Põe no item um modificador escolhido na pool, sem moeda, como no Craft of Exile (a ideia veio do `upstream`). A
+/// raridade sobe só o que o modificador novo pede: o normal vira mágico; o mágico vira raro quando o lado dele já está
+/// cheio. Recusa o item corrompido, a família que já está no item, o nível de item abaixo do da linha e o lado sem vaga
+/// nem no raro.
+pub fn add_manual(item: &CraftItem, row: &CraftRow, rnd: &mut dyn FnMut() -> f64) -> ApplyResult {
+    if item.corrupted {
+        return fail("craft.err.corrupted");
+    }
+    if item.mods.iter().any(|modificador| modificador.row.fam == row.fam) {
+        return fail("craft.err.sameFamily");
+    }
+    if row.lvl > item.ilvl {
+        return fail_n("craft.err.ilvlLow", row.lvl);
+    }
+    let cabe = |rarity: Rarity| {
+        [Side::Prefix, Side::Suffix]
+            .into_iter()
+            .all(|lado| count(item, lado) + usize::from(row.gen == lado) <= max_per_side(rarity))
+    };
+    let degraus: &[Rarity] = if item.rarity == Rarity::Rare { &[Rarity::Rare] } else { &[Rarity::Magic, Rarity::Rare] };
+    let Some(rarity) = degraus.iter().copied().find(|rarity| cabe(*rarity)) else {
+        return fail(match row.gen {
+            Side::Prefix => "craft.err.noPrefix",
+            Side::Suffix => "craft.err.noSuffix",
+        });
+    };
+    let mut novo = item.clone();
+    novo.rarity = rarity;
+    let modificador = make_mod(row, rnd, ModSource::Explicit);
+    novo.mods.push(modificador.clone());
+    ApplyResult::Ok { item: novo, added: vec![modificador], removed: Vec::new(), rerolled: false }
+}
+
 /// Sorteia e põe um modificador no item. `None` quando a pool está vazia.
 fn add_random(
     item: &mut CraftItem,

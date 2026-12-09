@@ -58,7 +58,8 @@ próprio, listado em "Onde está cada coisa".
 
 **Decididas em 07/12/2026:** o suporte da Ajuda aponta para o GitHub do projeto (feito); "Soquetes" virou o
 nome do jogo, "Encaixes" (`{game:sockets}`); o `Ctrl+D` fica como está; o "Preço máximo" da busca de upgrade fica; o
-`malloc_trim` fica de fora.
+`malloc_trim` fica de fora. **Em 09/12/2026**, as teclas de fábrica da checagem de preço trocaram de lugar: `Ctrl+D`
+é a que fica na tela (a escolha do plano), `Ctrl+Alt+D` a que fecha sozinha (com tudo marcado).
 
 ## Pontos conhecidos, não corrigidos
 

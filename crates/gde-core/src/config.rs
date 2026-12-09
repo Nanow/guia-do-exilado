@@ -193,8 +193,8 @@ impl Default for Hotkeys {
             hideout: "F5".into(),
             macro_menu: "F3".into(),
             regex_menu: "F6".into(),
-            price_check: "Ctrl+D".into(),
-            price_locked: "Ctrl+Alt+D".into(),
+            price_check: "Ctrl+Alt+D".into(),
+            price_locked: "Ctrl+D".into(),
             pob_compare: String::new(),
             linux_mode: None,
             extra: Map::new(),
@@ -1332,7 +1332,8 @@ mod tests {
         assert_eq!(c.price.core_currency, CoreCurrency::Exalted);
         assert_eq!(c.timer.afk_seconds, 10);
         assert_eq!(c.hotkeys.regex_menu, "F6");
-        assert_eq!(c.hotkeys.price_locked, "Ctrl+Alt+D");
+        assert_eq!(c.hotkeys.price_check, "Ctrl+Alt+D");
+        assert_eq!(c.hotkeys.price_locked, "Ctrl+D");
         assert_eq!(c.map_info.profile, "Padrão");
         assert_eq!(c.map_info.interest.get("p-quantity"), Some(&3));
         assert_eq!(c.macros.items.len(), 6);

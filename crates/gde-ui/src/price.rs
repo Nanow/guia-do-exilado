@@ -445,7 +445,7 @@ impl State {
             return;
         };
         let mut plan = price::build_plan(&item, data, f64::from(config.price.stat_range));
-        // O Ctrl+D abre com tudo marcado; o "sem fechar sozinha" fica com a escolha do plano.
+        // O Ctrl+Alt+D abre com tudo marcado; o "sem fechar sozinha" (Ctrl+D) fica com a escolha do plano.
         if !check.locked {
             plan.select_all();
         }
@@ -2019,10 +2019,10 @@ mod testes {
         assert_eq!(pedidos.iter().filter(|p| *p == "listas-pt").count(), 1, "{pedidos:?}");
     }
 
-    /// O Ctrl+D abre com todas as linhas à vista marcadas, e a primeira busca já vai com elas; o Ctrl+Alt+D fica com a
-    /// escolha do plano (nenhum modificador marcado).
+    /// O `priceCheck` (Ctrl+Alt+D) abre com todas as linhas à vista marcadas, e a primeira busca já vai com elas; o
+    /// `priceLocked` (Ctrl+D) fica com a escolha do plano (nenhum modificador marcado).
     #[test]
-    fn o_ctrl_d_abre_com_tudo_marcado() {
+    fn a_que_fecha_sozinha_abre_com_tudo_marcado() {
         let (site, cfg) = (Site::com(1), config());
         let mut state = State::default();
         abre(&mut state, &site, &cfg, ARMADURA, false);
@@ -2038,7 +2038,7 @@ mod testes {
         assert!(fixa.stats.iter().any(|s| !s.enabled), "{:?}", fixa.stats);
         let busca_fixa = site.pedidos().iter().find(|p| p.starts_with("busca")).cloned().unwrap();
         let na_fixa: usize = busca_fixa.rsplit(' ').next().unwrap().parse().unwrap();
-        assert!(na_busca > na_fixa, "a busca do Ctrl+D leva mais filtros: {busca} × {busca_fixa}");
+        assert!(na_busca > na_fixa, "a busca da que fecha sozinha leva mais filtros: {busca} × {busca_fixa}");
     }
 
     /// Item com prefixo ou sufixo: os modificadores vêm num grupo por tipo, depois dos pseudo-mods e das propriedades.
@@ -2076,7 +2076,7 @@ mod testes {
     fn filtro_mexido_espera_o_clique_em_pesquisar() {
         let (site, cfg) = (Site::com(1), config());
         let mut state = State::default();
-        // Pelo "sem fechar sozinha": o Ctrl+D abre com tudo marcado, e aqui é preciso um filtro desligado.
+        // Pelo "sem fechar sozinha": a que fecha sozinha abre com tudo marcado, e aqui é preciso um filtro desligado.
         abre(&mut state, &site, &cfg, ARMADURA, true);
         let plano = quadro(&state, &cfg).plan.unwrap();
         let marcados = plano.enabled_count;
@@ -2263,10 +2263,10 @@ mod testes {
         assert_eq!(so_menos.result(), Typed::Keep);
     }
 
-    /// No Ctrl+D (a janela que fecha sozinha) o clique não abre campo: o mouse que sai a fecharia no meio da
+    /// Na janela que fecha sozinha (Ctrl+Alt+D) o clique não abre campo: o mouse que sai a fecharia no meio da
     /// digitação. A tecla sem campo aberto não faz nada.
     #[test]
-    fn no_ctrl_d_nao_se_digita() {
+    fn na_que_fecha_sozinha_nao_se_digita() {
         let (site, cfg) = (Site::com(1), config());
         let mut state = State::default();
         abre(&mut state, &site, &cfg, ARMADURA, false);

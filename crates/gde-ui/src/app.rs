@@ -1156,7 +1156,7 @@ impl App {
         }
         let cursor = self.platform.as_mut().and_then(|platform| platform.cursor());
         let focused = !self.foreground.available || self.foreground.poe_focused;
-        // Segurar o modificador do atalho (o Ctrl do Ctrl+D) mantém aberta a que fecha sozinha.
+        // Segurar um modificador do atalho (o Ctrl ou o Alt do Ctrl+Alt+D) mantém aberta a que fecha sozinha.
         let accel = &self.config.hotkeys.price_check;
         let holding =
             !self.price.is_locked() && self.platform.as_mut().is_some_and(|platform| platform.holding(accel));

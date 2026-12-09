@@ -20,18 +20,22 @@ foram todas portadas.
 
 | Atalho | De fábrica | Como fecha |
 | --- | --- | --- |
-| `priceCheck` — "fecha sozinho" | `Ctrl+D` | Ao afastar o mouse. Segurar o modificador do atalho (o Ctrl) mantém aberta |
-| `priceLocked` — "sem fechar sozinho" | `Ctrl+Alt+D` | Pelo botão de fechar ou pelo mesmo atalho de novo |
+| `priceCheck` — "fecha sozinho" | `Ctrl+Alt+D` | Ao afastar o mouse. Segurar um modificador do atalho (o Ctrl ou o Alt) mantém aberta |
+| `priceLocked` — "sem fechar sozinho" | `Ctrl+D` | Pelo botão de fechar ou pelo mesmo atalho de novo |
+
+As teclas de fábrica trocaram de lugar em 09/12/2026, a pedido do mantenedor: até a 0.9.4, o `Ctrl+D` era o "fecha
+sozinho" e o `Ctrl+Alt+D`, o "sem fechar sozinho". A troca vale para quem instala agora; quem já usava o Guia tem as
+teclas gravadas no `config.json` e continua com as antigas até trocá-las nas Configurações.
 
 - Os dois mudam em **Configurações → Preço** (grupo Atalhos) e em **Configurações → Atalhos** (grupo Checagem de preço).
 - Só ficam no ar com **Ativar checagem de preço** ligado (Configurações → Preço; ligado de fábrica).
 - Como em todo atalho no Linux, há dois modos (ver [../LIMITACOES.md](../LIMITACOES.md)):
   - **Atalho do sistema** (o padrão): o desktop chama `guia-do-exilado --acao priceCheck` ou `--acao priceLocked`. O
-    `scripts/atalhos-cosmic.py` registra as duas com as teclas de fábrica das Configurações, `Ctrl+D` e `Ctrl+Alt+D`
+    `scripts/atalhos-cosmic.py` registra as duas com as teclas de fábrica das Configurações, `Ctrl+Alt+D` e `Ctrl+D`
     (decisão do mantenedor, 02/12/2026; antes ele não dava tecla nenhuma a elas). No desktop elas valem **fora do jogo
     também**: o terminal e o navegador deixam de receber o `Ctrl+D`. O padrão só entra na primeira vez que o script roda;
-    quem já tinha os atalhos do Guia acrescenta com `python3 -I scripts/atalhos-cosmic.py priceCheck=Ctrl+D
-    priceLocked=Ctrl+Alt+D`, e tira com `priceCheck= priceLocked=`.
+    quem já tinha os atalhos do Guia acrescenta com `python3 -I scripts/atalhos-cosmic.py priceCheck=Ctrl+Alt+D
+    priceLocked=Ctrl+D`, e tira com `priceCheck= priceLocked=`.
   - **Leitura do teclado (evdev)**: o Guia reage às combinações das Configurações, só com o jogo em foco. A tecla não é
     consumida: o jogo também recebe o `Ctrl+D`.
 - **No modo atalho do sistema**, a combinação do desktop pode ser outra que a das Configurações. O Guia pergunta ao
@@ -46,7 +50,7 @@ O que acontece a cada aperto:
 - Enquanto a cópia anterior não chegou, outro aperto não conta (nem com um menu rápido aberto ou uma macro a caminho). E o
   mesmo atalho é ignorado por **1,2 s** depois de a janela abrir: a tecla segurada se repete, e cada repetição seria uma busca
   nova.
-- Com uma janela "sem fechar sozinho" aberta, o `Ctrl+Alt+D` de novo a fecha.
+- Com uma janela "sem fechar sozinho" aberta, o `Ctrl+D` de novo a fecha.
 - O popup de item, se estiver aberto, sai da frente.
 - Sem `wlr-layer-shell` (o GNOME), a janela abre como janela comum pelo X11; nunca foi testado assim.
 
@@ -80,7 +84,7 @@ O que acontece a cada aperto:
   - pelo botão de fechar, no topo;
   - no "fecha sozinho", quando o mouse se afasta mais de 40 unidades (36 px em 1080p). Antes de o mouse entrar na janela, conta
     a distância até o ponto do item; depois, até a própria janela. Nos primeiros 600 ms o mouse não a fecha. **Segurar um
-    modificador do atalho** (o Ctrl do `Ctrl+D`) a mantém aberta: o Guia lê só o estado dos modificadores no X11, nunca uma
+    modificador do atalho** (o Ctrl ou o Alt do `Ctrl+Alt+D`) a mantém aberta: o Guia lê só o estado dos modificadores no X11, nunca uma
     tecla. O mouse encostado na janela conta como dentro, porque em cima do overlay o X11 deixa de ver o mouse e fica a última
     posição, na borda;
   - no "sem fechar sozinho", pelo mesmo atalho de novo;
@@ -90,7 +94,7 @@ O que acontece a cada aperto:
   atalho ou afastando o mouse.
 - **Números:** a roda do mouse muda de 1 em 1, os botões − e + também, e o botão direito apaga o valor. As listas
   (anunciado há quanto tempo, moeda, tipo de anúncio) abrem como botões dentro da própria janela.
-- **Digitar o número** (desde 06/12/2026, decisão do mantenedor: só no `Ctrl+Alt+D`, com um clique):
+- **Digitar o número** (desde 06/12/2026, decisão do mantenedor: só no `Ctrl+D`, com um clique):
   - Na janela "sem fechar sozinha", **um clique no número** abre o campo, aceso em cobre, com o valor de agora marcado: a
     primeira tecla o substitui, e o Backspace o apaga inteiro. Vale nos mínimos e máximos dos modificadores, nos números
     do item (nível, qualidade, encaixes…) e na qualidade simulada.
@@ -103,7 +107,7 @@ O que acontece a cada aperto:
     `RegisterHotKey` (como as do menu de macros) e a janela continua sem foco; no Wayland a janela pega o teclado do
     compositor (`Exclusive`, como os menus) e o solta quando o campo fecha. Com um menu de macros ou de regex à vista, as
     teclas são do menu.
-  - No `Ctrl+D` o clique não abre campo (a janela fecha quando o mouse sai). No X11 (GNOME) também não: lá a janela nasce
+  - No `Ctrl+Alt+D` o clique não abre campo (a janela fecha quando o mouse sai). No X11 (GNOME) também não: lá a janela nasce
     fora do gerenciador de janelas e nunca recebe o foco.
 
 ## O que a janela mostra
@@ -164,15 +168,15 @@ O que acontece a cada aperto:
 
 ## Mods marcados por padrão
 
-Depende do atalho (decisão do mantenedor, 03/12/2026):
+Depende do atalho (decisão do mantenedor, 03/12/2026; as teclas trocaram de lugar em 09/12/2026):
 
-- **Ctrl+D** (`priceCheck`, a janela que fecha sozinha): **tudo o que a janela mostra vem marcado**, ou seja, pseudo-mods,
+- **Ctrl+Alt+D** (`priceCheck`, a janela que fecha sozinha): **tudo o que a janela mostra vem marcado**, ou seja, pseudo-mods,
   propriedades e modificadores (`PricePlan::select_all`). Só os **Ocultos** ficam desmarcados: os mods que já entraram
   na soma de um pseudo-mod (marcá-los repetiria a mesma exigência) e os mods do waystone. Os outros filtros (raridade,
   nível do item, qualidade, encaixes, corrompido) seguem a regra de baixo.
-- **Ctrl+Alt+D** (`priceLocked`, sem fechar sozinha): a escolha de sempre, descrita abaixo.
+- **Ctrl+D** (`priceLocked`, sem fechar sozinha): a escolha de sempre, descrita abaixo.
 
-A escolha do Ctrl+Alt+D segue o modelo do Exiled Exchange 2, com a mesma regra da 0.6.0: **nenhum modificador vem marcado.**
+A escolha do Ctrl+D segue o modelo do Exiled Exchange 2, com a mesma regra da 0.6.0: **nenhum modificador vem marcado.**
 Vêm marcados só:
 
 - os **pseudo-mods**: resistência elemental total, resistência a caos total e vida máxima total, somados dos mods do item. Os
@@ -320,11 +324,11 @@ saíram para o site de verdade.
 
 **Falta testar no jogo** (a lista geral está em [../TESTES_PENDENTES.md](../TESTES_PENDENTES.md)):
 
-- [ ] `Ctrl+D` e `Ctrl+Alt+D` (ou `--acao priceCheck` / `priceLocked`) num raro, numa moeda, numa gema, num único e num
+- [ ] `Ctrl+Alt+D` e `Ctrl+D` (ou `--acao priceCheck` / `priceLocked`) num raro, numa moeda, numa gema, num único e num
       waystone. O resultado bate com o da 0.6.0? Apareceu 429 ou 403? A 0.6.0 usava a rede do Chromium, com o `User-Agent` do
       navegador mais o nome do app; o Rust manda só `GuiaDoExilado/<versão>`.
 - [ ] O mesmo com o cliente do jogo em português.
-- [ ] Modo atalho do sistema: o `Ctrl+D` registrado no COSMIC. Apertar e soltar depressa: a cópia ainda sai? (Desde
+- [ ] Modo atalho do sistema: o `Ctrl+Alt+D` registrado no COSMIC. Apertar e soltar depressa: a cópia ainda sai? (Desde
       02/12/2026 o Guia pergunta ao XWayland se o Ctrl ainda está segurado e, se não estiver, aperta o `Ctrl+Alt+C` inteiro.)
       E com outra tecla no desktop (F11, por exemplo)? O desktop fica com o `Ctrl+D` também fora do jogo (no navegador, no
       terminal)?
@@ -335,7 +339,7 @@ saíram para o site de verdade.
 - [ ] Clique, roda, − e +, botão direito, as listas, o "Trade ↗" (e a janela fechando quando o navegador toma a frente), a
       referência do poe.ninja.
 - [ ] Clicar na janela não tira o foco do jogo. Se tirar, ela se fecha sozinha.
-- [ ] Digitar no `Ctrl+Alt+D` (desde 06/12/2026): clicar num mínimo, digitar `50`, Enter; o Esc; clicar em outro número e
+- [ ] Digitar no `Ctrl+D` (desde 06/12/2026): clicar num mínimo, digitar `50`, Enter; o Esc; clicar em outro número e
       no Pesquisar com o campo aberto. No **Windows**: com o campo aberto, os números e o Backspace não chegam ao jogo, e
       voltam a chegar logo depois do Enter ou do Esc? O personagem não anda nem abre nada enquanto se digita? No
       **Linux (COSMIC)**: a janela pega o teclado ao abrir o campo e o devolve ao jogo no Enter, sem a janela de preço
@@ -355,5 +359,5 @@ saíram para o site de verdade.
 - Sem previsão de preço de raro por terceiros (o poeprices.info não suporta PoE 2 e receberia o texto do item): a
   estimativa é local.
 - O anoint vira filtro, mas o formato da linha `Allocates X` ainda não foi conferido no jogo (desde a 0.5.3).
-- Digitar números só no `Ctrl+Alt+D`, e não no X11 (GNOME). Sem busca por texto no editor de runas.
+- Digitar números só no `Ctrl+D`, e não no X11 (GNOME). Sem busca por texto no editor de runas.
 - Sem histórico das buscas.

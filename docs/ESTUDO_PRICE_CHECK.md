@@ -159,7 +159,7 @@ A proposta foi escrita para o app em Electron. A coluna da direita diz onde cada
 | `ninja.service.ts` (preço de referência), `currency.ts` (conversão Exalted/Divine/Chaos) | O pedido ao poe.ninja no `gde-net`; a referência e a conversão em `crates/gde-core/src/price_check.rs` |
 | Overlay `#/price`: janela do item (mesmo visual do popup de item) + filtros + lista | `crates/gde-ui/src/overlays/price.rs`, no processo dos overlays, e a prévia do anúncio (`crates/gde-core/src/price_tip.rs`) |
 | Aba **Preço** (ajustes, liga, moeda núcleo, histórico de buscas) | Sem aba própria: **Configurações → Preço** (liga, tipo de anúncio, folga dos filtros, moeda dos preços baixos, vendedor e os dois atalhos). **Sem histórico de buscas** |
-| **Atalhos:** tecla própria (sugestão `Ctrl+D`, a mesma do EE2), opção "fixar janela" | `Ctrl+D` (fecha sozinho) e `Ctrl+Alt+D` (sem fechar sozinho) |
+| **Atalhos:** tecla própria (sugestão `Ctrl+D`, a mesma do EE2), opção "fixar janela" | `Ctrl+Alt+D` (fecha sozinho) e `Ctrl+D` (sem fechar sozinho); trocados em 09/12/2026 |
 
 ## 6. Plano em fases
 

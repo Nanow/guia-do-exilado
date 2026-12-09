@@ -29,6 +29,14 @@ e a nova aproveita até 10 min já jogados. Um nome novo numa run que acabou de 
 personagens do grupo não mexem em nada. Regra do `upstream` (`timer-reset.ts`, MIT). Testes no `gde-core` com os casos
 dele; ainda não conferido recriando um personagem.
 
+## Checagem de preço: Ctrl+D e Ctrl+Alt+D trocados (09/12/2026), sem teste no jogo
+
+A pedido do mantenedor, as teclas de fábrica trocaram de lugar: o `Ctrl+D` agora abre a janela que fica na tela, com a
+escolha do plano (a busca mais solta), e o `Ctrl+Alt+D` a que fecha sozinha ao afastar o mouse, com tudo marcado. O
+`scripts/atalhos-cosmic.py` registra as novas na primeira vez que roda. Quem já usava o Guia tem as teclas gravadas no
+`config.json` e continua com as antigas: para trocar, Configurações → Atalhos (grupo Checagem de preço); no COSMIC,
+`python3 -I scripts/atalhos-cosmic.py priceCheck=Ctrl+Alt+D priceLocked=Ctrl+D`.
+
 ## Configurações: busca (09/12/2026)
 
 Um campo em cima do menu lateral (Ctrl+F leva o cursor até ele; Esc limpa). Acha a linha pelo nome da seção, do grupo,

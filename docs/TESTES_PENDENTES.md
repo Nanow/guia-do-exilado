@@ -21,11 +21,14 @@ cargo run -p gde-platform --example log                     # o Client.txt desta
 
 ## 1. Checagem de preço
 
-- [ ] `Ctrl+D` / `Ctrl+Alt+D` (ou `--acao priceCheck` / `priceLocked`) num item raro, numa moeda e numa gema. O resultado bate
+Desde 09/12/2026 as teclas de fábrica estão trocadas: `Ctrl+Alt+D` é a que fecha sozinha (com tudo marcado) e `Ctrl+D`, a
+que fica na tela. As notas abaixo já usam as teclas novas, inclusive nos resultados antigos.
+
+- [ ] `Ctrl+Alt+D` / `Ctrl+D` (ou `--acao priceCheck` / `priceLocked`) num item raro, numa moeda e numa gema. O resultado bate
       com o da 0.6.0? Apareceu algum 429 (limite do site)? Os limites `X-Rate-Limit-*` de verdade só aparecem aqui.
       **Em parte, 03/12/2026:** os dois atalhos abriram a janela por cima do jogo (a primeira da sessão, 124 ms depois da
       tecla; a busca saiu 48 ms depois disso, já contando ler as listas do disco e montar os índices); três buscas e seis pedidos de anúncios, todos com 200, de 228 a
-      334 ms; nenhum 429. Um `Ctrl+D` apertado com o menu de regex aberto foi ignorado, como o código manda. Falta: que item
+      334 ms; nenhum 429. Um `Ctrl+Alt+D` apertado com o menu de regex aberto foi ignorado, como o código manda. Falta: que item
       era, a comparação com a 0.6.0, a moeda e a gema.
 - [ ] O mesmo com o cliente do jogo em português. Desde 02/12/2026 a janela mostra os nomes do jogo em português (moeda,
       item, base, classe, modificadores, propriedades): algum ficou em inglês ou diferente do que o jogo escreve? O ícone da
@@ -33,24 +36,25 @@ cargo run -p gde-platform --example log                     # o Client.txt desta
 - [ ] A figura do item no topo da janela (04/12/2026): num único, num raro, numa gema, num frasco, num charm e numa waystone,
       a figura aparece e é a do item que o jogo mostra? E com o cliente em português? Só foi conferida em captura, sem o jogo.
 - [ ] A janela de preço por cima do jogo: posição ao lado do painel, clique, roda nos números, a prévia do anúncio, fechar ao
-      afastar o mouse, Ctrl segurado mantendo aberta. **Em parte, 03/12/2026:** a do `Ctrl+D` fechou ao afastar o mouse; a do
-      `Ctrl+Alt+D` ficou aberta e fez duas buscas novas (filtro mexido e Pesquisar). Posição, roda e prévia não conferidas.
-- [ ] **Digitar o número no `Ctrl+Alt+D`** (06/12/2026, pedido do mantenedor no Windows): clicar num mínimo, digitar `50` e
+      afastar o mouse, Ctrl segurado mantendo aberta. **Em parte, 03/12/2026:** a do `Ctrl+Alt+D` fechou ao afastar o mouse; a do
+      `Ctrl+D` ficou aberta e fez duas buscas novas (filtro mexido e Pesquisar). Posição, roda e prévia não conferidas.
+- [ ] **Digitar o número no `Ctrl+D`** (06/12/2026, pedido do mantenedor no Windows): clicar num mínimo, digitar `50` e
       Enter (o filtro liga e o Pesquisar chama); Esc desiste; clicar em outro número ou no Pesquisar com o campo aberto fica
       com o que foi digitado. **Windows:** com o campo aberto, os números, a vírgula, o Backspace e o Esc não chegam ao jogo,
       e voltam a chegar logo depois de ele fechar? **Linux (COSMIC):** a janela pega o teclado ao abrir o campo e o devolve
       ao jogo no Enter, sem fechar no caminho? Só testado com testes automáticos, sem o jogo.
-- [ ] `Ctrl+D` num item raro: todas as linhas à vista vêm marcadas, e os mods somados num pseudo-mod continuam em
-      **Ocultos**, desmarcados? O site acha algum item, ou a busca fica apertada demais? `Ctrl+Alt+D` no mesmo item: só os
+- [ ] `Ctrl+Alt+D` num item raro: todas as linhas à vista vêm marcadas, e os mods somados num pseudo-mod continuam em
+      **Ocultos**, desmarcados? O site acha algum item, ou a busca fica apertada demais? `Ctrl+D` no mesmo item: só os
       pseudo-mods e as propriedades principais marcados, como antes (03/12/2026). **Sem o jogo, 06/12/2026**, com o
-      peitoral raro dos testes (`armadura-rara-pain-guardian`) e o site de verdade: o `Ctrl+D` marca 12 linhas (o
-      `+46 to maximum Life` fica em Ocultos, desmarcado) e o site acha **0** itens; o `Ctrl+Alt+D` marca a vida somada e
-      a energia, e acha 10.000. Num raro com muitos modificadores, a busca do `Ctrl+D` fica apertada demais; o mantenedor
-      decidiu deixar como está (07/12/2026). Falta a janela no jogo.
+      peitoral raro dos testes (`armadura-rara-pain-guardian`) e o site de verdade: o `Ctrl+Alt+D` marca 12 linhas (o
+      `+46 to maximum Life` fica em Ocultos, desmarcado) e o site acha **0** itens; o `Ctrl+D` marca a vida somada e
+      a energia, e acha 10.000. Num raro com muitos modificadores, a busca do `Ctrl+Alt+D` fica apertada demais; o mantenedor
+      decidiu deixar como está (07/12/2026) e, em 09/12/2026, trocar as teclas: o `Ctrl+D` ficou com a escolha do plano.
+      Falta a janela no jogo.
 - [ ] Um raro com runa, implícito, prefixos e sufixos (03/12/2026): os grupos saem na ordem do jogo, o "3 de 3" bate com o
       item, cada linha caiu no grupo certo (um profanado, um trincado, um refinado), e as duas linhas de um híbrido ficam
       juntas? Um único e um item normal continuam com a lista de sempre?
-- [ ] Modo atalho do sistema com **outra** tecla no desktop (F11, por exemplo) e com o `Ctrl+D` apertado e solto depressa: a
+- [ ] Modo atalho do sistema com **outra** tecla no desktop (F11, por exemplo) e com o `Ctrl+Alt+D` apertado e solto depressa: a
       cópia sai? Desde 02/12/2026 o Guia pergunta ao XWayland se o Ctrl ainda está segurado, em vez de supor.
 - [ ] Os filtros novos de 02/12/2026 (ver [funcionalidades/checagem-preco.md](funcionalidades/checagem-preco.md), "Do texto
       do item ao modificador do site"): marcar `+# to Armour` num peitoral, a velocidade de ataque numa arma e um

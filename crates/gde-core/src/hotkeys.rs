@@ -357,8 +357,8 @@ mod testes {
         assert_eq!(default_value("hideout"), "F5");
         assert_eq!(default_value("macroMenu"), "F3");
         assert_eq!(default_value("regexMenu"), "F6");
-        assert_eq!(default_value("priceCheck"), "Ctrl+D");
-        assert_eq!(default_value("priceLocked"), "Ctrl+Alt+D");
+        assert_eq!(default_value("priceCheck"), "Ctrl+Alt+D");
+        assert_eq!(default_value("priceLocked"), "Ctrl+D");
         assert_eq!(default_value("next"), "");
     }
 
@@ -429,16 +429,16 @@ mod testes {
         let mut config = AppConfig::default();
         assert!(conflicts(&config).is_empty(), "os padrões não se chocam: {:?}", conflicts(&config));
 
-        config.hotkeys.next = "alt+ctrl+d".into(); // a mesma do priceLocked, escrita de outro jeito
+        config.hotkeys.next = "alt+ctrl+d".into(); // a mesma do priceCheck, escrita de outro jeito
         let found = conflicts(&config);
-        assert_eq!(found, vec![Conflict { ids: vec!["next", "priceLocked"], accel: "alt+ctrl+d".into() }]);
-        assert_eq!(clashes_with(&config, "priceLocked"), vec!["next"]);
-        assert_eq!(clashes_with(&config, "next"), vec!["priceLocked"]);
+        assert_eq!(found, vec![Conflict { ids: vec!["next", "priceCheck"], accel: "alt+ctrl+d".into() }]);
+        assert_eq!(clashes_with(&config, "priceCheck"), vec!["next"]);
+        assert_eq!(clashes_with(&config, "next"), vec!["priceCheck"]);
         assert!(clashes_with(&config, "hideout").is_empty());
 
         // Três na mesma tecla: um conflito só, com os três.
         config.hotkeys.prev = "Ctrl+Alt+D".into();
-        assert_eq!(conflicts(&config)[0].ids, vec!["next", "prev", "priceLocked"]);
+        assert_eq!(conflicts(&config)[0].ids, vec!["next", "prev", "priceCheck"]);
     }
 
     /// Atalho desligado não está no ar, então não se choca com ninguém.

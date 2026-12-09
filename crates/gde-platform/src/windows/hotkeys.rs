@@ -691,7 +691,7 @@ mod tests {
             "digitacao",
             vec![
                 atalho(ESC_MENU, 1, VK_ESCAPE, false, true),
-                // O Ctrl+Alt+D de fechar a janela continua: não é tecla de número.
+                // O Ctrl+D de fechar a janela continua: não é tecla de número.
                 atalho("priceLocked", 2, 0x44, true, true),
                 // O jogador pôs o 5 num atalho, e o Backspace noutro: os dois saem enquanto ele digita.
                 atalho("next", 3, VK_0 + 5, false, false),

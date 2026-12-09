@@ -138,7 +138,7 @@ O que acontece a cada aperto:
   cabem ("3 de 3"; 3 no raro, 1 no mágico, pela raridade, sem conferir joias). Dentro do grupo a linha não repete o tipo:
   só a origem, quando há (trincado, refinado, profanado). As linhas do mesmo modificador (um híbrido) ficam juntas, sem o
   fio entre elas. O tipo vem do cabeçalho do `Ctrl+Alt+C` (`{ Prefix Modifier … }`) e, onde ele não diz, do grupo do site
-  (`price.rs`, `group_of`). Item sem prefixo nem sufixo (único, normal, texto básico) fica com a lista de sempre, com o
+  (`gde-core/src/price/mod.rs`, `group_of`). Item sem prefixo nem sufixo (único, normal, texto básico) fica com a lista de sempre, com o
   tipo escrito em cada linha. Os ocultos, quando à vista, entram no grupo deles. A runa simulada no editor fica em cima.
 - **Opções da busca:** anunciado há (qualquer data, último dia, 3 dias, 1 semana, 2 semanas, 1 mês, 2 meses), preço em
   (qualquer moeda, Exalted, Chaos, Divine) e tipo de anúncio (Compra imediata, Compra imediata + presencial, Vendedor online,
@@ -162,7 +162,7 @@ O que acontece a cada aperto:
   "Parecidos" (dois itens de valor próximo de cada lado). Clicar na referência abre a página da moeda no poe.ninja (só a
   página de Currency tem endereço conhecido). Aqui o "Trade ↗" abre `/trade2/exchange/...`; a 0.6.0 abria `/search/`.
   O site devolve o id da busca de câmbio compactado (`H4sI…`, com `-` e `_`): é a própria busca, em gzip e base64 de
-  endereço. Até 07/12/2026 o `exchange_url` (`gde-core/src/price_check.rs`) só aceitava letras e números, e o endereço
+  endereço. Até 07/12/2026 o `exchange_url` (`gde-core/src/price/check.rs`) só aceitava letras e números, e o endereço
   saía vazio; agora aceita o mesmo que o `trade_url`. O endereço novo não foi aberto num navegador (o daqui parou na
   verificação de segurança do site).
 
@@ -198,7 +198,7 @@ O mínimo de cada filtro fica abaixo do valor do item, pela **Folga dos filtros*
 ## Do texto do item ao modificador do site
 
 Cada linha de modificador do item vira um filtro só se o app achar o modificador dela na lista do site de trade
-(`PriceData::match_line`, em `crates/gde-core/src/price.rs`). O texto que o jogo copia nem sempre é o da lista do site, e
+(`PriceData::match_line`, em `crates/gde-core/src/price/mod.rs`). O texto que o jogo copia nem sempre é o da lista do site, e
 até 02/12/2026 o app só comparava o texto exato (com os números trocados por `#`). Na revisão desse dia, com a lista real do
 site e todos os prefixos e sufixos do PoE2DB, ~8% das linhas não viravam filtro e 8 modificadores achavam a versão errada.
 Desde então, as tentativas, da mais fiel para a menos:
@@ -287,11 +287,11 @@ site de verdade.**
 | Parte | Arquivo |
 | --- | --- |
 | Os atalhos, o padrão, quando ficam no ar | `crates/gde-core/src/hotkeys.rs`, `crates/gde-core/src/config.rs` (`Hotkeys`, `Price`) |
-| O aperto, a cópia e a leitura | `crates/gde-ui/src/ingame.rs` (`price_check`), `crates/gde-ui/src/app.rs` (`price_key`, `price_tick`) |
+| O aperto, a cópia e a leitura | `crates/gde-ui/src/ingame.rs` (`price_check`), `crates/gde-ui/src/app/trade.rs` (`price_key`, `price_tick`) |
 | A tecla ao jogo, a área de transferência, o modificador segurado | `crates/gde-platform/src/linux/keyboard.rs` e `windows/keyboard.rs`, `clipboard.rs`, `linux/mod.rs` e `windows/mod.rs` |
-| Do item à busca: filtros, pseudo-mods, corpo da busca | `crates/gde-core/src/price.rs` (porte de `price-build.ts` e `price-data.service.ts`) |
-| O resultado: linhas, câmbio, poe.ninja, estimativa, quando a janela some | `crates/gde-core/src/price_check.rs` (porte de `price.service.ts`, `price-check.component.ts` e do `priceTick()`) |
-| A prévia do anúncio | `crates/gde-core/src/price_tip.rs` (porte de `price-tip.ts`) |
+| Do item à busca: filtros, pseudo-mods, corpo da busca | `crates/gde-core/src/price/mod.rs` (porte de `price-build.ts` e `price-data.service.ts`) |
+| O resultado: linhas, câmbio, poe.ninja, estimativa, quando a janela some | `crates/gde-core/src/price/check.rs` (porte de `price.service.ts`, `price-check.component.ts` e do `priceTick()`) |
+| A prévia do anúncio | `crates/gde-core/src/price/tip.rs` (porte de `price-tip.ts`) |
 | A sequência: o que pedir, em que ordem | `crates/gde-ui/src/price.rs` |
 | O desenho da janela e da prévia | `crates/gde-ui/src/overlays/price.rs` |
 | Digitar o número: o campo, as teclas | `crates/gde-ui/src/price.rs` (`Typing`), `overlays/price.rs` (`TypeKey`, `typing_cell`), `overlays/stage.rs` (`Step::Keyboard`, Wayland), `crates/gde-platform/src/windows/hotkeys.rs` (`typing_keys`, Windows) |

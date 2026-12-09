@@ -154,7 +154,10 @@ mover, conferir os links.
 - **Idioma**: responder sempre em português do Brasil, em linguagem simples.
 - **Não subir nada ao GitHub e não mudar a versão sem o autor pedir.**
 - **A regra que paga depois: `gde-core` não conhece iced nem sistema operacional.** Regra do jogo nova entra lá, com teste;
-  o que toca sistema entra no `gde-platform`; o que toca a rede, no `gde-net`.
+  o que toca sistema entra no `gde-platform`; o que toca a rede, no `gde-net`. O instante, o sorteio e os dados da rede
+  entram como parâmetro. **Uma exceção, decidida em 09/12/2026:** as contas longas do Craft (`craft::plan` e
+  `craft::optimizer`) olham o relógio só para o prazo e dividem a simulação entre os núcleos. O resultado não depende
+  disso (cada craft tem a sua semente; o prazo só corta onde estiver), e os testes usam prazos folgados.
 - **O `config.json` é dividido com o app 0.6.0 em Electron.** Chave desconhecida volta intacta, valor estranho cai no padrão,
   números em `f64`, e nada de "consertar" esquisitice que faria os dois divergirem sobre o mesmo arquivo.
 - **Dados do jogo**: confirmar no poe2db antes de escrever; não inventar rotas, IDs ou valores. Dizer o que é literal, o que
@@ -181,8 +184,9 @@ se atualiza pelas Releases, o que importa é **ler com atenção antes de aceita
    `vendor/`, `build.rs`, `Cargo.toml` e `Cargo.lock`.
 3. **Dependências novas:** é realmente necessária? Tem muitos downloads, mantenedor conhecido e licença compatível com a MIT?
    Conferir se o `Cargo.lock` só mudou o que devia. Nada de `[patch]` novo sem motivo escrito em `vendor/LEIA.md`.
-4. **`unsafe`:** o workspace proíbe. PR que mexa no `unsafe_code = "forbid"` não entra. A única exceção decidida é o crate
-   pequeno, só do Windows, da Fase 4 do plano (ainda não existe): o `unsafe` fica restrito a ele, e o resto continua com `forbid`.
+4. **`unsafe`:** o workspace proíbe. PR que mexa no `unsafe_code = "forbid"` não entra. A única exceção decidida é o
+   `gde-win32`, o crate pequeno, só do Windows, da Fase 4 do plano: o `unsafe` fica restrito a ele, cada bloco com o porquê,
+   e o resto continua com `forbid`.
 5. **Rede e dados:** o PR cria algum acesso à rede, envio de dados ou endereço novo na lista de hosts? Só entra se for claro,
    necessário e declarado em [PRIVACIDADE.md](PRIVACIDADE.md) e [SEGURANCA.md](SEGURANCA.md). Nada de telemetria, contas,
    chaves ou segredos no código.
@@ -198,7 +202,8 @@ se atualiza pelas Releases, o que importa é **ler com atenção antes de aceita
 11. **Funciona de verdade:** `cargo test --workspace --tests` e `cargo clippy --workspace --all-targets -- -D warnings` limpos, e o app
     aberto. Dizer o que **não** foi testado dentro do jogo.
 12. **Workflows de PR de fora:** se o repositório ganhar checagens automáticas, exigir a aprovação do autor antes de rodar o
-    código de colaboradores novos (Settings → Actions → General).
+    código de colaboradores novos (Settings → Actions → General). **O mantenedor recusou a CI por PR em 09/12/2026:** o
+    `linux.yml` e o `windows.yml` rodam só à mão e na tag.
 13. **Tags e Releases:** o PR não pode mexer em tags nem em Releases.
 
 Decisão do autor sempre vale: pode pedir mudanças, recusar com educação ou aceitar e ajustar depois. Segurança da conta:

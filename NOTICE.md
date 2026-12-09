@@ -97,7 +97,7 @@ THE SOFTWARE.
 ```
 
 A busca de upgrades no site de trade usa a conta do próprio PoB2: o `crates/gde-pob/src/lua/busca.lua` pilota o
-`Classes/TradeQueryGenerator.lua` do PoB2 instalado, sem copiar código dele, e o `crates/gde-core/src/pob_trade.rs`
+`Classes/TradeQueryGenerator.lua` do PoB2 instalado, sem copiar código dele, e o `crates/gde-core/src/pob/trade.rs`
 monta o texto do item a partir do anúncio do site como o PoB2 faz ao ler um item colado. Vêm da PR #2 do `upstream` (o
 repositório de onde este fork saiu, MIT) três ideias, reescritas aqui sem copiar código: pôr o item copiado no slot só
 durante a conta, buscar com os pesos do PoB2 e simular cada anúncio na build, e a busca sem login com os 12

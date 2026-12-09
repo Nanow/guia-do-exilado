@@ -220,7 +220,7 @@ mod tests {
 
     #[test]
     fn a_busca_de_upgrades_passa_pela_conversa() {
-        use gde_core::pob_trade::WeightOptions;
+        use gde_core::pob::trade::WeightOptions;
 
         let falso = Falso::novo("servidor-busca");
         let build = falso.build(BUILD);

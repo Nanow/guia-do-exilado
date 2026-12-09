@@ -1,7 +1,7 @@
 # Aba Builds
 
 > **Oculta desde 02/12/2026**, a pedido do mantenedor: a aba saiu do cabeçalho, mas o código, os dados e o arquivo do jogador
-> continuam. Para voltar, devolver a aba ao `Tab::NAV` (`crates/gde-ui/src/app.rs`), depois de Mapas. `GDE_TAB=builds` ainda a
+> continuam. Para voltar, devolver a aba ao `Tab::NAV` (`crates/gde-ui/src/app/mod.rs`), depois de Mapas. `GDE_TAB=builds` ainda a
 > abre para captura.
 
 Biblioteca visual de **builds de criadores de conteúdo**, na mesma filosofia da aba Guias: cartões, busca e poucos filtros. O Guia

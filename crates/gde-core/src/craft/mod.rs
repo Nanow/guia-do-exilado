@@ -7,6 +7,13 @@
 //! Os testes do fim deste arquivo são o porte de `scripts/test-craft-engine.mjs`, com o mesmo
 //! gerador de números e as mesmas conferências.
 
+pub mod bench;
+pub mod odds;
+pub mod optimizer;
+pub mod paste;
+pub mod plan;
+pub mod prices;
+
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -1938,7 +1945,7 @@ pub fn pool_groups(
 }
 
 /// Como [`pool_groups`], com a chance de cada linha já contada (pelo id; o id é único nas linhas da classe). Serve
-/// quando a chance não é só o peso sobre o peso da pool: o Chaos tira um antes de pôr ([`crate::craft_odds`]). O total
+/// quando a chance não é só o peso sobre o peso da pool: o Chaos tira um antes de pôr ([`crate::craft::odds`]). O total
 /// devolvido é o peso das linhas que podem sair.
 pub fn pool_groups_with(
     item: &CraftItem,
@@ -2010,53 +2017,53 @@ pub fn pool_groups_with(
 
 // ─────────────────────────── dados embutidos ───────────────────────────
 
-const INDEX: &str = include_str!("../../../assets/data/craft/index.json");
+const INDEX: &str = include_str!("../../../../assets/data/craft/index.json");
 
 /// Os arquivos de classe, um por página do poe2db.
 const CLASSES: &[(&str, &str)] = &[
-    ("Amulets", include_str!("../../../assets/data/craft/Amulets.json")),
-    ("Belts", include_str!("../../../assets/data/craft/Belts.json")),
-    ("Body_Armours_dex", include_str!("../../../assets/data/craft/Body_Armours_dex.json")),
-    ("Body_Armours_dex_int", include_str!("../../../assets/data/craft/Body_Armours_dex_int.json")),
-    ("Body_Armours_int", include_str!("../../../assets/data/craft/Body_Armours_int.json")),
-    ("Body_Armours_str", include_str!("../../../assets/data/craft/Body_Armours_str.json")),
-    ("Body_Armours_str_dex", include_str!("../../../assets/data/craft/Body_Armours_str_dex.json")),
-    ("Body_Armours_str_int", include_str!("../../../assets/data/craft/Body_Armours_str_int.json")),
-    ("Boots_dex", include_str!("../../../assets/data/craft/Boots_dex.json")),
-    ("Boots_dex_int", include_str!("../../../assets/data/craft/Boots_dex_int.json")),
-    ("Boots_int", include_str!("../../../assets/data/craft/Boots_int.json")),
-    ("Boots_str", include_str!("../../../assets/data/craft/Boots_str.json")),
-    ("Boots_str_dex", include_str!("../../../assets/data/craft/Boots_str_dex.json")),
-    ("Boots_str_int", include_str!("../../../assets/data/craft/Boots_str_int.json")),
-    ("Bows", include_str!("../../../assets/data/craft/Bows.json")),
-    ("Bucklers", include_str!("../../../assets/data/craft/Bucklers.json")),
-    ("Crossbows", include_str!("../../../assets/data/craft/Crossbows.json")),
-    ("Foci", include_str!("../../../assets/data/craft/Foci.json")),
-    ("Gloves_dex", include_str!("../../../assets/data/craft/Gloves_dex.json")),
-    ("Gloves_dex_int", include_str!("../../../assets/data/craft/Gloves_dex_int.json")),
-    ("Gloves_int", include_str!("../../../assets/data/craft/Gloves_int.json")),
-    ("Gloves_str", include_str!("../../../assets/data/craft/Gloves_str.json")),
-    ("Gloves_str_dex", include_str!("../../../assets/data/craft/Gloves_str_dex.json")),
-    ("Gloves_str_int", include_str!("../../../assets/data/craft/Gloves_str_int.json")),
-    ("Helmets_dex", include_str!("../../../assets/data/craft/Helmets_dex.json")),
-    ("Helmets_dex_int", include_str!("../../../assets/data/craft/Helmets_dex_int.json")),
-    ("Helmets_int", include_str!("../../../assets/data/craft/Helmets_int.json")),
-    ("Helmets_str", include_str!("../../../assets/data/craft/Helmets_str.json")),
-    ("Helmets_str_dex", include_str!("../../../assets/data/craft/Helmets_str_dex.json")),
-    ("Helmets_str_int", include_str!("../../../assets/data/craft/Helmets_str_int.json")),
-    ("One_Hand_Maces", include_str!("../../../assets/data/craft/One_Hand_Maces.json")),
-    ("Quarterstaves", include_str!("../../../assets/data/craft/Quarterstaves.json")),
-    ("Quivers", include_str!("../../../assets/data/craft/Quivers.json")),
-    ("Rings", include_str!("../../../assets/data/craft/Rings.json")),
-    ("Sceptres", include_str!("../../../assets/data/craft/Sceptres.json")),
-    ("Shields_str", include_str!("../../../assets/data/craft/Shields_str.json")),
-    ("Shields_str_dex", include_str!("../../../assets/data/craft/Shields_str_dex.json")),
-    ("Shields_str_int", include_str!("../../../assets/data/craft/Shields_str_int.json")),
-    ("Spears", include_str!("../../../assets/data/craft/Spears.json")),
-    ("Staves", include_str!("../../../assets/data/craft/Staves.json")),
-    ("Talismans", include_str!("../../../assets/data/craft/Talismans.json")),
-    ("Two_Hand_Maces", include_str!("../../../assets/data/craft/Two_Hand_Maces.json")),
-    ("Wands", include_str!("../../../assets/data/craft/Wands.json")),
+    ("Amulets", include_str!("../../../../assets/data/craft/Amulets.json")),
+    ("Belts", include_str!("../../../../assets/data/craft/Belts.json")),
+    ("Body_Armours_dex", include_str!("../../../../assets/data/craft/Body_Armours_dex.json")),
+    ("Body_Armours_dex_int", include_str!("../../../../assets/data/craft/Body_Armours_dex_int.json")),
+    ("Body_Armours_int", include_str!("../../../../assets/data/craft/Body_Armours_int.json")),
+    ("Body_Armours_str", include_str!("../../../../assets/data/craft/Body_Armours_str.json")),
+    ("Body_Armours_str_dex", include_str!("../../../../assets/data/craft/Body_Armours_str_dex.json")),
+    ("Body_Armours_str_int", include_str!("../../../../assets/data/craft/Body_Armours_str_int.json")),
+    ("Boots_dex", include_str!("../../../../assets/data/craft/Boots_dex.json")),
+    ("Boots_dex_int", include_str!("../../../../assets/data/craft/Boots_dex_int.json")),
+    ("Boots_int", include_str!("../../../../assets/data/craft/Boots_int.json")),
+    ("Boots_str", include_str!("../../../../assets/data/craft/Boots_str.json")),
+    ("Boots_str_dex", include_str!("../../../../assets/data/craft/Boots_str_dex.json")),
+    ("Boots_str_int", include_str!("../../../../assets/data/craft/Boots_str_int.json")),
+    ("Bows", include_str!("../../../../assets/data/craft/Bows.json")),
+    ("Bucklers", include_str!("../../../../assets/data/craft/Bucklers.json")),
+    ("Crossbows", include_str!("../../../../assets/data/craft/Crossbows.json")),
+    ("Foci", include_str!("../../../../assets/data/craft/Foci.json")),
+    ("Gloves_dex", include_str!("../../../../assets/data/craft/Gloves_dex.json")),
+    ("Gloves_dex_int", include_str!("../../../../assets/data/craft/Gloves_dex_int.json")),
+    ("Gloves_int", include_str!("../../../../assets/data/craft/Gloves_int.json")),
+    ("Gloves_str", include_str!("../../../../assets/data/craft/Gloves_str.json")),
+    ("Gloves_str_dex", include_str!("../../../../assets/data/craft/Gloves_str_dex.json")),
+    ("Gloves_str_int", include_str!("../../../../assets/data/craft/Gloves_str_int.json")),
+    ("Helmets_dex", include_str!("../../../../assets/data/craft/Helmets_dex.json")),
+    ("Helmets_dex_int", include_str!("../../../../assets/data/craft/Helmets_dex_int.json")),
+    ("Helmets_int", include_str!("../../../../assets/data/craft/Helmets_int.json")),
+    ("Helmets_str", include_str!("../../../../assets/data/craft/Helmets_str.json")),
+    ("Helmets_str_dex", include_str!("../../../../assets/data/craft/Helmets_str_dex.json")),
+    ("Helmets_str_int", include_str!("../../../../assets/data/craft/Helmets_str_int.json")),
+    ("One_Hand_Maces", include_str!("../../../../assets/data/craft/One_Hand_Maces.json")),
+    ("Quarterstaves", include_str!("../../../../assets/data/craft/Quarterstaves.json")),
+    ("Quivers", include_str!("../../../../assets/data/craft/Quivers.json")),
+    ("Rings", include_str!("../../../../assets/data/craft/Rings.json")),
+    ("Sceptres", include_str!("../../../../assets/data/craft/Sceptres.json")),
+    ("Shields_str", include_str!("../../../../assets/data/craft/Shields_str.json")),
+    ("Shields_str_dex", include_str!("../../../../assets/data/craft/Shields_str_dex.json")),
+    ("Shields_str_int", include_str!("../../../../assets/data/craft/Shields_str_int.json")),
+    ("Spears", include_str!("../../../../assets/data/craft/Spears.json")),
+    ("Staves", include_str!("../../../../assets/data/craft/Staves.json")),
+    ("Talismans", include_str!("../../../../assets/data/craft/Talismans.json")),
+    ("Two_Hand_Maces", include_str!("../../../../assets/data/craft/Two_Hand_Maces.json")),
+    ("Wands", include_str!("../../../../assets/data/craft/Wands.json")),
 ];
 
 /// O índice das classes de craft.
@@ -3515,7 +3522,7 @@ mod testes {
     #[test]
     fn rotulo_da_classe_e_o_nome_do_jogo() {
         let bruto: serde_json::Value =
-            serde_json::from_str(include_str!("../../../assets/data/names-pt.json")).expect("names-pt.json");
+            serde_json::from_str(include_str!("../../../../assets/data/names-pt.json")).expect("names-pt.json");
         let classes = &bruto["classes"];
         let pt = |en: &str| classes[en].as_str().map(str::to_owned);
         for info in index().classes {

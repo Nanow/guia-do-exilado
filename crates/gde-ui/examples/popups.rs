@@ -11,10 +11,10 @@ use std::path::{Path, PathBuf};
 use iced::{Element, Size};
 
 use gde_core::config::{AppConfig, GameNames};
-use gde_core::item_card::{CopiedItem, ItemCard, ItemLink};
+use gde_core::item::card::{CopiedItem, ItemCard, ItemLink};
 use gde_core::macros::menu_rows;
-use gde_core::regex_library::{SearchIcon, REGEX_LIBRARY};
-use gde_core::regex_saved::QuickItem;
+use gde_core::regex_tools::library::{SearchIcon, REGEX_LIBRARY};
+use gde_core::regex_tools::saved::QuickItem;
 use gde_core::overlay::{Point, Screen};
 use gde_core::{Dictionary, GameData, UiLang};
 use gde_ui::motion::Pace;

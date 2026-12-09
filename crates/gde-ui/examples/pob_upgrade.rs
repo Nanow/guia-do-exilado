@@ -13,10 +13,10 @@ use std::sync::Arc;
 use iced::{Element, Size};
 
 use gde_core::config::GameNames;
-use gde_core::pob_trade::{ListingPrice, ListingSeller, StatWeight, TradeListing, TradeWeights};
-use gde_core::pob_upgrade::{Candidate, UpgradeFilters};
-use gde_core::pob_verdict::{Band, Reason, Row, SlotVerdict, StatKey};
-use gde_core::price_check::{CurrencyValues, Presence};
+use gde_core::pob::trade::{ListingPrice, ListingSeller, StatWeight, TradeListing, TradeWeights};
+use gde_core::pob::upgrade::{Candidate, UpgradeFilters};
+use gde_core::pob::verdict::{Band, Reason, Row, SlotVerdict, StatKey};
+use gde_core::price::check::{CurrencyValues, Presence};
 use gde_core::{Dictionary, GameData, UiLang};
 use gde_net::batch::Watch;
 use gde_ui::motion::Pace;

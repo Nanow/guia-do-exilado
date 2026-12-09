@@ -1,7 +1,7 @@
 //! O planejador de Craft, Etapa 1: os alvos, a checagem do impossível, o catálogo de receitas e a simulação de cada uma
 //! (docs/ESTUDO_PLANEJADOR_CRAFT.md, seção 4).
 //!
-//! O ponto de partida é sempre o item colado ([`crate::craft_paste`]). Cada receita é uma estratégia escrita aqui: olha o
+//! O ponto de partida é sempre o item colado ([`crate::craft::paste`]). Cada receita é uma estratégia escrita aqui: olha o
 //! item de agora e diz o próximo passo (uma moeda com os presságios, base nova, pronto ou "não dá"). A simulação roda a
 //! receita do item colado até o item pronto muitas vezes, com as regras da bancada ([`craft::apply`]) e o gerador de
 //! semente fixa ([`Rng`]), e soma o preço de cada passo com as cotações que a bancada já tem ([`CraftPrices`]): nenhuma
@@ -24,9 +24,9 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::craft::{self, CraftClassData, CraftItem, CraftMod, CraftRow, MatTier, Material, ModSource, Omen, Rarity, Side, TierMap};
-use crate::craft_bench::{self, Bench, Rng};
-use crate::craft_odds;
-use crate::craft_prices::CraftPrices;
+use super::bench::{self, Bench, Rng};
+use super::odds;
+use crate::craft::prices::CraftPrices;
 
 // ─────────────────────────────── alvos ───────────────────────────────
 
@@ -580,7 +580,7 @@ impl Plan {
     pub fn new(data: CraftClassData, start: CraftItem, targets: Vec<Target>, prices: PriceBook) -> Self {
         let tiers = craft::tier_map(&data);
         let sources = targets.iter().map(|alvo| Sources::of(alvo, &data, start.ilvl, &tiers)).collect();
-        let fresh = craft_bench::fresh(&data, &start.base.name, start.ilvl);
+        let fresh = bench::fresh(&data, &start.base.name, start.ilvl);
         let peso = |alvo: &Target| -> f64 {
             data.mods.iter().filter(|row| row.lvl <= start.ilvl && alvo.accepts(row, &tiers)).map(|row| row.w).sum()
         };
@@ -1582,7 +1582,7 @@ impl<'p> RecipePolicy<'p> {
             }
             let homo = omen("om-homo");
             let chance = |omens: &[&Omen]| {
-                craft_odds::target_chance(item, &self.plan.data, self.coins.exalt, omens, &tipos).unwrap_or(0.0)
+                odds::target_chance(item, &self.plan.data, self.coins.exalt, omens, &tipos).unwrap_or(0.0)
             };
             let com: Vec<&Omen> = omens.iter().copied().chain([homo]).collect();
             (chance(&com) > chance(omens)).then_some(homo)
@@ -1665,7 +1665,7 @@ impl<'p> RecipePolicy<'p> {
         let tipos: HashSet<String> = faltam.iter().map(|&i| self.plan.targets[i].kind.clone()).collect();
         let homo = [omen("om-homo")];
         let chance = |it: &CraftItem| {
-            craft_odds::target_chance(it, &self.plan.data, self.coins.exalt, &homo, &tipos).unwrap_or(0.0)
+            odds::target_chance(it, &self.plan.data, self.coins.exalt, &homo, &tipos).unwrap_or(0.0)
         };
         let agora = chance(item);
         SIDES.iter().copied().find(|&lado| {
@@ -1824,7 +1824,7 @@ mod testes {
     }
 
     fn base_branca(data: &CraftClassData, ilvl: u32) -> CraftItem {
-        craft_bench::fresh(data, "Heavy Bow", ilvl)
+        bench::fresh(data, "Heavy Bow", ilvl)
     }
 
     fn rapido() -> SimOpts {
@@ -1918,7 +1918,7 @@ mod testes {
         let destreza = tipo(&data, "Dexterity");
         let item = base_branca(&data, 82);
         let plan = Plan::new(data.clone(), item.clone(), vec![Target::new(&destreza, None)], precos());
-        let (_, chance) = craft_odds::odds_for_targets(
+        let (_, chance) = odds::odds_for_targets(
             &item,
             &data,
             currency("transmute").expect("transmute"),

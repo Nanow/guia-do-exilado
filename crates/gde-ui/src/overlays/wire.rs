@@ -59,7 +59,7 @@ mod testes {
     use gde_core::config::{Hud, Motion};
     use gde_core::hud::{HudAlarm, HudCommand, HudInput, VendorTip};
     use gde_core::level::{LevelCheck, LevelState};
-    use gde_core::item_card::{ItemCommand, ItemLink};
+    use gde_core::item::card::{ItemCommand, ItemLink};
     use gde_core::overlay::{Point, Rect, Screen};
     use gde_core::timer::TimerStatus;
     use gde_core::{GameData, GameView, UiLang};
@@ -179,7 +179,7 @@ mod testes {
                 include_str!("../../../gde-core/tests/itens/armadura-rara-pain-guardian.txt"),
             ] {
                 for expanded in [false, true] {
-                    let item = gde_core::item_card::CopiedItem::read(raw, &data).unwrap();
+                    let item = gde_core::item::card::CopiedItem::read(raw, &data).unwrap();
                     let request = Request::Item(Some(Box::new(ItemFrame {
                         serial: 4,
                         card: item.card(&cfg, view, expanded),
@@ -210,7 +210,7 @@ mod testes {
         let regex = Regex { saved: vec![busca(Some(true)), busca(None)], ..Regex::default() };
         let request = Request::Menu(Some(Box::new(MenuFrame::Regex(RegexFrame {
             serial: 9,
-            items: gde_core::regex_saved::menu_items(&regex),
+            items: gde_core::regex_tools::saved::menu_items(&regex),
             first: 1,
             key: "F6".into(),
             lang: UiLang::En,

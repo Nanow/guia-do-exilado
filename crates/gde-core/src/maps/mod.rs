@@ -2,6 +2,8 @@
 //!
 //! Porte de `map-mods-pt.ts`, `map-parser.ts`, `map-info.service.ts` e `map-regex.ts`.
 
+pub mod profiles;
+
 use std::sync::OnceLock;
 
 use crate::data::{MapModDef, MapModType};
@@ -24,7 +26,7 @@ pub struct MapModName {
     pub label_pt: &'static str,
 }
 
-const MAP_MOD_NAMES: &str = include_str!("../../../assets/data/map-mods-nomes.tsv");
+const MAP_MOD_NAMES: &str = include_str!("../../../../assets/data/map-mods-nomes.tsv");
 
 /// Os nomes de todos os modificadores e propriedades, pelo id. Linha sem tabulação é comentário.
 pub fn map_mod_names() -> &'static HashMap<&'static str, MapModName> {
@@ -384,7 +386,7 @@ pub fn parse_map(
     // Nota mais alta primeiro; empate resolve pelo rótulo, sem considerar acento.
     info.mods.sort_by(|a, b| {
         b.rank.cmp(&a.rank).then_with(|| {
-            crate::item_lang::strip_accents(&a.label).cmp(&crate::item_lang::strip_accents(&b.label))
+            crate::item::lang::strip_accents(&a.label).cmp(&crate::item::lang::strip_accents(&b.label))
         })
     });
 
@@ -1587,7 +1589,7 @@ Players are periodically Cursed with Temporal Chains";
             assert!(!nomes[id].pt.is_empty(), "{id} ({chave})");
         }
         let palavras = |texto: &str| -> Vec<String> {
-            crate::map_profiles::fold(texto)
+            crate::maps::profiles::fold(texto)
                 .split(|c: char| !c.is_alphanumeric())
                 .filter(|palavra| palavra.chars().count() >= 4)
                 .map(str::to_owned)

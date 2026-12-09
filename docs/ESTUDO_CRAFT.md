@@ -158,7 +158,7 @@ Fluxograma de **passos** (arrastados do painel esquerdo). Cada passo: *ação* (
 1. **Emulador** (mínimo útil): escolher grupo/classe/base/iLvl, abas Moedas + Essências + Profanar + Gerar, cartão do item, desfazer, contador/gasto (preço do poe.ninja), lista de modificadores com peso/chance. Começar por **armadura (corpo/elmo/luva/bota), escudo, arcos/armas principais, anel/amuleto/cinto**.
 2. **Calculadora**: requisitos E/OU/NÃO, chance por tentativa, custo esperado, confiança.
 3. **Simulador** (fluxograma): só depois que as fases 1–2 estiverem boas.
-4. **Importar o item do jogo** (Ctrl+Alt+C; o leitor do item copiado já existe, em `crates/gde-core/src/item.rs`) para começar o craft com o item de verdade; **salvar** itens (inventário local).
+4. **Importar o item do jogo** (Ctrl+Alt+C; o leitor do item copiado já existe, em `crates/gde-core/src/item/mod.rs`) para começar o craft com o item de verdade; **salvar** itens (inventário local).
 
 **Diferenciais do Guia:** funciona **em português e em inglês** (nomes e textos dos modificadores), integra o **item copiado** e o **preço** do próprio app, e conversa com o guia "Craft básico".
 

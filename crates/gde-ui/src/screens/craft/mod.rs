@@ -6,7 +6,7 @@
 //! gasto embaixo.
 //!
 //! As regras são do `gde_core::craft` (porte do `craft-engine.ts`) e as contas da tela, do
-//! `gde_core::craft_bench`; aqui fica só o que se vê e o que se clica.
+//! `gde_core::craft::bench`; aqui fica só o que se vê e o que se clica.
 //!
 //! | Arquivo | O quê |
 //! | --- | --- |
@@ -38,9 +38,9 @@ use iced::widget::{button, column, container, row, scrollable, text, Column, Row
 use iced::{Background, Border, Color, Element, Length, Padding};
 
 use gde_core::craft::{self, CraftClassInfo, CraftRow, Material, ModLang, Omen};
-use gde_core::craft_bench::{self, Bench, MatTab, Rng, SideFilter, DEFAULT_ILVL, DEFAULT_SLUG};
-use gde_core::craft_odds::Odds;
-use gde_core::craft_prices::CraftPrices;
+use gde_core::craft::bench::{self as craft_bench, Bench, MatTab, Rng, SideFilter, DEFAULT_ILVL, DEFAULT_SLUG};
+use gde_core::craft::odds::Odds;
+use gde_core::craft::prices::CraftPrices;
 use gde_core::config::GameNames;
 use gde_core::data::NameKind;
 use gde_core::{Dictionary, GameView};
@@ -1856,7 +1856,7 @@ mod testes {
         let kind = {
             let item = &bancada(&state).item;
             let livre = |side: craft::Side| item.mods.iter().filter(|m| m.row.gen == side).count() < 3;
-            gde_core::craft_plan::target_options(&bancada(&state).data, item.ilvl)
+            gde_core::craft::plan::target_options(&bancada(&state).data, item.ilvl)
                 .into_iter()
                 .find(|o| o.currency && livre(o.side) && item.mods.iter().all(|m| m.row.fam != o.fam))
                 .map(|o| o.kind)

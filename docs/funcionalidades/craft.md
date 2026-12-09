@@ -131,7 +131,7 @@ tela, só pelos testes e pelo modo captura (abaixo).
 6. **Calcular** roda as contas **fora da interface**, uma de cada vez, com progresso e **Cancelar**; mudar um alvo, um
    preço ou um material marcado depois disso avisa que a conta ficou velha. As contas usam só as cotações que a bancada
    já tem: **nenhuma consulta nova**.
-7. **Receitas** (Etapa 1, `craft_plan`): cada receita do catálogo (Exaltar o que falta, Mágico e Regal, Essência
+7. **Receitas** (Etapa 1, `craft::plan`): cada receita do catálogo (Exaltar o que falta, Mágico e Regal, Essência
    primeiro, Essência que troca no fim, Alchemy e Chaos, **Profanação** e **presságio da mesma tag**; cada uma
    "continua" ou "recomeça") é simulada pelo motor da bancada, de 200 a 4.000 crafts, até a margem dos passos em média
    cair a 2% (ou 4 s por receita). Desde 08/12/2026 os crafts se dividem entre os núcleos do
@@ -162,9 +162,9 @@ tela, só pelos testes e pelo modo captura (abaixo).
    versões com o presságio, o item raro também **tira o lixo antes do Exalted** (Annulment com o presságio do lado, só
    quando aquele lado tem só lixo) quando a chance com o presságio, sem aquele lixo, poupa mais Exalted do que o
    Annulment gasta. Medido numa simulação de 08/12/2026, com 3 alvos de vida no anel: a Essência primeiro cai de 105 para 9 passos em média
-   (e o custo, de 1.900 para 150 Exalted, com os preços de teste do `craft_plan`). **Fraturar primeiro** fica em "Fora da conta" até o
+   (e o custo, de 1.900 para 150 Exalted, com os preços de teste do `craft::plan`). **Fraturar primeiro** fica em "Fora da conta" até o
    patch 1.0 (11/12/2026), que muda o Fracturing.
-8. **Melhor caminho** (Etapa 2, `craft_optimizer`): o app acha a estratégia sozinho, pela equação de Bellman sobre a
+8. **Melhor caminho** (Etapa 2, `craft::optimizer`): o app acha a estratégia sozinho, pela equação de Bellman sobre a
    situação simplificada do item (raridade, cada alvo ausente, bom ou fraco, quantos modificadores a mais de cada lado,
    a vaga do modificador de criação, o profanado), com Transmutation, Augmentation, Regal, Alchemy, Exalted (com ou sem
    presságio de lado e com ou sem o Homogenising), Annulment e Chaos (com ou sem presságio de lado), as essências e
@@ -207,7 +207,7 @@ um `GDE_SNAPSHOT_FRAME` alto (4200, cerca de 70 s, bastou em 08/12/2026).
   pedidas uma categoria por vez, não em paralelo. O pedido sai na primeira abertura da aba Craft e se renova a cada 30
   min (ver "Gasto e cotações").
 
-## Regras implementadas (`crates/gde-core/src/craft.rs`, função `apply`)
+## Regras implementadas (`crates/gde-core/src/craft/mod.rs`, função `apply`)
 
 | Material | Regra |
 | --- | --- |
@@ -269,7 +269,7 @@ Até 02/12/2026 (relato do autor) as opções saíam só dos exclusivos, e a rev
 armaduras, Shields e Bucklers (não têm exclusivo de prefixo), qualquer profanado em Sceptres (a classe não tem exclusivo) e
 item abaixo do nível 65. O app em Rust corrigiu isso no mesmo dia; **o app 0.6.0 em Electron continua com o defeito**.
 
-## Chances (`crates/gde-core/src/craft_odds.rs`)
+## Chances (`crates/gde-core/src/craft/odds.rs`)
 
 Novo no app em Rust (02/12/2026, a pedido do autor). Usa a mesma pool e os mesmos pesos do simulador, então os dois nunca
 discordam.
@@ -293,7 +293,7 @@ discordam.
   Chaos num raro cheio dava 0 em tudo (contava o item antes de o Chaos tirar um), com o Erasure só deixava entrar o lado
   do presságio, e o Homogenising não mudava nada nela.
 
-## Gasto e cotações (`crates/gde-core/src/craft_prices.rs`; o pedido em `crates/gde-ui/src/app.rs`, `craft_prices`)
+## Gasto e cotações (`crates/gde-core/src/craft/prices.rs`; o pedido em `crates/gde-ui/src/app/mod.rs`, `craft_prices`)
 
 - Na primeira vez que a aba Craft abre, o app pede ao poe.ninja oito categorias: Currency, Essences, Ritual
   (presságios), Abyss (ossos), Expedition (fluxes), Runes, SoulCores e Idols. A liga é a da checagem de preço; vazia, a
@@ -377,7 +377,7 @@ prática** não foi conferido no jogo.
 ## Dados (`assets/data/craft/`)
 
 - 43 arquivos `<Slug>.json`, um por página de classe do PoE2DB, e o `index.json` (4,7 MB no total). Entram no executável por
-  `include_str!` (a lista `CLASSES` de `crates/gde-core/src/craft.rs`); o JSON de uma classe só é lido quando ela abre
+  `include_str!` (a lista `CLASSES` de `crates/gde-core/src/craft/mod.rs`); o JSON de uma classe só é lido quando ela abre
   (`craft::class_data`).
 - Cada arquivo traz as bases (nome em inglês e português, figura, propriedades, requisitos, implícitos), os modificadores tier
   a tier (família, lado, nível, peso, etiquetas, texto em inglês e português com as faixas), as essências, os alloys, os
@@ -427,8 +427,8 @@ formato de arquivo.
    osso: `jewellery` = Collarbone, `weapon` = Jawbone, o resto = Rib), `kind` (decide os encaixes) e `attr` quando a página
    é por atributo.
 2. Rodar o script só com ela: `scripts/importar-craft-poe2db.py --cache <pasta> <Slug>`.
-3. Pôr a linha da classe em `CLASSES` de `crates/gde-core/src/craft.rs` (o `include_str!`).
-4. Se o `kind` é novo, acrescentá-lo em `max_sockets` (`craft.rs`); sem isso, a classe fica sem encaixe.
+3. Pôr a linha da classe em `CLASSES` de `crates/gde-core/src/craft/mod.rs` (o `include_str!`).
+4. Se o `kind` é novo, acrescentá-lo em `max_sockets` (`gde-core/src/craft/mod.rs`); sem isso, a classe fica sem encaixe.
 5. Conferir se o nome da classe está na seção `classes` do `assets/data/names-pt.json` (o `gde-importar nomes` refaz essa
    seção pelo PoE2DB). A tela não usa chave de dicionário por classe (as `craft.class.*` que sobravam saíram em
    02/12/2026). O "Copiar item" tira o nome da classe do slug (`craft::class_name_en`: `Body_Armours_str` → `Body Armours`).
@@ -436,41 +436,41 @@ formato de arquivo.
 
 | Teste | Onde | O que cobra |
 | --- | --- | --- |
-| `todas_as_classes_abrem` | `gde-core/src/craft.rs` | O `index.json` e a lista embutida têm as mesmas classes; cada uma abre, tem base, prefixo e sufixo e aceita uma Transmutation |
-| `toda_etiqueta_tem_nome` | `gde-core/src/craft.rs` | Toda etiqueta dos 43 arquivos tem nome em inglês e em português no `index.json` (Lightning = Eletricidade); o texto das tags e a busca por tag |
-| `os_arquivos_de_craft_abrem` | `gde-core/src/craft.rs` | O número de classes (hoje 43): mudar junto |
-| `rotulo_da_classe_e_o_nome_do_jogo` | `gde-core/src/craft.rs` | **Os dois idiomas do jogo:** toda classe tem nome oficial em português no `names-pt.json`, e o rótulo começa pelo nome oficial em inglês e em português |
-| `toda_classe_revela_prefixo_e_sufixo` | `gde-core/src/craft.rs` | A revelação dá 3 opções de famílias diferentes nos dois lados |
-| `um_modificador_de_criacao_por_item` | `gde-core/src/craft.rs` | Com um modificador de essência no arco, outra Perfect e um Alloy são recusados; sem ele, os dois servem |
-| `o_nivel_minimo_nao_tira_o_tipo_da_pool` · `moeda_com_nivel_minimo_recusa_item_de_nivel_baixo` | `gde-core/src/craft.rs` | Com os mínimos 35, 44, 50 e 70, no arco e no anel, a pool tem os mesmos tipos que sem mínimo, e abaixo do mínimo só o tier mais alto do tipo (o Attack Speed do arco fica na Perfect Exalted, no nível 37); a Perfect Transmutation recusa item de nível 69 e serve no 70, e o osso Ancient não é recusado |
-| `os_soquetes_seguem_a_base` · `os_soquetes_trocam_com_a_base` | `gde-core/src/craft.rs` · `craft_bench.rs` | As bases com "Has 3 Sockets" têm 3; Corona Amulet, Grasping Ring e Stalking Belt têm 1, com os soquetáveis do elmo, das luvas e das botas; as outras bases seguem a classe; trocar a base troca os encaixes e a aba |
-| `toda_aba_moeda_e_fluxo_tem_icone` | `gde-core/src/craft_bench.rs` | Toda aba de material da classe tem ícone |
-| `a_pool_e_as_chances_dao_o_mesmo_numero` | `gde-core/src/craft_bench.rs` | No arco, a aba Pool e a aba Chances dão a mesma chance a cada tipo, com o Chaos (raro cheio, Erasure, Whittling) e com o Homogenising |
-| `o_texto_copiado_segue_o_ctrl_c_do_jogo` | `gde-core/src/craft_bench.rs` | Uma linha de nome no normal, nome e base no raro, o implícito com a faixa e o `Corrupted`, e o leitor do app lê de volta |
-| `a_revelacao_recusa_familia_que_o_item_ja_tem` · `pegar_material_ou_mudar_o_nivel_fecha_a_revelacao` | `gde-core/src/craft.rs` · `gde-ui/src/screens/craft/mod.rs` | A opção velha não entra, e a tela fecha a revelação ao pegar um material ou mudar o iLvl |
+| `todas_as_classes_abrem` | `gde-core/src/craft/mod.rs` | O `index.json` e a lista embutida têm as mesmas classes; cada uma abre, tem base, prefixo e sufixo e aceita uma Transmutation |
+| `toda_etiqueta_tem_nome` | `gde-core/src/craft/mod.rs` | Toda etiqueta dos 43 arquivos tem nome em inglês e em português no `index.json` (Lightning = Eletricidade); o texto das tags e a busca por tag |
+| `os_arquivos_de_craft_abrem` | `gde-core/src/craft/mod.rs` | O número de classes (hoje 43): mudar junto |
+| `rotulo_da_classe_e_o_nome_do_jogo` | `gde-core/src/craft/mod.rs` | **Os dois idiomas do jogo:** toda classe tem nome oficial em português no `names-pt.json`, e o rótulo começa pelo nome oficial em inglês e em português |
+| `toda_classe_revela_prefixo_e_sufixo` | `gde-core/src/craft/mod.rs` | A revelação dá 3 opções de famílias diferentes nos dois lados |
+| `um_modificador_de_criacao_por_item` | `gde-core/src/craft/mod.rs` | Com um modificador de essência no arco, outra Perfect e um Alloy são recusados; sem ele, os dois servem |
+| `o_nivel_minimo_nao_tira_o_tipo_da_pool` · `moeda_com_nivel_minimo_recusa_item_de_nivel_baixo` | `gde-core/src/craft/mod.rs` | Com os mínimos 35, 44, 50 e 70, no arco e no anel, a pool tem os mesmos tipos que sem mínimo, e abaixo do mínimo só o tier mais alto do tipo (o Attack Speed do arco fica na Perfect Exalted, no nível 37); a Perfect Transmutation recusa item de nível 69 e serve no 70, e o osso Ancient não é recusado |
+| `os_soquetes_seguem_a_base` · `os_soquetes_trocam_com_a_base` | `gde-core/src/craft/mod.rs` · `craft/bench.rs` | As bases com "Has 3 Sockets" têm 3; Corona Amulet, Grasping Ring e Stalking Belt têm 1, com os soquetáveis do elmo, das luvas e das botas; as outras bases seguem a classe; trocar a base troca os encaixes e a aba |
+| `toda_aba_moeda_e_fluxo_tem_icone` | `gde-core/src/craft/bench.rs` | Toda aba de material da classe tem ícone |
+| `a_pool_e_as_chances_dao_o_mesmo_numero` | `gde-core/src/craft/bench.rs` | No arco, a aba Pool e a aba Chances dão a mesma chance a cada tipo, com o Chaos (raro cheio, Erasure, Whittling) e com o Homogenising |
+| `o_texto_copiado_segue_o_ctrl_c_do_jogo` | `gde-core/src/craft/bench.rs` | Uma linha de nome no normal, nome e base no raro, o implícito com a faixa e o `Corrupted`, e o leitor do app lê de volta |
+| `a_revelacao_recusa_familia_que_o_item_ja_tem` · `pegar_material_ou_mudar_o_nivel_fecha_a_revelacao` | `gde-core/src/craft/mod.rs` · `gde-ui/src/screens/craft/mod.rs` | A opção velha não entra, e a tela fecha a revelação ao pegar um material ou mudar o iLvl |
 | `desfazer_o_fracturing_refaz_as_chances` | `gde-ui/src/screens/craft/mod.rs` | Depois do Ctrl+Z num Fracturing, as Chances do Chaos são as do item de agora |
-| `cada_tipo_da_familia_tem_a_propria_linha_na_pool` · `o_tier_e_contado_por_tipo` · `o_tipo_no_item_bloqueia_os_irmaos_da_familia` | `gde-core/src/craft.rs` | Família e tipo (acima), com Wands, Amulets, Belts, Body Armours, Staves e Crossbows |
+| `cada_tipo_da_familia_tem_a_propria_linha_na_pool` · `o_tier_e_contado_por_tipo` · `o_tipo_no_item_bloqueia_os_irmaos_da_familia` | `gde-core/src/craft/mod.rs` | Família e tipo (acima), com Wands, Amulets, Belts, Body Armours, Staves e Crossbows |
 | `toda_base_do_craft_tem_a_figura` · `todo_nome_do_mapa_tem_o_arquivo_e_todo_arquivo_tem_nome` | `gde-ui/src/game_icons.rs` | Toda base tem a figura em `assets/icons/bases/`, e nenhum arquivo de `assets/icons/` sobra |
 
 Texto novo na tela tem de cumprir os testes dos dicionários: a mesma chave nos dois idiomas
 (`os_dois_dicionarios_tem_as_mesmas_chaves`, `gde-core/src/i18n.rs`), termo do jogo marcado com `{game:...}`
-(`os_textos_usados_marcam_os_termos_do_jogo`, `gde-ui/src/app.rs`) e nada de "gelo", "raio" ou "feitiço" no português
+(`os_textos_usados_marcam_os_termos_do_jogo`, `gde-ui/src/app/tests.rs`) e nada de "gelo", "raio" ou "feitiço" no português
 (`o_portugues_nao_usa_gelo_raio_nem_feitico`). Nenhum teste confere se cada modificador dos dados tem o texto em português.
 
 ## Onde está no código
 
 | Arquivo | O que é |
 | --- | --- |
-| `crates/gde-core/src/craft.rs` | As regras: tipos, materiais, presságios, `apply`, a revelação, a pool e os dados embutidos |
-| `crates/gde-core/src/craft_bench.rs` | A bancada: materiais por aba, histórico de 200 passos, gasto, cartão do item, listas de origem, ícones, texto copiado |
-| `crates/gde-core/src/craft_odds.rs` | O painel de chances |
-| `crates/gde-core/src/craft_prices.rs` | A conta do gasto com as cotações |
-| `crates/gde-core/src/craft_paste.rs` | Planejador: o leitor do item colado (texto do jogo → item da bancada) |
-| `crates/gde-core/src/craft_plan.rs` | Planejador, Etapa 1: os alvos, a checagem do impossível, as receitas e a simulação |
-| `crates/gde-core/src/craft_optimizer.rs` | Planejador, Etapa 2: o melhor caminho (a conta em blocos, com o recomeço como um número só) e a conferência pela simulação |
-| `crates/gde-ui/src/screens/craft/planner.rs` | A subaba Planejador; o Colar e as contas fora da interface ficam em `craft_action` (`app.rs`) |
+| `crates/gde-core/src/craft/mod.rs` | As regras: tipos, materiais, presságios, `apply`, a revelação, a pool e os dados embutidos |
+| `crates/gde-core/src/craft/bench.rs` | A bancada: materiais por aba, histórico de 200 passos, gasto, cartão do item, listas de origem, ícones, texto copiado |
+| `crates/gde-core/src/craft/odds.rs` | O painel de chances |
+| `crates/gde-core/src/craft/prices.rs` | A conta do gasto com as cotações |
+| `crates/gde-core/src/craft/paste.rs` | Planejador: o leitor do item colado (texto do jogo → item da bancada) |
+| `crates/gde-core/src/craft/plan.rs` | Planejador, Etapa 1: os alvos, a checagem do impossível, as receitas e a simulação |
+| `crates/gde-core/src/craft/optimizer.rs` | Planejador, Etapa 2: o melhor caminho (a conta em blocos, com o recomeço como um número só) e a conferência pela simulação |
+| `crates/gde-ui/src/screens/craft/planner.rs` | A subaba Planejador; o Colar e as contas fora da interface ficam em `craft_action` (`app/update.rs`) |
 | `crates/gde-ui/src/screens/craft/` | A tela: `mod.rs` (estado, cabeçalho, rodapé), `materials.rs`, `item_card.rs`, `pool.rs`, `odds.rs`, `history.rs` (a aba Histórico) |
-| `crates/gde-ui/src/app.rs` | O pedido das cotações (`craft_prices`) e as teclas Esc e Ctrl+Z |
+| `crates/gde-ui/src/app/` | O pedido das cotações (`craft_prices`, em `mod.rs`) e as teclas Esc e Ctrl+Z (`update.rs`) |
 | `crates/gde-ui/examples/craft.rs` | Capturas da bancada em PNG, sem janela e sem rede |
 | `scripts/importar-craft-poe2db.py` | O importador dos dados do Craft |
 

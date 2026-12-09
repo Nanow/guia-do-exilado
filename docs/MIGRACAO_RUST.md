@@ -236,7 +236,7 @@ Também ficaram sem conferir, e ainda não estão no TESTES_PENDENTES (levar par
       Guia nos quadros do jogo.
 - [ ] "Trade ↗" do câmbio abrindo `/trade2/exchange/...` no site (a 0.6.0 abria `/search/`). **06/12/2026, sem o jogo:**
       o site aceita a busca de câmbio (200; divine por exalted, 97 ofertas com "qualquer vendedor"), mas devolve o id
-      compactado (`H4sI…`, com `-` e `_`), e o `exchange_url` (`gde-core/src/price_check.rs`) só aceita letras e números:
+      compactado (`H4sI…`, com `-` e `_`), e o `exchange_url` (`gde-core/src/price/check.rs`) só aceita letras e números:
       o endereço sai vazio e o "Trade ↗" do câmbio não tem para onde ir. O `trade_url` foi corrigido para isso em
       04/12/2026, e o `exchange_url` em 07/12/2026 (o id que o site devolveu nesse dia, aberto, é a própria busca:
       exalted por divine). Falta abrir o endereço num navegador: o daqui parou na verificação de segurança do site.
@@ -371,7 +371,7 @@ instalado. Falta tudo o que só o jogo mostra: passo 8 e [TESTES_PENDENTES.md](T
   engolido). Tecla que outro programa já registrou fica fora, com uma linha no `debug.log`; no menu, ela vale só pelo
   mouse. Com outro programa na frente, as teclas voltam a ele, e o menu **não fecha** (decisão do mantenedor, 06/12/2026):
   fica à vista até a escolha, o atalho de novo ou os 15 s sem escolha. Até 07/12/2026 o código fechava o menu na hora
-  (`ingame.other_window()`, chamado pelo `pulse` de `gde-ui/src/app.rs`). Agora ele só fecha onde o menu pega o teclado
+  (`ingame.other_window()`, chamado pelo `pulse` de `gde-ui/src/app/game.rs`). Agora ele só fecha onde o menu pega o teclado
   (o Linux); no Windows (`Platform::menu_keys_follow_focus`) fica, e a escolha feita pelo mouse com o outro programa na
   frente espera o jogo voltar, como as outras. Conferido no mesmo dia com o jogo na tela de login: com o Bloco de Notas
   na frente o menu ficou à vista e o `2` foi para o Bloco de Notas; de volta ao jogo, a `↓` andou no menu, e ele fechou

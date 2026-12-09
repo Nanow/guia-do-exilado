@@ -1,7 +1,7 @@
 # Aba Guias: como funciona e como criar um guia
 
 > **Oculta desde 02/12/2026**, a pedido do mantenedor: a aba saiu do cabeçalho, mas o código, os dados e o arquivo do jogador
-> continuam. Para voltar, devolver a aba ao `Tab::NAV` (`crates/gde-ui/src/app.rs`), depois de Mapas. `GDE_TAB=guides` ainda a
+> continuam. Para voltar, devolver a aba ao `Tab::NAV` (`crates/gde-ui/src/app/mod.rs`), depois de Mapas. `GDE_TAB=guides` ainda a
 > abre para captura.
 
 Código da tela em `crates/gde-ui/src/screens/guides/` (`mod.rs` a biblioteca e o leitor, `blocks.rs` o desenho de cada bloco,

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::config::{AppConfig, GameNames, Ui};
 use crate::data::{GameData, GameView, NameKind};
 use crate::item::{modifiers_page, parse_item, ModKind, ParsedItem};
-use crate::item_lang::{is_pt_item_text, translate_item_text, PtDicts, StatMap};
+use crate::item::lang::{is_pt_item_text, translate_item_text, PtDicts, StatMap};
 use crate::maps::{self, MapModHit, RANK_COUNT};
 use crate::overlay::{Point, Rect};
 
@@ -444,11 +444,11 @@ mod testes {
 
     use crate::i18n::UiLang;
 
-    const T15: &str = include_str!("../tests/itens/waystone-t15-barren-frontier.txt");
-    const T13_BASICO: &str = include_str!("../tests/itens/waystone-t13-putrid-navigation.txt");
-    const ARMADURA: &str = include_str!("../tests/itens/armadura-rara-pain-guardian.txt");
-    const CINTO: &str = include_str!("../tests/itens/cinto-unico-headhunter-corrompido.txt");
-    const ALJAVA: &str = include_str!("../tests/itens/aljava-normal-nao-utilizavel.txt");
+    const T15: &str = include_str!("../../tests/itens/waystone-t15-barren-frontier.txt");
+    const T13_BASICO: &str = include_str!("../../tests/itens/waystone-t13-putrid-navigation.txt");
+    const ARMADURA: &str = include_str!("../../tests/itens/armadura-rara-pain-guardian.txt");
+    const CINTO: &str = include_str!("../../tests/itens/cinto-unico-headhunter-corrompido.txt");
+    const ALJAVA: &str = include_str!("../../tests/itens/aljava-normal-nao-utilizavel.txt");
 
     /// Montado com os rótulos oficiais do cliente em pt-BR (não é cópia de um cliente de verdade).
     const PT: &str = "Classe do Item: Pedras-guia\nRaridade: Raro\nRumo Estéril\nPedra-guia (Nível 15)\n\

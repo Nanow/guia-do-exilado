@@ -12,14 +12,14 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use gde_core::data::ReverseNames;
-use gde_core::item_lang::PtDicts;
-use gde_core::pob_trade::{listing_from_fetch, StatWeight, TradeWeights, WeightOptions};
-use gde_core::pob_upgrade::{
-    self, build_search, is_complex, loosen, shrink, Candidate, Requirements, UpgradeFilters, MAX_ADJUST,
+use gde_core::item::lang::PtDicts;
+use gde_core::pob::trade::{listing_from_fetch, StatWeight, TradeWeights, WeightOptions};
+use gde_core::pob::upgrade::{
+    self as pob_upgrade, build_search, is_complex, loosen, shrink, Candidate, Requirements, UpgradeFilters, MAX_ADJUST,
 };
-use gde_core::pob_verdict;
+use gde_core::pob::verdict as pob_verdict;
 use gde_core::price::RawStaticGroup;
-use gde_core::price_check::CurrencyValues;
+use gde_core::price::check::CurrencyValues;
 use gde_net::batch::{self, Watch};
 use gde_net::{NetError, NetErrorKind, SearchResult, TradeApi};
 use gde_pob::{Code, Failure};
@@ -355,7 +355,7 @@ fn worker_down(code: Code) -> bool {
 /// (um pedido ao site). Devolve o endereço.
 pub fn listing_url(api: &dyn TradeApi, league: &str, body: &serde_json::Value) -> Result<String, NetError> {
     let found: SearchResult = api.search(league, body)?;
-    let url = gde_core::price_check::trade_url(league, &found.id);
+    let url = gde_core::price::check::trade_url(league, &found.id);
     if url.is_empty() {
         return Err(NetError::new(NetErrorKind::InvalidQuery));
     }

@@ -17,14 +17,14 @@ use iced::widget::{button, column, container, row, scrollable, text, Column, Row
 use iced::{Background, Border, Color, Element, Length, Padding};
 
 use gde_core::craft::{self, CraftMod, CraftRow, Rarity, Side, TierMap};
-use gde_core::craft_bench::Bench;
-use gde_core::craft_optimizer::{self, BestPath, Facts, OptError, OptOpts, PathStep};
-use gde_core::craft_paste::{self, PasteError, Pasted};
-use gde_core::craft_plan::{
-    self, MaterialGroup, OutOfScope, Plan, PlanMaterial, PriceBook, RecipeId, RecipeResult, RecipeSpec, SimOpts, Step, Target, TargetOption,
+use gde_core::craft::bench::Bench;
+use gde_core::craft::optimizer::{self as craft_optimizer, BestPath, Facts, OptError, OptOpts, PathStep};
+use gde_core::craft::paste::{self as craft_paste, PasteError, Pasted};
+use gde_core::craft::plan::{
+    self as craft_plan, MaterialGroup, OutOfScope, Plan, PlanMaterial, PriceBook, RecipeId, RecipeResult, RecipeSpec, SimOpts, Step, Target, TargetOption,
     DEFAULT_OFF, WITHIN,
 };
-use gde_core::craft_prices::CraftPrices;
+use gde_core::craft::prices::CraftPrices;
 use gde_core::data::NameKind;
 use gde_core::{Dictionary, GameView};
 
@@ -1979,7 +1979,7 @@ fn table_row<'a>(theme: Theme, rank: Element<'a, Up>, name: Element<'a, Up>, num
 #[cfg(test)]
 mod testes {
     use super::*;
-    use gde_core::craft_bench::Rng;
+    use gde_core::craft::bench::Rng;
 
     fn arco_raro() -> String {
         let mut bench = Bench::open("Bows", 82).expect("arco");

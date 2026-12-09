@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::config::{QuickRegex, Regex, SavedString};
-use crate::item_lang::strip_accents;
-use crate::regex_library::SearchIcon;
+use crate::item::lang::strip_accents;
+use crate::regex_tools::library::SearchIcon;
 
 /// O menu mostra até 9: uma por tecla.
 pub const MENU_ITEMS: usize = 9;

@@ -15,7 +15,7 @@ use crate::craft::{
     ApplyError, ApplyResult, CraftBase, CraftClassData, CraftItem, CraftMod, CraftRow, CraftSocket,
     MatTier, Material, ModLang, ModSource, Omen, PoolGroup, PoolOpts, Rarity, Side, TierMap, FLUXES, OMENS,
 };
-use crate::craft_odds::{self, Odds};
+use super::odds::{self, Odds};
 use crate::i18n::UiLang;
 
 /// Quantos passos o desfazer guarda, como no app em Electron.
@@ -470,13 +470,13 @@ impl Bench {
     /// em Electron.
     ///
     /// Com um material que põe um modificador só da pool, a chance de cada linha é a mesma da aba Chances
-    /// ([`craft_odds::row_chances`]): o Chaos conta a pool que sobra depois de tirar um, o lado do Exalted e o
+    /// ([`odds::row_chances`]): o Chaos conta a pool que sobra depois de tirar um, o lado do Exalted e o
     /// Homogenising valem. Sem essa conta (Alchemy, material que não serve agora, nenhum material), a pool da raridade
     /// que o material dá, com o lado do presságio. Até 08/12/2026 a Pool usava o item de antes do Chaos (num raro
     /// cheio, tudo saía com chance 0), tomava o lado do Erasure, que diz o que sai, pelo lado do que entra e ignorava o
     /// Homogenising.
     pub fn pool(&self, mat: Option<&Material>, omens: &[&Omen]) -> (Vec<PoolGroup>, f64) {
-        if let Some(chances) = mat.and_then(|m| craft_odds::row_chances(&self.item, &self.data, m, omens)) {
+        if let Some(chances) = mat.and_then(|m| odds::row_chances(&self.item, &self.data, m, omens)) {
             return craft::pool_groups_with(&self.item, &self.data, &chances);
         }
         let action = mat.map(|m| m.action);
@@ -502,7 +502,7 @@ impl Bench {
     /// As chances do material escolhido (com os presságios ativos) no item de agora, e a de pelo menos um dos alvos
     /// sair. `None` quando o material não serve agora ou não sorteia modificador.
     pub fn odds(&self, mat: &Material, omens: &[&Omen], targets: &HashSet<String>) -> Option<(Odds, f64)> {
-        craft_odds::odds_for_targets(&self.item, &self.data, mat, omens, targets)
+        odds::odds_for_targets(&self.item, &self.data, mat, omens, targets)
     }
 
     /// O item em texto, no formato que o jogo copia (para colar em outras ferramentas). Sempre em inglês.
@@ -856,8 +856,8 @@ pub fn target_odds(each: f64) -> TargetOdds {
     let each = if each.is_finite() { each.clamp(0.0, 1.0) } else { 0.0 };
     TargetOdds {
         each,
-        tries: craft_odds::expected_tries(each),
-        within: TRY_COUNTS.iter().map(|n| (*n, craft_odds::chance_in(each, *n))).collect(),
+        tries: odds::expected_tries(each),
+        within: TRY_COUNTS.iter().map(|n| (*n, odds::chance_in(each, *n))).collect(),
     }
 }
 

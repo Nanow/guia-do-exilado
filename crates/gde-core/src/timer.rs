@@ -267,7 +267,7 @@ impl Timer {
             return TimerEvent::Nothing;
         };
         // Data ilegível: a campanha conta como recém-começada, o lado que não joga tempo fora.
-        let started_at_ms = crate::price_check::iso_ms(&run.started_at).unwrap_or(novo.now_ms);
+        let started_at_ms = crate::price::check::iso_ms(&run.started_at).unwrap_or(novo.now_ms);
         let input = RestartInput {
             owner: run.character.as_deref(),
             character,
@@ -668,7 +668,7 @@ mod testes {
     fn personagem_recriado_recomeca_a_campanha() {
         let dados = dados();
         let cfg = config::Timer { enabled: true, auto_start: true, ..config::Timer::default() };
-        let t0 = crate::price_check::iso_ms("2026-11-30T12:00:00.000Z").expect("a data do teste");
+        let t0 = crate::price::check::iso_ms("2026-11-30T12:00:00.000Z").expect("a data do teste");
         let agora = |ms: i64, personagem: &str| NewRun {
             id: format!("run-{ms}"),
             started_at: format!("2026-11-30T{:02}:{:02}:00.000Z", 12 + ms / 3_600_000, ms / 60_000 % 60),
@@ -715,7 +715,7 @@ mod testes {
         assert_eq!(timer.run.as_ref().and_then(|run| run.character.clone()), None);
         timer.run.as_mut().expect("começou").acts[1] = 300.0;
         let mut quando = novo("outra");
-        quando.now_ms = crate::price_check::iso_ms("2026-11-30T13:00:00.000Z").expect("a data");
+        quando.now_ms = crate::price::check::iso_ms("2026-11-30T13:00:00.000Z").expect("a data");
         assert_eq!(timer.on_level("Zed", 20, "g2_1", &dados, quando), TimerEvent::Adopted);
         let run = timer.run.as_ref().expect("a mesma campanha");
         assert_eq!((run.id.as_str(), run.character.as_deref(), run.acts[1]), ("velha", Some("Zed"), 300.0));

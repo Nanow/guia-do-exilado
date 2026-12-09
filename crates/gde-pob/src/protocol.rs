@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use gde_core::pob::{BuildSummary, Comparison};
-use gde_core::pob_trade::{StatWeight, TradeWeights, WeightOptions};
+use gde_core::pob::trade::{StatWeight, TradeWeights, WeightOptions};
 
 /// O que o app pede.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

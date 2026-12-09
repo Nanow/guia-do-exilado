@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use gde_core::pob::{BuildSummary, Comparison};
-use gde_core::pob_trade::{StatWeight, TradeWeights, WeightOptions};
+use gde_core::pob::trade::{StatWeight, TradeWeights, WeightOptions};
 
 use crate::protocol::{Call, Code, Failure, Reply, Request, Response, Status};
 use crate::server::ARGUMENT;

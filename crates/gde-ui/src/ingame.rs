@@ -19,9 +19,10 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::time::{Duration, Instant};
 
-use gde_core::item_card::{self, CopiedItem, ItemCommand, ItemLink, Linger};
+use gde_core::item::card::{self as item_card, CopiedItem, ItemCommand, ItemLink, Linger};
 use gde_core::overlay::{Point, Rect, Screen};
-use gde_core::{macros, regex_saved};
+use gde_core::macros;
+use gde_core::regex_tools::saved as regex_saved;
 use gde_core::{AppConfig, GameView};
 use gde_platform::Platform;
 

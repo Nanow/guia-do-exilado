@@ -6,8 +6,8 @@ use iced::{Alignment, Background, Border, Element, Length, Padding};
 use std::collections::HashSet;
 
 use gde_core::config::{AppConfig, SavedString};
-use gde_core::regex_library::SearchIcon;
-use gde_core::regex_saved::{search_len, SavedFilter, MENU_ITEMS};
+use gde_core::regex_tools::library::SearchIcon;
+use gde_core::regex_tools::saved::{search_len, SavedFilter, MENU_ITEMS};
 
 use super::{badge, count, gutter, new_id, say, star, Action, Desk, Scene};
 use crate::overlays::quick;

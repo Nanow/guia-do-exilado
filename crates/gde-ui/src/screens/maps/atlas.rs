@@ -95,10 +95,10 @@ impl State {
         let Scene { theme, dict, log, view, .. } = scene;
         let shown = self.shown(scene).map(|map| map.id.as_str());
         let here = log.tracker().current.as_ref().map(|map| map.id.as_str());
-        let query = gde_core::map_profiles::fold(self.query.trim());
+        let query = gde_core::maps::profiles::fold(self.query.trim());
         let found = view.data.atlas_maps.iter().filter(|map| {
             query.is_empty()
-                || gde_core::map_profiles::fold(&map.name).contains(&query)
+                || gde_core::maps::profiles::fold(&map.name).contains(&query)
                 || map.boss.to_lowercase().contains(&query)
         });
         let mut rows = Column::new();

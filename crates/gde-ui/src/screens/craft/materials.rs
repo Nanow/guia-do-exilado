@@ -7,7 +7,7 @@ use iced::widget::{button, column, container, scrollable, text, Column, Row, Spa
 use iced::{Background, Border, Color, Element, Length, Padding};
 
 use gde_core::craft::{self, Action, MatTier, Material, Omen, OMENS};
-use gde_core::craft_bench::{self, Bench, MatGroup, MatTab};
+use gde_core::craft::bench::{self as craft_bench, Bench, MatGroup, MatTab};
 use gde_core::{Dictionary, GameView};
 
 use super::{frame, icon_chip_btn, mat_icon, mat_name, mod_lang, note, panel_title, scroll, shown, Message, State};

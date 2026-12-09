@@ -10,12 +10,15 @@
 //! As opções carregam o nome nos dois idiomas, como no app em Electron: são rótulo de tela, não texto
 //! fixo em português.
 
+pub mod library;
+pub mod saved;
+
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
 use crate::data::GameNames;
 use crate::i18n::Dictionary;
-use crate::item_lang::strip_accents;
+use crate::item::lang::strip_accents;
 
 /// Quantos caracteres cabem no campo de busca do jogo.
 pub const SEARCH_LIMIT: usize = 250;
@@ -172,7 +175,7 @@ pub struct GameMod {
     pub options: Vec<&'static str>,
 }
 
-const GAME_MODS: &str = include_str!("../../../assets/data/modificadores.tsv");
+const GAME_MODS: &str = include_str!("../../../../assets/data/modificadores.tsv");
 
 /// Todos os modificadores que nascem nos itens, nos dois idiomas, tirados do PoE2DB.
 pub fn game_mods() -> &'static [GameMod] {

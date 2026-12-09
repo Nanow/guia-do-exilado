@@ -16,11 +16,11 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use gde_core::config::{AppConfig, GameNames};
-use gde_core::item_lang::{self, PtDicts};
+use gde_core::item::lang::{self as item_lang, PtDicts};
 use gde_core::overlay::{Point, Rect};
 use gde_core::pob::{self, BuildSummary, Comparison};
-use gde_core::pob_verdict::{self, Attr, Band, Reason, Row, StatKey, Verdict, LIMITS};
-use gde_core::price_check::PriceLinger;
+use gde_core::pob::verdict::{self as pob_verdict, Attr, Band, Reason, Row, StatKey, Verdict, LIMITS};
+use gde_core::price::check::PriceLinger;
 use gde_core::{Dictionary, UiLang};
 use gde_pob::{Client, Code, Failure};
 

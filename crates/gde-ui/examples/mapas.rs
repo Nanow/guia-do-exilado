@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use iced::Size;
 
 use gde_core::config::GameNames;
-use gde_core::map_profiles::{self, Kind};
+use gde_core::maps::profiles::{self as map_profiles, Kind};
 use gde_core::{Dictionary, GameData, UiLang};
 use gde_platform::JsonStore;
 use gde_ui::map_log::MapLog;

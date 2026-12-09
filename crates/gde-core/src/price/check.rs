@@ -16,7 +16,7 @@ use crate::config::CoreCurrency;
 use crate::i18n::{Dictionary, UiLang};
 use crate::overlay::{Point, Rect};
 use crate::price::{Corrupted, ItemFilterState, NumFilter, PriceData, PriceMode, PricePlan, RarityOption};
-use crate::price_tip::{to_tip, TipItem};
+use crate::price::tip::{to_tip, TipItem};
 
 // ─────────────────────────── as moedas ───────────────────────────
 

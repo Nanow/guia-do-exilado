@@ -5,7 +5,7 @@
 use iced::widget::{button, column, container, row, Column, Row, Space};
 use iced::{Alignment, Background, Border, Element, Length, Padding};
 
-use gde_core::map_profiles::{self, Entry, Kind};
+use gde_core::maps::profiles::{self as map_profiles, Entry, Kind};
 use gde_core::maps::{self, mod_label, MapSearch, SearchOptions};
 use gde_core::regex_tools::SEARCH_LIMIT;
 

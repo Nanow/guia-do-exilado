@@ -25,7 +25,7 @@ use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
 use gde_core::config::{self, GameNames};
 use gde_core::data::GameData;
 use gde_core::pob::{self, BuildError, BuildSummary, RESISTANCES};
-use gde_core::pob_upgrade::menu_slot;
+use gde_core::pob::upgrade::menu_slot;
 use gde_core::{Dictionary, UiLang};
 use gde_platform::pob_paths::{self, BuildFile, PickError, Places, PobInstall, PobKind, ReadError};
 
@@ -1381,7 +1381,7 @@ mod testes {
     use std::path::PathBuf;
 
     use gde_core::pob::{Comparison, ItemInfo, SlotChange, Stats};
-    use gde_core::pob_verdict::{self, Verdict};
+    use gde_core::pob::verdict::{self as pob_verdict, Verdict};
     use gde_platform::pob_paths::Candidate;
 
     use crate::screens::tools::testes::Mesa;

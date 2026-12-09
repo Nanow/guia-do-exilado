@@ -9,7 +9,8 @@ use gde_core::regex_tools::{
     build_vendor_regex, finds, groups_in_order, ModMode, VendorGroup, VendorOption, VendorSelection,
     VENDOR_CLASSES, VENDOR_GROUPS,
 };
-use gde_core::{regex_saved, Dictionary};
+use gde_core::regex_tools::saved as regex_saved;
+use gde_core::Dictionary;
 
 use super::{count, gutter, label, new_id, say, side_panel, upright, Action, Desk, Scene};
 use crate::theme::{self as tk, Fs, Theme};
@@ -586,7 +587,7 @@ mod testes {
         faz(&mut tela, &mut cfg, Message::Name("velho".into()));
         faz(&mut tela, &mut cfg, Message::Query("fogo".into()));
         faz(&mut tela, &mut cfg, Message::Mode(ModMode::All));
-        tela.load(gde_core::regex_library::library_entry("lib-ms").unwrap().selection());
+        tela.load(gde_core::regex_tools::library::library_entry("lib-ms").unwrap().selection());
         assert!(tela.name.is_empty() && tela.query.is_empty());
         assert_eq!((tela.sel.move_speed, tela.sel.mod_mode), (10, ModMode::All));
     }

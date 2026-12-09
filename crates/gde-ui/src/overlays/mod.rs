@@ -57,10 +57,10 @@ use serde::{Deserialize, Serialize};
 
 use gde_core::config::{GameNames, Hud, Motion};
 use gde_core::hud::{HudCommand, HudSnapshot};
-use gde_core::item_card::{ItemCard, ItemCommand};
+use gde_core::item::card::{ItemCard, ItemCommand};
 use gde_core::macros::MacroRow;
 use gde_core::overlay::{self, Overlay, Point, Rect, Screen};
-use gde_core::regex_saved::QuickItem;
+use gde_core::regex_tools::saved::QuickItem;
 use gde_core::{Dictionary, UiLang};
 
 /// O argumento que faz este executável ser o processo dos overlays. Interno: quem o passa é o app.

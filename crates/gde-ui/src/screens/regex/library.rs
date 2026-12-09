@@ -5,8 +5,8 @@ use iced::{Alignment, Background, Border, Element, Length, Padding};
 
 use gde_core::config::AppConfig;
 use gde_core::data::GameNames;
-use gde_core::regex_library::{library_entry, LibraryEntry, Section, REGEX_LIBRARY};
-use gde_core::regex_saved;
+use gde_core::regex_tools::library::{library_entry, LibraryEntry, Section, REGEX_LIBRARY};
+use gde_core::regex_tools::saved as regex_saved;
 use gde_core::regex_tools::VendorSelection;
 
 use super::{badge, count, gutter, label, new_id, say, side_panel, star, upright, Action, Desk, Scene};

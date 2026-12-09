@@ -170,7 +170,7 @@ const GAME_WORDS: &[(&str, &str, &str)] = &[
     ("omen", "omen", "presságio"),
     ("omens", "omens", "presságios"),
     ("rune", "rune", "runa"),
-    // Onde a runa entra: "Sockets: S S" = "Encaixes: S S" no cliente em pt-BR (`item_lang.rs`), "Augment Sockets" =
+    // Onde a runa entra: "Sockets: S S" = "Encaixes: S S" no cliente em pt-BR (`item/lang.rs`), "Augment Sockets" =
     // "encaixes de aprimoramento" no PoE2DB. Até 07/12/2026 a interface dizia "soquete", que não é o nome do jogo.
     ("socket", "socket", "encaixe"),
     ("sockets", "sockets", "encaixes"),
@@ -186,7 +186,7 @@ const GAME_WORDS: &[(&str, &str, &str)] = &[
     // As ligas do Templo (Sovereign Alloy = Liga Soberana, Protective Alloy = Liga Protetora: `names-pt.json`, itens).
     ("alloy", "alloy", "liga"),
     ("alloys", "alloys", "ligas"),
-    // As raridades, como o cliente em pt-BR escreve na linha "Raridade:" (`item_lang.rs`), e a essência (PoE2DB). O
+    // As raridades, como o cliente em pt-BR escreve na linha "Raridade:" (`item/lang.rs`), e a essência (PoE2DB). O
     // planejador do Craft cita as três sozinhas ("Raro · 2 de 4 alvos"), sem frase que dependa do gênero.
     ("normal", "normal", "normal"),
     ("magic", "magic", "mágico"),
@@ -207,7 +207,7 @@ const GAME_WORDS: &[(&str, &str, &str)] = &[
     ("exalted orb", "Exalted Orb", "Orbe Exaltado"),
     ("chaos orb", "Chaos Orb", "Orbe do Caos"),
     ("divine orb", "Divine Orb", "Orbe Divino"),
-    // Propriedades do waystone (tabela de textos do cliente em pt-BR, a mesma do `item_lang.rs`).
+    // Propriedades do waystone (tabela de textos do cliente em pt-BR, a mesma do `item/lang.rs`).
     ("item rarity", "item rarity", "raridade de itens"),
     ("monster rarity", "monster rarity", "raridade de monstros"),
     ("monster effectiveness", "monster effectiveness", "efetividade do monstro"),

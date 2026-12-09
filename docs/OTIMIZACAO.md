@@ -214,12 +214,12 @@ glibc. O `.rpm` e o AppImage não foram gerados (faltam as ferramentas nesta má
 
 ### Relógios
 
-- **O pulso de 250 ms** é o único relógio rápido permanente (`crates/gde-ui/src/app.rs:65` e `:1807`): o foco a cada
+- **O pulso de 250 ms** é o único relógio rápido permanente (o `PULSE` de `crates/gde-ui/src/app/mod.rs` e a assinatura em `app/start.rs`): o foco a cada
   pulso, o `Client.txt` a cada 2 (500 ms), a janela do jogo, a inatividade, o monitor e o cronômetro a cada 4 (1 s).
 - **O relógio de 40 ms** só existe com algo em andamento por cima do jogo: uma cópia esperada, um popup ou menu à vista,
-  uma macro ou busca a caminho, a janela de preço aberta (`app.rs:69` e `:1813`; `ingame.rs:219`).
+  uma macro ou busca a caminho, a janela de preço aberta (o `QUICK` de `app/mod.rs` e a assinatura em `app/start.rs`; `ingame.rs:219`).
 - **O atualizador** confere 8 s depois de abrir e a cada 6 h, se a checagem estiver ligada
-  (`crates/gde-ui/src/updates.rs:23` e `:25`; `app.rs:1810`).
+  (`crates/gde-ui/src/updates.rs:23` e `:25`; `app/start.rs`).
 - **Atalhos no modo evdev:** a leitura é bloqueante (a linha dorme até o kernel ter evento) e a lista de teclados é refeita
   a cada 2 s (`crates/gde-platform/src/linux/hotkeys.rs:48` e `:388`). No modo atalho do sistema, o padrão, não há linha
   nenhuma lendo teclado.
@@ -229,7 +229,7 @@ glibc. O `.rpm` e o AppImage não foram gerados (faltam as ferramentas nesta má
 
 - **Nasce só quando há o que mostrar** (`Process::send`, `crates/gde-ui/src/overlays/process.rs:171`). Esconder não abre
   processo.
-- **É dispensado com o jogo fechado há 30 s e nada à vista** (`app.rs:73` e `:711`; `process.rs:236`). Parado, ele segurava
+- **É dispensado com o jogo fechado há 30 s e nada à vista** (o `GAME_GONE` de `app/mod.rs` e o `rest_overlays` de `app/game.rs`; `process.rs:236`). Parado, ele segurava
   ~100 MB e 40 MB de vídeo até o app sair. Sem saber se o jogo está aberto, ele fica. O preço: o primeiro HUD depois de o
   jogo voltar leva ~270 ms, e não ~30.
 - **A âncora**, uma superfície invisível de 1×1, segura a conexão gráfica entre um HUD e outro
@@ -239,16 +239,16 @@ glibc. O `.rpm` e o AppImage não foram gerados (faltam as ferramentas nesta má
 
 ### Ao fechar a janela
 
-- **A janela é fechada de verdade**, não escondida, e a placa de vídeo fica livre para o jogo (`app.rs:1242`). Só o "Sair"
+- **A janela é fechada de verdade**, não escondida, e a placa de vídeo fica livre para o jogo (`App::hide`, em `crates/gde-ui/src/app/main_window.rs`). Só o "Sair"
   da bandeja encerra o app.
 - **A ilustração do ato é solta** (`campaign::State::release_art`, `crates/gde-ui/src/screens/campaign/mod.rs:271`, chamada
-  em `app.rs:1246` e `:1337`), e na bandeja ela nem é aberta (`app.rs:630`).
+  pelo `App::release_art`, em `app/main_window.rs`), e na bandeja ela nem é aberta.
 - **O alocador do sistema fica com limite fixo** (`glibc.malloc.trim_threshold=131072`,
   `crates/gde-platform/src/linux/environment.rs:47`). De fábrica esse limite cresce quando o app devolve um bloco grande (a
   ilustração), e da segunda vez em diante os blocos grandes ficavam com o app.
 - **O que só serve à tela sai junto com ela** (desde 02/12/2026): ao fechar a janela, além da ilustração do ato, saem as
   capas de Guias e de Builds e a imagem da prévia das Configurações (2,3 MB aberta), e voltam a ser abertas quando a tela
-  aparecer de novo (`App::release_art`, em `crates/gde-ui/src/app.rs`). As Configurações usam os dados do jogo que o app já
+  aparecer de novo (`App::release_art`, em `crates/gde-ui/src/app/main_window.rs`). As Configurações usam os dados do jogo que o app já
   tem abertos, em vez de uma segunda cópia em memória estática. Até então as capas, a prévia e a cópia ficavam até o app
   sair. Quanto isso tira da bandeja **não foi medido**.
 - **`malloc_trim` ao fechar a janela** levaria a bandeja de 39/44 para 30/31 MB (medido em 01/12/2026), mas exige `unsafe`,
@@ -377,7 +377,7 @@ em PowerShell, está no git: `git show 5968c5e:docs/OTIMIZACAO.md`.
 3. **Relógio novo só enquanto o recurso está ativo**, como o de 40 ms. Nada abaixo de 250 ms permanente. Trabalho lento sai
    do laço da interface.
 4. **Overlay novo vai no processo dos overlays**, nasce só quando há o que mostrar e entra na conta de "à vista" do
-   `rest_overlays` (`app.rs:711`). Sem isso, o processo pode ser dispensado com ele aberto.
+   `rest_overlays` (`app/game.rs`). Sem isso, o processo pode ser dispensado com ele aberto.
 5. **O que só serve à tela é solto quando ela fecha e não é aberto na bandeja**, como a ilustração do ato. Memória estática
    (`static`, `OnceLock`) fica até o app sair: só para o que é pequeno.
 6. **Imagem nova:** WebP, já no tamanho de uso, dentro do executável, aberta fora do desenho. Ícone de item: dentro do app,

@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Última atualização: 09/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.4** (09/12/2026: tag `v0.9.4`,
+Última atualização: 09/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.5** (09/12/2026: tag `v0.9.5`,
 Release pelo `release.yml`; a primeira com o Windows foi a 0.9.0, em 06/12/2026, e a primeira do app em Rust, a 0.7.0, em
 03/12/2026).
 
@@ -41,12 +41,12 @@ próprio, listado em "Onde está cada coisa".
 - Assinar o `.exe` e os defeitos que continuam na 0.6.0: [MIGRACAO_RUST.md](MIGRACAO_RUST.md), no fim.
 - **As funções novas do `upstream`** (a 0.8.0 e a 0.8.1 dele, ainda em Electron): o plano de 09/12/2026, com o que entra,
   o que fica de fora e oito decisões, em [PLANO_FUNCOES_UPSTREAM.md](PLANO_FUNCOES_UPSTREAM.md). As cinco correções
-  pequenas (o bloco U) entraram no `main` pelo PR #67 em 09/12/2026. No mesmo dia, no ramo
-  `cronometro-e-busca-configuracoes`: **A2**, o cronômetro que recomeça quando o personagem é recriado (a
-  run guarda o dono), e **C1**, a busca nas Configurações (Ctrl+F). Nada disso foi usado no jogo; o A2 se confere
-  recriando um personagem, mesmo antes da 1.0. O resto espera as decisões.
-- **Configurações reorganizadas** (canvas "Configurações — reorganização", 09/12/2026): implementado no mesmo dia, sem
-  commit, com as decisões abertas do canvas tomadas pelo padrão dele, à espera do mantenedor: a liga mora em Jogo; o
+  pequenas (o bloco U) entraram no `main` pelo PR #67 em 09/12/2026. No mesmo dia, pelo PR #68: **A2**, o cronômetro
+  que recomeça quando o personagem é recriado (a run guarda o dono), e **C1**, a busca nas Configurações (Ctrl+F).
+  Tudo isso saiu na 0.9.5. Nada disso foi usado no jogo; o A2 se confere recriando um personagem, mesmo antes da 1.0. O
+  resto espera as decisões.
+- **Configurações reorganizadas** (canvas "Configurações — reorganização", 09/12/2026): no `main` pelo PR #70 e na
+  0.9.5, com as decisões abertas do canvas tomadas pelo padrão dele, à espera do mantenedor: a liga mora em Jogo; o
   PoB2 tem seção própria; os nomes "Popup do item" e "Popup de waystone"; teclas só mudam em Atalhos (nas outras seções
   ficam só para ver); a Versão dentro do Sobre; o som e o widget dos alarmes nas Configurações → Ferramentas; na
   Economia, "Ver liga" com "Mudar a sua liga…". Detalhes em

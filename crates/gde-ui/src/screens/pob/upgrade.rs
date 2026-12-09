@@ -20,12 +20,12 @@ use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
 use gde_core::config::{AppConfig, GameNames, Listing};
 use gde_core::data::GameData;
 use gde_core::pob::{self, BuildSummary};
-use gde_core::pob_trade::{ListingPrice, StatWeight, WeightOptions, DEFAULT_STAT_WEIGHTS};
-use gde_core::pob_upgrade::{
-    self, counts, menu_slot, price_text, slot_of_class, sort_candidates, Candidate, ItemHead, PriceUnit, Side, Sort,
+use gde_core::pob::trade::{ListingPrice, StatWeight, WeightOptions, DEFAULT_STAT_WEIGHTS};
+use gde_core::pob::upgrade::{
+    self as pob_upgrade, counts, menu_slot, price_text, slot_of_class, sort_candidates, Candidate, ItemHead, PriceUnit, Side, Sort,
     UpgradeFilters, ANON_MODS, DEFAULT_PAGES, DEFAULT_SLOT, MAX_PAGES, SLOTS,
 };
-use gde_core::price_check::{trade_url, Presence};
+use gde_core::price::check::{trade_url, Presence};
 use gde_core::{Dictionary, UiLang};
 
 use super::look;
@@ -990,7 +990,7 @@ fn delta_color(value: f64) -> Color {
 }
 
 fn band_label(dict: Dictionary, candidate: &Candidate) -> (String, Color) {
-    use gde_core::pob_verdict::Band;
+    use gde_core::pob::verdict::Band;
     match candidate.band() {
         Some(Band::Better) => (dict.t("pob.verdict.better"), tk::OK),
         Some(Band::Tradeoff) => (dict.t("pob.verdict.tradeoff"), tk::EDGE),
@@ -1026,7 +1026,7 @@ fn price_view<'a>(
     match coin {
         Some(handle) => {
             let side = Length::Fixed(theme.px(20.0));
-            row![say(gde_core::price_check::num(price.amount, lang)), image(handle).width(side).height(side)]
+            row![say(gde_core::price::check::num(price.amount, lang)), image(handle).width(side).height(side)]
                 .spacing(theme.px(4.0))
                 .align_y(Alignment::Center)
                 .into()
@@ -1133,8 +1133,8 @@ fn list_item<'a>(
 }
 
 /// O nome da resistência para o aviso "abaixo do máximo".
-const fn cap_label(stat: gde_core::pob_verdict::StatKey) -> &'static str {
-    use gde_core::pob_verdict::StatKey;
+const fn cap_label(stat: gde_core::pob::verdict::StatKey) -> &'static str {
+    use gde_core::pob::verdict::StatKey;
     match stat {
         StatKey::FireRes => "pob.stat.fireRes",
         StatKey::ColdRes => "pob.stat.coldRes",
@@ -1236,7 +1236,7 @@ fn item_box<'a>(theme: Theme, item_text: &str, art: Option<image::Handle>) -> El
 mod tests {
     use super::*;
 
-    use gde_core::pob_trade::TradeWeights;
+    use gde_core::pob::trade::TradeWeights;
 
     #[test]
     fn o_anuncio_tem_a_figura_do_item() {

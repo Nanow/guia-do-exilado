@@ -3,7 +3,7 @@
 > **Nota (02/12/2026):** este estudo é de antes do porte para Rust; foi escrito quando o Guia era Angular + Electron. O que
 > ele diz do Exiled Exchange 2 continua valendo (os arquivos `.ts` citados são do EE2, que é em TypeScript). O que falava da
 > nossa implementação foi corrigido abaixo. Como a checagem de preço funciona hoje:
-> [funcionalidades/checagem-preco.md](funcionalidades/checagem-preco.md) e os módulos `price`, `price_check` e `price_tip` do
+> [funcionalidades/checagem-preco.md](funcionalidades/checagem-preco.md) e os módulos `price`, `price::check` e `price::tip` do
 > `gde-core`, `trade`, `gate` e `http` do `gde-net`, e `price.rs` e `overlays/price.rs` do `gde-ui`.
 
 Resumo do que o [Exiled Exchange 2](https://github.com/kvan7/Exiled-Exchange-2) (EE2, licença MIT, fork do Awakened PoE Trade) faz e
@@ -38,10 +38,10 @@ baratos e, para itens comuns (moedas, cartas, waystones), usa o **poe.ninja** pa
   (`stats.ndjson`). Se o texto vem do cliente em português, isso é resolvido pelo `stats.ndjson` da língua (ver 2.4).
 - Detecta o idioma do cliente pelas linhas `Item Class:` / `Rarity:` (em PT: `Classe do Item:` / `Raridade:`).
 - No Guia: na época do estudo, o parser do item (`item-parser.ts`) não ligava mods a ids de trade, e essa era a maior peça que
-  faltava. Hoje o item é lido por `crates/gde-core/src/item.rs` e a ligação texto → id é do `crates/gde-core/src/price.rs`
+  faltava. Hoje o item é lido por `crates/gde-core/src/item/mod.rs` e a ligação texto → id é do `crates/gde-core/src/price/mod.rs`
   (`PriceData`, com `#` no lugar dos números, montado a partir da lista `/api/trade2/data/stats`). O item do cliente em
   português (reconhecido pelo `Classe do Item:`) é traduzido para o inglês antes, com as listas do `br.pathofexile.com`
-  (`crates/gde-core/src/item_lang.rs`).
+  (`crates/gde-core/src/item/lang.rs`).
 
 ### 2.3 Filtros (`price-check/filters/`)
 - `create-item-filters.ts` (tipo/ilvl/qualidade/sockets/corrupted/etc.) e `create-stat-filters.ts` (um filtro por mod).
@@ -153,11 +153,11 @@ A proposta foi escrita para o app em Electron. A coluna da direita diz onde cada
 | --- | --- |
 | **Processo principal:** `trade-client.cjs`, com `net.request` só para uma lista de hosts (GGG e poe.ninja), `User-Agent` claro do app, cookies de sessão, leitura de `x-rate-limit-*`, fila com limite e "tente em N s", cache de 5 min | `crates/gde-net/src/trade.rs` (cliente e cache), `gate.rs` (limites) e `http.rs` (transporte `ureq` com rustls e a lista de hosts). Porte do `electron/trade.cjs`. `User-Agent` só com o nome e a versão; **sem cookies** |
 | Cache em disco do pacote de dados (stats/items/static da língua), atualizado quando a versão do jogo/liga muda | `price-data/trade-data-en.json` e `trade-data-pt.json`, guardados por **12 h** (não olha a versão do jogo nem a liga) |
-| **Angular:** `core/trade-data.service.ts`, que carrega `stats`/`items`/`static` e indexa os matchers (`# to maximum Life` → ids) | `PriceData`, em `crates/gde-core/src/price.rs` |
-| `core/price-check/`: `item-to-query.ts` (item → filtros padrão), `pseudo.ts` | `crates/gde-core/src/price.rs` (o plano de busca, os pseudo-mods e os corpos da busca e do câmbio) |
-| `trade.service.ts` (search → fetch, agrupamento) | A sequência em `crates/gde-ui/src/price.rs`; as linhas e o agrupamento em `crates/gde-core/src/price_check.rs` |
-| `ninja.service.ts` (preço de referência), `currency.ts` (conversão Exalted/Divine/Chaos) | O pedido ao poe.ninja no `gde-net`; a referência e a conversão em `crates/gde-core/src/price_check.rs` |
-| Overlay `#/price`: janela do item (mesmo visual do popup de item) + filtros + lista | `crates/gde-ui/src/overlays/price.rs`, no processo dos overlays, e a prévia do anúncio (`crates/gde-core/src/price_tip.rs`) |
+| **Angular:** `core/trade-data.service.ts`, que carrega `stats`/`items`/`static` e indexa os matchers (`# to maximum Life` → ids) | `PriceData`, em `crates/gde-core/src/price/mod.rs` |
+| `core/price-check/`: `item-to-query.ts` (item → filtros padrão), `pseudo.ts` | `crates/gde-core/src/price/mod.rs` (o plano de busca, os pseudo-mods e os corpos da busca e do câmbio) |
+| `trade.service.ts` (search → fetch, agrupamento) | A sequência em `crates/gde-ui/src/price.rs`; as linhas e o agrupamento em `crates/gde-core/src/price/check.rs` |
+| `ninja.service.ts` (preço de referência), `currency.ts` (conversão Exalted/Divine/Chaos) | O pedido ao poe.ninja no `gde-net`; a referência e a conversão em `crates/gde-core/src/price/check.rs` |
+| Overlay `#/price`: janela do item (mesmo visual do popup de item) + filtros + lista | `crates/gde-ui/src/overlays/price.rs`, no processo dos overlays, e a prévia do anúncio (`crates/gde-core/src/price/tip.rs`) |
 | Aba **Preço** (ajustes, liga, moeda núcleo, histórico de buscas) | Sem aba própria: **Configurações → Preço** (liga, tipo de anúncio, folga dos filtros, moeda dos preços baixos, vendedor e os dois atalhos). **Sem histórico de buscas** |
 | **Atalhos:** tecla própria (sugestão `Ctrl+D`, a mesma do EE2), opção "fixar janela" | `Ctrl+Alt+D` (fecha sozinho) e `Ctrl+D` (sem fechar sozinho); trocados em 09/12/2026 |
 

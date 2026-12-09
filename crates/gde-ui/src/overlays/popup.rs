@@ -189,7 +189,7 @@ mod testes {
     use super::*;
 
     use gde_core::config::Motion;
-    use gde_core::item_card::{ItemCard, ItemLink};
+    use gde_core::item::card::{ItemCard, ItemLink};
     use gde_core::overlay::{Overlay, Point, Screen};
     use gde_core::UiLang;
 

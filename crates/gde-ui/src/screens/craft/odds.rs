@@ -2,7 +2,7 @@
 //! marcou com a estrela, em destaque, e os tipos de modificador que podem sair (`craft::mod_type`), do mais provável
 //! para o menos, com a chance no melhor tier.
 //!
-//! A conta é do `gde_core::craft_odds` (a mesma regra do simulador) e é feita quando a escolha muda, não a cada
+//! A conta é do `gde_core::craft::odds` (a mesma regra do simulador) e é feita quando a escolha muda, não a cada
 //! desenho: a Alquimia roda 4.000 sorteios.
 
 use iced::border::Radius;
@@ -10,8 +10,8 @@ use iced::widget::{column, container, row, text, Column, Row, Space};
 use iced::{Background, Border, Element, Length, Padding};
 
 use gde_core::craft::{self, Side};
-use gde_core::craft_bench::{self, Bench};
-use gde_core::craft_odds::{FamilyOdds, TRIALS};
+use gde_core::craft::bench::{self as craft_bench, Bench};
+use gde_core::craft::odds::{FamilyOdds, TRIALS};
 use gde_core::{Dictionary, GameView};
 
 use super::{badge, line_text, mod_lang, note, shown, Message, State};

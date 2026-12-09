@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use gde_core::config;
 use gde_core::data::{GameData, GameNames, UiLang};
 use gde_core::item::{parse_item, ModKind, ModOrigin, ParsedItem};
-use gde_core::item_lang::{build_stat_map, translate_item_text, PtDicts, StatEntry, StatGroup};
+use gde_core::item::lang::{build_stat_map, translate_item_text, PtDicts, StatEntry, StatGroup};
 use gde_core::maps::{is_map, read_waystone};
 use gde_core::price::{
     build_plan, build_search_query, Corrupted, PriceData, PriceMode, RawStatGroup, RawStaticEntry,

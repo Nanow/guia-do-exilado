@@ -14,7 +14,7 @@ use std::time::Instant;
 use iced::Size;
 
 use gde_core::config::GameNames;
-use gde_core::craft_bench::MatTab;
+use gde_core::craft::bench::MatTab;
 use gde_core::{Dictionary, GameData, GameView, UiLang};
 use gde_ui::motion::Pace;
 use gde_ui::overlays::headless;
@@ -81,7 +81,7 @@ fn main() {
                 craft::Message::Class("Wands".into()),
                 craft::Message::Pick("transmute".into()),
                 craft::Message::Pane(craft::Pane::Pool),
-                craft::Message::Side(gde_core::craft_bench::SideFilter::Prefix),
+                craft::Message::Side(gde_core::craft::bench::SideFilter::Prefix),
                 // A busca acha em inglês nos dois idiomas do jogo.
                 craft::Message::Query("% increased".into()),
                 craft::Message::Toggle(tipo("Wands", "WeaponDamageTypePrefix", true, "Cold Damage")),

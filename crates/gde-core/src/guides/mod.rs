@@ -28,7 +28,7 @@ use serde::{Deserialize, Serialize};
 use crate::config::GameNames;
 use crate::data::GameView;
 use crate::i18n::UiLang;
-use crate::map_profiles::fold;
+use crate::maps::profiles::fold;
 use crate::regex_tools::game_mods;
 
 // ─────────────────────────────── o modelo ───────────────────────────────

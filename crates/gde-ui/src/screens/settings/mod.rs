@@ -234,7 +234,7 @@ pub struct KeyPress {
     pub shift: bool,
 }
 
-/// O que acontece nesta tela. Fica aqui, e não na raiz: acrescentar um ajuste não mexe em `app.rs` nem faz as outras
+/// O que acontece nesta tela. Fica aqui, e não na raiz: acrescentar um ajuste não mexe na raiz (`app/`) nem faz as outras
 /// telas recompilarem.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Message {
@@ -620,7 +620,7 @@ impl State {
                 }
                 items::Outcome::Done(action) => action,
             },
-            // A raiz atende os dois antes de chegarem aqui (`app.rs`).
+            // A raiz atende os dois antes de chegarem aqui (`app/update.rs`).
             Message::Pob(_) | Message::Alarm(_) => Action::None,
             Message::SetLogFile(file) => {
                 self.manual_log = false;
@@ -692,7 +692,7 @@ impl State {
                 Action::Save
             }
             Message::LoadLeagues => self.load_leagues(),
-            // A raiz atende o cartão do atualizador antes de a mensagem chegar aqui (`app.rs`).
+            // A raiz atende o cartão do atualizador antes de a mensagem chegar aqui (`app/update.rs`).
             Message::Updates(_) => Action::None,
             Message::Leagues(answer) => {
                 self.leagues = match answer {

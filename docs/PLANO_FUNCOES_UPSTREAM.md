@@ -77,11 +77,11 @@ Pequenas, sem decisão e sem relação com a 1.0. Cada uma com teste no `gde-cor
   da lista (no mínimo a largura de antes). A cena `precos-longos` do exemplo `preco` mostra o caso.
 
 **U1. Item Normal na checagem de preço.** O `upstream` passou a tirar a base do nome do item Normal (sem o "Superior" e o
-"Exceptional"), e a busca voltou a achar anúncios daquela base. Aqui, `crates/gde-core/src/item.rs` só preenche a base
+"Exceptional"), e a busca voltou a achar anúncios daquela base. Aqui, `crates/gde-core/src/item/mod.rs` só preenche a base
 de item **mágico** (`magic_base`, conferido); no Normal ela fica vazia, e a busca cai para categoria e raridade: acha
-anúncios, mas de qualquer base. O teste de `price.rs` não confere a base.
+anúncios, mas de qualquer base. O teste de `gde-core/src/price/mod.rs` não confere a base.
 
-**U2. Cliente em português** (`crates/gde-core/src/item_lang.rs`). O `item_lang` daqui já está à frente em parte ("Dano de
+**U2. Cliente em português** (`crates/gde-core/src/item/lang.rs`). O `item::lang` daqui já está à frente em parte ("Dano de
 Caos", "Sem Identificação", o sinal invertido do `-#`, o caminho de volta). Falta, do `renderer/src/parser/item-lang.ts`
 dele: "Item Rompido" → "Fractured Item"; as marcas em inglês dentro do cliente em português, como `(rune)` (o padrão
 daqui só aceita as palavras em português); "Resta(m) N utilizações" → "N uses remaining"; a base de item mágico em
@@ -89,12 +89,12 @@ português; a contagem de linhas não traduzidas (para o comparador avisar quand
 extras de DPS. **Conferir cada frase no PoE2DB** antes de escrever (REGRAS, seção 8).
 
 **U3. Copiar a busca ao abrir o trade dos Mapas.** O `upstream` copia a regex da waystone quando o jogador abre a busca
-no site (`trade-regex-copy.ts`) e mostra um aviso por 10 s. Aqui o `map_trade` (`crates/gde-ui/src/app.rs`) só abre o
+no site (`trade-regex-copy.ts`) e mostra um aviso por 10 s. Aqui o `map_trade` (`crates/gde-ui/src/app/trade.rs`) só abre o
 site. Só escreve na área de transferência: sem atrito.
 
 **U4. Craft: modificador direto da lista.** O botão "+" na lista de modificadores (`addManual`) põe o modificador no
 item, com as travas do jogo: item corrompido, família repetida e nível de item baixo; sobe de mágico para raro quando
-precisa. Entra em `crates/gde-core/src/craft_bench.rs` e numa `Message` de `screens/craft/pool.rs`.
+precisa. Entra em `crates/gde-core/src/craft/bench.rs` e numa `Message` de `screens/craft/pool.rs`.
 
 **U5. Preço cortado.** Na janela de preço, o número tem largura fixa (`crates/gde-ui/src/overlays/price.rs`); valor com 4
 caracteres ou mais pode quebrar a linha. Conferir em captura (`cargo run -p gde-ui --example preco`) com preços longos
@@ -113,7 +113,7 @@ código dele, e o app em Rust só parece ter o mesmo defeito.
 **W1. O foco volta ao jogo ao fechar o Guia.** O defeito dele: escondia a janela e só 80 ms depois pedia o
 `SetForegroundWindow`, que o Windows recusa a um programa em segundo plano. A correção: devolver o foco **antes** de
 esconder, com o Guia ainda na frente; sem o jogo guardado, achar a primeira janela visível abaixo do Guia, pulando as
-"sempre por cima"; repetir aos 80 e aos 250 ms. Aqui, o `hide()` de `crates/gde-ui/src/app.rs` fecha a janela sem
+"sempre por cima"; repetir aos 80 e aos 250 ms. Aqui, o `hide()` de `crates/gde-ui/src/app/main_window.rs` fecha a janela sem
 devolver o foco (conferido). Entra no `gde-win32` (ordem das janelas) e em `gde-platform/src/windows/focus.rs`, chamado
 pelo `machine.rs`. Só se confere com o jogo.
 
@@ -140,7 +140,7 @@ sem o jogo, trocando o layout do teclado.
 a troca de 3 emoções por uma acima, e filtro por palavra. No `upstream`:
 - **As receitas** vêm do `TreeData/<versão>/tree.json` do PoB2 instalado (os nós com `recipe`). Nada embutido. Aqui,
   pelo `pob_paths` do `gde-platform`; a leitura do JSON e a conta no `gde-core` (`anoints`).
-- **As emoções do jogador:** digitadas, ou pela omnikey numa pilha (o "Stack Size" do item copiado; o `item_lang` já lê).
+- **As emoções do jogador:** digitadas, ou pela omnikey numa pilha (o "Stack Size" do item copiado; o `item::lang` já lê).
 - **O "custo"** não é preço: é um peso. Dá para pôr o preço do poe.ninja depois, se ele listar as emoções.
 - **Ajuste:** no `upstream`, o clique na janela do app **puxa o foco para o jogo** e manda Ctrl+F e Ctrl+V. Aqui tecla só
   vai ao jogo com ele já em foco. Opções: só copiar a busca (o jogador cola), ou mandar a busca para o menu rápido de
@@ -182,7 +182,7 @@ embutidas (o `upstream` pede ao `web.poecdn.com`, host que não está na lista).
 
 **A6. Regex e trade das tábuas** (tablets). O app daqui não tem nem um nem outro. A busca do site (categoria
 `map.tablet`, grupos e/contagem/não) tem especificação no `scripts/test-tablet-trade.mjs` dele. Entra em
-`gde-core/src/maps.rs` (ou um módulo novo) e em `screens/regex`. **Os dados não podem vir do poe.re:** o `upstream`
+`gde-core/src/maps/mod.rs` (ou um módulo novo) e em `screens/regex`. **Os dados não podem vir do poe.re:** o `upstream`
 completa a regex de tábuas, relíquias, joias, frascos e charms com o JSON do poe.re, que é **AGPL-3.0** (conferido no
 GitHub em 09/12/2026). Refazer do PoE2DB. Depois da 1.0.
 
@@ -195,7 +195,7 @@ vetorizados das imagens "zones 2" do Exile-UI. **Duas travas:**
 
 ## Bloco B: "Minha build", a árvore e o Upgrader
 
-**B1. Ler a build inteira.** Hoje o `gde-core/src/pob.rs` lê o resumo e o conjunto de itens ativo. Falta: os conjuntos de
+**B1. Ler a build inteira.** Hoje o `gde-core/src/pob/mod.rs` lê o resumo e o conjunto de itens ativo. Falta: os conjuntos de
 gemas (`SkillSet`, com os grupos desligados), as árvores (`Spec`) e todos os conjuntos de itens; e o código colado do
 PoB2 (base64 de URL com zlib). O `flate2` e o `base64` já estão no `Cargo.lock` como dependências indiretas (MIT e
 Apache-2.0); passariam a diretas. É a base de B2 a B5 e de A8.
@@ -228,7 +228,7 @@ menos na barra. O jogador alinha à mão.
 
 **B5. O que o Upgrader tem a mais** (para a aba PoB2, sem login). Contexto Mapa ou Chefe (inimigo nível 82 ou 84); escolher
 o conjunto de itens, a árvore e o loadout; colar um link do site de trade e testar cada anúncio; na tela, os
-modificadores obrigatórios e proibidos (o `pob_upgrade.rs` já tem), corrompidos, espelhados, runas e unção; a ordem do
+modificadores obrigatórios e proibidos (o `pob/upgrade.rs` já tem), corrompidos, espelhados, runas e unção; a ordem do
 site; copiar a mensagem para o vendedor; mais números (FullDPS, sangramento, ignição, veneno, regeneração, roubo de
 vida). Junta com o "Ficou para depois" do [PLANO_COMPARADOR_POB2.md](PLANO_COMPARADOR_POB2.md) e segue por lá. **Decidir**
 se o comparar ganha tecla padrão (no `upstream`, Ctrl+Shift+C; aqui vem sem).

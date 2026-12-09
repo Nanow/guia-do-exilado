@@ -27,7 +27,7 @@ use mlua::{Function, Lua, Table, Value};
 use gde_core::pob::{
     BuildSummary, Comparison, ItemInfo, SlotChange, Stats, MANIFEST_HEAD_BYTES, MAX_BUILD_BYTES, MINION_STATS, PLAYER_STATS,
 };
-use gde_core::pob_trade::{ModWeight, StatWeight, TradeWeights, WeightOptions};
+use gde_core::pob::trade::{ModWeight, StatWeight, TradeWeights, WeightOptions};
 
 use crate::protocol::{Code, Failure, Status};
 
@@ -984,7 +984,7 @@ pub(crate) mod tests {
                 "explicitMods": ["+87 to maximum [Life]", "+38% to [Resistances|Fire Resistance]", "+29% to [Resistances|Cold Resistance]"]
             }
         });
-        let texto = gde_core::pob_trade::listing_from_fetch(&anuncio, Some("armour.helmet")).unwrap().item_text;
+        let texto = gde_core::pob::trade::listing_from_fetch(&anuncio, Some("armour.helmet")).unwrap().item_text;
         let comparacao = engine.evaluate(&texto).unwrap();
         assert_eq!((comparacao.item.base.as_str(), comparacao.item.rarity.as_str()), ("Visored Helm", "RARE"), "o PoB2 leu o texto");
         println!("\ncapacete do site no PoB2: {:?}, slots {:?}", comparacao.item, comparacao.slots.iter().map(|s| &s.slot).collect::<Vec<_>>());

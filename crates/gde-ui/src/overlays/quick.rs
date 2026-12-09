@@ -5,8 +5,8 @@
 
 use iced::Element;
 
-use gde_core::regex_library::SearchIcon;
-use gde_core::regex_saved::QuickItem;
+use gde_core::regex_tools::library::SearchIcon;
+use gde_core::regex_tools::saved::QuickItem;
 use gde_core::Dictionary;
 
 use crate::overlays::menu::{self, Head, Line, Message};

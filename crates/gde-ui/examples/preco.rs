@@ -168,7 +168,7 @@ fn roda(state: &mut State, site: &Site, cfg: &AppConfig) {
 fn main() {
     let dir = std::env::args().nth(1).map_or_else(|| std::env::temp_dir().join("preco"), PathBuf::from);
     std::fs::create_dir_all(&dir).expect("a pasta das capturas");
-    let agora = gde_core::price_check::iso_ms("2026-12-02T12:00:00Z").unwrap_or_default();
+    let agora = gde_core::price::check::iso_ms("2026-12-02T12:00:00Z").unwrap_or_default();
     let dados = gde_core::GameData::load().expect("os dados embutidos abrem");
     for screen in [Screen::new(1920, 1080), Screen::new(2560, 1440)] {
         for lang in UiLang::ALL {

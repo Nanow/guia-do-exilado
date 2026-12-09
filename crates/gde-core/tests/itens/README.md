@@ -79,5 +79,5 @@ itens dele mesmo, basta soltar o `.txt` nesta pasta e acrescentar as conferênci
 
 **Falta ainda um item copiado de um cliente em português.** O que existe hoje é a tabela oficial de
 textos do cliente em pt-BR (também do Sidekick, `data/poe2/pt/texts.json`), usada para conferir os
-rótulos do `item_lang.rs`. O item em português do teste é montado com esses rótulos, não copiado de
+rótulos do `item/lang.rs`. O item em português do teste é montado com esses rótulos, não copiado de
 um cliente de verdade.

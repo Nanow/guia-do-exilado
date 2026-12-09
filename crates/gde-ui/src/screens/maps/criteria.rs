@@ -7,7 +7,7 @@ use iced::widget::{button, column, container, row, text, Column, Row, Space};
 use iced::{Alignment, Element, Length, Padding};
 
 use gde_core::data::MapModType;
-use gde_core::map_profiles::{self, Entry, Kind};
+use gde_core::maps::profiles::{self as map_profiles, Entry, Kind};
 use gde_core::maps::{self, mod_label, MapTrade};
 use gde_core::Dictionary;
 

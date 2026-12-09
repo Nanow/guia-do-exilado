@@ -11,7 +11,7 @@ use iced::border::Radius;
 use iced::widget::{button, column, container, row, text, Column, Row, Space};
 use iced::{Background, Border, Color, Element, Length, Padding};
 
-use gde_core::item_card::{ItemCard, ItemCommand, ItemLink, Risk, Unread, Waystone, WaystoneMod};
+use gde_core::item::card::{ItemCard, ItemCommand, ItemLink, Risk, Unread, Waystone, WaystoneMod};
 use gde_core::Dictionary;
 
 use crate::motion::{self, Pace};
@@ -107,7 +107,7 @@ fn link_label(dict: Dictionary, link: ItemLink) -> String {
 }
 
 /// Para onde o botão leva, em letra menor embaixo do nome: quem clica sabe que vai sair do jogo e para onde.
-/// São os endereços do `gde_core::item_card`, sem o `www.`.
+/// São os endereços do `gde_core::item::card`, sem o `www.`.
 const fn link_site(link: ItemLink) -> &'static str {
     match link {
         ItemLink::Wiki => "poe2wiki.net",
@@ -571,7 +571,7 @@ mod testes {
     use super::*;
 
     use gde_core::data::GameNames;
-    use gde_core::item_card::CopiedItem;
+    use gde_core::item::card::CopiedItem;
     use gde_core::overlay::{Point, Screen};
     use gde_core::{GameData, UiLang};
 

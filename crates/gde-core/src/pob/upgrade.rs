@@ -2,7 +2,7 @@
 //!
 //! O caminho inteiro é: o motor calcula os pesos do slot ([`TradeWeights`], `gde-pob`); [`build_search`] monta a busca
 //! anônima que vai ao site público; o lote do `gde-net` baixa as páginas; cada anúncio vira texto de item
-//! ([`crate::pob_trade::listing_from_fetch`]) e volta ao motor, que diz o antes e depois; [`sort_candidates`] ordena.
+//! ([`crate::pob::trade::listing_from_fetch`]) e volta ao motor, que diz o antes e depois; [`sort_candidates`] ordena.
 //!
 //! - **Sem login:** o site público recusa o grupo de pesos do PoB2 como "complexo demais" (medido em 05/12/2026), então
 //!   a busca vai com um grupo de **contagem** ([`Group::Count`]) com os [`ANON_MODS`] modificadores de maior ganho, como
@@ -22,9 +22,9 @@ use serde_json::{json, Value};
 
 use crate::config::Listing;
 use crate::i18n::UiLang;
-use crate::pob_trade::{ListingPrice, TradeListing, TradeWeights};
-use crate::pob_verdict::{Band, SlotVerdict};
-use crate::price_check::{num, CurrencyValues};
+use crate::pob::trade::{ListingPrice, TradeListing, TradeWeights};
+use crate::pob::verdict::{Band, SlotVerdict};
+use crate::price::check::{num, CurrencyValues};
 
 /// Páginas de fábrica (cada uma, um pedido de anúncios).
 pub const DEFAULT_PAGES: u8 = 3;
@@ -585,9 +585,9 @@ pub fn sort_candidates(list: &mut [Candidate], sort: Sort) {
 mod tests {
     use super::*;
 
-    use crate::pob_trade::{ListingSeller, ModWeight, StatWeight};
-    use crate::pob_verdict::Reason;
-    use crate::price_check::Presence;
+    use crate::pob::trade::{ListingSeller, ModWeight, StatWeight};
+    use crate::pob::verdict::Reason;
+    use crate::price::check::Presence;
 
     fn pesos(mods: usize) -> TradeWeights {
         TradeWeights {

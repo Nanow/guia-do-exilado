@@ -16,7 +16,7 @@ use iced::{Element, Size};
 
 use gde_core::config::GameNames;
 use gde_core::pob::{Comparison, ItemInfo, SlotChange, Stats};
-use gde_core::pob_verdict;
+use gde_core::pob::verdict as pob_verdict;
 use gde_core::{Dictionary, GameData, UiLang};
 use gde_ui::comparator::{Outcome, TESTED};
 use gde_ui::motion::Pace;

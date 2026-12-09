@@ -11,7 +11,7 @@ testes. O que falta conferir jogando está em [../TESTES_PENDENTES.md](../TESTES
 
 As abas ficam no cabeçalho, nesta ordem: Campanha, Regex, Mapas, Craft, PoB2, Economia e Ferramentas. Guias e Builds estão **ocultas**
 desde 02/12/2026, a pedido do mantenedor: saíram do cabeçalho, mas o código, os dados e o que o jogador guardou ficaram (ver
-`Tab::HIDDEN` em `crates/gde-ui/src/app.rs`). À direita, o (!) quando
+`Tab::HIDDEN` em `crates/gde-ui/src/app/mod.rs`). À direita, o (!) quando
 há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões da janela. Cada tela é uma pasta em
 `crates/gde-ui/src/screens/`.
 
@@ -41,7 +41,7 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
   `Client.txt`) e o botão **Ajustes**, que abre Configurações → Itens e waystones (os dois popups e a omnikey).
   - **Buscar no site de trade** (04/12/2026, canvas "Mapas — buscar no site de trade", proposta A): monta a busca de
     waystones (`map.waystone`) com as mesmas escolhas da aba RegEx (evitar, caveiras, querer, estrelas e "todos"; as duas
-    saem do mesmo `chosen` do `gde-core/src/maps.rs`), pede ao site (`POST /api/trade2/search/poe2/<liga>`) e abre a página
+    saem do mesmo `chosen` do `gde-core/src/maps/mod.rs`), pede ao site (`POST /api/trade2/search/poe2/<liga>`) e abre a página
     no navegador. Evitar vira um grupo "não"; querer vira "e" (com "todos") ou "contagem, no mínimo 1"; os mínimos viram os
     filtros de mapa do site (o grupo Endgame Filters, mandado ligado: sem o `"disabled": false` o site aplica o mínimo, mas
     a página desenha o grupo desligado). O id de cada modificador no site está em `TRADE_STATS` (um teste cobra que todo

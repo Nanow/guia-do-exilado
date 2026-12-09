@@ -8,7 +8,7 @@ use iced::widget::{column, container, text, Column, Row};
 use iced::{Element, Length, Padding};
 
 use gde_core::craft::{self, CraftItem, Rarity};
-use gde_core::craft_bench::{Bench, Step};
+use gde_core::craft::bench::{Bench, Step};
 use gde_core::{Dictionary, GameView};
 
 use super::{line_text, mod_lang, named_icon, note, shown, Message};

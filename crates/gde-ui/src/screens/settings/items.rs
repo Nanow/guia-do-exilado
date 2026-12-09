@@ -5,7 +5,7 @@ use iced::widget::{row, Column};
 use iced::{Alignment, Element, Length, Padding};
 
 use gde_core::config::AppConfig;
-use gde_core::map_profiles;
+use gde_core::maps::profiles as map_profiles;
 
 use super::{Action, Scene, Section};
 use crate::theme::{self as tk, Fs};

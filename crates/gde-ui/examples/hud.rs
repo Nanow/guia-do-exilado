@@ -187,7 +187,7 @@ fn main() -> iced::Result {
 
     let settings = window::Settings {
         // A janela nasce nas unidades em que o HUD é desenhado e o zoom as vira pixel — o mesmo
-        // `tamanho / escala` que a janela principal faz em `app.rs`.
+        // `tamanho / escala` que a janela principal faz em `app/main_window.rs`.
         size: Size::new(largura as f32 / zoom, altura as f32 / zoom),
         decorations: false,
         transparent: true,
@@ -205,7 +205,7 @@ fn main() -> iced::Result {
         snap,
         dict: Dictionary::new(lang),
         // O tamanho do texto acompanha a largura de **quem desenha** — aqui o HUD, não a janela
-        // principal. É a mesma regra do `Resized` em `app.rs`.
+        // principal. É a mesma regra do `Resized` em `app/update.rs`.
         theme: Theme::for_width(largura as f32 / zoom).at(zoom),
         zoom,
         snapshot_dir,
@@ -219,7 +219,7 @@ fn main() -> iced::Result {
     }
 
     // O iced pede um `Fn` para a abertura, mas só chama uma vez: o estado sai daqui de uma vez só,
-    // como em `app.rs`.
+    // como em `app/start.rs`.
     let partida = std::sync::Mutex::new(Some(estado));
     let boot = move || {
         let estado = partida

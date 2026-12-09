@@ -89,7 +89,7 @@ Os números que o card mostra saem da saída do PoB2, com estes nomes:
 **O dano da build** é o DPS do personagem; numa build de lacaios, em que o PoB2 grava 0 para o personagem, é o DPS dos
 lacaios. **A defesa** é o EHP.
 
-**O veredito** (`crates/gde-core/src/pob_verdict.rs`; os limiares numa tabela só, `LIMITS`) sai em quatro faixas, por slot:
+**O veredito** (`crates/gde-core/src/pob/verdict.rs`; os limiares numa tabela só, `LIMITS`) sai em quatro faixas, por slot:
 
 1. **Piora**, se a build deixa de atender o requisito de um atributo com o item.
 2. **Piora**, se uma resistência que estava no máximo sai dele (mesmo com mais dano: o card diz "Mais dano, mas … sai do
@@ -123,7 +123,7 @@ caminho tem três etapas, com o progresso na tela e o botão **Parar**, que guar
 1. **Os pesos, no PoB2.** O gerador de busca do próprio PoB2 (`Classes/TradeQueryGenerator.lua`, o "Find best" da janela de
    trade dele) roda sem tela e mede quanto cada modificador do site de trade ajuda a build naquele slot. De fábrica ele
    valoriza o DPS total com peso 1 e o EHP com peso 0,5; **Filtros avançados → O que a busca valoriza** muda isso.
-2. **A busca no site**, sem login (`crates/gde-core/src/pob_upgrade.rs`). Medido em 05/12/2026: sem login, o site recusa a
+2. **A busca no site**, sem login (`crates/gde-core/src/pob/upgrade.rs`). Medido em 05/12/2026: sem login, o site recusa a
    busca com pesos como "complexa demais", até com 6 modificadores. Então vai uma busca de **contagem** com os **12
    modificadores de maior ganho** (o item precisa ter pelo menos 3), mais a categoria do slot, a raridade e o preço máximo.
    Com **Só o que a build consegue usar** (ligado de fábrica), vão também a Força, a Destreza e a Inteligência da build
@@ -132,7 +132,7 @@ caminho tem três etapas, com o progresso na tela e o botão **Parar**, que guar
 3. **O lote e a simulação.** As páginas vêm em seguida, 10 anúncios cada (3 de fábrica, até 5), pelo mesmo cliente da
    checagem de preço (`crates/gde-net/src/batch.rs`). Quando o site pede espera, o lote espera o tempo dito (até 60 s) e a
    tela avisa; um bloqueio (429) encerra o lote com o que chegou. Cada anúncio vira texto de item, como o PoB2 lê um item
-   colado (`crates/gde-core/src/pob_trade.rs`), e volta ao PoB2: o resultado é o mesmo veredito do card, no slot buscado.
+   colado (`crates/gde-core/src/pob/trade.rs`), e volta ao PoB2: o resultado é o mesmo veredito do card, no slot buscado.
 
 **Os slots** são os dez da build: Weapon 1, Weapon 2, Elmo, Peitoral, Luvas, Botas, Amuleto, Anel 1, Anel 2 e Cinto (com o
 jogo em inglês, os nomes do PoB2: Helmet, Body Armour e os outros). **Armas:** sempre as do conjunto em uso no PoB2 (no
@@ -179,9 +179,9 @@ copia o texto, para colar no PoB2 em "Create custom item from text" (não confer
 | --- | --- |
 | `crates/gde-pob/` | O motor: o PoB2 num LuaJIT embutido (`mlua`), a cerca de arquivos, o processo `--pob` e o cliente que o abre e fecha |
 | `crates/gde-pob/src/lua/ponte.lua` · `busca.lua` | As funções que o Rust chama: carregar a build, comparar, os pesos da busca |
-| `crates/gde-core/src/pob.rs` | O resumo da build salva e o resultado do motor (o antes e o depois de cada slot) |
-| `crates/gde-core/src/pob_verdict.rs` | O veredito: as quatro faixas, o motivo, os alertas e o slot recomendado |
-| `crates/gde-core/src/pob_upgrade.rs` · `pob_trade.rs` | A busca de upgrades: montar, cortar, afrouxar e ordenar; o anúncio virando texto de item |
+| `crates/gde-core/src/pob/mod.rs` | O resumo da build salva e o resultado do motor (o antes e o depois de cada slot) |
+| `crates/gde-core/src/pob/verdict.rs` | O veredito: as quatro faixas, o motivo, os alertas e o slot recomendado |
+| `crates/gde-core/src/pob/upgrade.rs` · `pob/trade.rs` | A busca de upgrades: montar, cortar, afrouxar e ordenar; o anúncio virando texto de item |
 | `crates/gde-net/src/batch.rs` | O lote de páginas, com as esperas que o site pede |
 | `crates/gde-platform/src/pob_paths.rs` | Onde está o PoB2 e a pasta das builds dele (nunca abre o `Settings.xml`) |
 | `crates/gde-ui/src/comparator.rs` | O motor do lado do app, o card e as frases do veredito |

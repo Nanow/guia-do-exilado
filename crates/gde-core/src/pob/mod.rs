@@ -11,6 +11,10 @@
 //!
 //! [`docs/PLANO_COMPARADOR_POB2.md`]: ../../../docs/PLANO_COMPARADOR_POB2.md
 
+pub mod trade;
+pub mod upgrade;
+pub mod verdict;
+
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
@@ -237,7 +241,7 @@ fn no_none(ascendancy: String) -> String {
 /// Os números do personagem que o motor devolve, pela chave da saída do PoB2 (`build.calcsTab.mainOutput`). A mesma
 /// lista vale para o resumo da build e para o antes/depois de um item.
 ///
-/// As da regra do veredito (`pob_verdict`): `Missing<X>Resist` é quanto falta para o máximo daquela resistência (0 = no
+/// As da regra do veredito (`pob::verdict`): `Missing<X>Resist` é quanto falta para o máximo daquela resistência (0 = no
 /// máximo; `Modules/CalcDefence.lua`), e `Req<Atributo>` é o maior requisito de atributo entre os itens e gemas da
 /// build, que o PoB2 só grava quando passa de zero (`Modules/CalcPerform.lua`).
 pub const PLAYER_STATS: [&str; 22] = [

@@ -6,7 +6,7 @@ use iced::widget::{button, column, container, row, text, tooltip, Column, Row, S
 use iced::{Background, Border, Element, Length, Padding};
 
 use gde_core::craft::{self, PoolGroup, Side};
-use gde_core::craft_bench::{self, Bench, MatTab, OriginRow, SideFilter};
+use gde_core::craft::bench::{self as craft_bench, Bench, MatTab, OriginRow, SideFilter};
 use gde_core::{Dictionary, GameView};
 
 use super::{badge, chip_btn, icon_chip_btn, mat_icon, mat_name, mod_lang, note, shown, Message, Origin, State};

@@ -450,7 +450,7 @@ impl Catalog {
 /// As builds que passam pelos filtros. A busca olha nome, classe, ascendência, habilidade, resumo e criador, sem
 /// acento e sem caixa; cada palavra tem de aparecer.
 pub fn filtered<'b>(catalog: &Catalog, builds: &'b [Build], favs: &[String], filter: &BuildFilter) -> Vec<&'b Build> {
-    let query = crate::map_profiles::fold(filter.query.trim());
+    let query = crate::maps::profiles::fold(filter.query.trim());
     let words: Vec<&str> = query.split_whitespace().collect();
     builds
         .iter()
@@ -464,7 +464,7 @@ pub fn filtered<'b>(catalog: &Catalog, builds: &'b [Build], favs: &[String], fil
                 return true;
             }
             let creator = catalog.creator(&build.creator).map_or("", |creator| creator.name.as_str());
-            let text = crate::map_profiles::fold(
+            let text = crate::maps::profiles::fold(
                 &[build.name.as_str(), &build.class, &build.ascendancy, &build.skill, &build.summary, creator].join(" "),
             );
             words.iter().all(|word| text.contains(word))

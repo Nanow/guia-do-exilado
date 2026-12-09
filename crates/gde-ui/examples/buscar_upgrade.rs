@@ -19,8 +19,8 @@ use std::process::{Command, ExitCode};
 use std::sync::Arc;
 use std::time::Instant;
 
-use gde_core::pob_trade::{StatWeight, WeightOptions};
-use gde_core::pob_upgrade::{counts, price_text, sort_candidates, Group, ItemHead, Sort, UpgradeFilters};
+use gde_core::pob::trade::{StatWeight, WeightOptions};
+use gde_core::pob::upgrade::{counts, price_text, sort_candidates, Group, ItemHead, Sort, UpgradeFilters};
 use gde_core::UiLang;
 use gde_net::{TradeApi, TradeClient};
 use gde_pob::Client;
@@ -57,7 +57,7 @@ fn main() -> ExitCode {
     let filters = UpgradeFilters {
         pages: option("--paginas").and_then(|n| n.parse().ok()).unwrap_or(3),
         max_price: option("--preco").and_then(|n| n.parse().ok()),
-        max_mods: option("--mods").and_then(|n| n.parse().ok()).unwrap_or(gde_core::pob_upgrade::ANON_MODS),
+        max_mods: option("--mods").and_then(|n| n.parse().ok()).unwrap_or(gde_core::pob::upgrade::ANON_MODS),
         group: if args.iter().any(|a| a == "--pesos") { Group::Weight } else { Group::Count },
         ..UpgradeFilters::default()
     };
@@ -101,7 +101,7 @@ fn main() -> ExitCode {
         found.weights.slot,
         start.elapsed().as_secs_f32(),
         found.league,
-        gde_core::pob_upgrade::weighted_count(&found.body),
+        gde_core::pob::upgrade::weighted_count(&found.body),
         found.weights.mods.len(),
         found.weights.min_weight
     );
@@ -117,7 +117,7 @@ fn main() -> ExitCode {
         found.motor_error.as_ref().map(|f| f.code)
     );
     if !found.search_id.is_empty() {
-        println!("no site: {}", gde_core::price_check::trade_url(&found.league, &found.search_id));
+        println!("no site: {}", gde_core::price::check::trade_url(&found.league, &found.search_id));
     }
     println!("no slot durante a conta: {:?} (temporário: {})", found.weights.item, found.weights.temporary);
     let tally = counts(&found.candidates);

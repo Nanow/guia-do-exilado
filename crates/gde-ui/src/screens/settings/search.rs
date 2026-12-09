@@ -8,7 +8,7 @@
 //! outro que toda seção tem o que achar.
 
 use gde_core::hotkeys::{self as keys, Group};
-use gde_core::map_profiles::fold;
+use gde_core::maps::profiles::fold;
 use gde_core::Dictionary;
 
 use super::Section;

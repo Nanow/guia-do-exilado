@@ -10,7 +10,7 @@
 //! | `saved` | Meus RegEx: o acesso rápido e as demais |
 //!
 //! Cada vista é dona do seu estado e das suas mensagens, e nenhuma grava nem fala com o sistema: devolvem uma
-//! [`Action`] e a raiz faz. As regras estão no `gde-core` (`regex_tools`, `regex_library`, `regex_saved`).
+//! [`Action`] e a raiz faz. As regras estão no `gde-core` (`regex_tools`, com o `regex_tools::library` e o `regex_tools::saved`).
 
 mod create;
 mod library;

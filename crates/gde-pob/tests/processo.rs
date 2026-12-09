@@ -132,7 +132,7 @@ fn pasta_errada_e_executavel_que_nao_existe() {
 
 #[test]
 fn a_busca_de_upgrades_pelo_processo() {
-    use gde_core::pob_trade::{StatWeight, WeightOptions};
+    use gde_core::pob::trade::{StatWeight, WeightOptions};
 
     let mesa = Mesa::nova("busca");
     let mut cliente = cliente(Duration::from_secs(10));

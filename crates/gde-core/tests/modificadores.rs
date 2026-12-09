@@ -5,7 +5,7 @@
 
 use std::collections::BTreeSet;
 
-use gde_core::map_profiles::fold;
+use gde_core::maps::profiles::fold;
 use gde_core::regex_tools::{game_mods, GameMod, VendorGroup, VendorOption, VENDOR_CLASSES, VENDOR_GROUPS};
 use regex::{Regex, RegexBuilder};
 

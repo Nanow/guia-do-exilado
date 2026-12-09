@@ -18,8 +18,8 @@ use serde_json::Value;
 
 use crate::pob::ItemInfo;
 use crate::price::class_of_category;
-use crate::price_check::{iso_ms, Presence};
-use crate::price_tip::clean_markup;
+use crate::price::check::{iso_ms, Presence};
+use crate::price::tip::clean_markup;
 
 // ─────────────────────────── o que o motor devolve ───────────────────────────
 

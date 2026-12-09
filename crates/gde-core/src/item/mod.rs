@@ -7,7 +7,10 @@
 //!   faixas `45(40-49)`, que é o que permite mostrar a qualidade da rolagem.
 //!
 //! O texto copiado vem no idioma do cliente do jogo. Este módulo lê o formato **em inglês**; item
-//! copiado de um cliente em português passa primeiro pelo [`crate::item_lang`].
+//! copiado de um cliente em português passa primeiro pelo [`crate::item::lang`].
+
+pub mod card;
+pub mod lang;
 
 use std::sync::LazyLock;
 

@@ -1,7 +1,7 @@
 //! A checagem de preço: o estado da janela, a conversa com a rede e o retrato que vai para o overlay.
 //!
 //! Porte de `price-check.component.ts` e de `price.service.ts`. As contas são do `gde-core` (`price`,
-//! `price_check`, `price_tip`); a rede é do `gde-net`, sempre pelo contrato [`TradeApi`]; o desenho é do
+//! `price::check`, `price::tip`); a rede é do `gde-net`, sempre pelo contrato [`TradeApi`]; o desenho é do
 //! processo dos overlays (`overlays/price.rs`). Aqui fica a **sequência**: o que pedir à rede, em que ordem, o
 //! que fazer com a resposta e o que mostrar enquanto isso.
 //!
@@ -22,12 +22,12 @@ use serde_json::Value;
 use gde_core::config::{AppConfig, CoreCurrency, GameNames};
 use gde_core::data::{GameData, GameView, NameKind, ReverseNames};
 use gde_core::item::{parse_item, ParsedItem};
-use gde_core::item_lang::{self, NameGroup, PtDicts, StatGroup, StatTexts};
+use gde_core::item::lang::{self as item_lang, NameGroup, PtDicts, StatGroup, StatTexts};
 use gde_core::price::{
     self, AffixCount, Listing, ModGroup, PriceData, PriceMode, PricePlan, RawItemGroup, RawStatGroup, RawStaticGroup,
     StatFilter, StatKind,
 };
-use gde_core::price_check::{
+use gde_core::price::check::{
     self as check, BulkRow, CurrencyValues, ListingRow, NinjaEntry, NinjaRef, NumKey, PriceLinger,
 };
 use gde_core::Dictionary;
@@ -1653,7 +1653,7 @@ mod testes {
     }
 
     fn quadro(state: &State, cfg: &AppConfig) -> PriceView {
-        let agora = gde_core::price_check::iso_ms("2026-12-02T12:00:00Z").unwrap();
+        let agora = gde_core::price::check::iso_ms("2026-12-02T12:00:00Z").unwrap();
         state.frame(cfg, dados(), agora).expect("a janela está à vista").view
     }
 
@@ -1704,7 +1704,7 @@ mod testes {
         assert!(r.seller.is_none() && !v.result.seller_col);
         let mut com_vendedor = cfg.clone();
         com_vendedor.price.show_seller = true;
-        let agora = gde_core::price_check::iso_ms("2026-12-02T12:00:00Z").unwrap();
+        let agora = gde_core::price::check::iso_ms("2026-12-02T12:00:00Z").unwrap();
         let v = state.frame(&com_vendedor, dados(), agora).unwrap().view;
         assert_eq!(v.result.rows[0].seller.as_deref(), Some("contaid0"));
         // O nome da moeda segue o idioma do jogo, não o da interface.
@@ -1846,7 +1846,7 @@ mod testes {
         // Com o jogo em português, o nome escrito é o oficial do PoE2DB; o ícone continua achado pelo inglês.
         let mut em_portugues = cfg.clone();
         em_portugues.ui.game_names = GameNames::Pt;
-        let agora = gde_core::price_check::iso_ms("2026-12-02T12:00:00Z").unwrap();
+        let agora = gde_core::price::check::iso_ms("2026-12-02T12:00:00Z").unwrap();
         let v = state.frame(&em_portugues, dados(), agora).unwrap().view;
         let moedas: Vec<(&str, Option<&str>)> =
             v.result.bulk.iter().map(|b| (b.currency.as_str(), b.icon.as_deref())).collect();
@@ -2159,7 +2159,7 @@ mod testes {
         state.update(Message::Command(PriceCommand::Edit(Target::StatMin(i))), &cfg);
         assert!(state.typing());
         let campo = quadro(&state, &cfg).plan.unwrap().typing.expect("o campo aberto");
-        let mostrado = gde_core::price_check::num(antes, UiLang::PtBr).replace('.', "");
+        let mostrado = gde_core::price::check::num(antes, UiLang::PtBr).replace('.', "");
         assert_eq!((campo.target, campo.text.as_str(), campo.fresh), (Target::StatMin(i), mostrado.as_str(), true));
 
         tecla(&mut state, &cfg, &[Digit(5), Digit(0)]);

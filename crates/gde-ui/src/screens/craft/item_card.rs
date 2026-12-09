@@ -7,7 +7,7 @@ use iced::widget::{button, column, container, row, text, tooltip, Column, Row, S
 use iced::{Background, Border, Color, Element, Length, Padding};
 
 use gde_core::craft::{ModSource, Rarity};
-use gde_core::craft_bench::{self, Bench, ItemView, ModLine, RevealOrigin};
+use gde_core::craft::bench::{self as craft_bench, Bench, ItemView, ModLine, RevealOrigin};
 use gde_core::{Dictionary, GameView};
 
 use super::{badge, base_name, frame, line_text, mat_name, mod_lang, named_icon, note, panel_title, scroll, shown, tier_pill, Message, State};
@@ -384,7 +384,7 @@ fn hand<'a>(state: &'a State, bench: &Bench, theme: Theme, dict: Dictionary, vie
                 .align_y(iced::Alignment::Center),
         )
         .padding(Padding::from([theme.px(5.0), theme.px(12.0)]))
-        .on_press(Message::Tab(gde_core::craft_bench::MatTab::Omens))
+        .on_press(Message::Tab(gde_core::craft::bench::MatTab::Omens))
         .style(|_, status| {
             let lit = Touch::of(status).lit();
             button::Style {

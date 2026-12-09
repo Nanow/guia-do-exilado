@@ -24,7 +24,7 @@ use std::time::{Duration, Instant};
 
 use crate::craft::{self, CraftItem, MatTier, Material, ModSource, Omen, PoolOpts, Rarity, Side};
 use crate::craft::CraftRow;
-use crate::craft_plan::{
+use crate::craft::plan::{
     ECHOES, Next, Plan, Policy, RecipeId, RecipePolicy, RecipeResult, RecipeSpec, Reveal, SimOpts, Step, lord_omen,
 };
 
@@ -1694,9 +1694,9 @@ fn main_path(model: &Model<'_>, grafo: &Graph, solved: &Solved, inicio: usize) -
 #[cfg(test)]
 mod testes {
     use super::*;
-    use crate::craft_bench::{self, Bench, Rng};
-    use crate::craft_plan::{PriceBook, Target};
-    use crate::craft_prices::CraftPrices;
+    use crate::craft::bench::{self, Bench, Rng};
+    use crate::craft::plan::{PriceBook, Target};
+    use crate::craft::prices::CraftPrices;
 
     fn precos(base: Option<f64>) -> PriceBook {
         let mut quotes = CraftPrices::default();
@@ -1790,7 +1790,7 @@ mod testes {
         for base in [None, Some(0.5), Some(50.0)] {
             for n in 1..=familias.len() {
                 let alvos: Vec<Target> = familias[..n].iter().map(|f| Target::new(tipo(&data, f), None)).collect();
-                let item = craft_bench::fresh(&data, "Heavy Bow", 82);
+                let item = bench::fresh(&data, "Heavy Bow", 82);
                 let plan = Plan::new(data.clone(), item, alvos, precos(base));
                 let model = Model::new(&plan, &[MatTier::Normal, MatTier::Greater, MatTier::Perfect]);
                 let grafo = explore(&model, &[model.fresh_state()], &cancel).expect("grafo");
@@ -1853,7 +1853,7 @@ mod testes {
             };
             // As ações do modelo: 0 Transmutation (1), 1 Annulment (2), 2 base nova.
             let data = craft::class_data("Bows").expect("arco");
-            let item = craft_bench::fresh(&data, "Heavy Bow", 82);
+            let item = bench::fresh(&data, "Heavy Bow", 82);
             let plan = Plan::new(data.clone(), item, vec![Target::new(tipo(&data, "Dexterity"), None)], precos(None));
             let mut model = Model::new(&plan, &[MatTier::Normal]);
             model.n = n;
@@ -1889,7 +1889,7 @@ mod testes {
             acts: vec![vec![(0, saida.clone(), 0.0), (1, saida.clone(), 0.0), (2, saida, 0.0)], vec![]],
         };
         let data = craft::class_data("Bows").expect("arco");
-        let item = craft_bench::fresh(&data, "Heavy Bow", 82);
+        let item = bench::fresh(&data, "Heavy Bow", 82);
         let plan = Plan::new(data.clone(), item, vec![Target::new(tipo(&data, "Dexterity"), None)], precos(None));
         let mut model = Model::new(&plan, &[MatTier::Normal]);
         model.n = 1;
@@ -1925,7 +1925,7 @@ mod testes {
             acts: vec![vec![(0, vec![(2, 0.1), (1, 0.9)], 0.0)], vec![(1, vec![(0, 1.0)], 0.0), (2, vec![(0, 1.0)], 0.0)], vec![]],
         };
         let data = craft::class_data("Bows").expect("arco");
-        let item = craft_bench::fresh(&data, "Heavy Bow", 82);
+        let item = bench::fresh(&data, "Heavy Bow", 82);
         let plan = Plan::new(data.clone(), item, vec![Target::new(tipo(&data, "Dexterity"), None)], precos(None));
         let mut model = Model::new(&plan, &[MatTier::Normal]);
         model.n = 1;
@@ -1943,7 +1943,7 @@ mod testes {
     #[test]
     fn o_melhor_caminho_no_arco_bate_com_a_simulacao() {
         let data = craft::class_data("Bows").expect("arco");
-        let item = craft_bench::fresh(&data, "Heavy Bow", 82);
+        let item = bench::fresh(&data, "Heavy Bow", 82);
         let alvos = vec![
             Target::new(tipo(&data, "LocalPhysicalDamagePercent"), Some(5)),
             Target::new(tipo(&data, "Dexterity"), None),
@@ -1975,7 +1975,7 @@ mod testes {
     #[test]
     fn o_desmarcado_fica_fora_e_o_sem_cotacao_entra() {
         let data = craft::class_data("Bows").expect("arco");
-        let item = craft_bench::fresh(&data, "Heavy Bow", 82);
+        let item = bench::fresh(&data, "Heavy Bow", 82);
         let alvos = vec![
             Target::new(tipo(&data, "LocalPhysicalDamagePercent"), Some(5)),
             Target::new(tipo(&data, "Dexterity"), None),
@@ -2033,13 +2033,13 @@ mod testes {
     #[test]
     fn o_alvo_so_da_profanacao_tem_caminho() {
         let data = craft::class_data("Bows").expect("arco");
-        let mut exclusivos: Vec<_> = crate::craft_plan::target_options(&data, 82)
+        let mut exclusivos: Vec<_> = crate::craft::plan::target_options(&data, 82)
             .into_iter()
             .filter(|o| o.desecrated && !o.currency && !o.essence && !o.perfect)
             .collect();
         exclusivos.sort_by(|a, b| a.kind.cmp(&b.kind));
         let exclusivo = exclusivos.first().expect("exclusivo de lorde");
-        let item = craft_bench::fresh(&data, "Heavy Bow", 82);
+        let item = bench::fresh(&data, "Heavy Bow", 82);
         let alvos = vec![Target::new(tipo(&data, "Dexterity"), None), Target::new(&exclusivo.kind, None)];
         let mut precos = precos(None);
         precos.quotes.add(

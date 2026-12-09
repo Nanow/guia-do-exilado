@@ -18,8 +18,8 @@ use serde::{Deserialize, Serialize};
 use gde_core::config::{GameNames, Listing, Motion};
 use gde_core::overlay::{Overlay, Rect};
 use gde_core::price::{Corrupted, RarityOption};
-use gde_core::price_check::{Confidence, NumKey, Presence};
-use gde_core::price_tip::TipItem;
+use gde_core::price::check::{Confidence, NumKey, Presence};
+use gde_core::price::tip::TipItem;
 use gde_core::{Dictionary, UiLang};
 
 use crate::overlays::{PopupFrame, Spot};
@@ -462,8 +462,8 @@ use iced::widget::text::Span;
 use iced::widget::{button, column, container, image, mouse_area, rich_text, row, span, text, Column, Row, Space};
 use iced::{mouse, Alignment, Background, Border, Color, Element, Font, Length, Padding, Shadow, Vector};
 
-use gde_core::price_check::NumKey as Key;
-use gde_core::price_tip::{TipKind, TipLine, TipRarity};
+use gde_core::price::check::NumKey as Key;
+use gde_core::price::tip::{TipKind, TipLine, TipRarity};
 
 use crate::motion::{self, Pace};
 use crate::ornaments;
@@ -713,7 +713,7 @@ fn num<'a>(
     let shown = match value {
         Some(v) => {
             let ink = if boxed { tk::TEXT } else { tk::MUTED };
-            say(theme, gde_core::price_check::num(v, dict.lang()), Fs::Sm, ink)
+            say(theme, gde_core::price::check::num(v, dict.lang()), Fs::Sm, ink)
         }
         None => say(theme, empty, Fs::Sm, tk::MUTED),
     };
@@ -1183,7 +1183,7 @@ fn cell<'a>(content: impl Into<Element<'a, Message>>, on: bool) -> Element<'a, M
 
 fn rarity_cell<'a>(theme: Theme, dict: Dictionary, plan: &PlanView) -> Element<'a, Message> {
     let label = match plan.rarity_filter {
-        Some(option) => dict.t(gde_core::price_check::rarity_key(option)),
+        Some(option) => dict.t(gde_core::price::check::rarity_key(option)),
         None => dict.t("price.rarityAnyShort"),
     };
     let on = plan.rarity_filter.is_some();
@@ -1241,7 +1241,7 @@ fn quality_cell<'a>(
         .push(num(theme, dict, Some(value), Target::Quality, "—".into(), 44.0, Face::Boxed, keys))
         .push(say(theme, "%", Fs::Sm, tk::MUTED));
     if let Some(q) = original {
-        let label = dict.tp("price.simReset", &[("q", &gde_core::price_check::num(q, dict.lang()))]);
+        let label = dict.tp("price.simReset", &[("q", &gde_core::price::check::num(q, dict.lang()))]);
         line = line.push(tag_btn(theme, label, true, Some(go(PriceCommand::ResetQuality))));
     }
     cell(line, false)

@@ -3,7 +3,7 @@
 use iced::widget::{button, column, container, row, Column, Space};
 use iced::{Alignment, Element, Length, Padding};
 
-use gde_core::map_profiles::{self, Kind, MAX_NAME};
+use gde_core::maps::profiles::{self as map_profiles, Kind, MAX_NAME};
 use gde_core::maps::FARM_PRESETS;
 use gde_core::Dictionary;
 

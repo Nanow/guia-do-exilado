@@ -1440,7 +1440,7 @@ mod testes {
     fn popup() -> ItemFrame {
         ItemFrame {
             serial: 1,
-            card: gde_core::item_card::ItemCard::Links(Vec::new()),
+            card: gde_core::item::card::ItemCard::Links(Vec::new()),
             lang: UiLang::PtBr,
             names: Default::default(),
             motion: Motion::Full,
@@ -1532,7 +1532,7 @@ mod testes {
     }
 
     fn buscas() -> MenuFrame {
-        let item = |id: &str, n: usize| gde_core::regex_saved::QuickItem {
+        let item = |id: &str, n: usize| gde_core::regex_tools::saved::QuickItem {
             id: id.into(),
             name: id.into(),
             icon: Default::default(),

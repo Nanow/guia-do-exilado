@@ -7,6 +7,9 @@
 //! isso é do `gde-net`. Aqui elas são só entrada: [`PriceData::new`] recebe o JSON já lido e monta os
 //! índices; nada neste módulo busca nada.
 
+pub mod check;
+pub mod tip;
+
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
@@ -872,7 +875,7 @@ pub struct AugmentEffect {
     pub id: String,
 }
 
-const AUGMENTS: &str = include_str!("../../../assets/data/augments.json");
+const AUGMENTS: &str = include_str!("../../../../assets/data/augments.json");
 
 /// A lista de runas, núcleos d'alma e ídolos. Lista vazia se o arquivo estiver quebrado, como no app
 /// atual — o editor de runas fica sem opções em vez de derrubar a tela.
@@ -1061,7 +1064,7 @@ fn pseudo_filters(stats: &mut [StatFilter], range: f64) -> Vec<StatFilter> {
 }
 
 /// Número como o JavaScript escreve: sem `.0` quando é inteiro.
-/// O número como texto: inteiro sem casas. Para o editor de runas do `price_check`.
+/// O número como texto: inteiro sem casas. Para o editor de runas do `price::check`.
 pub fn number_text_pub(valor: f64) -> String {
     number_text(valor)
 }

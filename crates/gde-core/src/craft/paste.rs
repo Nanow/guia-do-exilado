@@ -20,7 +20,7 @@ use regex::Regex;
 use crate::craft::{self, CraftBase, CraftClassData, CraftItem, CraftMod, CraftRow, ModSource, Rarity, Side};
 use crate::data::ReverseNames;
 use crate::item::{self, ItemMod, ModKind, ModOrigin};
-use crate::item_lang::{self, PtDicts};
+use crate::item::lang::{self as item_lang, PtDicts};
 
 /// Por que o texto colado não vira ponto de partida.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -434,7 +434,7 @@ pub fn read(raw: &str, names: &ReverseNames) -> Result<Pasted, PasteError> {
 mod testes {
     use super::*;
     use crate::craft::{apply, currency};
-    use crate::craft_bench::{Bench, Rng};
+    use crate::craft::bench::{Bench, Rng};
 
     fn sem_nomes() -> ReverseNames {
         ReverseNames::default()

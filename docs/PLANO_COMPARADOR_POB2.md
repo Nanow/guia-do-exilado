@@ -33,7 +33,7 @@ Uma cópia do diff, da descrição e dos comentários da PR foi guardada fora do
   of Building" do Flathub.
 - **Comparar** é a mesma conta do tooltip do PoB2. **Escolher o que buscar** também sai do PoB2: o gerador de busca
   dele, pilotado sem tela, ou a mesma conta refeita, como a PR fez (decidido na C1). **Buscar no trade** fica com o `gde-net`, que já busca no site público com os limites. **Telas e melhorias** são do Guia.
-- **Item copiado em português funciona:** o `item_lang.rs`, que a checagem de preço já usa, traduz o item antes.
+- **Item copiado em português funciona:** o `item/lang.rs`, que a checagem de preço já usa, traduz o item antes.
 - **Sem login, sem Python, sem espelho no OBS.**
 
 | Fase | O quê | Tamanho | Depende de |
@@ -78,7 +78,7 @@ o caminho único é o `mlua` (opção A)**, no Linux e no Windows; o `luajit` do
 
 **C2, primeiro pedaço (04/12/2026, sem teste no jogo):**
 
-- `gde-core/src/pob.rs`: o resumo da build salva (classe, ascendência, nível, os `PlayerStat` e `MinionStat`, o DPS do
+- `gde-core/src/pob/mod.rs`: o resumo da build salva (classe, ascendência, nível, os `PlayerStat` e `MinionStat`, o DPS do
   personagem e o dos lacaios), a versão do `manifest.xml` e o número com o milhar da interface. XML pelo `roxmltree` 0.20,
   que já vinha no projeto pelo SVG do iced.
 - `gde-platform/src/pob_paths.rs`: acha o PoB2 (Flatpak e Rusty PoB comum no Linux; o oficial e o Rusty PoB no Windows,
@@ -121,7 +121,7 @@ o caminho único é o `mlua` (opção A)**, no Linux e no Windows; o `luajit` do
   pedido (120 s para abrir o PoB2 e carregar a build, 30 s para o resto), fecha à força quando o prazo estoura, abre de
   novo depois de uma queda (refazendo o `open` e mandando a build junto com cada comparação), fecha depois de parado
   (`close_if_idle`) e guarda as últimas 50 linhas do stderr para explicar uma queda. No Windows, sem janela de console.
-- **`gde-core/src/pob.rs`** ganhou o resultado: o resumo da build vindo do motor, o antes e o depois de cada slot e a
+- **`gde-core/src/pob/mod.rs`** ganhou o resultado: o resumo da build vindo do motor, o antes e o depois de cada slot e a
   diferença de cada número.
 - **Testes:** um PoB2 de mentira (`crates/gde-pob/tests/pob-falso/`, um Lua pequeno com a mesma forma) cobre a cerca (ele
   tenta abrir o `Settings.xml` de mentira, um arquivo fora da pasta, gravar, apagar, renomear e o `require` de um `.lua`
@@ -175,15 +175,15 @@ em 04/12/2026 ("Sim, aprovado"): a C3 está feita**, e o desenho vai para o Rust
 **C4 e C5 feitas em 05/12/2026** (ramo `comparador-c4-c5`, a pedido: "pode iniciar o desenvolvimento da c4 e c5"; a C6,
 conferir no jogo, é do mantenedor):
 
-- **C4, o comparador:** a regra do veredito em `gde-core/src/pob_verdict.rs` (as 4 faixas, os limiares numa tabela só); o
+- **C4, o comparador:** a regra do veredito em `gde-core/src/pob/verdict.rs` (as 4 faixas, os limiares numa tabela só); o
   card na janela de preço (`overlays/pob_card.rs`; o mesmo lugar e o mesmo jeito de fechar; a tecla de novo no mesmo item
   mostra o outro slot); o atalho `hotkeys.pobCompare` (copia com Ctrl+Alt+C, e o `pob::plain_item_text` deixa o texto como
   o do Ctrl+C); o popup com "Na sua build" (Comparar no PoB2, Buscar upgrade); a aba PoB2 entre Craft e Economia, com as
   subabas Comparar (a pasta, as builds, o resumo e o "Testar um item" com o desenho do card) e Buscar upgrade. O item em
-  português passa pelo `item_lang`, e as linhas que o PoB2 não leu são contadas no card. **Ficou para depois:** a
+  português passa pelo `item::lang`, e as linhas que o PoB2 não leu são contadas no card. **Ficou para depois:** a
   configuração da build (Item set, Tree set, Loadout), os perfis com o código Base64 e o `pobb.in`.
 - **C5, a busca de upgrades:** o motor calcula os pesos do slot com o `TradeQueryGenerator` do próprio PoB2, pilotado sem
-  tela (`gde-pob/src/lua/busca.lua`); `gde-core/src/pob_upgrade.rs` monta a busca, corta e afrouxa; `gde-net/src/batch.rs`
+  tela (`gde-pob/src/lua/busca.lua`); `gde-core/src/pob/upgrade.rs` monta a busca, corta e afrouxa; `gde-net/src/batch.rs`
   faz o lote com paciência; `gde-ui/src/upgrade_search.rs` junta motor, site e motor numa thread; a subaba segue o canvas.
 - **Medido no site em 05/12/2026 (cerca de 10 buscas, nenhum 429):** **sem login, o site recusa o grupo de pesos** ("Query is
   too complex... Logging in will increase this limit") com 33, 16, 12 e até 6 modificadores. A busca anônima vai então com
@@ -961,8 +961,8 @@ presets, vários slots, testar item colado, entrada pela omnikey), item copiado 
 | Precisa | Já existe | Onde |
 | --- | --- | --- |
 | Copiar o item sob o mouse com uma tecla, só com o jogo em foco | A omnikey | `gde-platform` (`copy_item`), `gde-ui/src/ingame.rs` |
-| Item de cliente em português em inglês | A tradução da checagem de preço (856 de 858 linhas acham o modificador) | `gde-core/src/item_lang.rs` |
-| Ler o item copiado | O leitor de item | `gde-core/src/item.rs` |
+| Item de cliente em português em inglês | A tradução da checagem de preço (856 de 858 linhas acham o modificador) | `gde-core/src/item/lang.rs` |
+| Ler o item copiado | O leitor de item | `gde-core/src/item/mod.rs` |
 | Buscar e baixar anúncios no site público | O cliente do trade, com os limites lidos dos cabeçalhos, cache e lista fechada de hosts | `gde-net/src/trade.rs`, `gate.rs` |
 | Preço em divine | Os preços do poe.ninja, já baixados | `gde-net/src/trade.rs` (`NinjaPrices`) |
 | Avisar atalho repetido | Os conflitos de atalho | `gde-core/src/hotkeys.rs` |
@@ -1208,7 +1208,7 @@ item mostra o outro slot. A lista de textos é o [Apêndice B](#apêndice-b--os-
 
 - [x] A regra do veredito no `gde-core`: números antes/depois por slot → faixa, motivos e alertas (resistência abaixo do
       máximo, requisito não atendido, linhas do item não lidas). Limiares numa tabela só.
-- [x] Item em português pelo `item_lang.rs`, com as linhas não traduzidas contadas e mostradas no card.
+- [x] Item em português pelo `item/lang.rs`, com as linhas não traduzidas contadas e mostradas no card.
 - [x] O card no `--overlays` (pelo `wire.rs`), com o desenho da C3: mora na janela de preço (o mesmo lugar e o mesmo jeito
       de fechar), em vez de um overlay novo.
 - [x] A entrada escolhida na C3. Uma tecla do jogador = uma ação: copiar o item é a única ação no jogo.
@@ -1808,7 +1808,7 @@ no código do PoB2 0.23.1 instalado.
 | Strength, Dexterity, Intelligence | Força, Destreza, Inteligência | `modificadores.tsv` ("+# to Strength" = "+# à Força") | encurtado; novo na tabela |
 | Exalted Orb, Divine Orb, Chaos Orb | Orbe Exaltado, Orbe Divino, Orbe do Caos | `GAME_WORDS` (de `names-pt.json`, `items`) | literal, já existe |
 | Corrupted | Corrompido | `price.corrupted` (o texto do site de trade) | já existe |
-| Body Armour, Helmet, Ring 1, Ring 2 (os slots) | Peitoral, Elmo, Anel 1, Anel 2 | o nome do slot vem do PoB2, em inglês (`gde-core/src/pob.rs`); em português, pela classe do item em `names-pt.json`, `classes` (Body Armours = Peitorais, Helmets = Elmos, Rings = Anéis) | o plural é literal; **o singular não foi conferido** |
+| Body Armour, Helmet, Ring 1, Ring 2 (os slots) | Peitoral, Elmo, Anel 1, Anel 2 | o nome do slot vem do PoB2, em inglês (`gde-core/src/pob/mod.rs`); em português, pela classe do item em `names-pt.json`, `classes` (Body Armours = Peitorais, Helmets = Elmos, Rings = Anéis) | o plural é literal; **o singular não foi conferido** |
 | Druid, Witch | — | a classe vem da build do PoB2, em inglês; o app hoje não a traduz | **não conferido**: o nome da classe em português |
 | DPS, EHP, Full DPS, Effective Hit Pool | — | o PoB2, que só tem inglês (`Classes/SkillsTab.lua` e `Classes/TradeQuery.lua`) | literal do PoB2; entre parênteses no texto em português |
 | Item set, Tree set, Loadout | — | os rótulos do PoB2 ("Item set:", "Tree set:", "Loadouts:"; `Modules/Build.lua`) | literal do PoB2, entre parênteses; o "Loadout" fica sem tradução |

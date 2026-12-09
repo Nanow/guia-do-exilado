@@ -34,14 +34,14 @@ quem monta o fluxograma de passos é o jogador.
 
 | Peça | Onde | Para o planejador |
 | --- | --- | --- |
-| As regras de cada material e presságio | `craft::apply` (`crates/gde-core/src/craft.rs`) | Simular uma receita ou uma estratégia milhares de vezes, com as mesmas regras da bancada |
+| As regras de cada material e presságio | `craft::apply` (`crates/gde-core/src/craft/mod.rs`) | Simular uma receita ou uma estratégia milhares de vezes, com as mesmas regras da bancada |
 | O que serve e o que não serve | `craft::why_not` | Saber, em cada passo, quais ações são possíveis |
 | A pool e os pesos | `craft::eligible_rows`, `pick_weighted` | A chance de cada modificador, com o iLvl, o nível mínimo das Greater e Perfect, o lado e as famílias que o item já tem |
 | O "tipo" de modificador | `craft::mod_type` | A unidade do alvo (é o que a estrela da aba Chances marca) |
 | O tier de cada linha | `craft::tier_map`, `tier_of` | O tier mínimo de cada alvo |
 | A chance exata por uso | `craft_odds::odds_for_targets` | A chance de acertar um alvo com uma moeda que põe um modificador só (Transmutation, Augmentation, Regal, Exalted, Chaos) |
 | "Usos em média" | `craft_odds::expected_tries` (1 ÷ chance) | O caso mais simples do planejador: repetir a mesma moeda até acertar |
-| Os preços | `craft_prices` (poe.ninja, oito categorias) | O preço em Exalted de cada material e presságio |
+| Os preços | `craft::prices` (poe.ninja, oito categorias) | O preço em Exalted de cada material e presságio |
 | O gerador de números com semente | `craft_bench::Rng` | Simulações que dão sempre o mesmo resultado (para os testes e para a tela não "pular") |
 | O histórico de 200 passos | `craft_bench::Bench` | Mostrar na bancada um exemplo de craft seguindo a estratégia |
 
@@ -201,7 +201,7 @@ dá certo) e, para cada passo, "**se der errado**" (a ação mais provável de s
 - **O ponto de partida é sempre o item colado** (pedido do mantenedor, 08/12/2026; não há escolha "Começar de"). Uma
   base branca começa do zero. Um item mágico ou raro já começado entra na situação em que está, e o planejador compara
   "continuar" com "recomeçar" numa base nova (sem valor, ou pelo preço digitado); o que já foi gasto nele não entra na
-  conta. O leitor do texto copiado já existe (`parse_item`, em `crates/gde-core/src/item.rs`): dá a classe, a raridade,
+  conta. O leitor do texto copiado já existe (`parse_item`, em `crates/gde-core/src/item/mod.rs`): dá a classe, a raridade,
   a base, o iLvl, os soquetes, os modificadores e se o item está corrompido; com Ctrl+Alt+C, o texto traz também os
   tiers.
 - **Item que não serve:** o corrompido só recomeça (as receitas partem de uma base nova da mesma base e iLvl); o único não
@@ -223,7 +223,7 @@ dá certo) e, para cada passo, "**se der errado**" (a ação mais provável de s
   na memória (`CraftPrices`) e nunca pede nada ao poe.ninja, nem a outro site. Toda conta nova (trocar um alvo, o preço
   da base, colar outro item) é feita com os mesmos preços, sem rede.
 - **Como os preços chegam** (no código desde 08/12/2026, a pedido do mantenedor): a bancada pede as oito categorias na
-  primeira abertura da aba Craft (`craft_prices` em `crates/gde-ui/src/app.rs`) e **renova a cada 30 min**, ao abrir a
+  primeira abertura da aba Craft (`craft_prices` em `crates/gde-ui/src/app/mod.rs`) e **renova a cada 30 min**, ao abrir a
   aba ou, com ela aberta e a janela à vista, sozinha; escondido na bandeja, não pede. As velhas valem até as novas
   chegarem. Cada categoria fica 30 min no cache em memória do `gde-net` (`ninja:<liga>:<categoria>`), dividido com a
   checagem de preço, a aba Economia e a busca de upgrade: o que outra tela pediu nesse tempo não sai de novo para a rede.
@@ -304,8 +304,8 @@ conta em ordem, então o resultado não muda com o número de núcleos. Mesmo ar
 
 ## 8. Onde fica no código e na tela
 
-- **`crates/gde-core/src/craft_plan.rs`**: os alvos, a checagem do impossível, o catálogo de receitas e a simulação. Na
-  implementação, o otimizador ficou à parte, em `craft_optimizer.rs`, e o leitor do item colado em `craft_paste.rs`. Sem
+- **`crates/gde-core/src/craft/plan.rs`**: os alvos, a checagem do impossível, o catálogo de receitas e a simulação. Na
+  implementação, o otimizador ficou à parte, em `craft/optimizer.rs`, e o leitor do item colado em `craft/paste.rs`. Sem
   iced e sem sistema, testável com `cargo test` (REGRAS, seção 8).
 - **`crates/gde-ui/src/screens/craft/`**: a tela. **Decidido em 08/12/2026: o planejador é uma subaba do Craft**, ao lado
   da bancada ("Bancada" e "Planejador"), com o mesmo controle das subabas da PoB2 (`widgets::segmented`), logo abaixo do

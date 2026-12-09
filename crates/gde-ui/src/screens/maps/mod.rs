@@ -12,7 +12,7 @@
 //! | `atlas` | Histórico: tempo e mortes por mapa |
 //!
 //! Como na aba Regex, cada vista é dona do seu estado e nenhuma grava nem fala com o sistema: devolvem uma
-//! [`Action`] e a raiz faz. As regras são do `gde-core` (`maps`, `map_profiles`).
+//! [`Action`] e a raiz faz. As regras são do `gde-core` (`maps` e `maps::profiles`).
 
 mod atlas;
 mod criteria;
@@ -25,7 +25,7 @@ use iced::widget::{button, column, container, row, scrollable, stack, text, Colu
 use iced::{Alignment, Color, Element, Length, Padding};
 
 use gde_core::config::AppConfig;
-use gde_core::map_profiles::{self, Kind};
+use gde_core::maps::profiles::{self as map_profiles, Kind};
 use gde_core::maps::SearchOptions;
 use gde_core::{Dictionary, GameView};
 

@@ -47,7 +47,7 @@ alarme (`gde-platform/src/sound.rs`); e, no atualizador, o **próprio** app novo
 
 **3. Tela: sem captura e sem OCR.** Nenhum `GetImage` do X11, `screencopy` do Wayland, portal de captura (`Screenshot`,
 `ScreenCast`) ou biblioteca de OCR. O único `window::screenshot` fotografa a **própria** janela do Guia, no modo captura
-(`GDE_SNAPSHOT_DIR`, `gde-ui/src/app.rs:1619`), e o desenho sem janela de `gde-ui/src/overlays/headless.rs` desenha os overlays
+(`GDE_SNAPSHOT_DIR`, `gde-ui/src/app/start.rs`), e o desenho sem janela de `gde-ui/src/overlays/headless.rs` desenha os overlays
 do próprio app, nos testes e nos exemplos. Do X11 o app lê só propriedades da janela da frente, a posição do mouse e quais
 modificadores estão apertados (`gde-platform/src/linux/focus.rs:253`, `:306` e `:314`); o `x11rb` entra só com as extensões
 `randr` (monitores) e `xfixes` (aviso de cópia), sem nenhuma que leia imagem (`Cargo.toml`).
@@ -60,19 +60,19 @@ modificadores estão apertados (`gde-platform/src/linux/focus.rs:253`, `:306` e 
   (`:225`). Não há outra: o `key_tap` e o `ctrl_tap`, que nada chamava, saíram em 02/12/2026.
 - Todas passam por `com_o_jogo_em_foco` (`gde-platform/src/linux/mod.rs:113`): sem o PoE 2 na frente, recusam e deixam uma
   linha no `debug.log`.
-- Quem dispara é um atalho do jogador (evdev ou `--acao`) ou uma escolha num menu do Guia (`app.rs:1554` a `:1584` e
-  `:1066` a `:1071`). O relógio (`InGame::tick`, `gde-ui/src/ingame.rs:665`) só termina uma sequência que o jogador começou —
+- Quem dispara é um atalho do jogador (evdev ou `--acao`) ou uma escolha num menu do Guia (os `Message::Outside` de
+  `gde-ui/src/app/update.rs` e o `App::overlay_event`, em `app/overlay_sync.rs`). O relógio (`InGame::tick`, `gde-ui/src/ingame.rs:665`) só termina uma sequência que o jogador começou —
   espera o foco voltar ao jogo e a área de transferência chegar ao X11 — e nunca começa uma. Nada dispara pelo log, pelo
   tempo ou por algo na tela.
 - Uma de cada vez: a omnikey tem trava contra a tecla segurada (`keyboard.rs:115`); a checagem de preço ignora a repetição
-  enquanto a cópia não chega (`ingame.rs:399`, `app.rs:801`); macros e buscas, uma por vez (`ingame.rs:517` e `:562`).
+  enquanto a cópia não chega (`ingame.rs:399`, `App::price_key` em `app/trade.rs`); macros e buscas, uma por vez (`ingame.rs:517` e `:562`).
 - Macro de chat: só a primeira linha do texto, até o limite do chat (`gde-core/src/macros.rs:117`).
 - Modo evdev: a repetição automática do kernel é descartada, os modificadores são comparados de forma exata e o atalho só
   passa com o jogo em foco (`gde-platform/src/linux/hotkeys.rs:107` a `:124`); o teclado virtual do próprio Guia nunca é
   ouvido (`:131`); nenhum `EVIOCGRAB` (só citado num comentário). Os atalhos que valem fora do jogo (`prev`, `next`,
   `pause`, `toggleHud`, `gde-platform/src/platform.rs:301`) não mandam tecla nenhuma.
-- ESC segurado (modo evdev): abre o Guia depois de 250 ms e não devolve tecla ao jogo, que já a recebeu (`app.rs:2217` e
-  `:2226`). O app em Electron repassava o ESC; este não.
+- ESC segurado (modo evdev): abre o Guia depois de 250 ms e não devolve tecla ao jogo, que já a recebeu (`bridge_hotkeys`, em
+  `gde-ui/src/machine.rs`). O app em Electron repassava o ESC; este não.
 - Menus rápidos: pegam o teclado só enquanto estão à vista, só entendem as teclas do menu, e a tecla segurada não escolhe
   de novo — só as setas repetem (`gde-ui/src/overlays/stage.rs:518` e `:969`).
 - Janela de preço (06/12/2026): pega o teclado só enquanto o campo de número está aberto (o jogador clicou no número, na
@@ -120,7 +120,7 @@ mais uma vez, 160 ms depois (`ingame.rs:301`): são até duas leituras por tecla
 
 **O Colar do Planejador do Craft (08/12/2026).** A subaba Planejador lê a área de transferência por outro caminho: o
 botão Colar ou o `Ctrl+V` com a **janela do Guia em foco** (não o jogo) leem o texto uma vez, pelo próprio iced
-(`iced::clipboard::read`, `craft_action` em `gde-ui/src/app.rs`). É uma leitura por clique ou tecla do jogador, sem nada
+(`iced::clipboard::read`, `craft_action` em `gde-ui/src/app/update.rs`). É uma leitura por clique ou tecla do jogador, sem nada
 que leia sozinho, sem tecla mandada ao jogo e sem o leitor da plataforma (que só lê com o jogo em foco). O texto fica só
 na memória da tela, não vai para o `debug.log`, para a config nem para a rede; o que não é item é recusado com um aviso.
 
@@ -138,7 +138,7 @@ Nenhum viola o texto das regras, mas são os mais próximos do limite.
    checklist aceita o site de trade "como o Exiled Exchange 2 faz". O User-Agent identifica o app, sem e-mail de contato (a
    regra do contato vale para a API OAuth, que o app não usa).
 4. **Pedidos automáticos de dados públicos**, sem tecla do jogador: as listas do site, as ligas e os preços das moedas, 4 s
-   depois de abrir, se a checagem de preço estiver ligada (`app.rs:1301`); a última Release, 8 s depois de abrir e a cada
+   depois de abrir, se a checagem de preço estiver ligada (o `Message::Ready`, em `gde-ui/src/app/update.rs`); a última Release, 8 s depois de abrir e a cada
    6 h, se a checagem de atualização estiver ligada. Aceitos pelo autor em 29/11/2026. Diferença do app em Electron: os
    ícones das moedas vão dentro do app e não são mais pedidos.
 5. **Sem XWayland, o app assume o jogo em foco** (`gde-platform/src/platform.rs:115`): a tecla iria para a janela da frente,

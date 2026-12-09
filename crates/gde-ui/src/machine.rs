@@ -6,7 +6,7 @@
 //! também mora aqui, atrás de uma função que nos outros não faz nada: o que fazer antes de sair, a linha do ambiente no
 //! `debug.log`, os ajustes da janela que só um sistema tem.
 //!
-//! O Windows entrou pelas funções deste arquivo, sem mudar o `app.rs`.
+//! O Windows entrou pelas funções deste arquivo, sem mudar o `app/`.
 
 use std::path::Path;
 use std::sync::mpsc::{Receiver, Sender};

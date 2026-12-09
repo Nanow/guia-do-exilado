@@ -14,7 +14,7 @@ pub mod compare;
 mod look;
 pub mod upgrade;
 
-use iced::widget::{column, container, scrollable, Column};
+use iced::widget::{column, container, row, scrollable, Column};
 use iced::{Element, Length, Padding};
 
 use gde_core::config::AppConfig;
@@ -57,6 +57,8 @@ pub enum Message {
     Open(Sub),
     Compare(compare::Message),
     Upgrade(upgrade::Message),
+    /// O botão "Ajustes" do título: abre as Configurações › PoB2.
+    Settings,
 }
 
 /// O que a aba não resolve sozinha.
@@ -72,6 +74,8 @@ pub enum Action {
     Open(String),
     /// Leia a área de transferência para o "Testar um item" (o botão Colar).
     Paste,
+    /// Abra as Configurações › PoB2 (a pasta do PoB2 e a tecla).
+    Settings,
 }
 
 #[derive(Debug, Default)]
@@ -149,6 +153,7 @@ impl State {
                 compare::Action::Compare(text) => Action::Compare(text),
                 compare::Action::Open(url) => Action::Open(url),
                 compare::Action::Paste => Action::Paste,
+                compare::Action::Settings => Action::Settings,
                 compare::Action::Upgrade(slot) => {
                     self.sub = Sub::Upgrade;
                     self.upgrade.pick_slot(&slot);
@@ -165,6 +170,7 @@ impl State {
                 }
                 other => Action::Upgrade(other),
             },
+            Message::Settings => Action::Settings,
         }
     }
 
@@ -172,11 +178,17 @@ impl State {
     /// começar" (o canvas "PoB2 — interface aprimorada").
     pub fn view<'a>(&'a self, scene: Scene<'a>) -> Element<'a, Message> {
         let Scene { theme, dict, pace, config, closes_in, data } = scene;
-        let title = column![
-            look::heading(theme, dict.t("pob.title"), Fs::X2l),
-            look::say(theme, dict.t("pob.intro"), Fs::Md, tk::TEXT_2),
+        let title = row![
+            column![
+                look::heading(theme, dict.t("pob.title"), Fs::X2l),
+                look::say(theme, dict.t("pob.intro"), Fs::Md, tk::TEXT_2),
+            ]
+            .spacing(theme.px(4.0))
+            .width(Length::Fill),
+            widgets::settings_link(theme, dict.t("set.gear"), Message::Settings),
         ]
-        .spacing(theme.px(4.0));
+        .spacing(theme.px(16.0))
+        .align_y(iced::Alignment::Center);
         let mut page = Column::new().spacing(theme.px(16.0)).push(title);
         if self.compare.ready() {
             let tabs = widgets::segmented(

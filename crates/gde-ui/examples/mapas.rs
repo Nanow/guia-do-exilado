@@ -44,7 +44,7 @@ fn main() {
             map_profiles::set_min(&mut config.map_info, "rarity", 40);
             map_profiles::click_star(&mut config.map_info, "035", 1);
             map_profiles::create(&mut config.map_info, Kind::Risk, "Monge de gelo", "");
-            for section in ["criteria", "picker", "site", "catalog", "search", "details", "profiles", "manage", "atlas", "settings"] {
+            for section in ["criteria", "picker", "site", "catalog", "search", "details", "profiles", "manage", "atlas"] {
                 std::env::set_var("GDE_SECTION", section);
                 let screen = maps::State::from_env();
                 let scale = config.app_scale() as f32;

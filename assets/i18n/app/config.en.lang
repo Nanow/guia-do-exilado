@@ -2,21 +2,11 @@
 # Escrito à mão, como o pt-BR.lang/en.lang desta pasta. Uma chave mora num arquivo só (teste nenhuma_chave_do_porte_repetida).
 
 # ── sections ──
-set.about.sub = License, safety and the project's sources.
 set.group.window = Guide window
 set.esc.linux = Shows the app over the game. On Linux it only works in the mode that reads the keyboard (Hotkeys).
 
 # ── overlays ──
-set.group.feat = Settings of each feature
-set.feat.campaign = Guide, timer and HUD
-set.feat.campaign.d = Campaign → Settings: league start, optionals, timer pauses, what the HUD shows.
-set.feat.maps = {game:Waystone} and item popups
-set.feat.maps.d = Maps → Settings: the summary, neutral modifiers, the omnikey.
-set.feat.regex = Quick regex menu
-set.feat.regex.d = Regex → Settings: favorites only, close after choosing, paste into the vendor search.
-set.hudOpacity = HUD opacity
 set.hudOpacity.d = Lower makes the background more see-through. The text stays the same.
-set.overlays.keys = The regex and macro menus open with their hotkeys (Settings → Hotkeys).
 
 # ── game integration ──
 set.group.log = Client.txt
@@ -64,7 +54,7 @@ set.hk.fix.uinput = To fix it: load the module (sudo modprobe uinput) and create
 set.hk.recheck = Check again
 set.hk.unported = Hotkeys don't reach the Guide on this system yet
 set.hk.unported.d = For now the Guide only receives hotkeys on Linux. The keys on this screen stay in the config and start working once this system is supported.
-set.hk.nogame.linux = The Guide did not find the Path of Exile 2 window. If the game is open under another title (GeForce NOW, another client), type part of the title in Game integration → Game window title. With the game closed, this goes away by itself once it opens.
+set.hk.nogame.linux = The Guide did not find the Path of Exile 2 window. If the game is open under another title (GeForce NOW, another client), type part of the title in Settings → Game → Game window title. With the game closed, this goes away by itself once it opens.
 set.hk.conflict.title = Hotkeys on the same combination
 set.hk.conflict.linux = Only the first of each combination works. Change the key of one of them below.
 set.hk.clash = Same combination as: {names}
@@ -104,3 +94,77 @@ set.price.core.game = Prices below 1 {divine} are shown in this currency.
 # ── the header (!) ──
 alert.access = Heads up: the Guide has no access to the system keyboard. Click to see how to fix it.
 alert.hotkeys.linux = Heads up: some hotkeys conflict or did not register. Click to see which.
+
+# ── reorganization of 09/12/2026: each setting in one place ──
+set.menu.guide = The Guide
+set.menu.features = By feature
+set.sec.general = General
+set.sec.general.sub = Language, size and how the Guide window opens.
+set.sec.game = Game
+set.sec.game.sub = The league you play in and how the Guide follows your game.
+set.sec.hotkeys = Hotkeys
+set.sec.hotkeys.sub = The only place where keys change. They only work while PoE 2 is focused. Click the field and press a key; Esc clears.
+set.sec.overlays = Over the game
+set.sec.overlays.sub = What shows over the game, and the size of it all. Each one is set in its feature's section.
+set.sec.campaign = Campaign
+set.sec.campaign.sub = The campaign guide, the timer and the HUD over the game.
+set.sec.regex = Regex
+set.sec.regex.sub = The quick menu: near a vendor, press the key and pick a search.
+set.sec.items = Items and {game:waystones}
+set.sec.items.sub = The popups that open when you copy items and {game:waystones} in game.
+set.sec.pob = PoB2
+set.sec.pob.sub = The Path of Building 2 you installed, used by the PoB2 tab and the card over the game.
+set.sec.price = Price & trade
+set.sec.price.sub = The price check and the trade site searches.
+set.sec.tools = Tools
+set.sec.tools.sub = Alarms and chat commands.
+set.sec.about = About
+set.sec.about.sub = Version, updates, license and credits.
+set.back = ‹ Back to {tab}
+set.gear = Settings
+set.go = {name} ›
+set.keys = Keys
+set.keys.change = Change in Hotkeys ›
+set.hk.group.regex = Regex
+set.hk.group.items = Items and {game:waystones}
+set.hk.group.pob = PoB2
+set.hk.group.tools = Tools
+set.group.league = League
+set.league.d = Used by the price check, the Economy, the {game:waystone} search and the upgrade search.
+set.league.here = The league lives in Game, because the Economy and the {game:waystone} and upgrade searches use it too.
+set.group.ovAll = All overlays
+set.group.ovList = What shows over the game
+set.ov.itemPopup = Item popup
+set.ov.wayPopup = {game:Waystone} popup
+set.ov.regex.d = Opens with its key, near a vendor.
+set.ov.pob = PoB2 card
+set.ov.pob.d = Opens with its key, with the mouse over an item.
+set.ov.price = Price window
+set.ov.price.d = Opens with its keys, with the mouse over an item.
+set.ov.macros = Macro menu
+set.ov.macros.d = Opens with its key and sends the chosen command.
+set.ov.alarm = Alarm over the game
+set.ov.alarm.d = While an alarm is running.
+set.ov.notes = Notes show over the game when you pin them, on the note itself (Tools › Notes).
+set.st.on = on
+set.st.off = off
+set.st.system = system shortcut
+set.st.noKey = no key
+set.pob.group = Path of Building 2
+set.pob.found = Found
+set.pob.missing = Not found
+set.pob.none = The Guide did not find PoB2 on this computer.
+set.pob.foot = The Guide never opens PoB2's Settings.xml, where your login is kept.
+set.tools.sound.d = Plays when an alarm ends.
+set.tools.volume = Volume
+set.tools.test = Test the sound
+set.tools.foot = The macro menu commands are created and ordered in Tools › Macros. Notes are pinned over the game on the note itself.
+set.regex.foot = The order in My RegEx sets the menu numbers 1–9.
+tools.settingsMoved = Sound, volume and the alarm over the game are set in Settings.
+pob.folder.elsewhere = Is PoB2 in another folder?
+eco.viewLeague = View league
+eco.yourLeague = {league} · yours
+eco.changeLeague = Change your league…
+
+# ── the Game integration section became Game (09/12/2026) ──
+set.hk.nogame.d = Guia could not find the Path of Exile 2 window. If the game is already open, make sure it is in borderless windowed mode (not exclusive fullscreen) and, if you use GeForce NOW or another streaming service, type part of the window title in Settings → Game, field "Game window title". If the game is closed, just open it: the warning goes away by itself.

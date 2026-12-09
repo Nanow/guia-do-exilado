@@ -3,14 +3,13 @@
 //! O seletor de tempo, os alarmes que estão correndo, o cronômetro e os alarmes salvos, com o som e o widget
 //! por cima do jogo no rodapé. As contas são do `gde_core::tools`; quem guarda e toca é o [`Desk`].
 
-use iced::widget::{column, container, mouse_area, row, text, Column, Row, Space};
+use iced::widget::{column, container, mouse_area, row, text, Column, Row};
 use iced::{Element, Length, Padding};
 
 use gde_core::tools::{self as rules, AlarmState, Tools, MAX_MINUTES, PRESET_ICONS};
 use gde_core::{Dictionary, UiLang};
 
 use super::{bar, card, card_head, tool_icon, Ctx};
-use crate::motion::Pace;
 use crate::theme::{self as tk, Fs, Theme};
 use crate::tools_desk::Desk;
 use crate::widgets::{self, Icon};
@@ -51,6 +50,8 @@ pub enum Message {
     Volume(f64),
     Test,
     Overlay(bool),
+    /// O "Ajustes" do rodapé: abre as Configurações › Ferramentas.
+    Settings,
 }
 
 /// O alarme salvo em edição. `id` vazio = um novo.
@@ -192,10 +193,12 @@ impl State {
                 tools.overlay = on;
                 tools.overlay_closed = false;
             }),
+            // O rodapé leva às Configurações: quem abre é a aba ([`super::State::update`]).
+            Message::Settings => {}
         }
     }
 
-    pub fn view<'a>(&'a self, theme: Theme, dict: Dictionary, pace: Pace, lang: UiLang, desk: &'a Desk, now: f64) -> Element<'a, Message> {
+    pub fn view<'a>(&'a self, theme: Theme, dict: Dictionary, lang: UiLang, desk: &'a Desk, now: f64) -> Element<'a, Message> {
         let tools = &desk.tools;
         let new = self.new_alarm(theme, dict);
         let active = active(theme, dict, tools, now);
@@ -207,7 +210,7 @@ impl State {
                 .spacing(theme.px(14.0))
                 .into()
         };
-        column![top, presets, footer(theme, dict, pace, tools)].spacing(theme.px(14.0)).into()
+        column![top, presets, footer(theme, dict)].spacing(theme.px(14.0)).into()
     }
 
     fn new_alarm<'a>(&'a self, theme: Theme, dict: Dictionary) -> Element<'a, Message> {
@@ -406,35 +409,17 @@ fn active<'a>(theme: Theme, dict: Dictionary, tools: &'a Tools, now: f64) -> Ele
     card(theme, body)
 }
 
-fn footer<'a>(theme: Theme, dict: Dictionary, pace: Pace, tools: &'a Tools) -> Element<'a, Message> {
-    let mut volume = Row::new().spacing(theme.px(12.0)).align_y(iced::Alignment::Center);
-    if tools.sound {
-        volume = volume
-            .push(widgets::percent_stepper(theme, pace, 0.1..=1.0, 0.05, tools.volume, Message::Volume, Message::Volume(0.6)))
-            .push(widgets::small_btn(theme, dict.t("tools.test"), Message::Test, false));
-    }
+/// O rodapé: o som e o alarme por cima do jogo se ajustam nas Configurações › Ferramentas desde 09/12/2026. Aqui fica o
+/// aviso, com o caminho até lá.
+fn footer<'a>(theme: Theme, dict: Dictionary) -> Element<'a, Message> {
     card(
         theme,
-        column![
-            row![
-                container(widgets::check(theme, dict.t("tools.sound"), tools.sound, false, tk::TEXT, Message::Sound(!tools.sound)))
-                    .width(Length::Fixed(theme.px(160.0))),
-                volume,
-                Space::new().width(Length::Fill),
-            ]
-            .spacing(theme.px(12.0))
-            .align_y(iced::Alignment::Center),
-            widgets::check(
-                theme,
-                dict.t("tools.overlay"),
-                tools.overlay && !tools.overlay_closed,
-                false,
-                tk::TEXT,
-                Message::Overlay(!(tools.overlay && !tools.overlay_closed)),
-            ),
-            text(dict.t("tools.overlayHint")).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::MUTED),
+        row![
+            text(dict.t("tools.settingsMoved")).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::MUTED).width(Length::Fill),
+            widgets::settings_link(theme, dict.t("set.gear"), Message::Settings),
         ]
-        .spacing(theme.px(8.0)),
+        .spacing(theme.px(12.0))
+        .align_y(iced::Alignment::Center),
     )
 }
 

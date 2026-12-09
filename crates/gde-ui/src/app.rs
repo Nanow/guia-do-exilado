@@ -550,7 +550,12 @@ impl App {
                 self.start_watching();
                 self.settings.set_logs(poe_paths::find_client_logs());
             }
-            settings::Action::FindLogs => self.settings.set_logs(poe_paths::find_client_logs()),
+            settings::Action::FindLogs => {
+                self.settings.set_logs(poe_paths::find_client_logs());
+                // Jogo pede duas coisas (os arquivos do log e as ligas): uma de cada vez.
+                let next = self.settings.needs();
+                return self.settings_action(next);
+            }
             settings::Action::GameTitle => {
                 self.save();
                 let title = self.config.window.game_title.clone().unwrap_or_default();
@@ -566,24 +571,40 @@ impl App {
                     |answer| Message::Settings(settings::Message::Leagues(answer)),
                 );
             }
-            settings::Action::Open(feature) => return self.open_feature(feature),
+            settings::Action::Show => {
+                let next = self.settings.needs();
+                return Task::batch([update(self, Message::Go(Tab::Settings)), self.settings_action(next)]);
+            }
+            settings::Action::Back(origin) => return update(self, Message::Go(Self::tab_of(origin))),
             settings::Action::OpenProject => self.open_url(gde_net::updater::PROJECT_PAGE),
         }
         Task::none()
     }
 
-    /// Abre os Ajustes de outra aba, ou as próprias Configurações (vindo da Ajuda).
-    fn open_feature(&mut self, feature: settings::Feature) -> Task<Message> {
-        let (tab, inside) = match feature {
-            settings::Feature::Campaign => {
-                (Tab::Campaign, Some(Message::Campaign(campaign::Message::Show(campaign::View::Settings))))
-            }
-            settings::Feature::Maps => (Tab::Maps, Some(Message::Maps(maps::Message::Show(maps::View::Options)))),
-            settings::Feature::Regex => (Tab::Regex, Some(Message::Regex(regex::Message::Show(regex::View::Options)))),
-            settings::Feature::Settings => (Tab::Settings, None),
-        };
-        let shown = inside.map_or_else(Task::none, |message| update(self, message));
-        Task::batch([shown, update(self, Message::Go(tab))])
+    /// O botão "Ajustes" de uma aba: abre as Configurações na seção dela, com o "‹ Voltar para {aba}".
+    fn open_settings(&mut self, origin: settings::Origin) -> Task<Message> {
+        let next = self.settings.open(origin.section(), Some(origin));
+        Task::batch([update(self, Message::Go(Tab::Settings)), self.settings_action(next)])
+    }
+
+    /// A seção PoB2 das Configurações mostra o PoB2 achado: se ninguém procurou ainda (a aba PoB2 nunca abriu),
+    /// procura agora, para a seção não dizer "não encontrado" sem ter olhado.
+    fn scan_pob_for_settings(&mut self) {
+        if self.tab == Tab::Settings && self.settings.section() == settings::Section::Pob {
+            self.pob.ensure_scanned(&self.config);
+        }
+    }
+
+    /// A aba de onde as Configurações foram abertas.
+    const fn tab_of(origin: settings::Origin) -> Tab {
+        match origin {
+            settings::Origin::Campaign => Tab::Campaign,
+            settings::Origin::Regex => Tab::Regex,
+            settings::Origin::Maps => Tab::Maps,
+            settings::Origin::Pob => Tab::Pob,
+            settings::Origin::Tools => Tab::Tools,
+            settings::Origin::Economy => Tab::Economy,
+        }
     }
 
     /// As cotações do gasto da bancada de Craft: as oito categorias do poe.ninja, na liga da checagem de preço (vazia =
@@ -1800,12 +1821,20 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 // A lista da rota nasce de novo, no topo: a etapa de agora volta a ser procurada.
                 app.campaign.reopened();
             }
+            // O "‹ Voltar para {aba}" só vale enquanto o jogador não sai das Configurações por outro caminho.
+            if tab != Tab::Settings {
+                app.settings.forget_origin();
+            }
             // As capas dos guias e as imagens das builds abrem fora da interface, na primeira visita; a Economia pede
             // as ligas e os preços na primeira vez que abre (o `ngOnInit` do app em Electron).
             let opened = match tab {
                 Tab::Guides => app.guides.load_art().map(Message::Guides),
                 Tab::Builds => app.builds.load_art().map(Message::Builds),
                 Tab::Economy => update(app, Message::Economy(economy::Message::Opened)),
+                Tab::Settings => {
+                    app.scan_pob_for_settings();
+                    Task::none()
+                }
                 Tab::Pob => {
                     app.pob.opened(&app.config);
                     Task::none()
@@ -1849,13 +1878,21 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         // é a raiz. É só isto que cada tela nova acrescenta aqui.
         // O cartão do atualizador nas Configurações é o mesmo atualizador da barra de estado.
         Message::Settings(settings::Message::Updates(message)) => update(app, Message::Updates(message)),
+        // A pasta do PoB2 e os alarmes moram nas Configurações, mas o estado é das abas: o pedido segue para elas.
+        Message::Settings(settings::Message::Pob(folder)) => {
+            update(app, Message::Pob(pob::Message::Compare(folder.message())))
+        }
+        Message::Settings(settings::Message::Alarm(message)) => update(app, Message::Tools(tools::Message::Alarms(message))),
         Message::Settings(message) => {
             let action = app.settings.update(message, &mut app.config);
+            app.scan_pob_for_settings();
             let task = app.settings_action(action);
             // O idioma do jogo muda os termos do jogo nos textos da própria janela.
             app.sync_dict();
-            // Idioma, animações, tamanho, ligar e desligar: os overlays seguem o ajuste na hora.
+            // Idioma, animações, tamanho, ligar e desligar: os overlays seguem o ajuste na hora; o HUD também (os
+            // ajustes da Campanha e das buscas do vendedor moram aqui desde 09/12/2026).
             app.refresh_ingame();
+            app.sync_hud();
             task
         }
         Message::Regex(message) => {
@@ -1867,6 +1904,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                     app.sync_hud();
                 }
                 regex::Action::Copy(text) => return app.copy(text),
+                regex::Action::Settings => return app.open_settings(settings::Origin::Regex),
             }
             Task::none()
         }
@@ -1882,6 +1920,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 maps::Action::Search(options) => app.map_log.set_search(options),
                 maps::Action::ClearRuns => app.map_log.clear(),
                 maps::Action::Trade => return app.map_trade(),
+                maps::Action::Settings => return app.open_settings(settings::Origin::Maps),
             }
             Task::none()
         }
@@ -1908,6 +1947,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             match app.economy.update(message, &mut app.config) {
                 economy::Action::None => {}
                 economy::Action::Load(loads) => return economy::load(&app.net, loads).map(Message::Economy),
+                economy::Action::Settings => return app.open_settings(settings::Origin::Economy),
                 economy::Action::Open(address) => {
                     if let Err(err) = system::open_url(&address) {
                         app.log.line(&format!("não deu para abrir a página do poe.ninja: {err}"));
@@ -1928,6 +1968,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             match app.tools.update(message, ctx) {
                 tools::Action::None => {}
                 tools::Action::SaveConfig => app.save(),
+                tools::Action::Settings => return app.open_settings(settings::Origin::Tools),
             }
             Task::none()
         }
@@ -2009,14 +2050,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                         app.log.line(&format!("não deu para abrir a pasta das planilhas: {err}"));
                     }
                 }
-                campaign::Action::Setting(message) => {
-                    match campaign::options::update(message, &mut app.config) {
-                        campaign::options::Outcome::Save => app.save(),
-                        campaign::options::Outcome::ResetHud => app.reset_hud(),
-                    }
-                    // Ligar, desligar e mudar o HUD vale na hora.
-                    app.refresh_ingame();
-                }
+                campaign::Action::Settings => return app.open_settings(settings::Origin::Campaign),
             }
             app.sync_hud();
             app.follow()
@@ -2082,6 +2116,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             }
             // O Colar do "Testar um item": **uma** leitura da área de transferência pela janela do Guia, que está em foco
             // porque o clique veio dela (como o Colar do Craft).
+            pob::Action::Settings => app.open_settings(settings::Origin::Pob),
             pob::Action::Paste => iced::clipboard::read()
                 .map(|text| Message::Pob(pob::Message::Compare(pob::compare::Message::Pasted(text)))),
         },
@@ -2210,6 +2245,9 @@ fn main_view(app: &App) -> Element<'_, Message> {
                 game_open: app.game_open,
                 updates: Some(&app.updates),
                 data: Some(app.progress.data()),
+                focus_detection: app.timer_env().focus_detection,
+                pob: Some(&app.pob.compare),
+                tools: Some(&app.desk.tools),
             };
             app.settings.view(theme, dict, pace, &app.config, facts).map(Message::Settings)
         }
@@ -3004,31 +3042,68 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Os Ajustes da Campanha mexem na mesma config das Configurações, e o HUD acompanha na hora.
+    /// Os ajustes da Campanha (nas Configurações › Campanha desde 09/12/2026) valem na hora: o HUD acompanha.
     #[test]
     fn os_ajustes_da_campanha_valem_na_hora() {
         let (mut app, palco, dir) = app_jogando("ajustes-campanha");
         let manda = |app: &mut App, message| {
-            let _ = update(app, Message::Campaign(campaign::Message::Setting(message)));
+            let _ = update(app, Message::Settings(settings::Message::Campaign(message)));
         };
-        manda(&mut app, campaign::options::Message::Opacity(0.5));
+        manda(&mut app, settings::campaign::Message::Opacity(0.5));
         assert_eq!(palco.visto().unwrap().snap.opacity, 0.5);
-        manda(&mut app, campaign::options::Message::Hud(false));
+        assert_eq!(app.store.read().unwrap()["hud"]["opacity"], 0.5);
+        manda(&mut app, settings::campaign::Message::Hud(false));
         assert!(palco.visto().is_none());
         assert_eq!(app.store.read().unwrap()["hud"]["enabled"], false);
-        manda(&mut app, campaign::options::Message::Hud(true));
-        manda(&mut app, campaign::options::Message::ResetHud);
+        manda(&mut app, settings::campaign::Message::Hud(true));
+        manda(&mut app, settings::campaign::Message::ResetHud);
         assert!(app.store.read().unwrap()["hud"]["pos"].is_object());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// A opacidade do HUD também se muda em Configurações → Overlays: grava e o HUD acompanha na hora.
+    /// O "Ajustes" de cada aba abre a seção dela nas Configurações, e o "‹ Voltar" devolve à aba. A pasta do PoB2 e os
+    /// alarmes, que se ajustam lá, mexem no estado das abas.
     #[test]
-    fn a_opacidade_pelas_configuracoes_vale_na_hora() {
-        let (mut app, palco, dir) = app_jogando("opacidade-config");
-        let _ = update(&mut app, Message::Settings(settings::Message::SetHudOpacity(0.6)));
-        assert_eq!(palco.visto().unwrap().snap.opacity, 0.6);
-        assert_eq!(app.store.read().unwrap()["hud"]["opacity"], 0.6);
+    fn o_ajustes_de_cada_aba_abre_a_secao_e_volta() {
+        let (mut app, dir) = app_de_teste("ajustes-das-abas");
+        let casos = [
+            (Tab::Campaign, Message::Campaign(campaign::Message::Settings), settings::Section::Campaign),
+            (Tab::Regex, Message::Regex(regex::Message::Settings), settings::Section::Regex),
+            (Tab::Maps, Message::Maps(maps::Message::Settings), settings::Section::Items),
+            (Tab::Pob, Message::Pob(pob::Message::Settings), settings::Section::Pob),
+            (Tab::Tools, Message::Tools(tools::Message::Settings), settings::Section::Tools),
+            (Tab::Economy, Message::Economy(economy::Message::ChangeLeague), settings::Section::Game),
+        ];
+        for (tab, ajustes, secao) in casos {
+            let _ = update(&mut app, Message::Go(tab));
+            let _ = update(&mut app, ajustes);
+            assert_eq!((app.tab, app.settings.section()), (Tab::Settings, secao), "{tab:?}");
+            assert!(app.settings.origin().is_some());
+            let _ = main_view(&app);
+            ajuste(&mut app, settings::Message::Back);
+            assert_eq!(app.tab, tab, "o Voltar devolve à aba");
+        }
+        // Saindo por outro caminho, o Voltar some.
+        let _ = update(&mut app, Message::Campaign(campaign::Message::Settings));
+        let _ = update(&mut app, Message::Go(Tab::Craft));
+        let _ = update(&mut app, Message::Go(Tab::Settings));
+        assert!(app.settings.origin().is_none());
+        // O rodapé dos alarmes também leva às Configurações › Ferramentas.
+        let _ = update(&mut app, Message::Tools(tools::Message::Alarms(tools::alarms::Message::Settings)));
+        assert_eq!((app.tab, app.settings.section()), (Tab::Settings, settings::Section::Tools));
+
+        // A seção PoB2 procura o PoB2 ao abrir, mesmo com a aba PoB2 nunca aberta: não diz "não encontrado" sem olhar.
+        let (mut nova, outra) = app_de_teste("ajustes-pob-sem-aba");
+        let _ = update(&mut nova, Message::Go(Tab::Settings));
+        assert!(!nova.pob.compare.scanned());
+        ajuste(&mut nova, settings::Message::SetSection(settings::Section::Pob));
+        assert!(nova.pob.compare.scanned());
+        let _ = std::fs::remove_dir_all(&outra);
+
+        // O som dos alarmes, mudado nas Configurações, vai para o estado da aba Ferramentas.
+        let antes = app.desk.tools.sound;
+        ajuste(&mut app, settings::Message::Alarm(tools::alarms::Message::Sound(!antes)));
+        assert_eq!(app.desk.tools.sound, !antes);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -3474,17 +3549,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// As Configurações levam aos Ajustes de cada aba, a Ajuda leva aos atalhos, e a tecla capturada e o
-    /// modo dos atalhos vão para o arquivo.
+    /// A Ajuda leva aos atalhos, e a tecla capturada e o modo dos atalhos vão para o arquivo.
     #[test]
     fn as_configuracoes_levam_aos_ajustes_e_gravam_os_atalhos() {
         let (mut app, dir) = app_de_teste("configuracoes-5c");
-        ajuste(&mut app, settings::Message::Open(settings::Feature::Maps));
-        assert_eq!(app.tab, Tab::Maps);
-        ajuste(&mut app, settings::Message::Open(settings::Feature::Campaign));
-        assert_eq!(app.tab, Tab::Campaign);
-        ajuste(&mut app, settings::Message::Open(settings::Feature::Regex));
-        assert_eq!(app.tab, Tab::Regex);
 
         ajuste(&mut app, settings::Message::Help(true));
         assert!(app.settings.help_open());
@@ -4272,7 +4340,7 @@ mod tests {
         let arrastado = palco.visto().unwrap().place;
         assert_eq!((arrastado.x, arrastado.y), (3, 5));
 
-        ajuste(&mut app, settings::Message::ResetHudPosition);
+        ajuste(&mut app, settings::Message::Campaign(settings::campaign::Message::ResetHud));
         let fabrica = overlay::default_hud_position(app.screen, 1.0);
         let agora = palco.visto().unwrap().place;
         assert_eq!((agora.x, agora.y), (fabrica.x, fabrica.y), "muda na hora");

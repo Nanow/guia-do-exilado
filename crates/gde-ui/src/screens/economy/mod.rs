@@ -68,6 +68,8 @@ pub enum Message {
     Loaded { generation: u64, kind: String, quiet: bool, result: Result<Option<NinjaPrices>, NetError> },
     Mode(Mode),
     League(String),
+    /// O "Mudar a sua liga…" da lista: a liga da checagem de preço mora nas Configurações › Jogo.
+    ChangeLeague,
     Refresh,
     Show(View),
     /// O botão de favoritos ao lado da busca: liga e desliga a vista.
@@ -92,6 +94,8 @@ pub enum Action {
     Load(Vec<Load>),
     /// Abrir a página do item no poe.ninja.
     Open(String),
+    /// Abrir as Configurações › Jogo, onde fica a sua liga.
+    Settings,
 }
 
 #[derive(Debug)]
@@ -342,6 +346,7 @@ impl State {
                 self.mode = mode;
                 Action::None
             }
+            Message::ChangeLeague => Action::Settings,
             Message::League(id) => {
                 if id == self.league {
                     return Action::None;
@@ -468,6 +473,40 @@ impl State {
         .into()
     }
 
+    /// A sua liga: a da checagem de preço (`price.league`) ou, sem ela, a corrente (o "automático").
+    fn your_league<'s>(&'s self, config: &'s AppConfig) -> &'s str {
+        let saved = config.price.league.as_str();
+        if !saved.is_empty() && self.leagues.iter().any(|league| league.id == saved) {
+            saved
+        } else {
+            &self.suggested
+        }
+    }
+
+    /// "Ver liga": a Economia mostra qualquer liga sem mexer na sua; a sua vem marcada e, no fim, o caminho até as
+    /// Configurações › Jogo, onde ela muda.
+    fn league_options(&self, scene: &Scene<'_>) -> Vec<Named> {
+        let yours = self.your_league(scene.config);
+        let mut options: Vec<Named> = self
+            .leagues
+            .iter()
+            .map(|league| Named {
+                id: league.id.clone(),
+                label: if league.id == yours {
+                    scene.dict.tp("eco.yourLeague", &[("league", &league.text)])
+                } else {
+                    league.text.clone()
+                },
+            })
+            .collect();
+        options.push(Named { id: CHANGE_LEAGUE.into(), label: scene.dict.t("eco.changeLeague") });
+        options
+    }
+
+    fn current_league(&self, scene: &Scene<'_>) -> Option<Named> {
+        self.league_options(scene).into_iter().find(|option| option.id == self.league)
+    }
+
     /// As duas vistas, a liga e o "Atualizar".
     fn head<'a>(&'a self, scene: &Scene<'a>) -> Element<'a, Message> {
         let Scene { theme, dict, pace, .. } = *scene;
@@ -506,12 +545,18 @@ impl State {
         });
         let mut right = Row::new().spacing(theme.px(10.0)).align_y(Alignment::Center);
         if !self.leagues.is_empty() {
-            let options: Vec<Named> =
-                self.leagues.iter().map(|league| Named { id: league.id.clone(), label: league.text.clone() }).collect();
-            let current = options.iter().find(|option| option.id == self.league).cloned();
             right = right
-                .push(widgets::eyebrow(theme, &dict.t("eco.league")))
-                .push(widgets::select(theme, options, current, |option: Named| Message::League(option.id)));
+                .push(widgets::eyebrow(theme, &dict.t("eco.viewLeague")))
+                .push(widgets::select(theme, self.league_options(scene), self.current_league(scene), |option: Named| {
+                    if option.id == CHANGE_LEAGUE {
+                        Message::ChangeLeague
+                    } else {
+                        Message::League(option.id)
+                    }
+                }));
+        } else {
+            // Sem a lista (a rede falhou), o caminho até a sua liga continua à mão.
+            right = right.push(widgets::accent_link(theme, dict.t("eco.changeLeague"), Message::ChangeLeague));
         }
         let refresh = (!self.busy()).then_some(Message::Refresh);
         right = right.push(widgets::tool(theme, Icon::Reset, tk::TEXT_2, dict.t("eco.refresh"), refresh));
@@ -917,6 +962,10 @@ impl State {
     }
 }
 
+/// O id da última opção de "Ver liga", que não é liga: abre as Configurações › Jogo. Nenhuma liga do site tem um id
+/// assim (começa com um caractere de controle).
+const CHANGE_LEAGUE: &str = "\u{1}settings";
+
 /// Uma opção de lista: o id e o que aparece.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Named {
@@ -1161,6 +1210,27 @@ mod testes {
         outra.update(Message::Opened, &mut config);
         outra.update(Message::Leagues(Ok(leagues())), &mut config);
         assert_eq!(outra.league, "Runes of Aldur");
+    }
+
+    /// "Ver liga" só muda o que a Economia mostra: a sua liga continua a da checagem de preço, e "Mudar a sua liga…"
+    /// leva às Configurações sem trocar a liga à vista.
+    #[test]
+    fn ver_outra_liga_nao_muda_a_sua() {
+        let (mut state, mut config) = (State::default(), config());
+        aberta(&mut state, &mut config);
+        assert_eq!(state.your_league(&config), "Runes of Aldur", "sem liga gravada, a sua é a corrente");
+        state.update(Message::League("Standard".into()), &mut config);
+        assert_eq!((state.league.as_str(), config.price.league.as_str()), ("Standard", ""));
+        assert!(matches!(state.update(Message::ChangeLeague, &mut config), Action::Settings));
+        assert_eq!(state.league, "Standard");
+        config.price.league = "Standard".into();
+        assert_eq!(state.your_league(&config), "Standard");
+        assert!(!state.leagues.iter().any(|league| league.id == CHANGE_LEAGUE));
+        for lang in UiLang::ALL {
+            let dict = Dictionary::new(lang);
+            assert!(dict.tp("eco.yourLeague", &[("league", "Standard")]).contains("Standard"));
+            assert!(dict.has("eco.viewLeague") && dict.has("eco.changeLeague"));
+        }
     }
 
     #[test]

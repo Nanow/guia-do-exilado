@@ -1,13 +1,18 @@
-//! Sobre e créditos: o nome, o autor público, a licença, a segurança, as fontes e os avisos de marca e de cópia.
+//! Sobre: a versão e as atualizações (que até 09/12/2026 eram a seção Versão), o nome, o autor público, a licença, a
+//! segurança, as fontes e os avisos de marca e de cópia.
 //!
 //! Tudo em texto, **sem link nenhum** (fora do escopo: docs/MIGRACAO_RUST.md): o botão "Open source · MIT" do app em
 //! Electron abria o repositório e vira só a licença escrita; as fontes aparecem com o nome e o que cada uma deu ao
 //! projeto. O aviso de copyright do Exile-UI fica, porque a licença MIT dele pede.
+//!
+//! O atualizador mora em `crate::updates`, com uma `view` própria: esta seção desenha o cartão dele em
+//! [`update_slot`], e o clique volta como `Message::Updates`, que a raiz atende (é o mesmo atualizador da barra de
+//! estado e do relógio de 6 h).
 
-use iced::widget::{column, row, Column};
+use iced::widget::{column, row, Column, Space};
 use iced::{Alignment, Element};
 
-use super::{Message, Scene};
+use super::{Message, Scene, Section};
 use crate::theme::{self as tk, Fs};
 use crate::widgets::{self, Icon};
 
@@ -56,7 +61,40 @@ pub(super) fn view<'a>(scene: Scene<'a>) -> Element<'a, Message> {
         super::note(theme, dict.t("about.ggg"), tk::MUTED),
         super::note(theme, dict.t("set.about.exileui"), tk::MUTED),
     ];
-    super::sheet(theme, vec![top.into(), safety.into(), credits.into(), legal.into()])
+    super::sheet(
+        theme,
+        vec![super::head(scene, Section::About), version(scene), update_slot(scene), top.into(), safety.into(), credits.into(), legal.into()],
+    )
+}
+
+/// A versão instalada e a busca automática de atualização.
+fn version<'a>(scene: Scene<'a>) -> Element<'a, Message> {
+    let Scene { theme, dict, pace, config, facts, .. } = scene;
+    let auto = widgets::switch_row(
+        theme,
+        pace,
+        dict.t("set.upd.auto"),
+        Some(dict.t("set.upd.auto.d")),
+        config.updates.auto_check,
+        Message::SetAutoCheck,
+    );
+    let current = widgets::setting_row(
+        theme,
+        dict.tp("set.upd.version", &[("v", facts.version)]),
+        None,
+        super::say(theme, dict.t("set.upd.port"), Fs::Sm, tk::MUTED),
+    );
+    super::group(theme, dict.t("set.updates"), vec![current, auto]).into()
+}
+
+/// O cartão do atualizador (estado da busca, "Verificar agora", "Atualizar agora", progresso do download). Sem
+/// atualizador (testes, exemplos), fica vazio. Nada aqui abre endereço nenhum: o repositório só existe dentro do
+/// atualizador (docs/MIGRACAO_RUST.md, "Fora do escopo").
+fn update_slot<'a>(scene: Scene<'a>) -> Element<'a, Message> {
+    match scene.facts.updates {
+        Some(updates) => updates.view(scene.theme, scene.dict).map(Message::Updates),
+        None => column![Space::new().height(0)].into(),
+    }
 }
 
 #[cfg(test)]
@@ -68,7 +106,9 @@ mod testes {
     fn os_textos_do_sobre_existem_nos_dois_idiomas() {
         for lang in UiLang::ALL {
             let dict = Dictionary::new(lang);
+            assert!(dict.tp("set.upd.version", &[("v", "0.6.0")]).contains("0.6.0"));
             let mut chaves = vec![
+                "set.upd.auto", "set.upd.auto.d", "set.upd.version", "set.upd.port", "set.updates",
                 "app.name", "set.about.by", "set.about.license", "about.free", "about.inspired", "about.safetyTitle",
                 "about.safety1", "about.safety2", "set.about.safety.linux", "about.sources", "about.ggg",
                 "set.about.exileui", "help.version",

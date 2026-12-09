@@ -7,7 +7,6 @@
 //! | --- | --- |
 //! | `bonuses` | Recompensas: os bônus permanentes |
 //! | `perf` | Desempenho: os tempos por ato e a planilha |
-//! | `options` | Ajustes do guia, do cronômetro e do HUD |
 //!
 //! A tela não anda com o guia: ela **pede** ([`Action`]) e a raiz faz, pelo [`Progress`], que é quem
 //! grava. O estado dela ([`State`]) é só o que é dela — que ato o jogador está espiando, onde a lista
@@ -19,7 +18,6 @@
 mod bonuses;
 mod perf;
 
-pub mod options;
 
 use std::time::{Duration, Instant};
 
@@ -65,11 +63,11 @@ pub enum View {
     Progress,
     Rewards,
     Performance,
-    Settings,
 }
 
 impl View {
-    /// As três da esquerda; os Ajustes ficam na ponta direita, como no app em Electron.
+    /// As três vistas. Os ajustes moram nas Configurações › Campanha desde 09/12/2026: no lugar da antiga vista
+    /// Ajustes, na ponta direita, fica o botão "Ajustes", que abre a seção.
     const LEFT: [Self; 3] = [Self::Progress, Self::Rewards, Self::Performance];
 
     fn label_key(self) -> &'static str {
@@ -77,7 +75,6 @@ impl View {
             Self::Progress => "camp.view.progress",
             Self::Rewards => "camp.view.rewards",
             Self::Performance => "camp.view.perf",
-            Self::Settings => "camp.view.settings",
         }
     }
 
@@ -106,7 +103,8 @@ pub enum Message {
     Export,
     /// Abre a pasta da planilha.
     OpenFolder,
-    Setting(options::Message),
+    /// O botão "Ajustes": abre as Configurações › Campanha.
+    Settings,
     /// A lista da rota foi rolada: onde está e quanto dela aparece.
     Scrolled { offset: f32, height: f32 },
     /// A ilustração pedida chegou (ou não deu para abrir).
@@ -129,8 +127,8 @@ pub enum Action {
     /// Gravar a planilha das campanhas, e contar como foi ([`State::exported`]).
     Export,
     OpenFolder,
-    /// Um ajuste: quem mexe na config e grava é a raiz ([`options::update`]).
-    Setting(options::Message),
+    /// O botão "Ajustes": abre as Configurações › Campanha.
+    Settings,
 }
 
 /// O que fazer depois que o guia andou, seja por clique ou pelo log.
@@ -183,7 +181,7 @@ impl State {
     /// legenda (`legend`) ou a pergunta de recomeçar (`confirm`). Só serve ao modo captura.
     pub fn from_env() -> Self {
         let wanted = std::env::var("GDE_SECTION").unwrap_or_default();
-        let view = [View::Rewards, View::Performance, View::Settings]
+        let view = [View::Rewards, View::Performance]
             .into_iter()
             .find(|view| {
                 let name = wanted.trim_end_matches("-reset");
@@ -241,7 +239,7 @@ impl State {
             Message::TimerReset => return Action::TimerReset,
             Message::Export => return Action::Export,
             Message::OpenFolder => return Action::OpenFolder,
-            Message::Setting(message) => return Action::Setting(message),
+            Message::Settings => return Action::Settings,
         }
         Action::None
     }
@@ -329,7 +327,6 @@ impl State {
             let theme = scene.theme;
             let body: Element<'a, Message> = match self.view {
                 View::Performance => perf::view(scene, &pages, self.resetting),
-                View::Settings => options::view(scene).map(Message::Setting),
                 View::Rewards | View::Progress => bonuses::view(scene, &pages),
             };
             // O estandarte pende da borda até aqui: as vistas começam à direita dele.
@@ -444,12 +441,11 @@ impl State {
             .into_iter()
             .fold(Row::new().spacing(theme.px(28.0)), |items, view| items.push(tab(view)));
         let selected = View::LEFT.iter().position(|view| *view == self.view);
-        let in_settings = (self.view == View::Settings).then_some(0);
         row![
             motion::marker(pace, Look::Line, selected, left),
             Space::new().width(Length::Fill),
             character(scene),
-            motion::marker(pace, Look::Line, in_settings, row![tab(View::Settings)]),
+            widgets::settings_link(theme, dict.t("set.gear"), Message::Settings),
         ]
         .spacing(theme.px(28.0))
         .height(Length::Fixed(theme.px(60.0)))
@@ -1420,7 +1416,7 @@ mod tests {
                 let _ = tela.view(mesa.cena(Pace::STILL, lang));
             }
         }
-        for view in [View::Progress, View::Rewards, View::Performance, View::Settings] {
+        for view in [View::Progress, View::Rewards, View::Performance] {
             for largura in [800.0, 1200.0, 2400.0] {
                 let mut tela = State::default();
                 tela.update(Message::Show(view));
@@ -1438,7 +1434,7 @@ mod tests {
     fn os_textos_da_tela_existem_nos_dois_idiomas() {
         for lang in UiLang::ALL {
             let dict = Dictionary::new(lang);
-            let vistas = [View::Progress, View::Rewards, View::Performance, View::Settings];
+            let vistas = [View::Progress, View::Rewards, View::Performance];
             let das_vistas = vistas.into_iter().map(View::label_key);
             let categorias = gde_core::campaign::CATEGORIES.map(gde_core::campaign::category_id);
             for categoria in categorias {

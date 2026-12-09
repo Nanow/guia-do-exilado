@@ -205,7 +205,7 @@ glibc. O `.rpm` e o AppImage não foram gerados (faltam as ferramentas nesta má
 
 - **Movimento contínuo** (brasas, estandarte, selo, tocha) só na janela principal, com ela em foco e o jogo fora de foco
   (`Pace::main`, `crates/gde-ui/src/motion.rs:97`). Com o jogo ou outra janela na frente, ele para. O jogador escolhe em
-  Configurações → Aparência e idioma → Animações (Completas, Discretas, Desligadas).
+  Configurações → Geral → Animações (Completas, Discretas, Desligadas).
 - **Por cima do jogo só existe acontecimento**, que toca uma vez e para (`Pace::overlay`, `motion.rs:119`).
 - Quem anima é o próprio componente e só pede o próximo quadro enquanto tem o que mostrar: parado, o app não redesenha
   por causa dele.

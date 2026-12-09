@@ -1370,6 +1370,30 @@ pub fn accent_link<'a, M: Clone + 'a>(theme: Theme, label: String, message: M) -
         .into()
 }
 
+/// O "Ajustes" de uma aba: a engrenagem e o nome, sem moldura, na altura das subabas. Abre a seção da função nas
+/// Configurações (onde mora cada ajuste desde 09/12/2026). Cor de texto secundário, brasa com o mouse em cima, como as
+/// subabas ao lado.
+pub fn settings_link<'a, M: Clone + 'a>(theme: Theme, label: String, message: M) -> Element<'a, M> {
+    button(
+        row![
+            glyph(theme, Icon::Gear, theme.px(16.0), tk::TEXT_2),
+            text(label).font(tk::body_font()).size(theme.fs(Fs::Md)),
+        ]
+        .spacing(theme.px(8.0))
+        .height(Length::Fill)
+        .align_y(iced::Alignment::Center),
+    )
+    .height(Length::Fixed(theme.px(44.0)))
+    .padding(Padding::from([0.0, theme.px(4.0)]))
+    .on_press(message)
+    .style(|_, status| button::Style {
+        background: None,
+        text_color: if Touch::of(status).lit() { tk::EMBER } else { tk::TEXT_2 },
+        ..Default::default()
+    })
+    .into()
+}
+
 /// O botão comum, mais baixo, com um ícone na frente: cabe dentro de uma faixa (o "Mudar filtros" na ponta do
 /// resumo da busca de upgrades).
 pub fn small_action_btn<'a, M: Clone + 'a>(theme: Theme, icon: Icon, label: String, message: M) -> Element<'a, M> {

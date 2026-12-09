@@ -46,7 +46,7 @@ fn main() {
         for lang in UiLang::ALL {
             let mut config = gde_core::config::prepare(None, lang).config;
             config.ui.game_names = if lang == UiLang::PtBr { GameNames::Pt } else { GameNames::En };
-            for section in ["rewards", "perf", "perf-reset", "settings"] {
+            for section in ["rewards", "perf", "perf-reset"] {
                 std::env::set_var("GDE_SECTION", section);
                 let screen = campaign::State::from_env();
                 let scale = config.app_scale() as f32;

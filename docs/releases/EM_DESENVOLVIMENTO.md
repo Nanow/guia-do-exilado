@@ -37,6 +37,24 @@ escolha do plano (a busca mais solta), e o `Ctrl+Alt+D` a que fecha sozinha ao a
 `config.json` e continua com as antigas: para trocar, Configurações → Atalhos (grupo Checagem de preço); no COSMIC,
 `python3 -I scripts/atalhos-cosmic.py priceCheck=Ctrl+Alt+D priceLocked=Ctrl+D`.
 
+## Configurações reorganizadas: cada ajuste num lugar só (09/12/2026), sem teste no jogo
+
+Os ajustes estavam espalhados: as Configurações tinham uma parte, e Campanha, Regex e Mapas tinham uma subaba "Ajustes"
+cada, com coisas repetidas (o HUD e os popups ligavam em dois lugares). Agora tudo mora nas Configurações, em dois
+grupos: **O Guia** (Geral, Jogo, Atalhos, Por cima do jogo) e **Por função** (Campanha, Regex, Itens e waystones, PoB2,
+Preço e trade, Ferramentas), com o Sobre no fim. As abas ganharam um botão **Ajustes** que abre a seção da função, com
+"‹ Voltar para a aba" no alto. Mudanças que se notam:
+
+- A **liga** passou para Jogo, porque vale para a checagem de preço, a Economia e as buscas no site de trade. A Economia
+  continua mostrando qualquer liga em "Ver liga", sem mudar a sua, e "Mudar a sua liga…" leva às Configurações.
+- O **PoB2** tem a sua seção, com a pasta do PoB2; o som e o widget dos **alarmes** saíram da aba Ferramentas.
+- **Por cima do jogo** mostra o tamanho de todos os overlays e a lista de cada um, com o estado e o caminho até a seção.
+- As teclas só mudam em **Atalhos**; as seções das funções mostram as delas, com "Mudar em Atalhos ›".
+- A versão e o atualizador ficam em **Sobre**.
+
+O `config.json` não mudou: as mesmas chaves nos mesmos lugares, e a 0.6.0 em Electron segue lendo o mesmo arquivo.
+Conferido em captura nos dois idiomas pelos exemplos `configuracoes`, `campanha` e `ferramentas`.
+
 ## Configurações: busca (09/12/2026)
 
 Um campo em cima do menu lateral (Ctrl+F leva o cursor até ele; Esc limpa). Acha a linha pelo nome da seção, do grupo,

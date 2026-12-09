@@ -1,4 +1,10 @@
-//! Integração com o jogo: o `Client.txt` que o Guia lê, o personagem acompanhado e o título da janela do jogo.
+//! Jogo: a liga em que o jogador joga, o `Client.txt` que o Guia lê, o personagem acompanhado e o título da janela do
+//! jogo.
+//!
+//! A liga (`price.league`) morava no Preço até 09/12/2026; veio para cá porque vale também para a Economia, a busca de
+//! waystones e a busca de upgrade. As ligas vêm do site de trade (`gde-net`), pedidas na primeira vez que a seção abre e
+//! no botão de atualizar. Sem rede, a lista fica só com "Automática" e a liga já gravada — o ajuste nunca some por falta
+//! de conexão.
 //!
 //! No app em Electron o arquivo se escolhe numa janela do sistema. Aqui a lista traz os `Client.txt` que o Guia achou
 //! (bibliotecas Steam e prefixo Proton, como na detecção automática) e um campo aceita o caminho escrito ou colado:
@@ -12,11 +18,44 @@ use std::path::Path;
 use iced::widget::{column, row, Column};
 use iced::{Alignment, Element, Length};
 
+use gde_core::Dictionary;
 use gde_platform::LogStatus;
 
-use super::{Message, Scene, Section};
+use super::price::Choice;
+use super::{LeagueList, Message, Scene, Section};
 use crate::theme::{self as tk, Fs};
-use crate::widgets::{self, DotState};
+use crate::widgets::{self, DotState, Icon};
+
+/// As ligas que a lista mostra: "Automática", as do site e a gravada (mesmo sem rede).
+fn league_options(dict: Dictionary, list: &LeagueList, saved: &str) -> Vec<Choice<String>> {
+    let mut options = vec![Choice { label: dict.t("set.price.league.auto"), value: String::new() }];
+    if let LeagueList::Ready(leagues) = list {
+        options.extend(leagues.list.iter().map(|league| Choice { label: league.text.clone(), value: league.id.clone() }));
+    }
+    if !saved.is_empty() && !options.iter().any(|option| option.value == saved) {
+        options.push(Choice { label: saved.to_owned(), value: saved.to_owned() });
+    }
+    options
+}
+
+/// O texto embaixo do nome da liga: carregando, o erro da rede, ou para que ela serve.
+fn league_note(dict: Dictionary, list: &LeagueList) -> String {
+    match list {
+        LeagueList::Loading => dict.t("set.price.league.loading"),
+        LeagueList::Failed(Some(err)) => crate::net_text::error_text(dict, err),
+        LeagueList::Failed(None) => dict.t("set.price.league.fail"),
+        LeagueList::Idle | LeagueList::Ready(_) => dict.t("set.league.d"),
+    }
+}
+
+/// O nome da liga gravada, para quem mostra sem a lista (o Preço): a gravada, ou "Automática".
+pub(super) fn league_name(dict: Dictionary, saved: &str) -> String {
+    if saved.is_empty() {
+        dict.t("set.price.league.auto")
+    } else {
+        saved.to_owned()
+    }
+}
 
 /// O fim do caminho, sem a pasta do jogador (como o `shortPath` do app em Electron): as três últimas partes.
 pub(super) fn short_path(path: &str) -> String {
@@ -163,10 +202,36 @@ pub(super) fn view<'a>(scene: Scene<'a>) -> Element<'a, Message> {
         Message::CommitTitle,
     );
 
+    // ── a liga ──
+    let saved = &config.price.league;
+    let leagues = league_options(dict, &state.leagues, saved);
+    let selected = leagues.iter().find(|option| &option.value == saved).cloned();
+    let league = widgets::setting_row(
+        theme,
+        dict.t("set.price.league"),
+        Some(league_note(dict, &state.leagues)),
+        row![
+            widgets::select(theme, leagues, selected, |choice: Choice<String>| Message::SetLeague(choice.value)),
+            widgets::tool(
+                theme,
+                Icon::Reset,
+                tk::TEXT_2,
+                dict.t("set.price.league.reload"),
+                (state.leagues != LeagueList::Loading).then_some(Message::LoadLeagues),
+            ),
+        ]
+        .spacing(theme.px(6.0))
+        .align_y(Alignment::Center),
+    );
+    let league = super::group(theme, dict.t("set.group.league"), vec![league]);
+
     let log = super::group(theme, dict.t("set.group.log"), log);
     let who = super::group(theme, dict.t("set.group.match"), vec![character, title]);
     let notes = super::note(theme, dict.t("set.game.note"), tk::MUTED);
-    super::sheet(theme, vec![super::head(scene, Section::Game), log.into(), who.into(), column![notes].into()])
+    super::sheet(
+        theme,
+        vec![super::head(scene, Section::Game), league.into(), log.into(), who.into(), column![notes].into()],
+    )
 }
 
 #[cfg(test)]
@@ -262,8 +327,58 @@ mod testes {
     fn o_aviso_da_barra_abre_a_integracao_com_o_jogo() {
         let mut tela = State::default();
         let mut config = config_de_teste();
-        assert_eq!(tela.update(Message::ShowLog, &mut config), Action::Open(super::super::Feature::Settings));
+        assert_eq!(tela.update(Message::ShowLog, &mut config), Action::Show);
         assert_eq!(tela.section(), Section::Game);
+        assert_eq!(tela.needs(), Action::FindLogs, "a raiz pede o que a seção precisa depois de mostrar");
+    }
+
+    #[test]
+    fn a_liga_grava_a_mesma_chave_de_sempre() {
+        let mut tela = State::default();
+        let mut config = config_de_teste();
+        assert_eq!(tela.update(Message::SetLeague("Standard".into()), &mut config), Action::Save);
+        assert_eq!(config.price.league, "Standard", "a chave da 0.6.0, `price.league`");
+        let dict = Dictionary::new(UiLang::PtBr);
+        assert_eq!(league_name(dict, "Standard"), "Standard");
+        assert_eq!(league_name(dict, ""), dict.t("set.price.league.auto"));
+    }
+
+    #[test]
+    fn as_ligas_vem_da_rede_e_a_gravada_nunca_some() {
+        use gde_net::{League, Leagues, NetError, NetErrorKind};
+        let dict = Dictionary::new(UiLang::PtBr);
+        let sem_rede = league_options(dict, &LeagueList::Failed(None), "Rise of the Abyssal");
+        assert_eq!(sem_rede.iter().map(|o| o.value.as_str()).collect::<Vec<_>>(), vec!["", "Rise of the Abyssal"]);
+
+        let mut tela = State::default();
+        let mut config = config_de_teste();
+        assert_eq!(tela.update(Message::LoadLeagues, &mut config), Action::LoadLeagues);
+        assert_eq!(tela.update(Message::LoadLeagues, &mut config), Action::None, "um pedido de cada vez");
+        let ligas = Leagues {
+            list: vec![League { id: "Standard".into(), text: "Standard".into() }, League { id: "Dawn".into(), text: "Dawn".into() }],
+            suggested: "Dawn".into(),
+        };
+        tela.update(Message::Leagues(Some(Ok(ligas))), &mut config);
+        let com_rede = league_options(dict, &tela.leagues, "");
+        assert_eq!(com_rede.len(), 3);
+
+        tela.update(Message::Leagues(Some(Err(NetError::retry_in(NetErrorKind::RateLimited, 7)))), &mut config);
+        assert!(matches!(tela.leagues, LeagueList::Failed(Some(_))));
+        // Depois de um erro dá para pedir de novo.
+        assert_eq!(tela.update(Message::LoadLeagues, &mut config), Action::LoadLeagues);
+    }
+
+    /// O erro da lista de ligas traz o número: a resposta fora do comum mostrava "({code})".
+    #[test]
+    fn o_erro_da_lista_de_ligas_mostra_o_codigo() {
+        use gde_net::{NetError, NetErrorKind};
+        for lang in UiLang::ALL {
+            let dict = Dictionary::new(lang);
+            let nota = league_note(dict, &LeagueList::Failed(Some(NetError::new(NetErrorKind::Status(502)))));
+            assert!(nota.contains("502") && !nota.contains('{'), "{nota}");
+            let espera = league_note(dict, &LeagueList::Failed(Some(NetError::retry_in(NetErrorKind::MustWait, 9))));
+            assert!(espera.contains('9') && !espera.contains('{'), "{espera}");
+        }
     }
 
     #[test]

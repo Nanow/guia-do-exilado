@@ -8,14 +8,12 @@
 //! | `create` | Criar Regex: equipamentos, modificadores e o resumo |
 //! | `library` | Biblioteca de buscas prontas |
 //! | `saved` | Meus RegEx: o acesso rápido e as demais |
-//! | `options` | Ajustes do menu rápido |
 //!
 //! Cada vista é dona do seu estado e das suas mensagens, e nenhuma grava nem fala com o sistema: devolvem uma
 //! [`Action`] e a raiz faz. As regras estão no `gde-core` (`regex_tools`, `regex_library`, `regex_saved`).
 
 mod create;
 mod library;
-mod options;
 mod saved;
 
 use std::hash::{BuildHasher, Hasher};
@@ -42,11 +40,11 @@ pub enum View {
     Create,
     Library,
     Saved,
-    Options,
 }
 
 impl View {
-    /// As três da esquerda; os Ajustes ficam na ponta direita, como na Campanha.
+    /// As três vistas. Os ajustes do menu rápido moram nas Configurações › Regex desde 09/12/2026: na ponta direita
+    /// fica o botão "Ajustes", que abre a seção.
     const LEFT: [Self; 3] = [Self::Create, Self::Library, Self::Saved];
 
     fn label_key(self) -> &'static str {
@@ -54,7 +52,6 @@ impl View {
             Self::Create => "regex.tab.create",
             Self::Library => "regex.tab.library",
             Self::Saved => "regex.tab.saved",
-            Self::Options => "regex.tab.settings",
         }
     }
 }
@@ -65,7 +62,8 @@ pub enum Message {
     Create(create::Message),
     Library(library::Message),
     Saved(saved::Message),
-    Options(options::Message),
+    /// O botão "Ajustes": abre as Configurações › Regex.
+    Settings,
 }
 
 /// O que a tela pede à raiz.
@@ -76,6 +74,8 @@ pub enum Action {
     Save,
     /// Ponha este texto na área de transferência, e conte se deu certo ([`State::copied`]).
     Copy(String),
+    /// Abra as Configurações › Regex (o menu rápido e a tecla).
+    Settings,
 }
 
 /// O que uma vista precisa para tratar uma mensagem.
@@ -128,14 +128,13 @@ fn new_id() -> String {
 }
 
 impl State {
-    /// O estado de partida. `GDE_SECTION` abre direto uma vista (`library`, `saved`, `settings`), o editor
+    /// O estado de partida. `GDE_SECTION` abre direto uma vista (`library`, `saved`), o editor
     /// (`edit`) ou uma seleção de exemplo (`demo`). Só serve ao modo captura.
     pub fn from_env(config: &AppConfig) -> Self {
         let wanted = std::env::var("GDE_SECTION").unwrap_or_default();
         let view = match wanted.as_str() {
             "library" => View::Library,
             "saved" | "edit" => View::Saved,
-            "settings" => View::Options,
             _ => View::Create,
         };
         let mut state = Self { view, ..Self::default() };
@@ -195,7 +194,7 @@ impl State {
                 }
             },
             Message::Saved(message) => self.saved.update(message, &mut desk),
-            Message::Options(message) => (options::update(message, desk.config), None),
+            Message::Settings => (Action::Settings, None),
         };
         if let Some(notice) = notice {
             self.say(notice, now);
@@ -209,7 +208,6 @@ impl State {
             View::Create => self.create.view(scene).map(Message::Create),
             View::Library => self.library.view(scene).map(Message::Library),
             View::Saved => self.saved.view(scene).map(Message::Saved),
-            View::Options => options::view(scene).map(Message::Options),
         };
         // O estandarte pende da borda até aqui: as vistas começam à direita dele.
         let tabs = container(self.tabs(scene)).padding(Padding {
@@ -254,11 +252,10 @@ impl State {
             .into_iter()
             .fold(Row::new().spacing(theme.px(28.0)), |items, view| items.push(tab(view)));
         let selected = View::LEFT.iter().position(|view| *view == self.view);
-        let in_options = (self.view == View::Options).then_some(0);
         row![
             motion::marker(pace, Look::Line, selected, left),
             Space::new().width(Length::Fill),
-            motion::marker(pace, Look::Line, in_options, row![tab(View::Options)]),
+            widgets::settings_link(theme, dict.t("set.gear"), Message::Settings),
         ]
         .height(Length::Fixed(theme.px(60.0)))
         .align_y(Alignment::Center)
@@ -352,7 +349,7 @@ mod testes {
     /// Os rótulos que estão nos dois dicionários, vindos do app em Electron ou escritos para o porte.
     const CHAVES: &[&str] = &[
         "regex.copied", "regex.copyFail", "regex.lib.savedOk", "regex.tab.create", "regex.tab.library",
-        "regex.tab.saved", "regex.tab.settings", "regex.sec.equip", "regex.sec.mods", "regex.vendor.any",
+        "regex.tab.saved", "set.gear", "regex.sec.equip", "regex.sec.mods", "regex.vendor.any",
         "regex.vendor.all", "regex.search.mods", "regex.all", "regex.none", "regex.move.min",
         "regex.any", "regex.vendor.minIlvl", "regex.vendor.maxReq", "regex.summary", "regex.clear",
         "regex.s.equip", "regex.s.props", "regex.anyEquip", "regex.s.modsAll", "regex.s.modsAny", "regex.s.noMods",
@@ -433,7 +430,7 @@ mod testes {
         let mut cfg = config();
         for lang in UiLang::ALL {
             let dict = Dictionary::new(lang);
-            for (view, largura) in [View::Create, View::Library, View::Saved, View::Options]
+            for (view, largura) in [View::Create, View::Library, View::Saved]
                 .into_iter()
                 .flat_map(|view| [(view, 1200.0), (view, 800.0), (view, 2400.0)])
             {

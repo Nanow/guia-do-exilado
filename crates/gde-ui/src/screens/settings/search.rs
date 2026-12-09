@@ -28,16 +28,20 @@ const fn linha(section: Section, group: Option<&'static str>, label: &'static st
     Entry { section, group, label, about }
 }
 
-use Section::{Appearance, Behavior, Game, Hotkeys, Overlays, Price, Version};
+use Section::{About, Campaign, Game, General, Hotkeys, Items, Overlays, Pob, Price, Regex, Tools};
 
-/// As linhas de cada seção, na ordem da tela. Os atalhos vêm da lista do `gde-core` ([`entries`]).
-const FIXED: [Entry; 26] = [
-    // Aparência
-    linha(Appearance, Some("set.group.lang"), "set.uiLang", None),
-    linha(Appearance, Some("set.group.lang"), "set.gameLang", Some("set.gameLang.d")),
-    linha(Appearance, Some("set.group.screen"), "set.appScale", Some("set.appScale.d")),
-    linha(Appearance, Some("set.group.screen"), "set.motion", Some("set.motion.d")),
-    // Integração com o jogo
+/// As linhas de cada seção, na ordem da tela. Os atalhos vêm da lista do `gde-core` ([`entries`]); as teclas que as
+/// seções de função mostram só para ver não entram (a busca leva aos Atalhos, onde elas mudam).
+const FIXED: [Entry; 51] = [
+    // Geral
+    linha(General, Some("set.group.lang"), "set.uiLang", None),
+    linha(General, Some("set.group.lang"), "set.gameLang", Some("set.gameLang.d")),
+    linha(General, Some("set.group.screen"), "set.appScale", Some("set.appScale.d")),
+    linha(General, Some("set.group.screen"), "set.motion", Some("set.motion.d")),
+    linha(General, Some("set.group.window"), "set.tray", Some("set.tray.d")),
+    linha(General, Some("set.group.window"), "set.esc", Some("set.esc.linux")),
+    // Jogo
+    linha(Game, Some("set.group.league"), "set.price.league", Some("set.league.d")),
     linha(Game, Some("set.group.log"), "set.log", None),
     linha(Game, Some("set.group.log"), "set.log.auto", Some("set.log.auto.d")),
     linha(Game, Some("set.group.log"), "set.log.where", Some("set.log.where.d")),
@@ -45,50 +49,65 @@ const FIXED: [Entry; 26] = [
     linha(Game, Some("set.group.match"), "set.gameTitle", Some("set.gameTitle.d")),
     // Atalhos (o modo; os campos vêm depois)
     linha(Hotkeys, Some("set.hk.mode"), "set.hk.mode.pick", None),
-    // Overlays
-    linha(Overlays, None, "set.ov.hud", Some("set.ov.hud.d")),
-    linha(Overlays, None, "set.ov.item", Some("set.ov.item.d")),
-    linha(Overlays, None, "set.ov.map", Some("set.ov.map.d")),
-    linha(Overlays, Some("set.group.ovPlace"), "set.ovScale", Some("set.ovScale.d")),
-    linha(Overlays, Some("set.group.ovPlace"), "set.hudOpacity", Some("set.hudOpacity.d")),
-    linha(Overlays, Some("set.group.ovPlace"), "fs.hudPos", Some("fs.hudPos.d")),
-    linha(Overlays, Some("set.group.feat"), "set.feat.campaign", Some("set.feat.campaign.d")),
-    linha(Overlays, Some("set.group.feat"), "set.feat.maps", Some("set.feat.maps.d")),
-    linha(Overlays, Some("set.group.feat"), "set.feat.regex", Some("set.feat.regex.d")),
-    // Preço
+    // Por cima do jogo
+    linha(Overlays, Some("set.group.ovAll"), "set.ovScale", Some("set.ovScale.d")),
+    linha(Overlays, Some("set.group.ovList"), "set.ov.alarm", Some("set.ov.alarm.d")),
+    // Campanha
+    linha(Campaign, Some("settings.guide"), "settings.leagueStart", Some("fs.leagueStart.d")),
+    linha(Campaign, Some("settings.guide"), "settings.showOptionals", Some("fs.showOptionals.d")),
+    linha(Campaign, Some("settings.guide"), "settings.autoAdvance", Some("fs.autoAdvance.d")),
+    linha(Campaign, Some("settings.timer"), "settings.timerEnabled", None),
+    linha(Campaign, Some("settings.timer"), "settings.autoStart", Some("fs.autoStart.d")),
+    linha(Campaign, Some("settings.timer"), "settings.pauseFocus", None),
+    linha(Campaign, Some("settings.timer"), "settings.pauseAfk", None),
+    linha(Campaign, Some("settings.timer"), "settings.afkSeconds", None),
+    linha(Campaign, Some("settings.timer"), "settings.pauseHideout", None),
+    linha(Campaign, Some("settings.hud"), "settings.hudEnabled", Some("fs.hud.d")),
+    linha(Campaign, Some("settings.hud"), "settings.hudOnlyGame", None),
+    linha(Campaign, Some("settings.hud"), "settings.hudCampaignOnly", Some("fs.hudCampaignOnly.d")),
+    linha(Campaign, Some("settings.hud"), "settings.hudTimers", None),
+    linha(Campaign, Some("settings.hud"), "settings.hudOpacity", Some("set.hudOpacity.d")),
+    linha(Campaign, Some("settings.hud"), "fs.hudPos", Some("fs.hudPos.d")),
+    // Regex
+    linha(Regex, Some("settings.quick"), "settings.quickFavs", Some("fs.quickFavs.d")),
+    linha(Regex, Some("settings.quick"), "settings.quickClose", None),
+    linha(Regex, Some("settings.quick"), "settings.quickRemember", None),
+    linha(Regex, Some("settings.quick"), "fs.quickPaste", Some("fs.quickPaste.d")),
+    // Itens e waystones
+    linha(Items, Some("set.ov.itemPopup"), "settings.itemInfoEnabled", Some("fs.itemInfo.d")),
+    linha(Items, Some("set.ov.itemPopup"), "settings.omnikeyEnabled", Some("fs.omnikey.d")),
+    linha(Items, Some("set.ov.wayPopup"), "map.enabled", Some("set.ov.map.d")),
+    linha(Items, Some("set.ov.wayPopup"), "map.compact", Some("map.compact.d")),
+    linha(Items, Some("set.ov.wayPopup"), "map.hideNeutral", None),
+    linha(Items, Some("set.ov.wayPopup"), "map.reset", Some("map.reset.d")),
+    // PoB2
+    linha(Pob, Some("set.pob.group"), "pob.folder.title", Some("pob.folder.hint")),
+    // Preço e trade
     linha(Price, Some("set.group.price"), "set.price.enable", Some("set.price.enable.d")),
-    linha(Price, Some("set.group.price"), "set.price.league", Some("set.price.league.d")),
     linha(Price, Some("set.group.price"), "set.price.listing", Some("set.price.listing.d")),
     linha(Price, Some("set.group.price"), "set.price.range", Some("set.price.range.d")),
     linha(Price, Some("set.group.price"), "set.price.core", Some("set.price.core.d")),
     linha(Price, Some("set.group.price"), "set.price.seller", Some("set.price.seller.d")),
-    // Comportamento
-    linha(Behavior, Some("set.group.window"), "set.esc", Some("set.esc.linux")),
-];
-
-/// As que ficam depois dos atalhos, para a ordem ser a das seções.
-const AFTER_KEYS: [Entry; 4] = [
-    linha(Price, Some("set.price.keys"), "set.price.key1", Some("set.price.key1.d")),
-    linha(Price, Some("set.price.keys"), "set.price.key2", Some("set.price.key2.d")),
-    linha(Behavior, Some("set.group.window"), "set.tray", Some("set.tray.d")),
-    linha(Version, Some("set.updates"), "set.upd.auto", Some("set.upd.auto.d")),
+    linha(Price, Some("set.group.league"), "set.price.league", Some("set.league.here")),
+    // Ferramentas
+    linha(Tools, Some("tools.tab.alarm"), "tools.sound", Some("set.tools.sound.d")),
+    linha(Tools, Some("tools.tab.alarm"), "set.tools.volume", None),
+    linha(Tools, Some("tools.tab.alarm"), "tools.overlay", Some("tools.overlayHint")),
+    // Sobre
+    linha(About, Some("set.updates"), "set.upd.auto", Some("set.upd.auto.d")),
 ];
 
 /// O índice inteiro: cada seção (o nome e o subtítulo), as linhas fixas e um campo por atalho.
 pub(super) fn entries() -> Vec<Entry> {
     let sections = Section::READY.iter().map(|section| linha(*section, None, section.label_key(), Some(section.sub_key())));
     let hotkeys = Group::ALL.into_iter().flat_map(|group| {
-        keys::FIELDS
-            .iter()
-            .filter(move |field| field.group == group)
-            .map(move |field| linha(Hotkeys, Some(group.label_key()), field.label_key, None))
+        keys::fields_of(group).map(move |field| linha(Hotkeys, Some(group.label_key()), field.label_key, None))
     });
-    let mut all: Vec<Entry> = sections.chain(FIXED).chain(hotkeys).chain(AFTER_KEYS).collect();
+    let mut all: Vec<Entry> = sections.chain(FIXED).chain(hotkeys).collect();
     // Na ordem das seções; dentro de cada uma, a da tela.
     all.sort_by_key(|entry| Section::READY.iter().position(|section| *section == entry.section));
     all
 }
-
 /// Um resultado, já em texto.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Hit {
@@ -159,18 +178,26 @@ mod testes {
         assert!(find("palavra que nao existe", pt).is_empty());
 
         let bandeja = find("BANDEJA", pt);
-        assert!(bandeja.iter().any(|hit| hit.section == Behavior && hit.label == pt.t("set.tray")), "{bandeja:?}");
+        assert!(bandeja.iter().any(|hit| hit.section == General && hit.label == pt.t("set.tray")), "{bandeja:?}");
         // Sem acento acha o que tem acento.
         let idioma = find("idioma do aplicativo", pt);
         assert_eq!(idioma.first().map(|hit| hit.label.clone()), Some(pt.t("set.uiLang")));
-        assert!(!find("integracao", pt).is_empty(), "o nome da seção também conta");
+        assert!(find("trade", pt).iter().any(|hit| hit.section == Price && hit.path.is_none()), "o nome da seção também conta");
+        // A liga mora em Jogo, e o Preço diz onde ela está.
+        let liga = find("liga", pt);
+        assert!(liga.iter().any(|hit| hit.section == Game) && liga.iter().any(|hit| hit.section == Price), "{liga:?}");
+        // O que era subaba das outras abas agora se acha aqui.
+        assert!(find("omnikey", pt).iter().any(|hit| hit.section == Items));
+        assert!(find("cronometro", pt).iter().any(|hit| hit.section == Campaign));
+        assert!(find("favoritas", pt).iter().any(|hit| hit.section == Regex));
+        assert!(find("volume", pt).iter().any(|hit| hit.section == Tools));
 
         // Todas as palavras: o atalho de preço está nos Atalhos e no Preço.
         let preco = find("atalho preço", pt);
         assert!(preco.iter().all(|hit| matches!(hit.section, Hotkeys | Price)), "{preco:?}");
 
         let tray = find("tray", en);
-        assert!(tray.iter().any(|hit| hit.section == Behavior), "{tray:?}");
+        assert!(tray.iter().any(|hit| hit.section == General), "{tray:?}");
         let character = find("character", en);
         assert_eq!(character.first().map(|hit| hit.section), Some(Game), "{character:?}");
     }
@@ -184,6 +211,6 @@ mod testes {
         if let (Some(about), Some(label)) = (first_about_only, last_label) {
             assert!(label < about, "{hits:?}");
         }
-        assert!(hits.iter().any(|hit| hit.label == pt.t("set.ov.hud")));
+        assert!(hits.iter().any(|hit| hit.label == pt.t("settings.hudEnabled")));
     }
 }

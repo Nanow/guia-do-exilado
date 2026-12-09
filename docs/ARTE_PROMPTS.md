@@ -28,7 +28,7 @@ entregar as três **e** mudar `scene()` e `bytes()` em `art.rs` (o teste `os_int
 | `ato-4.webp` | Ato 4 |
 | `interludio.webp` | Interlúdios 1, 2 e 3, e a cidade do endgame |
 
-Na mesma pasta, `previa.webp` (712 × 800) é outra coisa: um recorte do Ato 1 para a prévia de Configurações → Aparência e
+Na mesma pasta, `previa.webp` (712 × 800) é outra coisa: um recorte do Ato 1 para a prévia de Configurações → Geral e
 idioma (`crates/gde-ui/src/screens/settings/appearance.rs`). Trocou o Ato 1, vale refazer o recorte.
 
 ## Regras (GGG)

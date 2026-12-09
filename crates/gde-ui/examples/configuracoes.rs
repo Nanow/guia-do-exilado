@@ -34,7 +34,13 @@ fn main() {
         let theme = Theme::for_width(units.width).at(scale);
         let dict = Dictionary::new(lang).with_game(config.ui.game_names);
         let dados = gde_core::GameData::load().expect("os dados embutidos abrem");
+        // O PoB2 não procurado (a captura não olha o disco) e os alarmes de fábrica, com o som ligado.
+        let pob = gde_ui::screens::pob::compare::State::default();
+        let tools = gde_core::tools::Tools { sound: true, ..Default::default() };
         let facts = settings::Facts {
+            focus_detection: true,
+            pob: Some(&pob),
+            tools: Some(&tools),
             version: "0.6.0",
             log_status: LogStatus::Ok,
             log_file: Some(std::path::Path::new(
@@ -49,7 +55,9 @@ fn main() {
             config.hotkeys.next = "Ctrl+D".into();
             for section in settings::Section::READY {
                 let mut state = settings::State::default();
-                let _ = state.update(settings::Message::SetSection(section), &mut config);
+                // A Campanha sai como quem chegou pelo "Ajustes" da aba: com o "‹ Voltar para Campanha".
+                let from = (section == settings::Section::Campaign).then_some(settings::Origin::Campaign);
+                let _ = state.open(section, from);
                 state.set_logs(Vec::new());
                 state.set_access(Access { input: Door::Denied, uinput: Door::Open });
                 state.set_hotkey_report(HotkeyReport {
@@ -62,7 +70,7 @@ fn main() {
                 }
                 let view = state.view(theme, dict, Pace::POSED, &config, facts);
                 let (w, h, pixels) = headless::picture(view, units, scale, tk::BG);
-                let key = section.label_key().trim_start_matches("set.nav.");
+                let key = section.name();
                 let file = dir.join(format!("{key}-{name}-{}.png", lang.tag()));
                 image::RgbaImage::from_raw(w, h, pixels).expect("a imagem").save(&file).expect("o PNG");
             }

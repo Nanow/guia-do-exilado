@@ -11,7 +11,7 @@ Quem lê o log é o `gde-platform` (`log_watcher`, `log_state`); quem avisa o gu
 ## As regras
 
 1. **Avança só ao entrar na área de destino do passo.** Entrar de novo na **mesma área** (respawn no checkpoint, recarga)
-   nunca avança. Com "Avançar sozinho" desligado (Campanha → Ajustes), o log não mexe no guia. Depois de o jogador mexer no
+   nunca avança. Com "Avançar sozinho" desligado (Configurações → Campanha), o log não mexe no guia. Depois de o jogador mexer no
    guia à mão (próxima, anterior, clicar numa etapa, recomeçar), o log fica quieto por 2 s, para não desfazer a escolha.
 2. **Morte, renascimento e login.** Depois da morte, a primeira área é o renascimento e não conta. Isso vale por 5 minutos:
    depois disso o jogador voltou a jogar e a área conta de novo. A seleção de personagem (login) zera a morte pendente e

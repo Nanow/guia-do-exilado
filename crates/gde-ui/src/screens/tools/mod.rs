@@ -128,6 +128,8 @@ pub enum Message {
     Alarms(alarms::Message),
     Notes(notes::Message),
     Trades(trades::Message),
+    /// O "Ajustes" do menu: abre as Configurações › Ferramentas.
+    Settings,
 }
 
 /// O que a tela não resolve sozinha.
@@ -136,6 +138,8 @@ pub enum Action {
     None,
     /// A config mudou (as macros): grave.
     SaveConfig,
+    /// Abra as Configurações › Ferramentas (o som e o widget dos alarmes, as teclas).
+    Settings,
 }
 
 #[derive(Debug, Default)]
@@ -181,6 +185,7 @@ impl State {
                     macros::Outcome::Save => Action::SaveConfig,
                 }
             }
+            Message::Alarms(alarms::Message::Settings) | Message::Settings => Action::Settings,
             Message::Alarms(message) => {
                 self.alarms.update(message, ctx);
                 Action::None
@@ -201,6 +206,11 @@ impl State {
         let menu = Tab::ALL.iter().fold(Column::new().spacing(theme.px(4.0)).width(Length::Fill), |menu, tab| {
             menu.push(widgets::side_item(theme, tab.icon(), dict.t(tab.label_key()), Message::Open(*tab), *tab == self.tab))
         });
+        // Os ajustes da aba (o som e o widget dos alarmes, as teclas) moram nas Configurações › Ferramentas.
+        let menu = menu.push(Space::new().height(theme.px(10.0))).push(widgets::hairline(tk::with_alpha(tk::LINE, 0.7))).push(
+            Space::new().height(theme.px(10.0)),
+        );
+        let menu = menu.push(widgets::side_item(theme, Icon::Gear, dict.t("set.gear"), Message::Settings, false));
         // A mesma coluna das Configurações: a folga de cima é onde a ponta do estandarte pende.
         let side_width = motion::lerp(210.0, 260.0, ((theme.room() - 0.75) / 0.2).clamp(0.0, 1.0));
         let side = container(menu).width(Length::Fixed(theme.px(side_width))).padding(Padding {
@@ -227,7 +237,7 @@ impl State {
                 );
                 return frame(side, soon, self.tab, theme, pace, false);
             }
-            Tab::Alarm => self.alarms.view(theme, dict, pace, config.ui.lang, desk, now).map(Message::Alarms),
+            Tab::Alarm => self.alarms.view(theme, dict, config.ui.lang, desk, now).map(Message::Alarms),
             Tab::Notes => self.notes.view(theme, dict, desk).map(Message::Notes),
             Tab::Trades => self.trades.view(theme, dict, view, config.ui.lang, desk).map(Message::Trades),
         };

@@ -22,8 +22,9 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
   a ilustração do ato ao fundo; embaixo, o progresso por ato, o cronômetro e o nível), *Recompensas* (os 32 bônus permanentes:
   24 pontos passivos, 100 Spirit, resistências, vida/mana, escolhas e utilidades, marcados pelo lugar no guia; clicar leva à
   etapa; dados em `assets/data/campaign-bonuses.json`), *Desempenho* (tempo por ato contra a melhor campanha concluída,
-  gráfico, iniciar, pausar, zerar, exportar o CSV e abrir a pasta; o CSV também sai sozinho ao virar o ato e no fim) e *Ajustes*
-  (guia, cronômetro e HUD, e os comandos dos atalhos de navegação). Regras do guia em [guide-engine.md](guide-engine.md).
+  gráfico, iniciar, pausar, zerar, exportar o CSV e abrir a pasta; o CSV também sai sozinho ao virar o ato e no fim). Na ponta
+  direita, o botão **Ajustes**, que abre Configurações → Campanha (guia, cronômetro e HUD; até 09/12/2026 era a quarta
+  visão). Regras do guia em [guide-engine.md](guide-engine.md).
   **Personagem recriado** (regra do `upstream`, `gde-core/src/timer.rs`): a run guarda o dono (o personagem), e a decisão
   vem a cada nível ganho no Ato 1. Com o mesmo nome, nível 1 ou 2 recomeça a campanha se a run já tem 10 min de jogo, se
   começou há mais de 20 min, se já passou do Ato 1 ou se o personagem voltou à primeira área vindo de fora do Ato 1 (o
@@ -32,12 +33,12 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
   para o histórico (não vira recorde), e a nova aproveita até 10 min já jogados desde a volta à primeira área.
 - **Regex** (`screens/regex/`): *Criar Regex* (tudo à vista em três colunas: equipamentos, modificadores e o resumo com a busca
   pronta, até 250 caracteres por parte), *Biblioteca* (buscas prontas para a campanha), *Meus RegEx* (o acesso rápido, na ordem
-  do menu F6, e as demais) e *Ajustes* (menu rápido ligado, tecla, só favoritas, fechar depois de escolher, lembrar a última,
-  colar na busca do vendedor). As buscas só funcionam com o cliente do jogo em inglês.
+  do menu F6, e as demais) e o botão **Ajustes**, que abre Configurações → Regex (só favoritas, fechar depois de escolher,
+  lembrar a última, colar na busca do vendedor). As buscas só funcionam com o cliente do jogo em inglês.
 - **Mapas** (`screens/maps/`): *Meus critérios* (3 caveiras de perigo, 3 estrelas de interesse, mínimos e o catálogo de
   modificadores; no topo, **Buscar no site de trade**), *RegEx* (a busca de waystones para o baú), *Perfis* (de risco e de
   farm: criar, trocar, renomear, apagar, exportar e importar), *Histórico* (tempo, melhor tempo e mortes por mapa, pelo
-  `Client.txt`) e *Ajustes* (popup do waystone e do item, omnikey, notas padrão).
+  `Client.txt`) e o botão **Ajustes**, que abre Configurações → Itens e waystones (os dois popups e a omnikey).
   - **Buscar no site de trade** (04/12/2026, canvas "Mapas — buscar no site de trade", proposta A): monta a busca de
     waystones (`map.waystone`) com as mesmas escolhas da aba RegEx (evitar, caveiras, querer, estrelas e "todos"; as duas
     saem do mesmo `chosen` do `gde-core/src/maps.rs`), pede ao site (`POST /api/trade2/search/poe2/<liga>`) e abre a página
@@ -54,7 +55,7 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
     avisado na tela. Não há o limite de 250 caracteres da regex, e vale com o jogo em qualquer idioma. Desde 09/12/2026 (ideia do
     `upstream`), o botão também copia a regex da aba, com o aviso "Copiado! No jogo: Ctrl+F e Ctrl+V.", para marcar no baú
     as waystones que vierem do site; a regex vazia ou acima de 250 caracteres não é copiada.
-    A liga e o tipo de anúncio são os de Configurações → Preço. Um clique, uma busca; se o site pedir espera, o botão mostra
+    A liga é a de Configurações → Jogo, e o tipo de anúncio o de Configurações → Preço e trade. Um clique, uma busca; se o site pedir espera, o botão mostra
     a contagem. O detalhe dobrável mostra cada grupo como vai para o site.
 - **Guias** (`screens/guides/`, oculta): biblioteca com busca, assunto, dificuldade, favoritos, ler mais tarde e histórico; leitor com
   capítulos, a árvore de decisão e a oficina de craft. Ver [guias.md](guias.md).
@@ -64,8 +65,8 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
   Ferramentas). Os materiais à esquerda, o item no meio com a faixa "na mão", e à direita as abas Chances, Pool e Histórico;
   o gasto embaixo. Ver [craft.md](craft.md).
 - **PoB2** (`screens/pob/`): o comparador com o Path of Building 2 que o jogador instalou, aba própria desde 05/12/2026
-  (antes era *PoB2 (Alpha)*, dentro das Ferramentas). Subaba *Comparar*: a pasta do PoB2 (achada sozinha ou escolhida à
-  mão, em `pob.pobPath`), as builds salvas, o resumo da escolhida, "Testar um item" (colar o Ctrl+C do jogo) e a última
+  (antes era *PoB2 (Alpha)*, dentro das Ferramentas). O botão **Ajustes**, ao lado do título, abre Configurações → PoB2,
+  onde se escolhe a pasta do PoB2 (o "O PoB2 está em outra pasta?" da aba leva para lá). Subaba *Comparar*: as builds salvas, o resumo da escolhida, "Testar um item" (colar o Ctrl+C do jogo) e a última
   comparação feita no jogo. Subaba *Buscar upgrade*: o slot, o preço máximo, as páginas e os filtros avançados; o
   progresso com Parar; os anúncios simulados na build, com o veredito, "Buscar por <preço>", "Abrir em Comparar" e
   "Copiar o item". Ver [comparador.md](comparador.md).
@@ -73,20 +74,36 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
   ordem por coluna, gráfico de 7 dias, painel de detalhes, conversor e "abrir no poe.ninja". Pede cada categoria uma vez e
   guarda por 30 min; não atualiza sozinha com a aba aberta, só ao voltar a ela com preços de 30 min ou mais, ou no botão
   Atualizar. A hora do rodapé é a da resposta mais antiga do poe.ninja entre os preços carregados. Os favoritos ficam em
-  `economia.json`.
+  `economia.json`. "Ver liga" mostra outra liga sem mexer na sua (marcada "· a sua"); a última opção, "Mudar a sua liga…",
+  abre Configurações → Jogo.
 - **Ferramentas** (`screens/tools/`, menu lateral): *Macros* (comandos de chat: criar, editar, ordenar, trocar o ícone e apagar,
   com a prévia do menu; padrão F3 para o menu e F5 para `/hideout`), *Profit
-  Calculator* ("em breve"), *Alarmes* (contagem de 1 a 30 min, cronômetro, alarmes salvos e som), *Notas* (modelos, objetivos
+  Calculator* ("em breve"), *Alarmes* (contagem de 1 a 30 min, cronômetro e alarmes salvos), *Notas* (modelos, objetivos
   com barra de progresso, fixar por cima do jogo), *Trocas* (calculadora de razão e diário de compras e vendas com saldo). Alarmes, notas e trocas ficam em `ferramentas.json`.
+  No fim do menu, **Ajustes** abre Configurações → Ferramentas (o som, o volume e o widget dos alarmes, e as teclas).
 - **Preço** (sem aba própria): atalhos Ctrl+Alt+D (fecha sozinho) e Ctrl+D (fica na tela), a janela de preço por cima do jogo e
-  os ajustes em Configurações → Preço. Ver [checagem-preco.md](checagem-preco.md).
-- **Configurações** (a engrenagem; `screens/settings/`, menu lateral): a busca em cima do menu (Ctrl+F; Esc limpa), que acha
-  a linha pelo rótulo ou pela explicação, sem acento, e abre a seção dela (o índice está em `settings/search.rs`) · Aparência e idioma (com a prévia) · Integração com o jogo
-  (o `Client.txt`, com a lista dos achados e um campo para a pasta do jogo ou o caminho do arquivo, que aparece sozinho
-  quando nada é achado; o personagem; o título da janela) · Atalhos (o modo
-  no Linux, a captura de tecla, os conflitos, os avisos de acesso e o comando `--acao` de cada ação) · Overlays (o que aparece
-  por cima do jogo, o tamanho de todos, a opacidade e o lugar do HUD, com atalho para os Ajustes de cada aba) · Preço · Comportamento (ESC e
-  bandeja) · Versão (busca automática e o cartão do atualizador) · Sobre e créditos (licença e créditos em texto, sem link).
+  os ajustes em Configurações → Preço e trade (a liga, em Configurações → Jogo). Ver [checagem-preco.md](checagem-preco.md).
+- **Configurações** (a engrenagem; `screens/settings/`, menu lateral): desde 09/12/2026 (canvas "Configurações —
+  reorganização"), **todo ajuste tem uma casa só**, aqui. As abas Campanha, Regex, Mapas, PoB2 e Ferramentas não têm mais
+  ajuste próprio: no lugar, um botão **Ajustes** (a engrenagem) abre a seção da função com "‹ Voltar para {aba}" no alto
+  (o caminho de volta some se o jogador sair por outro lugar); na Economia, "Mudar a sua liga…" no fim da lista "Ver liga"
+  leva a Jogo. A busca em cima do menu (Ctrl+F; Esc limpa) acha a linha pelo rótulo ou pela explicação, sem acento, e abre
+  a seção dela (o índice está em `settings/search.rs`). O menu tem dois grupos e o Sobre:
+  - *O Guia*: **Geral** (idioma da interface e do jogo, tamanho, animações com a prévia, a janela: bandeja e ESC) ·
+    **Jogo** (a liga, que vale para a checagem de preço, a Economia, a busca de waystones e a de upgrade; o `Client.txt`,
+    com a lista dos achados e um campo para a pasta do jogo ou o caminho do arquivo, que aparece sozinho quando nada é
+    achado; o personagem; o título da janela) · **Atalhos** (o único lugar onde as teclas mudam: o modo no Linux, a
+    captura de tecla, os conflitos, os avisos de acesso e o comando `--acao` de cada ação; cada grupo leva à seção da
+    função) · **Por cima do jogo** (o tamanho de todos os overlays e a lista do que aparece por cima do jogo, com o estado
+    de cada um e o caminho até a seção dele).
+  - *Por função*: **Campanha** (guia, cronômetro, HUD com a opacidade e o lugar) · **Regex** (o menu rápido) · **Itens e
+    waystones** (o popup do item com a omnikey e o popup de waystone) · **PoB2** (a pasta do PoB2, achada sozinha ou
+    escolhida à mão, em `pob.pobPath`) · **Preço e trade** (a checagem de preço; a liga só aparece, com o caminho até
+    Jogo) · **Ferramentas** (o som, o volume e o widget dos alarmes, que ficam em `ferramentas.json`). Cada uma mostra as
+    suas teclas só para ver, com "Mudar em Atalhos ›".
+  - **Sobre** (a versão, a busca automática e o cartão do atualizador, que até 09/12/2026 eram a seção Versão; licença,
+    segurança e créditos em texto, sem link).
+  A config não mudou: as mesmas chaves do `config.json`, nos mesmos lugares; só a tela mudou de lugar.
 - **Ajuda** (o (i) do cabeçalho; `screens/help.rs`): a Central de ajuda, um painel por cima do conteúdo. Mostra os atalhos
   **lidos da configuração do jogador** (nunca teclas fixas no código), agrupados por função (Geral, Campanha e mapas, Checagem de
   preço, Comandos de chat), com "Desligado" quando a função está desligada e "Não configurado" quando não há tecla. O "Abrir o
@@ -135,11 +152,11 @@ topo com as teclas à vista.
 ## Fora da janela
 
 - **Bandeja:** o app abre escondido nela ("Iniciar minimizado na bandeja", ligado de fábrica, em Configurações →
-  Comportamento), e fechar a janela não fecha o Guia. Uma instância só.
+  Geral), e fechar a janela não fecha o Guia. Uma instância só.
 - **Atalhos:** dois modos (Configurações → Atalhos). No padrão, cada atalho é registrado no desktop e chama
   `guia-do-exilado --acao <id>`; o app não lê o teclado. No outro, o app lê o teclado (evdev), só com o jogo em foco. As teclas
   da configuração (F3, F5, F6, Ctrl+D...) só chegam ao app no segundo modo, ou depois de registradas no desktop.
-- **Segurar ESC abre o Guia** por cima do jogo (Configurações → Comportamento), só no modo que lê o teclado.
+- **Segurar ESC abre o Guia** por cima do jogo (Configurações → Geral), só no modo que lê o teclado.
 - **Atualizador:** lê as Releases deste repositório; só o AppImage se troca sozinho, os outros pacotes só avisam. A barra de
   estado mostra quando há versão nova.
 
@@ -159,8 +176,9 @@ Decisões do autor de 30/11/2026, salvo onde diz outra data:
 
 - `GDE_USER_DATA=<pasta> GDE_SNAPSHOT_DIR=<pasta> GDE_TAB=<aba> cargo run` abre a aba, salva um PNG e fecha. `<aba>`: `campaign`,
   `regex`, `maps`, `guides`, `builds`, `craft`, `economy`, `tools` ou `settings` (as ocultas também abrem por aqui). `GDE_SECTION` escolhe a visão (por exemplo `rewards`,
-  `perf` ou `settings` na Campanha; `library` ou `saved` na Regex; `search`, `profiles` ou `atlas` nos Mapas; o nome da seção nas
-  Configurações, como `hotkeys`; o id de um guia nos Guias), `GDE_TOOLS` o item das Ferramentas (`macros`, `alarm`,
+  `perf` na Campanha; `library` ou `saved` na Regex; `search`, `profiles` ou `atlas` nos Mapas; o nome da seção nas
+  Configurações, como `general`, `game`, `hotkeys`, `overlays`, `campaign`, `regex`, `items`, `pob`, `price`, `tools` ou `about`, e
+  `GDE_FROM` a aba de onde elas foram abertas, para o "‹ Voltar"; o id de um guia nos Guias), `GDE_TOOLS` o item das Ferramentas (`macros`, `alarm`,
   `notes`, `trades`, `pob`...) e `GDE_HELP=1` abre a Ajuda. Use sempre o `GDE_USER_DATA`, para não mexer na config de verdade.
 - `cargo run -p gde-ui --example <nome> -- <pasta>` desenha uma parte em PNG, sem janela e sem rede: `hud`, `popups`, `regex`,
   `campanha` (menos a Progressão), `mapas`, `guias` (Guias e Builds), `economia`, `ferramentas`, `craft`, `configuracoes`,

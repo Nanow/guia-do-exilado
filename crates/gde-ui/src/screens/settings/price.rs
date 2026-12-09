@@ -1,19 +1,19 @@
-//! Preço: a checagem de preço no modelo do Exiled Exchange 2 — liga, tipo de anúncio, folga dos filtros, moeda dos
-//! preços baixos, vendedor e os dois atalhos.
+//! Preço e trade: a checagem de preço no modelo do Exiled Exchange 2 — tipo de anúncio, folga dos filtros, moeda dos
+//! preços baixos e vendedor — e as duas teclas, só para ver.
 //!
-//! As ligas vêm do site de trade (`gde-net`), pedidas na primeira vez que a seção abre e no botão de atualizar. Sem
-//! rede, a lista fica só com "Automática" e a liga já gravada — o ajuste nunca some por falta de conexão.
+//! A liga morava aqui até 09/12/2026; agora fica em Jogo, porque vale para mais funções. Esta seção mostra a liga em uso
+//! e o caminho até lá.
 
-use iced::widget::{row, Column};
-use iced::{Alignment, Element, Length};
+use iced::widget::Column;
+use iced::{Element, Length};
 
 use gde_core::config::{CoreCurrency, Listing, Price};
 use gde_core::data::NameKind;
-use gde_core::{Dictionary, GameData, GameView};
+use gde_core::{GameData, GameView};
 
-use super::{appearance::choices, hotkeys, LeagueList, Message, Scene, Section};
+use super::{appearance::choices, Message, Scene, Section};
 use crate::theme::{self as tk};
-use crate::widgets::{self, Icon};
+use crate::widgets;
 
 /// A folga dos filtros vai de 0 a 30%, como no app em Electron.
 pub(super) const RANGE_MAX: u32 = 30;
@@ -23,9 +23,9 @@ const LISTINGS: [Listing; 4] = [Listing::Securable, Listing::Available, Listing:
 
 /// Uma opção da lista de escolha: o texto na tela e o valor gravado.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Choice<T> {
-    label: String,
-    value: T,
+pub(super) struct Choice<T> {
+    pub label: String,
+    pub value: T,
 }
 
 impl<T> std::fmt::Display for Choice<T> {
@@ -42,56 +42,13 @@ pub(super) fn currency_name(data: Option<&GameData>, config: &gde_core::AppConfi
     }
 }
 
-/// As ligas que a lista mostra: "Automática", as do site e a gravada (mesmo sem rede).
-fn league_options(dict: Dictionary, list: &LeagueList, saved: &str) -> Vec<Choice<String>> {
-    let mut options = vec![Choice { label: dict.t("set.price.league.auto"), value: String::new() }];
-    if let LeagueList::Ready(leagues) = list {
-        options.extend(leagues.list.iter().map(|league| Choice { label: league.text.clone(), value: league.id.clone() }));
-    }
-    if !saved.is_empty() && !options.iter().any(|option| option.value == saved) {
-        options.push(Choice { label: saved.to_owned(), value: saved.to_owned() });
-    }
-    options
-}
-
-/// O texto embaixo do nome da liga: carregando, o erro da rede, ou a explicação.
-fn league_note(dict: Dictionary, list: &LeagueList) -> String {
-    match list {
-        LeagueList::Loading => dict.t("set.price.league.loading"),
-        LeagueList::Failed(Some(err)) => crate::net_text::error_text(dict, err),
-        LeagueList::Failed(None) => dict.t("set.price.league.fail"),
-        LeagueList::Idle | LeagueList::Ready(_) => dict.t("set.price.league.d"),
-    }
-}
-
 pub(super) fn view<'a>(scene: Scene<'a>) -> Element<'a, Message> {
-    let Scene { theme, dict, pace, config, state, facts } = scene;
+    let Scene { theme, dict, pace, config, facts, .. } = scene;
     let currency_name = |en: &str| currency_name(facts.data, config, en);
     let price = &config.price;
     let switch = |label: &str, about: &str, on: bool, message: fn(bool) -> Message| {
         widgets::switch_row(theme, pace, dict.t(label), Some(dict.t(about)), on, message)
     };
-
-    let leagues = league_options(dict, &state.leagues, &price.league);
-    let selected = leagues.iter().find(|option| option.value == price.league).cloned();
-    let league = widgets::setting_row(
-        theme,
-        dict.t("set.price.league"),
-        Some(league_note(dict, &state.leagues)),
-        row![
-            widgets::select(theme, leagues, selected, |choice: Choice<String>| Message::SetLeague(choice.value)),
-            widgets::tool(
-                theme,
-                Icon::Reset,
-                tk::TEXT_2,
-                dict.t("set.price.league.reload"),
-                (state.leagues != LeagueList::Loading).then_some(Message::LoadLeagues),
-            ),
-        ]
-        .spacing(theme.px(6.0))
-        .align_y(Alignment::Center),
-    );
-
     let listings: Vec<Choice<Listing>> = LISTINGS
         .iter()
         .map(|listing| Choice { label: dict.t(&format!("price.listing.{}", listing.option())), value: *listing })
@@ -143,26 +100,41 @@ pub(super) fn view<'a>(scene: Scene<'a>) -> Element<'a, Message> {
         dict.t("set.group.price"),
         vec![
             switch("set.price.enable", "set.price.enable.d", price.enabled, Message::SetPrice),
-            league,
             listing,
             range,
             core,
             switch("set.price.seller", "set.price.seller.d", price.show_seller, Message::SetShowSeller),
         ],
     );
-    let keys = super::group(
+    // A liga mora em Jogo: aqui, a que está valendo e o caminho até lá.
+    let league = super::group(
         theme,
-        dict.t("set.price.keys"),
+        dict.t("set.group.league"),
         vec![
-            hotkeys::key_row(scene, "priceCheck", dict.t("set.price.key1")),
-            super::note(theme, dict.t("set.price.key1.d"), tk::MUTED),
-            hotkeys::key_row(scene, "priceLocked", dict.t("set.price.key2")),
-            super::note(theme, dict.t("set.price.key2.d"), tk::MUTED),
+            super::note(theme, dict.t("set.league.here"), tk::MUTED),
+            widgets::setting_row(
+                theme,
+                dict.t("set.price.league"),
+                Some(super::game::league_name(dict, &price.league)),
+                super::go_to(theme, dict, Section::Game),
+            ),
+        ],
+    );
+    let keys = super::keys_group(
+        scene,
+        vec![
+            ("priceCheck", dict.t("set.price.key1"), Some(dict.t("set.price.key1.d"))),
+            ("priceLocked", dict.t("set.price.key2"), Some(dict.t("set.price.key2.d"))),
         ],
     );
     super::sheet(
         theme,
-        vec![super::head(scene, Section::Price), settings.into(), Column::new().push(keys).width(Length::Fill).into()],
+        vec![
+            super::head(scene, Section::Price),
+            settings.into(),
+            league.into(),
+            Column::new().push(keys).width(Length::Fill).into(),
+        ],
     )
 }
 
@@ -172,8 +144,7 @@ mod testes {
     use super::super::{Action, State};
     use super::*;
     use gde_core::config::GameNames;
-    use gde_core::UiLang;
-    use gde_net::{League, Leagues, NetError, NetErrorKind};
+    use gde_core::{Dictionary, UiLang};
 
     #[test]
     fn cada_ajuste_de_preco_grava_o_seu() {
@@ -190,30 +161,6 @@ mod testes {
         // Ligar e desligar a checagem mexe nos atalhos que estão no ar.
         assert_eq!(tela.update(Message::SetPrice(false), &mut config), Action::Hotkeys);
         assert!(!config.price.enabled);
-    }
-
-    #[test]
-    fn as_ligas_vem_da_rede_e_a_gravada_nunca_some() {
-        let dict = Dictionary::new(UiLang::PtBr);
-        let sem_rede = league_options(dict, &LeagueList::Failed(None), "Rise of the Abyssal");
-        assert_eq!(sem_rede.iter().map(|o| o.value.as_str()).collect::<Vec<_>>(), vec!["", "Rise of the Abyssal"]);
-
-        let mut tela = State::default();
-        let mut config = config_de_teste();
-        assert_eq!(tela.update(Message::LoadLeagues, &mut config), Action::LoadLeagues);
-        assert_eq!(tela.update(Message::LoadLeagues, &mut config), Action::None, "um pedido de cada vez");
-        let ligas = Leagues {
-            list: vec![League { id: "Standard".into(), text: "Standard".into() }, League { id: "Dawn".into(), text: "Dawn".into() }],
-            suggested: "Dawn".into(),
-        };
-        tela.update(Message::Leagues(Some(Ok(ligas))), &mut config);
-        let com_rede = league_options(dict, &tela.leagues, "");
-        assert_eq!(com_rede.len(), 3);
-
-        tela.update(Message::Leagues(Some(Err(NetError::retry_in(NetErrorKind::RateLimited, 7)))), &mut config);
-        assert!(matches!(tela.leagues, LeagueList::Failed(Some(_))));
-        // Depois de um erro dá para pedir de novo.
-        assert_eq!(tela.update(Message::LoadLeagues, &mut config), Action::LoadLeagues);
     }
 
     /// A moeda é nome do jogo: segue o idioma do jogo, com o nome oficial do PoE2DB.
@@ -240,7 +187,7 @@ mod testes {
             let dict = Dictionary::new(lang);
             let mut chaves = vec![
                 "set.price.enable", "set.price.enable.d", "set.price.league", "set.price.league.d",
-                "set.price.league.auto", "set.price.league.loading", "set.price.league.fail", "set.price.league.reload",
+                "set.price.league.auto", "set.league.here", "set.group.league", "set.go",
                 "set.price.listing", "set.price.listing.d", "set.price.range", "set.price.range.d", "set.price.core",
                 "set.price.core.game", "set.price.seller", "set.price.seller.d", "set.price.keys", "set.price.key1",
                 "set.price.key1.d", "set.price.key2", "set.price.key2.d", "set.group.price",
@@ -250,18 +197,6 @@ mod testes {
             for chave in chaves {
                 assert!(dict.has(chave), "falta {chave} em {}", lang.tag());
             }
-        }
-    }
-
-    /// O erro da lista de ligas traz o número: a resposta fora do comum mostrava "({code})".
-    #[test]
-    fn o_erro_da_lista_de_ligas_mostra_o_codigo() {
-        for lang in UiLang::ALL {
-            let dict = Dictionary::new(lang);
-            let nota = league_note(dict, &LeagueList::Failed(Some(NetError::new(NetErrorKind::Status(502)))));
-            assert!(nota.contains("502") && !nota.contains('{'), "{nota}");
-            let espera = league_note(dict, &LeagueList::Failed(Some(NetError::retry_in(NetErrorKind::MustWait, 9))));
-            assert!(espera.contains('9') && !espera.contains('{'), "{espera}");
         }
     }
 }

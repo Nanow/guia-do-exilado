@@ -38,7 +38,16 @@ fn main() {
     let dir = std::env::args().nth(1).map_or_else(|| std::env::temp_dir().join("craft"), PathBuf::from);
     std::fs::create_dir_all(&dir).expect("a pasta das capturas");
     let data = GameData::load().expect("os dados embutidos");
-    let scenes: [(&str, Vec<craft::Message>); 14] = [
+    let scenes: [(&str, Vec<craft::Message>); 15] = [
+        // O "+" de cada tier, que põe o modificador no item sem moeda.
+        (
+            "pool-mais",
+            vec![
+                craft::Message::Pane(craft::Pane::Pool),
+                craft::Message::Query("accuracy".into()),
+                craft::Message::Toggle(tipo("Bows", "IncreasedAccuracy", true, "Accuracy")),
+            ],
+        ),
         (
             "chances",
             vec![

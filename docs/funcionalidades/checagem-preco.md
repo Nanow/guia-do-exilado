@@ -184,7 +184,9 @@ Vêm marcados só:
   `Monster Effectiveness`, `Waystone Drop Chance`, `Revives Available`) vêm desmarcadas, e os mods do waystone ficam
   escondidos;
 - em **únicos**: sem pseudo-mods. Com até 3 mods à vista, todos marcados;
-- em item **Normal**, a raridade exata.
+- em item **Normal**, a raridade exata e a **base** (desde 09/12/2026, ideia do `upstream`): o item Normal tem só a linha do
+  nome, que é a própria base; sem o "Superior" (e o "Exceptional", que vem do `upstream` e não foi conferido no jogo)
+  da frente. Antes a busca caía na categoria e achava anúncios de qualquer base.
 
 O mínimo de cada filtro fica abaixo do valor do item, pela **Folga dos filtros** (Configurações → Preço; 10% de fábrica, de 0 a
 30%). Com a faixa do tier conhecida, desce uma fração da faixa, sem passar do mínimo do tier.

@@ -498,6 +498,17 @@ const LEVEL_COL: f32 = 44.0;
 const QUALITY_COL: f32 = 66.0;
 const ILVL_COL: f32 = 92.0;
 
+/// A largura do número do preço nos anúncios: a de 4 caracteres ("1,25"), crescendo com o preço mais longo da lista
+/// ("12.500"), igual em todas as linhas para a coluna continuar alinhada. Sem isto, o número longo passava por cima
+/// do ponto de presença (o `upstream` corrigiu o mesmo na versão dele).
+const PRICE_COL: f32 = 40.0;
+const PRICE_CHAR: f32 = 7.5;
+
+fn price_col(result: &ResultView) -> f32 {
+    let longest = result.rows.iter().map(|r| r.price.chars().count()).max().unwrap_or(0);
+    PRICE_COL.max(longest as f32 * PRICE_CHAR)
+}
+
 /// Um texto da janela.
 fn say<'a>(theme: Theme, content: impl text::IntoFragment<'a>, size: Fs, color: Color) -> text::Text<'a> {
     text(content).font(tk::body_font()).size(theme.fs(size)).color(color)
@@ -1619,7 +1630,7 @@ fn listing_row<'a>(
     .on_exit(Message::Tip(None));
     let mut price = Row::new().spacing(6).align_y(Alignment::Center).push(dot(dim(presence_color(r.presence), stale)));
     price = price.push(
-        say(theme, r.price.as_str(), Fs::Md, dim(tk::TEXT, stale)).width(Length::Fixed(40.0)).align_x(Horizontal::Right),
+        say(theme, r.price.as_str(), Fs::Md, dim(tk::TEXT, stale)).width(Length::Fixed(price_col(result))).align_x(Horizontal::Right),
     );
     if let Some(icon) = coin(theme, r.icon.as_deref(), 20.0, stale) {
         price = price.push(icon);

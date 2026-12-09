@@ -79,6 +79,8 @@ craft.odds.inUses = in {n} uses
 craft.historyUndo = Undo (Ctrl+Z) goes back one step at a time.
 craft.hist.unsocket = {game:Socket} emptied
 craft.hist.out = Removed from the {game:socket}: {name}
+craft.hist.manual = Added by hand
+craft.addToItem = Add to item
 # The reveal omen comes by its game name; and "Alloy" is "Liga" in the Portuguese game (Liga Soberana, Liga Protetora).
 craft.reveal.reroll = Reroll the options ({name})
 craft.tab.alloys = {game:Alloys}

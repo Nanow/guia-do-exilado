@@ -455,6 +455,9 @@ const FLAGS: &[(&str, &str)] = &[
     ("Não identificado", "Unidentified"),
     ("Não Identificado", "Unidentified"),
     ("Santificado", "Sanctified"),
+    // Do `upstream`, tirado do cliente em português; não conferido no PoE2DB. O "rompido" do cabeçalho já é o
+    // Fractured (`translate_header`).
+    ("Item Rompido", "Fractured Item"),
 ];
 
 const ATTR: &[(&str, &str)] = &[
@@ -629,9 +632,18 @@ fn translate_header(line: &str) -> String {
     format!("{{ {origem}{tipo}{nome}{tier}{tags} }}")
 }
 
+/// A marca no fim da linha. O cliente em português às vezes a escreve em inglês (`(rune)`), como viu o `upstream`:
+/// a palavra em inglês passa como está.
 static MARCA_PT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\s\((implícito|runa|melhoria|profanado|criado|rompido)\)$").expect("padrão fixo")
+    Regex::new(
+        r"(?i)\s\((implícito|runa|melhoria|profanado|criado|rompido|implicit|rune|enchant|desecrated|crafted|fractured)\)$",
+    )
+    .expect("padrão fixo")
 });
+/// As cargas que restam (as tábuas): `Restam 10 utilizações` é o `10 uses remaining` do cliente em inglês. Do
+/// `upstream`; não conferido no PoE2DB.
+static UTILIZACOES: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^Restam? (\d+) utiliza[çc](?:ão|ões)$").expect("padrão fixo"));
 static SEM_ESCALA_PT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\s+—\s+Valor não escalável$").expect("padrão fixo"));
 static CERQUILHA: LazyLock<Regex> =
@@ -733,6 +745,29 @@ fn translate_property(line: &str, dicts: &PtDicts) -> Option<String> {
     Some(format!("{label}: {valor}"))
 }
 
+/// A base em inglês dentro do nome de um item mágico em português (`Anel de Ouro do Bruto` → `Golden Hoop`): a mais
+/// longa que aparece com palavras inteiras (`Anel` não vale dentro de `Anelado`). Sem ela, o nome ia em português, a
+/// base também, e a busca pela base não achava nada. A regra vem do `upstream`.
+fn magic_base_pt(line: &str, dicts: &PtDicts) -> Option<String> {
+    let inteira = |pt: &str| {
+        line.match_indices(pt).any(|(onde, _)| {
+            let antes = line[..onde].chars().next_back().is_none_or(|c| c == ' ');
+            let depois = line[onde + pt.len()..].chars().next().is_none_or(|c| c == ' ');
+            antes && depois
+        })
+    };
+    let mut melhor: Option<(&String, &String)> = None;
+    for (pt, en) in &dicts.bases {
+        // A mais longa ganha; no empate, a primeira em ordem alfabética, para não depender da ordem do mapa.
+        let ganha = melhor
+            .is_none_or(|(atual, _)| pt.len() > atual.len() || (pt.len() == atual.len() && pt < atual));
+        if ganha && inteira(pt) {
+            melhor = Some((pt, en));
+        }
+    }
+    melhor.map(|(_, en)| en.clone())
+}
+
 static SEPARADOR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^-{8}$").expect("padrão fixo"));
 static EXIGENCIA_PT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^(Nível|For|Des|Int|Força|Destreza|Inteligência):\s*(\d+)(.*)$").expect("padrão fixo")
@@ -754,6 +789,7 @@ pub fn translate_item_text(raw: &str, dicts: &PtDicts) -> String {
     let mut out: Vec<String> = Vec::new();
     // Seção 0 é o cabeçalho do item (classe, raridade e os nomes).
     let mut secao = 0u32;
+    let mut magico = false;
 
     for linha_bruta in sem_cr.split('\n') {
         let linha = linha_bruta.trim();
@@ -768,6 +804,7 @@ pub fn translate_item_text(raw: &str, dicts: &PtDicts) -> String {
         }
         if secao == 0 {
             if let Some(propriedade) = translate_property(linha, dicts) {
+                magico |= propriedade == "Rarity: Magic";
                 out.push(propriedade);
                 continue;
             }
@@ -777,14 +814,16 @@ pub fn translate_item_text(raw: &str, dicts: &PtDicts) -> String {
                 continue;
             }
             // Nome: único, base ou item conhecido. Nome aleatório de raro não está em lista nenhuma
-            // e fica como veio.
+            // e fica como veio; o de mágico vira a base em inglês que está dentro dele.
             let conhecido = dicts
                 .uniques
                 .get(linha)
                 .or_else(|| dicts.bases.get(linha))
                 .or_else(|| dicts.items.get(linha))
-                .or_else(|| dicts.names.get(linha));
-            out.push(conhecido.cloned().unwrap_or_else(|| linha.to_string()));
+                .or_else(|| dicts.names.get(linha))
+                .cloned()
+                .or_else(|| magico.then(|| magic_base_pt(linha, dicts)).flatten());
+            out.push(conhecido.unwrap_or_else(|| linha.to_string()));
             continue;
         }
         if let Some(estado) = lookup(FLAGS, linha) {
@@ -827,6 +866,12 @@ pub fn translate_item_text(raw: &str, dicts: &PtDicts) -> String {
         }
         if let Some(resto) = linha.strip_prefix("Encaixes: ") {
             out.push(format!("Sockets: {resto}"));
+            continue;
+        }
+        // Não é modificador do site (lá é só um pseudo), então não está nas listas.
+        if let Some(achado) = UTILIZACOES.captures(linha) {
+            let quantas = &achado[1];
+            out.push(format!("{quantas} {} remaining", if quantas == "1" { "use" } else { "uses" }));
             continue;
         }
         out.push(translate_mod_line(linha, dicts));
@@ -967,6 +1012,59 @@ Corrompido";
         assert_eq!(pt_label("Energy Shield"), Some("Escudo de Energia"));
         assert_eq!(pt_label("Item Rarity"), Some("Raridade de Itens"));
         assert_eq!(pt_label("Physical DPS"), None);
+    }
+
+    #[test]
+    fn item_magico_em_portugues_vira_a_base_em_ingles() {
+        let mut dicts = dicts();
+        // A base mais curta dentro do nome não ganha da mais longa.
+        dicts.bases.insert("Anel".into(), "Ring".into());
+        let texto = "\
+Classe do Item: Anéis
+Raridade: Mágico
+Anel de Ouro do Bruto
+--------
+Nível do Item: 20
+--------
++8 de Força";
+        let em_ingles = translate_item_text(texto, &dicts);
+        assert!(em_ingles.contains("\nGolden Hoop\n"), "{em_ingles}");
+        let item = parse_item(&em_ingles).expect("é um item");
+        assert_eq!(item.base, "Golden Hoop");
+
+        // Palavra inteira: "Anel" não vale dentro de "Anelado", e o nome fica como veio.
+        let sem_base = texto.replace("Anel de Ouro do Bruto", "Anelado do Bruto");
+        assert!(translate_item_text(&sem_base, &dicts).contains("\nAnelado do Bruto\n"));
+        // Raro não troca o nome: o nome aleatório fica, e a base vem na linha de baixo.
+        let raro = texto.replace("Raridade: Mágico", "Raridade: Raro");
+        assert!(translate_item_text(&raro, &dicts).contains("\nAnel de Ouro do Bruto\n"));
+    }
+
+    #[test]
+    fn rompido_marca_em_ingles_e_utilizacoes_do_cliente_em_portugues() {
+        let texto = "\
+Classe do Item: Anéis
+Raridade: Raro
+Presságio Fatal
+Anel de Ouro
+--------
+Nível do Item: 20
+--------
++8 de Força (rune)
++45 ao Rating de Evasão (runa)
+--------
+Restam 10 utilizações
+--------
+Resta 1 utilização
+--------
+Item Rompido";
+        let em_ingles = translate_item_text(texto, &dicts());
+        let linhas: Vec<&str> = em_ingles.lines().collect();
+        assert!(linhas.contains(&"+8 to Strength (rune)"), "{em_ingles}");
+        assert!(linhas.contains(&"+45 to Evasion Rating (rune)"), "{em_ingles}");
+        assert!(linhas.contains(&"10 uses remaining"), "{em_ingles}");
+        assert!(linhas.contains(&"1 use remaining"), "{em_ingles}");
+        assert_eq!(linhas.last(), Some(&"Fractured Item"));
     }
 
     #[test]

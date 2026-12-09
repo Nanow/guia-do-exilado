@@ -2,7 +2,7 @@
 //! listas de origem (o que só sai por profanação, por essência, por liga, e as outras fontes da classe).
 
 use iced::border::Radius;
-use iced::widget::{button, column, container, row, text, Column, Row, Space};
+use iced::widget::{button, column, container, row, text, tooltip, Column, Row, Space};
 use iced::{Background, Border, Element, Length, Padding};
 
 use gde_core::craft::{self, PoolGroup, Side};
@@ -196,6 +196,9 @@ fn pool_group<'a>(state: &'a State, bench: &Bench, theme: Theme, dict: Dictionar
         return head;
     }
     let mut tiers = Column::new().spacing(theme.px(3.0)).padding(Padding { left: theme.px(18.0), ..Padding::ZERO });
+    // O "+" põe o tier no item sem moeda. Apaga quando não tem como entrar: o tipo já no item, o item corrompido ou o
+    // nível do item abaixo do tier. A família repetida e o lado cheio a regra recusa com o motivo.
+    let item = &bench.item;
     for (row, chance) in &group.rows {
         let numbers = format!(
             "T{} · iLvl {} · {} {} · {}",
@@ -206,9 +209,20 @@ fn pool_group<'a>(state: &'a State, bench: &Bench, theme: Theme, dict: Dictionar
             if *chance > 0.0 { craft_bench::pct(*chance, view.lang) } else { "—".to_owned() }
         );
         let tint = if *chance > 0.0 { tk::TEXT_2 } else { tk::faded(tk::TEXT_2) };
-        tiers = tiers
-            .push(text(numbers).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(tk::MUTED))
-            .push(note(theme, craft_bench::row_text(row, lang), tint));
+        let can_add = !group.on_item && !item.corrupted && row.lvl <= item.ilvl;
+        let plus = widgets::ghost_btn(
+            theme,
+            widgets::Icon::Plus,
+            theme.px(12.0),
+            iced::Size::new(theme.px(24.0), theme.px(24.0)),
+            tk::TEXT_2,
+            can_add.then(|| Message::AddMod(row.id.clone())),
+        );
+        let plus = widgets::hint(theme, plus, dict.t("craft.addToItem"), tooltip::Position::Left);
+        let numbers = row![text(numbers).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(tk::MUTED).width(Length::Fill), plus]
+            .spacing(theme.px(6.0))
+            .align_y(iced::Alignment::Center);
+        tiers = tiers.push(numbers).push(note(theme, craft_bench::row_text(row, lang), tint));
     }
     column![head, tiers].spacing(theme.px(4.0)).into()
 }

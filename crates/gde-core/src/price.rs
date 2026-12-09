@@ -1361,6 +1361,22 @@ static PRIMEIRO_INTEIRO: LazyLock<Regex> =
 static TIER_NO_NOME: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"Tier (\d+)").expect("padrão fixo"));
 
+/// A base que o site conhece. O item Normal tem uma linha de nome só, que é a própria base, e o `parse_item` a
+/// deixa no `name`: sem isto, a busca "pela base" do item Normal caía na categoria e achava qualquer base. Com
+/// qualidade, o jogo põe "Superior" na frente do nome (o mesmo que o `pob.rs` tira do item que o PoB2 exporta);
+/// o "Exceptional" segue o `upstream` e não foi conferido no jogo. Nenhuma base começa com essas palavras.
+fn search_base(item: &ParsedItem) -> String {
+    if item.base.is_empty() && item.rarity == "Normal" {
+        let nome = item.name.trim();
+        return nome
+            .strip_prefix("Superior ")
+            .or_else(|| nome.strip_prefix("Exceptional "))
+            .unwrap_or(nome)
+            .to_string();
+    }
+    item.base.clone()
+}
+
 /// Monta o plano de preço do item: o que mostrar na janela e o que enviar ao site.
 pub fn build_plan(item: &ParsedItem, data: &PriceData, range: f64) -> PricePlan {
     let rarity = item.rarity.clone();
@@ -1423,7 +1439,7 @@ pub fn build_plan(item: &ParsedItem, data: &PriceData, range: f64) -> PricePlan 
         fixed_label: String::new(),
         unique: None,
         gem: None,
-        base_type: (!item.base.is_empty()).then(|| item.base.clone()),
+        base_type: Some(search_base(item)).filter(|base| !base.is_empty()),
         bulk: None,
         filters: ItemFilterState {
             by_base: false,
@@ -2444,6 +2460,30 @@ Item Level: 80";
         assert!(plan.filters.by_base);
         assert!(plan.filters.rarity_enabled);
         assert_eq!(plan.filters.rarity, RarityOption::Normal);
+        assert_eq!(plan.base_type.as_deref(), Some("Advanced Vest"), "a linha do nome é a base");
+        assert!(plan.can_toggle_base, "dá para trocar a base pela categoria");
+        assert_eq!(plan.subtitle, "", "a base não se repete embaixo do nome");
+        let corpo = build_search_query(&plan, Listing::Securable, None);
+        assert_eq!(corpo["query"]["type"], "Advanced Vest");
+        assert!(corpo["query"]["filters"]["type_filters"]["filters"].get("category").is_none());
+    }
+
+    #[test]
+    fn item_normal_com_qualidade_procura_a_base_sem_o_superior() {
+        let texto = "\
+Item Class: Belts
+Rarity: Normal
+Superior Rope Belt
+--------
+Quality: +12% (augmented)
+--------
+Item Level: 40";
+        let item = parse_item(texto).expect("é um item");
+        let plan = build_plan(&item, &dados(), FOLGA);
+        assert_eq!(plan.title, "Superior Rope Belt", "o título continua o nome do jogo");
+        assert_eq!(plan.base_type.as_deref(), Some("Rope Belt"));
+        let corpo = build_search_query(&plan, Listing::Securable, None);
+        assert_eq!(corpo["query"]["type"], "Rope Belt");
     }
 
     #[test]

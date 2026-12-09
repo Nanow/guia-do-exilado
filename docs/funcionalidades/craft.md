@@ -60,7 +60,11 @@ item, análise) e a faixa do gasto.
    raio amarelo, caos roxo, vida carmim, escudo de energia ciano...; as raras e o "Dano", que está em quase tudo, ficam
    discretas); há busca (no idioma
    do jogo ou em inglês, em todos os tiers do tipo, e pelo nome da tag), filtro de prefixo e sufixo e as listas de origem (abaixo). O que é
-   "tipo" está em "Família e tipo", abaixo. **Histórico**: cada passo, do mais novo para o mais
+   "tipo" está em "Família e tipo", abaixo. Em cada tier aberto, um **"+"** põe aquele modificador no item **sem
+   moeda** (09/12/2026, ideia do `upstream`, como no Craft of Exile): o item normal vira mágico, e o mágico vira raro
+   quando o lado do modificador já está cheio; recusa, com o motivo, o item corrompido, a família que já está no item, o
+   nível de item abaixo do tier e o lado sem vaga no raro. O "+" apaga quando o tipo já está no item, o item está
+   corrompido ou o nível não chega. Entra no histórico ("Posto à mão") e o Desfazer o tira; não entra no gasto. **Histórico**: cada passo, do mais novo para o mais
    velho, com o material e o que ele fez no item (o que entrou, o que saiu, a raridade nova, os valores rerrolados, a runa).
 7. A faixa de baixo é o **gasto**: cada material usado, com o ícone, a quantidade e o preço, e o total na moeda escolhida
    ao lado das subabas (abaixo), com o Divine de referência (ou o Exalted, quando o total já está em Divine). O nome é o

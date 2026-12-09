@@ -31,6 +31,8 @@ const ELMO: &str = include_str!("../../gde-core/tests/itens/elmo-unico-ironride.
 /// O site de mentira.
 struct Site {
     limite: bool,
+    /// Preços longos (milhar, decimal), para ver se o número cabe na coluna.
+    caros: bool,
 }
 
 impl TradeApi for Site {
@@ -80,7 +82,15 @@ impl TradeApi for Site {
             .iter()
             .enumerate()
             .map(|(i, id)| {
-                let (valor, moeda) = if i < 6 { (40 + i * 15, "exalted") } else { (1 + i / 4, "divine") };
+                const CAROS: [(f64, &str); 7] =
+                    [(1234.0, "exalted"), (12500.0, "exalted"), (88.8, "divine"), (0.25, "divine"), (99.5, "exalted"), (450.0, "exalted"), (2.75, "divine")];
+                let (valor, moeda) = if self.caros {
+                    CAROS[i % CAROS.len()]
+                } else if i < 6 {
+                    ((40 + i * 15) as f64, "exalted")
+                } else {
+                    ((1 + i / 4) as f64, "divine")
+                };
                 json!({
                     "id": id,
                     "listing": {
@@ -165,7 +175,7 @@ fn main() {
             let cfg = gde_core::config::prepare(None, lang).config;
             let spot = Spot { monitor: String::new(), screen, scale: 1.0, cursor: Point { x: screen.width - 300, y: 500 } };
             let shot = |name: &str, texto: &str, locked: bool, limite: bool, mexe: &[PriceCommand], cfg: &AppConfig| {
-                let site = Site { limite };
+                let site = Site { limite, caros: name == "precos-longos" };
                 let mut state = State::default();
                 let ask = Ask { text: texto.into(), locked, spot: spot.clone(), blocked: false };
                 state.start(ask, cfg, &ReverseNames::default(), Instant::now());
@@ -186,6 +196,7 @@ fn main() {
             shot("raro-digitando", ARMADURA, true, false, &digita, &cfg);
             shot("raro-mexido", ARMADURA, false, false, &[PriceCommand::ShowHidden, PriceCommand::ToggleStat(0), PriceCommand::Rarity], &cfg);
             shot("limite", ARMADURA, false, true, &[], &cfg);
+            shot("precos-longos", ARMADURA, false, false, &[], &cfg);
             shot("cambio", MOEDA, false, false, &[], &cfg);
             // Com o jogo em português: os nomes das moedas são os oficiais do PoE2DB.
             let mut jogo_pt = cfg.clone();

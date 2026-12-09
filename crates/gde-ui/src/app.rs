@@ -1174,10 +1174,16 @@ impl App {
         if trade.is_empty() {
             return Task::none();
         }
+        // A regex da aba vai junto para a área de transferência: no vendedor, o jogador cola na busca e acha de uma vez
+        // as pedras-guia que comprou (ideia do `upstream`). O aviso de "copiado" é o mesmo do botão Copiar.
+        let copy = match self.map_trade_regex() {
+            Some(regex) => self.copy(regex),
+            None => Task::none(),
+        };
         self.maps.trade_sent();
         let league = self.config.price.league.trim().to_owned();
         let api = std::sync::Arc::clone(&self.net);
-        crate::net_task::blocking(
+        let search = crate::net_task::blocking(
             move || {
                 let league = if league.is_empty() { api.leagues()?.suggested } else { league };
                 let found = api.search(&league, &trade.query)?;
@@ -1190,7 +1196,17 @@ impl App {
             |answer| {
                 Message::MapTrade(answer.unwrap_or_else(|| Err(gde_net::NetError::new(gde_net::NetErrorKind::Parse))))
             },
-        )
+        );
+        Task::batch([copy, search])
+    }
+
+    /// A busca da aba Mapas (a mesma da subaba Busca), quando há uma e ela cabe no campo do jogo.
+    fn map_trade_regex(&self) -> Option<String> {
+        let data = self.progress.data();
+        let text =
+            gde_core::maps::search_by(&data.map_mods, data.map_tokens(), &self.config.map_info, self.map_log.search())
+                .text;
+        (!text.is_empty() && text.chars().count() <= gde_core::regex_tools::SEARCH_LIMIT).then_some(text)
     }
 
     /// A resposta do site: abre o navegador e conta à aba Mapas como foi.
@@ -3058,6 +3074,26 @@ mod tests {
         busca.avoid_skulls = 1;
         app.map_log.set_search(busca);
         assert_eq!(JsonStore::new(&dir, "mapas").read().unwrap()["search"]["avoidSkulls"], 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// O botão do site de trade copia a mesma busca da subaba Busca; sem busca, não copia nada.
+    #[test]
+    fn o_trade_dos_mapas_copia_a_busca_da_aba() {
+        let (mut app, dir) = app_de_teste("trade-mapas-regex");
+        app.tab = Tab::Maps;
+        let data = app.progress.data();
+        let da_aba =
+            gde_core::maps::search_by(&data.map_mods, data.map_tokens(), &app.config.map_info, app.map_log.search())
+                .text;
+        assert!(!da_aba.is_empty(), "os perfis padrão já marcam modificadores");
+        assert_eq!(app.map_trade_regex(), Some(da_aba));
+
+        let mut nada = app.map_log.search();
+        nada.avoid = false;
+        nada.find = false;
+        app.map_log.set_search(nada);
+        assert_eq!(app.map_trade_regex(), None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

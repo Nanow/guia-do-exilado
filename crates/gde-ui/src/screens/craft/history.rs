@@ -46,6 +46,7 @@ fn entry<'a>(step: &Step, after: &CraftItem, n: usize, last: bool, theme: Theme,
     let name = match step.label.as_str() {
         "unsocket" => dict.t("craft.hist.unsocket"),
         "reveal" => dict.t("craft.reveal.title"),
+        "manual" => dict.t("craft.hist.manual"),
         material => shown(view, material),
     };
     let what = changes(&step.item, after, dict, view);

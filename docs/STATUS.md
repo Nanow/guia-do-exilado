@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Última atualização: 08/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.3** (08/12/2026: tag `v0.9.3`,
+Última atualização: 09/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.4** (09/12/2026: tag `v0.9.4`,
 Release pelo `release.yml`; a primeira com o Windows foi a 0.9.0, em 06/12/2026, e a primeira do app em Rust, a 0.7.0, em
 03/12/2026).
 

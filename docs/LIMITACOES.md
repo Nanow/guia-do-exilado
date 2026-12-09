@@ -90,6 +90,9 @@ Como funciona: [funcionalidades/comparador.md](funcionalidades/comparador.md).
   não aparecer.
 - **A pasta de builds trocada nas opções do PoB2** ("Build save path") não é acompanhada: ela fica no `Settings.xml`, que
   guarda o login do jogador e que o Guia nunca abre. Fora isso, o Guia acha as pastas de builds conhecidas.
+- **As resistências da faixa da build** contam o máximo de base (75%): o PoB2 grava na build o valor e o excedente, não o
+  máximo. Com o máximo aumentado (por item ou passiva), uma resistência entre 75% e ele aparece como "máx.".
+- **Os últimos comparados** da aba ficam só na memória: somem quando o Guia fecha.
 - **Memória:** com o PoB2 aberto, uns 300 MB a mais, num processo à parte que fecha sozinho depois de 5 minutos parado.
 - **Windows:** o motor rodou lá só fora do jogo, comparando um item com uma build do PoB2 da máquina.
 

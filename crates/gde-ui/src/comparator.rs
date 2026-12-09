@@ -35,7 +35,7 @@ pub const IDLE: Duration = Duration::from_secs(5 * 60);
 /// A versão do PoB2 com que o Guia foi conferido (a do Rusty PoB do Flathub, em 04/12/2026).
 pub const TESTED: &str = "0.23.1";
 /// Quanto a primeira comparação leva, para o aviso (subir o PoB2 e carregar a build: 2 s medidos na C2).
-const OPENING_SECONDS: u32 = 3;
+pub const OPENING_SECONDS: u32 = 3;
 /// Quantas diferenças o card mostra antes do "Todas as diferenças".
 const TOP: usize = 3;
 /// Logo depois de abrir, o mesmo atalho é a tecla segurada se repetindo (como na janela de preço).
@@ -546,13 +546,7 @@ fn keys(outcome: &Outcome, shown: usize, key: &str, blocked: bool, dict: Diction
 /// "Contas do PoB2 0.23.1 com a build salva às 21:40."
 fn stamp(outcome: &Outcome, dict: Dictionary) -> String {
     let version = outcome.version.clone().unwrap_or_else(|| "?".to_owned());
-    let time = outcome.saved_ms.map_or_else(
-        || "?".to_owned(),
-        |ms| {
-            let moment = gde_platform::local_time::local(ms);
-            format!("{:02}:{:02}", moment.hour, moment.minute)
-        },
-    );
+    let time = outcome.saved_ms.map_or_else(|| "?".to_owned(), clock);
     dict.tp("pob.card.stamp", &[("version", &version), ("time", &time)])
 }
 
@@ -633,7 +627,7 @@ fn counted(dict: Dictionary, key: &str, n: usize) -> String {
     }
 }
 
-const fn band_key(band: Band) -> (&'static str, Tone) {
+pub(crate) const fn band_key(band: Band) -> (&'static str, Tone) {
     match band {
         Band::Better => ("pob.verdict.better", Tone::Ok),
         Band::Tradeoff => ("pob.verdict.tradeoff", Tone::Edge),
@@ -749,6 +743,103 @@ pub fn verdict_view(
     game: GameNames,
     lang: UiLang,
 ) -> VerdictView {
+    verdict_lines(outcome, shown, all, clicks, Lines { top: TOP, except: &[] }, dict, game, lang)
+}
+
+/// Quantas diferenças a aba PoB2 mostra antes do "Todas as diferenças" (o card, por cima do jogo, mostra [`TOP`]).
+const TAB_TOP: usize = 6;
+
+/// O veredito na aba PoB2: o DPS e o EHP ficam fora da lista, porque a aba os mostra em destaque ([`headlines`]).
+pub fn tab_verdict_view(outcome: &Outcome, shown: usize, all: bool, dict: Dictionary, game: GameNames, lang: UiLang) -> VerdictView {
+    let damage = pob_verdict::damage_stat(&outcome.comparison.before);
+    verdict_lines(outcome, shown, all, true, Lines { top: TAB_TOP, except: &[damage, StatKey::TotalEhp] }, dict, game, lang)
+}
+
+/// Quantas diferenças aparecem e quais ficam de fora da lista.
+#[derive(Clone, Copy)]
+struct Lines<'a> {
+    top: usize,
+    except: &'a [StatKey],
+}
+
+/// Um número em destaque no resultado da aba (o DPS, o EHP): quanto muda e o antes → depois.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Headline {
+    pub label: String,
+    /// `+6,2%`, ou "igual".
+    pub delta: String,
+    /// A seta: `Some(true)` subiu, `Some(false)` caiu, `None` igual.
+    pub up: Option<bool>,
+    pub tone: Tone,
+    /// `12.480 → 13.254`.
+    pub span: String,
+}
+
+/// O DPS (o dos lacaios, numa build de lacaio) e o EHP de um slot, para o destaque da aba. Fica de fora o número que o
+/// PoB2 não calculou.
+pub fn headlines(outcome: &Outcome, shown: usize, dict: Dictionary, lang: UiLang) -> Vec<Headline> {
+    let comparison = &outcome.comparison;
+    let Some(slot) = outcome.verdict.slots.get(shown).and_then(|v| comparison.slots.iter().find(|s| s.slot == v.slot))
+    else {
+        return Vec::new();
+    };
+    let damage = pob_verdict::damage_stat(&comparison.before);
+    [damage, StatKey::TotalEhp]
+        .into_iter()
+        .filter_map(|stat| {
+            let (before, after) = (stat.value(&comparison.before)?, stat.value(&slot.after)?);
+            let pct = (before > 0.0).then(|| (after - before) / before * 100.0);
+            let moved = match pct {
+                Some(pct) => pct.abs() >= LIMITS.min_pct,
+                None => (after - before).abs() >= LIMITS.min_delta,
+            };
+            let up = moved.then_some(after > before);
+            let delta = match (moved, pct) {
+                (false, _) => dict.t("pob.card.equal"),
+                (true, Some(pct)) => format!("{}{}%", if pct > 0.0 { "+" } else { "" }, number(pct, 1, lang)),
+                (true, None) => format!("{}{}", if after > before { "+" } else { "" }, pob::whole(after - before, lang)),
+            };
+            Some(Headline {
+                label: dict.t(stat_label(stat)),
+                delta,
+                up,
+                tone: match up {
+                    Some(true) => Tone::Ok,
+                    Some(false) => Tone::Danger,
+                    None => Tone::Muted,
+                },
+                span: format!("{} → {}", pob::whole(before, lang), pob::whole(after, lang)),
+            })
+        })
+        .collect()
+}
+
+/// "Contas do PoB2 0.23.1 com a build salva às 21:40.", sem o conselho do card (na aba, a faixa da build já mostra a
+/// hora em que ela foi salva).
+pub fn tab_stamp(outcome: &Outcome, dict: Dictionary) -> String {
+    let version = outcome.version.clone().unwrap_or_else(|| "?".to_owned());
+    let time = outcome.saved_ms.map_or_else(|| "?".to_owned(), clock);
+    dict.tp("pob.result.stamp", &[("version", &version), ("time", &time)])
+}
+
+/// A hora de um instante, `21:40`.
+pub(crate) fn clock(ms: i64) -> String {
+    let moment = gde_platform::local_time::local(ms);
+    format!("{:02}:{:02}", moment.hour, moment.minute)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn verdict_lines(
+    outcome: &Outcome,
+    shown: usize,
+    all: bool,
+    clicks: bool,
+    lines: Lines<'_>,
+    dict: Dictionary,
+    game: GameNames,
+    lang: UiLang,
+) -> VerdictView {
+    let Lines { top, except } = lines;
     let verdict = &outcome.verdict;
     let shown = shown.min(verdict.slots.len().saturating_sub(1));
     let current = &verdict.slots[shown];
@@ -817,9 +908,10 @@ pub fn verdict_view(
     if let Some(version) = outcome.version.as_deref().filter(|v| *v != TESTED) {
         alerts.push((Tone::Warn, dict.tp("pob.card.untested", &[("version", version), ("tested", TESTED)])));
     }
-    let total = current.rows.len();
-    let count = if all { total } else { total.min(TOP) };
-    let rows: Vec<ChangeRow> = current.rows.iter().take(count).map(|row| change_row(row, dict, lang)).collect();
+    let listed: Vec<&Row> = current.rows.iter().filter(|row| !except.contains(&row.stat)).collect();
+    let total = listed.len();
+    let count = if all { total } else { total.min(top) };
+    let rows: Vec<ChangeRow> = listed.iter().take(count).map(|row| change_row(row, dict, lang)).collect();
     let mut notes = Vec::new();
     for row in current.caps_kept().filter(|row| row.delta.abs() >= LIMITS.min_delta) {
         notes.push(dict.tp(
@@ -831,10 +923,10 @@ pub fn verdict_view(
             ],
         ));
     }
-    if total == 0 {
+    if current.rows.is_empty() {
         notes.push(dict.t("pob.card.nothing"));
     }
-    let more = if total <= TOP {
+    let more = if total <= top {
         None
     } else if !clicks {
         notes.push(counted(dict, "pob.card.inWindow", total - count));
@@ -971,6 +1063,29 @@ mod tests {
         assert_eq!(v.band, "Upgrade");
         assert_eq!(v.reason, "More damage, same defence.");
         assert_eq!(v.rows[0].delta, "+10.0%");
+    }
+
+    #[test]
+    fn a_aba_destaca_o_dano_e_o_ehp_e_tira_os_dois_da_lista() {
+        let o = outcome(vec![anel("Ring 1", 1100.0, 75.0), anel("Ring 2", 1200.0, 60.0)]);
+        let dict = Dictionary::new(UiLang::PtBr).with_game(GameNames::Pt);
+        let heads = headlines(&o, 0, dict, UiLang::PtBr);
+        assert_eq!(heads.len(), 2);
+        assert_eq!((heads[0].label.as_str(), heads[0].delta.as_str(), heads[0].up), ("DPS", "+10,0%", Some(true)));
+        assert_eq!(heads[0].span, "1.000 → 1.100");
+        assert_eq!((heads[1].label.as_str(), heads[1].delta.as_str(), heads[1].up), ("EHP", "igual", None));
+        assert_eq!(heads[1].tone, Tone::Muted);
+
+        let card = verdict_view(&o, 1, false, true, dict, GameNames::Pt, UiLang::PtBr);
+        let tab = tab_verdict_view(&o, 1, false, dict, GameNames::Pt, UiLang::PtBr);
+        assert!(card.rows.iter().any(|r| r.label == heads[0].label), "o card lista o DPS");
+        assert!(tab.rows.iter().all(|r| r.label != "DPS" && r.label != "EHP"), "{:?}", tab.rows);
+        assert_eq!(tab.rows[0].delta, "-15", "o resto continua na mesma ordem");
+        assert_eq!(tab.band, card.band);
+
+        let stamp = tab_stamp(&o, Dictionary::new(UiLang::En));
+        assert!(stamp.starts_with("PoB2 0.24.0 numbers, with the build saved at "), "{stamp}");
+        assert!(headlines(&o, 9, dict, UiLang::PtBr).is_empty(), "slot que não existe: nada em destaque");
     }
 
     #[test]

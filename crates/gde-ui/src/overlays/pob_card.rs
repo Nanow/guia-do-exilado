@@ -134,7 +134,7 @@ fn go(command: PobCommand) -> Message {
     Message::Command(PriceCommand::Pob(command))
 }
 
-const fn color(tone: Tone) -> Color {
+pub(crate) const fn color(tone: Tone) -> Color {
     match tone {
         Tone::Ok => tk::OK,
         Tone::Edge => tk::EDGE,
@@ -150,12 +150,12 @@ fn say<'a>(theme: Theme, content: impl text::IntoFragment<'a>, size: Fs, color: 
 }
 
 /// Um rótulo de seção: versal espaçada, na cor da marca.
-fn caption<'a, M: 'a>(theme: Theme, label: &str) -> Element<'a, M> {
+pub(crate) fn caption<'a, M: 'a>(theme: Theme, label: &str) -> Element<'a, M> {
     text(tk::spaced(&label.to_uppercase())).font(tk::title_font()).size(theme.fs(Fs::Xs)).color(tk::COPPER).into()
 }
 
 /// Uma caixa com fundo e borda na cor do tom, bem fracos.
-fn tinted<'a, M: 'a>(content: impl Into<Element<'a, M>>, tone: Color, strength: f32) -> Element<'a, M> {
+pub(crate) fn tinted<'a, M: 'a>(content: impl Into<Element<'a, M>>, tone: Color, strength: f32) -> Element<'a, M> {
     container(content)
         .padding(Padding::from([8, 12]))
         .width(Length::Fill)

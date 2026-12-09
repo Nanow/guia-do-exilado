@@ -90,6 +90,14 @@ avançar a etapa vão no retrato do HUD (`prev_key`, `next_key`), para o aviso d
 waystone, os modificadores de atenção também mudam de nota com um clique (antes ficavam fora dela). Conferido em captura, nos
 dois idiomas; **nada foi usado dentro do jogo.**
 
+## Aba PoB2: interface aprimorada (09/12/2026), sem teste no jogo
+
+O desenho do canvas "PoB2 — interface aprimorada": a faixa da build no topo (números, resistências, "Trocar build"),
+o "Antes de começar" sem PoB2 ou sem build, o Comparar em duas colunas com a figura do item e os últimos comparados, e o
+Buscar upgrade com os slots da build em grade. Conferido em captura nos dois idiomas (`cargo run -p gde-ui --example
+pob_aba`); o que muda: [releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md); como funciona:
+[funcionalidades/comparador.md](funcionalidades/comparador.md).
+
 ## Aba PoB2: o comparador (C4) e a busca de upgrades (C5), 05/12/2026, sem teste no jogo
 
 O PoB2 saiu de Ferramentas e virou uma aba própria, entre Craft e Economia, com duas subabas

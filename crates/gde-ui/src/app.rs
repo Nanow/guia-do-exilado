@@ -2044,6 +2044,10 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 app.open_url(&url);
                 Task::none()
             }
+            // O Colar do "Testar um item": **uma** leitura da área de transferência pela janela do Guia, que está em foco
+            // porque o clique veio dela (como o Colar do Craft).
+            pob::Action::Paste => iced::clipboard::read()
+                .map(|text| Message::Pob(pob::Message::Compare(pob::compare::Message::Pasted(text)))),
         },
         Message::UpgradeDone(outcome) => {
             app.upgrade_done(outcome);
@@ -2221,7 +2225,7 @@ fn main_view(app: &App) -> Element<'_, Message> {
                 pace,
                 config: &app.config,
                 closes_in: app.pob_closes_in(),
-                icons: &app.progress.view(&app.config).data.icons,
+                data: app.progress.view(&app.config).data,
             };
             app.pob.view(scene).map(Message::Pob)
         }

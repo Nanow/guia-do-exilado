@@ -352,7 +352,7 @@ impl State {
         let mut page = Column::new().spacing(theme.px(16.0));
         let show_results = !self.editing && self.found().is_some();
         if show_results {
-            page = page.push(self.results(theme, dict, config, &data.icons));
+            page = page.push(self.results(theme, dict, config, data));
             if self.running.is_some() {
                 page = page.push(self.progress_view(theme, dict));
             }
@@ -668,7 +668,7 @@ impl State {
         theme: Theme,
         dict: Dictionary,
         config: &'a AppConfig,
-        icons: &HashMap<String, String>,
+        data: &GameData,
     ) -> Element<'a, Message> {
         let Some(found) = self.found() else { return Space::new().into() };
         let game = config.ui.game_names;
@@ -740,8 +740,9 @@ impl State {
         let shown = if self.all { found.candidates.len() } else { found.candidates.len().min(LIST_TOP) };
         let mut list = Column::new().spacing(theme.px(6.0));
         for (index, candidate) in found.candidates.iter().take(shown).enumerate() {
-            let coin = coin_of(found, icons, candidate);
-            list = list.push(list_item(theme, dict, lang, candidate, coin, index, index == self.selected));
+            let coin = coin_of(found, &data.icons, candidate);
+            let art = listing_art(data, &candidate.listing.item_text);
+            list = list.push(list_item(theme, dict, lang, candidate, (art, coin), index, index == self.selected));
         }
         if shown < found.candidates.len() {
             let rest = counts(&found.candidates[shown..]);
@@ -773,7 +774,9 @@ impl State {
             );
         }
         let selected = self.selected.min(found.candidates.len() - 1);
-        let detail = detail(theme, dict, game, lang, &found.candidates[selected], selected, self.more);
+        let chosen = &found.candidates[selected];
+        let art = listing_art(data, &chosen.listing.item_text);
+        let detail = detail(theme, dict, game, lang, chosen, art, selected, self.more);
         page.push(
             row![
                 container(list).width(Length::FillPortion(11)),
@@ -1032,16 +1035,25 @@ fn price_view<'a>(
     }
 }
 
-/// Uma linha da lista: nome e base, preço, a faixa com o ganho, o DPS e o EHP, e se o vendedor está on-line.
+/// A figura do item de um anúncio (o texto vem do site, em inglês), como no Comparar: o único pelo nome, os outros
+/// pela base. `None` quando o app não tem a figura.
+fn listing_art(data: &GameData, item_text: &str) -> Option<image::Handle> {
+    let head = ItemHead::read(item_text);
+    look::item_icon(data, &head.name, head.base.as_deref().unwrap_or_default(), &head.rarity)
+}
+
+/// Uma linha da lista: a figura do item, nome e base, preço, a faixa com o ganho, o DPS e o EHP, e se o vendedor está
+/// on-line. `pictures` são a figura do item e a da moeda do preço.
 fn list_item<'a>(
     theme: Theme,
     dict: Dictionary,
     lang: UiLang,
     candidate: &Candidate,
-    coin: Option<image::Handle>,
+    pictures: (Option<image::Handle>, Option<image::Handle>),
     index: usize,
     selected: bool,
 ) -> Element<'a, Message> {
+    let (art, coin) = pictures;
     let head = ItemHead::read(&candidate.listing.item_text);
     let color = crate::overlays::price::rarity_color(&head.rarity);
     let mut name = Row::new()
@@ -1093,9 +1105,11 @@ fn list_item<'a>(
         ]
         .align_y(Alignment::Center),
     ]
-    .spacing(theme.px(4.0));
+    .spacing(theme.px(4.0))
+    .width(Length::Fill);
+    let content = row![look::framed(theme, art, 52.0, 44.0), content].spacing(theme.px(12.0)).align_y(Alignment::Center);
     let faded = candidate.side() == Side::Worse || candidate.side() == Side::Unread;
-    button(container(content).padding(Padding::from([theme.px(10.0), theme.px(14.0)])))
+    button(container(content).padding(Padding::from([theme.px(10.0), theme.px(12.0)])))
         .padding(0)
         .width(Length::Fill)
         .on_press(Message::Select(index))
@@ -1129,17 +1143,20 @@ const fn cap_label(stat: gde_core::pob_verdict::StatKey) -> &'static str {
     }
 }
 
-/// O anúncio escolhido: o item (como o site mandou, em inglês), o veredito com o desenho do card e os botões.
+/// O anúncio escolhido: o item (a figura e o texto como o site mandou, em inglês), o veredito com o desenho do card e os
+/// botões.
+#[allow(clippy::too_many_arguments)]
 fn detail<'a>(
     theme: Theme,
     dict: Dictionary,
     game: GameNames,
     lang: UiLang,
     candidate: &Candidate,
+    art: Option<image::Handle>,
     index: usize,
     more: bool,
 ) -> Element<'a, Message> {
-    let mut out = Column::new().spacing(theme.px(12.0)).push(item_box(theme, &candidate.listing.item_text));
+    let mut out = Column::new().spacing(theme.px(12.0)).push(item_box(theme, &candidate.listing.item_text, art));
     match &candidate.verdict {
         Some(verdict) => {
             let view = comparator::candidate_view(verdict, more, dict, game, lang);
@@ -1166,14 +1183,19 @@ fn detail<'a>(
     card(theme, out)
 }
 
-/// O item como o texto do anúncio: nome e base na cor da raridade, as propriedades apagadas, os modificadores em azul.
-fn item_box<'a>(theme: Theme, item_text: &str) -> Element<'a, Message> {
+/// O item como o texto do anúncio: a figura em cima (quando o app a tem), nome e base na cor da raridade, as
+/// propriedades apagadas, os modificadores em azul.
+fn item_box<'a>(theme: Theme, item_text: &str, art: Option<image::Handle>) -> Element<'a, Message> {
     let head = ItemHead::read(item_text);
     let color = crate::overlays::price::rarity_color(&head.rarity);
-    let mut out = Column::new()
-        .spacing(theme.px(2.0))
-        .align_x(Alignment::Center)
-        .push(text(head.name.clone()).font(tk::title_font()).size(theme.fs(Fs::Lg)).color(color));
+    let mut out = Column::new().spacing(theme.px(2.0)).align_x(Alignment::Center);
+    if art.is_some() {
+        out = out.push(container(look::framed(theme, art, 92.0, 76.0)).padding(Padding {
+            bottom: theme.px(8.0),
+            ..Padding::ZERO
+        }));
+    }
+    out = out.push(text(head.name.clone()).font(tk::title_font()).size(theme.fs(Fs::Lg)).color(color));
     if let Some(base) = head.base.filter(|base| *base != head.name) {
         out = out.push(text(base).font(tk::body_font()).size(theme.fs(Fs::Md)).color(color));
     }
@@ -1215,6 +1237,17 @@ mod tests {
     use super::*;
 
     use gde_core::pob_trade::TradeWeights;
+
+    #[test]
+    fn o_anuncio_tem_a_figura_do_item() {
+        let data = GameData::load().expect("os dados embutidos abrem");
+        let raro = "Item Class: Rings\nRarity: Rare\nGloom Band\nRuby Ring\n--------\nItem Level: 81";
+        let magico = "Item Class: Rings\nRarity: Magic\nPrecise Lazuli Ring of Absorption\n--------\nItem Level: 7";
+        let inventado = "Item Class: Rings\nRarity: Rare\nGloom Band\nRing That Does Not Exist\n--------\n";
+        assert!(listing_art(&data, raro).is_some(), "o raro pela base");
+        assert!(listing_art(&data, magico).is_some(), "o mágico pela base dentro do nome");
+        assert!(listing_art(&data, inventado).is_none(), "base desconhecida: só o nome");
+    }
 
     #[test]
     fn o_item_do_popup_escolhe_o_slot_e_comeca_pelos_filtros() {

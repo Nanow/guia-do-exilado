@@ -140,7 +140,8 @@ segundo conjunto, a `Weapon 1 Swap`), e a categoria sai do item da mão: varinha
 tem busca (o aviso diz "Este slot está vazio na build"). O item copiado troca de mão se só cabe na outra, ou se cabe nas duas e
 a outra tem um item do mesmo tipo.
 
-**Os resultados** dizem quantos anúncios o site achou, quantos foram simulados e quantos melhoram a build. A ordem:
+**Os resultados** dizem quantos anúncios o site achou, quantos foram simulados e quantos melhoram a build. Cada anúncio
+vem com a figura do item (pela base, como no Comparar), na lista e no anúncio escolhido. A ordem:
 
 | Ordenar por | Como |
 | --- | --- |

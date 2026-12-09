@@ -1849,12 +1849,12 @@ pub(crate) mod testes {
         assert!(mesa.jogo.item_frame().is_none(), "o popup de item não abre junto");
         let feito = mesa.sistema.feito();
         assert_eq!(feito.iter().filter(|f| f.starts_with("preço")).count(), 1, "uma tecla, uma cópia: {feito:?}");
-        assert!(feito.contains(&"preço Ctrl+D segurando".to_owned()), "{feito:?}");
+        assert!(feito.contains(&"preço Ctrl+Alt+D segurando".to_owned()), "{feito:?}");
         // Travada: solta os modificadores.
         preco(&mut mesa, true);
         mesa.anda(300);
         assert_eq!(pedidos_de_preco(&mut mesa), [(ARMADURA.to_owned(), true)]);
-        assert!(mesa.sistema.feito().contains(&"preço Ctrl+Alt+D soltando".to_owned()));
+        assert!(mesa.sistema.feito().contains(&"preço Ctrl+D soltando".to_owned()));
         // Depois disso, uma cópia do jogador volta a abrir o popup de item.
         mesa.sistema.copia(T15);
         mesa.anda(300);
@@ -1862,8 +1862,8 @@ pub(crate) mod testes {
         assert!(pedidos_de_preco(&mut mesa).is_empty());
     }
 
-    /// Modo atalho do sistema com outra tecla no desktop (ou o Ctrl já solto): o "fecha sozinho" não supõe o Ctrl
-    /// segurado e manda o `Ctrl+Alt+C` inteiro. Antes, o jogo recebia só `Alt+C`.
+    /// Modo atalho do sistema com outra tecla no desktop (ou os modificadores já soltos): o "fecha sozinho" não supõe o
+    /// Ctrl segurado e manda o `Ctrl+Alt+C` inteiro. Antes, o jogo recebia só `Alt+C`.
     #[test]
     fn a_checagem_de_preco_sem_o_ctrl_segurado_aperta_tudo() {
         let mut mesa = Mesa::nova();
@@ -1871,7 +1871,7 @@ pub(crate) mod testes {
         preco(&mut mesa, false);
         mesa.anda(300);
         assert_eq!(pedidos_de_preco(&mut mesa), [(ARMADURA.to_owned(), false)]);
-        assert!(mesa.sistema.feito().contains(&"preço Ctrl+D soltando".to_owned()), "{:?}", mesa.sistema.feito());
+        assert!(mesa.sistema.feito().contains(&"preço Ctrl+Alt+D soltando".to_owned()), "{:?}", mesa.sistema.feito());
     }
 
     /// Mouse em lugar vazio: o jogo não copia item, e nada abre — nem o que estava na área de transferência.

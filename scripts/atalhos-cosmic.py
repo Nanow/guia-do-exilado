@@ -34,7 +34,7 @@ PASTA_COSMIC = "cosmic/com.system76.CosmicSettings.Shortcuts"
 # do jogo também: o terminal e o navegador deixam de receber o Ctrl+D. Para tirá-las: priceCheck= priceLocked=
 PADRAO = {
     "regexMenu": "F6", "macroMenu": "F7", "omnikey": "F8", "hideout": "F9", "toggleHud": "F10",
-    "priceCheck": "Ctrl+D", "priceLocked": "Ctrl+Alt+D",
+    "priceCheck": "Ctrl+Alt+D", "priceLocked": "Ctrl+D",
 }
 
 # Tudo o que o Guia entende hoje (`Outside::from_action`, em crates/gde-ui/src/app.rs).

@@ -370,7 +370,7 @@ pub struct PricePlan {
 
 impl PricePlan {
     /// Marca todas as linhas que a janela mostra: pseudo-mods, propriedades e modificadores. É como o atalho
-    /// `priceCheck` (Ctrl+D) abre, a pedido do mantenedor (03/12/2026); o `priceLocked` fica com a escolha do
+    /// `priceCheck` (Ctrl+Alt+D) abre, a pedido do mantenedor (03/12/2026); o `priceLocked` fica com a escolha do
     /// [`build_plan`]. As escondidas ficam de fora: já entram somadas num pseudo-mod, ou não dizem nada do preço (os
     /// modificadores do waystone).
     pub fn select_all(&mut self) {
@@ -2243,7 +2243,7 @@ Item Level: 80";
         assert!(defesas.iter().all(|stat| !stat.enabled), "o jogador escolhe");
     }
 
-    /// O Ctrl+D marca tudo o que a janela mostra; o que foi somado num pseudo-mod continua escondido e desligado.
+    /// O `priceCheck` (Ctrl+Alt+D) marca tudo o que a janela mostra; o que foi somado num pseudo-mod continua escondido e desligado.
     #[test]
     fn marcar_tudo_liga_so_o_que_esta_a_vista() {
         let texto = "\

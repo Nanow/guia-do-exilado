@@ -78,7 +78,7 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
   com a prévia do menu; padrão F3 para o menu e F5 para `/hideout`), *Profit
   Calculator* ("em breve"), *Alarmes* (contagem de 1 a 30 min, cronômetro, alarmes salvos e som), *Notas* (modelos, objetivos
   com barra de progresso, fixar por cima do jogo), *Trocas* (calculadora de razão e diário de compras e vendas com saldo). Alarmes, notas e trocas ficam em `ferramentas.json`.
-- **Preço** (sem aba própria): atalhos Ctrl+D (fecha sozinho) e Ctrl+Alt+D (fica na tela), a janela de preço por cima do jogo e
+- **Preço** (sem aba própria): atalhos Ctrl+Alt+D (fecha sozinho) e Ctrl+D (fica na tela), a janela de preço por cima do jogo e
   os ajustes em Configurações → Preço. Ver [checagem-preco.md](checagem-preco.md).
 - **Configurações** (a engrenagem; `screens/settings/`, menu lateral): a busca em cima do menu (Ctrl+F; Esc limpa), que acha
   a linha pelo rótulo ou pela explicação, sem acento, e abre a seção dela (o índice está em `settings/search.rs`) · Aparência e idioma (com a prévia) · Integração com o jogo

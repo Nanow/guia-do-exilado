@@ -39,10 +39,19 @@ fn main() {
         let dict = Dictionary::new(lang).with_game(names);
         let mut state = pob::State::default();
         state.show(pob::Sub::Upgrade);
+        // Só a subaba: sem um PoB2 achado, a aba inteira mostraria o "Antes de começar" (a aba toda, com a faixa da
+        // build, fica no exemplo `pob_aba`).
         let draw = |state: &pob::State, name: &str| {
-            let scene =
-                pob::Scene { theme, dict, pace: Pace::POSED, config: &config, closes_in: Some(4), icons: &data.icons };
-            save(&dir, &format!("{name}-{}", lang.tag()), state.view(scene), units, scale);
+            let scene = upgrade::Scene {
+                theme,
+                dict,
+                pace: Pace::POSED,
+                config: &config,
+                build: Some("Stormweaver Spark".into()),
+                summary: None,
+                data: &data,
+            };
+            save(&dir, &format!("{name}-{}", lang.tag()), state.upgrade.view(scene), units, scale);
         };
 
         // Os filtros, com o item do popup e os avançados abertos.

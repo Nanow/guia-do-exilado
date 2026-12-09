@@ -4,19 +4,23 @@
 //! O PoB2 que o jogador instalou faz as contas; esta aba escolhe a pasta e a build, mostra o resumo, testa um item
 //! colado e mostra a última comparação feita no jogo. O motor em si e o card por cima do jogo ficam no
 //! [`crate::comparator`].
+//!
+//! O desenho é o do canvas "PoB2 — interface aprimorada" (09/12/2026): a faixa da build em uso no topo das duas
+//! subabas (com o "Trocar build", que abre a lista ali mesmo), o Comparar em duas colunas (o item à esquerda, o
+//! resultado à direita, com as figuras dos itens) e o Buscar upgrade com os slots da build em grade. Sem o PoB2 ou sem
+//! build salva, a aba mostra o "Antes de começar", com os passos.
 
 pub mod compare;
+mod look;
 pub mod upgrade;
 
-use std::collections::HashMap;
-
-use iced::widget::{column, container, row, scrollable, text, Space};
-use iced::{Alignment, Element, Length, Padding};
+use iced::widget::{column, container, scrollable, Column};
+use iced::{Element, Length, Padding};
 
 use gde_core::config::AppConfig;
+use gde_core::data::GameData;
 use gde_core::Dictionary;
 
-use crate::comparator;
 use crate::motion::{self, Pace};
 use crate::theme::{self as tk, Fs, Theme};
 use crate::widgets;
@@ -66,6 +70,8 @@ pub enum Action {
     Upgrade(upgrade::Action),
     /// Abra este endereço no navegador (a página de onde baixar o PoB2).
     Open(String),
+    /// Leia a área de transferência para o "Testar um item" (o botão Colar).
+    Paste,
 }
 
 #[derive(Debug, Default)]
@@ -85,8 +91,8 @@ pub struct Scene<'a> {
     pub config: &'a AppConfig,
     /// Quantos minutos faltam para o PoB2 fechar sozinho (`None`: fechado).
     pub closes_in: Option<u64>,
-    /// Os ícones do jogo (o `icons.json`: nome em inglês, minúsculo → arquivo), para as moedas dos preços.
-    pub icons: &'a HashMap<String, String>,
+    /// Os dados do jogo: as figuras dos itens e das moedas (o `icons.json`) e as bases, para achar a do item mágico.
+    pub data: &'a GameData,
 }
 
 impl State {
@@ -142,6 +148,7 @@ impl State {
                 compare::Action::SaveConfig => Action::SaveConfig,
                 compare::Action::Compare(text) => Action::Compare(text),
                 compare::Action::Open(url) => Action::Open(url),
+                compare::Action::Paste => Action::Paste,
                 compare::Action::Upgrade(slot) => {
                     self.sub = Sub::Upgrade;
                     self.upgrade.pick_slot(&slot);
@@ -161,54 +168,56 @@ impl State {
         }
     }
 
+    /// A aba: o título; com o PoB2 e uma build, a faixa da build, as subabas e a subaba aberta; sem eles, o "Antes de
+    /// começar" (o canvas "PoB2 — interface aprimorada").
     pub fn view<'a>(&'a self, scene: Scene<'a>) -> Element<'a, Message> {
-        let Scene { theme, dict, pace, config, closes_in, icons } = scene;
-        let mut title = row![
-            column![
-                text(dict.t("pob.title")).font(tk::title_font()).size(theme.fs(Fs::X2l)).color(tk::TITLE),
-                text(dict.t("pob.intro")).font(tk::body_font()).size(theme.fs(Fs::Md)).color(tk::TEXT_2),
-            ]
-            .spacing(theme.px(6.0))
-            .width(Length::Fill),
+        let Scene { theme, dict, pace, config, closes_in, data } = scene;
+        let title = column![
+            look::heading(theme, dict.t("pob.title"), Fs::X2l),
+            look::say(theme, dict.t("pob.intro"), Fs::Md, tk::TEXT_2),
         ]
-        .spacing(theme.px(16.0))
-        .align_y(Alignment::Center);
-        if let Some(min) = closes_in {
-            title = title.push(widgets::state_pill(
+        .spacing(theme.px(4.0));
+        let mut page = Column::new().spacing(theme.px(16.0)).push(title);
+        if self.compare.ready() {
+            let tabs = widgets::segmented(
                 theme,
-                dict.tp("pob.status.open", &[("min", &min.max(1).to_string())]),
-                Fs::Sm,
-                tk::OK,
-            ));
+                pace,
+                380.0,
+                Sub::ALL.iter().map(|sub| (dict.t(sub.label_key()), Message::Open(*sub))).collect(),
+                Sub::ALL.iter().position(|sub| *sub == self.sub),
+            );
+            let key = config.hotkeys.pob_compare.trim();
+            let game = config.ui.game_names;
+            let body: Element<'a, Message> = match self.sub {
+                Sub::Compare => {
+                    let view = compare::View { theme, dict, pace, game, key, closes_in, data };
+                    self.compare.view(view).map(Message::Compare)
+                }
+                Sub::Upgrade => {
+                    let scene = upgrade::Scene {
+                        theme,
+                        dict,
+                        pace,
+                        config,
+                        build: self.compare.build_name(),
+                        summary: self.compare.summary(),
+                        data,
+                    };
+                    self.upgrade.view(scene).map(Message::Upgrade)
+                }
+            };
+            let body = motion::reveal(pace, motion::key(self.sub.label_key()), body).rise(theme.px(12.0)).veil(tk::BG);
+            page = page
+                .push(self.compare.strip(theme, dict, closes_in).map(Message::Compare))
+                .push(tabs)
+                .push(body);
+        } else {
+            page = page.push(self.compare.welcome(theme, dict).map(Message::Compare));
         }
-        let tabs = widgets::segmented(
-            theme,
-            pace,
-            380.0,
-            Sub::ALL.iter().map(|sub| (dict.t(sub.label_key()), Message::Open(*sub))).collect(),
-            Sub::ALL.iter().position(|sub| *sub == self.sub),
-        );
-        let key = config.hotkeys.pob_compare.trim();
-        let game = config.ui.game_names;
-        let body: Element<'a, Message> = match self.sub {
-            Sub::Compare => self.compare.view(theme, dict, pace, game, key).map(Message::Compare),
-            Sub::Upgrade => {
-                let build = match self.compare.setup() {
-                    comparator::Setup::Ready { build, .. } => {
-                        build.file_stem().map(|name| name.to_string_lossy().into_owned())
-                    }
-                    _ => None,
-                };
-                let scene = upgrade::Scene { theme, dict, pace, config, build, icons };
-                self.upgrade.view(scene).map(Message::Upgrade)
-            }
-        };
-        let body = motion::reveal(pace, motion::key(self.sub.label_key()), body).rise(theme.px(12.0)).veil(tk::BG);
-        let page = column![title, tabs, Space::new().height(theme.px(2.0)), body].spacing(theme.px(16.0));
-        let page = container(page).width(Length::Fill).max_width(theme.px(980.0)).padding(Padding {
-            top: theme.px(34.0),
-            right: theme.px(30.0),
-            bottom: theme.px(30.0),
+        let page = container(page).width(Length::Fill).max_width(theme.px(1240.0)).padding(Padding {
+            top: theme.px(28.0),
+            right: theme.px(36.0),
+            bottom: theme.px(36.0),
             left: theme.px(36.0),
         });
         scrollable(container(page).width(Length::Fill).center_x(Length::Fill))

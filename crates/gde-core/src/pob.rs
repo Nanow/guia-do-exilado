@@ -50,6 +50,33 @@ pub struct BuildSummary {
     pub level: u32,
     player: Vec<(String, f64)>,
     minion: Vec<(String, f64)>,
+    /// Os itens equipados no conjunto de itens ativo, um por slot ocupado.
+    #[serde(default)]
+    items: Vec<Equipped>,
+}
+
+/// Um item equipado na build salva, como o PoB2 o grava: o slot e o cabeçalho do item.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Equipped {
+    /// O slot do PoB2 (`Helmet`, `Ring 1`, `Weapon 1`). Com o segundo conjunto de armas em uso, as armas dele aparecem
+    /// como `Weapon 1` e `Weapon 2`, que é o que a build usa.
+    pub slot: String,
+    pub name: String,
+    /// A base (`Sapphire Ring`). Vazia no item mágico, que traz a base no meio do nome, entre os afixos.
+    pub base: String,
+    /// A raridade como o PoB2 grava (`NORMAL`, `MAGIC`, `RARE`, `UNIQUE`, `RELIC`).
+    pub rarity: String,
+}
+
+/// O máximo de resistência sem nada que o aumente: o mesmo para as quatro no PoE2.
+pub const BASE_MAX_RESIST: f64 = 75.0;
+
+/// Uma resistência do resumo e quanto falta para o máximo.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Resist {
+    pub value: f64,
+    /// Quanto falta para chegar ao máximo; 0 no máximo ou acima dele.
+    pub missing: f64,
 }
 
 /// Uma linha de DPS do resumo.
@@ -65,7 +92,8 @@ pub const RESISTANCES: [&str; 4] = ["FireResist", "ColdResist", "LightningResist
 
 impl BuildSummary {
     /// Lê o `.xml` de uma build. Aceita a raiz do PoB2 (`PathOfBuilding2`) e a do PoB 1 (`PathOfBuilding`), que a PR
-    /// também aceitava; o resto do arquivo (árvore, itens, notas) não é olhado.
+    /// também aceitava. Dos itens, só o cabeçalho dos equipados (nome, base, raridade); a árvore e as notas não são
+    /// olhadas.
     pub fn parse(xml: &str) -> Result<Self, BuildError> {
         if xml.len() as u64 > MAX_BUILD_BYTES {
             return Err(BuildError::TooBig);
@@ -95,6 +123,7 @@ impl BuildSummary {
             level: attr("level").parse().unwrap_or(0),
             player: stats("PlayerStat"),
             minion: stats("MinionStat"),
+            items: root.children().find(|node| node.has_tag_name("Items")).map(equipped).unwrap_or_default(),
         })
     }
 
@@ -107,7 +136,23 @@ impl BuildSummary {
             level,
             player: pairs(&stats.player),
             minion: pairs(&stats.minion),
+            items: Vec::new(),
         }
+    }
+
+    /// O item equipado num slot do PoB2 (`Helmet`, `Ring 1`); `None` com o slot vazio.
+    pub fn item(&self, slot: &str) -> Option<&Equipped> {
+        self.items.iter().find(|item| item.slot == slot)
+    }
+
+    /// Uma resistência (`FireResist`...) e quanto falta para o máximo. O PoB2 grava o valor e o quanto passa do máximo
+    /// (`FireResistOverCap`), não o máximo: passou, está no máximo; não passou, falta o que separa o valor do máximo sem
+    /// aumento ([`BASE_MAX_RESIST`]). Com o máximo aumentado e o valor entre os dois, a conta diz que chegou.
+    pub fn resist(&self, stat: &str) -> Option<Resist> {
+        let value = self.player(stat)?;
+        let over = self.player(&format!("{stat}OverCap")).unwrap_or(0.0);
+        let missing = if over > 0.0 { 0.0 } else { (BASE_MAX_RESIST - value).max(0.0) };
+        Some(Resist { value, missing })
     }
 
     /// Um número do personagem, pela chave do PoB2 (`Life`, `EnergyShield`, `TotalEHP`, `FireResist`...).
@@ -132,6 +177,50 @@ impl BuildSummary {
         }
         lines
     }
+}
+
+/// Os itens equipados do conjunto ativo (`<ItemSet id=activeItemSet>`, ou as `<Slot>` direto em `<Items>`, no formato
+/// antigo). O texto de cada `<Item>` começa como o do PoB2: `Rarity: RARE`, o nome e, no raro e no único, a base.
+fn equipped(items: roxmltree::Node<'_, '_>) -> Vec<Equipped> {
+    let active = items.attribute("activeItemSet").unwrap_or("1");
+    let sets: Vec<roxmltree::Node<'_, '_>> = items.children().filter(|node| node.has_tag_name("ItemSet")).collect();
+    let set = sets.iter().find(|set| set.attribute("id") == Some(active)).or_else(|| sets.first()).copied();
+    let slots = set.unwrap_or(items);
+    let second = set.and_then(|set| set.attribute("useSecondWeaponSet")).or_else(|| items.attribute("useSecondWeaponSet"))
+        == Some("true");
+    let texts: std::collections::HashMap<&str, &str> = items
+        .children()
+        .filter(|node| node.has_tag_name("Item"))
+        .filter_map(|node| Some((node.attribute("id")?, node.text()?)))
+        .collect();
+    let mut out: Vec<Equipped> = Vec::new();
+    for slot in slots.children().filter(|node| node.has_tag_name("Slot")) {
+        let (Some(name), Some(id)) = (slot.attribute("name"), slot.attribute("itemId")) else { continue };
+        let name = name.trim();
+        // A arma do conjunto que não está em uso fica de fora; a do que está vira `Weapon 1`/`Weapon 2`.
+        let name = match (name.strip_suffix(" Swap"), second) {
+            (Some(main), true) if main.starts_with("Weapon ") => main,
+            (Some(_), _) => continue,
+            (None, true) if name.starts_with("Weapon ") => continue,
+            (None, _) => name,
+        };
+        let Some((item_name, base, rarity)) = texts.get(id.trim()).copied().and_then(item_head) else { continue };
+        out.push(Equipped { slot: name.to_owned(), name: item_name, base, rarity });
+    }
+    out
+}
+
+/// O nome, a base e a raridade no começo do texto de um item do PoB2.
+fn item_head(text: &str) -> Option<(String, String, String)> {
+    let mut lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
+    let rarity = lines.next()?.strip_prefix("Rarity:")?.trim().to_uppercase();
+    let name = lines.next()?.to_owned();
+    let base = match rarity.as_str() {
+        "RARE" | "UNIQUE" | "RELIC" => lines.next().unwrap_or_default().to_owned(),
+        "NORMAL" => name.strip_prefix("Superior ").unwrap_or(&name).to_owned(),
+        _ => String::new(),
+    };
+    Some((name, base, rarity))
 }
 
 /// O PoB2 grava `None` na build sem ascendência.
@@ -399,6 +488,85 @@ Ancestral Tiara</Item></Items>
         assert_eq!(build.player("SemValor"), None);
         assert_eq!(build.minion("Life"), Some(12063.0), "a vida dos lacaios não se mistura com a do personagem");
         assert_eq!(build.dps(), vec![Dps { value: 19326.599098214, minion: true }], "o DPS 0 do personagem some");
+    }
+
+    /// Os itens como o PoB2 0.23 grava (encurtado à mão da build de um druida): o texto do item antes dos
+    /// `<ModRange>`, o conjunto ativo, slot vazio (`itemId="0"`) e o segundo conjunto de armas.
+    const ITENS: &str = r#"<PathOfBuilding2><Build level="20" className="Druid"/>
+	<Items useSecondWeaponSet="false" activeItemSet="2">
+		<Item id="1">
+			Rarity: RARE
+Grim Spur
+Braced Sabatons
+Armour: 41
+			<ModRange id="1" range="0.5"/>
+		</Item>
+		<Item id="2">
+			Rarity: MAGIC
+Precise Lazuli Ring of Absorption
+Item Level: 7
+		</Item>
+		<Item id="3">
+			Rarity: UNIQUE
+Prism of Belief
+Diamond
+		</Item>
+		<Item id="4">
+			Rarity: NORMAL
+Superior Rope Belt
+		</Item>
+		<Item id="5">Rarity: RARE
+Woe Branch
+Gnarled Staff</Item>
+		<Item id="6">Rarity: RARE
+Spare Branch
+Crude Bow</Item>
+		<ItemSet id="1" title="Outro"><Slot name="Boots" itemId="3"/></ItemSet>
+		<ItemSet id="2" useSecondWeaponSet="true" title="Default">
+			<Slot itemPbURL="" name="Boots" itemId="1"/>
+			<Slot itemPbURL="" name="Ring 1" itemId="2"/>
+			<Slot itemPbURL="" name="Ring 2" itemId="0"/>
+			<Slot itemPbURL="" name="Belt" itemId="4"/>
+			<Slot itemPbURL="" name="Weapon 1" itemId="5"/>
+			<Slot itemPbURL="" name="Weapon 1 Swap" itemId="6"/>
+			<Slot itemPbURL="" name="Amulet" itemId="99"/>
+		</ItemSet>
+	</Items></PathOfBuilding2>"#;
+
+    #[test]
+    fn le_os_itens_equipados_do_conjunto_ativo() {
+        let build = BuildSummary::parse(ITENS).unwrap();
+        let botas = build.item("Boots").unwrap();
+        assert_eq!((botas.name.as_str(), botas.base.as_str(), botas.rarity.as_str()), ("Grim Spur", "Braced Sabatons", "RARE"));
+        let anel = build.item("Ring 1").unwrap();
+        assert_eq!((anel.name.as_str(), anel.base.as_str()), ("Precise Lazuli Ring of Absorption", ""), "o mágico não tem base à parte");
+        assert_eq!(build.item("Ring 2"), None, "itemId 0 é slot vazio");
+        assert_eq!(build.item("Amulet"), None, "item que não existe fica de fora");
+        assert_eq!(build.item("Belt").unwrap().base, "Rope Belt", "o Superior do item comum sai da base");
+        assert_eq!(build.item("Weapon 1").unwrap().name, "Spare Branch", "o segundo conjunto de armas está em uso");
+        assert_eq!(build.item("Weapon 1 Swap"), None);
+        let lacaios = BuildSummary::parse(LACAIOS).unwrap();
+        assert_eq!(lacaios.item("Helmet"), None, "sem ItemSet nem Slot, nenhum equipado");
+        let antigo = r#"<PathOfBuilding2><Build/><Items activeItemSet="1"><Item id="7">Rarity: UNIQUE
+Carrion Salvation
+Ancestral Tiara</Item><Slot name="Helmet" itemId="7"/></Items></PathOfBuilding2>"#;
+        assert_eq!(BuildSummary::parse(antigo).unwrap().item("Helmet").unwrap().base, "Ancestral Tiara", "formato antigo");
+    }
+
+    #[test]
+    fn a_resistencia_diz_quanto_falta_para_o_maximo() {
+        let xml = r#"<PathOfBuilding2><Build>
+            <PlayerStat stat="FireResist" value="75"/><PlayerStat stat="FireResistOverCap" value="12"/>
+            <PlayerStat stat="ColdResist" value="68"/><PlayerStat stat="ColdResistOverCap" value="0"/>
+            <PlayerStat stat="LightningResist" value="-30"/>
+            <PlayerStat stat="ChaosResist" value="75"/><PlayerStat stat="ChaosResistOverCap" value="0"/>
+            </Build></PathOfBuilding2>"#;
+        let build = BuildSummary::parse(xml).unwrap();
+        assert_eq!(build.resist("FireResist"), Some(Resist { value: 75.0, missing: 0.0 }));
+        assert_eq!(build.resist("ColdResist"), Some(Resist { value: 68.0, missing: 7.0 }));
+        assert_eq!(build.resist("LightningResist"), Some(Resist { value: -30.0, missing: 105.0 }));
+        assert_eq!(build.resist("ChaosResist").unwrap().missing, 0.0, "no máximo exato, sem passar");
+        assert_eq!(build.resist("Quebrado"), None);
     }
 
     #[test]

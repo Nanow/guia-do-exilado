@@ -130,7 +130,8 @@ impl StatKey {
         matches!(self, Self::Dps | Self::MinionDps | Self::TotalEhp)
     }
 
-    fn value(self, stats: &Stats) -> Option<f64> {
+    /// O valor deste número num conjunto da saída do PoB2.
+    pub fn value(self, stats: &Stats) -> Option<f64> {
         let (key, minion) = self.pob();
         stats.get(key, minion)
     }
@@ -287,7 +288,7 @@ pub fn judge(cmp: &Comparison) -> Verdict {
 
 /// Qual DPS conta como o dano da build: o do personagem, ou o dos lacaios quando o do personagem é zero (build de
 /// lacaio, em que o PoB2 grava 0 para o personagem).
-fn damage_stat(before: &Stats) -> StatKey {
+pub fn damage_stat(before: &Stats) -> StatKey {
     let player = StatKey::Dps.value(before).unwrap_or(0.0);
     let minion = StatKey::MinionDps.value(before).unwrap_or(0.0);
     if player <= 0.0 && minion > 0.0 {

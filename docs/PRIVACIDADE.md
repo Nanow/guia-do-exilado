@@ -90,7 +90,7 @@ Todo pedido leva o mesmo `User-Agent`, só com o nome e a versão do app (`GuiaD
 
 Duas coisas, e as duas podem ser desligadas:
 
-1. **Checagem de atualização** (Configurações → Versão; ligada de fábrica): 8 segundos depois de abrir e depois a cada 6
+1. **Checagem de atualização** (Configurações → Sobre; ligada de fábrica): 8 segundos depois de abrir e depois a cada 6
    horas, o app lê a última Release deste repositório na API do GitHub. Nada é baixado sem o clique em **Atualizar agora**, e só o
    AppImage se atualiza sozinho; o `.deb`, o `.rpm` e o binário solto só avisam que há versão nova.
 2. **Aquecimento da checagem de preço** (Configurações → Preço; ligada de fábrica): 4 segundos depois de abrir, o app baixa

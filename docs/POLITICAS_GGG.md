@@ -132,7 +132,7 @@ Nenhum viola o texto das regras, mas são os mais próximos do limite.
    leitura de um arquivo do `/proc`, a mesma do `ps`. Substitui a exceção do `OpenProcess` do app em Electron (abaixo).
 2. **Menu rápido de regex com colar automático** (padrão **F6**): cada escolha envia Ctrl+F e Ctrl+V, ligado de fábrica.
    Lido por analogia com a regra de que uma mensagem de chat (Enter, Ctrl+V, Enter) conta como uma ação, é uma ação só
-   (buscar um texto). Quem quiser a leitura mais estrita desliga "Colar na busca do vendedor" em Regex → Ajustes. Decidido
+   (buscar um texto). Quem quiser a leitura mais estrita desliga "Colar na busca do vendedor" em Configurações → Regex. Decidido
    pelo autor na auditoria de 30/11/2026.
 3. **Endpoints internos do site de trade** (`/api/trade2/*`) e do poe.ninja: a seção 5 pede só endpoints documentados, mas o
    checklist aceita o site de trade "como o Exiled Exchange 2 faz". O User-Agent identifica o app, sem e-mail de contato (a

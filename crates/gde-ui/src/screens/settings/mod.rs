@@ -1,17 +1,27 @@
-//! Configurações — porte de `pages/settings`, completo desde 02/12/2026.
+//! Configurações — porte de `pages/settings`, completo desde 02/12/2026, reorganizado em 09/12/2026 (canvas
+//! "Configurações — reorganização"): **cada ajuste mora num lugar só**. Antes, os ajustes de várias funções ficavam
+//! também numa subaba "Ajustes" da própria aba (Campanha, Mapas, Regex), alguns repetidos aqui; agora as abas têm só um
+//! botão "Ajustes", que abre a seção da função aqui, com um link de volta ([`Origin`]).
 //!
-//! As oito seções do app em Electron, menos a Transmissão (OBS), que saiu do escopo da migração:
+//! O menu tem dois grupos: **O Guia** (o que vale para o app inteiro) e **Por função** (uma seção por função do jogo),
+//! e o Sobre no fim. A Transmissão (OBS) do app em Electron saiu do escopo da migração.
 //!
 //! | Arquivo | Seção |
 //! | --- | --- |
-//! | `appearance` | Aparência e idioma, com a prévia |
-//! | `game` | Integração com o jogo: o `Client.txt`, o personagem e o título da janela |
+//! | `appearance` | Geral: idioma, tela e a janela do Guia (ESC e bandeja), com a prévia |
+//! | `game` | Jogo: a liga, o `Client.txt`, o personagem e o título da janela |
 //! | `hotkeys` | Atalhos: o modo (se o sistema oferece mais de um), a captura de tecla, os conflitos e os avisos de acesso |
-//! | `overlays` | Overlays: HUD, popup de item, waystone, tamanho e posição |
-//! | `price` | Preço: liga, anúncio, folga, moeda e vendedor |
-//! | `behavior` | Comportamento: ESC e bandeja |
-//! | `version` | Versão: a busca automática e o lugar do painel do atualizador |
-//! | `about` | Sobre e créditos |
+//! | `overlays` | Por cima do jogo: o tamanho de todos os overlays e o que cada um mostra, com o link para a seção dele |
+//! | `campaign` | Campanha: o guia, o cronômetro e o HUD |
+//! | `regex` | Regex: o menu rápido |
+//! | `items` | Itens e waystones: o popup do item (e a omnikey) e o do waystone |
+//! | `pob` | PoB2: onde está o Path of Building 2 |
+//! | `price` | Preço e trade: anúncio, folga, moeda e vendedor |
+//! | `tools` | Ferramentas: o som e o widget dos alarmes |
+//! | `about` | Sobre: versão, atualizações, licença e créditos |
+//!
+//! **As teclas só mudam nos Atalhos.** As seções de função mostram as teclas delas, só para ver, com o "Mudar em
+//! Atalhos" ([`keys_group`]).
 //!
 //! **A tela é dona do que é dela.** As mensagens ([`Message`]) e o estado ([`State`]) ficam aqui, não na raiz do
 //! app: a raiz só embrulha (`app::Message::Settings`) e atende o que a tela não pode fazer sozinha ([`Action`]) —
@@ -25,13 +35,18 @@
 
 mod about;
 mod appearance;
-mod behavior;
+pub mod campaign;
 mod game;
 mod hotkeys;
+pub mod items;
 mod overlays;
+mod pob;
 mod price;
+pub mod regex;
 mod search;
-mod version;
+mod tools;
+
+pub use pob::Folder as PobFolder;
 
 use std::cell::OnceCell;
 use std::path::Path;
@@ -56,53 +71,86 @@ use crate::widgets::{self, Icon};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Section {
     #[default]
-    Appearance,
+    General,
     Game,
     Hotkeys,
     Overlays,
+    Campaign,
+    Regex,
+    Items,
+    Pob,
     Price,
-    Behavior,
-    Version,
+    Tools,
     About,
 }
 
 impl Section {
-    /// As seções, na ordem do app em Electron (sem a Transmissão, fora do escopo).
-    pub const READY: [Self; 8] = [
-        Self::Appearance,
+    /// O grupo "O Guia" do menu: o que vale para o app inteiro.
+    pub const GUIDE: [Self; 4] = [Self::General, Self::Game, Self::Hotkeys, Self::Overlays];
+    /// O grupo "Por função": uma seção por função do jogo, na ordem das abas.
+    pub const FEATURES: [Self; 6] = [Self::Campaign, Self::Regex, Self::Items, Self::Pob, Self::Price, Self::Tools];
+    /// Todas, na ordem do menu (o Sobre fica no fim, fora dos dois grupos).
+    pub const READY: [Self; 11] = [
+        Self::General,
         Self::Game,
         Self::Hotkeys,
         Self::Overlays,
+        Self::Campaign,
+        Self::Regex,
+        Self::Items,
+        Self::Pob,
         Self::Price,
-        Self::Behavior,
-        Self::Version,
+        Self::Tools,
         Self::About,
     ];
 
-    /// Chave do nome no dicionário (as mesmas do app em Electron).
+    /// O nome curto da seção: o fim das chaves do dicionário e o valor da `GDE_SECTION`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::General => "general",
+            Self::Game => "game",
+            Self::Hotkeys => "hotkeys",
+            Self::Overlays => "overlays",
+            Self::Campaign => "campaign",
+            Self::Regex => "regex",
+            Self::Items => "items",
+            Self::Pob => "pob",
+            Self::Price => "price",
+            Self::Tools => "tools",
+            Self::About => "about",
+        }
+    }
+
+    /// Chave do nome no dicionário.
     pub fn label_key(self) -> &'static str {
         match self {
-            Self::Appearance => "set.nav.appearance",
-            Self::Game => "set.nav.game",
-            Self::Hotkeys => "set.nav.hotkeys",
-            Self::Overlays => "set.nav.overlays",
-            Self::Price => "set.nav.price",
-            Self::Behavior => "set.nav.behavior",
-            Self::Version => "set.nav.version",
-            Self::About => "set.nav.about",
+            Self::General => "set.sec.general",
+            Self::Game => "set.sec.game",
+            Self::Hotkeys => "set.sec.hotkeys",
+            Self::Overlays => "set.sec.overlays",
+            Self::Campaign => "set.sec.campaign",
+            Self::Regex => "set.sec.regex",
+            Self::Items => "set.sec.items",
+            Self::Pob => "set.sec.pob",
+            Self::Price => "set.sec.price",
+            Self::Tools => "set.sec.tools",
+            Self::About => "set.sec.about",
         }
     }
 
     /// O ícone da seção no menu lateral.
     pub fn icon(self) -> Icon {
         match self {
-            Self::Appearance => Icon::Globe,
+            Self::General => Icon::Globe,
             Self::Game => Icon::Sword,
             Self::Hotkeys => Icon::Bolt,
             Self::Overlays => Icon::Pin,
+            Self::Campaign => Icon::Route,
+            Self::Regex => Icon::Search,
+            Self::Items => Icon::Bag,
+            Self::Pob => Icon::Layers,
             Self::Price => Icon::Diamond,
-            Self::Behavior => Icon::Window,
-            Self::Version => Icon::Download,
+            Self::Tools => Icon::Timer,
             Self::About => Icon::Info,
         }
     }
@@ -110,29 +158,71 @@ impl Section {
     /// Chave do subtítulo da seção.
     pub fn sub_key(self) -> &'static str {
         match self {
-            Self::Appearance => "set.appearance.sub",
-            Self::Game => "set.game.sub",
-            Self::Hotkeys => "set.hotkeys.sub",
-            Self::Overlays => "set.overlays.sub",
-            Self::Price => "set.price.sub",
-            Self::Behavior => "set.behavior.sub",
-            Self::Version => "set.version.sub",
-            Self::About => "set.about.sub",
+            Self::General => "set.sec.general.sub",
+            Self::Game => "set.sec.game.sub",
+            Self::Hotkeys => "set.sec.hotkeys.sub",
+            Self::Overlays => "set.sec.overlays.sub",
+            Self::Campaign => "set.sec.campaign.sub",
+            Self::Regex => "set.sec.regex.sub",
+            Self::Items => "set.sec.items.sub",
+            Self::Pob => "set.sec.pob.sub",
+            Self::Price => "set.sec.price.sub",
+            Self::Tools => "set.sec.tools.sub",
+            Self::About => "set.sec.about.sub",
+        }
+    }
+
+    /// A seção da função de um grupo de atalhos (o link no título do grupo, nos Atalhos).
+    pub fn of_keys(group: keys::Group) -> Self {
+        match group {
+            keys::Group::Campaign => Self::Campaign,
+            keys::Group::Regex => Self::Regex,
+            keys::Group::Items => Self::Items,
+            keys::Group::Pob => Self::Pob,
+            keys::Group::Price => Self::Price,
+            keys::Group::Tools => Self::Tools,
         }
     }
 }
 
-/// Os Ajustes de outra aba, que as Configurações abrem (o "Ajustes" do app em Electron), ou esta tela vinda da Ajuda.
+/// A aba de onde as Configurações foram abertas, pelo botão "Ajustes" dela: abre a seção da função, e um link no topo
+/// leva de volta.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Feature {
-    /// Campanha → Ajustes: guia, cronômetro e HUD.
+pub enum Origin {
     Campaign,
-    /// Mapas → Ajustes: o popup do waystone e o do item.
-    Maps,
-    /// Regex → Ajustes: o menu rápido.
     Regex,
-    /// As próprias Configurações (o "Personalizar atalhos" da Ajuda).
-    Settings,
+    /// Mapas: os popups do item e do waystone.
+    Maps,
+    Pob,
+    Tools,
+    /// Economia: o "Mudar a sua liga", que mora em Jogo.
+    Economy,
+}
+
+impl Origin {
+    /// A seção que o "Ajustes" da aba abre.
+    pub const fn section(self) -> Section {
+        match self {
+            Self::Campaign => Section::Campaign,
+            Self::Regex => Section::Regex,
+            Self::Maps => Section::Items,
+            Self::Pob => Section::Pob,
+            Self::Tools => Section::Tools,
+            Self::Economy => Section::Game,
+        }
+    }
+
+    /// O nome da aba (o do menu do topo), para o "Voltar para".
+    pub const fn tab_key(self) -> &'static str {
+        match self {
+            Self::Campaign => "nav.campaign",
+            Self::Regex => "nav.regex",
+            Self::Maps => "nav.maps",
+            Self::Pob => "nav.pob",
+            Self::Tools => "nav.tools",
+            Self::Economy => "nav.economy",
+        }
+    }
 }
 
 /// Uma tecla apertada com o campo de atalho esperando, já com o nome que o navegador daria a ela.
@@ -156,22 +246,24 @@ pub enum Message {
     SetGameNames(GameNames),
     SetAppScale(f64),
     SetMotion(Motion),
-    // ── comportamento ──
+    /// O "Voltar para" do topo: a aba de onde as Configurações foram abertas.
+    Back,
+    // ── a janela do Guia (Geral) ──
     SetStartMinimized(bool),
     SetEscMenu(bool),
-    // ── overlays ──
-    SetHud(bool),
+    // ── por cima do jogo ──
     /// O tamanho de todos os overlays (`hud.scale`).
     SetOverlayScale(f64),
-    /// A opacidade do fundo do HUD da campanha (`hud.opacity`), a mesma de Campanha → Ajustes.
-    SetHudOpacity(f64),
-    /// Devolver o HUD ao lugar de fábrica.
-    ResetHudPosition,
-    SetItemInfo(bool),
-    SetMapInfo(bool),
-    /// Abrir os Ajustes de outra aba.
-    Open(Feature),
-    // ── integração com o jogo ──
+    // ── as seções de função ──
+    Campaign(campaign::Message),
+    Regex(regex::Message),
+    Items(items::Message),
+    /// A pasta do PoB2. A raiz atende antes de chegar aqui: quem sabe do PoB2 achado é a aba PoB2.
+    Pob(PobFolder),
+    /// O som e o widget dos alarmes. A raiz atende antes de chegar aqui: quem grava o `ferramentas.json` é a aba
+    /// Ferramentas.
+    Alarm(crate::screens::tools::alarms::Message),
+    // ── jogo ──
     /// `None` = detectar sozinho; `Some` = este arquivo.
     SetLogFile(Option<String>),
     /// Detecção automática desligada sem arquivo conhecido: o campo do caminho aparece.
@@ -181,7 +273,7 @@ pub enum Message {
     /// Enter ou "Salvar" no campo do caminho: grava o `Client.txt` achado nele.
     CommitLog,
     ReloadLog,
-    /// O "Client.txt não encontrado" da barra de estado: abre esta tela em Integração com o jogo.
+    /// O "Client.txt não encontrado" da barra de estado: abre esta tela em Jogo.
     ShowLog,
     CharacterDraft(String),
     CommitCharacter,
@@ -195,19 +287,20 @@ pub enum Message {
     ClearKey(&'static str),
     DefaultKey(&'static str),
     CheckAccess,
-    // ── preço ──
-    SetPrice(bool),
+    // ── liga (Jogo) ──
     SetLeague(String),
     LoadLeagues,
     /// A resposta da rede. `None` = o trabalho morreu no meio.
     Leagues(Option<Result<Leagues, NetError>>),
-    /// O cartão do atualizador (Versão). A raiz atende antes de chegar aqui: é o mesmo `Message::Updates` dela.
-    Updates(crate::updates::Message),
+    // ── preço ──
+    SetPrice(bool),
     SetListing(Listing),
     SetStatRange(u32),
     SetCoreCurrency(CoreCurrency),
     SetShowSeller(bool),
-    // ── versão ──
+    // ── versão (Sobre) ──
+    /// O cartão do atualizador. A raiz atende antes de chegar aqui: é o mesmo `Message::Updates` dela.
+    Updates(crate::updates::Message),
     SetAutoCheck(bool),
     // ── ajuda ──
     Help(bool),
@@ -245,8 +338,10 @@ pub enum Action {
     CheckAccess,
     /// Peça as ligas ao site de trade; a resposta volta em [`Message::Leagues`].
     LoadLeagues,
-    /// Abra os Ajustes de outra aba (ou esta tela).
-    Open(Feature),
+    /// Mostre esta tela (vinda da Ajuda ou da barra de estado, já na seção certa).
+    Show,
+    /// Volte para a aba de onde as Configurações foram abertas.
+    Back(Origin),
     /// Abra a página do projeto no GitHub, no navegador (o suporte da Ajuda).
     OpenProject,
 }
@@ -267,11 +362,27 @@ pub struct Facts<'a> {
     /// Os dados do jogo que o app já tem abertos: os nomes oficiais no idioma do jogo (prévia, moedas do preço).
     /// Antes a tela abria uma segunda cópia, que ficava até o app sair. `None` = os nomes saem em inglês.
     pub data: Option<&'a GameData>,
+    /// O sistema sabe dizer qual janela está em foco (sem isso, o cronômetro não pausa fora do jogo).
+    pub focus_detection: bool,
+    /// O PoB2 achado e a pasta escolhida, da aba PoB2. `None` nos testes e exemplos.
+    pub pob: Option<&'a crate::screens::pob::compare::State>,
+    /// O som e o widget dos alarmes, do `ferramentas.json`. `None` nos testes e exemplos.
+    pub tools: Option<&'a gde_core::tools::Tools>,
 }
 
 impl Default for Facts<'_> {
     fn default() -> Self {
-        Self { version: "", log_status: LogStatus::Waiting, log_file: None, game_open: None, updates: None, data: None }
+        Self {
+            version: "",
+            log_status: LogStatus::Waiting,
+            log_file: None,
+            game_open: None,
+            updates: None,
+            data: None,
+            focus_detection: true,
+            pob: None,
+            tools: None,
+        }
     }
 }
 
@@ -299,6 +410,10 @@ enum Hint {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct State {
     section: Section,
+    /// A aba de onde a tela foi aberta pelo "Ajustes" dela: o "Voltar para" aparece no topo até o jogador sair daqui.
+    back: Option<Origin>,
+    /// A pergunta de voltar as notas dos waystones ao padrão está aberta (Itens e waystones).
+    resetting: bool,
     /// Rascunhos dos campos de texto. `None` = igual ao gravado. Só vão para a config com Enter ou "Salvar".
     character: Option<String>,
     title: Option<String>,
@@ -336,21 +451,62 @@ impl State {
         self.preview.get_or_init(appearance::open_preview_art).clone()
     }
 
-    /// O estado de partida. `GDE_SECTION=hotkeys` abre direto nos Atalhos e `GDE_HELP=1` abre a Ajuda — só servem
-    /// ao modo captura, como a `GDE_TAB`.
+    /// O estado de partida. `GDE_SECTION=hotkeys` abre direto nos Atalhos (o nome é o de [`Section::name`]),
+    /// `GDE_FROM=campaign` põe o "Voltar para" da Campanha e `GDE_HELP=1` abre a Ajuda — só servem ao modo captura, como
+    /// a `GDE_TAB`.
     pub fn from_env() -> Self {
         let wanted = std::env::var("GDE_SECTION").unwrap_or_default();
-        let section = Section::READY
+        let section = Section::READY.into_iter().find(|section| section.name() == wanted).unwrap_or_default();
+        let from = std::env::var("GDE_FROM").unwrap_or_default();
+        let back = [Origin::Campaign, Origin::Regex, Origin::Maps, Origin::Pob, Origin::Tools, Origin::Economy]
             .into_iter()
-            .find(|section| !wanted.is_empty() && section.label_key().ends_with(wanted.as_str()))
-            .unwrap_or_default();
+            .find(|origin| origin.tab_key().ends_with(from.as_str()) && !from.is_empty());
         let help = std::env::var("GDE_HELP").is_ok_and(|value| value == "1");
-        Self { section, help, ..Self::default() }
+        Self { section, back, help, ..Self::default() }
     }
 
     /// Qual seção está aberta.
     pub fn section(&self) -> Section {
         self.section
+    }
+
+    /// Abre esta seção, vinda (ou não) do "Ajustes" de uma aba. Devolve o que a seção precisa saber do sistema ou da
+    /// rede ao abrir.
+    pub fn open(&mut self, section: Section, from: Option<Origin>) -> Action {
+        self.place(section, from);
+        self.needs()
+    }
+
+    /// Põe a tela nesta seção, sem pedir nada: quem abre pede depois ([`State::needs`]).
+    fn place(&mut self, section: Section, from: Option<Origin>) {
+        self.disarm();
+        self.section = section;
+        self.back = from;
+        // A pergunta das notas padrão é do clique seguinte: quem chega de outra aba não a encontra aberta.
+        self.resetting = false;
+        self.help = false;
+        self.query.clear();
+    }
+
+    /// A aba de onde a tela foi aberta, se foi pelo "Ajustes" de uma aba.
+    pub fn origin(&self) -> Option<Origin> {
+        self.back
+    }
+
+    /// O jogador saiu das Configurações: o "Voltar para" não vale mais.
+    pub fn forget_origin(&mut self) {
+        self.back = None;
+    }
+
+    /// O que a seção aberta precisa saber do sistema ou da rede e ainda não sabe — uma coisa de cada vez: a raiz pede
+    /// de novo depois de entregar ([`Action::FindLogs`]).
+    pub fn needs(&mut self) -> Action {
+        match self.section {
+            Section::Game if self.logs.is_none() => Action::FindLogs,
+            Section::Game if self.leagues == LeagueList::Idle => self.load_leagues(),
+            Section::Hotkeys if self.access.is_none() => Action::CheckAccess,
+            _ => Action::None,
+        }
     }
 
     /// A Ajuda está aberta?
@@ -417,19 +573,18 @@ impl State {
         if !matches!(message, Message::Key(_) | Message::Arm(_) | Message::Leagues(_)) {
             self.disarm();
         }
+        // A pergunta das notas padrão só vale para o clique seguinte (a resposta da rede não é clique).
+        let asked_reset =
+            if matches!(message, Message::Leagues(_)) { self.resetting } else { std::mem::take(&mut self.resetting) };
         match message {
             Message::SetSection(section) => {
                 self.section = section;
                 // Escolher uma seção (no menu ou num resultado) fecha a busca.
                 self.query.clear();
                 // Entrar na seção já traz o que ela precisa saber do sistema ou da rede.
-                match section {
-                    Section::Game if self.logs.is_none() => Action::FindLogs,
-                    Section::Hotkeys if self.access.is_none() => Action::CheckAccess,
-                    Section::Price if self.leagues == LeagueList::Idle => self.load_leagues(),
-                    _ => Action::None,
-                }
+                self.needs()
             }
+            Message::Back => self.back.map_or(Action::None, Action::Back),
             // O idioma mexe no dicionário e na bandeja, que são do app: só a raiz dá conta.
             Message::SetLang(lang) => Action::Lang(lang),
             Message::SetGameNames(mode) => {
@@ -455,25 +610,18 @@ impl State {
                 // O ESC é um atalho como os outros: ligar e desligar mexe no que está no ar.
                 Action::Hotkeys
             }
-            Message::SetHud(on) => {
-                config.hud.enabled = on;
-                Action::Save
-            }
             Message::SetOverlayScale(scale) => overlays::set_scale(config, scale),
-            Message::SetHudOpacity(value) => {
-                config.hud.set_opacity(value);
-                Action::Save
-            }
-            Message::ResetHudPosition => Action::ResetHud,
-            Message::SetItemInfo(on) => {
-                config.item_info.enabled = on;
-                Action::Save
-            }
-            Message::SetMapInfo(on) => {
-                config.map_info.enabled = on;
-                Action::Save
-            }
-            Message::Open(feature) => Action::Open(feature),
+            Message::Campaign(message) => campaign::update(message, config),
+            Message::Regex(message) => regex::update(message, config),
+            Message::Items(message) => match items::update(message, config, asked_reset) {
+                items::Outcome::Ask => {
+                    self.resetting = true;
+                    Action::None
+                }
+                items::Outcome::Done(action) => action,
+            },
+            // A raiz atende os dois antes de chegarem aqui (`app.rs`).
+            Message::Pob(_) | Message::Alarm(_) => Action::None,
             Message::SetLogFile(file) => {
                 self.manual_log = false;
                 self.log_path = None;
@@ -579,18 +727,14 @@ impl State {
                 Action::None
             }
             Message::HelpCustomize => {
-                self.help = false;
-                self.section = Section::Hotkeys;
-                self.query.clear();
-                Action::Open(Feature::Settings)
+                self.place(Section::Hotkeys, None);
+                Action::Show
             }
             // A Ajuda fica aberta: a página vai para o navegador, e o jogador volta para onde estava.
             Message::HelpProject => Action::OpenProject,
             Message::ShowLog => {
-                self.help = false;
-                self.section = Section::Game;
-                self.query.clear();
-                Action::Open(Feature::Settings)
+                self.place(Section::Game, None);
+                Action::Show
             }
             Message::Search(query) => {
                 self.query = query;
@@ -673,15 +817,27 @@ impl State {
     }
 
     pub fn view<'a>(&'a self, theme: Theme, dict: Dictionary, pace: Pace, config: &'a AppConfig, facts: Facts<'a>) -> Element<'a, Message> {
-        let menu = Section::READY.iter().fold(Column::new().spacing(theme.px(4.0)).width(Length::Fill), |menu, item| {
-            menu.push(widgets::side_item(
+        // Os dois grupos com o nome em cima, e o Sobre no fim, sozinho.
+        let item = |section: Section| {
+            widgets::side_item(
                 theme,
-                item.icon(),
-                dict.t(item.label_key()),
-                Message::SetSection(*item),
-                *item == self.section && self.query.trim().is_empty(),
-            ))
-        });
+                section.icon(),
+                dict.t(section.label_key()),
+                Message::SetSection(section),
+                section == self.section && self.query.trim().is_empty(),
+            )
+        };
+        let eyebrow = |key: &str, top: f32| {
+            container(widgets::eyebrow(theme, &dict.t(key)))
+                .padding(Padding { top: theme.px(top), bottom: theme.px(4.0), left: theme.px(14.0), right: 0.0 })
+        };
+        let mut menu = Column::new().spacing(theme.px(4.0)).width(Length::Fill).push(eyebrow("set.menu.guide", 0.0));
+        menu = Section::GUIDE.into_iter().fold(menu, |menu, section| menu.push(item(section)));
+        menu = menu.push(eyebrow("set.menu.features", 14.0));
+        menu = Section::FEATURES.into_iter().fold(menu, |menu, section| menu.push(item(section)));
+        menu = menu
+            .push(container(widgets::hairline(tk::LINE)).padding(Padding::from([theme.px(10.0), theme.px(14.0)])))
+            .push(item(Section::About));
         // A folga de cima é onde a ponta do estandarte pende. A busca fica em cima do menu, fora da rolagem.
         let side_width = motion::lerp(230.0, 300.0, ((theme.room() - 0.75) / 0.2).clamp(0.0, 1.0));
         let find = widgets::search_field_with_id(theme, &dict.t("set.search.ph"), &self.query, Message::Search, SEARCH_ID);
@@ -698,14 +854,25 @@ impl State {
         let searching = !self.query.trim().is_empty();
         let body = match self.section {
             _ if searching => results(scene, &self.query),
-            Section::Appearance => appearance::view(scene),
+            Section::General => appearance::view(scene),
             Section::Game => game::view(scene),
             Section::Hotkeys => hotkeys::view(scene),
             Section::Overlays => overlays::view(scene),
+            Section::Campaign => campaign::view(scene),
+            Section::Regex => regex::view(scene),
+            Section::Items => items::view(scene),
+            Section::Pob => pob::view(scene),
             Section::Price => price::view(scene),
-            Section::Behavior => behavior::view(scene),
-            Section::Version => version::view(scene),
+            Section::Tools => tools::view(scene),
             Section::About => about::view(scene),
+        };
+        // Vinda do "Ajustes" de uma aba, o caminho de volta fica em cima de tudo.
+        let body: Element<'a, Message> = match self.back.filter(|_| !searching) {
+            Some(origin) => {
+                let back = dict.tp("set.back", &[("tab", &dict.t(origin.tab_key()))]);
+                Column::new().spacing(theme.px(18.0)).push(widgets::accent_link(theme, back, Message::Back)).push(body).into()
+            }
+            None => body,
         };
         let page = container(body).width(Length::Fill).padding(Padding {
             top: theme.px(40.0),
@@ -911,6 +1078,32 @@ fn sheet<'a>(theme: Theme, parts: Vec<Element<'a, Message>>) -> Element<'a, Mess
     Column::with_children(parts).spacing(theme.px(36.0)).max_width(theme.px(720.0)).into()
 }
 
+/// As teclas de uma função, só para ver: trocar é nos Atalhos, o único lugar onde as teclas mudam. Cada linha é o
+/// atalho (o `id` dos [`keys::FIELDS`]), o nome e, se houver, a explicação. No modo em que as teclas não são escolhidas
+/// no Guia, aparece o comando que o jogador liga a uma tecla no sistema ([`shortcut_text`]).
+fn keys_group<'a>(scene: Scene<'_>, rows: Vec<(&'static str, String, Option<String>)>) -> Element<'a, Message> {
+    let Scene { theme, dict, config, .. } = scene;
+    let mut lines: Vec<Element<'a, Message>> = rows
+        .into_iter()
+        .map(|(id, label, about)| {
+            let set = keys::value(&config.hotkeys, id).is_some_and(|accel| !accel.trim().is_empty());
+            let color = if set || !hotkey_setup::describe(config).keys_in_app() { tk::COPPER_2 } else { tk::MUTED };
+            widgets::setting_row(theme, label, about, say(theme, shortcut_text(config, dict, id), Fs::Md, color))
+        })
+        .collect();
+    if !hotkey_setup::describe(config).keys_in_app() {
+        lines.push(note(theme, dict.t("set.ovKeys.d"), tk::MUTED));
+    }
+    let change = container(widgets::accent_link(theme, dict.t("set.keys.change"), Message::SetSection(Section::Hotkeys)))
+        .padding(Padding { top: theme.px(10.0), ..Padding::ZERO });
+    group(theme, dict.t("set.keys"), lines).push(change).into()
+}
+
+/// O caminho para outra seção, no fim de uma linha: "Campanha ›".
+fn go_to<'a>(theme: Theme, dict: Dictionary, section: Section) -> Element<'a, Message> {
+    widgets::accent_link(theme, dict.tp("set.go", &[("name", &dict.t(section.label_key()))]), Message::SetSection(section))
+}
+
 /// O modo dos atalhos que vale nesta abertura do app, pelo que a raiz registrou.
 fn running_mode(state: &State) -> Option<HotkeyMode> {
     state.report.as_ref().map(|report| report.mode)
@@ -933,12 +1126,12 @@ mod testes {
     fn trocar_de_secao_e_assunto_da_tela_so() {
         let mut tela = State::default();
         let mut config = config_de_teste();
-        assert_eq!(tela.section(), Section::Appearance);
+        assert_eq!(tela.section(), Section::General);
 
-        let acao = tela.update(Message::SetSection(Section::Behavior), &mut config);
+        let acao = tela.update(Message::SetSection(Section::Campaign), &mut config);
 
         assert_eq!(acao, Action::None, "mudar de seção não precisa gravar nada");
-        assert_eq!(tela.section(), Section::Behavior);
+        assert_eq!(tela.section(), Section::Campaign);
     }
 
     /// A busca não grava nada nem troca de seção; escolher uma seção (o clique num resultado) a fecha.
@@ -950,7 +1143,7 @@ mod testes {
 
         assert_eq!(tela.update(Message::Search("bandeja".into()), &mut config), Action::None);
         assert_eq!(tela.query(), "bandeja");
-        assert_eq!(tela.section(), Section::Appearance, "buscar não troca de seção");
+        assert_eq!(tela.section(), Section::General, "buscar não troca de seção");
         for pace in [Pace::STILL, Pace::POSED] {
             for lang in UiLang::ALL {
                 let _ = tela.view(Theme::default(), Dictionary::new(lang), pace, &config, Facts::default());
@@ -960,9 +1153,9 @@ mod testes {
         tela.update(Message::Search("zzzz".into()), &mut config);
         let _ = tela.view(Theme::default(), Dictionary::new(UiLang::PtBr), Pace::STILL, &config, Facts::default());
 
-        tela.update(Message::SetSection(Section::Behavior), &mut config);
+        tela.update(Message::SetSection(Section::Campaign), &mut config);
         assert_eq!(tela.query(), "", "o resultado abre a seção e fecha a busca");
-        assert_eq!(tela.section(), Section::Behavior);
+        assert_eq!(tela.section(), Section::Campaign);
         assert_eq!(config, antes, "a busca não mexe na config");
     }
 
@@ -971,16 +1164,48 @@ mod testes {
     fn entrar_na_secao_pede_o_que_ela_precisa() {
         let mut tela = State::default();
         let mut config = config_de_teste();
+        // Jogo precisa de duas coisas: os arquivos do log e, depois de entregues, as ligas.
         assert_eq!(tela.update(Message::SetSection(Section::Game), &mut config), Action::FindLogs);
         tela.set_logs(Vec::new());
-        assert_eq!(tela.update(Message::SetSection(Section::Game), &mut config), Action::None);
+        assert_eq!(tela.needs(), Action::LoadLeagues, "a raiz pede de novo depois de entregar");
+        assert_eq!(tela.update(Message::SetSection(Section::Game), &mut config), Action::None, "já está pedindo");
 
         assert_eq!(tela.update(Message::SetSection(Section::Hotkeys), &mut config), Action::CheckAccess);
         tela.set_access(Access::default());
         assert_eq!(tela.update(Message::SetSection(Section::Hotkeys), &mut config), Action::None);
+        assert_eq!(tela.update(Message::SetSection(Section::Price), &mut config), Action::None, "a liga saiu do Preço");
+    }
 
-        assert_eq!(tela.update(Message::SetSection(Section::Price), &mut config), Action::LoadLeagues);
-        assert_eq!(tela.update(Message::SetSection(Section::Price), &mut config), Action::None, "já está pedindo");
+    /// Cada seção aparece uma vez no menu: nos dois grupos ou, o Sobre, no fim.
+    #[test]
+    fn toda_secao_esta_no_menu_uma_vez() {
+        let mut menu: Vec<Section> = Section::GUIDE.into_iter().chain(Section::FEATURES).collect();
+        menu.push(Section::About);
+        assert_eq!(menu, Section::READY.to_vec());
+        for group in keys::Group::ALL {
+            assert!(Section::FEATURES.contains(&Section::of_keys(group)), "{group:?}");
+        }
+    }
+
+    /// O "Ajustes" de uma aba abre a seção dela, com o "Voltar para"; sair das Configurações apaga o caminho de volta.
+    #[test]
+    fn o_ajustes_da_aba_abre_a_secao_com_o_caminho_de_volta() {
+        let mut config = config_de_teste();
+        for origin in [Origin::Campaign, Origin::Regex, Origin::Maps, Origin::Pob, Origin::Tools, Origin::Economy] {
+            let mut tela = State::default();
+            tela.update(Message::Search("hud".into()), &mut config);
+            tela.open(origin.section(), Some(origin));
+            assert_eq!((tela.section(), tela.query()), (origin.section(), ""));
+            assert_eq!(tela.update(Message::Back, &mut config), Action::Back(origin));
+            for lang in UiLang::ALL {
+                assert!(Dictionary::new(lang).has(origin.tab_key()), "{origin:?}");
+                let _ = tela.view(Theme::default(), Dictionary::new(lang), Pace::STILL, &config, Facts::default());
+            }
+            tela.forget_origin();
+            assert_eq!(tela.update(Message::Back, &mut config), Action::None);
+        }
+        assert_eq!(Origin::Maps.section(), Section::Items);
+        assert_eq!(Origin::Economy.section(), Section::Game, "a liga mora em Jogo");
     }
 
     #[test]
@@ -1001,13 +1226,13 @@ mod testes {
         assert!(!config.updates.auto_check);
     }
 
-    /// Quem fecha o HUD no X precisa de onde abrir de novo.
+    /// Quem fecha o HUD no X precisa de onde abrir de novo: a seção Campanha.
     #[test]
     fn a_chave_do_hud_liga_e_desliga() {
         let mut tela = State::default();
         let mut config = config_de_teste();
         assert!(config.hud.enabled);
-        assert_eq!(tela.update(Message::SetHud(false), &mut config), Action::Save);
+        assert_eq!(tela.update(Message::Campaign(campaign::Message::Hud(false)), &mut config), Action::Save);
         assert!(!config.hud.enabled);
     }
 
@@ -1015,8 +1240,8 @@ mod testes {
     fn as_chaves_do_item_e_do_waystone_gravam() {
         let mut tela = State::default();
         let mut config = config_de_teste();
-        assert_eq!(tela.update(Message::SetItemInfo(false), &mut config), Action::Save);
-        assert_eq!(tela.update(Message::SetMapInfo(false), &mut config), Action::Save);
+        assert_eq!(tela.update(Message::Items(items::Message::ItemInfo(false)), &mut config), Action::Save);
+        assert_eq!(tela.update(Message::Items(items::Message::Enabled(false)), &mut config), Action::Save);
         assert!(!config.item_info.enabled && !config.map_info.enabled);
     }
 
@@ -1025,7 +1250,7 @@ mod testes {
     fn restaurar_a_posicao_e_pedido_para_a_raiz() {
         let mut config = config_de_teste();
         let antes = config.clone();
-        assert_eq!(State::default().update(Message::ResetHudPosition, &mut config), Action::ResetHud);
+        assert_eq!(State::default().update(Message::Campaign(campaign::Message::ResetHud), &mut config), Action::ResetHud);
         assert_eq!(config, antes);
     }
 
@@ -1110,7 +1335,7 @@ mod testes {
         tela.update(Message::Arm("hideout"), &mut config);
         tela.update(Message::Arm("omnikey"), &mut config);
         assert_eq!(tela.armed, Some("omnikey"));
-        tela.update(Message::SetHud(true), &mut config);
+        tela.update(Message::Campaign(campaign::Message::Hud(true)), &mut config);
         assert!(!tela.wants_keys());
     }
 
@@ -1136,7 +1361,7 @@ mod testes {
         assert_eq!(config.hotkeys, config_de_teste().hotkeys);
 
         tela.update(Message::Help(true), &mut config);
-        assert_eq!(tela.update(Message::HelpCustomize, &mut config), Action::Open(Feature::Settings));
+        assert_eq!(tela.update(Message::HelpCustomize, &mut config), Action::Show);
         assert!(!tela.help_open());
         assert_eq!(tela.section(), Section::Hotkeys);
 

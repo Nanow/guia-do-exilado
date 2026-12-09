@@ -55,8 +55,8 @@ pub enum Message {
     SaveFolder,
     /// Esquece a pasta escolhida: o Guia volta a procurar sozinho.
     ClearFolder,
-    /// Mostra o campo da pasta (escondido enquanto o PoB2 é achado sozinho).
-    OtherFolder,
+    /// "Usar outra pasta…": a pasta do PoB2 se escolhe nas Configurações › PoB2 (desde 09/12/2026).
+    Settings,
     /// O texto do item colado.
     Test(text_editor::Action),
     /// Compara o item colado.
@@ -95,6 +95,25 @@ pub enum Action {
     Open(String),
     /// Leia a área de transferência e devolva como [`Message::Pasted`] (uma leitura, pelo clique na janela do Guia).
     Paste,
+    /// Abra as Configurações › PoB2, onde se escolhe a pasta.
+    Settings,
+}
+
+/// O que as Configurações (seção PoB2) mostram da pasta: o PoB2 em uso, a pasta gravada e o campo.
+#[derive(Debug, Clone, Copy)]
+pub struct FolderView<'a> {
+    /// Já procurou alguma vez (antes disso a seção não diz "não achado").
+    pub scanned: bool,
+    /// O PoB2 em uso.
+    pub install: Option<&'a PobInstall>,
+    /// A pasta gravada (vazia: procura sozinho).
+    pub saved: &'a str,
+    /// O que está no campo, se o jogador mexeu nele.
+    pub draft: Option<&'a str>,
+    /// Por que a pasta digitada não foi gravada.
+    pub error: Option<PickError>,
+    /// A pasta gravada deixou de ter o PoB2.
+    pub broken: bool,
 }
 
 /// Quantos itens o "Últimos comparados" guarda (só na memória: somem quando o Guia fecha).
@@ -160,8 +179,6 @@ pub struct State {
     draft_error: Option<PickError>,
     /// A pasta gravada deixou de ter o PoB2 (desinstalado, movido): a procura voltou a ser a automática.
     saved_broken: Option<PickError>,
-    /// O campo da pasta à vista.
-    folder_open: bool,
     /// A build escolhida na config (`pob.buildPath`).
     wanted: String,
     /// O item colado.
@@ -256,6 +273,18 @@ impl State {
         self.scanned
     }
 
+    /// A pasta e o PoB2 em uso, para as Configurações › PoB2.
+    pub fn folder_view(&self) -> FolderView<'_> {
+        FolderView {
+            scanned: self.scanned,
+            install: self.installs.get(self.install),
+            saved: &self.saved,
+            draft: self.draft.as_deref(),
+            error: self.draft_error,
+            broken: self.saved_broken.is_some(),
+        }
+    }
+
     /// A comparação que chegou (do item colado ou do card no jogo, com a hora). A que tem veredito entra no
     /// "Últimos comparados"; o mesmo item de novo sobe para o topo, sem repetir.
     pub fn show(&mut self, result: Result<Outcome, comparator::Problem>, from_game: Option<i64>) {
@@ -329,10 +358,7 @@ impl State {
             }
             Message::SaveFolder => self.save_folder(config),
             Message::ClearFolder => self.forget_folder(config),
-            Message::OtherFolder => {
-                self.folder_open = !self.folder_open;
-                false
-            }
+            Message::Settings => return Action::Settings,
             Message::Test(action) => {
                 self.test.perform(action);
                 false
@@ -587,16 +613,13 @@ impl State {
             .push(small(theme, dict.tp("pob.install.builds", &[("path", &home_short(&install.builds))])))
             .push(
                 row![
-                    widgets::accent_link(theme, dict.t("pob.folder.other"), Message::OtherFolder),
+                    widgets::accent_link(theme, dict.t("pob.folder.other"), Message::Settings),
                     Space::new().width(Length::Fill),
                     widgets::small_btn(theme, dict.t("pob.install.rescan"), Message::Rescan, false),
                 ]
                 .spacing(theme.px(10.0))
                 .align_y(Alignment::Center),
             );
-        if self.folder_open || !self.saved.is_empty() || self.draft_error.is_some() {
-            body = body.push(self.folder_block(theme, dict, "pob.folder.title"));
-        }
         look::inset(theme, body).padding(Padding::from([theme.px(16.0), theme.px(16.0)])).into()
     }
 
@@ -661,6 +684,20 @@ impl State {
             }
         }
         .spacing(theme.px(10.0));
+        // A pasta escolhida à mão mora nas Configurações › PoB2; aqui fica o caminho até lá (e o aviso, se a escolhida
+        // deixou de ter o PoB2).
+        let mut elsewhere = Column::new().spacing(theme.px(6.0)).push(
+            row![
+                look::say(theme, dict.t("pob.folder.elsewhere"), Fs::Sm, tk::TEXT_2),
+                widgets::accent_link(theme, dict.t("pob.folder.other"), Message::Settings),
+            ]
+            .spacing(theme.px(10.0))
+            .align_y(Alignment::Center),
+        );
+        if self.saved_broken.is_some() {
+            let path = home_short(Path::new(&self.saved));
+            elsewhere = elsewhere.push(look::say(theme, dict.tp("pob.folder.broken", &[("path", &path)]), Fs::Sm, tk::WARN));
+        }
         let main = column![
             column![
                 look::caption(theme, &dict.t("pob.start.eyebrow"), tk::COPPER),
@@ -670,7 +707,7 @@ impl State {
             .spacing(theme.px(4.0)),
             steps,
             widgets::hairline(tk::LINE),
-            self.folder_block(theme, dict, "pob.start.folder"),
+            elsewhere,
         ]
         .spacing(theme.px(18.0));
         let about = |title: &str, body: &str| -> Element<'a, Message> {
@@ -692,33 +729,6 @@ impl State {
         .spacing(theme.px(16.0))
         .align_y(Alignment::Start)
         .into()
-    }
-
-    /// A pasta escolhida à mão: o campo, o Salvar, o "procurar sozinho" e o porquê de não ter gravado.
-    fn folder_block<'a>(&'a self, theme: Theme, dict: Dictionary, title: &str) -> Element<'a, Message> {
-        let value = self.draft.as_deref().unwrap_or(&self.saved);
-        let changed = self.draft.as_ref().is_some_and(|draft| draft.trim() != self.saved);
-        let mut line = Row::new()
-            .spacing(theme.px(8.0))
-            .align_y(Alignment::Center)
-            .push(
-                widgets::field(theme, &dict.t("pob.folder.ph"), value, Message::Folder)
-                    .on_submit(Message::SaveFolder)
-                    .width(Length::Fill),
-            )
-            .push(widgets::small_btn_maybe(theme, dict.t("tools.save"), changed.then_some(Message::SaveFolder), true));
-        if !self.saved.is_empty() {
-            line = line.push(widgets::small_btn(theme, dict.t("pob.folder.auto"), Message::ClearFolder, false));
-        }
-        let note: Element<'a, Message> = match (self.draft_error, self.saved_broken) {
-            (Some(err), _) => look::say(theme, dict.t(pick_key(err)), Fs::Sm, tk::DANGER).into(),
-            (None, Some(_)) => {
-                look::say(theme, dict.tp("pob.folder.broken", &[("path", &home_short(Path::new(&self.saved)))]), Fs::Sm, tk::WARN)
-                    .into()
-            }
-            (None, None) => small(theme, dict.t("pob.folder.hint")),
-        };
-        column![look::say(theme, dict.t(title), Fs::Md, tk::TEXT), line, note].spacing(theme.px(6.0)).into()
     }
 
     // ───────────────────────── o Comparar ─────────────────────────
@@ -1064,7 +1074,7 @@ fn install_line<'a>(theme: Theme, dict: Dictionary, install: &PobInstall) -> Ele
     .into()
 }
 
-fn version_text(dict: Dictionary, install: &PobInstall) -> String {
+pub(crate) fn version_text(dict: Dictionary, install: &PobInstall) -> String {
     match &install.version {
         Some(version) => dict.tp("pob.install.version", &[("version", version)]),
         None => dict.t("pob.install.noVersion"),
@@ -1322,7 +1332,7 @@ fn small<'a>(theme: Theme, label: String) -> Element<'a, Message> {
     text(label).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::MUTED).into()
 }
 
-fn kind_key(kind: PobKind) -> &'static str {
+pub(crate) fn kind_key(kind: PobKind) -> &'static str {
     match kind {
         PobKind::Flatpak => "pob.kind.flatpak",
         PobKind::Rusty => "pob.kind.rusty",
@@ -1331,7 +1341,7 @@ fn kind_key(kind: PobKind) -> &'static str {
     }
 }
 
-fn pick_key(err: PickError) -> &'static str {
+pub(crate) fn pick_key(err: PickError) -> &'static str {
     match err {
         PickError::Relative => "pob.folder.relative",
         PickError::NotFound => "pob.folder.notFound",
@@ -1349,7 +1359,7 @@ fn problem_key(problem: Problem) -> &'static str {
 
 /// O caminho com a pasta pessoal trocada por `~`, para caber na linha, com a barra do sistema (`~\OneDrive\...` no
 /// Windows, `~/.local/...` no Linux).
-fn home_short(path: &Path) -> String {
+pub(crate) fn home_short(path: &Path) -> String {
     match dirs_home().and_then(|home| path.strip_prefix(home).ok().map(Path::to_path_buf)) {
         Some(rest) => format!("~{}{}", std::path::MAIN_SEPARATOR, rest.display()),
         None => path.display().to_string(),

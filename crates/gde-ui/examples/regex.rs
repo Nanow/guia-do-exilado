@@ -29,7 +29,7 @@ fn main() {
             for saved in config.regex.saved.iter_mut().take(3) {
                 saved.fav = Some(true);
             }
-            for section in ["create", "demo", "library", "saved", "edit", "settings"] {
+            for section in ["create", "demo", "library", "saved", "edit"] {
                 std::env::set_var("GDE_SECTION", section);
                 let state = regex::State::from_env(&config);
                 let scale = config.app_scale() as f32;

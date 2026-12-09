@@ -178,14 +178,12 @@ pub(super) fn view<'a>(scene: Scene<'a>) -> Element<'a, Message> {
         parts.push(Column::with_children(warnings).spacing(theme.px(12.0)).into());
     }
 
-    // ── os atalhos, por grupo ──
+    // ── os atalhos, por função, cada grupo com o caminho até a seção dela ──
     for group in Group::ALL {
-        let rows = keys::FIELDS
-            .iter()
-            .filter(|field| field.group == group)
-            .map(|field| key_row(scene, field.id, dict.t(field.label_key)))
-            .collect();
-        parts.push(super::group(theme, dict.t(group.label_key()), rows).into());
+        let rows = keys::fields_of(group).map(|field| key_row(scene, field.id, dict.t(field.label_key))).collect();
+        let link = row![Column::new().width(Length::Fill), super::go_to(theme, dict, Section::of_keys(group))]
+            .padding(iced::Padding { top: theme.px(8.0), ..iced::Padding::ZERO });
+        parts.push(super::group(theme, dict.t(group.label_key()), rows).push(link).into());
     }
 
     // ── o que não é campo: as ações que só existem como atalho do sistema ──

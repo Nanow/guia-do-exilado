@@ -2,21 +2,11 @@
 # Escrito à mão, como o pt-BR.lang/en.lang desta pasta. Uma chave mora num arquivo só (teste nenhuma_chave_do_porte_repetida).
 
 # ── seções ──
-set.about.sub = Licença, segurança e as fontes do projeto.
 set.group.window = Janela do Guia
 set.esc.linux = Mostra o app por cima do jogo. No Linux só funciona no modo que lê o teclado (Atalhos).
 
 # ── overlays ──
-set.group.feat = Ajustes de cada função
-set.feat.campaign = Guia, cronômetro e HUD
-set.feat.campaign.d = Campanha → Ajustes: início de liga, opcionais, pausas do cronômetro, o que o HUD mostra.
-set.feat.maps = Popups de {game:waystone} e de item
-set.feat.maps.d = Mapas → Ajustes: o resumo, os modificadores neutros, a omnikey.
-set.feat.regex = Menu rápido de regex
-set.feat.regex.d = Regex → Ajustes: só favoritas, fechar depois de escolher, colar na busca do vendedor.
-set.hudOpacity = Opacidade do HUD
 set.hudOpacity.d = Quanto menor, mais transparente fica o fundo. O texto não muda.
-set.overlays.keys = Os menus de regex e de macros abrem pelo atalho (Configurações → Atalhos).
 
 # ── integração com o jogo ──
 set.group.log = Client.txt
@@ -64,7 +54,7 @@ set.hk.fix.uinput = Para corrigir: carregue o módulo (sudo modprobe uinput) e c
 set.hk.recheck = Verificar de novo
 set.hk.unported = Os atalhos ainda não chegam ao Guia neste sistema
 set.hk.unported.d = Por enquanto o Guia só recebe atalhos no Linux. As teclas desta tela ficam guardadas na config e passam a valer quando este sistema for suportado.
-set.hk.nogame.linux = O Guia não achou a janela do Path of Exile 2. Se o jogo está aberto e usa outro título (GeForce NOW, outro cliente), escreva um trecho do título em Integração com o jogo → Título da janela do jogo. Com o jogo fechado, o aviso some sozinho quando ele abrir.
+set.hk.nogame.linux = O Guia não achou a janela do Path of Exile 2. Se o jogo está aberto e usa outro título (GeForce NOW, outro cliente), escreva um trecho do título em Configurações → Jogo → Título da janela do jogo. Com o jogo fechado, o aviso some sozinho quando ele abrir.
 set.hk.conflict.title = Atalhos na mesma combinação
 set.hk.conflict.linux = Só o primeiro de cada combinação vale. Troque a tecla de um deles aqui embaixo.
 set.hk.clash = Mesma combinação de: {names}
@@ -104,3 +94,77 @@ set.price.core.game = Preços menores que 1 {divine} aparecem nesta moeda.
 # ── o (!) do cabeçalho ──
 alert.access = Atenção: o Guia não tem acesso ao teclado do sistema. Clique para ver como resolver.
 alert.hotkeys.linux = Atenção: há atalhos em conflito ou que não entraram. Clique para ver quais.
+
+# ── reorganização de 09/12/2026: cada ajuste num lugar só ──
+set.menu.guide = O Guia
+set.menu.features = Por função
+set.sec.general = Geral
+set.sec.general.sub = Idioma, tamanho e como a janela do Guia abre.
+set.sec.game = Jogo
+set.sec.game.sub = A liga em que você joga e como o Guia acompanha a partida.
+set.sec.hotkeys = Atalhos
+set.sec.hotkeys.sub = O único lugar onde as teclas mudam. Funcionam só com o PoE 2 em foco. Clique no campo e aperte a tecla; Esc apaga.
+set.sec.overlays = Por cima do jogo
+set.sec.overlays.sub = O que aparece por cima do jogo e o tamanho de tudo. Cada um se ajusta na seção da sua função.
+set.sec.campaign = Campanha
+set.sec.campaign.sub = O guia da campanha, o cronômetro e o HUD por cima do jogo.
+set.sec.regex = Regex
+set.sec.regex.sub = O menu rápido: perto do vendedor, aperte a tecla e escolha uma busca.
+set.sec.items = Itens e {game:waystones}
+set.sec.items.sub = Os popups que abrem quando você copia itens e {game:waystones} no jogo.
+set.sec.pob = PoB2
+set.sec.pob.sub = O Path of Building 2 que você instalou, usado na aba PoB2 e no card por cima do jogo.
+set.sec.price = Preço e trade
+set.sec.price.sub = A checagem de preço e as buscas no site de trade.
+set.sec.tools = Ferramentas
+set.sec.tools.sub = Os alarmes e os comandos de chat.
+set.sec.about = Sobre
+set.sec.about.sub = Versão, atualizações, licença e créditos.
+set.back = ‹ Voltar para {tab}
+set.gear = Ajustes
+set.go = {name} ›
+set.keys = Teclas
+set.keys.change = Mudar em Atalhos ›
+set.hk.group.regex = Regex
+set.hk.group.items = Itens e {game:waystones}
+set.hk.group.pob = PoB2
+set.hk.group.tools = Ferramentas
+set.group.league = Liga
+set.league.d = Vale para a checagem de preço, a Economia, a busca de {game:waystones} e a busca de upgrade.
+set.league.here = A liga fica em Jogo, porque vale também para a Economia e para as buscas de {game:waystones} e de upgrade.
+set.group.ovAll = Todos os overlays
+set.group.ovList = O que aparece por cima do jogo
+set.ov.itemPopup = Popup do item
+set.ov.wayPopup = Popup de {game:waystone}
+set.ov.regex.d = Abre pela tecla, perto do vendedor.
+set.ov.pob = Card do PoB2
+set.ov.pob.d = Abre pela tecla, com o mouse sobre um item.
+set.ov.price = Janela de preço
+set.ov.price.d = Abre pelas teclas, com o mouse sobre um item.
+set.ov.macros = Menu de macros
+set.ov.macros.d = Abre pela tecla e manda o comando escolhido.
+set.ov.alarm = Alarme por cima do jogo
+set.ov.alarm.d = Enquanto um alarme está correndo.
+set.ov.notes = As notas aparecem por cima do jogo quando você as fixa, na própria nota (Ferramentas › Notas).
+set.st.on = ligado
+set.st.off = desligado
+set.st.system = pelo atalho do sistema
+set.st.noKey = sem tecla
+set.pob.group = Path of Building 2
+set.pob.found = Achado
+set.pob.missing = Não achado
+set.pob.none = O Guia não achou o PoB2 neste computador.
+set.pob.foot = O Guia nunca abre o Settings.xml do PoB2, onde fica o seu login.
+set.tools.sound.d = Toca quando um alarme acaba.
+set.tools.volume = Volume
+set.tools.test = Testar o som
+set.tools.foot = Os comandos do menu de macros se criam e se ordenam em Ferramentas › Macros. As notas se fixam por cima do jogo na própria nota.
+set.regex.foot = A ordem em Meus RegEx define os números 1–9 do menu.
+tools.settingsMoved = Som, volume e o alarme por cima do jogo se ajustam nas Configurações.
+pob.folder.elsewhere = O PoB2 está em outra pasta?
+eco.viewLeague = Ver liga
+eco.yourLeague = {league} · a sua
+eco.changeLeague = Mudar a sua liga…
+
+# ── a seção Integração com o jogo virou Jogo (09/12/2026) ──
+set.hk.nogame.d = O Guia não achou a janela do Path of Exile 2. Se o jogo já está aberto, confira se ele está em "janela sem bordas" (não em tela cheia exclusiva) e, se usa GeForce NOW ou outro streaming, escreva um trecho do título da janela em "Título da janela do jogo" (Configurações → Jogo). Se o jogo está fechado, é só abrir: o aviso some sozinho.

@@ -10,22 +10,29 @@
 
 use crate::config::{AppConfig, Hotkeys};
 
-/// Em que grupo das Configurações o atalho aparece (as chaves `set.hk.group.*` do app em Electron).
+/// Em que grupo das Configurações o atalho aparece: a função dele, na ordem das seções "Por função" (09/12/2026; antes
+/// eram os três grupos do app em Electron, Campanha, No jogo e Checagem de preço).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Group {
     Campaign,
-    Game,
+    Regex,
+    Items,
+    Pob,
     Price,
+    Tools,
 }
 
 impl Group {
-    pub const ALL: [Self; 3] = [Self::Campaign, Self::Game, Self::Price];
+    pub const ALL: [Self; 6] = [Self::Campaign, Self::Regex, Self::Items, Self::Pob, Self::Price, Self::Tools];
 
     pub const fn label_key(self) -> &'static str {
         match self {
             Self::Campaign => "set.hk.group.campaign",
-            Self::Game => "set.hk.group.game",
+            Self::Regex => "set.hk.group.regex",
+            Self::Items => "set.hk.group.items",
+            Self::Pob => "set.hk.group.pob",
             Self::Price => "set.hk.group.price",
+            Self::Tools => "set.hk.group.tools",
         }
     }
 }
@@ -38,20 +45,25 @@ pub struct Field {
     pub group: Group,
 }
 
-/// Todos os atalhos que o jogador escolhe, na ordem das Configurações do app em Electron.
+/// Todos os atalhos que o jogador escolhe, na ordem das Configurações: grupo a grupo, como [`Group::ALL`].
 pub const FIELDS: [Field; 11] = [
     Field { id: "next", label_key: "settings.hk.next", group: Group::Campaign },
     Field { id: "prev", label_key: "settings.hk.prev", group: Group::Campaign },
     Field { id: "pause", label_key: "settings.hk.pause", group: Group::Campaign },
     Field { id: "toggleHud", label_key: "settings.hk.toggleHud", group: Group::Campaign },
-    Field { id: "omnikey", label_key: "settings.hk.omnikey", group: Group::Game },
-    Field { id: "regexMenu", label_key: "settings.hk.regexMenu", group: Group::Game },
-    Field { id: "macroMenu", label_key: "settings.hk.macroMenu", group: Group::Game },
-    Field { id: "hideout", label_key: "settings.hk.hideout", group: Group::Game },
-    Field { id: "pobCompare", label_key: "settings.hk.pobCompare", group: Group::Game },
+    Field { id: "regexMenu", label_key: "settings.hk.regexMenu", group: Group::Regex },
+    Field { id: "omnikey", label_key: "settings.hk.omnikey", group: Group::Items },
+    Field { id: "pobCompare", label_key: "settings.hk.pobCompare", group: Group::Pob },
     Field { id: "priceCheck", label_key: "settings.hk.priceCheck", group: Group::Price },
     Field { id: "priceLocked", label_key: "settings.hk.priceLocked", group: Group::Price },
+    Field { id: "macroMenu", label_key: "settings.hk.macroMenu", group: Group::Tools },
+    Field { id: "hideout", label_key: "settings.hk.hideout", group: Group::Tools },
 ];
+
+/// Os atalhos de um grupo, na ordem da tela.
+pub fn fields_of(group: Group) -> impl Iterator<Item = Field> {
+    FIELDS.into_iter().filter(move |field| field.group == group)
+}
 
 /// O campo de um `id`, se existir.
 pub fn field(id: &str) -> Option<Field> {
@@ -348,7 +360,18 @@ mod testes {
         }
         assert!(!set(&mut hk, "naoExiste", "F1"));
         assert_eq!(value(&hk, "naoExiste"), None);
-        assert_eq!(field("omnikey").map(|f| f.group), Some(Group::Game));
+        assert_eq!(field("omnikey").map(|f| f.group), Some(Group::Items));
+    }
+
+    /// A lista anda grupo a grupo, na ordem dos grupos, e todo grupo tem pelo menos um atalho.
+    #[test]
+    fn os_atalhos_vem_grupo_a_grupo() {
+        let ordem: Vec<usize> = FIELDS.iter().map(|f| Group::ALL.iter().position(|g| *g == f.group).unwrap()).collect();
+        assert!(ordem.windows(2).all(|par| par[0] <= par[1]), "{ordem:?}");
+        for group in Group::ALL {
+            assert!(fields_of(group).next().is_some(), "{group:?}");
+        }
+        assert_eq!(Group::ALL.iter().map(|g| fields_of(*g).count()).sum::<usize>(), FIELDS.len());
     }
 
     #[test]

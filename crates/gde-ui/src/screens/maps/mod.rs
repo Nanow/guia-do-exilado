@@ -10,14 +10,12 @@
 //! | `search` | RegEx: a busca de waystones para o baú |
 //! | `profiles` | Perfis de risco e de farm |
 //! | `atlas` | Histórico: tempo e mortes por mapa |
-//! | `options` | Ajustes do popup do waystone e do item |
 //!
 //! Como na aba Regex, cada vista é dona do seu estado e nenhuma grava nem fala com o sistema: devolvem uma
 //! [`Action`] e a raiz faz. As regras são do `gde-core` (`maps`, `map_profiles`).
 
 mod atlas;
 mod criteria;
-mod options;
 mod profiles;
 mod search;
 
@@ -49,11 +47,11 @@ pub enum View {
     Search,
     Profiles,
     Atlas,
-    Options,
 }
 
 impl View {
-    /// As da esquerda; os Ajustes ficam na ponta direita, como nas outras abas.
+    /// As vistas. Os ajustes dos popups do item e do waystone moram nas Configurações › Itens e waystones desde
+    /// 09/12/2026: na ponta direita fica o botão "Ajustes", que abre a seção.
     const LEFT: [Self; 4] = [Self::Criteria, Self::Search, Self::Profiles, Self::Atlas];
 
     fn label_key(self) -> &'static str {
@@ -62,7 +60,6 @@ impl View {
             Self::Search => "mp.tab.search",
             Self::Profiles => "mp.tab.profiles",
             Self::Atlas => "mp.tab.atlas",
-            Self::Options => "mp.tab.settings",
         }
     }
 }
@@ -76,7 +73,8 @@ pub enum Message {
     Search(search::Message),
     Profiles(profiles::Message),
     Atlas(atlas::Message),
-    Options(options::Message),
+    /// O botão "Ajustes": abre as Configurações › Itens e waystones.
+    Settings,
 }
 
 /// O que a tela pede à raiz.
@@ -94,6 +92,8 @@ pub enum Action {
     /// Abra no navegador a busca de pedras-guia no site de trade, com os critérios da regex, e conte como foi
     /// ([`State::trade_sent`], [`State::trade_done`]).
     Trade,
+    /// Abra as Configurações › Itens e waystones (os popups e a omnikey).
+    Settings,
 }
 
 /// O que uma vista precisa para tratar uma mensagem.
@@ -123,7 +123,6 @@ pub struct State {
     search: search::State,
     profiles: profiles::State,
     atlas: atlas::State,
-    options: options::State,
     /// O aviso à vista, e até quando.
     notice: Option<(String, Instant)>,
 }
@@ -146,7 +145,6 @@ impl State {
                 state.profiles.demo();
             }
             "atlas" => state.view = View::Atlas,
-            "settings" => state.view = View::Options,
             "catalog" => state.criteria.demo(false),
             "picker" => state.criteria.demo(true),
             "site" => state.criteria.demo_site(),
@@ -205,9 +203,6 @@ impl State {
         if !matches!(message, Message::Atlas(_)) {
             self.atlas.disarm();
         }
-        if !matches!(message, Message::Options(_)) {
-            self.options.disarm();
-        }
         let mut desk = Desk { config, dict, search };
         match message {
             Message::Show(view) => {
@@ -227,7 +222,7 @@ impl State {
                 action
             }
             Message::Atlas(message) => self.atlas.update(message),
-            Message::Options(message) => self.options.update(message, &mut desk),
+            Message::Settings => Action::Settings,
         }
     }
 
@@ -238,7 +233,6 @@ impl State {
             View::Search => self.search.view(scene),
             View::Profiles => self.profiles.view(scene).map(Message::Profiles),
             View::Atlas => self.atlas.view(scene).map(Message::Atlas),
-            View::Options => self.options.view(scene).map(Message::Options),
         };
         let tabs = container(self.tabs(scene)).padding(Padding {
             left: theme.px(LEFT),
@@ -283,11 +277,10 @@ impl State {
             .into_iter()
             .fold(Row::new().spacing(theme.px(28.0)), |items, view| items.push(tab(view)));
         let selected = View::LEFT.iter().position(|view| *view == self.view);
-        let in_options = (self.view == View::Options).then_some(0);
         row![
             motion::marker(pace, Look::Line, selected, left),
             Space::new().width(Length::Fill),
-            motion::marker(pace, Look::Line, in_options, row![tab(View::Options)]),
+            widgets::settings_link(theme, dict.t("set.gear"), Message::Settings),
         ]
         .height(Length::Fixed(theme.px(60.0)))
         .align_y(Alignment::Center)
@@ -480,7 +473,7 @@ mod testes {
         }
     }
 
-    const TODAS: [View; 5] = [View::Criteria, View::Search, View::Profiles, View::Atlas, View::Options];
+    const TODAS: [View; 4] = [View::Criteria, View::Search, View::Profiles, View::Atlas];
 
     #[test]
     fn a_tela_monta_em_toda_vista() {

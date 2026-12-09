@@ -1,4 +1,9 @@
-//! Aparência e idioma: o idioma da interface, o do jogo, o tamanho do texto e as animações — com a prévia ao lado.
+//! Geral: o idioma da interface, o do jogo, o tamanho do texto e as animações — com a prévia ao lado — e a janela do
+//! Guia (o ESC que abre o Guia por cima do jogo e o começo escondido na bandeja, que até 09/12/2026 eram a seção
+//! Comportamento).
+//!
+//! O "Desenhar o app sem a placa de vídeo" do app em Electron não vem: o porte desenha sempre com a placa de vídeo
+//! (decisão do autor, 01/12/2026), e a chave `window.disableGpu` continua no arquivo, intacta, para o app em Electron.
 
 use iced::widget::{column, container, image, row, stack, text, Space};
 use iced::{Element, Length};
@@ -31,7 +36,7 @@ pub(super) fn choices<'a, T: Copy + PartialEq>(
 
 pub(super) fn view<'a>(scene: Scene<'a>) -> Element<'a, Message> {
     let Scene { theme, dict, pace, config, facts, state } = scene;
-    let head = super::head(scene, Section::Appearance);
+    let head = super::head(scene, Section::General);
     let shown = Shown { step: preview_step(facts.data, config), art: state.preview_art() };
     let language = column![
         widgets::group_head(theme, &dict.t("set.group.lang")),
@@ -100,7 +105,30 @@ pub(super) fn view<'a>(scene: Scene<'a>) -> Element<'a, Message> {
         ),
     ];
 
-    let settings = column![head, language, screen].spacing(theme.px(36.0)).max_width(theme.px(620.0));
+    let window = super::group(
+        theme,
+        dict.t("set.group.window"),
+        vec![
+            widgets::switch_row(
+                theme,
+                pace,
+                dict.t("set.tray"),
+                Some(dict.t("set.tray.d")),
+                config.window.start_minimized,
+                Message::SetStartMinimized,
+            ),
+            widgets::switch_row(
+                theme,
+                pace,
+                dict.t("set.esc"),
+                Some(dict.t("set.esc.linux")),
+                config.window.esc_menu,
+                Message::SetEscMenu,
+            ),
+        ],
+    );
+
+    let settings = column![head, language, screen, window].spacing(theme.px(36.0)).max_width(theme.px(620.0));
     // Sem lugar para os dois, a prévia desce: a coluna dos ajustes é a que não pode apertar.
     if theme.room() < SIDE_BY_SIDE {
         let below = container(preview(theme, dict, pace, shown.clone())).max_width(theme.px(620.0));
@@ -232,6 +260,7 @@ mod testes {
                 "set.group.lang", "set.group.screen", "set.motion", "set.motion.d", "set.motion.full",
                 "set.motion.subtle", "set.motion.off", "set.preview", "camp.currentGoal", "campaign.nextDestination",
                 "campaign.next", "set.uiLang", "set.gameLang", "set.gameLang.d", "set.appScale", "set.appScale.d",
+                "set.group.window", "set.esc", "set.esc.linux", "set.tray", "set.tray.d",
             ] {
                 assert!(dict.has(chave), "falta {chave} em {}", lang.tag());
             }

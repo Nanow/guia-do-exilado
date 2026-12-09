@@ -15,7 +15,7 @@
 //! | [`odds`] | a aba Chances da coluna da direita: a chance de cada modificador e a conta dos alvos |
 //! | [`pool`] | a aba Pool: a pool com a chance de cada tipo de modificador e as listas de origem |
 //! | [`history`] | a aba Histórico: o que cada passo fez no item |
-//! | [`planner`] | a subaba Planejador: o item colado, os alvos e as receitas da mais barata para a mais cara |
+//! | [`planner`] | a subaba Planejador: o item colado, os alvos, os materiais na conta e as receitas da de menos passos para a de mais |
 //!
 //! O ícone que seguia o mouse no app em Electron virou a faixa "na mão" embaixo do item; o Shift + clique virou a
 //! opção "manter na mão".
@@ -422,8 +422,7 @@ fn base_name(view: GameView<'_>, en: &str, pt: &str) -> String {
 
 impl State {
     /// O estado de partida. `GDE_SECTION` abre o Planejador (`planner`), já com um arco raro colado e dois alvos
-    /// (`planner-item`), com as contas (`planner-calc`) ou com elas e o melhor caminho à vista (`planner-best`); com
-    /// `-steps` no fim, na prioridade "Menos passos". As contas
+    /// (`planner-item`), com as contas (`planner-calc`) ou com elas e o melhor caminho à vista (`planner-best`). As contas
     /// começam quando as cotações do poe.ninja chegam e levam alguns segundos: capturar com um `GDE_SNAPSHOT_FRAME` alto.
     /// Só serve ao modo captura.
     pub fn from_env() -> Self {
@@ -443,12 +442,7 @@ impl State {
             Some(bench.copy_text())
         });
         if let Some(text) = text {
-            // `-steps` no fim pede a prioridade "Menos passos" (`planner-calc-steps`, `planner-best-steps`).
-            let (wanted, priority) = match wanted.strip_suffix("-steps") {
-                Some(rest) => (rest, gde_core::craft_plan::Priority::Steps),
-                None => (wanted.as_str(), gde_core::craft_plan::Priority::Cost),
-            };
-            state.planner.demo(&text, wanted != "planner-item", wanted == "planner-best", priority);
+            state.planner.demo(&text, wanted != "planner-item", wanted == "planner-best");
         }
         state
     }

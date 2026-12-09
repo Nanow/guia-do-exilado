@@ -1266,6 +1266,19 @@ pub fn check<'a, M: Clone + 'a>(
     ink: Color,
     message: M,
 ) -> Element<'a, M> {
+    check_with(theme, None, label, on, hot, ink, message)
+}
+
+/// A [`check`] com uma figura entre o quadrado e o nome (o ícone de um material).
+pub fn check_with<'a, M: Clone + 'a>(
+    theme: Theme,
+    figure: Option<Element<'a, M>>,
+    label: String,
+    on: bool,
+    hot: bool,
+    ink: Color,
+    message: M,
+) -> Element<'a, M> {
     let side = theme.px(18.0);
     let mark: Element<'a, M> = if on {
         glyph(theme, Icon::Check, theme.px(13.0), tk::FORGE_TEXT)
@@ -1291,7 +1304,12 @@ pub fn check<'a, M: Clone + 'a>(
             ..Default::default()
         });
     let name = text(label).font(tk::body_font()).size(theme.fs(Fs::Md)).line_height(1.2);
-    button(row![square, name].spacing(theme.px(10.0)).align_y(iced::Alignment::Center))
+    let mut face = Row::new().spacing(theme.px(10.0)).align_y(iced::Alignment::Center).push(square);
+    if let Some(figure) = figure {
+        face = face.push(figure);
+    }
+    let face = face.push(name);
+    button(face)
         .width(Length::Fill)
         .padding(Padding::from([theme.px(5.0), theme.px(6.0)]))
         .on_press(message)

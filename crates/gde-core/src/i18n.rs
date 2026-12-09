@@ -168,6 +168,7 @@ const GAME_WORDS: &[(&str, &str, &str)] = &[
     ("life", "life", "vida"),
     ("mana", "mana", "mana"),
     ("omen", "omen", "presságio"),
+    ("omens", "omens", "presságios"),
     ("rune", "rune", "runa"),
     // Onde a runa entra: "Sockets: S S" = "Encaixes: S S" no cliente em pt-BR (`item_lang.rs`), "Augment Sockets" =
     // "encaixes de aprimoramento" no PoE2DB. Até 07/12/2026 a interface dizia "soquete", que não é o nome do jogo.
@@ -191,6 +192,7 @@ const GAME_WORDS: &[(&str, &str, &str)] = &[
     ("magic", "magic", "mágico"),
     ("rare", "rare", "raro"),
     ("essence", "essence", "essência"),
+    ("essences", "essences", "essências"),
     // Moedas das receitas do planejador, encurtadas do nome oficial (Regal Orb = Orbe Régio, Orb of Alchemy = Orbe da
     // Alquimia: `names-pt.json`, itens).
     ("regal", "regal", "régio"),

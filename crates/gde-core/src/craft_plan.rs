@@ -7,12 +7,15 @@
 //! semente fixa ([`Rng`]), e soma o preço de cada passo com as cotações que a bancada já tem ([`CraftPrices`]): nenhuma
 //! consulta nova.
 //!
-//! - O preço da base é opcional: vazio, a base não tem valor (entra como 0 e não vira "sem cotação"), e o resultado diz
-//!   quantas bases cada receita gasta. Entre consertar e recomeçar empatados, a receita conserta.
-//! - Material sem cotação entra como 0 **e** marca o resultado: a ordem das receitas põe as incompletas depois, e a tela
-//!   deixa o jogador digitar o preço que falta ([`PriceBook::typed`]).
+//! - **O preço não decide nada** (decisão do mantenedor de 09/12/2026): as receitas vão pelo número de passos, e o custo
+//!   é só a referência de quanto o caminho custa. O preço da base é opcional: vazio, a base não tem valor (entra como 0
+//!   e não vira "sem cotação"), e o resultado diz quantas bases cada receita gasta.
+//! - Material sem cotação entra como 0 no custo **e** marca o resultado ("sem cotação"); a tela deixa o jogador digitar
+//!   o preço que falta ([`PriceBook::typed`]) para completar o custo mostrado.
+//! - O jogador marca os materiais que a conta pode usar ([`plan_materials`], [`Plan::off`]): o desmarcado fica fora das
+//!   receitas e do melhor caminho.
 //! - As moedas que põem modificador (Transmutation, Augmentation, Regal, Exalted e Chaos) entram em três versões, a
-//!   normal, a Greater e a Perfect, quando o nível do item deixa: fica a mais barata.
+//!   normal, a Greater e a Perfect, quando o nível do item deixa e estão marcadas: fica a de menos passos.
 //!
 //! Tudo puro, sem iced e sem disco: a tela roda cada receita fora da interface e só desenha.
 
@@ -251,29 +254,66 @@ impl PriceBook {
     }
 }
 
-/// O que a conta procura: o caminho mais barato em média ou o de menos passos. Um passo é um uso de material (moeda,
-/// essência, osso), uma base nova ou uma nova sorteada das opções da revelação. Em empate, decide o outro.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
-pub enum Priority {
-    #[default]
-    Cost,
-    Steps,
+/// Os limites de passos da chance de terminar ("em até 10, 20 e 50 passos").
+pub const WITHIN: [u32; 3] = [10, 20, 50];
+
+/// Quanto dos passos uma versão das moedas acima (Greater, Perfect) precisa poupar para ficar no lugar da de baixo: a
+/// escolha roda poucas rodadas, e sem a folga a versão acima ganharia o empate pelo ruído.
+const TIER_MARGIN: f64 = 0.05;
+
+// ─────────────────────────────── materiais na conta ───────────────────────────────
+
+/// O grupo de um material na lista "Materiais na conta".
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MaterialGroup {
+    /// As versões Greater e Perfect das moedas.
+    Coins,
+    Omens,
+    /// Essências, Perfect Essences e Alloys.
+    Essences,
+    /// Os ossos da profanação.
+    Bones,
 }
 
-impl Priority {
-    pub const ALL: [Self; 2] = [Self::Cost, Self::Steps];
+impl MaterialGroup {
+    pub const ALL: [Self; 4] = [Self::Coins, Self::Omens, Self::Essences, Self::Bones];
 
-    /// A chave do nome no dicionário.
+    /// A chave do nome do grupo no dicionário.
     pub const fn key(self) -> &'static str {
         match self {
-            Self::Cost => "plan.priority.cost",
-            Self::Steps => "plan.priority.steps",
+            Self::Coins => "plan.materials.coins",
+            Self::Omens => "plan.materials.omens",
+            Self::Essences => "plan.materials.essences",
+            Self::Bones => "plan.materials.bones",
         }
     }
 }
 
-/// Os limites de passos da chance de terminar ("em até 10, 20 e 50 passos").
-pub const WITHIN: [u32; 3] = [10, 20, 50];
+/// Um material que a conta pode usar, para o jogador marcar ou desmarcar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlanMaterial {
+    /// O nome em inglês (o mesmo das cotações e de [`Plan::off`]).
+    pub name: String,
+    pub group: MaterialGroup,
+}
+
+/// O que começa desmarcado (decisões do mantenedor de 09/12/2026): o Omen of Homogenising Exaltation, caro demais para
+/// entrar na conta (ele nem tinha cotação no poe.ninja), e os presságios que tiram a sorte do Chaos e do Annulment
+/// (Erasure, Annulment de lado e Whittling): com eles marcados, o caminho de menos passos custava milhares de Divine
+/// (um Erasure saía a cerca de 144 Divine). Quem quiser, marca na lista.
+pub const DEFAULT_OFF: [&str; 6] = [
+    "Omen of Homogenising Exaltation",
+    "Omen of Sinistral Erasure",
+    "Omen of Dextral Erasure",
+    "Omen of Sinistral Annulment",
+    "Omen of Dextral Annulment",
+    "Omen of Whittling",
+];
+
+/// O que a conta pode usar para este item e estes alvos ([`Plan::materials`]), na ordem da lista.
+pub fn plan_materials(data: &CraftClassData, start: &CraftItem, targets: &[Target]) -> Vec<PlanMaterial> {
+    Plan::new(data.clone(), start.clone(), targets.to_vec(), PriceBook::default()).materials()
+}
 
 // ─────────────────────────────── receitas ───────────────────────────────
 
@@ -347,7 +387,7 @@ pub struct SimOpts {
     /// Rodadas mínimas antes de olhar o erro.
     pub min_runs: u32,
     pub max_runs: u32,
-    /// Para quando o erro do custo médio fica abaixo disto (0,02 = 2%).
+    /// Para quando o erro dos passos em média fica abaixo disto (0,02 = 2%).
     pub rel_error: f64,
     /// Tempo máximo de uma receita (a tela roda uma por vez, fora da interface).
     pub budget: Duration,
@@ -454,7 +494,7 @@ pub struct RecipeResult {
     pub p90: Option<f64>,
     /// Bases novas por craft, em média (a base sem valor também conta aqui).
     pub bases: f64,
-    /// O erro do custo médio (0,02 = 2%).
+    /// O erro dos passos em média (0,02 = 2%).
     pub rel_error: f64,
     /// Os materiais sem cotação, pelo nome em inglês: o custo deles não entrou.
     pub unpriced: Vec<String>,
@@ -480,29 +520,20 @@ impl RecipeResult {
         self.success() >= 0.99
     }
 
-    /// O número que a prioridade olha primeiro, e o do empate.
-    pub fn score(&self, priority: Priority) -> (f64, f64) {
-        let custo = self.mean.unwrap_or(f64::INFINITY);
-        let passos = self.moves.unwrap_or(f64::INFINITY);
-        match priority {
-            Priority::Cost => (custo, passos),
-            Priority::Steps => (passos, custo),
-        }
+    /// Passos em média (infinito quando nenhum craft chegou).
+    pub fn mean_moves(&self) -> f64 {
+        self.moves.unwrap_or(f64::INFINITY)
     }
 }
 
-/// Põe as receitas na ordem da tela: as que chegam sempre, da melhor para a pior pela prioridade (a mais barata, ou a de
-/// menos passos; no empate, decide o outro e depois a que gasta menos bases); no "Mais barato", as com material sem
-/// cotação (o custo é um "pelo menos") vêm depois das cotadas; por fim as que nem sempre chegam.
-pub fn rank(results: &mut [RecipeResult], priority: Priority) {
+/// Põe as receitas na ordem da tela: as que chegam sempre, da de menos passos para a de mais (no empate, a que gasta
+/// menos bases e depois a ordem do catálogo); por fim as que nem sempre chegam. O preço não entra: é só referência.
+pub fn rank(results: &mut [RecipeResult]) {
     results.sort_by(|a, b| {
-        // Por passos, a falta de cotação não rebaixa: o número de passos não depende do preço (o Omen of Homogenising
-        // Exaltation, por exemplo, não tinha cotação no poe.ninja em 08/12/2026, e as receitas com ele podem ser as de
-        // menos passos).
-        let chave = |r: &RecipeResult| (!r.complete(), priority == Priority::Cost && !r.unpriced.is_empty());
-        let (a1, a2) = a.score(priority);
-        let (b1, b2) = b.score(priority);
-        chave(a).cmp(&chave(b)).then(a1.total_cmp(&b1)).then(a2.total_cmp(&b2)).then(a.bases.total_cmp(&b.bases))
+        (!a.complete())
+            .cmp(&!b.complete())
+            .then(a.mean_moves().total_cmp(&b.mean_moves()))
+            .then(a.bases.total_cmp(&b.bases))
     });
 }
 
@@ -535,7 +566,9 @@ pub struct Plan {
     /// A base nova: o mesmo item, normal e sem modificadores.
     pub fresh: CraftItem,
     pub prices: PriceBook,
-    pub priority: Priority,
+    /// Os materiais que o jogador desmarcou (pelo nome em inglês, em minúsculas): ficam fora das receitas e do melhor
+    /// caminho. As moedas normais nunca ficam de fora ([`plan_materials`] não as lista).
+    pub off: HashSet<String>,
     /// A ordem dos alvos na revelação: o mais difícil pelas moedas primeiro (o só da profanação, de peso 0, antes de
     /// todos). As receitas e o otimizador escolhem a opção por ela.
     pub reveal_order: Vec<usize>,
@@ -564,13 +597,32 @@ impl Plan {
                     .collect()
             })
             .collect();
-        Self { data, tiers, targets, sources, start, fresh, prices, priority: Priority::Cost, reveal_order, target_tags }
+        Self { data, tiers, targets, sources, start, fresh, prices, off: HashSet::new(), reveal_order, target_tags }
     }
 
-    /// O mesmo plano, com outra prioridade.
-    pub fn with_priority(mut self, priority: Priority) -> Self {
-        self.priority = priority;
+    /// O mesmo plano, com estes materiais desmarcados (os nomes em inglês, em qualquer caixa).
+    pub fn with_off<I: IntoIterator<Item = S>, S: AsRef<str>>(mut self, off: I) -> Self {
+        self.off = off.into_iter().map(|nome| nome.as_ref().to_lowercase()).collect();
         self
+    }
+
+    /// O material (pelo nome em inglês) pode entrar na conta: o jogador não o desmarcou.
+    pub fn allows(&self, name: &str) -> bool {
+        !self.off.contains(&name.to_lowercase())
+    }
+
+    /// O presságio (pelo id) pode entrar na conta.
+    pub fn allows_omen(&self, id: &str) -> bool {
+        craft::omen(id).is_some_and(|o| self.allows(o.name))
+    }
+
+    /// Entre as essências (ou Perfect Essences e Alloys) de um alvo, a que a conta usa: a marcada de linha de menor
+    /// nível, a mais fraca que ainda dá o tier pedido. O preço não entra.
+    pub fn pick_essence(&self, list: &[Material]) -> Option<Material> {
+        list.iter()
+            .filter(|mat| self.allows(&mat.name))
+            .min_by_key(|mat| (mat.row.as_ref().map_or(0, |row| row.lvl), mat.name.clone()))
+            .cloned()
     }
 
     /// A opção da revelação que serve a um alvo que falta no item, pela [`Plan::reveal_order`]. `None` = nenhuma serve.
@@ -627,6 +679,61 @@ impl Plan {
         self.done_on_start().iter().all(|&feito| feito)
     }
 
+    /// O que a conta pode usar para este item e estes alvos, para o jogador marcar ([`plan_materials`]). As moedas
+    /// normais não entram: ficam sempre na conta.
+    pub fn materials(&self) -> Vec<PlanMaterial> {
+        let ilvl = self.start.ilvl;
+        let mut lista: Vec<PlanMaterial> = Vec::new();
+        let mut poe = |name: &str, group: MaterialGroup| {
+            if !lista.iter().any(|m| m.name == name) {
+                lista.push(PlanMaterial { name: name.to_owned(), group });
+            }
+        };
+        for id in ["transmute", "augment", "regal", "exalt", "chaos"] {
+            for sufixo in ["greater", "perfect"] {
+                if let Some(mat) = craft::currency(&format!("{id}:{sufixo}")).filter(|mat| mat.min_lvl <= ilvl) {
+                    poe(&mat.name, MaterialGroup::Coins);
+                }
+            }
+        }
+        let mut pressagios = vec!["om-sin-exal", "om-dex-exal", "om-sin-ann", "om-dex-ann", "om-sin-eras", "om-dex-eras", "om-whit"];
+        let n = self.targets.len();
+        if (0..n).any(|i| (0..n).any(|j| i != j && !self.target_tags[i].is_disjoint(&self.target_tags[j]))) {
+            pressagios.push("om-homo");
+        }
+        // Os ossos e os presságios da profanação, só quando ela pode dar algum alvo.
+        let profana = self.sources.iter().any(|fontes| fontes.desecrated);
+        let ossos: Vec<Material> = craft::bone_materials(&self.data)
+            .into_iter()
+            .filter(|mat| profana && !mat.altered && mat.max_ilvl.is_none_or(|maximo| ilvl <= maximo))
+            .collect();
+        if !ossos.is_empty() {
+            pressagios.extend(["om-sin-necro", "om-dex-necro"]);
+        }
+        for id in pressagios {
+            if let Some(o) = craft::omen(id) {
+                poe(o.name, MaterialGroup::Omens);
+            }
+        }
+        if !ossos.is_empty() {
+            for o in (0..n).filter_map(|i| self.lord_of(i)).filter_map(lord_omen) {
+                poe(o.name, MaterialGroup::Omens);
+            }
+            if let Some(o) = craft::omen(ECHOES) {
+                poe(o.name, MaterialGroup::Omens);
+            }
+        }
+        for fontes in &self.sources {
+            for mat in fontes.essences.iter().chain(&fontes.perfect) {
+                poe(&mat.name, MaterialGroup::Essences);
+            }
+        }
+        for mat in &ossos {
+            poe(&mat.name, MaterialGroup::Bones);
+        }
+        lista
+    }
+
     /// As receitas a simular e as que ficam fora da conta, com o motivo.
     pub fn recipes(&self) -> (Vec<RecipeSpec>, Vec<OutOfScope>) {
         let mut dentro = Vec::new();
@@ -637,34 +744,30 @@ impl Plan {
         let variantes: &[bool] = if raridade == Rarity::Normal && !corrompido { &[false] } else { &[false, true] };
         let mut sai = |id, restart, reason| fora.push(OutOfScope { id, restart, reason });
 
-        // As essências de cada alvo que falta, a mais barata primeiro (sem cotação no fim).
-        let mais_barata = |lista: &[Material]| -> Option<Material> {
-            lista
-                .iter()
-                .min_by(|a, b| {
-                    let preco = |m: &Material| self.prices.of(&m.name).unwrap_or(f64::INFINITY);
-                    preco(a).total_cmp(&preco(b))
-                })
-                .cloned()
-        };
+        // A essência de cada alvo (a marcada mais fraca que dá o tier; o preço não entra).
         let essencias: Vec<(Material, usize)> = (0..self.targets.len())
-            .filter_map(|i| mais_barata(&self.sources[i].essences).map(|mat| (mat, i)))
+            .filter_map(|i| self.pick_essence(&self.sources[i].essences).map(|mat| (mat, i)))
             .take(MAX_ESSENCES)
             .collect();
         let perfeitas: Vec<(Material, usize)> = (0..self.targets.len())
-            .filter_map(|i| mais_barata(&self.sources[i].perfect).map(|mat| (mat, i)))
+            .filter_map(|i| self.pick_essence(&self.sources[i].perfect).map(|mat| (mat, i)))
             .take(MAX_ESSENCES)
             .collect();
+        // Há essência para algum alvo, mas o jogador desmarcou todas.
+        let desmarcadas = |essencias: &[(Material, usize)], lista: fn(&Sources) -> &Vec<Material>| {
+            essencias.is_empty() && self.sources.iter().any(|fontes| !lista(fontes).is_empty())
+        };
+        let essencias_fora = desmarcadas(&essencias, |fontes| &fontes.essences);
+        let perfeitas_fora = desmarcadas(&perfeitas, |fontes| &fontes.perfect);
         // O alvo do osso: o que só sai da profanação; senão, o que falta e é o mais difícil pelas moedas.
-        let osso: Option<(Material, usize)> = self
-            .reveal_order
-            .iter()
-            .copied()
-            .find(|&i| self.sources[i].desecrated || (self.sources[i].currency && !feitos[i]))
-            .and_then(|i| bone_for(self, i).map(|mat| (mat, i)));
-        // O Homogenising só ajuda quando algum alvo divide etiqueta com outro.
+        let alvo_do_osso =
+            self.reveal_order.iter().copied().find(|&i| self.sources[i].desecrated || (self.sources[i].currency && !feitos[i]));
+        let osso: Option<(Material, usize)> = alvo_do_osso.and_then(|i| bone_for(self, i).map(|mat| (mat, i)));
+        let ossos_fora = osso.is_none() && alvo_do_osso.is_some_and(|i| bone_among(self, i, |_| true).is_some());
+        // O Homogenising só ajuda quando algum alvo divide etiqueta com outro, e só entra marcado.
         let dividem = (0..self.targets.len())
             .any(|i| (0..self.targets.len()).any(|j| i != j && !self.target_tags[i].is_disjoint(&self.target_tags[j])));
+        let homo_marcado = self.allows_omen("om-homo");
         // A versão com o Omen of Homogenising Exaltation das receitas de Essência, Perfect e Profanação: entra quando um
         // alvo que sai do Exalted divide etiqueta com o que pode estar no item antes dele (outro alvo, a essência posta
         // primeiro ou, continuando o item, o que já está nele). Na conta, o presságio só vai quando aumenta a chance.
@@ -693,14 +796,18 @@ impl Plan {
                 RecipeId::Essence => essencias.iter().cloned().map(Some).collect(),
                 RecipeId::Perfect => perfeitas.iter().cloned().map(Some).collect(),
                 RecipeId::Desecration => osso.iter().cloned().map(Some).collect(),
-                RecipeId::Homogenising if !dividem => Vec::new(),
+                RecipeId::Homogenising if !dividem || !homo_marcado => Vec::new(),
                 _ => vec![None],
             };
             if materiais.is_empty() {
                 let motivo = match id {
+                    RecipeId::Essence if essencias_fora => "plan.out.disabled",
                     RecipeId::Essence => "plan.out.noEssence",
+                    RecipeId::Perfect if perfeitas_fora => "plan.out.disabled",
                     RecipeId::Perfect => "plan.out.noPerfect",
+                    RecipeId::Desecration if ossos_fora => "plan.out.disabled",
                     RecipeId::Desecration => "plan.out.noBone",
+                    _ if dividem => "plan.out.disabled",
                     _ => "plan.out.noSharedTag",
                 };
                 sai(id, false, motivo);
@@ -747,7 +854,7 @@ impl Plan {
                     }
                     dentro.push(RecipeSpec { id, restart, essence: material.clone(), homo: id == RecipeId::Homogenising });
                     let com_versao = matches!(id, RecipeId::Essence | RecipeId::Perfect | RecipeId::Desecration);
-                    if com_versao && homo_ajuda(id, material.as_ref(), restart) {
+                    if com_versao && homo_marcado && homo_ajuda(id, material.as_ref(), restart) {
                         dentro.push(RecipeSpec { id, restart, essence: material.clone(), homo: true });
                     }
                 }
@@ -758,14 +865,14 @@ impl Plan {
         (dentro, fora)
     }
 
-    /// As versões das moedas que valem a pena testar neste nível de item.
+    /// As versões das moedas que valem a pena testar neste nível de item (com alguma moeda dela marcada).
     fn tiers_to_try(&self) -> Vec<MatTier> {
         let mut lista = vec![MatTier::Normal];
         for (tier, sufixo) in [(MatTier::Greater, "greater"), (MatTier::Perfect, "perfect")] {
             let alguma = ["transmute", "augment", "regal", "exalt", "chaos"]
                 .iter()
                 .filter_map(|id| craft::currency(&format!("{id}:{sufixo}")))
-                .any(|mat| mat.min_lvl <= self.start.ilvl);
+                .any(|mat| mat.min_lvl <= self.start.ilvl && self.allows(&mat.name));
             if alguma {
                 lista.push(tier);
             }
@@ -781,16 +888,16 @@ impl Plan {
         let versoes = self.tiers_to_try();
         let mut melhor = MatTier::Normal;
         if versoes.len() > 1 {
-            // A versão com material sem cotação perde para qualquer uma toda cotada: sem isso, a que não tem preço
-            // sairia "de graça" e ganharia sempre.
-            let chave = |r: &RecipeResult| (!r.unpriced.is_empty(), !r.complete(), r.score(self.priority).0);
-            let mut melhor_chave = (true, true, f64::INFINITY);
+            // Fica a que chega com menos passos; uma versão acima só ganha poupando mais que [`TIER_MARGIN`] dos passos
+            // (a escolha roda poucas rodadas e tem ruído). O preço não entra.
+            let chave = |r: &RecipeResult| (!r.complete(), r.mean_moves());
+            let mut melhor_chave = (true, f64::INFINITY);
             let corte = SimOpts { min_runs: opts.screen_runs, max_runs: opts.screen_runs, budget: opts.budget / 4, ..*opts };
             for &tier in &versoes {
                 let policy = RecipePolicy::of_spec(self, spec, tier);
                 let teste = self.measure(&policy, spec, tier, &corte, cancel);
                 let nova = chave(&teste);
-                let ganha = nova.0.cmp(&melhor_chave.0).then(nova.1.cmp(&melhor_chave.1)).then(nova.2.total_cmp(&melhor_chave.2));
+                let ganha = nova.0.cmp(&melhor_chave.0).then(nova.1.total_cmp(&(melhor_chave.1 * (1.0 - TIER_MARGIN))));
                 if ganha.is_lt() {
                     melhor = tier;
                     melhor_chave = nova;
@@ -852,8 +959,6 @@ impl Plan {
         let mut revelou = false;
         let (mut soma, mut soma2) = (0.0, 0.0);
         let mut erro = f64::INFINITY;
-        // O erro olha o número que a prioridade escolhe.
-        let por_passos = self.priority == Priority::Steps;
         'medida: while rodadas < opts.max_runs {
             if cancel.load(Ordering::Relaxed) || (rodadas >= 1 && inicio.elapsed() > opts.budget) {
                 break;
@@ -880,7 +985,8 @@ impl Plan {
                         }
                     }
                     bases_total += u64::from(craft.bases);
-                    let medida = if por_passos { f64::from(craft.moves) } else { craft.cost };
+                    // O erro olha os passos (o número que ordena as receitas).
+                    let medida = f64::from(craft.moves);
                     soma += medida;
                     soma2 += medida * medida;
                     for (indice, usos, primeiro) in craft.uses {
@@ -1071,15 +1177,13 @@ impl Plan {
     }
 
     /// Um craft de exemplo na bancada, seguindo a receita, para o jogador ver passo a passo ("Abrir na bancada"). Roda
-    /// algumas sementes e fica com o craft de custo mais perto da mediana. A bancada guarda o caminho desde a última
+    /// algumas sementes e fica com o craft de passos mais perto da mediana. A bancada guarda o caminho desde a última
     /// base nova.
     pub fn example(&self, result: &RecipeResult, max_moves: u32) -> Bench {
         let policy = RecipePolicy::of_spec(self, &result.spec, result.tier);
-        // O craft de exemplo é o mais perto da mediana do que a prioridade olha (o custo, ou os passos).
-        let (alvo, medida): (f64, fn(&Run) -> f64) = match self.priority {
-            Priority::Cost => (result.median.unwrap_or(0.0), |craft| craft.cost),
-            Priority::Steps => (result.moves_median.unwrap_or(0.0), |craft| f64::from(craft.moves)),
-        };
+        // O craft de exemplo é o mais perto da mediana dos passos.
+        let alvo = result.moves_median.unwrap_or(0.0);
+        let medida = |craft: &Run| f64::from(craft.moves);
         let mut escolhida = (f64::INFINITY, 1u64);
         for semente in 1..=24u64 {
             let mut rng = Rng::new(semente);
@@ -1264,9 +1368,15 @@ pub(crate) fn lord_omen(lord: &str) -> Option<&'static Omen> {
     })
 }
 
-/// O osso da profanação de um alvo: o Ancient quando todas as linhas que servem são do nível 40 para cima (o piso dele
-/// tira as mais fracas da revelação); senão, o mais barato entre o Gnawed (até o iLvl 64) e o Preserved.
+/// O osso da profanação de um alvo, entre os marcados: o Ancient quando todas as linhas que servem são do nível 40 para
+/// cima (o piso dele tira as mais fracas da revelação); senão, o Gnawed quando o iLvl deixa (até 64), e o Preserved. O
+/// preço não entra.
 pub(crate) fn bone_for(plan: &Plan, target: usize) -> Option<Material> {
+    bone_among(plan, target, |mat| plan.allows(&mat.name))
+}
+
+/// O osso de um alvo entre os que `allowed` deixa.
+fn bone_among(plan: &Plan, target: usize, allowed: impl Fn(&Material) -> bool) -> Option<Material> {
     let ossos = craft::bone_materials(&plan.data);
     let alvo = &plan.targets[target];
     let piso = plan
@@ -1277,7 +1387,8 @@ pub(crate) fn bone_for(plan: &Plan, target: usize) -> Option<Material> {
         .filter(|row| row.lvl <= plan.start.ilvl && alvo.accepts(row, &plan.tiers))
         .map(|row| row.lvl)
         .min()?;
-    let serve = |mat: &&Material| !mat.altered && mat.max_ilvl.is_none_or(|maximo| plan.start.ilvl <= maximo);
+    let serve =
+        |mat: &&Material| !mat.altered && mat.max_ilvl.is_none_or(|maximo| plan.start.ilvl <= maximo) && allowed(mat);
     if let Some(antigo) = ossos.iter().filter(serve).find(|mat| mat.min_lvl > 0 && mat.min_lvl <= piso) {
         return Some(antigo.clone());
     }
@@ -1285,10 +1396,8 @@ pub(crate) fn bone_for(plan: &Plan, target: usize) -> Option<Material> {
         .iter()
         .filter(serve)
         .filter(|mat| mat.min_lvl == 0)
-        .min_by(|a, b| {
-            let preco = |m: &Material| plan.prices.of(&m.name).unwrap_or(f64::INFINITY);
-            preco(a).total_cmp(&preco(b))
-        })
+        // O Gnawed (com teto de iLvl) antes do Preserved: os dois dão o mesmo.
+        .min_by_key(|mat| mat.max_ilvl.is_none())
         .cloned()
 }
 
@@ -1304,7 +1413,8 @@ fn side_omen(action: craft::Action, side: Side) -> &'static Omen {
     })
 }
 
-/// As moedas de uma versão (normal, Greater, Perfect). A que o nível do item não alcança fica na normal.
+/// As moedas de uma versão (normal, Greater, Perfect). A que o nível do item não alcança, ou que o jogador desmarcou,
+/// cai para a versão de baixo (a normal fica sempre).
 #[derive(Debug, Clone, Copy)]
 struct Coins {
     transmute: &'static Material,
@@ -1317,14 +1427,20 @@ struct Coins {
 }
 
 impl Coins {
-    fn of(tier: MatTier, ilvl: u32) -> Self {
+    fn of(tier: MatTier, plan: &Plan) -> Self {
+        let ilvl = plan.start.ilvl;
         let moeda = |id: &str| -> &'static Material {
-            let versao = match tier {
-                MatTier::Greater => craft::currency(&format!("{id}:greater")),
-                MatTier::Perfect => craft::currency(&format!("{id}:perfect")),
-                _ => None,
+            let versoes: &[&str] = match tier {
+                MatTier::Perfect => &["perfect", "greater"],
+                MatTier::Greater => &["greater"],
+                _ => &[],
             };
-            versao.filter(|mat| mat.min_lvl <= ilvl).or_else(|| craft::currency(id)).expect("moeda da lista fixa")
+            versoes
+                .iter()
+                .filter_map(|sufixo| craft::currency(&format!("{id}:{sufixo}")))
+                .find(|mat| mat.min_lvl <= ilvl && plan.allows(&mat.name))
+                .or_else(|| craft::currency(id))
+                .expect("moeda da lista fixa")
         };
         Self {
             transmute: moeda("transmute"),
@@ -1354,13 +1470,24 @@ impl<'p> RecipePolicy<'p> {
     /// A receita `id`, com as moedas da versão `tier`. O otimizador usa a do Exalted como reserva.
     pub(crate) fn new(plan: &'p Plan, id: RecipeId, essence: Option<(&'p Material, usize)>, tier: MatTier) -> Self {
         let fresh_ok = (0..plan.targets.len()).all(|i| plan.sources[i].currency || essence.is_some_and(|(_, e)| e == i));
-        let homo = id == RecipeId::Homogenising;
-        Self { plan, id, coins: Coins::of(tier, plan.start.ilvl), essence, fresh_ok, homo }
+        let homo = id == RecipeId::Homogenising && plan.allows_omen("om-homo");
+        Self { plan, id, coins: Coins::of(tier, plan), essence, fresh_ok, homo }
     }
 
     fn of_spec(plan: &'p Plan, spec: &'p RecipeSpec, tier: MatTier) -> Self {
         let policy = Self::new(plan, spec.id, spec.essence.as_ref().map(|(mat, i)| (mat, *i)), tier);
-        Self { homo: policy.homo || spec.homo, ..policy }
+        Self { homo: (policy.homo || spec.homo) && plan.allows_omen("om-homo"), ..policy }
+    }
+
+    /// O presságio, quando o jogador não o desmarcou.
+    fn omen_ok(&self, id: &str) -> Option<&'static Omen> {
+        self.plan.allows_omen(id).then(|| omen(id))
+    }
+
+    /// O presságio de lado da moeda, quando o jogador não o desmarcou.
+    fn side_omen_ok(&self, action: craft::Action, side: Side) -> Option<&'static Omen> {
+        let pressagio = side_omen(action, side);
+        self.plan.allows(pressagio.name).then_some(pressagio)
     }
 
     /// Desistir do item: base nova, quando ela leva ao item; senão, não dá.
@@ -1368,23 +1495,13 @@ impl<'p> RecipePolicy<'p> {
         if self.fresh_ok { Next::NewBase } else { Next::Stuck }
     }
 
-    /// Tirar o lixo de um item mágico: Annulment uma vez por lixo, ou base nova, o que custar menos (ou, por passos, o
-    /// que der menos passos). Empate: Annulment (não gasta base à toa).
+    /// Tirar o lixo de um item mágico: o que der menos passos, Annulment (um lixo) ou base nova (mais de um). O preço não
+    /// entra.
     fn reroll(&self, junk: usize) -> Next<'p> {
         if junk == 0 {
             return self.give_up();
         }
-        if !self.fresh_ok {
-            return Next::Use(self.coins.annul, Vec::new());
-        }
-        if self.plan.priority == Priority::Steps {
-            return if junk <= 1 { Next::Use(self.coins.annul, Vec::new()) } else { Next::NewBase };
-        }
-        let base = self.plan.prices.base_price();
-        match self.plan.prices.of(&self.coins.annul.name) {
-            Some(preco) if preco * junk as f64 <= base => Next::Use(self.coins.annul, Vec::new()),
-            _ => Next::NewBase,
-        }
+        if !self.fresh_ok || junk <= 1 { Next::Use(self.coins.annul, Vec::new()) } else { Next::NewBase }
     }
 
     /// O item mágico, nas receitas que passam por ele: refaz se só tem lixo; Augmentation se o outro lado ainda tem um
@@ -1473,7 +1590,8 @@ impl<'p> RecipePolicy<'p> {
         match abertos[..] {
             [lado] => {
                 let outro = side_index(lado.other());
-                let mut omens = if livre[outro] > 0 { vec![side_omen(craft::Action::Exalt, lado)] } else { Vec::new() };
+                let mut omens: Vec<&Omen> =
+                    if livre[outro] > 0 { self.side_omen_ok(craft::Action::Exalt, lado).into_iter().collect() } else { Vec::new() };
                 omens.extend(mesma_tag(&omens, &[lado]));
                 Some(Next::Use(self.coins.exalt, omens))
             }
@@ -1505,12 +1623,12 @@ impl<'p> RecipePolicy<'p> {
         }
         let mut omens = Vec::new();
         if look.count[1 - s] < maximo {
-            omens.push(omen(if lado == Side::Prefix { "om-sin-necro" } else { "om-dex-necro" }));
+            omens.extend(self.omen_ok(if lado == Side::Prefix { "om-sin-necro" } else { "om-dex-necro" }));
         }
         if let Some(lorde) = self.plan.lord_of(d) {
-            omens.extend(lord_omen(lorde));
+            omens.extend(lord_omen(lorde).filter(|o| self.plan.allows(o.name)));
         }
-        omens.push(omen(ECHOES));
+        omens.extend(self.omen_ok(ECHOES));
         Next::Use(bone, omens)
     }
 
@@ -1519,16 +1637,19 @@ impl<'p> RecipePolicy<'p> {
     fn remove(&self, item: &CraftItem, look: &Look, lado: Side) -> Next<'p> {
         let precisa_lado = look.removable[side_index(lado.other())] > 0;
         if self.id != RecipeId::Chaos {
-            let omens = if precisa_lado { vec![side_omen(craft::Action::Annul, lado)] } else { Vec::new() };
+            let omens = if precisa_lado { self.side_omen_ok(craft::Action::Annul, lado).into_iter().collect() } else { Vec::new() };
             return Next::Use(self.coins.annul, omens);
         }
-        let mut omens = if precisa_lado { vec![side_omen(craft::Action::Chaos, lado)] } else { Vec::new() };
+        let mut omens: Vec<&Omen> =
+            if precisa_lado { self.side_omen_ok(craft::Action::Chaos, lado).into_iter().collect() } else { Vec::new() };
+        // Sem o Erasure (desmarcado), o Chaos tira de qualquer lado.
+        let so_do_lado = !omens.is_empty();
         let candidatos: Vec<&CraftMod> =
-            item.mods.iter().filter(|m| !m.fractured && (!precisa_lado || m.row.gen == lado)).collect();
+            item.mods.iter().filter(|m| !m.fractured && (!so_do_lado || m.row.gen == lado)).collect();
         if let Some(menor) = candidatos.iter().map(|m| m.row.lvl).min() {
             let todos_lixo = candidatos.iter().filter(|m| m.row.lvl == menor).all(|m| !self.plan.is_good(m));
             if todos_lixo {
-                omens.push(omen("om-whit"));
+                omens.extend(self.omen_ok("om-whit"));
             }
         }
         Next::Use(self.coins.chaos, omens)
@@ -1550,6 +1671,10 @@ impl<'p> RecipePolicy<'p> {
         SIDES.iter().copied().find(|&lado| {
             let s = side_index(lado);
             if look.junk[s] == 0 || look.junk[s] != look.removable[s] {
+                return false;
+            }
+            // Sem o presságio do lado (desmarcado), o Annulment pode tirar um alvo do outro lado.
+            if look.removable[1 - s] > 0 && self.side_omen_ok(craft::Action::Annul, lado).is_none() {
                 return false;
             }
             let mut limpo = item.clone();
@@ -1861,24 +1986,21 @@ mod testes {
         for r in &resultados {
             assert!(r.complete(), "{:?} chegou em {}", r.spec.id, r.success());
             assert!(r.mean.expect("custo") > 0.0);
-            // As essências não estão nos preços do teste; as moedas estão todas.
-            if r.spec.essence.is_none() {
-                assert!(r.unpriced.is_empty(), "{:?}: {:?}", r.spec.id, r.unpriced);
-            }
+            // Só o que não tem cotação aparece como sem cotação (as essências e as moedas Greater e Perfect).
+            assert!(r.unpriced.iter().all(|nome| plan.prices.of(nome).is_none()), "{:?}: {:?}", r.spec.id, r.unpriced);
             assert!(r.p90 >= r.median);
         }
-        rank(&mut resultados, Priority::Cost);
-        let medias: Vec<f64> =
-            resultados.iter().filter(|r| r.unpriced.is_empty()).map(|r| r.mean.unwrap_or(f64::INFINITY)).collect();
-        assert!(medias.windows(2).all(|par| par[0] <= par[1]), "{medias:?}");
-        assert!(resultados[0].unpriced.is_empty(), "a incompleta não vem primeiro");
+        rank(&mut resultados);
+        let passos: Vec<f64> = resultados.iter().map(RecipeResult::mean_moves).collect();
+        assert!(passos.windows(2).all(|par| par[0] <= par[1]), "{passos:?}");
         // O exemplo na bancada termina com os alvos.
         let bench = plan.example(&resultados[0], 5_000);
         assert!(plan.look(&bench.item).done.iter().all(|&feito| feito), "{:?}", bench.item.mods);
     }
 
+    /// O material sem cotação entra (o custo dele fica 0) e é listado; a ordem não muda por isso: vai pelos passos.
     #[test]
-    fn material_sem_cotacao_nunca_entra_como_gratis() {
+    fn material_sem_cotacao_entra_marcado_e_nao_muda_a_ordem() {
         let data = arco();
         let alvos = vec![Target::new(tipo(&data, "Dexterity"), None)];
         let mut precos = precos();
@@ -1887,26 +2009,26 @@ mod testes {
         let (specs, _) = plan.recipes();
         let spec = specs.iter().find(|s| s.id == RecipeId::Regal).expect("regal");
         let r = plan.simulate(spec, &rapido(), &AtomicBool::new(false));
-        assert!(r.unpriced.contains(&"Orb of Transmutation".to_owned()), "{:?}", r.unpriced);
+        assert!(r.complete(), "chegou em {}", r.success());
+        assert!(r.mean.is_some(), "o custo sai mesmo sem cotação (como 0)");
+        assert!(r.unpriced.iter().any(|nome| nome.contains("Transmutation")), "{:?}", r.unpriced);
         // Digitado, entra.
         let mut com_preco = plan.clone();
-        com_preco.prices.typed.insert("orb of transmutation".to_owned(), 0.1);
-        com_preco.prices.typed.insert("regal orb".to_owned(), 1.0);
+        for nome in &r.unpriced {
+            com_preco.prices.typed.insert(nome.to_lowercase(), 0.1);
+        }
         let r2 = com_preco.simulate(spec, &rapido(), &AtomicBool::new(false));
-        assert!(!r2.unpriced.contains(&"Orb of Transmutation".to_owned()));
-        let mut lista = vec![r.clone(), r2.clone()];
-        rank(&mut lista, Priority::Cost);
-        assert!(lista[0].unpriced.len() < lista[1].unpriced.len(), "a incompleta vai para o fim");
-        // Por passos, não: a sem cotação com menos passos vem primeiro.
+        assert!(r2.unpriced.is_empty(), "{:?}", r2.unpriced);
+        // O preço não muda o caminho: os mesmos passos, só o custo mostrado.
+        assert_eq!(r.moves, r2.moves);
+        assert!(r.mean.expect("custo") < r2.mean.expect("custo"));
         let mut sem = r.clone();
         sem.moves = Some(5.0);
         let mut com = r2.clone();
         com.moves = Some(9.0);
         let mut lista = vec![com, sem];
-        rank(&mut lista, Priority::Steps);
-        assert!(!lista[0].unpriced.is_empty(), "por passos, a sem cotação de menos passos vem primeiro");
-        rank(&mut lista, Priority::Cost);
-        assert!(lista[0].unpriced.is_empty());
+        rank(&mut lista);
+        assert!(!lista[0].unpriced.is_empty(), "a sem cotação de menos passos vem primeiro");
     }
 
     #[test]
@@ -1931,22 +2053,22 @@ mod testes {
         assert!(fora.iter().any(|f| f.reason == "plan.out.corrupted"));
     }
 
+    /// O preço da base não muda o caminho: o mágico conserta com Annulment quando tem um lixo (a regra dos passos), com
+    /// a base cara ou sem valor; só o custo mostrado muda.
     #[test]
-    fn com_a_base_cara_o_magico_conserta_em_vez_de_recomecar() {
+    fn o_preco_da_base_nao_muda_o_caminho() {
         let data = arco();
         let alvos = vec![Target::new(tipo(&data, "Dexterity"), None)];
         let mut cara = precos();
         cara.base = Some(1_000.0);
-        let plan = Plan::new(data.clone(), base_branca(&data, 82), alvos.clone(), cara);
         let spec = RecipeSpec { id: RecipeId::Regal, restart: false, essence: None, homo: false };
-        let r = plan.simulate(&spec, &rapido(), &AtomicBool::new(false));
-        assert!(r.bases < 0.01, "base cara: não recomeça ({})", r.bases);
-        assert!(r.steps.iter().any(|s| matches!(&s.step, Step::Use { mat, .. } if mat.id == "annul")));
-        // Sem valor: recomeça no lugar do Annulment, e as bases aparecem.
+        let plan = Plan::new(data.clone(), base_branca(&data, 82), alvos.clone(), cara);
+        let r_cara = plan.simulate(&spec, &rapido(), &AtomicBool::new(false));
+        assert!(r_cara.steps.iter().any(|s| matches!(&s.step, Step::Use { mat, .. } if mat.id == "annul")));
         let plan = Plan::new(data.clone(), base_branca(&data, 82), alvos, precos());
-        let r = plan.simulate(&spec, &rapido(), &AtomicBool::new(false));
-        assert!(r.bases > 0.5, "base sem valor: recomeça ({})", r.bases);
-        assert!(r.unpriced.is_empty());
+        let r_sem = plan.simulate(&spec, &rapido(), &AtomicBool::new(false));
+        assert_eq!((r_cara.moves, r_cara.bases), (r_sem.moves, r_sem.bases));
+        assert!(r_cara.mean >= r_sem.mean);
     }
 
     /// Os preços do teste com os ossos e os presságios da profanação e do Homogenising.
@@ -2001,25 +2123,73 @@ mod testes {
         assert!(!r.reveals);
     }
 
+    /// Um presságio desmarcado não aparece em nenhum passo; sem as versões Greater e Perfect marcadas, as moedas ficam
+    /// na normal.
     #[test]
-    fn menos_passos_poe_a_receita_curta_primeiro() {
+    fn o_desmarcado_nao_entra_nas_receitas() {
         let data = arco();
         let alvos = vec![
             Target::new(tipo(&data, "LocalPhysicalDamagePercent"), Some(4)),
             Target::new(tipo(&data, "Dexterity"), None),
         ];
-        let plan = Plan::new(data.clone(), base_branca(&data, 82), alvos, precos()).with_priority(Priority::Steps);
-        assert_eq!(plan.priority, Priority::Steps);
-        let (specs, _) = plan.recipes();
-        let mut resultados: Vec<RecipeResult> =
-            specs.iter().map(|spec| plan.simulate(spec, &rapido(), &AtomicBool::new(false))).collect();
-        rank(&mut resultados, Priority::Steps);
-        let passos: Vec<f64> = resultados
-            .iter()
-            .filter(|r| r.complete() && r.unpriced.is_empty())
-            .map(|r| r.moves.unwrap_or(f64::INFINITY))
+        let fora: Vec<String> = ["Omen of Sinistral Erasure", "Omen of Dextral Erasure", "Omen of Whittling"]
+            .into_iter()
+            .map(str::to_owned)
+            .chain(
+                ["transmute", "augment", "regal", "exalt", "chaos"]
+                    .iter()
+                    .flat_map(|id| [format!("{id}:greater"), format!("{id}:perfect")])
+                    .filter_map(|id| currency(&id).map(|mat| mat.name.clone())),
+            )
             .collect();
-        assert!(passos.len() > 1 && passos.windows(2).all(|par| par[0] <= par[1]), "{passos:?}");
+        let plan = Plan::new(data.clone(), base_branca(&data, 82), alvos, precos()).with_off(&fora);
+        assert_eq!(plan.tiers_to_try(), vec![MatTier::Normal]);
+        let (specs, _) = plan.recipes();
+        let spec = specs.iter().find(|s| s.id == RecipeId::Chaos).expect("chaos");
+        let r = plan.simulate(spec, &rapido(), &AtomicBool::new(false));
+        assert!(r.complete(), "chegou em {}", r.success());
+        for passo in &r.steps {
+            if let Step::Use { mat, omens } = &passo.step {
+                assert!(!fora.contains(&mat.name), "usou {}", mat.name);
+                for id in omens {
+                    let nome = craft::omen(id).expect("presságio").name;
+                    assert!(!fora.iter().any(|n| n == nome), "usou {nome}");
+                }
+            }
+        }
+    }
+
+    /// A lista "Materiais na conta": o Homogenising só quando dois alvos dividem etiqueta, o osso e o presságio do lorde
+    /// só com o alvo da profanação, e nunca as moedas normais.
+    #[test]
+    fn a_lista_de_materiais_so_tem_o_que_serve() {
+        let data = arco();
+        let nomes = |alvos: &[Target]| -> Vec<String> {
+            plan_materials(&data, &base_branca(&data, 82), alvos).into_iter().map(|m| m.name).collect()
+        };
+        let simples = nomes(&[Target::new(tipo(&data, "Dexterity"), None)]);
+        assert!(simples.iter().any(|n| n == "Omen of Sinistral Exaltation"), "{simples:?}");
+        assert!(simples.iter().any(|n| n == "Perfect Exalted Orb"), "{simples:?}");
+        assert!(!simples.iter().any(|n| n == "Exalted Orb" || n == "Orb of Annulment"), "{simples:?}");
+        assert!(!simples.iter().any(|n| n == "Omen of Homogenising Exaltation"), "{simples:?}");
+        let exclusivo = so_da_profanacao(&data).into_iter().next().expect("exclusivo de lorde");
+        let com_osso = nomes(&[Target::new(tipo(&data, "Dexterity"), None), Target::new(&exclusivo.kind, None)]);
+        assert!(com_osso.iter().any(|n| n == "Omen of Abyssal Echoes"), "{com_osso:?}");
+        let plan = Plan::new(
+            data.clone(),
+            base_branca(&data, 82),
+            vec![Target::new(tipo(&data, "Dexterity"), None), Target::new(&exclusivo.kind, None)],
+            precos(),
+        );
+        let lorde = lord_omen(plan.lord_of(1).expect("lorde")).expect("presságio do lorde");
+        assert!(com_osso.iter().any(|n| n == lorde.name), "{com_osso:?}");
+        assert!(!simples.iter().any(|n| n == lorde.name), "{simples:?}");
+        let so_destreza = Plan::new(data.clone(), base_branca(&data, 82), vec![Target::new(tipo(&data, "Dexterity"), None)], precos());
+        assert_eq!(
+            simples.iter().any(|n| n == "Omen of Abyssal Echoes"),
+            so_destreza.sources[0].desecrated,
+            "o Echoes só quando a profanação dá algum alvo"
+        );
     }
 
     #[test]
@@ -2051,7 +2221,7 @@ mod testes {
         let r = plan.simulate(spec, &rapido(), &AtomicBool::new(false));
         assert!(r.complete(), "chegou em {}", r.success());
         assert!(r.reveals);
-        assert!(r.unpriced.is_empty(), "{:?}", r.unpriced);
+        assert!(r.unpriced.iter().all(|nome| plan.prices.of(nome).is_none()), "{:?}", r.unpriced);
         assert!(r.steps.iter().any(|s| matches!(&s.step, Step::Use { mat, .. } if mat.action == craft::Action::Desecrate)));
         // O exemplo na bancada revela e termina com os dois alvos.
         let bench = plan.example(&r, 5_000);
@@ -2109,6 +2279,14 @@ mod testes {
         let (specs, fora) = plan.recipes();
         assert!(specs.iter().all(|s| s.id != RecipeId::Homogenising));
         assert!(fora.iter().any(|f| f.id == RecipeId::Homogenising && f.reason == "plan.out.noSharedTag"), "{fora:?}");
+        // Com etiqueta em comum, mas o presságio desmarcado: fora da conta, com o motivo, e sem as versões dele.
+        let alvos = vec![Target::new(&fisico, None), Target::new(&parceiro.kind, None)];
+        let plan = Plan::new(data.clone(), base_branca(&data, 82), alvos, precos_da_profanacao()).with_off(DEFAULT_OFF);
+        let materiais = plan.materials();
+        assert!(materiais.iter().any(|m| m.name == "Omen of Homogenising Exaltation"), "{materiais:?}");
+        let (specs, fora) = plan.recipes();
+        assert!(specs.iter().all(|s| s.id != RecipeId::Homogenising && !s.homo), "{specs:?}");
+        assert!(fora.iter().any(|f| f.id == RecipeId::Homogenising && f.reason == "plan.out.disabled"), "{fora:?}");
     }
 
     /// A receita de Essência ganha a versão com o Omen of Homogenising Exaltation quando a essência põe um modificador

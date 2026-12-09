@@ -1,19 +1,22 @@
 //! O planejador de Craft, Etapa 2: o app acha a estratégia sozinho (docs/ESTUDO_PLANEJADOR_CRAFT.md, seção 4).
 //!
-//! É um **caminho mais curto estocástico**: chegar ao item pronto com o menor custo médio, quando cada ação tem resultado
-//! sorteado. A situação do item é simplificada ([`State`]): a raridade, cada alvo ausente, bom ou fraco (o fraco ocupa a
+//! É um **caminho mais curto estocástico**: chegar ao item pronto com o menor número de passos em média, quando cada
+//! ação tem resultado sorteado, usando só os materiais que o jogador deixou marcados ([`Plan::allows`]). O preço não
+//! decide nada (decisão do mantenedor de 09/12/2026): o custo da estratégia achada é calculado depois, só para mostrar.
+//! A situação do item é simplificada ([`State`]): a raridade, cada alvo ausente, bom ou fraco (o fraco ocupa a
 //! família e é pior que lixo), quantos modificadores indesejados há de cada lado (sem dizer quais), qual alvo é o
 //! modificador de criação e, quando o item colado tem fraturados, se o item ainda é o colado (com eles) ou uma base nova.
 //!
 //! As chances saem dos pesos da pool, pelas regras do [`craft::eligible_rows`]: a pool de cada lado é a da classe menos
 //! as famílias dos alvos presentes, e o lixo entra pela média das famílias que não são alvo. É uma aproximação; por isso
-//! a estratégia achada roda depois na simulação da Etapa 1 ([`Plan::measure`]), e o custo mostrado é o medido.
+//! a estratégia achada roda depois na simulação da Etapa 1 ([`Plan::measure`]), e o que a tela mostra é o medido.
 //!
 //! A conta é a equação de Bellman sobre as situações alcançáveis a partir do item colado e da base nova ([`iterate`]).
 //! O recomeço vira um número só, o valor da base nova, acertado pela secante de cima para baixo; com ele fixo, o grafo
 //! se parte em blocos (componentes fortemente conexas), resolvidos do item pronto para trás: o bloco pequeno de forma
-//! exata (iteração de política com eliminação de Gauss), o grande por iteração de valor. Base nova só ganha quando
-//! sai estritamente mais barata: no empate, o item continua.
+//! exata (iteração de política com eliminação de Gauss), o grande por iteração de valor. São três passadas
+//! ([`solve`]): os passos; entre as ações empatadas, a mais simples ([`Obj::Simple`]); e o custo da estratégia achada.
+//! Base nova só ganha quando sai estritamente melhor: no empate, o item continua.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -22,7 +25,7 @@ use std::time::{Duration, Instant};
 use crate::craft::{self, CraftItem, MatTier, Material, ModSource, Omen, PoolOpts, Rarity, Side};
 use crate::craft::CraftRow;
 use crate::craft_plan::{
-    ECHOES, Next, Plan, Policy, Priority, RecipeId, RecipePolicy, RecipeResult, RecipeSpec, Reveal, SimOpts, Step, lord_omen,
+    ECHOES, Next, Plan, Policy, RecipeId, RecipePolicy, RecipeResult, RecipeSpec, Reveal, SimOpts, Step, lord_omen,
 };
 
 /// Quantos alvos o otimizador aceita.
@@ -30,7 +33,7 @@ pub const MAX_TARGETS: usize = 6;
 /// Acima disto a conta fica pesada demais para a tela: o otimizador tenta só com as moedas normais e, se ainda passar,
 /// desiste com o motivo.
 const MAX_STATES: usize = 40_000;
-/// O menor preço de uma ação: um ciclo de ações de graça deixaria a conta sem fim.
+/// O menor preço de uma ação, na conta do custo (o material sem cotação entra como 0).
 const MIN_COST: f64 = 1e-6;
 
 const ABSENT: u8 = 0;
@@ -58,11 +61,15 @@ struct State {
     dese: u8,
 }
 
-/// O que a conta soma: o preço ou os passos.
+/// O que a conta soma: os passos (o que ela procura), a simplicidade (o desempate entre caminhos de mesmos passos)
+/// ou o preço (só para mostrar o custo do caminho achado).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Obj {
     Cost,
     Moves,
+    /// Um por uso, mais um por presságio e pela versão da moeda (Greater 1, Perfect 2): com os mesmos passos, fica o
+    /// Exalted comum, e não o Perfect com presságio.
+    Simple,
 }
 
 const fn rarity_code(rarity: Rarity) -> u8 {
@@ -186,7 +193,7 @@ pub struct PathStep {
     pub branches: Vec<Branch>,
 }
 
-/// O resultado do otimizador.
+/// O resultado do otimizador. A conta procura os passos; o custo é o do caminho achado, só para mostrar.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BestPath {
     /// O custo calculado de continuar o item colado (quando ele continua; `None` = não dá).
@@ -196,12 +203,8 @@ pub struct BestPath {
     /// Os passos calculados de continuar e de recomeçar (a base nova conta um).
     pub continue_moves: Option<f64>,
     pub restart_moves: Option<f64>,
-    /// O que a conta procurou: o mais barato ou o de menos passos.
-    pub priority: Priority,
     /// O que a estratégia faz a partir do item colado.
     pub steps: Vec<PathStep>,
-    /// O que ficou fora da conta por não ter cotação, pelo nome em inglês.
-    pub excluded: Vec<String>,
     /// A estratégia rodada na simulação da Etapa 1.
     pub measured: Option<RecipeResult>,
     /// Quantas vezes a simulação caiu numa situação que a conta não previu (e seguiu a receita do Exalted).
@@ -212,14 +215,10 @@ pub struct BestPath {
 }
 
 impl BestPath {
-    /// O caminho continua o item colado (e não recomeça): o melhor dos dois pela prioridade; no empate, continua.
-    /// `None` quando nenhum dos dois dá.
+    /// O caminho continua o item colado (e não recomeça): o de menos passos dos dois; no empate, continua. `None`
+    /// quando nenhum dos dois dá.
     pub fn continues(&self) -> Option<bool> {
-        let (continuar, recomecar) = match self.priority {
-            Priority::Cost => (self.continue_cost, self.restart_cost),
-            Priority::Steps => (self.continue_moves, self.restart_moves),
-        };
-        match (continuar, recomecar) {
+        match (self.continue_moves, self.restart_moves) {
             (Some(a), Some(b)) => Some(a <= b + 1e-9 * b.abs().max(1.0)),
             (Some(_), None) => Some(true),
             (None, Some(_)) => Some(false),
@@ -237,13 +236,10 @@ impl BestPath {
         if self.continues()? { self.continue_moves } else { self.restart_moves }
     }
 
-    /// Quanto o medido se afasta do calculado (0,15 = 15%), no número que a prioridade olha.
+    /// Quanto os passos medidos se afastam dos calculados (0,15 = 15%).
     pub fn gap(&self) -> Option<f64> {
-        let medido = self.measured.as_ref()?;
-        let (calculado, medido) = match self.priority {
-            Priority::Cost => (self.calculated()?, medido.mean?),
-            Priority::Steps => (self.calculated_moves()?, medido.moves?),
-        };
+        let calculado = self.calculated_moves()?;
+        let medido = self.measured.as_ref()?.moves?;
         (calculado > 0.0).then(|| (medido - calculado).abs() / calculado)
     }
 }
@@ -255,7 +251,7 @@ pub enum OptError {
     TooManyTargets,
     /// Situações demais para a conta.
     TooBig,
-    /// Nenhuma estratégia chega ao item com o que tem cotação.
+    /// Nenhuma estratégia chega ao item com os materiais marcados.
     Unreachable,
     Cancelled,
 }
@@ -306,12 +302,12 @@ struct Model<'p> {
     /// As linhas da revelação: pelo piso do osso, pelo lado e com ou sem o presságio do lorde.
     reveal_rows: HashMap<(u32, usize, bool), Vec<RevealRow>>,
     actions: Vec<ActionDef>,
-    /// O preço do Omen of Abyssal Echoes (quando ele tem cotação).
+    /// O preço do Omen of Abyssal Echoes (0 sem cotação).
     echoes_price: f64,
 }
 
 impl<'p> Model<'p> {
-    fn new(plan: &'p Plan, tiers: &[MatTier]) -> (Self, Vec<String>) {
+    fn new(plan: &'p Plan, tiers: &[MatTier]) -> Self {
         let n = plan.targets.len();
         let sides: Vec<Side> = plan.targets.iter().map(|alvo| alvo.side()).collect();
         let mut fixed_good = [false; MAX_TARGETS];
@@ -327,7 +323,7 @@ impl<'p> Model<'p> {
             }
         }
         let lineage = !fixed_uids.is_empty();
-        let (actions, excluded, echoes_price) = build_actions(plan, tiers);
+        let (actions, echoes_price) = build_actions(plan, tiers);
         let mut model = Self {
             plan,
             n,
@@ -376,7 +372,7 @@ impl<'p> Model<'p> {
                 model.reveal_rows.insert((piso, side_index(lado), lorde), linhas);
             }
         }
-        (model, excluded)
+        model
     }
 
     /// As linhas que a revelação pode mostrar num lado, como no [`craft::reveal_options`]: as comuns do nível do item
@@ -779,11 +775,21 @@ impl<'p> Model<'p> {
         (!saidas.is_empty()).then_some((saidas, de_novo))
     }
 
-    /// O peso de uma ação no que a conta soma: o preço (com o Echoes pela chance de ser gasto) ou os passos.
+    /// O peso de uma ação no que a conta soma: o preço (com o Echoes pela chance de ser gasto), os passos ou a
+    /// simplicidade.
     fn weight(&self, obj: Obj, action: usize, reroll: f64) -> f64 {
+        let acao = &self.actions[action];
         match obj {
-            Obj::Cost => self.actions[action].cost + reroll * self.echoes_price,
+            Obj::Cost => acao.cost + reroll * self.echoes_price,
             Obj::Moves => 1.0 + reroll,
+            Obj::Simple => {
+                let versao = match acao.mat.as_ref().map(|mat| mat.tier) {
+                    Some(MatTier::Greater) => 1.0,
+                    Some(MatTier::Perfect) => 2.0,
+                    _ => 0.0,
+                };
+                1.0 + reroll + acao.omens.len() as f64 + versao
+            }
         }
     }
 }
@@ -812,27 +818,18 @@ fn merge(saidas: Vec<(State, f64)>) -> Vec<(State, f64)> {
     juntas
 }
 
-/// As ações com preço. O que não tem cotação fica de fora (e é listado): o otimizador acharia "de graça" e o
-/// recomendaria sempre.
-fn build_actions(plan: &Plan, tiers: &[MatTier]) -> (Vec<ActionDef>, Vec<String>, f64) {
+/// As ações que o jogador deixou marcadas ([`Plan::allows`]). O preço entra só no custo mostrado (sem cotação, 0): a
+/// conta procura os passos, e o custo é avaliado depois, na estratégia achada.
+fn build_actions(plan: &Plan, tiers: &[MatTier]) -> (Vec<ActionDef>, f64) {
     let ilvl = plan.start.ilvl;
     let mut acoes = Vec::new();
-    let mut fora: HashSet<String> = HashSet::new();
-    let mut poe = |kind: Kind, mat: Material, omens: Vec<&'static Omen>, fora: &mut HashSet<String>| {
-        let mut custo = plan.prices.of(&mat.name);
-        if custo.is_none() {
-            fora.insert(mat.name.clone());
+    let preco = |nome: &str| plan.prices.of(nome).unwrap_or(0.0);
+    let mut poe = |kind: Kind, mat: Material, omens: Vec<&'static Omen>| {
+        if !plan.allows(&mat.name) || omens.iter().any(|o| !plan.allows(o.name)) {
+            return;
         }
-        for omen in &omens {
-            let preco = plan.prices.of(omen.name);
-            if preco.is_none() {
-                fora.insert(omen.name.to_owned());
-            }
-            custo = custo.zip(preco).map(|(a, b)| a + b);
-        }
-        if let Some(custo) = custo {
-            acoes.push(ActionDef { kind, mat: Some(mat), omens, cost: custo.max(MIN_COST) });
-        }
+        let custo = preco(&mat.name) + omens.iter().map(|o| preco(o.name)).sum::<f64>();
+        acoes.push(ActionDef { kind, mat: Some(mat), omens, cost: custo.max(MIN_COST) });
     };
     let omen = |id: &str| craft::omen(id).expect("presságio da lista fixa");
     for &tier in tiers {
@@ -845,86 +842,70 @@ fn build_actions(plan: &Plan, tiers: &[MatTier]) -> (Vec<ActionDef>, Vec<String>
             craft::currency(&nome).filter(|mat| mat.min_lvl <= ilvl).cloned()
         };
         if let Some(mat) = versao("transmute") {
-            poe(Kind::Transmute, mat, Vec::new(), &mut fora);
+            poe(Kind::Transmute, mat, Vec::new());
         }
         if let Some(mat) = versao("augment") {
-            poe(Kind::Augment, mat, Vec::new(), &mut fora);
+            poe(Kind::Augment, mat, Vec::new());
         }
         if let Some(mat) = versao("regal") {
-            poe(Kind::Regal, mat, Vec::new(), &mut fora);
+            poe(Kind::Regal, mat, Vec::new());
         }
         if let Some(mat) = versao("exalt") {
-            poe(Kind::Exalt(None), mat.clone(), Vec::new(), &mut fora);
-            poe(Kind::Exalt(Some(Side::Prefix)), mat.clone(), vec![omen("om-sin-exal")], &mut fora);
-            poe(Kind::Exalt(Some(Side::Suffix)), mat.clone(), vec![omen("om-dex-exal")], &mut fora);
+            poe(Kind::Exalt(None), mat.clone(), Vec::new());
+            poe(Kind::Exalt(Some(Side::Prefix)), mat.clone(), vec![omen("om-sin-exal")]);
+            poe(Kind::Exalt(Some(Side::Suffix)), mat.clone(), vec![omen("om-dex-exal")]);
             // O Homogenising, só quando algum alvo divide etiqueta com outro.
             let dividem = (0..plan.targets.len()).any(|i| {
                 (0..plan.targets.len()).any(|j| i != j && !plan.target_tags[i].is_disjoint(&plan.target_tags[j]))
             });
             if dividem {
-                poe(Kind::ExaltHomo(None), mat.clone(), vec![omen("om-homo")], &mut fora);
-                poe(Kind::ExaltHomo(Some(Side::Prefix)), mat.clone(), vec![omen("om-sin-exal"), omen("om-homo")], &mut fora);
-                poe(Kind::ExaltHomo(Some(Side::Suffix)), mat, vec![omen("om-dex-exal"), omen("om-homo")], &mut fora);
+                poe(Kind::ExaltHomo(None), mat.clone(), vec![omen("om-homo")]);
+                poe(Kind::ExaltHomo(Some(Side::Prefix)), mat.clone(), vec![omen("om-sin-exal"), omen("om-homo")]);
+                poe(Kind::ExaltHomo(Some(Side::Suffix)), mat, vec![omen("om-dex-exal"), omen("om-homo")]);
             }
         }
         if let Some(mat) = versao("chaos") {
-            poe(Kind::Chaos(None), mat.clone(), Vec::new(), &mut fora);
-            poe(Kind::Chaos(Some(Side::Prefix)), mat.clone(), vec![omen("om-sin-eras")], &mut fora);
-            poe(Kind::Chaos(Some(Side::Suffix)), mat, vec![omen("om-dex-eras")], &mut fora);
+            poe(Kind::Chaos(None), mat.clone(), Vec::new());
+            poe(Kind::Chaos(Some(Side::Prefix)), mat.clone(), vec![omen("om-sin-eras")]);
+            poe(Kind::Chaos(Some(Side::Suffix)), mat, vec![omen("om-dex-eras")]);
         }
     }
     if let Some(mat) = craft::currency("alchemy") {
-        poe(Kind::Alchemy, mat.clone(), Vec::new(), &mut fora);
+        poe(Kind::Alchemy, mat.clone(), Vec::new());
     }
     if let Some(mat) = craft::currency("annul") {
-        poe(Kind::Annul(None), mat.clone(), Vec::new(), &mut fora);
-        poe(Kind::Annul(Some(Side::Prefix)), mat.clone(), vec![omen("om-sin-ann")], &mut fora);
-        poe(Kind::Annul(Some(Side::Suffix)), mat.clone(), vec![omen("om-dex-ann")], &mut fora);
+        poe(Kind::Annul(None), mat.clone(), Vec::new());
+        poe(Kind::Annul(Some(Side::Prefix)), mat.clone(), vec![omen("om-sin-ann")]);
+        poe(Kind::Annul(Some(Side::Suffix)), mat.clone(), vec![omen("om-dex-ann")]);
     }
-    // A essência mais barata com cotação de cada alvo (a sem cotação fica de fora).
-    let mais_barata = |lista: &[Material]| -> Option<Material> {
-        lista
-            .iter()
-            .filter_map(|mat| plan.prices.of(&mat.name).map(|preco| (preco, mat)))
-            .min_by(|a, b| a.0.total_cmp(&b.0))
-            .map(|(_, mat)| mat.clone())
-    };
+    // A essência de cada alvo: a marcada mais fraca que dá o tier ([`Plan::pick_essence`]).
     for (i, fontes) in plan.sources.iter().enumerate() {
-        match mais_barata(&fontes.essences) {
-            Some(mat) => poe(Kind::Essence(i), mat, Vec::new(), &mut fora),
-            None => fora.extend(fontes.essences.iter().map(|mat| mat.name.clone())),
+        if let Some(mat) = plan.pick_essence(&fontes.essences) {
+            poe(Kind::Essence(i), mat, Vec::new());
         }
-        match mais_barata(&fontes.perfect) {
-            Some(mat) => poe(Kind::Perfect(i), mat, Vec::new(), &mut fora),
-            None => fora.extend(fontes.perfect.iter().map(|mat| mat.name.clone())),
+        if let Some(mat) = plan.pick_essence(&fontes.perfect) {
+            poe(Kind::Perfect(i), mat, Vec::new());
         }
     }
-    // Os ossos: o mais barato sem piso (Gnawed até o iLvl 64, ou Preserved) e o Ancient (piso 40), com ou sem o lado
-    // (Necromancy), com ou sem o Echoes e, havendo alvo só da profanação de um lorde, com ou sem o presságio dele.
+    // Os ossos marcados: um sem piso (o Gnawed até o iLvl 64, senão o Preserved) e o Ancient (piso 40), com ou sem o
+    // lado (Necromancy), com ou sem o Echoes e, havendo alvo só da profanação de um lorde, com ou sem o presságio dele.
     let ossos = craft::bone_materials(&plan.data);
-    let serve = |mat: &&Material| !mat.altered && mat.max_ilvl.is_none_or(|maximo| ilvl <= maximo);
-    let sem_piso = ossos
-        .iter()
-        .filter(serve)
-        .filter(|mat| mat.min_lvl == 0)
-        .filter_map(|mat| plan.prices.of(&mat.name).map(|preco| (preco, mat)))
-        .min_by(|a, b| a.0.total_cmp(&b.0))
-        .map(|(_, mat)| mat.clone());
+    let serve =
+        |mat: &&Material| !mat.altered && mat.max_ilvl.is_none_or(|maximo| ilvl <= maximo) && plan.allows(&mat.name);
+    let sem_piso = ossos.iter().filter(serve).filter(|mat| mat.min_lvl == 0).min_by_key(|mat| mat.max_ilvl.is_none()).cloned();
     let antigo = ossos.iter().filter(serve).find(|mat| mat.min_lvl > 0).cloned();
-    let preco_eco = plan.prices.of(omen(ECHOES).name);
-    if preco_eco.is_none() {
-        fora.insert(omen(ECHOES).name.to_owned());
-    }
-    let lorde = (0..plan.targets.len()).find_map(|i| plan.lord_of(i)).and_then(lord_omen);
+    let eco_marcado = plan.allows(omen(ECHOES).name);
+    let lorde = (0..plan.targets.len()).find_map(|i| plan.lord_of(i)).and_then(lord_omen).filter(|o| plan.allows(o.name));
     for osso in sem_piso.iter().chain(antigo.iter()) {
         let piso = osso.min_lvl;
-        if plan.prices.of(&osso.name).is_none() {
-            fora.insert(osso.name.clone());
-        }
         for lado in [None, Some(Side::Prefix), Some(Side::Suffix)] {
             let mut base = Vec::new();
             if let Some(lado) = lado {
-                base.push(omen(if lado == Side::Prefix { "om-sin-necro" } else { "om-dex-necro" }));
+                let necro = omen(if lado == Side::Prefix { "om-sin-necro" } else { "om-dex-necro" });
+                if !plan.allows(necro.name) {
+                    continue;
+                }
+                base.push(necro);
             }
             for com_lorde in [false, true] {
                 let mut omens = base.clone();
@@ -934,17 +915,9 @@ fn build_actions(plan: &Plan, tiers: &[MatTier]) -> (Vec<ActionDef>, Vec<String>
                 }
                 // O preço do osso e dos presságios; o Echoes fica fora: entra pela chance de ser gasto
                 // ([`Model::weight`]).
-                let mut custo = plan.prices.of(&osso.name);
-                for pressagio in &omens {
-                    let preco = plan.prices.of(pressagio.name);
-                    if preco.is_none() {
-                        fora.insert(pressagio.name.to_owned());
-                    }
-                    custo = custo.zip(preco).map(|(a, b)| a + b);
-                }
-                let Some(custo) = custo else { continue };
+                let custo = preco(&osso.name) + omens.iter().map(|o| preco(o.name)).sum::<f64>();
                 for echoes in [false, true] {
-                    if echoes && preco_eco.is_none() {
+                    if echoes && !eco_marcado {
                         continue;
                     }
                     let mut todos = omens.clone();
@@ -961,20 +934,8 @@ fn build_actions(plan: &Plan, tiers: &[MatTier]) -> (Vec<ActionDef>, Vec<String>
             }
         }
     }
-    if let Some(osso) = ossos.iter().filter(serve).find(|mat| mat.min_lvl == 0 && plan.prices.of(&mat.name).is_none()) {
-        if sem_piso.is_none() {
-            fora.insert(osso.name.clone());
-        }
-    }
     acoes.push(ActionDef { kind: Kind::NewBase, mat: None, omens: Vec::new(), cost: plan.prices.base_price().max(MIN_COST) });
-    // Fora da conta só o que não entrou por nenhuma versão.
-    let dentro: HashSet<String> = acoes
-        .iter()
-        .flat_map(|a| a.mat.iter().map(|m| m.name.clone()).chain(a.omens.iter().map(|o| o.name.to_owned())))
-        .collect();
-    let mut fora: Vec<String> = fora.into_iter().filter(|nome| !dentro.contains(nome)).collect();
-    fora.sort();
-    (acoes, fora, preco_eco.unwrap_or(0.0))
+    (acoes, preco(omen(ECHOES).name))
 }
 
 /// As saídas de uma ação: a situação (o índice) e a chance.
@@ -1035,13 +996,12 @@ fn explore(model: &Model<'_>, starts: &[State], cancel: &AtomicBool) -> Result<G
     Ok(grafo)
 }
 
-/// A conta resolvida: o valor de cada situação no que a prioridade olha, o custo e os passos da estratégia, e a melhor
-/// ação.
+/// A conta resolvida: os passos de cada situação (o que a conta procura), a simplicidade entre os empatados, o custo
+/// da estratégia achada e a melhor ação.
 struct Solved {
-    /// O número que a prioridade olha (o custo, ou os passos).
-    value: Vec<f64>,
     cost: Vec<f64>,
     moves: Vec<f64>,
+    simple: Vec<f64>,
     policy: Vec<Option<u16>>,
     sweeps: u32,
     converged: bool,
@@ -1484,50 +1444,55 @@ fn tie(v: f64) -> f64 {
     1e-4 * v.abs().max(1e-3)
 }
 
-/// Resolve pela prioridade: primeiro o que ela olha (o custo, ou os passos); entre as ações empatadas nisso, decide o
-/// outro. Base nova só ganha quando sai estritamente melhor: no empate, o item continua.
-fn solve(model: &Model<'_>, grafo: &Graph, priority: Priority, opts: &OptOpts, cancel: &AtomicBool) -> Result<Solved, OptError> {
+/// Resolve em três passadas: primeiro os passos; entre as ações empatadas nisso, a mais simples ([`Obj::Simple`]); por
+/// fim, o custo da estratégia achada (só para mostrar). Base nova só ganha quando sai estritamente melhor: no empate, o
+/// item continua.
+fn solve(model: &Model<'_>, grafo: &Graph, opts: &OptOpts, cancel: &AtomicBool) -> Result<Solved, OptError> {
     let alcance = reach(model, grafo);
-    let (primeiro, segundo) = match priority {
-        Priority::Cost => (Obj::Cost, Obj::Moves),
-        Priority::Steps => (Obj::Moves, Obj::Cost),
-    };
-    let (v1, voltas1, conv1) = iterate(model, grafo, primeiro, &alcance.alive, &alcance, opts, cancel)?;
+    let (passos, voltas1, conv1) = iterate(model, grafo, Obj::Moves, &alcance.alive, &alcance, opts, cancel)?;
     let n = grafo.states.len();
     let quase: Vec<Vec<usize>> = (0..n)
         .map(|s| {
             let qs: Vec<(usize, f64)> =
-                alcance.alive[s].iter().map(|&k| (k, q_value(model, grafo, primeiro, &v1, s, k))).collect();
+                alcance.alive[s].iter().map(|&k| (k, q_value(model, grafo, Obj::Moves, &passos, s, k))).collect();
             let menor = qs.iter().map(|&(_, q)| q).fold(f64::INFINITY, f64::min);
             qs.into_iter().filter(|&(_, q)| q.is_finite() && q <= menor + tie(menor)).map(|(k, _)| k).collect()
         })
         .collect();
-    let (v2, voltas2, conv2) = iterate(model, grafo, segundo, &quase, &alcance, opts, cancel)?;
+    let (simples, voltas2, conv2) = iterate(model, grafo, Obj::Simple, &quase, &alcance, opts, cancel)?;
     let mut politica = vec![None; n];
+    let mut fixa: Vec<Vec<usize>> = vec![Vec::new(); n];
     for &s in &alcance.order {
-        let mut melhor: Option<(f64, u16)> = None;
+        let mut melhor: Option<(f64, usize)> = None;
         for &k in &quase[s] {
-            let q = q_value(model, grafo, segundo, &v2, s, k);
-            let acao = grafo.acts[s][k].0;
-            let nova_base = model.actions[acao as usize].kind == Kind::NewBase;
+            let q = q_value(model, grafo, Obj::Simple, &simples, s, k);
+            let nova_base = model.actions[grafo.acts[s][k].0 as usize].kind == Kind::NewBase;
             let ganha = match melhor {
                 None => q.is_finite(),
-                Some((atual, a)) => {
-                    let atual_nova_base = model.actions[a as usize].kind == Kind::NewBase;
+                Some((atual, j)) => {
+                    let atual_nova_base = model.actions[grafo.acts[s][j].0 as usize].kind == Kind::NewBase;
                     if nova_base { q < atual - tie(atual) } else if atual_nova_base { q <= atual + tie(atual) } else { q < atual }
                 }
             };
             if ganha {
-                melhor = Some((q, acao));
+                melhor = Some((q, k));
             }
         }
-        politica[s] = melhor.map(|(_, a)| a);
+        if let Some((_, k)) = melhor {
+            politica[s] = Some(grafo.acts[s][k].0);
+            fixa[s] = vec![k];
+        }
     }
-    let (cost, moves) = match priority {
-        Priority::Cost => (v1.clone(), v2),
-        Priority::Steps => (v2, v1.clone()),
-    };
-    Ok(Solved { value: v1, cost, moves, policy: politica, sweeps: voltas1 + voltas2, converged: conv1 && conv2 })
+    // O custo da estratégia achada: a mesma conta, com uma ação só em cada situação.
+    let (custo, voltas3, conv3) = iterate(model, grafo, Obj::Cost, &fixa, &alcance, opts, cancel)?;
+    Ok(Solved {
+        cost: custo,
+        moves: passos,
+        simple: simples,
+        policy: politica,
+        sweeps: voltas1 + voltas2 + voltas3,
+        converged: conv1 && conv2 && conv3,
+    })
 }
 
 /// O que somar ao fazer a ação `k` na situação `s` (o custo ou os passos), com o laço de volta à mesma situação em
@@ -1590,8 +1555,8 @@ pub fn best_path(plan: &Plan, opts: &OptOpts, cancel: &AtomicBool) -> Result<Bes
         return Err(OptError::TooManyTargets);
     }
     let completas = [MatTier::Normal, MatTier::Greater, MatTier::Perfect];
-    let tentativa = |tiers: &[MatTier]| -> Result<(Model<'_>, Vec<String>, Graph), OptError> {
-        let (model, fora) = Model::new(plan, tiers);
+    let tentativa = |tiers: &[MatTier]| -> Result<(Model<'_>, Graph), OptError> {
+        let model = Model::new(plan, tiers);
         let fresco = model.fresh_state();
         let mut inicios = vec![fresco];
         if !plan.start.corrupted {
@@ -1600,13 +1565,13 @@ pub fn best_path(plan: &Plan, opts: &OptOpts, cancel: &AtomicBool) -> Result<Bes
             }
         }
         let grafo = explore(&model, &inicios, cancel)?;
-        Ok((model, fora, grafo))
+        Ok((model, grafo))
     };
-    let (model, excluded, grafo) = match tentativa(&completas) {
+    let (model, grafo) = match tentativa(&completas) {
         Err(OptError::TooBig) => tentativa(&[MatTier::Normal])?,
         outro => outro?,
     };
-    let solved = solve(&model, &grafo, plan.priority, opts, cancel)?;
+    let solved = solve(&model, &grafo, opts, cancel)?;
     let fresco = grafo.index[&model.fresh_state()] as usize;
     let inicio = if plan.start.corrupted { None } else { model.state_of(&plan.start).and_then(|s| grafo.index.get(&s).copied()) };
     let finito = |v: f64| v.is_finite().then_some(v);
@@ -1615,10 +1580,10 @@ pub fn best_path(plan: &Plan, opts: &OptOpts, cancel: &AtomicBool) -> Result<Bes
     // O item colado já é a base nova (normal, sem fraturado): continuar e recomeçar são a mesma coisa sem a base.
     let (continue_cost, continue_moves) = match inicio {
         Some(s) if model.is_goal(&grafo.states[s as usize]) => (Some(0.0), Some(0.0)),
-        Some(s) => continue_values(&model, &grafo, &solved, plan.priority, s as usize),
+        Some(s) => continue_values(&model, &grafo, &solved, s as usize),
         None => (None, None),
     };
-    if continue_cost.is_none() && restart_cost.is_none() {
+    if continue_moves.is_none() && restart_moves.is_none() {
         return Err(OptError::Unreachable);
     }
     let steps = main_path(&model, &grafo, &solved, inicio.unwrap_or(fresco as u32) as usize);
@@ -1633,9 +1598,7 @@ pub fn best_path(plan: &Plan, opts: &OptOpts, cancel: &AtomicBool) -> Result<Bes
         restart_cost,
         continue_moves,
         restart_moves,
-        priority: plan.priority,
         steps,
-        excluded,
         measured,
         misses: politica.misses.load(Ordering::Relaxed),
         states: grafo.states.len(),
@@ -1644,36 +1607,37 @@ pub fn best_path(plan: &Plan, opts: &OptOpts, cancel: &AtomicBool) -> Result<Bes
     })
 }
 
-/// O custo e os passos de continuar o item na situação `s`: a melhor ação que não seja base nova, pela prioridade (no
-/// empate, pelo outro número).
-fn continue_values(model: &Model<'_>, grafo: &Graph, solved: &Solved, priority: Priority, s: usize) -> (Option<f64>, Option<f64>) {
-    let mut melhor: Option<(f64, f64)> = None;
+/// O custo e os passos de continuar o item na situação `s`: a ação da estratégia, quando ela não é base nova; senão, a
+/// de menos passos que não seja base nova (no empate, a mais simples). O custo é o dela seguida da estratégia.
+fn continue_values(model: &Model<'_>, grafo: &Graph, solved: &Solved, s: usize) -> (Option<f64>, Option<f64>) {
+    let mut melhor: Option<(f64, f64, usize)> = None;
     for (k, (a, _, _)) in grafo.acts[s].iter().enumerate() {
         if model.actions[*a as usize].kind == Kind::NewBase {
             continue;
         }
-        let custo = q_value(model, grafo, Obj::Cost, &solved.cost, s, k);
+        if solved.policy[s] == Some(*a) {
+            melhor = Some((0.0, 0.0, k));
+            break;
+        }
         let passos = q_value(model, grafo, Obj::Moves, &solved.moves, s, k);
-        if !custo.is_finite() || !passos.is_finite() {
+        let simples = q_value(model, grafo, Obj::Simple, &solved.simple, s, k);
+        if !passos.is_finite() {
             continue;
         }
-        let (q1, q2) = match priority {
-            Priority::Cost => (custo, passos),
-            Priority::Steps => (passos, custo),
-        };
         let ganha = match melhor {
             None => true,
-            Some((m1, m2)) => q1 < m1 - tie(m1) || (q1 <= m1 + tie(m1) && q2 < m2),
+            Some((m1, m2, _)) => passos < m1 - tie(m1) || (passos <= m1 + tie(m1) && simples < m2),
         };
         if ganha {
-            melhor = Some((q1, q2));
+            melhor = Some((passos, simples, k));
         }
     }
-    match (melhor, priority) {
-        (Some((q1, q2)), Priority::Cost) => (Some(q1), Some(q2)),
-        (Some((q1, q2)), Priority::Steps) => (Some(q2), Some(q1)),
-        (None, _) => (None, None),
-    }
+    let Some((_, _, k)) = melhor else { return (None, None) };
+    let finito = |v: f64| v.is_finite().then_some(v);
+    (
+        finito(q_value(model, grafo, Obj::Cost, &solved.cost, s, k)),
+        finito(q_value(model, grafo, Obj::Moves, &solved.moves, s, k)),
+    )
 }
 
 fn facts(model: &Model<'_>, s: &State) -> Facts {
@@ -1698,7 +1662,7 @@ fn main_path(model: &Model<'_>, grafo: &Graph, solved: &Solved, inicio: usize) -
         let Some(&(melhor, chance)) = arestas
             .iter()
             .filter(|(t, _)| *t as usize != s)
-            .min_by(|a, b| solved.value[a.0 as usize].total_cmp(&solved.value[b.0 as usize]))
+            .min_by(|a, b| solved.moves[a.0 as usize].total_cmp(&solved.moves[b.0 as usize]))
         else {
             break;
         };
@@ -1828,7 +1792,7 @@ mod testes {
                 let alvos: Vec<Target> = familias[..n].iter().map(|f| Target::new(tipo(&data, f), None)).collect();
                 let item = craft_bench::fresh(&data, "Heavy Bow", 82);
                 let plan = Plan::new(data.clone(), item, alvos, precos(base));
-                let (model, _) = Model::new(&plan, &[MatTier::Normal, MatTier::Greater, MatTier::Perfect]);
+                let model = Model::new(&plan, &[MatTier::Normal, MatTier::Greater, MatTier::Perfect]);
                 let grafo = explore(&model, &[model.fresh_state()], &cancel).expect("grafo");
                 let alcance = reach(&model, &grafo);
                 // Cada situação num bloco só, e cada bloco só cai nele mesmo ou nos de antes (sem contar o recomeço).
@@ -1852,13 +1816,14 @@ mod testes {
                         }
                     }
                 }
-                for obj in [Obj::Cost, Obj::Moves] {
+                for obj in [Obj::Cost, Obj::Moves, Obj::Simple] {
                     let (novo, _, convergiu) =
                         iterate(&model, &grafo, obj, &alcance.alive, &alcance, &OptOpts::default(), &cancel).expect("conta");
                     assert!(convergiu, "base {base:?}, {n} alvos, {obj:?}");
                     let antigo = conta_de_referencia(&model, &grafo, obj, &alcance.alive, &alcance);
                     for &s in &alcance.order {
-                        let erro = (novo[s] - antigo[s]).abs() / antigo[s].max(1e-9);
+                        // O piso 1e-3: com material sem cotação (0), o custo de alguns caminhos fica perto de zero.
+                        let erro = (novo[s] - antigo[s]).abs() / antigo[s].max(1e-3);
                         assert!(erro < 1e-3, "base {base:?}, {n} alvos, {obj:?}: {} contra {}", novo[s], antigo[s]);
                     }
                 }
@@ -1890,19 +1855,60 @@ mod testes {
             let data = craft::class_data("Bows").expect("arco");
             let item = craft_bench::fresh(&data, "Heavy Bow", 82);
             let plan = Plan::new(data.clone(), item, vec![Target::new(tipo(&data, "Dexterity"), None)], precos(None));
-            let (mut model, _) = Model::new(&plan, &[MatTier::Normal]);
+            let mut model = Model::new(&plan, &[MatTier::Normal]);
             model.n = n;
             model.actions = vec![
                 ActionDef { kind: Kind::Transmute, mat: craft::currency("transmute").cloned(), omens: Vec::new(), cost: 1.0 },
                 ActionDef { kind: Kind::Annul(None), mat: craft::currency("annul").cloned(), omens: Vec::new(), cost: 2.0 },
                 ActionDef { kind: Kind::NewBase, mat: None, omens: Vec::new(), cost: base },
             ];
-            let solved = solve(&model, &grafo, Priority::Cost, &OptOpts::default(), &AtomicBool::new(false)).expect("resolve");
-            assert!((solved.value[0] - esperado).abs() < 1e-3, "base {base}: {} em vez de {esperado}", solved.value[0]);
-            assert!(solved.converged);
-            let no_magico = solved.policy[1].expect("ação");
-            assert_eq!(model.actions[no_magico as usize].kind == Kind::NewBase, nova_base, "base {base}");
+            // O motor da conta, direto no custo (o planejador procura os passos, mas a conta do custo é a mesma).
+            let alcance = reach(&model, &grafo);
+            let cancel = AtomicBool::new(false);
+            let (valor, _, convergiu) =
+                iterate(&model, &grafo, Obj::Cost, &alcance.alive, &alcance, &OptOpts::default(), &cancel).expect("conta");
+            assert!((valor[0] - esperado).abs() < 1e-3, "base {base}: {} em vez de {esperado}", valor[0]);
+            assert!(convergiu);
+            let q = |k: usize| q_value(&model, &grafo, Obj::Cost, &valor, 1, k);
+            assert_eq!(q(1) < q(0), nova_base, "base {base}: Annulment {} contra base nova {}", q(0), q(1));
         }
+    }
+
+    /// Com os mesmos passos, a conta fica com o mais simples: o Exalted comum, e não o Perfect com presságio. O custo
+    /// mostrado é o do caminho achado.
+    #[test]
+    fn com_os_mesmos_passos_fica_o_mais_simples() {
+        let estados = [
+            State { lineage: 1, rarity: 2, tgt: [ABSENT; MAX_TARGETS], junk: [0; 2], creation: 0, dese: 0 },
+            State { lineage: 1, rarity: 2, tgt: [GOOD, 0, 0, 0, 0, 0], junk: [0; 2], creation: 0, dese: 0 },
+        ];
+        let saida = vec![(1, 0.5), (0, 0.5)];
+        let grafo = Graph {
+            states: estados.to_vec(),
+            index: estados.iter().enumerate().map(|(i, s)| (*s, i as u32)).collect(),
+            acts: vec![vec![(0, saida.clone(), 0.0), (1, saida.clone(), 0.0), (2, saida, 0.0)], vec![]],
+        };
+        let data = craft::class_data("Bows").expect("arco");
+        let item = craft_bench::fresh(&data, "Heavy Bow", 82);
+        let plan = Plan::new(data.clone(), item, vec![Target::new(tipo(&data, "Dexterity"), None)], precos(None));
+        let mut model = Model::new(&plan, &[MatTier::Normal]);
+        model.n = 1;
+        let pressagio = craft::omen("om-sin-exal").expect("presságio");
+        model.actions = vec![
+            ActionDef {
+                kind: Kind::Exalt(Some(Side::Prefix)),
+                mat: craft::currency("exalt:perfect").cloned(),
+                omens: vec![pressagio],
+                cost: 9.0,
+            },
+            ActionDef { kind: Kind::Exalt(None), mat: craft::currency("exalt").cloned(), omens: Vec::new(), cost: 1.0 },
+            ActionDef { kind: Kind::Exalt(None), mat: craft::currency("exalt:greater").cloned(), omens: Vec::new(), cost: 3.0 },
+        ];
+        let solved = solve(&model, &grafo, &OptOpts::default(), &AtomicBool::new(false)).expect("resolve");
+        let acao = solved.policy[0].expect("ação");
+        assert_eq!(acao, 1, "o Exalted comum");
+        assert!((solved.moves[0] - 2.0).abs() < 1e-6, "{}", solved.moves[0]);
+        assert!((solved.cost[0] - 2.0).abs() < 1e-6, "o custo do Exalted comum: {}", solved.cost[0]);
     }
 
     /// No empate entre consertar e recomeçar, continua o item.
@@ -1921,14 +1927,14 @@ mod testes {
         let data = craft::class_data("Bows").expect("arco");
         let item = craft_bench::fresh(&data, "Heavy Bow", 82);
         let plan = Plan::new(data.clone(), item, vec![Target::new(tipo(&data, "Dexterity"), None)], precos(None));
-        let (mut model, _) = Model::new(&plan, &[MatTier::Normal]);
+        let mut model = Model::new(&plan, &[MatTier::Normal]);
         model.n = 1;
         model.actions = vec![
             ActionDef { kind: Kind::Transmute, mat: craft::currency("transmute").cloned(), omens: Vec::new(), cost: 1.0 },
             ActionDef { kind: Kind::Annul(None), mat: craft::currency("annul").cloned(), omens: Vec::new(), cost: 2.0 },
             ActionDef { kind: Kind::NewBase, mat: None, omens: Vec::new(), cost: 2.0 },
         ];
-        let solved = solve(&model, &grafo, Priority::Cost, &OptOpts::default(), &AtomicBool::new(false)).expect("resolve");
+        let solved = solve(&model, &grafo, &OptOpts::default(), &AtomicBool::new(false)).expect("resolve");
         let acao = solved.policy[1].expect("ação");
         assert_eq!(model.actions[acao as usize].kind, Kind::Annul(None), "empate: Annulment, não base nova");
     }
@@ -1947,21 +1953,60 @@ mod testes {
         assert!(melhor.converged, "{} voltas", melhor.sweeps);
         let medido = melhor.measured.as_ref().expect("conferido");
         assert!(medido.complete(), "chegou em {}", medido.success());
-        assert!(melhor.gap().expect("os dois") < 0.25, "calculado {:?}, medido {:?}", melhor.calculated(), medido.mean);
+        assert!(melhor.gap().expect("os dois") < 0.25, "calculado {:?}, medido {:?}", melhor.calculated_moves(), medido.moves);
         assert!(!melhor.steps.is_empty());
-        // Com as moedas Greater e Perfect sem cotação, elas ficam fora da conta, com o nome.
-        assert!(melhor.excluded.iter().any(|nome| nome == "Perfect Exalted Orb"), "{:?}", melhor.excluded);
-        // A estratégia achada não perde para as receitas da Etapa 1 (dentro da margem da simulação).
+        // O custo de referência existe mesmo com material sem cotação (que entra como 0).
+        assert!(melhor.calculated().is_some_and(f64::is_finite), "{melhor:?}");
+        // A estratégia achada não perde para as receitas da Etapa 1 nos passos (dentro da margem da simulação).
         let (specs, _) = plan.recipes();
         let receitas: Vec<f64> = specs
             .iter()
             .map(|spec| plan.simulate(spec, &rapido().check, &AtomicBool::new(false)))
-            .filter(|r| r.unpriced.is_empty())
-            .filter_map(|r| r.mean)
+            .filter(RecipeResult::complete)
+            .map(|r| r.mean_moves())
             .collect();
         let melhor_receita = receitas.iter().copied().fold(f64::INFINITY, f64::min);
-        let medido = medido.mean.expect("custo");
+        let medido = medido.moves.expect("passos");
         assert!(medido <= melhor_receita * 1.15, "otimizador {medido}, melhor receita {melhor_receita}");
+    }
+
+    /// O que o jogador desmarca não entra no melhor caminho; o que está marcado e não tem cotação entra, e o resultado
+    /// o lista como sem cotação.
+    #[test]
+    fn o_desmarcado_fica_fora_e_o_sem_cotacao_entra() {
+        let data = craft::class_data("Bows").expect("arco");
+        let item = craft_bench::fresh(&data, "Heavy Bow", 82);
+        let alvos = vec![
+            Target::new(tipo(&data, "LocalPhysicalDamagePercent"), Some(5)),
+            Target::new(tipo(&data, "Dexterity"), None),
+        ];
+        let fora = ["Omen of Sinistral Exaltation", "Omen of Dextral Exaltation", "Perfect Exalted Orb"];
+        let plan = Plan::new(data, item, alvos, precos(None)).with_off(fora);
+        let modelo = Model::new(&plan, &[MatTier::Normal, MatTier::Greater, MatTier::Perfect]);
+        let nomes: HashSet<&str> = modelo
+            .actions
+            .iter()
+            .flat_map(|a| a.mat.iter().map(|m| m.name.as_str()).chain(a.omens.iter().map(|o| o.name)))
+            .collect();
+        for nome in fora {
+            assert!(!nomes.contains(nome), "{nome} entrou na conta");
+        }
+        // A Greater Exalted Orb não tem cotação nos preços do teste, mas está marcada: entra.
+        assert!(nomes.contains("Greater Exalted Orb"), "{nomes:?}");
+        let melhor = best_path(&plan, &rapido(), &AtomicBool::new(false)).expect("caminho");
+        let medido = melhor.measured.as_ref().expect("conferido");
+        for passo in &medido.steps {
+            if let Step::Use { mat, omens } = &passo.step {
+                let nomes: Vec<&str> =
+                    std::iter::once(mat.name.as_str()).chain(omens.iter().filter_map(|id| craft::omen(id)).map(|o| o.name)).collect();
+                for nome in nomes {
+                    assert!(!fora.contains(&nome), "usou {nome}");
+                    if plan.prices.of(nome).is_none() {
+                        assert!(medido.unpriced.iter().any(|n| n == nome), "{nome} sem cotação e fora da lista: {:?}", medido.unpriced);
+                    }
+                }
+            }
+        }
     }
 
     /// O item raro colado: continuar e recomeçar têm custo, e o corrompido só recomeça.
@@ -1982,30 +2027,6 @@ mod testes {
         let melhor = best_path(&plan, &rapido(), &AtomicBool::new(false)).expect("caminho");
         assert!(melhor.continue_cost.is_none());
         assert!(matches!(melhor.steps.first().map(|p| &p.step), Some(Step::Use { .. })), "da base nova em diante");
-    }
-
-    /// "Menos passos" acha um caminho de menos passos (pagando, quando precisa, mais caro), e "Mais barato" o contrário.
-    #[test]
-    fn menos_passos_troca_custo_por_passos() {
-        let data = craft::class_data("Bows").expect("arco");
-        let item = craft_bench::fresh(&data, "Heavy Bow", 82);
-        let alvos = vec![
-            Target::new(tipo(&data, "LocalPhysicalDamagePercent"), Some(5)),
-            Target::new(tipo(&data, "Dexterity"), None),
-        ];
-        let plan = Plan::new(data, item, alvos, precos(None));
-        let barato = best_path(&plan, &rapido(), &AtomicBool::new(false)).expect("caminho");
-        let curto = best_path(&plan.clone().with_priority(Priority::Steps), &rapido(), &AtomicBool::new(false)).expect("caminho");
-        assert_eq!(curto.priority, Priority::Steps);
-        let folga = 1.0 + 1e-3;
-        let (custo_barato, passos_barato) = (barato.calculated().expect("custo"), barato.calculated_moves().expect("passos"));
-        let (custo_curto, passos_curto) = (curto.calculated().expect("custo"), curto.calculated_moves().expect("passos"));
-        assert!(passos_curto <= passos_barato * folga, "passos: {passos_curto} contra {passos_barato}");
-        assert!(custo_barato <= custo_curto * folga, "custo: {custo_barato} contra {custo_curto}");
-        // O medido confere o calculado nos passos.
-        let medido = curto.measured.as_ref().expect("conferido");
-        assert!(medido.complete(), "chegou em {}", medido.success());
-        assert!(curto.gap().expect("os dois") < 0.25, "calculado {passos_curto}, medido {:?}", medido.moves);
     }
 
     /// Um alvo que só a profanação dá: o otimizador usa o osso e a revelação, e a simulação chega.
@@ -2053,6 +2074,6 @@ mod testes {
         let medido = melhor.measured.as_ref().expect("conferido");
         assert!(medido.complete(), "chegou em {}", medido.success());
         assert!(medido.reveals);
-        assert!(melhor.gap().expect("os dois") < 0.3, "calculado {:?}, medido {:?}", melhor.calculated(), medido.mean);
+        assert!(melhor.gap().expect("os dois") < 0.3, "calculado {:?}, medido {:?}", melhor.calculated_moves(), medido.moves);
     }
 }

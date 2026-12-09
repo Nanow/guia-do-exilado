@@ -99,35 +99,52 @@ tela, só pelos testes e pelo modo captura (abaixo).
    3 de um lado, tier ou tipo que o iLvl não deixa, dois que só vêm de essência ou Alloy, dois que só saem por
    profanação (só cabe um profanado por item). A busca também acha os exclusivos dos lordes ("só profanação"): um deles
    pode ser alvo. Com problema, o Calcular fica apagado.
-3. **Prioridade** (desde 08/12/2026, a pedido do mantenedor): **Mais barato** (o menor custo médio, como antes) ou
-   **Menos passos** (o menor número de passos em média, mesmo pagando mais; no empate, o mais barato). Um passo é cada
-   material usado (com os presságios dele), cada base nova e cada nova sorteada das opções da revelação. Trocar a
-   prioridade reordena a tabela das receitas na hora (cada receita já tem os dois números), com o aviso de que cada
-   receita escolheu a versão das moedas (normal, Greater, Perfect) pela prioridade de antes; o melhor caminho é achado
-   para a prioridade da conta, e a vista avisa quando a escolhida é outra. Os valores saem na moeda escolhida ao lado das
-   subabas (acima); os campos de preço (base e materiais sem cotação) continuam em Exalted.
-4. **Preço da base nova**, opcional: vazio, a base não tem valor (entra como 0 e não vira "sem cotação"); com um número,
-   cada base nova entra no custo por ele.
-5. **Calcular** roda as contas **fora da interface**, uma de cada vez, com progresso e **Cancelar**; mudar um alvo ou um
-   preço depois disso avisa que a conta ficou velha. As contas usam só as cotações que a bancada já tem: **nenhuma
-   consulta nova**.
-6. **Receitas** (Etapa 1, `craft_plan`): cada receita do catálogo (Exaltar o que falta, Mágico e Regal, Essência
+3. **O preço não decide nada; tudo vai por passos** (decisão do mantenedor de 09/12/2026). Até então havia a escolha
+   **Mais barato / Menos passos**; com os preços daquele dia, o "Mais barato" caía em centenas de Chaos comum (os
+   presságios que tiram a sorte custavam de 20 a 144 Divine) e o "Menos passos" sugeria Chaos com Erasure a 144 Divine
+   cada. Agora as receitas e o melhor caminho procuram o **menor número de passos em média**, e o **custo fica só de
+   referência**, ao lado. Um passo é cada material usado (com os presságios dele), cada base nova e cada nova sorteada
+   das opções da revelação. O material sem cotação entra no custo como 0 e é marcado ("sem cotação", com o "≥"); o campo
+   para digitar o preço só completa o custo mostrado. Os valores saem na moeda escolhida ao lado das subabas (acima); os
+   campos de preço (base e materiais sem cotação) continuam em Exalted.
+4. **Materiais na conta** (desde 09/12/2026): uma lista que abre e fecha, com o que a conta pode usar para aquele item e
+   aqueles alvos (`craft_plan::plan_materials`), em grupos: as versões Greater e Perfect de cada moeda que o nível do
+   item deixa; os presságios de lado do Exalted, do Annulment e do Chaos (Erasure) e o Whittling; o Omen of
+   Homogenising Exaltation, só quando dois alvos dividem etiqueta; as essências, Perfect Essences e Alloys que servem a
+   algum alvo; e, quando a profanação pode dar algum alvo, os ossos, o Necromancy, o presságio do lorde (com alvo de
+   lorde) e o Abyssal Echoes. Cada um tem o ícone, o nome no idioma do jogo e o preço ao lado, só de referência (ou "sem
+   cotação"). **O desmarcado fica fora das receitas e do melhor caminho** (`Plan::off`): a versão das moedas cai para a
+   de baixo, o presságio não vai junto, a revelação não sorteia de novo sem o Echoes, e a receita que dependia dele vai
+   para "Fora da conta" ("você desmarcou o material que ela usa"). As moedas comuns (Transmutation, Augmentation, Regal,
+   Alchemy, Exalted, Chaos, Annulment) entram sempre e não aparecem. **Começam desmarcados** (`DEFAULT_OFF`) o Omen of
+   Homogenising Exaltation (o mantenedor o achou caro demais para entrar na conta; ele nem tinha cotação no poe.ninja) e
+   os presságios que tiram a sorte do Chaos e do Annulment: Sinistral e Dextral Erasure, Sinistral e Dextral Annulment e
+   Whittling. Medido com os preços de 09/12/2026: com eles marcados, o caminho de menos passos de um anel com vida e duas
+   resistências levava 44 passos e uns 1.700 Divine (o Erasure saía a cerca de 144 Divine); sem eles, 117 passos e uns
+   91 Divine. Marcar ou desmarcar avisa que a conta ficou velha; a escolha fica até fechar o app.
+5. **Preço da base nova**, opcional: vazio, a base não tem valor (entra como 0 e não vira "sem cotação"); com um número,
+   cada base nova entra no custo por ele. Não muda o caminho, só o custo mostrado.
+6. **Calcular** roda as contas **fora da interface**, uma de cada vez, com progresso e **Cancelar**; mudar um alvo, um
+   preço ou um material marcado depois disso avisa que a conta ficou velha. As contas usam só as cotações que a bancada
+   já tem: **nenhuma consulta nova**.
+7. **Receitas** (Etapa 1, `craft_plan`): cada receita do catálogo (Exaltar o que falta, Mágico e Regal, Essência
    primeiro, Essência que troca no fim, Alchemy e Chaos, **Profanação** e **presságio da mesma tag**; cada uma
-   "continua" ou "recomeça") é simulada pelo motor da bancada, de 200 a 4.000 crafts, até a margem do número que a
-   prioridade olha cair a 2% (ou 4 s por receita). Desde 08/12/2026 os crafts se dividem entre os núcleos do
+   "continua" ou "recomeça") é simulada pelo motor da bancada, de 200 a 4.000 crafts, até a margem dos passos em média
+   cair a 2% (ou 4 s por receita). Desde 08/12/2026 os crafts se dividem entre os núcleos do
    processador (os núcleos menos um, até 8 linhas); cada craft tem a sua semente e entra na conta em ordem, então o
    resultado é o mesmo com qualquer número de núcleos (um teste confere). As moedas que põem modificador entram nas versões normal, Greater e
-   Perfect que o nível do item deixa, e fica a melhor pela prioridade. A tabela mostra o custo médio, o "9 em 10 gastam
-   até", os **passos em média**, o "**9 em 10 terminam em até**" (passos) e as bases novas, com a coluna da prioridade
-   primeiro, da melhor para a pior (no empate, decide o outro número e depois a que gasta menos base; as incompletas
-   depois; no "Mais barato", as sem cotação também vão depois, e no "Menos passos" não, porque o número de passos não
-   depende do preço: o Omen of Homogenising Exaltation, por exemplo, não tinha cotação no poe.ninja em 08/12/2026). Abrir
+   Perfect que o nível do item deixa e que estão marcadas, e fica a de menos passos (uma versão acima só ganha poupando
+   mais de 5% dos passos: a escolha roda poucas rodadas e tem ruído). A tabela mostra os **passos em média**, o "**9 em
+   10 terminam em até**" (passos), o custo médio e o "9 em 10 gastam até" (de referência) e as bases novas, da de menos
+   passos para a de mais (no empate, a que gasta menos base; as incompletas depois; a falta de cotação não rebaixa).
+   Abrir
    uma receita mostra os passos (material, presságios e usos em média), "metade gasta até
    ... e termina em até ... passos", a chance de **terminar em até 10, 20 e 50 passos**, as notas (bases, margem, crafts
    que não chegaram, revelação aproximada) e os materiais **sem cotação**, com um campo para digitar o preço por unidade
    (vale só no planejador, até fechar o app). Na receita de **Profanação**, o osso vai para o alvo que só sai por
    profanação (ou, sem ele, o alvo mais difícil pelas moedas): Ancient quando todas as linhas do alvo são de nível 40
-   para cima, senão o mais barato entre Gnawed (iLvl até 64) e Preserved; com o Omen of Sinistral/Dextral Necromancy
+   para cima, senão o Gnawed (iLvl até 64) e, acima disso, o Preserved (os marcados; o preço não entra; a essência de
+   cada alvo é a marcada de linha mais fraca que ainda dá o tier pedido); com o Omen of Sinistral/Dextral Necromancy
    (quando o outro lado tem vaga), o presságio do lorde (alvo só de um lorde, em arma e bijuteria) e o Omen of Abyssal
    Echoes. Na revelação, fica a opção do alvo; sem ela, o Echoes sorteia outras três; sem ele, fica a opção que não
    ocupa a família de um alvo. A receita do **presságio da mesma tag** (Omen of Homogenising Exaltation) só entra
@@ -143,33 +160,36 @@ tela, só pelos testes e pelo modo captura (abaixo).
    Annulment gasta. Medido numa simulação de 08/12/2026, com 3 alvos de vida no anel: a Essência primeiro cai de 105 para 9 passos em média
    (e o custo, de 1.900 para 150 Exalted, com os preços de teste do `craft_plan`). **Fraturar primeiro** fica em "Fora da conta" até o
    patch 1.0 (11/12/2026), que muda o Fracturing.
-7. **Melhor caminho** (Etapa 2, `craft_optimizer`): o app acha a estratégia sozinho, pela equação de Bellman sobre a
+8. **Melhor caminho** (Etapa 2, `craft_optimizer`): o app acha a estratégia sozinho, pela equação de Bellman sobre a
    situação simplificada do item (raridade, cada alvo ausente, bom ou fraco, quantos modificadores a mais de cada lado,
    a vaga do modificador de criação, o profanado), com Transmutation, Augmentation, Regal, Alchemy, Exalted (com ou sem
    presságio de lado e com ou sem o Homogenising), Annulment e Chaos (com ou sem presságio de lado), as essências e
-   Alloys que garantem um alvo, os ossos (o mais barato e o Ancient, com ou sem Necromancy, presságio de lorde e
-   Abyssal Echoes) e **base nova**. Até 6 alvos e 40 mil situações. A conta é em duas voltas: primeiro o número da
-   prioridade (custo ou passos), depois, entre as ações empatadas nele, o outro. Em cada volta (desde 08/12/2026), o
+   Alloys que garantem um alvo, os ossos (um sem piso e o Ancient, com ou sem Necromancy, presságio de lorde e
+   Abyssal Echoes) e **base nova**, só com os materiais marcados (o sem cotação entra, com custo 0). Até 6 alvos e 40
+   mil situações. A conta é em três voltas (desde 09/12/2026): primeiro os **passos**; entre as ações empatadas neles, a
+   **mais simples** (um por uso, mais um por presságio, mais um pela versão Greater e dois pela Perfect: com os mesmos
+   passos fica o Exalted comum); por fim, o **custo** da estratégia achada, só para mostrar. Em cada volta (desde
+   08/12/2026), o
    recomeço vira um número só, o valor da base nova, acertado pela secante de cima para baixo (poucas rodadas, em vez
    de girar a conta inteira pelo recomeço); com ele fixo, as situações se dividem em blocos que só caem para a frente,
    resolvidos do item pronto para trás, o bloco de até 300 situações de forma exata e o maior por iteração de valor. Um
    teste confere o resultado contra a iteração de valor antiga. A estratégia achada roda depois na
    simulação da Etapa 1, e os números mostrados são os **medidos**, com a diferença para o calculado e, ao lado, a
-   melhor receita pronta. A vista compara **continuar** com **recomeçar** pela prioridade (no empate, continua: não gasta
-   base), mostra custo e passos de cada um e o **caminho principal**, passo a passo, com o "**Se** ficar assim (x%)" de
+   melhor receita pronta. A vista compara **continuar** com **recomeçar** pelos passos (no empate, continua: não gasta
+   base), mostra os passos de cada um (e o custo embaixo) e o **caminho principal**, passo a passo, com o "**Se** ficar assim (x%)" de
    cada passo. **A revelação é aproximada**: o PoE2DB não traz os pesos dela, então as três opções são sorteadas com
    chances iguais entre as linhas possíveis (o aviso aparece na receita e no melhor caminho que profanam). No modelo do
    melhor caminho, o Homogenising só entra com o item sem modificador a mais.
-8. **Abrir na bancada**: faz um craft **típico** da receita, o do meio entre 24 sorteados (pelo custo ou pelos passos, conforme a
-   prioridade da conta), e põe o resultado na bancada,
+9. **Abrir na bancada**: faz um craft **típico** da receita, o do meio entre 24 sorteados (pelos passos), e põe o
+   resultado na bancada,
    com o histórico e o gasto, e os alvos marcados com a estrela; a subaba passa para a Bancada. Numa receita de Chaos
    para alvos difíceis, o craft típico tem mesmo dezenas ou centenas de Chaos: é a receita, não o exemplo. Quando o
    craft recomeça numa base nova, a bancada mostra só a última base (o histórico e o gasto recomeçam com ela).
 
 Os textos seguem as duas línguas e os nomes do jogo seguem o idioma do jogo, como a bancada. Para ver sem o jogo:
 `GDE_TAB=craft` com `GDE_SECTION=planner` (vazio), `planner-item` (um arco raro colado e dois alvos), `planner-calc` (com as
-contas) ou `planner-best` (com o melhor caminho à vista); com `-steps` no fim (`planner-calc-steps`, `planner-best-steps`),
-na prioridade "Menos passos". As contas começam quando as cotações do poe.ninja chegam: use
+contas) ou `planner-best` (com o melhor caminho à vista), com a lista "Materiais na conta" aberta. As contas começam
+quando as cotações do poe.ninja chegam: use
 um `GDE_SNAPSHOT_FRAME` alto (4200, cerca de 70 s, bastou em 08/12/2026).
 
 ### O que o app em Electron fazia e o app em Rust não faz
@@ -462,7 +482,7 @@ Texto novo na tela tem de cumprir os testes dos dicionários: a mesma chave nos 
 - **No Planejador:** alvos "N de M" e "NÃO"; valores rolados (só tiers); a receita de fraturar (depois do patch 1.0);
   os pesos da revelação do profanado (hoje, opções com chances iguais); mais de um alvo que só sai por profanação; a
   escolha do presságio de lado pelo preço (hoje a receita usa sempre o Sinistral ou o Dextral, mesmo quando ele é caro;
-  o melhor caminho compara com e sem); um limite de passos ("terminar em até N"), além da prioridade. Ver "Planejador",
+  o melhor caminho compara com e sem); um limite de passos ("terminar em até N"). Ver "Planejador",
   acima.
 - Outras classes: Claws, Daggers, Flails, One Hand Axes, One Hand Swords, Two Hand Axes, Two Hand Swords, Traps, Jewels, Life
   Flasks, Mana Flasks, Charms, Waystones, Tablet e Relics.

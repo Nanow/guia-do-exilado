@@ -6,7 +6,11 @@
 > Chaos, Profanação e Homogenising, as duas últimas desde a tarde de 08/12/2026); Fraturar fica em "Fora da conta" até o
 > patch 1.0. Também desde a tarde de 08/12/2026, a pedido do mantenedor ("o objetivo é conseguir algo com um número
 > menor de passos e de forma menos randômica"), a **prioridade** "Mais barato" ou "Menos passos", os passos de cada
-> receita e caminho e a moeda dos valores (Divine, Exalted ou Chaos). O tempo medido do que foi feito
+> receita e caminho e a moeda dos valores (Divine, Exalted ou Chaos). **Desde 09/12/2026, o preço não decide nada**
+> (decisão do mantenedor): a escolha "Mais barato / Menos passos" saiu, as receitas e o melhor caminho vão pelo número de
+> passos, o custo fica só de referência, e o jogador marca os materiais que a conta pode usar ("Materiais na conta"; o
+> Omen of Homogenising Exaltation, o Erasure, o Annulment de lado e o Whittling começam desmarcados). Onde o texto
+> abaixo fala em "mais barato", vale hoje "menos passos"; a seção 11 conta a decisão. O tempo medido do que foi feito
 > está na seção 7. **Nada foi usado dentro do jogo.** O texto abaixo é o do estudo, para decidir antes de escrever
 > código; as decisões que ainda esperam o mantenedor estão na seção 11. A bancada em que o planejador se apoia:
 > [funcionalidades/craft.md](funcionalidades/craft.md). O estudo que deu origem à bancada: [ESTUDO_CRAFT.md](ESTUDO_CRAFT.md)
@@ -114,7 +118,9 @@ de partida até o item pronto, muitas vezes, com o gerador de semente fixa. Para
 - os materiais **sem cotação** (o custo fica marcado como incompleto, e não entra na ordem como se fosse grátis).
 
 As receitas aparecem da mais barata para a mais cara (em empate, a que gasta menos bases). A que não chega ao item (o
-alvo não está ao alcance dela) some da lista, com o motivo.
+alvo não está ao alcance dela) some da lista, com o motivo. **Desde 09/12/2026**, da de menos passos para a de mais; o
+material sem cotação entra no custo como 0, marcado, e não muda a ordem; a versão das moedas (normal, Greater, Perfect)
+é a de menos passos, entre as marcadas.
 
 ### Etapa 2 — Otimizador (o app acha a estratégia sozinho)
 
@@ -211,6 +217,8 @@ dá certo) e, para cada passo, "**se der errado**" (a ação mais provável de s
 - Material sem cotação (em 02/12/2026, por exemplo, o Greater Orb of Transmutation): a receita fica marcada, e o jogador
   pode digitar o preço que falta. Sem isso, o otimizador trataria o material como grátis e o recomendaria. A base é a
   exceção (seção 5): com o preço vazio, ela não tem valor, de propósito, e a tela mostra quantas bases cada caminho gasta.
+  **Desde 09/12/2026 o preço não decide nada** (seção 11): a conta vai pelos passos, o material sem cotação entra como 0
+  só no custo mostrado (marcado, com o "≥"), e o que o jogador não quer usar ele desmarca na lista "Materiais na conta".
 - **Nenhuma consulta nova** (decisão do mantenedor, 08/12/2026). O planejador usa só as cotações que a bancada já tem
   na memória (`CraftPrices`) e nunca pede nada ao poe.ninja, nem a outro site. Toda conta nova (trocar um alvo, o preço
   da base, colar outro item) é feita com os mesmos preços, sem rede.
@@ -355,7 +363,9 @@ conta em ordem, então o resultado não muda com o número de núcleos. Mesmo ar
   dados são recusados com o motivo.
 - A estratégia do otimizador, conferida pela simulação, fica dentro da margem do custo calculado nos casos de teste.
 - A mesma semente dá o mesmo resultado.
-- Material sem cotação nunca entra como grátis.
+- Material sem cotação nunca entra como grátis. (Desde 09/12/2026: entra como 0 no custo mostrado, marcado, e não muda a
+  ordem nem o caminho; o material desmarcado não aparece em nenhum passo, nas receitas e no melhor caminho; com os mesmos
+  passos, o melhor caminho fica com o mais simples, o Exalted comum e não o Perfect.)
 - Com o preço da base vazio, a base entra como 0, o custo não fica marcado como incompleto e o número de bases aparece;
   quando consertar e recomeçar empatam, o caminho continua o item.
 - Os textos novos passam nos testes dos dicionários.
@@ -372,6 +382,24 @@ conta em ordem, então o resultado não muda com o número de núcleos. Mesmo ar
 - o item do jogo entra por um botão **"Colar" (ou Ctrl+V) na janela do Guia**: a área de transferência é lida uma vez a
   cada clique ou tecla do jogador, com o Guia em foco. Muda a regra de hoje, e POLITICAS_GGG.md, SEGURANCA.md e
   PRIVACIDADE.md (nos dois idiomas) contam isso quando o código entrar (seção 8). Era o item 8 desta lista.
+
+**Decidido em 09/12/2026** ("não focar mais nos preços, eles servirem apenas como referência de quanto custa e informar
+as formas possíveis de como alcançar os atributos nos itens"):
+
+- **o preço não decide nada**: sai a escolha "Mais barato / Menos passos"; as receitas, a versão das moedas, a essência
+  e o osso de cada receita, o "conserta ou recomeça" do item mágico e o melhor caminho vão pelos **passos**; o custo é
+  só a referência ao lado. Com os preços daquele dia, o Omen of Homogenising Exaltation nem tinha cotação (o melhor
+  caminho o deixava de fora), o "Mais barato" caía em centenas de Chaos comum e o "Menos passos" sugeria presságios de
+  até 144 Divine;
+- **o jogador marca os materiais** que a conta pode usar (as versões Greater e Perfect, os presságios, as essências e
+  Alloys, os ossos); o desmarcado fica fora das receitas e do melhor caminho; as moedas comuns entram sempre. **O Omen of
+  Homogenising Exaltation começa desmarcado** (caro demais, para o mantenedor). Depois da medição com os preços do
+  mesmo dia, **também começam desmarcados o Sinistral e o Dextral Erasure, o Sinistral e o Dextral Annulment e o
+  Whittling**: com eles marcados, o caminho de menos passos custava de 1.700 a 360 mil Divine nos nove itens medidos
+  (um anel com vida e duas resistências: 44 passos e uns 1.700 Divine; sem eles, 117 passos e uns 91 Divine);
+- **não há bloco "como conseguir" por alvo**: as formas de chegar ao item aparecem pelas receitas e pelo melhor caminho;
+- no melhor caminho, com os mesmos passos, fica a ação mais simples (menos presságios, versão mais baixa da moeda); o
+  custo é o da estratégia achada, calculado depois.
 
 1. **Começar pela Etapa 1** e só depois a Etapa 2? Feito: as duas entraram juntas em 08/12/2026, a Etapa 1 primeiro.
 2. **Quando:** feito agora, com as regras do patch 0.5 e sem a receita que depende do Fracturing (a profanação entrou na

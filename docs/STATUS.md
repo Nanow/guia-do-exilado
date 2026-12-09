@@ -45,7 +45,10 @@ próprio, listado em "Onde está cada coisa".
   profanação, o Homogenising (também nas receitas de Essência e Profanação), as tags na tela e os valores em Divine,
   Exalted ou Chaos (o seletor de ícones ao lado das subabas vale também para a bancada)
   ([ESTUDO_PLANEJADOR_CRAFT.md](ESTUDO_PLANEJADOR_CRAFT.md), seção 11). Depois, ainda em 08/12/2026, o começo do motor novo:
-  a conta em blocos com o recomeço como um número só, e a simulação dividida entre os núcleos (seções 4 e 7).
+  a conta em blocos com o recomeço como um número só, e a simulação dividida entre os núcleos (seções 4 e 7). **Em
+  09/12/2026, o preço deixou de decidir:** tudo vai pelos passos (a escolha "Mais barato / Menos passos" saiu), o custo é
+  só referência, e a lista "Materiais na conta" deixa o jogador desmarcar o que não quer usar (começam desmarcados o
+  Omen of Homogenising Exaltation, o Erasure, o Annulment de lado e o Whittling) (seção 11).
 
 **Decididas em 07/12/2026:** o suporte da Ajuda aponta para o GitHub do projeto (feito); "Soquetes" virou o
 nome do jogo, "Encaixes" (`{game:sockets}`); o `Ctrl+D` fica como está; o "Preço máximo" da busca de upgrade fica; o

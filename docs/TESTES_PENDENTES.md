@@ -214,7 +214,8 @@ instalado (oficial 0.23.1, builds no OneDrive). Para testar no jogo, o `debug.lo
       nasceram junto do mouse. O HUD não aparece na tela de login, e a janela de preço e o popup pedem um item do jogo.
       Desde 10/12/2026 o HUD e os widgets se arrastam pelo cabeçalho inteiro (sem a alça), e o arrasto pergunta ao
       Windows pelo mouse: sem o jogo, com o exemplo `overlays` e o mouse movido por script, o HUD seguiu o mouse aos
-      poucos e num salto e parou na borda da tela, com outro programa na frente. O alarme e a nota não foram arrastados.
+      poucos e num salto e parou na borda da tela, com outro programa na frente. O widget de alarme também, do mesmo
+      jeito (`GDE_ALARME`), rodando e tocando, com o tempo correndo no meio do arrasto. A nota não foi arrastada.
 - [ ] **O jogo num monitor de outra escala:** com dois monitores de escalas diferentes, o jogo no que não é o principal:
       o HUD aparece embaixo e no meio dele, do mesmo tamanho que a 100%, e o menu de macros no meio. Levando o jogo de
       uma tela para a outra, o HUD vai junto. Em 06/12/2026, sem o jogo, com o exemplo `overlays` (o HUD e o menu de

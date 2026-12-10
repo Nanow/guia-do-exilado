@@ -357,6 +357,8 @@ pub enum Message {
     Maximized(bool),
     /// O botão de maximizar: maximiza a janela principal ou, maximizada, a devolve ao tamanho de antes.
     ToggleMaximize,
+    /// Onde a janela principal estava quando fechou, sem maximizar (só o Windows diz: [`machine::placement_of`]).
+    Placed(Option<machine::Placement>),
     Minimize,
     HideToTray,
     Outside(Outside),

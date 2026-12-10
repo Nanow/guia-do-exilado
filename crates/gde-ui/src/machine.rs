@@ -12,7 +12,7 @@ use std::path::Path;
 use std::sync::mpsc::{Receiver, Sender};
 use std::time::{Duration, Instant};
 
-use iced::window;
+use iced::{window, Task};
 
 use gde_core::config::AppConfig;
 use gde_platform::{instance, DebugLog, Platform, TrayIcon};
@@ -291,6 +291,71 @@ pub(crate) fn startup_summary() -> Option<String> {
 pub(crate) fn before_exit() {
     #[cfg(target_os = "linux")]
     clipboard_wayland::shutdown();
+}
+
+// ───────────────── o lugar da janela principal ─────────────────
+
+/// Onde a janela principal estava, sem maximizar, em pixels de verdade: a próxima nasce no mesmo lugar e do mesmo
+/// tamanho. Só o Windows diz. No Wayland quem põe a janela na tela é o compositor, e o app nem sabe onde ela está.
+///
+/// Pelo iced o lugar viria em medidas "lógicas", convertidas pela escala do monitor onde a janela **está**: com
+/// monitores de escalas diferentes (100% e 125%), a janela nova cairia longe de onde a velha estava. E sem lugar
+/// nenhum o Windows põe cada janela nova um pouco abaixo e à direita da anterior, que, do tamanho da tela (depois de
+/// maximizar ou de crescer), passava da borda.
+///
+/// Fora do Windows ninguém a cria: o tipo existe para o app não precisar saber em qual sistema está.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub struct Placement {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
+/// O `HWND` da janela, pelo que a biblioteca de janelas dá, para o `gde-win32`. `None` se ela já não existe.
+#[cfg(windows)]
+fn with_hwnd<T: Send + 'static>(id: window::Id, f: impl FnOnce(isize) -> T + Send + 'static) -> Task<Option<T>> {
+    use iced::window::raw_window_handle::RawWindowHandle;
+    window::run(id, move |janela| match janela.window_handle().map(|handle| handle.as_raw()) {
+        Ok(RawWindowHandle::Win32(win32)) => Some(f(win32.hwnd.get())),
+        _ => None,
+    })
+}
+
+/// Pergunta ao sistema onde a janela está ([`Placement`]), mesmo maximizada. Fora do Windows não há a quem perguntar.
+pub(crate) fn placement_of(id: window::Id) -> Task<Option<Placement>> {
+    #[cfg(windows)]
+    return with_hwnd(id, |hwnd| {
+        gde_win32::window::placement(hwnd).map(|placement| Placement {
+            x: placement.normal.x,
+            y: placement.normal.y,
+            width: placement.normal.width,
+            height: placement.normal.height,
+        })
+    })
+    .map(Option::flatten);
+    #[cfg(not(windows))]
+    {
+        let _ = id;
+        Task::none()
+    }
+}
+
+/// Põe a janela principal, que nasceu escondida, no lugar onde a anterior estava. Quem a maximiza e a mostra depois é o
+/// iced. Fora do Windows não há lugar guardado ([`placement_of`]).
+pub(crate) fn place_main<T: Send + 'static>(id: window::Id, placement: Placement) -> Task<T> {
+    #[cfg(windows)]
+    return with_hwnd(id, move |hwnd| {
+        let Placement { x, y, width, height } = placement;
+        gde_win32::window::restore_placement(hwnd, gde_win32::window::Bounds { x, y, width, height })
+    })
+    .discard();
+    #[cfg(not(windows))]
+    {
+        let _ = (id, placement);
+        Task::none()
+    }
 }
 
 /// O nome do arquivo `.desktop` instalado pelos pacotes (`empacotamento/linux/guia-do-exilado.desktop`).

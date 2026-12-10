@@ -79,7 +79,8 @@ pub(super) fn update(app: &mut App, message: Message) -> Task<Message> {
             if app.quitting {
                 leave
             } else if app.window.ids.contains(&id) {
-                Task::batch([window::gain_focus(id), measure(id)])
+                // Nascida escondida, ela primeiro vai para o lugar da anterior e aparece.
+                app.place_new(id).chain(Task::batch([window::gain_focus(id), measure(id)]))
             } else {
                 window::close(id)
             }
@@ -89,7 +90,9 @@ pub(super) fn update(app: &mut App, message: Message) -> Task<Message> {
             if size.width >= 1.0 && size.height >= 1.0 {
                 // A escala de texto acompanha a largura, como o `clamp()` do styles.scss.
                 app.theme = Theme::for_width(size.width);
-                app.window.size = Some(size);
+                // Ainda não é o tamanho de voltar: maximizar também muda o tamanho, e o sistema só diz depois
+                // (o `Maximized`) se foi isso.
+                app.window.seen = Some(size);
             }
             // Maximizar e voltar também mudam o tamanho, e o iced não tem aviso próprio para isso: pergunta-se aqui.
             match app.main_window() {
@@ -105,6 +108,7 @@ pub(super) fn update(app: &mut App, message: Message) -> Task<Message> {
                 app.window.visible = false;
                 app.window.focused = false;
                 app.window.minimized = false;
+                app.window.reopen_maximized = app.window.maximized;
                 app.window.maximized = false;
             }
             app.born(id)
@@ -180,6 +184,18 @@ pub(super) fn update(app: &mut App, message: Message) -> Task<Message> {
         },
         Message::Maximized(maximized) => {
             app.window.maximized = maximized;
+            // Só o tamanho de quando ela não está maximizada é o que o jogador escolheu: maximizada, a janela nova
+            // nasceria do tamanho da tela sem estar maximizada, passando da borda.
+            if !maximized {
+                app.window.size = app.window.seen.or(app.window.size);
+            }
+            Task::none()
+        }
+        // Onde a janela estava ao fechar (só o Windows diz): a próxima nasce lá.
+        Message::Placed(placement) => {
+            if let Some(placement) = placement {
+                app.window.placement = Some(placement);
+            }
             Task::none()
         }
         // Só o pedido: o `maximized` muda quando o tamanho novo chega pelo `Resized`, que pergunta ao sistema. Se ele

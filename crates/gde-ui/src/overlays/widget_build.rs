@@ -715,10 +715,9 @@ mod testes {
         }
     }
 
-    /// O card como o processo dos overlays o mede, numa tela de 1080p.
-    fn medido(card: BuildCard) -> (measure::Report, f64, i32) {
-        let screen = Screen::new(1920, 1080);
-        let frame = WidgetsFrame {
+    /// O retrato dos widgets com este card, numa tela de 1080p.
+    fn quadro(card: BuildCard) -> WidgetsFrame {
+        WidgetsFrame {
             snap: WidgetSnapshot::default(),
             alarm: false,
             note: false,
@@ -726,19 +725,47 @@ mod testes {
             names: GameNames::En,
             motion: Motion::Full,
             monitor: String::new(),
-            screen,
+            screen: Screen::new(1920, 1080),
             scale: 1.0,
             alarm_at: None,
             note_at: None,
             build: Some(card),
             notice: None,
             build_at: None,
-        };
-        let overlay = WidgetsFrame::overlay(WidgetKind::Build);
+        }
+    }
+
+    /// O tema e a largura do card, em unidades do overlay, como o processo dos overlays os escolhe.
+    fn tema(frame: &WidgetsFrame) -> (Theme, f32) {
         let zoom = frame.zoom(WidgetKind::Build);
-        let width = overlay.width(screen, frame.scale) as f32 / zoom as f32;
-        let theme = Theme::for_width(width).at(zoom as f32);
-        (headless::measured(view(theme, frame.dict(), &frame), width), zoom, overlay.max_height(screen))
+        let width = WidgetsFrame::overlay(WidgetKind::Build).width(frame.screen, frame.scale) as f32 / zoom as f32;
+        (Theme::for_width(width).at(zoom as f32), width)
+    }
+
+    /// O card como o processo dos overlays o mede.
+    fn medido(card: BuildCard) -> (measure::Report, f64, i32) {
+        let frame = quadro(card);
+        let (theme, width) = tema(&frame);
+        let report = headless::measured(view(theme, frame.dict(), &frame), width);
+        (report, frame.zoom(WidgetKind::Build), WidgetsFrame::overlay(WidgetKind::Build).max_height(frame.screen))
+    }
+
+    /// Com o mouse em cima de um item, a ficha com os atributos dele abre por cima do card. Até 10/12/2026 ela nunca
+    /// abria: o widget que mede o overlay não passava adiante a camada de cima, que é onde o iced desenha a ficha.
+    #[test]
+    fn a_ficha_do_item_abre_com_o_mouse_em_cima() {
+        let mut card = card_grande(false);
+        card.items[0].mods = vec!["+12% to Fire Resistance".into(), "+80 to maximum Life".into()];
+        card.items[0].implicit_count = 1;
+        let frame = quadro(card);
+        let (theme, width) = tema(&frame);
+        // A casa do item: a largura dela e mais alta que o quadro da figura (o "Abrir todos" tem quase a mesma largura).
+        let tile = |hit: &iced::Rectangle| (hit.width - u(TILE)).abs() < 0.01 && hit.height > u(SQUARE);
+        let window = Size::new(width, 1000.0);
+        let antes = headless::hover_opens(view(theme, frame.dict(), &frame), window, tile, Duration::ZERO);
+        assert_eq!(antes, Some(false), "sem esperar o atraso, a ficha ainda não abriu");
+        let depois = headless::hover_opens(view(theme, frame.dict(), &frame), window, tile, Duration::from_millis(250));
+        assert_eq!(depois, Some(true), "a ficha abre depois do atraso");
     }
 
     /// Com tudo aberto o card passaria da altura da tela, e a janela não passa dela: o que sobrava era cortado em cima,

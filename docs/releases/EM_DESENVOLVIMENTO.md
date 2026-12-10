@@ -40,6 +40,21 @@ Conferido por teste, sem janela (um card de 12 grupos de 5 suportes, 10 itens e 
 antes passava da tela, agora cabe e a rolagem recebe o mouse). **Não testado com o jogo**, nem a roda do mouse por
 cima do jogo no Windows e no Linux.
 
+## Os atributos dos itens no card da Minha build
+
+- **Com o mouse em cima de um item do card (`Alt+B`), a ficha com os atributos dele abre de novo**: o nome na cor da
+  raridade, o lugar, a raridade e os modificadores (os implícitos primeiro, separados por um traço). A borda do item
+  acendia, mas a ficha nunca aparecia: o widget que mede cada overlay (a altura da janela e onde ela recebe clique) não
+  passava adiante a camada de cima, que é onde a ficha é desenhada. Agora passa, em todos os overlays.
+
+*Hovering an item on the `Alt+B` build card shows its attributes again (name, slot, rarity and modifiers). The item
+border lit up, but the sheet never appeared.*
+
+Conferido por teste, sem janela (o mouse num item do card: sem a correção a ficha não abre, com ela abre depois do
+atraso), pelo desenho do card com a ficha aberta, e pelo mantenedor no Windows, no app de verdade (o card aberto pelo
+botão da aba Minha build, sem o jogo). **Não testado com o jogo, nem no Linux.** A ficha fica dentro da janela do card: num card curto (poucos grupos de gemas) e um item de muitas linhas, ela
+cobre o card inteiro e as últimas linhas ficam cortadas (ver [LIMITACOES.md](../LIMITACOES.md)).
+
 ## A janela volta onde estava
 
 - **Fechar a janela (o X, que deixa o Guia na bandeja) e abrir de novo traz a janela no mesmo lugar e do mesmo

@@ -9,7 +9,7 @@
 
 use iced::advanced::widget::operation::Scrollable;
 use iced::advanced::widget::{tree, Operation, Tree};
-use iced::advanced::{layout, mouse, renderer, Clipboard, Layout, Shell, Widget};
+use iced::advanced::{layout, mouse, overlay, renderer, Clipboard, Layout, Shell, Widget};
 use iced::widget::container;
 use iced::widget::Id;
 use iced::{Element, Event, Length, Point, Rectangle, Renderer, Size, Vector};
@@ -302,6 +302,23 @@ impl<M> Widget<M, iced::Theme, Renderer> for Measure<'_, M> {
                 .as_widget()
                 .draw(&tree.children[0], renderer, theme, style, content, cursor, viewport);
         }
+    }
+
+    /// O que o conteúdo abre por cima dele (a ficha de um item no card da "Minha build"): sem isto, nada abria, porque o
+    /// iced só desenha essa camada quando cada widget no caminho a passa adiante (até 10/12/2026 a medida não passava).
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        layout: Layout<'b>,
+        renderer: &Renderer,
+        viewport: &Rectangle,
+        translation: Vector,
+    ) -> Option<overlay::Element<'b, M, iced::Theme, Renderer>> {
+        if self.hidden {
+            return None;
+        }
+        let content = layout.children().next()?;
+        self.content.as_widget_mut().overlay(&mut tree.children[0], content, renderer, viewport, translation)
     }
 }
 

@@ -83,6 +83,43 @@ pub fn click<M: 'static>(content: Element<'_, M>, width: f32, height: f32, at: P
     messages
 }
 
+/// Põe o mouse no meio da parte clicável que `pick` escolher, espera `wait` (o atraso de uma ficha) e diz se o overlay
+/// abriu algo por cima dela, na camada à parte do iced (uma ficha, um menu). Com a medida em volta, como no processo dos
+/// overlays. `None` quando nenhuma parte clicável serve.
+pub fn hover_opens<M: 'static>(
+    content: Element<'_, M>,
+    window: Size,
+    pick: impl Fn(&Rectangle) -> bool,
+    wait: std::time::Duration,
+) -> Option<bool> {
+    let renderer = renderer();
+    let mut element: Element<'_, Option<Report>> = measure::measure(content.map(|_| None), Some).into();
+    let mut tree = Tree::new(&element);
+    let node = element.as_widget_mut().layout(&mut tree, &renderer, &layout::Limits::new(Size::ZERO, window));
+    let viewport = Rectangle::with_size(window);
+    let send = |element: &mut Element<'_, Option<Report>>, tree: &mut Tree, event: Event, cursor| {
+        let mut messages = Vec::new();
+        element.as_widget_mut().update(
+            tree,
+            &event,
+            Layout::new(&node),
+            cursor,
+            &renderer,
+            &mut clipboard::Null,
+            &mut Shell::new(&mut messages),
+            &viewport,
+        );
+        messages.into_iter().flatten().next()
+    };
+    let report = send(&mut element, &mut tree, redraw(), mouse::Cursor::Unavailable)?;
+    let at = report.hits.iter().find(|hit| pick(hit))?.center();
+    send(&mut element, &mut tree, Event::Mouse(Mouse::CursorMoved { position: at }), mouse::Cursor::Available(at));
+    std::thread::sleep(wait);
+    send(&mut element, &mut tree, redraw(), mouse::Cursor::Available(at));
+    let opened = element.as_widget_mut().overlay(&mut tree, Layout::new(&node), &renderer, &viewport, iced::Vector::ZERO);
+    Some(opened.is_some())
+}
+
 /// O desenho do overlay em pixels RGBA, na escala pedida, sobre uma cor de fundo.
 pub fn picture<M: 'static>(
     content: Element<'_, M>,

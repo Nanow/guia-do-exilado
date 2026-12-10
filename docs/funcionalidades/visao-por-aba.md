@@ -9,10 +9,11 @@ Estado do app em Rust em 02/12/2026. Detalhes por assunto: [builds.md](builds.md
 o log avançar o guia, o popup de item aparecer e uma passada por mapa bater com o log; o resto só foi visto em captura e nos
 testes. O que falta conferir jogando está em [../TESTES_PENDENTES.md](../TESTES_PENDENTES.md).
 
-As abas ficam no cabeçalho, nesta ordem: Campanha, Regex, Mapas, Minha build, Builds, Craft, PoB2, Economia e Ferramentas.
+As abas ficam no cabeçalho, nesta ordem: Campanha, Mapas, Minha build, Builds, Craft, PoB2, Economia e Ferramentas.
 Guias está **oculta** desde 02/12/2026, a pedido do mantenedor: saiu do cabeçalho, mas o código, os dados e o que o
 jogador guardou ficaram (ver `Tab::HIDDEN` em `crates/gde-ui/src/app/mod.rs`). Builds saiu junto e voltou em 10/12/2026,
-com a Minha build. À direita, o (!) quando
+com a Minha build. A Regex, que vinha depois da Campanha, virou um item das Ferramentas em 10/12/2026, a pedido. À
+direita, o (!) quando
 há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões da janela. Cada tela é uma pasta em
 `crates/gde-ui/src/screens/`.
 
@@ -32,10 +33,6 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
   nível 2 de quem só está começando não recomeça nada). Com um nome novo, nível 1 ou 2 numa run recém-começada só troca o
   dono; numa run mais velha, recomeça. Uma run sem dono ganha o personagem que passar do nível 2. A run interrompida vai
   para o histórico (não vira recorde), e a nova aproveita até 10 min já jogados desde a volta à primeira área.
-- **Regex** (`screens/regex/`): *Criar Regex* (tudo à vista em três colunas: equipamentos, modificadores e o resumo com a busca
-  pronta, até 250 caracteres por parte), *Biblioteca* (buscas prontas para a campanha), *Meus RegEx* (o acesso rápido, na ordem
-  do menu F6, e as demais) e o botão **Ajustes**, que abre Configurações → Regex (só favoritas, fechar depois de escolher,
-  lembrar a última, colar na busca do vendedor). As buscas só funcionam com o cliente do jogo em inglês.
 - **Mapas** (`screens/maps/`): *Meus critérios* (3 caveiras de perigo, 3 estrelas de interesse, mínimos e o catálogo de
   modificadores; no topo, **Buscar no site de trade**), *RegEx* (a busca de waystones para o baú), *Perfis* (de risco e de
   farm: criar, trocar, renomear, apagar, exportar e importar), *Histórico* (tempo, melhor tempo e mortes por mapa, pelo
@@ -83,10 +80,18 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
   `economia.json`. "Ver liga" mostra outra liga sem mexer na sua (marcada "· a sua"); a última opção, "Mudar a sua liga…",
   abre Configurações → Jogo.
 - **Ferramentas** (`screens/tools/`, menu lateral): *Macros* (comandos de chat: criar, editar, ordenar, trocar o ícone e apagar,
-  com a prévia do menu; padrão F3 para o menu e F5 para `/hideout`), *Profit
+  com a prévia do menu; padrão F3 para o menu e F5 para `/hideout`), *Regex* (`screens/tools/regex/`; aba própria do
+  cabeçalho até 10/12/2026), *Profit
   Calculator* ("em breve"), *Alarmes* (contagem de 1 a 30 min, cronômetro e alarmes salvos), *Notas* (modelos, objetivos
   com barra de progresso, fixar por cima do jogo), *Trocas* (calculadora de razão e diário de compras e vendas com saldo). Alarmes, notas e trocas ficam em `ferramentas.json`.
-  No fim do menu, **Ajustes** abre Configurações → Ferramentas (o som, o volume e o widget dos alarmes, e as teclas).
+  No fim do menu, **Ajustes** abre Configurações → Ferramentas (o som, o volume e o widget dos alarmes, e as teclas), ou
+  Configurações → Regex com a Regex aberta.
+  - **Regex:** três vistas no alto do conteúdo, ao lado do menu: *Criar Regex* (tudo à vista em três colunas:
+    equipamentos, modificadores e o resumo com a busca pronta, até 250 caracteres por parte), *Biblioteca* (buscas prontas
+    para a campanha) e *Meus RegEx* (o acesso rápido, na ordem do menu F6, e as demais). O **Ajustes** do menu abre
+    Configurações → Regex (só favoritas, fechar depois de escolher, lembrar a última, colar na busca do vendedor), e o
+    "‹ Voltar para Regex" de lá reabre o item. O "Abrir Regex" do vendedor, na Campanha, leva a *Meus RegEx*. As buscas
+    só funcionam com o cliente do jogo em inglês.
 - **Preço** (sem aba própria): atalhos Ctrl+Alt+D (fecha sozinho) e Ctrl+D (fica na tela), a janela de preço por cima do jogo e
   os ajustes em Configurações → Preço e trade (a liga, em Configurações → Jogo). Ver [checagem-preco.md](checagem-preco.md).
 - **Configurações** (a engrenagem; `screens/settings/`, menu lateral): desde 09/12/2026 (canvas "Configurações —
@@ -183,11 +188,12 @@ Decisões do autor de 30/11/2026, salvo onde diz outra data:
 ## Ver uma tela sem o jogo
 
 - `GDE_USER_DATA=<pasta> GDE_SNAPSHOT_DIR=<pasta> GDE_TAB=<aba> cargo run` abre a aba, salva um PNG e fecha. `<aba>`: `campaign`,
-  `regex`, `maps`, `guides`, `builds`, `craft`, `economy`, `tools` ou `settings` (as ocultas também abrem por aqui). `GDE_SECTION` escolhe a visão (por exemplo `rewards`,
+  `maps`, `guides`, `builds`, `craft`, `economy`, `tools` ou `settings` (as ocultas também abrem por aqui; a Regex, com
+  `GDE_TAB=tools GDE_TOOLS=regex`). `GDE_SECTION` escolhe a visão (por exemplo `rewards`,
   `perf` na Campanha; `library` ou `saved` na Regex; `search`, `profiles` ou `atlas` nos Mapas; o nome da seção nas
   Configurações, como `general`, `game`, `hotkeys`, `overlays`, `campaign`, `regex`, `items`, `pob`, `price`, `tools` ou `about`, e
-  `GDE_FROM` a aba de onde elas foram abertas, para o "‹ Voltar"; o id de um guia nos Guias), `GDE_TOOLS` o item das Ferramentas (`macros`, `alarm`,
-  `notes`, `trades`, `pob`...) e `GDE_HELP=1` abre a Ajuda. Use sempre o `GDE_USER_DATA`, para não mexer na config de verdade.
+  `GDE_FROM` a aba de onde elas foram abertas, para o "‹ Voltar"; o id de um guia nos Guias), `GDE_TOOLS` o item das Ferramentas (`macros`, `regex`, `alarm`,
+  `notes`, `trades`...) e `GDE_HELP=1` abre a Ajuda. Use sempre o `GDE_USER_DATA`, para não mexer na config de verdade.
 - `cargo run -p gde-ui --example <nome> -- <pasta>` desenha uma parte em PNG, sem janela e sem rede: `hud`, `popups`, `regex`,
   `campanha` (menos a Progressão), `mapas`, `guias` (Guias e Builds), `economia`, `ferramentas`, `craft`, `configuracoes`,
   `preco`, `atualizador`.

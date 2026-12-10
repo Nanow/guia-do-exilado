@@ -13,7 +13,7 @@ do autor em 01/12/2026 (o HUD, o popup de item e uma passada por mapa no Histór
 | Leitura do Client.txt | ✅ Migrado | `platform/src/log_watcher.rs`, `log_state.rs` e `poe_paths.rs` (acha o arquivo na Steam e no prefixo do Proton) |
 | Timer da campanha + CSV | ✅ Migrado e ampliado (pausa no endgame) | `core/src/timer.rs`, `ui/src/progress.rs`; o CSV em `platform/src/exports.rs` |
 | Indicador de nível da área | ✅ Migrado (fórmula do PoE2) | `core/src/level.rs` |
-| Search-strings | ✅ Reescrito sem leitura de tela | Aba **Regex**: `core/src/regex_tools/mod.rs`, `regex_tools/library.rs`, `regex_tools/saved.rs`, `ui/src/screens/regex/`; menu rápido em `ui/src/overlays/quick.rs` |
+| Search-strings | ✅ Reescrito sem leitura de tela | Ferramentas › **Regex**: `core/src/regex_tools/mod.rs`, `regex_tools/library.rs`, `regex_tools/saved.rs`, `ui/src/screens/tools/regex/`; menu rápido em `ui/src/overlays/quick.rs` |
 | Item info (item-checker) | 🟡 Parcial: o item é lido com tiers e faixas (Ctrl+Alt+C), mas o popup só tem os botões Wiki, PoE2DB, modificadores (PoE2DB) e Craft of Exile. Os tiers aparecem na janela de preço; a ficha de tiers e rolagem do item-checker não existe | `core/src/item/mod.rs`, `item/lang.rs` (cliente em português), `item/card.rs`; popup em `ui/src/overlays/item.rs` |
 | Omnikey | 🟡 Parcial: só o popup de item e de waystone (manda Ctrl+Alt+C com o jogo em foco) | `ui/src/ingame.rs`; a tecla sai por `platform/src/linux/keyboard.rs` |
 | Map-info | ✅ Migrado e redesenhado (caveiras/estrelas) | Aba **Mapas**: `core/src/maps/mod.rs`, `maps/profiles.rs`, `ui/src/screens/maps/`; o popup do waystone em `ui/src/overlays/item.rs` |

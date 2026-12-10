@@ -56,7 +56,8 @@ próprio, listado em "Onde está cada coisa".
   etapa nova por cima do jogo. Nada usado no jogo ([TESTES_PENDENTES.md](TESTES_PENDENTES.md), seção 10). Decisões
   tomadas na migração, à espera: importar por link de seis sites de código do PoB2 (pobb.in, poe.ninja, poe2db,
   pastebin, rentry, maxroll) e do planner do Maxroll (com Atualizar), sem o Mobalytics; a build da pasta seguida ser
-  também a do comparador; e as duas abas no cabeçalho (nove abas). A árvore desenhada ficou para depois, a pedido.
+  também a do comparador; e as duas abas no cabeçalho (eram nove abas; oito desde que a Regex foi para as
+  Ferramentas, em 10/12/2026). A árvore desenhada ficou para depois, a pedido.
   A tela, o card e o aviso no desenho dos canvas de 10/12/2026 entraram pelos PRs #84 e #85 e saíram na 0.9.10.
   Detalhes: [funcionalidades/minha-build.md](funcionalidades/minha-build.md).
 - **Configurações reorganizadas** (canvas "Configurações — reorganização", 09/12/2026): no `main` pelo PR #70 e na

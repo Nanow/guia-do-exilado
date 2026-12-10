@@ -215,11 +215,12 @@ impl Origin {
         }
     }
 
-    /// O nome da aba (o do menu do topo), para o "Voltar para".
+    /// O nome da aba (o do menu do topo), para o "Voltar para". A Regex, desde 10/12/2026 um item das Ferramentas, volta
+    /// com o nome do item: o "Voltar" leva a ele, e não ao Macros que as Ferramentas abririam.
     pub const fn tab_key(self) -> &'static str {
         match self {
             Self::Campaign => "nav.campaign",
-            Self::Regex => "nav.regex",
+            Self::Regex => "tools.tab.regex",
             Self::Maps => "nav.maps",
             Self::Pob => "nav.pob",
             Self::Tools => "nav.tools",

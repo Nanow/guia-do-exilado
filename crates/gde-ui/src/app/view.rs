@@ -28,10 +28,6 @@ pub(super) fn main_view(app: &App) -> Element<'_, Message> {
             };
             app.settings.view(theme, dict, pace, &app.config, facts).map(Message::Settings)
         }
-        Tab::Regex => {
-            let scene = regex::Scene { theme, dict, pace, config: &app.config };
-            app.regex.view(scene).map(Message::Regex)
-        }
         Tab::Maps => {
             let view = app.progress.view(&app.config);
             let scene = maps::Scene { theme, dict, pace, config: &app.config, view, log: &app.map_log };

@@ -131,6 +131,29 @@ e `configuracoes`); nada usado no jogo, e o quadro dos atalhos só aparece no Li
 
 Conferido no Windows pelas capturas do exemplo `configuracoes`, nos dois idiomas. Nada usado no jogo, nem visto no Linux.
 
+## A Regex mora nas Ferramentas
+
+- **A aba Regex saiu do cabeçalho e virou um item das Ferramentas**, logo depois das Macros (as duas mandam texto para o
+  jogo e têm um menu rápido). O cabeçalho fica com oito abas. Dentro do item, tudo continua igual: Criar Regex, Biblioteca
+  e Meus RegEx no alto, e as buscas salvas, as favoritas e o menu rápido (F6) sem mudança.
+- **O "Ajustes" do menu das Ferramentas segue o item aberto:** com a Regex aberta, abre Configurações › Regex (o botão
+  próprio que a Regex tinha saiu, para não haver dois "Ajustes" na mesma tela), e o "‹ Voltar para Regex" de lá reabre
+  o item. Com os outros itens, continua indo a Configurações › Ferramentas.
+- O "Abrir Regex" do vendedor, na Campanha, abre Ferramentas › Regex em Meus RegEx, e o menu rápido sem buscas salvas
+  diz para criar em Ferramentas › Regex.
+- As colunas do Criar Regex (e o "Exportar/Importar" de Meus RegEx, que vira só ícone sem lugar) se medem pelo espaço
+  ao lado do menu, e não pela janela inteira: a coluna dos modificadores fica mais estreita que antes, mas cabe. Na
+  janela menor (1200×680), alguns nomes de modificador quebram em duas linhas.
+
+*The Regex tab moved out of the header into Tools, right after Macros; the header now has eight tabs. Everything inside
+works as before. With Regex open, the Tools menu "Settings" button opens Settings › Regex, and its back link returns to
+the Regex item.*
+
+Nada muda no `config.json`: as buscas salvas, as favoritas e os ajustes do menu rápido ficam onde estavam. Conferido no
+Windows pelas capturas do exemplo `regex` (as três vistas, nos dois idiomas, na janela padrão e na menor) e do app em
+modo captura (`GDE_TAB=tools GDE_TOOLS=regex`), e por testes (o Ajustes e o Voltar, o Abrir Regex da Campanha). Os
+cliques não foram feitos à mão; nada usado no jogo, nem visto no Linux.
+
 ## Por dentro (para quem contribui): o LuaJIT compila em qualquer terminal do Windows
 
 - O `luajit-src` (o código do LuaJIT que o `mlua` compila) vem de `vendor/luajit-src`, pelo `[patch.crates-io]`, com uma

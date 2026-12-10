@@ -58,7 +58,7 @@ use crate::machine;
 use crate::map_log::MapLog;
 use crate::overlays::{self, HudFrame, ItemFrame, MenuFrame, Overlays};
 use crate::progress::{now_ms, Progress};
-use crate::screens::{builds, campaign, craft, economy, guides, help, maps, mine, pob, regex, settings, tools};
+use crate::screens::{builds, campaign, craft, economy, guides, help, maps, mine, pob, settings, tools};
 use crate::shell;
 use crate::theme::{self as tk, Theme};
 use crate::updates;
@@ -124,11 +124,11 @@ const fn waiting_for_place(has_platform: bool, has_place: bool, pulses: u64) -> 
     has_platform && !has_place && pulses < PLACE_GRACE
 }
 
-/// As abas do cabeçalho, na ordem do app em Electron (`shell.component.ts`).
+/// As abas do cabeçalho, na ordem do app em Electron (`shell.component.ts`). A Regex, que vinha logo depois da Campanha,
+/// virou um item das Ferramentas em 10/12/2026 ([`tools::Tab::Regex`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
     Campaign,
-    Regex,
     Maps,
     Guides,
     /// A "Minha build": a build que o jogador segue, com o card do Alt+B (desde 10/12/2026, aba própria, como no
@@ -147,10 +147,10 @@ pub enum Tab {
 
 impl Tab {
     /// As abas que aparecem no cabeçalho. Guias está em [`Tab::HIDDEN`]; Builds voltou em 10/12/2026, no lugar de antes
-    /// (depois de Mapas), com a "Minha build" logo antes dela, como no `upstream`.
-    pub const NAV: [Self; 9] = [
+    /// (depois de Mapas), com a "Minha build" logo antes dela, como no `upstream`. A Regex saiu em 10/12/2026, para dentro
+    /// das Ferramentas.
+    pub const NAV: [Self; 8] = [
         Self::Campaign,
-        Self::Regex,
         Self::Maps,
         Self::MyBuild,
         Self::Builds,
@@ -168,7 +168,6 @@ impl Tab {
     pub fn label_key(self) -> &'static str {
         match self {
             Self::Campaign => "nav.campaign",
-            Self::Regex => "nav.regex",
             Self::Maps => "nav.maps",
             Self::Guides => "nav.guides",
             Self::MyBuild => "nav.myBuild",
@@ -186,7 +185,6 @@ impl Tab {
         let name = std::env::var("GDE_TAB").ok()?;
         [
             Self::Campaign,
-            Self::Regex,
             Self::Maps,
             Self::Guides,
             Self::MyBuild,
@@ -364,8 +362,6 @@ pub enum Message {
     Outside(Outside),
     /// Mensagem da tela de Configurações. A raiz só embrulha e repassa.
     Settings(settings::Message),
-    /// Mensagem da tela Regex.
-    Regex(regex::Message),
     /// Mensagem da tela Mapas.
     Maps(maps::Message),
     /// Mensagem da Campanha. Idem: quem anda com o guia é o [`Progress`].
@@ -425,8 +421,6 @@ pub struct App {
     settings: settings::State,
     /// O estado da tela da Campanha: o que é dela, não o guia.
     campaign: campaign::State,
-    /// O estado da tela Regex: a seleção, os campos e o que está aberto.
-    regex: regex::State,
     /// O estado da tela Mapas.
     maps: maps::State,
     /// O estado da aba Guias.
@@ -569,7 +563,13 @@ impl App {
                 let next = self.settings.needs();
                 return Task::batch([update(self, Message::Go(Tab::Settings)), self.settings_action(next)]);
             }
-            settings::Action::Back(origin) => return update(self, Message::Go(Self::tab_of(origin))),
+            settings::Action::Back(origin) => {
+                // A Regex é um item das Ferramentas: o "Voltar" reabre o item, e não o que estiver aberto lá.
+                if origin == settings::Origin::Regex {
+                    self.tools.show(tools::Tab::Regex);
+                }
+                return update(self, Message::Go(Self::tab_of(origin)));
+            }
             settings::Action::OpenProject => self.open_url(gde_net::updater::PROJECT_PAGE),
         }
         Task::none()
@@ -593,7 +593,7 @@ impl App {
     const fn tab_of(origin: settings::Origin) -> Tab {
         match origin {
             settings::Origin::Campaign => Tab::Campaign,
-            settings::Origin::Regex => Tab::Regex,
+            settings::Origin::Regex => Tab::Tools,
             settings::Origin::Maps => Tab::Maps,
             settings::Origin::Pob => Tab::Pob,
             settings::Origin::Tools => Tab::Tools,
@@ -647,7 +647,8 @@ impl App {
             Tab::Maps => self.maps.copied(done, self.dict, Instant::now()),
             Tab::Guides => self.guides.copied(done, self.dict, Instant::now()),
             Tab::Craft => self.craft.copied(done, self.dict, Instant::now()),
-            _ => self.regex.copied(done, self.dict, Instant::now()),
+            // Nas Ferramentas, quem copia é a Regex.
+            _ => self.tools.copied(done, self.dict, Instant::now()),
         }
         task
     }

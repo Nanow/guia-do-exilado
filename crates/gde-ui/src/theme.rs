@@ -190,8 +190,11 @@ const DESIGN_SCALE: f32 = 1.1;
 /// feito na base 17, e o pedido do autor é que os tamanhos fiquem como no desenho.
 pub fn root_size(window_width: f32) -> f32 {
     const BASE: f32 = DESIGN_ROOT / DESIGN_SCALE - 0.68 * 12.0;
-    (BASE + 0.68 * window_width / 100.0).clamp(15.0, 24.0)
+    (BASE + 0.68 * window_width / 100.0).clamp(15.0, ROOT_MAX)
 }
+
+/// O maior `rem` que a reta do [`root_size`] alcança (a janela bem larga).
+const ROOT_MAX: f32 = 24.0;
 
 /// Degradê de cima para baixo. O iced só tem degradê reto, e é o que o desenho usa.
 pub fn vertical(top: Color, bottom: Color) -> Background {
@@ -265,6 +268,13 @@ impl Theme {
     /// pixel do desenho, e numa janela mais larga tudo cresce junto com o texto, como o `rem`.
     pub fn px(self, design: f32) -> f32 {
         design * self.root / DESIGN_ROOT
+    }
+
+    /// Quantos pixels da tela uma medida do desenho chega a ocupar com a escala de agora (a do app × a do monitor), na
+    /// janela mais larga, com o `rem` no máximo. Uma imagem aberta com essa altura fica nítida em qualquer tamanho de
+    /// janela, e não fica mais pesada que isso.
+    pub fn most_pixels(self, design: f32) -> u32 {
+        (design * ROOT_MAX / DESIGN_ROOT * self.pixel).ceil() as u32
     }
 }
 

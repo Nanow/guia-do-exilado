@@ -35,7 +35,10 @@ impl App {
     /// interface se ainda não estiver. Até 10/12/2026 a aba abria as sete capas para usar uma (+77 MB).
     pub(super) fn my_build_art(&mut self) -> Task<Message> {
         match self.my_build.active(&self.config) {
-            Some(build) => self.builds.load_art_for(&build.class_name, &build.ascendancy).map(Message::Builds),
+            Some(build) => {
+                let theme = self.drawn_theme();
+                self.builds.load_art_for(&build.class_name, &build.ascendancy, theme).map(Message::Builds)
+            }
             None => Task::none(),
         }
     }

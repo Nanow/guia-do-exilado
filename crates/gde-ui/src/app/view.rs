@@ -11,8 +11,7 @@ pub(super) fn view(app: &App, _window: window::Id) -> Element<'_, Message> {
 /// A janela principal: cabeçalho, aba escolhida e barra de estado — e, por cima de tudo, o
 /// estandarte pendurado na borda.
 pub(super) fn main_view(app: &App) -> Element<'_, Message> {
-    // Quanto vale um pixel muda sem a janela mudar de tamanho: a escala vem na hora de desenhar.
-    let theme = app.theme.at(app.config.app_scale() as f32 * app.window.monitor);
+    let theme = app.drawn_theme();
     let (dict, pace) = (app.dict, app.pace());
     let content: Element<'_, Message> = match app.tab {
         Tab::Settings => {

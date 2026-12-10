@@ -64,13 +64,26 @@ impl App {
         self.campaign.reopened();
         let opened = self.open_main().map(Message::Opened);
         // As capas soltas ao fechar voltam, se a janela reabrir na aba delas.
-        let art = match self.tab {
-            Tab::Guides => self.guides.load_art().map(Message::Guides),
-            Tab::Builds => self.builds.load_art().map(Message::Builds),
+        let art = self.tab_art();
+        Task::batch([opened, self.follow(), art])
+    }
+
+    /// O tema com que a janela é desenhada agora. Quanto vale um pixel muda sem a janela mudar de tamanho (a
+    /// "Escala da interface", outro monitor): a escala entra na hora.
+    pub(super) fn drawn_theme(&self) -> Theme {
+        self.theme.at(self.config.app_scale() as f32 * self.window.monitor)
+    }
+
+    /// As imagens da aba à vista (as capas dos Guias, as imagens das Builds, a do cabeçalho da "Minha build"), abertas
+    /// fora da interface se ainda não estão, no tamanho da escala de agora; abertas de novo se a escala cresceu.
+    pub(super) fn tab_art(&mut self) -> Task<Message> {
+        let theme = self.drawn_theme();
+        match self.tab {
+            Tab::Guides => self.guides.load_art(theme).map(Message::Guides),
+            Tab::Builds => self.builds.load_art(theme).map(Message::Builds),
             Tab::MyBuild => self.my_build_art(),
             _ => Task::none(),
-        };
-        Task::batch([opened, self.follow(), art])
+        }
     }
 
     /// A janela principal fechou: o que só serve para a tela sai da memória (a ilustração do ato, as capas dos

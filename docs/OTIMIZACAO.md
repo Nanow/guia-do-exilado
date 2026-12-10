@@ -496,9 +496,14 @@ reais, e não no app.
    abre as sete capas de 1500×1500 só para usar uma no cabeçalho. É o que estava anotado para "antes de elas voltarem"
    (acima, 02 para 03/12/2026). O que fazer: encolher as imagens no `gde-importar` para o tamanho de uso (o cartão tem 150 px
    de altura; a página, a largura da coluna), e na Minha build abrir só a capa que ela mostra. Pela conta, cada capa
-   aberta passa de 9 MB para menos de 3. **Feito ao abrir, e não no `gde-importar`:** `art::open` encolhe a capa a 320 px
-   de altura (`COVER_MAX_H`) e a imagem inteira a 560 nas Builds (`FULL_H`) e a 640 nos Guias, e a Minha build pede só a
-   imagem da build dela (`Builds::load_art_for`). Medido: Builds de 368 para **232 MB**, Minha build de 312 para **200**.
+   aberta passa de 9 MB para menos de 3. **Feito ao abrir, e não no `gde-importar`:** `art::open` encolhe a capa e a
+   imagem inteira, e a Minha build pede só a imagem da build dela (`Builds::load_art_for`). Medido com limites fixos (a
+   capa a 320 px de altura, a imagem inteira a 560 nas Builds e a 640 nos Guias): Builds de 368 para **232 MB**, Minha
+   build de 312 para **200**. Na revisão do mesmo dia, o limite fixo deixava a imagem esticada com o Windows a 200% e a
+   janela larga: passou a ser a altura que a tela chega a mostrar na escala do app e do monitor (`art::Fit`, pelo
+   `Theme::most_pixels`), e a escala crescendo (outro monitor, a "Escala da interface") abre as imagens de novo. Na
+   escala padrão elas ficam menores que com o limite fixo (a inteira das Builds com 435 px, a capa com 233; não medido
+   de novo); com o Windows a 200%, com o dobro.
    Encolher os arquivos não serve: o `image` só grava WebP sem perda, e a
    560 px o arquivo sai maior que o de 1500 px com perda (625 KB → 1.065 KB nas três capas medidas).
 4. **As chances da Alquimia, no Craft, travam a janela ~0,1 s por clique:** 4.000 sorteios no `update`, ao escolher a
@@ -531,7 +536,8 @@ reais, e não no app.
    (`pob.ensure_scanned`, `screens/pob/mod.rs` e `compare.rs`), e a Minha build interpreta o `Data/Gems.lua` do PoB2
    (`crates/gde-ui/src/app/my_build.rs`). Com muitas builds, pode passar de 100 ms (não medido). O que fazer: `net_task::blocking`.
    **Feito em parte:** o `Gems.lua` é lido na thread da busca do Planejador, e o comparador não relê a build quando o
-   caminho e a data do arquivo são os mesmos (`summary_of`). **Ficou de fora** a primeira procura na pasta de builds
+   caminho e a data do arquivo são os mesmos (`summary_of`; a data lida do arquivo na hora, e só o resumo que deu certo
+   fica guardado). **Ficou de fora** a primeira procura na pasta de builds
    (`ensure_scanned`), que continua na interface: ela alimenta a lista, o "Antes de começar" e a escolha da build no mesmo
    `update`, e passá-la para uma thread muda o fluxo dessa tela inteira.
 8. **A Campanha com os nomes do jogo em português:** `GameView::localize` percorre ~1.200 pares de nomes por título (~22 µs

@@ -11,6 +11,7 @@
 //!
 //! [`docs/PLANO_COMPARADOR_POB2.md`]: ../../../docs/PLANO_COMPARADOR_POB2.md
 
+pub mod skills;
 pub mod trade;
 pub mod upgrade;
 pub mod verdict;
@@ -57,6 +58,9 @@ pub struct BuildSummary {
     /// Os itens equipados no conjunto de itens ativo, um por slot ocupado.
     #[serde(default)]
     items: Vec<Equipped>,
+    /// Os grupos de gemas do conjunto em uso e a habilidade principal que o PoB2 gravou (vazio no resumo do motor).
+    #[serde(default)]
+    pub skills: skills::SkillList,
 }
 
 /// Um item equipado na build salva, como o PoB2 o grava: o slot e o cabeçalho do item.
@@ -128,6 +132,7 @@ impl BuildSummary {
             player: stats("PlayerStat"),
             minion: stats("MinionStat"),
             items: root.children().find(|node| node.has_tag_name("Items")).map(equipped).unwrap_or_default(),
+            skills: skills::read(root, &attr("mainSocketGroup")),
         })
     }
 
@@ -141,6 +146,7 @@ impl BuildSummary {
             player: pairs(&stats.player),
             minion: pairs(&stats.minion),
             items: Vec::new(),
+            skills: skills::SkillList::default(),
         }
     }
 
@@ -167,6 +173,18 @@ impl BuildSummary {
     /// Um número dos lacaios, quando a habilidade principal é de lacaio.
     pub fn minion(&self, stat: &str) -> Option<f64> {
         find(&self.minion, stat)
+    }
+
+    /// Este resumo com o DPS de outro (o do motor, com outra habilidade principal): o resto continua o da build salva.
+    pub fn with_dps(&self, numbers: &BuildSummary) -> Self {
+        let mut out = self.clone();
+        for (side, from) in [(&mut out.player, &numbers.player), (&mut out.minion, &numbers.minion)] {
+            side.retain(|(key, _)| key != "CombinedDPS");
+            if let Some(value) = find(from, "CombinedDPS") {
+                side.push(("CombinedDPS".to_owned(), value));
+            }
+        }
+        out
     }
 
     /// As linhas de DPS: a do personagem e a dos lacaios, as que passam de zero. Numa build de lacaio o PoB2 grava o
@@ -468,6 +486,26 @@ Ancestral Tiara</Item></Items>
         assert!(comum.contains("84 (augmented) Int"), "o que não é faixa fica");
         let ja_comum = "Item Class: Rings\nRarity: Rare\nX\nRuby Ring\n--------\n+10% to Fire Resistance (implicit)";
         assert_eq!(plain_item_text(ja_comum), ja_comum);
+    }
+
+    /// Com outra habilidade principal, só o DPS vem do motor: a vida, as resistências e os itens continuam os da build.
+    #[test]
+    fn o_dps_de_outra_habilidade_entra_no_resumo_salvo() {
+        let xml = r#"<PathOfBuilding2><Build level="96" className="Druid" ascendClassName="Oracle">
+            <PlayerStat stat="Life" value="1651"/><PlayerStat stat="CombinedDPS" value="38812"/>
+            <PlayerStat stat="FireResist" value="76"/></Build></PathOfBuilding2>"#;
+        let salvo = BuildSummary::parse(xml).unwrap();
+        let mut stats = Stats::default();
+        stats.player.insert("CombinedDPS".into(), 15976.0);
+        stats.player.insert("Life".into(), 1.0);
+        stats.minion.insert("CombinedDPS".into(), 700.0);
+        let motor = BuildSummary::from_stats("", "", 0, &stats);
+        let junto = salvo.with_dps(&motor);
+        assert_eq!((junto.player("CombinedDPS"), junto.minion("CombinedDPS")), (Some(15976.0), Some(700.0)));
+        assert_eq!((junto.player("Life"), junto.player("FireResist")), (Some(1651.0), Some(76.0)));
+        assert_eq!((junto.class.as_str(), junto.level), ("Druid", 96));
+        let sem_dano = salvo.with_dps(&BuildSummary::from_stats("", "", 0, &Stats::default()));
+        assert!(sem_dano.dps().is_empty(), "a habilidade sem dano tira o DPS da faixa");
     }
 
     #[test]

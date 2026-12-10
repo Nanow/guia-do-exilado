@@ -10,6 +10,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use gde_core::pob::skills::SkillDps;
 use gde_core::pob::{BuildSummary, Comparison};
 use gde_core::pob::trade::{StatWeight, TradeWeights, WeightOptions};
 
@@ -21,28 +22,55 @@ pub enum Call {
     Ping,
     /// Sobe o PoB2 da pasta (a da `Launch.lua`). A mesma pasta reaproveita o motor aberto; outra fecha o antigo.
     Open { program: PathBuf },
-    /// Carrega a build `.xml`.
-    LoadBuild { path: PathBuf },
+    /// Carrega a build `.xml`. Com `main`, o grupo de gemas que vira a habilidade principal (veja `Evaluate`).
+    LoadBuild {
+        path: PathBuf,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        main: Option<u32>,
+    },
     /// Compara um item copiado (o texto do Ctrl+C do jogo, em inglês). Com `build`, recarrega antes se o arquivo mudou ou
     /// se o processo ainda não a tem (depois de uma queda, por exemplo).
+    ///
+    /// `main` é a habilidade principal escolhida no Guia (o grupo de gemas, a partir de 1), posta só na memória antes da
+    /// conta; `None`, a que a build trouxe. Vai em todo pedido com a build, para valer também depois de o processo fechar e
+    /// abrir de novo.
     Evaluate {
         item: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         build: Option<PathBuf>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        main: Option<u32>,
     },
     /// Os pesos da busca de upgrades para um slot da build (`Helmet`, `Ring 1`), pela conta do gerador de busca do PoB2.
     /// Com `item` (o texto do Ctrl+C do jogo, em inglês), o item fica no slot só na memória, durante a conta. `weights`
-    /// vazio: os de fábrica (`FullDPS` 1,0 e `TotalEHP` 0,5). `build` como no `Evaluate`.
+    /// vazio: os de fábrica (`FullDPS` 1,0 e `TotalEHP` 0,5). `build` e `main` como no `Evaluate`.
     TradeQuery {
         slot: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         item: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         build: Option<PathBuf>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        main: Option<u32>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         weights: Vec<StatWeight>,
         #[serde(default)]
         options: WeightOptions,
+    },
+    /// O resumo da build carregada com a habilidade principal do pedido. `build` e `main` como no `Evaluate`.
+    Summary {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        build: Option<PathBuf>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        main: Option<u32>,
+    },
+    /// As habilidades da build carregada: o DPS de cada grupo de gemas como principal. `build` e `main` como no
+    /// `Evaluate` (no fim, a principal volta a ser a de `main`).
+    Skills {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        build: Option<PathBuf>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        main: Option<u32>,
     },
     /// Responde e fecha.
     Shutdown,
@@ -57,6 +85,8 @@ impl Call {
             Self::LoadBuild { .. } => "load_build",
             Self::Evaluate { .. } => "evaluate",
             Self::TradeQuery { .. } => "trade_query",
+            Self::Summary { .. } => "summary",
+            Self::Skills { .. } => "skills",
             Self::Shutdown => "shutdown",
         }
     }
@@ -77,6 +107,8 @@ pub enum Reply {
     Build(BuildSummary),
     Comparison(Comparison),
     TradeWeights(TradeWeights),
+    /// As habilidades da build, na ordem dos grupos de gemas.
+    Skills { skills: Vec<SkillDps> },
     Bye,
 }
 
@@ -191,7 +223,7 @@ mod tests {
 
     #[test]
     fn o_pedido_e_uma_linha_com_id_metodo_e_parametros() {
-        let pedido = Request { id: 7, call: Call::Evaluate { item: "Rarity: Rare".into(), build: Some("/b.xml".into()) } };
+        let pedido = Request { id: 7, call: Call::Evaluate { item: "Rarity: Rare".into(), build: Some("/b.xml".into()), main: None } };
         let texto = serde_json::to_string(&pedido).unwrap();
         assert!(!texto.contains('\n'), "uma linha só");
         assert_eq!(
@@ -202,13 +234,14 @@ mod tests {
         let ping = serde_json::from_str::<Request>(r#"{"id":1,"method":"ping"}"#).unwrap();
         assert_eq!(ping.call, Call::Ping, "sem parâmetros");
         let sem_build = serde_json::from_str::<Request>(r#"{"id":2,"method":"evaluate","params":{"item":"x"}}"#).unwrap();
-        assert_eq!(sem_build.call, Call::Evaluate { item: "x".into(), build: None });
+        assert_eq!(sem_build.call, Call::Evaluate { item: "x".into(), build: None, main: None });
         let busca = Request {
             id: 8,
             call: Call::TradeQuery {
                 slot: "Ring 1".into(),
                 item: None,
                 build: Some("/b.xml".into()),
+                main: Some(3),
                 weights: vec![StatWeight::new("Life", 2.0)],
                 options: WeightOptions::default(),
             },
@@ -218,6 +251,7 @@ mod tests {
             json!({ "id": 8, "method": "trade_query", "params": {
                 "slot": "Ring 1",
                 "build": "/b.xml",
+                "main": 3,
                 "weights": [{ "stat": "Life", "weight": 2.0 }],
                 "options": { "include_corrupted": true, "include_runes": false }
             } })
@@ -230,6 +264,7 @@ mod tests {
                 slot: "Helmet".into(),
                 item: None,
                 build: None,
+                main: None,
                 weights: Vec::new(),
                 options: WeightOptions::default(),
             },

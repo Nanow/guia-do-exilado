@@ -1,13 +1,14 @@
 //! Desenha a aba PoB2 inteira em PNG, **sem abrir janela, sem rede e sem o PoB2 de verdade**, nos dois idiomas: o
-//! "Antes de começar" (sem o PoB2 e sem build), a faixa da build com a lista aberta, o Comparar vazio e com um
-//! veredito (e o histórico), e o Buscar upgrade com a grade dos slots. O PoB2 é uma pasta de mentira, criada na pasta
+//! "Antes de começar" (sem o PoB2 e sem build) e a bancada: a lista de builds e a das habilidades abertas, o Comparar
+//! vazio, com um veredito (e o histórico) e com as diferenças, e o Buscar upgrade nos filtros, nos filtros avançados e
+//! nos resultados. O PoB2 é uma pasta de mentira, criada na pasta
 //! temporária, com uma build de itens inventados; o veredito é calculado pelas regras do Guia, sem o PoB2.
 //!
 //! ```bash
 //! cargo run -p gde-ui --example pob_aba -- /tmp/pob-aba
 //! ```
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -15,7 +16,11 @@ use std::time::{Duration, SystemTime};
 use iced::{Element, Size};
 
 use gde_core::config::GameNames;
+use gde_core::pob::skills::SkillDps;
+use gde_core::pob::trade::{ListingPrice, ListingSeller, TradeListing, TradeWeights};
+use gde_core::pob::upgrade::Candidate;
 use gde_core::pob::{Comparison, ItemInfo, SlotChange, Stats};
+use gde_core::price::check::{CurrencyValues, Presence};
 use gde_core::pob::verdict as pob_verdict;
 use gde_core::{Dictionary, GameData, UiLang};
 use gde_ui::comparator::{latest_tested, Outcome};
@@ -23,6 +28,7 @@ use gde_ui::motion::Pace;
 use gde_ui::overlays::headless;
 use gde_ui::screens::pob::{self, compare, upgrade};
 use gde_ui::theme::{self as tk, Theme};
+use gde_ui::upgrade_search::Found;
 
 /// Os números que o PoB2 grava na build (os mesmos que a faixa mostra).
 const NUMEROS: &[(&str, f64)] = &[
@@ -41,6 +47,12 @@ const NUMEROS: &[(&str, f64)] = &[
     ("ChaosResist", 21.0),
     ("ChaosResistOverCap", 0.0),
 ];
+
+/// A altura das capturas: a bancada ocupa a janela, sem rolar.
+const ALTURA: f32 = 820.0;
+
+/// O anel colado no "Testar um item", como o Ctrl+C do jogo.
+const ANEL: &str = "Item Class: Rings\nRarity: Rare\nBitter Coil\nLazuli Ring\n--------\nRequirements:\nLevel: 60\n--------\nItem Level: 81\n--------\n+10% to maximum Mana (implicit)\n--------\nAdds 4 to 21 Lightning damage to Attacks\n+76 to maximum Mana\n+34% to Lightning Resistance\n+17% to Cold Resistance\n+11 to Intelligence";
 
 /// Os itens da build: um por slot, com nomes inventados e bases do jogo (para as figuras).
 const ITENS: &[(&str, &str, &str, &str)] = &[
@@ -83,27 +95,55 @@ fn main() {
         sem.compare.scan(&sem_build.display().to_string());
         draw(&sem, "inicio-sem-build", 900.0, &config);
 
-        // A build escolhida: o Comparar vazio, com a lista de builds aberta.
+        // A build escolhida: o Comparar vazio, e com a lista de builds aberta.
         let mut state = pob::State::default();
         state.compare.scan(&com_build.display().to_string());
+        draw(&state, "comparar-vazio", ALTURA, &config);
         let _ = state.compare.update(compare::Message::Picker, &mut config.pob);
-        draw(&state, "comparar-lista", 1300.0, &config);
+        draw(&state, "comparar-lista", ALTURA, &config);
         let _ = state.compare.update(compare::Message::Picker, &mut config.pob);
 
-        // Três itens comparados: dois pelo jogo e um colado; o último fica no resultado.
+        // A lista das habilidades, com o DPS de cada uma já calculado pelo PoB2 (aqui, inventado).
+        let _ = state.compare.update(compare::Message::SkillMenu, &mut config.pob);
+        let Some(compare::EngineJob::Skills { build, .. }) = state.compare.take_engine_jobs().into_iter().next() else {
+            panic!("a lista pede o DPS de cada habilidade")
+        };
+        let dps = vec![
+            SkillDps { index: 1, name: "Spark".into(), dps: Some(48_210.0), minion: false },
+            SkillDps { index: 2, name: "Lightning Conduit".into(), dps: Some(21_430.0), minion: false },
+            SkillDps { index: 3, name: "Frost Bomb".into(), dps: None, minion: false },
+            SkillDps { index: 4, name: "Raise Zombie".into(), dps: Some(3_120.0), minion: true },
+            SkillDps { index: 5, name: "Flame Wall".into(), dps: Some(0.0), minion: false },
+        ];
+        let _ = state.compare.update(compare::Message::SkillsLoaded(build, Ok(dps)), &mut config.pob);
+        draw(&state, "habilidade", ALTURA, &config);
+        let _ = state.compare.update(compare::Message::ClosePopover, &mut config.pob);
+
+        // Três itens comparados: dois pelo jogo e um colado (com o texto); o último fica no meio.
         let agora = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
         state.compare.show(Ok(resultado("Vile Loop", "Sapphire Ring", 47_100.0, 75.0)), Some(agora - 3_600_000));
-        state.compare.show(Ok(resultado("Gloom Band", "Ruby Ring", 50_960.0, 60.0)), None);
-        state.compare.show(Ok(resultado("Bitter Coil", "Lazuli Ring", 51_720.0, 75.0)), Some(agora));
-        draw(&state, "comparar", 1500.0, &config);
+        state.compare.show(Ok(resultado("Gloom Band", "Ruby Ring", 50_960.0, 60.0)), Some(agora - 600_000));
+        let _ = state.compare.update(compare::Message::PasteRun, &mut config.pob);
+        let _ = state.compare.update(compare::Message::Pasted(Some(ANEL.into())), &mut config.pob);
+        state.compare.show(Ok(resultado("Bitter Coil", "Lazuli Ring", 51_720.0, 75.0)), None);
+        draw(&state, "comparar", ALTURA, &config);
+        let _ = state.compare.update(compare::Message::Pane(compare::Pane::Changes), &mut config.pob);
+        draw(&state, "comparar-diferencas", ALTURA, &config);
+        let _ = state.compare.update(compare::Message::Recall(1), &mut config.pob);
+        let _ = state.compare.update(compare::Message::ShowText, &mut config.pob);
         let mut sem_tecla = config.clone();
         sem_tecla.hotkeys.pob_compare.clear();
-        draw(&state, "comparar-sem-tecla", 1500.0, &sem_tecla);
+        draw(&state, "comparar-sem-tecla", ALTURA, &sem_tecla);
 
-        // O Buscar upgrade: a grade dos slots, com o Anel 1 escolhido.
+        // O Buscar upgrade: os slots, com o Anel 1 escolhido; os filtros avançados; os resultados.
         state.show(pob::Sub::Upgrade);
         let _ = state.upgrade.update(upgrade::Message::Slot("Ring 1".into()), &config);
-        draw(&state, "upgrade", 1100.0, &config);
+        draw(&state, "upgrade", ALTURA, &config);
+        let _ = state.upgrade.update(upgrade::Message::Advanced, &config);
+        draw(&state, "upgrade-avancado", ALTURA, &config);
+        let _ = state.upgrade.update(upgrade::Message::Advanced, &config);
+        state.upgrade.finished(Ok(achados()));
+        draw(&state, "upgrade-resultados", ALTURA, &config);
     }
     let _ = fs::remove_dir_all(&mesa);
     println!("capturas em {}", dir.display());
@@ -132,7 +172,7 @@ fn escrever(path: &Path, texto: &str, idade: u64) {
 
 fn build_xml() -> String {
     let mut xml = String::from(
-        "<PathOfBuilding2><Build level=\"92\" className=\"Sorceress\" ascendClassName=\"Stormweaver\">",
+        "<PathOfBuilding2><Build level=\"92\" className=\"Sorceress\" ascendClassName=\"Stormweaver\" mainSocketGroup=\"1\">",
     );
     for (stat, value) in NUMEROS {
         xml.push_str(&format!("<PlayerStat stat=\"{stat}\" value=\"{value}\"/>"));
@@ -145,8 +185,69 @@ fn build_xml() -> String {
     for (index, (slot, ..)) in ITENS.iter().enumerate() {
         xml.push_str(&format!("<Slot name=\"{slot}\" itemId=\"{}\"/>", index + 1));
     }
-    xml.push_str("<Slot name=\"Weapon 2\" itemId=\"0\"/></ItemSet></Items></PathOfBuilding2>");
+    xml.push_str("<Slot name=\"Weapon 2\" itemId=\"0\"/></ItemSet></Items>");
+    // Os grupos de gemas: o primeiro é o principal gravado no PoB2; o terceiro está desligado.
+    xml.push_str("<Skills activeSkillSet=\"1\"><SkillSet id=\"1\">");
+    for (gem, on) in [("Spark", true), ("Lightning Conduit", true), ("Frost Bomb", false), ("Raise Zombie", true), ("Flame Wall", true)] {
+        let id = gem.replace(' ', "");
+        xml.push_str(&format!(
+            "<Skill mainActiveSkill=\"1\" enabled=\"{on}\"><Gem nameSpec=\"{gem}\" gemId=\"Metadata/Items/Gems/SkillGem{id}\"/></Skill>"
+        ));
+    }
+    xml.push_str("</SkillSet></Skills></PathOfBuilding2>");
     xml
+}
+
+/// Uma busca de upgrade para o Anel 1 que já voltou: cinco anúncios inventados, simulados pelas regras do Guia.
+fn achados() -> Found {
+    let anuncio = |nome: &str, base: &str, dps: f64, preco: f64, moeda: &str, presence: Presence| {
+        let texto = format!(
+            "Item Class: Rings\nRarity: Rare\n{nome}\n{base}\n--------\nItem Level: 79\n--------\n+71 to maximum Mana\n+31% to Lightning Resistance\n+12 to Intelligence"
+        );
+        let listing = TradeListing {
+            id: nome.replace(' ', ""),
+            item_text: texto,
+            price: Some(ListingPrice { amount: preco, currency: moeda.into(), kind: "~price".into() }),
+            seller: ListingSeller { account: "Exilado#1234".into(), character: "Exilado".into(), presence, instant: false },
+            indexed: None,
+            weight_sum: None,
+        };
+        let verdict = resultado(nome, base, dps, 75.0).verdict.slots.first().cloned();
+        Candidate::new(listing, verdict, &CurrencyValues::default())
+    };
+    let candidates = vec![
+        anuncio("Rune Loop", "Sapphire Ring", 53_900.0, 12.0, "exalted", Presence::Online),
+        anuncio("Storm Band", "Lazuli Ring", 51_400.0, 1.0, "divine", Presence::Online),
+        anuncio("Grim Circle", "Ruby Ring", 49_100.0, 35.0, "exalted", Presence::Afk),
+        anuncio("Woe Knot", "Sapphire Ring", 47_900.0, 4.0, "exalted", Presence::Online),
+        anuncio("Dread Coil", "Iron Ring", 44_300.0, 2.0, "exalted", Presence::Offline),
+    ];
+    Found {
+        weights: TradeWeights {
+            slot: "Ring 1".into(),
+            category: "accessory.ring".into(),
+            pob_category: "Ring".into(),
+            item: None,
+            temporary: false,
+            stats: Vec::new(),
+            min_weight: 0.0,
+            mods: Vec::new(),
+            query: None,
+        },
+        league: "Fate of the Vaal".into(),
+        body: serde_json::Value::Null,
+        search_id: "exemplo".into(),
+        total: 412,
+        fetched: candidates.len(),
+        candidates,
+        pages: 2,
+        stopped: false,
+        net_error: None,
+        motor_error: None,
+        shrunk: false,
+        adjusted: 0,
+        coins: HashMap::new(),
+    }
 }
 
 fn numeros(pares: &[(&str, f64)]) -> Stats {

@@ -240,8 +240,34 @@ function new(nome, ...)
 end
 
 -- O modo BUILD: a vida vem da build, e cada item muda a vida e o DPS dos lacaios pela diferença de vida dele.
-local build = { calcsTab = {}, itemsTab = {}, spec = {} }
+local build = { calcsTab = {}, itemsTab = {}, spec = {}, skillsTab = { socketGroupList = {} } }
 local base = 1000
+
+-- Os grupos de gemas: cada `<Skill>` da build, com o nome da primeira gema; o dano do grupo como principal vem do
+-- `dps="..."` (só do falso), e `lacaio="1"` diz que ele tem lacaios.
+local function grupos(xml)
+	local lista = {}
+	for attrs, corpo in xml:gmatch("<Skill%s([^>]*)>(.-)</Skill>") do
+		local grupo = {
+			enabled = attrs:match('enabled="([^"]*)"') ~= "false",
+			mainActiveSkill = 1,
+			dano = tonumber(attrs:match('dps="(%d+)"')) or 0,
+			lacaio = attrs:match('lacaio="1"') ~= nil,
+		}
+		local nome = corpo:match('nameSpec="([^"]*)"')
+		if nome then
+			grupo.displaySkillList = { { activeEffect = { grantedEffect = { name = nome } } } }
+		end
+		lista[#lista + 1] = grupo
+	end
+	return lista
+end
+
+-- O grupo principal (nenhum na build sem habilidades).
+local function principal()
+	return build.skillsTab.socketGroupList[build.mainSocketGroup or 0]
+end
+
 local function saida(delta)
 	return {
 		Life = base + delta,
@@ -249,11 +275,11 @@ local function saida(delta)
 		Mana = 100,
 		TotalEHP = (base + delta) * 2,
 		FireResist = 75,
-		CombinedDPS = 0,
+		CombinedDPS = principal() and principal().dano or 0,
 		Armour = 0 / 0,
 		Evasion = math.huge,
 		Estranho = 1,
-		Minion = { CombinedDPS = 5000 + delta },
+		Minion = (principal() == nil or principal().lacaio) and { CombinedDPS = 5000 + delta } or nil,
 	}
 end
 
@@ -327,6 +353,8 @@ function launch:OnInit()
 		build.spec.curAscendClassName = xml:match('ascendClassName="([^"]*)"') or "None"
 		build.characterLevel = tonumber(xml:match('level="(%d+)"')) or 1
 		base = tonumber(xml:match('<PlayerStat stat="Life" value="(%d+)"')) or 1000
+		build.skillsTab.socketGroupList = grupos(xml)
+		build.mainSocketGroup = tonumber(xml:match('mainSocketGroup="(%d+)"')) or 1
 		build.calcsTab.mainOutput = saida(0)
 	end
 end

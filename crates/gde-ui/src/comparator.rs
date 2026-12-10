@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 use gde_core::config::{AppConfig, GameNames};
 use gde_core::item::lang::{self as item_lang, PtDicts};
 use gde_core::overlay::{Point, Rect};
+use gde_core::pob::skills::SkillDps;
 use gde_core::pob::{self, BuildSummary, Comparison};
 use gde_core::pob::verdict::{self as pob_verdict, Attr, Band, Reason, Row, StatKey, Verdict, LIMITS};
 use gde_core::price::check::PriceLinger;
@@ -72,6 +73,8 @@ pub struct Ask {
     pub program: PathBuf,
     pub build: PathBuf,
     pub text: String,
+    /// A habilidade principal escolhida no Guia para a build (o grupo de gemas; `None`: a do PoB2).
+    pub main: Option<u32>,
     /// Os dicionários do português já carregados; sem eles (e com item em português), o pedido os carrega.
     pub pt: Option<Arc<PtDicts>>,
     /// Para carregar os dicionários: a rede e os nomes do jogo ao contrário.
@@ -121,20 +124,22 @@ impl Motor {
 
     /// Compara. **Bloqueante**: roda numa thread.
     pub fn compare(&self, ask: Ask) -> Answer {
-        let Ask { program, build, text, pt, api, names } = ask;
+        let Ask { program, build, main, text, pt, api, names } = ask;
         let (text, loaded_pt) = match english_text(text, pt, api.as_ref(), &names) {
             Ok(done) => done,
             Err(problem) => return Answer { result: Err(problem), pt: None },
         };
-        let result = self.run(&program, &build, &text).map_err(Problem::Failed);
+        let result = self.run(&program, &build, main, &text).map_err(Problem::Failed);
         Answer { result, pt: loaded_pt }
     }
 
-    /// Abre o PoB2 e a build (se ainda não estão) e roda `work` com o cliente. **Bloqueante.**
+    /// Abre o PoB2 e a build (se ainda não estão) e roda `work` com o cliente. `main` é a habilidade principal escolhida no
+    /// Guia, que vai junto em cada pedido do `work`. **Bloqueante.**
     pub fn session<R>(
         &self,
         program: &Path,
         build: &Path,
+        main: Option<u32>,
         work: impl FnOnce(&mut Client, Session<'_>) -> Result<R, Failure>,
     ) -> Result<R, Failure> {
         let mut engine = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -144,6 +149,7 @@ impl Motor {
             engine.program = Some(program.to_path_buf());
         }
         let client = engine.client.get_or_insert_with(Client::for_app);
+        client.set_main(main);
         let status = client.open(program)?;
         if engine.loaded.as_deref() != Some(build) {
             engine.loaded = None;
@@ -154,8 +160,8 @@ impl Motor {
         work(client, session)
     }
 
-    fn run(&self, program: &Path, build: &Path, text: &str) -> Result<Outcome, Failure> {
-        self.session(program, build, |client, session| {
+    fn run(&self, program: &Path, build: &Path, main: Option<u32>, text: &str) -> Result<Outcome, Failure> {
+        self.session(program, build, main, |client, session| {
             let comparison = client.evaluate(text)?;
             let verdict = pob_verdict::judge(&comparison);
             Ok(Outcome {
@@ -167,6 +173,18 @@ impl Motor {
                 build: build.to_path_buf(),
             })
         })
+    }
+
+    /// As habilidades da build com o DPS de cada uma como principal (o PoB2 recalcula a build uma vez por grupo de
+    /// gemas). **Bloqueante.**
+    pub fn skills(&self, program: &Path, build: &Path, main: Option<u32>) -> Result<Vec<SkillDps>, Failure> {
+        self.session(program, build, main, |client, _| client.skills())
+    }
+
+    /// Os números da build com a habilidade principal `main`, pela conta do PoB2 (sem os itens nem os grupos de gemas,
+    /// que vêm da build salva). **Bloqueante.**
+    pub fn numbers(&self, program: &Path, build: &Path, main: Option<u32>) -> Result<BuildSummary, Failure> {
+        self.session(program, build, main, |client, _| client.summary())
     }
 
     /// O PoB2 está aberto? Ocupado (um pedido no meio) conta como aberto.

@@ -16,6 +16,7 @@
 //!
 //! [`docs/PLANO_COMPARADOR_POB2.md`]: ../../../../../docs/PLANO_COMPARADOR_POB2.md
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use iced::border::Radius;
@@ -23,11 +24,13 @@ use iced::widget::{button, column, container, row, text, text_editor, Column, Ro
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
 
 use gde_core::config::{self, GameNames};
-use gde_core::data::GameData;
+use gde_core::data::{GameData, NameKind};
 use gde_core::pob::{self, BuildError, BuildSummary, RESISTANCES};
+use gde_core::pob::skills::SkillDps;
 use gde_core::pob::upgrade::menu_slot;
 use gde_core::{Dictionary, UiLang};
 use gde_platform::pob_paths::{self, BuildFile, PickError, Places, PobInstall, PobKind, ReadError};
+use gde_pob::Failure;
 
 use super::look;
 use crate::comparator::{self, Outcome, Setup};
@@ -79,6 +82,40 @@ pub enum Message {
     Clear,
     /// Mostra de novo um item do histórico ("Últimos comparados").
     Recall(usize),
+    /// "Colar e comparar": lê a área de transferência e compara o que vier.
+    PasteRun,
+    /// Abre ou fecha o campo do texto do item ("Ver ou escrever o texto").
+    ShowText,
+    /// A aba da coluna do veredito: o veredito ou todas as diferenças.
+    Pane(Pane),
+    /// Abre ou fecha a lista das habilidades ("Habilidade principal").
+    SkillMenu,
+    /// Escolhe a habilidade principal (o grupo de gemas); `None` volta à que o PoB2 gravou.
+    PickSkill(Option<u32>),
+    /// Fecha o quadro aberto por cima da bancada (o clique fora dele).
+    ClosePopover,
+    /// O PoB2 respondeu as habilidades da build, com o DPS de cada uma.
+    SkillsLoaded(PathBuf, Result<Vec<SkillDps>, Failure>),
+    /// O PoB2 respondeu os números da build com a habilidade escolhida (a build e o grupo do pedido).
+    NumbersLoaded(PathBuf, u32, Result<BuildSummary, Failure>),
+}
+
+/// A aba aberta na coluna do veredito.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Pane {
+    #[default]
+    Verdict,
+    Changes,
+}
+
+/// Um pedido da aba ao PoB2, que o app leva ao motor numa thread (e devolve como [`Message::SkillsLoaded`] ou
+/// [`Message::NumbersLoaded`]).
+#[derive(Debug, Clone, PartialEq)]
+pub enum EngineJob {
+    /// As habilidades da build com o DPS de cada uma.
+    Skills { program: PathBuf, build: PathBuf, main: Option<u32> },
+    /// Os números da build com a habilidade `main`.
+    Numbers { program: PathBuf, build: PathBuf, main: u32 },
 }
 
 /// O que a subaba não resolve sozinha.
@@ -136,11 +173,13 @@ struct Tested {
     /// Veio do jogo (o card): a hora, em milissegundos desde a época.
     from_game: Option<i64>,
     slot: Option<usize>,
-    all: bool,
+    pane: Pane,
     /// Quando chegou, em milissegundos desde a época.
     at: i64,
     /// O número da comparação, que liga o resultado à linha dele no histórico.
     serial: u64,
+    /// O texto do item colado (o do jogo não vem: o card manda só o resultado).
+    text: Option<String>,
 }
 
 /// Um item do "Últimos comparados".
@@ -150,6 +189,26 @@ struct Recent {
     from_game: bool,
     at: i64,
     serial: u64,
+    text: Option<String>,
+}
+
+/// As habilidades da build pela conta do PoB2: a build do pedido e a resposta (`None`: calculando).
+#[derive(Debug, Clone)]
+struct SkillsLoad {
+    build: PathBuf,
+    /// Quando a build foi salva (milissegundos): salva de novo no PoB2, a conta é refeita.
+    saved: i64,
+    result: Option<Result<Vec<SkillDps>, Failure>>,
+}
+
+/// O DPS da habilidade escolhida no Guia, pela conta do PoB2: a build e o grupo do pedido e a resposta (`None`:
+/// calculando).
+#[derive(Debug, Clone)]
+struct Live {
+    build: PathBuf,
+    saved: i64,
+    group: u32,
+    numbers: Option<Result<BuildSummary, Failure>>,
 }
 
 /// Por que o resumo não saiu.
@@ -194,6 +253,18 @@ pub struct State {
     picker: bool,
     /// O filtro da lista de builds.
     filter: String,
+    /// O campo do texto do item aberto ("Ver ou escrever o texto").
+    text_open: bool,
+    /// O "Colar e comparar" pediu a área de transferência: o que vier é comparado.
+    run_pasted: bool,
+    /// O texto do item que está no PoB2 agora (o colado), para o "Item testado" enquanto calcula.
+    running_text: Option<String>,
+    /// A lista das habilidades aberta ("Habilidade principal").
+    skill_menu: bool,
+    skills: Option<SkillsLoad>,
+    live: Option<Live>,
+    /// A habilidade escolhida no Guia para cada build (a cópia do `pob.mainSkills` da config).
+    main_skills: BTreeMap<String, i64>,
 }
 
 impl State {
@@ -201,6 +272,7 @@ impl State {
     /// da config: com ela, só o PoB2 de lá; vazia ou sem o PoB2, a procura automática.
     pub fn scan_config(&mut self, config: &config::Pob) {
         self.wanted.clone_from(&config.build_path);
+        self.main_skills.clone_from(&config.main_skills);
         self.scan(&config.pob_path);
     }
 
@@ -290,6 +362,7 @@ impl State {
     pub fn show(&mut self, result: Result<Outcome, comparator::Problem>, from_game: Option<i64>) {
         self.testing = false;
         self.serial += 1;
+        let text = if from_game.is_none() { self.running_text.take() } else { None };
         let at = from_game.unwrap_or_else(crate::progress::now_ms);
         if let Ok(outcome) = &result {
             if !outcome.verdict.slots.is_empty() {
@@ -300,12 +373,12 @@ impl State {
                 });
                 self.history.insert(
                     0,
-                    Recent { outcome: outcome.clone(), from_game: from_game.is_some(), at, serial: self.serial },
+                    Recent { outcome: outcome.clone(), from_game: from_game.is_some(), at, serial: self.serial, text: text.clone() },
                 );
                 self.history.truncate(HISTORY);
             }
         }
-        self.tested = Some(Tested { result, from_game, slot: None, all: false, at, serial: self.serial });
+        self.tested = Some(Tested { result, from_game, slot: None, pane: Pane::Verdict, at, serial: self.serial, text });
     }
 
     /// O resumo da build escolhida, quando ela foi lida.
@@ -337,6 +410,7 @@ impl State {
                 if self.builds.iter().any(|b| b.path == path) {
                     let text = path.to_string_lossy().into_owned();
                     self.picker = false;
+                    self.skill_menu = false;
                     self.chosen = Some(path);
                     self.load_summary();
                     self.wanted.clone_from(&text);
@@ -369,13 +443,14 @@ impl State {
                     return Action::None;
                 }
                 self.testing = true;
+                self.running_text = Some(text.clone());
                 return Action::Compare(text);
             }
             Message::Card(command) => {
                 if let Some(tested) = &mut self.tested {
                     match command {
                         PobCommand::Slot(index) => tested.slot = Some(index),
-                        PobCommand::More => tested.all = !tested.all,
+                        PobCommand::More => tested.pane = Pane::Changes,
                         PobCommand::OpenWindow => {}
                     }
                 }
@@ -385,6 +460,7 @@ impl State {
             Message::Download => return Action::Open(download_url()),
             Message::Picker => {
                 self.picker = !self.picker;
+                self.skill_menu = false;
                 self.filter.clear();
                 false
             }
@@ -394,8 +470,13 @@ impl State {
             }
             Message::Paste => return Action::Paste,
             Message::Pasted(text) => {
-                if let Some(text) = text.filter(|text| !text.trim().is_empty()) {
-                    self.test = text_editor::Content::with_text(&text);
+                let run = std::mem::take(&mut self.run_pasted);
+                let Some(text) = text.filter(|text| !text.trim().is_empty()) else { return Action::None };
+                self.test = text_editor::Content::with_text(&text);
+                if run && !self.testing {
+                    self.testing = true;
+                    self.running_text = Some(text.clone());
+                    return Action::Compare(text);
                 }
                 false
             }
@@ -409,15 +490,131 @@ impl State {
                         result: Ok(recent.outcome.clone()),
                         from_game: recent.from_game.then_some(recent.at),
                         slot: None,
-                        all: false,
+                        pane: Pane::Verdict,
                         at: recent.at,
                         serial: recent.serial,
+                        text: recent.text.clone(),
                     });
+                }
+                false
+            }
+            Message::PasteRun => {
+                if self.testing {
+                    return Action::None;
+                }
+                self.run_pasted = true;
+                return Action::Paste;
+            }
+            Message::ShowText => {
+                self.text_open = !self.text_open;
+                false
+            }
+            Message::Pane(pane) => {
+                if let Some(tested) = &mut self.tested {
+                    tested.pane = pane;
+                }
+                false
+            }
+            Message::SkillMenu => {
+                self.skill_menu = !self.skill_menu;
+                // A lista que falhou pede de novo ao abrir.
+                if self.skills.as_ref().is_some_and(|load| matches!(load.result, Some(Err(_)))) {
+                    self.skills = None;
+                }
+                self.picker = false;
+                false
+            }
+            Message::ClosePopover => {
+                self.skill_menu = false;
+                self.picker = false;
+                false
+            }
+            Message::PickSkill(group) => self.pick_skill(group, config),
+            Message::SkillsLoaded(build, result) => {
+                if let Some(load) = self.skills.as_mut().filter(|load| load.build == build && load.result.is_none()) {
+                    load.result = Some(result);
+                }
+                false
+            }
+            Message::NumbersLoaded(build, group, result) => {
+                if let Some(live) = self.live.as_mut().filter(|live| live.build == build && live.group == group) {
+                    live.numbers = Some(result);
                 }
                 false
             }
         };
         if changed { Action::SaveConfig } else { Action::None }
+    }
+
+    /// Escolhe a habilidade principal da build em uso. A que o PoB2 gravou não fica guardada: escolhê-la é o mesmo que
+    /// "Usar a do PoB2". `true` se a config mudou.
+    fn pick_skill(&mut self, group: Option<u32>, config: &mut config::Pob) -> bool {
+        self.skill_menu = false;
+        // A conta que falhou sai de novo quando o jogador escolhe outra vez.
+        if self.live.as_ref().is_some_and(|live| matches!(live.numbers, Some(Err(_)))) {
+            self.live = None;
+        }
+        let Some(path) = self.chosen.clone() else { return false };
+        let saved = self.summary().map(|build| build.skills.main);
+        let group = group.filter(|group| Some(*group) != saved);
+        let changed = config.set_main_skill(&path.to_string_lossy(), group);
+        self.main_skills.clone_from(&config.main_skills);
+        changed
+    }
+
+    /// Quando a build escolhida foi salva (milissegundos desde a época).
+    fn chosen_saved(&self) -> Option<i64> {
+        let chosen = self.chosen.as_ref()?;
+        self.builds.iter().find(|build| &build.path == chosen).map(BuildFile::modified_ms)
+    }
+
+    /// A habilidade escolhida no Guia para a build em uso, quando ela é outra que a do PoB2 e a build tem esse grupo
+    /// ligado (senão, vale a do PoB2, como no motor).
+    pub fn main_skill(&self) -> Option<u32> {
+        let path = self.chosen.as_ref()?;
+        let group = config::main_skill_in(&self.main_skills, &path.to_string_lossy())?;
+        let skills = &self.summary()?.skills;
+        (group != skills.main && skills.group(group).is_some_and(|g| g.usable())).then_some(group)
+    }
+
+    /// O grupo de gemas que está valendo: o escolhido no Guia ou o que o PoB2 gravou.
+    fn current_skill(&self) -> Option<u32> {
+        self.main_skill().or_else(|| self.summary().map(|build| build.skills.main))
+    }
+
+    /// Os pedidos ao PoB2 que a aba precisa e o app ainda não levou: o DPS da habilidade escolhida no Guia (para a
+    /// faixa) e, com a lista aberta, o DPS de cada habilidade. Cada pedido sai uma vez por build salva; o app só chama
+    /// com a aba à vista, para o PoB2 não abrir à toa.
+    pub fn take_engine_jobs(&mut self) -> Vec<EngineJob> {
+        let Setup::Ready { program, build } = self.setup() else { return Vec::new() };
+        let saved = self.chosen_saved().unwrap_or_default();
+        let main = self.main_skill();
+        let mut jobs = Vec::new();
+        if let Some(group) = main {
+            if !self.live.as_ref().is_some_and(|live| live.build == build && live.group == group && live.saved == saved) {
+                self.live = Some(Live { build: build.clone(), saved, group, numbers: None });
+                jobs.push(EngineJob::Numbers { program: program.clone(), build: build.clone(), main: group });
+            }
+        }
+        if self.skill_menu && !self.skills.as_ref().is_some_and(|load| load.build == build && load.saved == saved) {
+            self.skills = Some(SkillsLoad { build: build.clone(), saved, result: None });
+            jobs.push(EngineJob::Skills { program, build, main });
+        }
+        jobs
+    }
+
+    /// O resumo que a faixa mostra: o da build salva e, com outra habilidade escolhida no Guia, o DPS dela pela conta do
+    /// PoB2, com o estado dessa conta (enquanto ela não volta, a faixa não mostra o DPS da build salva, que é de outra
+    /// habilidade).
+    fn shown_summary(&self) -> Option<(BuildSummary, LiveDps)> {
+        let saved = self.summary()?;
+        let Some(group) = self.main_skill() else { return Some((saved.clone(), LiveDps::Known)) };
+        let live = self.live.as_ref().filter(|live| Some(&live.build) == self.chosen.as_ref() && live.group == group);
+        match live.and_then(|live| live.numbers.as_ref()) {
+            Some(Ok(numbers)) => Some((saved.with_dps(numbers), LiveDps::Known)),
+            Some(Err(_)) => Some((saved.clone(), LiveDps::Failed)),
+            None => Some((saved.clone(), LiveDps::Pending)),
+        }
     }
 
     /// Grava a pasta digitada, se ela tiver o PoB2.
@@ -467,28 +664,33 @@ impl State {
 
     // ───────────────────────── a faixa da build ─────────────────────────
 
-    /// A faixa do topo, a mesma nas duas subabas: a build em uso e os números que o PoB2 gravou nela, as resistências,
-    /// o estado do PoB2 e o "Trocar build", que abre a lista ali mesmo.
-    pub fn strip<'a>(&'a self, theme: Theme, dict: Dictionary, closes_in: Option<u64>) -> Element<'a, Message> {
+    /// A faixa da build, presa no alto das duas subabas numa linha só (o canvas "PoB2 — nova versão, com o espaço do
+    /// Upgrader", 10/12/2026): o nome e a classe, o botão da habilidade principal, os números e o "Trocar build". A
+    /// lista de builds e a das habilidades abrem por cima da bancada ([`State::popover`]).
+    pub fn strip<'a>(&'a self, theme: Theme, dict: Dictionary, game: GameNames, data: &GameData) -> Element<'a, Message> {
         let lang = dict.lang();
         let name = self.build_name().unwrap_or_default();
         let mut who = Column::new()
             .spacing(theme.px(2.0))
-            .push(look::caption(theme, &dict.t("pob.strip.eyebrow"), tk::COPPER))
-            .push(look::heading(theme, widgets::ellipsis(&name, 40), Fs::Xl));
+            .width(Length::Fixed(theme.px(250.0)))
+            .push(look::heading(theme, widgets::ellipsis(&name, 26), Fs::Lg).wrapping(text::Wrapping::None));
+        let mut line = Row::new().spacing(theme.px(28.0)).align_y(Alignment::Center);
         let mut numbers: Element<'a, Message> = Space::new().width(Length::Fill).into();
-        let mut lower = Row::new().spacing(theme.px(10.0)).align_y(Alignment::Center).width(Length::Fill);
+        let mut skill = None;
         match &self.summary {
             Some(Ok(build)) => {
-                who = who.push(look::say(theme, self.who(build, dict), Fs::Sm, tk::MUTED));
-                numbers = container(stat_numbers(theme, dict, lang, build)).width(Length::Fill).into();
-                lower = lower.push(look::caption(theme, &dict.t("pob.res.title"), tk::MUTED));
-                for chip in resist_chips(theme, dict, lang, build) {
-                    lower = lower.push(chip);
+                who = who.push(look::say(theme, who_line(build, dict), Fs::Sm, tk::MUTED).wrapping(text::Wrapping::None));
+                skill = self.skill_button(theme, dict, game, data, build);
+                if let Some((shown, known)) = self.shown_summary() {
+                    numbers = container(stat_numbers(theme, dict, lang, &shown, known)).width(Length::Fill).into();
                 }
             }
             Some(Err(problem)) => who = who.push(look::say(theme, dict.t(problem_key(*problem)), Fs::Sm, tk::DANGER)),
             None => {}
+        }
+        line = line.push(who);
+        if let Some(skill) = skill {
+            line = line.push(skill);
         }
         let change = widgets::action_btn(
             theme,
@@ -496,45 +698,207 @@ impl State {
             Some(dict.t("pob.strip.change")),
             Some(Message::Picker),
         );
-        let top = row![who, numbers, change].spacing(theme.px(32.0)).align_y(Alignment::Center);
-        let lower = row![lower.wrap().vertical_spacing(theme.px(8.0)), self.pob_status(theme, dict, closes_in)]
-            .spacing(theme.px(12.0))
-            .align_y(Alignment::Center);
-        let mut body = Column::new()
-            .spacing(theme.px(12.0))
-            .push(top)
-            .push(widgets::hairline(tk::LINE))
-            .push(lower);
+        line.push(numbers).push(change).into()
+    }
+
+    /// O botão da habilidade principal: o nome da que está valendo, com o ponto quando ela foi escolhida no Guia. `None`
+    /// na build sem grupo de gemas (a antiga, a vazia).
+    fn skill_button<'a>(
+        &self,
+        theme: Theme,
+        dict: Dictionary,
+        game: GameNames,
+        data: &GameData,
+        build: &BuildSummary,
+    ) -> Option<Element<'a, Message>> {
+        let current = self.current_skill()?;
+        let group = build.skills.group(current).or_else(|| build.skills.usable().next())?;
+        let name = skill_name(data, game, dict, group.name(), group.index);
+        let mut label = Row::new()
+            .spacing(theme.px(6.0))
+            .align_y(Alignment::Center)
+            .push(look::say(theme, dict.t("pob.skill.title"), Fs::Sm, tk::MUTED).wrapping(text::Wrapping::None));
+        if self.main_skill().is_some() {
+            label = label.push(look::dot(theme, tk::COPPER_2));
+        }
+        let open = self.skill_menu;
+        let face = row![
+            column![label, look::say(theme, widgets::ellipsis(&name, 20), Fs::Lg, tk::TEXT).wrapping(text::Wrapping::None)]
+                .spacing(theme.px(1.0))
+                .width(Length::Fill),
+            widgets::glyph(theme, if open { Icon::ChevronUp } else { Icon::ChevronDown }, theme.px(14.0), tk::COPPER),
+        ]
+        .spacing(theme.px(10.0))
+        .align_y(Alignment::Center);
+        Some(
+            button(face)
+                .width(Length::Fixed(theme.px(230.0)))
+                .height(Length::Fixed(theme.px(52.0)))
+                .padding(Padding { top: 0.0, right: theme.px(12.0), bottom: 0.0, left: theme.px(14.0) })
+                .on_press(Message::SkillMenu)
+                .style(move |_, status| {
+                    let touch = Touch::of(status);
+                    button::Style {
+                        background: Some(Background::Color(if open { tk::PANEL_2 } else { widgets::veil(touch, 0.04) })),
+                        text_color: tk::TEXT,
+                        border: Border {
+                            color: if open {
+                                tk::COPPER
+                            } else if touch.lit() {
+                                tk::COPPER_DIM
+                            } else {
+                                tk::LINE_2
+                            },
+                            width: 1.0,
+                            radius: Radius::new(tk::RADIUS_SM),
+                        },
+                        ..Default::default()
+                    }
+                })
+                .into(),
+        )
+    }
+
+    /// A faixa de baixo da bancada: as resistências da build e o estado do PoB2 (e o aviso da pasta que sumiu).
+    pub fn foot<'a>(&'a self, theme: Theme, dict: Dictionary, closes_in: Option<u64>) -> Element<'a, Message> {
+        let lang = dict.lang();
+        let mut line = Row::new().spacing(theme.px(10.0)).align_y(Alignment::Center);
+        if let Some(Ok(build)) = &self.summary {
+            line = line.push(look::caption(theme, &dict.t("pob.res.title"), tk::MUTED));
+            for chip in resist_chips(theme, dict, lang, build) {
+                line = line.push(chip);
+            }
+        }
+        line = line.push(Space::new().width(Length::Fill)).push(self.pob_status(theme, dict, closes_in));
+        let mut body = Column::new().spacing(theme.px(6.0)).push(line);
         if let Some(broken) = self.saved_broken.is_some().then(|| home_short(Path::new(&self.saved))) {
             body = body.push(look::say(theme, dict.tp("pob.folder.broken", &[("path", &broken)]), Fs::Sm, tk::WARN));
         }
-        if self.picker {
-            if let Some(install) = self.installs.get(self.install) {
-                body = body.push(self.picker_view(theme, dict, lang, install));
-            }
-        }
-        container(body)
-            .padding(Padding::from([theme.px(16.0), theme.px(20.0)]))
-            .width(Length::Fill)
-            .style(|_| container::Style {
-                background: Some(tk::vertical(tk::PANEL_2, tk::PANEL)),
-                border: Border { color: tk::LINE, width: 1.0, radius: Radius::new(tk::RADIUS) },
-                ..Default::default()
-            })
-            .into()
+        look::band(theme, body)
     }
 
-    /// `Druid · Oracle · nível 92 · salva hoje, 21:40`.
-    fn who(&self, build: &BuildSummary, dict: Dictionary) -> String {
-        let mut parts: Vec<String> = [build.class.clone(), build.ascendancy.clone()].into_iter().filter(|p| !p.is_empty()).collect();
-        if build.level > 0 {
-            parts.push(dict.tp("pob.summary.level", &[("level", &build.level.to_string())]));
+    /// O quadro aberto por cima da bancada, se houver: a lista de builds (à direita, embaixo do "Trocar build") ou a
+    /// das habilidades (embaixo do botão dela). Já vem no lugar; quem desenha põe por cima de tudo, com o clique fora
+    /// fechando ([`Message::ClosePopover`]).
+    pub fn popover<'a>(&'a self, theme: Theme, dict: Dictionary, game: GameNames, data: &GameData) -> Option<Element<'a, Message>> {
+        let top = theme.px(POPOVER_TOP);
+        if self.picker {
+            let install = self.installs.get(self.install)?;
+            let list = look::popover(theme, self.picker_view(theme, dict, dict.lang(), install), 460.0);
+            return Some(
+                container(iced::widget::opaque(list))
+                    .width(Length::Fill)
+                    .align_x(iced::alignment::Horizontal::Right)
+                    .padding(Padding { top, right: theme.px(look::SIDE), bottom: 0.0, left: 0.0 })
+                    .into(),
+            );
         }
-        let file = self.chosen.as_ref().and_then(|path| self.builds.iter().find(|b| &b.path == path));
-        if let Some(file) = file {
-            parts.push(dict.tp("pob.strip.saved", &[("when", &when(file.modified_ms(), dict))]));
+        if self.skill_menu {
+            let list = self.skills_popover(theme, dict, game, data)?;
+            return Some(
+                container(iced::widget::opaque(list))
+                    .width(Length::Fill)
+                    .padding(Padding { top, right: 0.0, bottom: 0.0, left: theme.px(look::LEFT + 250.0 + 28.0 - 10.0) })
+                    .into(),
+            );
         }
-        parts.join(" · ")
+        None
+    }
+
+    /// A lista das habilidades: cada grupo de gemas da build, com o DPS que o PoB2 calcula com ele como principal, a
+    /// que está valendo marcada, e o "Usar a do PoB2".
+    fn skills_popover<'a>(&'a self, theme: Theme, dict: Dictionary, game: GameNames, data: &GameData) -> Option<Element<'a, Message>> {
+        let build = self.summary()?;
+        let skills = &build.skills;
+        let lang = dict.lang();
+        let current = self.current_skill();
+        let load = self.skills.as_ref().filter(|load| Some(&load.build) == self.chosen.as_ref());
+        let answer = load.and_then(|load| load.result.as_ref());
+        let engine = answer.and_then(|result| result.as_ref().ok());
+        let calculating = answer.is_none();
+        let mut list = Column::new().spacing(theme.px(6.0));
+        for group in &skills.groups {
+            let from_engine = engine.and_then(|list| list.iter().find(|skill| skill.index == group.index));
+            let english = from_engine.map(|skill| skill.name.as_str()).filter(|name| !name.is_empty()).unwrap_or(group.name());
+            let usable = from_engine.map_or(group.usable(), |skill| skill.dps.is_some());
+            let on = current == Some(group.index);
+            let mut detail = Vec::new();
+            if !group.enabled {
+                detail.push(dict.t("pob.skill.off"));
+            } else if !usable {
+                detail.push(dict.t("pob.skill.none"));
+            }
+            if group.granted {
+                detail.push(dict.t("pob.skill.granted"));
+            }
+            let (value, color) = match from_engine.map(|skill| (skill.dps, skill.minion)) {
+                Some((Some(dps), minion)) if dps > 0.0 => {
+                    let key = if minion { "pob.skill.minionDps" } else { "pob.skill.dps" };
+                    (dict.tp(key, &[("n", &pob::whole(dps, lang))]), tk::COPPER_2)
+                }
+                Some((Some(_), _)) => (dict.t("pob.skill.noDamage"), tk::MUTED),
+                Some((None, _)) => ("—".to_owned(), tk::MUTED),
+                None if calculating && usable => ("…".to_owned(), tk::MUTED),
+                None => (String::new(), tk::MUTED),
+            };
+            let mut who = Column::new().width(Length::Fill).push(look::say(
+                theme,
+                skill_name(data, game, dict, english, group.index),
+                Fs::Md,
+                if usable { tk::TEXT } else { tk::MUTED },
+            ));
+            if !detail.is_empty() {
+                who = who.push(look::say(theme, detail.join(" · "), Fs::Xs, tk::MUTED));
+            }
+            let mut face = Row::new()
+                .spacing(theme.px(12.0))
+                .align_y(Alignment::Center)
+                .push(who)
+                .push(look::say(theme, value, Fs::Md, color));
+            if on {
+                face = face.push(widgets::state_pill(theme, dict.t("pob.skill.inUse"), Fs::Xs, tk::COPPER_2));
+            }
+            list = list.push(if usable {
+                look::choice(theme, face, on, Message::PickSkill(Some(group.index)))
+            } else {
+                container(face).padding(Padding::from([theme.px(6.0), theme.px(10.0)])).width(Length::Fill).into()
+            });
+        }
+        let saved = skills
+            .saved_main()
+            .map(|group| skill_name(data, game, dict, group.name(), group.index))
+            .unwrap_or_else(|| "—".to_owned());
+        let status = match answer {
+            None => dict.t("pob.skill.calc"),
+            Some(Err(_)) => dict.t("pob.skill.failed"),
+            Some(Ok(_)) => dict.t("pob.skill.note"),
+        };
+        let reset = widgets::small_btn_maybe(theme, dict.t("pob.skill.reset"), self.main_skill().is_some().then_some(Message::PickSkill(None)), false);
+        let body = column![
+            row![
+                look::heading(theme, dict.t("pob.skill.title"), Fs::Lg).width(Length::Fill),
+                look::say(theme, counted(dict, "pob.skill.count", skills.groups.len()), Fs::Sm, tk::MUTED),
+            ]
+            .spacing(theme.px(12.0))
+            .align_y(Alignment::Center),
+            look::say(theme, dict.t("pob.skill.intro"), Fs::Sm, tk::TEXT_2),
+            container(
+                iced::widget::scrollable(list)
+                    .direction(widgets::slim_bar())
+                    .style(widgets::slim_rail),
+            )
+            .max_height(theme.px(380.0)),
+            widgets::hairline(tk::LINE),
+            row![
+                look::say(theme, format!("{} {status}", dict.tp("pob.skill.saved", &[("skill", &saved)])), Fs::Xs, tk::MUTED)
+                    .width(Length::Fill),
+                reset,
+            ]
+            .spacing(theme.px(12.0))
+            .align_y(Alignment::Center),
+        ]
+        .spacing(theme.px(10.0));
+        Some(look::popover(theme, body, 540.0))
     }
 
     /// O PoB2 da faixa: a versão (com o aviso quando não é a testada) e se ele está aberto.
@@ -620,7 +984,7 @@ impl State {
                 .spacing(theme.px(10.0))
                 .align_y(Alignment::Center),
             );
-        look::inset(theme, body).padding(Padding::from([theme.px(16.0), theme.px(16.0)])).into()
+        body.into()
     }
 
     /// Uma build da lista: a data, o nome, a pasta dentro de Builds e o "usando".
@@ -733,57 +1097,67 @@ impl State {
 
     // ───────────────────────── o Comparar ─────────────────────────
 
-    /// A subaba Comparar: o "Testar um item" à esquerda (a tecla, o campo, o histórico) e o resultado à direita.
+    /// A subaba Comparar em três colunas, como a bancada do Craft: o "Testar um item" à esquerda, o item testado no
+    /// meio (com o que sai da build e onde equipar) e o veredito à direita, com as diferenças numa aba ao lado.
     pub fn view<'a>(&'a self, scene: View<'a>) -> Element<'a, Message> {
+        let theme = scene.theme;
         row![
-            container(self.test_block(&scene)).width(Length::FillPortion(1)),
-            container(self.result_block(&scene)).width(Length::FillPortion(1)),
+            container(self.test_column(&scene)).width(Length::Fixed(theme.px(look::LEFT_COLUMN))).height(Length::Fill),
+            container(self.item_column(&scene)).width(Length::Fill).height(Length::Fill),
+            container(self.verdict_column(&scene)).width(Length::Fixed(theme.px(look::RIGHT_COLUMN))).height(Length::Fill),
         ]
-        .spacing(scene.theme.px(16.0))
-        .align_y(Alignment::Start)
+        .spacing(theme.px(16.0))
+        .height(Length::Fill)
         .into()
     }
 
-    /// O "Testar um item": a tecla do jogo, o campo para colar, os botões e os últimos comparados.
-    fn test_block<'a>(&'a self, scene: &View<'a>) -> Element<'a, Message> {
+    /// O "Testar um item": a tecla do jogo, o "Colar e comparar", o campo do texto (fechado até pedirem) e os últimos
+    /// comparados.
+    fn test_column<'a>(&'a self, scene: &View<'a>) -> Element<'a, Message> {
         let View { theme, dict, game, key, data, .. } = *scene;
-        let tip: Element<'a, Message> = if key.is_empty() {
-            row![
-                widgets::glyph(theme, Icon::Info, theme.px(16.0), tk::MUTED),
-                look::say(theme, dict.t("pob.test.tip.nokey"), Fs::Sm, tk::TEXT_2).width(Length::Fill),
-            ]
-            .spacing(theme.px(12.0))
+        let mut head = Row::new()
+            .spacing(theme.px(10.0))
             .align_y(Alignment::Center)
-            .into()
-        } else {
-            row![
-                widgets::keycap(theme, key.to_owned(), Fs::Sm, true),
-                look::say(theme, dict.t("pob.test.tip"), Fs::Sm, tk::TEXT_2).width(Length::Fill),
-            ]
-            .spacing(theme.px(14.0))
-            .align_y(Alignment::Center)
-            .into()
-        };
-        let field = column![
-            look::say(theme, dict.t("pob.test.paste"), Fs::Sm, tk::MUTED),
-            widgets::area(theme, &self.test, 230.0, Message::Test),
-        ]
-        .spacing(theme.px(6.0));
-        let ready = !self.testing && !self.test.text().trim().is_empty();
-        let mut run = widgets::btn(theme, dict.t("pob.test.run"), Message::Run, true);
-        if !ready {
-            run = run.on_press_maybe(None);
+            .push(look::column_title(theme, &dict.t("pob.test.title")))
+            .push(Space::new().width(Length::Fill));
+        if !key.is_empty() {
+            head = head.push(widgets::keycap(theme, key.to_owned(), Fs::Sm, true));
         }
-        let buttons = row![
-            widgets::btn(theme, dict.t("pob.test.pasteBtn"), Message::Paste, false),
-            widgets::link(theme, dict.t("pob.test.clear"), Message::Clear),
-            Space::new().width(Length::Fill),
-            run,
-        ]
-        .spacing(theme.px(12.0))
-        .align_y(Alignment::Center);
-        let mut body = column![look::heading(theme, dict.t("pob.test.title"), Fs::Xl), look::inset(theme, tip), field, buttons]
-            .spacing(theme.px(14.0));
+        let how = if key.is_empty() { dict.t("pob.test.how.nokey") } else { dict.tp("pob.test.how", &[("key", key)]) };
+        let go = widgets::wide_btn(theme, Icon::Copy, dict.t("pob.test.pasteRun"), (!self.testing).then_some(Message::PasteRun), true);
+        let toggle = button(
+            row![
+                look::say(theme, dict.t("pob.test.showText"), Fs::Sm, tk::TEXT_2),
+                widgets::glyph(theme, if self.text_open { Icon::ChevronUp } else { Icon::ChevronDown }, theme.px(12.0), tk::MUTED),
+            ]
+            .spacing(theme.px(6.0))
+            .align_y(Alignment::Center),
+        )
+        .padding(0)
+        .on_press(Message::ShowText)
+        .style(|_, _| button::Style { background: None, text_color: tk::TEXT_2, ..Default::default() });
+        let mut body = Column::new()
+            .spacing(theme.px(12.0))
+            .push(look::say(theme, how, Fs::Md, tk::TEXT_2))
+            .push(go)
+            .push(toggle);
+        if self.text_open {
+            let ready = !self.testing && !self.test.text().trim().is_empty();
+            body = body.push(
+                column![
+                    look::say(theme, dict.t("pob.test.paste"), Fs::Sm, tk::MUTED),
+                    widgets::area(theme, &self.test, 190.0, Message::Test),
+                    row![
+                        widgets::link(theme, dict.t("pob.test.clear"), Message::Clear),
+                        Space::new().width(Length::Fill),
+                        widgets::small_btn_maybe(theme, dict.t("pob.test.run"), ready.then_some(Message::Run), false),
+                    ]
+                    .spacing(theme.px(10.0))
+                    .align_y(Alignment::Center),
+                ]
+                .spacing(theme.px(6.0)),
+            );
+        }
         if !self.history.is_empty() {
             let mut list = Column::new()
                 .spacing(theme.px(6.0))
@@ -796,126 +1170,104 @@ impl State {
                 .push(widgets::hairline(tk::LINE))
                 .push(list.push(look::say(theme, dict.t("pob.recent.note"), Fs::Xs, tk::MUTED)));
         }
-        look::block(theme, body, false)
+        look::frame(theme, head, look::scroll(theme, body), None)
     }
 
-    /// O resultado: calculando, vazio, o problema ou o veredito.
-    fn result_block<'a>(&'a self, scene: &View<'a>) -> Element<'a, Message> {
-        let View { theme, dict, pace, key, closes_in, .. } = *scene;
+    /// O item testado: o texto colado como item (ou a figura e o nome, quando veio do jogo), o que sai da build e,
+    /// embaixo, onde equipar.
+    fn item_column<'a>(&'a self, scene: &View<'a>) -> Element<'a, Message> {
+        let View { theme, dict, game, key, data, pace, .. } = *scene;
+        let lang = dict.lang();
         let mut head = Row::new()
             .spacing(theme.px(12.0))
             .align_y(Alignment::Center)
-            .push(look::heading(theme, dict.t("pob.result.title"), Fs::Xl).width(Length::Fill));
+            .push(look::column_title(theme, &dict.t("pob.item.title")))
+            .push(Space::new().width(Length::Fill));
         if let (Some(tested), false) = (&self.tested, self.testing) {
             let origin = if tested.from_game.is_some() { game_origin(dict, key) } else { dict.t("pob.result.pasted") };
-            let when = dict.tp("pob.result.when", &[("time", &comparator::clock(tested.at)), ("origin", &origin)]);
+            let when = dict.tp("pob.result.when", &[("time", &when(tested.at, dict)), ("origin", &origin)]);
             head = head.push(look::say(theme, when, Fs::Sm, tk::MUTED));
         }
-        let body: Element<'a, Message> = if self.testing {
-            let detail = match closes_in {
-                Some(_) => dict.t("pob.card.loading"),
-                None => dict.tp("pob.card.opening", &[("s", &comparator::OPENING_SECONDS.to_string())]),
+        // Enquanto o PoB2 calcula, o item que está indo para ele.
+        if self.testing {
+            let body: Element<'a, Message> = match self.running_text.as_deref() {
+                Some(text) => look::item_box(theme, text, pasted_art(data, text)),
+                None => Space::new().into(),
             };
-            container(
-                column![
-                    look::caption(theme, &dict.t("pob.result.calc"), tk::COPPER),
-                    look::say(theme, detail, Fs::Md, tk::TEXT),
-                    ornaments::sweep(pace, motion::key(self.serial ^ 0x5a17), theme.px(3.0)),
-                ]
-                .spacing(theme.px(12.0)),
-            )
-            .padding(Padding::from([theme.px(22.0), theme.px(20.0)]))
-            .width(Length::Fill)
-            .style(|_| container::Style {
-                background: Some(Background::Color(tk::PANEL_2)),
-                border: Border { color: tk::COPPER_DIM, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
-                ..Default::default()
-            })
-            .into()
-        } else {
-            match &self.tested {
-                None => empty_result(theme, dict, key),
-                Some(tested) => match &tested.result {
-                    Ok(outcome) if !outcome.verdict.slots.is_empty() => self.verdict_block(scene, outcome, tested),
-                    Ok(_) => pob_card::state_view(
-                        theme,
-                        pace,
-                        0,
-                        &pob_card::StateView {
-                            title: dict.t("pob.card.noSlot"),
-                            detail: Vec::new(),
-                            tone: pob_card::Tone::Warn,
-                            busy: false,
-                            open_window: None,
-                        },
-                        Message::Card,
-                    ),
-                    Err(problem) => {
-                        pob_card::state_view(theme, pace, 0, &comparator::problem_view(problem, dict, false), Message::Card)
-                    }
-                },
+            return look::frame(theme, head, look::scroll(theme, body), None);
+        }
+        let Some(tested) = &self.tested else {
+            return look::frame(theme, head, empty_result(theme, dict, key), None);
+        };
+        let outcome = match &tested.result {
+            Ok(outcome) if !outcome.verdict.slots.is_empty() => outcome,
+            Ok(_) => {
+                let state = pob_card::StateView {
+                    title: dict.t("pob.card.noSlot"),
+                    detail: Vec::new(),
+                    tone: pob_card::Tone::Warn,
+                    busy: false,
+                    open_window: None,
+                };
+                return look::frame(theme, head, look::scroll(theme, pob_card::state_view(theme, pace, 0, &state, Message::Card)), None);
+            }
+            Err(problem) => {
+                let state = comparator::problem_view(problem, dict, false);
+                return look::frame(theme, head, look::scroll(theme, pob_card::state_view(theme, pace, 0, &state, Message::Card)), None);
             }
         };
-        look::block(theme, column![head, body].spacing(theme.px(14.0)), false)
-    }
-
-    /// O veredito na aba: a faixa, o item com a figura e o que ele substitui, os slots, os alertas, o DPS e o EHP em
-    /// destaque, o que mais muda e o "Buscar upgrade".
-    fn verdict_block<'a>(&'a self, scene: &View<'a>, outcome: &'a Outcome, tested: &Tested) -> Element<'a, Message> {
-        let View { theme, dict, game, data, .. } = *scene;
-        let lang = dict.lang();
         let shown = tested.slot.or(outcome.verdict.best).unwrap_or(0).min(outcome.verdict.slots.len() - 1);
         let current = &outcome.verdict.slots[shown];
-        let v = comparator::tab_verdict_view(outcome, shown, tested.all, dict, game, lang);
-        let tone = pob_card::color(v.tone);
-        let mut out = Column::new().spacing(theme.px(14.0));
-        out = out.push(pob_card::tinted(
-            column![
-                look::caption(theme, &v.heading, tone),
-                row![
-                    text(v.band.clone()).font(tk::title_font()).size(theme.fs(Fs::X2l)).color(tone),
-                    look::say(theme, v.reason.clone(), Fs::Md, tk::TEXT_2).width(Length::Fill),
-                ]
-                .spacing(theme.px(14.0))
-                .align_y(Alignment::Center),
-            ]
-            .spacing(theme.px(2.0)),
-            tone,
-            1.0,
-        ));
-
         let item = &outcome.comparison.item;
         let icon = look::item_icon(data, &item.name, &item.base, &item.rarity);
-        let title = if item.name.is_empty() { item.base.clone() } else { item.name.clone() };
-        let mut info = Column::new().spacing(theme.px(2.0)).width(Length::Fill).push(
-            text(title)
-                .font(tk::title_font())
-                .size(theme.fs(Fs::Xl))
-                .color(price::rarity_color(&look::rarity_word(&item.rarity))),
-        );
-        if !item.base.is_empty() && item.base != item.name {
-            info = info.push(look::say(theme, item.base.clone(), Fs::Sm, tk::MUTED));
-        }
-        info = info.push(match current.replacing.as_deref().filter(|name| !name.is_empty()) {
+        let mut body = Column::new().spacing(theme.px(16.0));
+        body = body.push(match tested.text.as_deref() {
+            Some(text) => look::item_box(theme, text, icon),
+            None => {
+                let title = if item.name.is_empty() { item.base.clone() } else { item.name.clone() };
+                let mut info = Column::new().spacing(theme.px(2.0)).width(Length::Fill).push(
+                    text(title)
+                        .font(tk::title_font())
+                        .size(theme.fs(Fs::Xl))
+                        .color(price::rarity_color(&look::rarity_word(&item.rarity))),
+                );
+                if !item.base.is_empty() && item.base != item.name {
+                    info = info.push(look::say(theme, item.base.clone(), Fs::Sm, tk::MUTED));
+                }
+                if tested.from_game.is_some() {
+                    info = info.push(look::say(theme, dict.t("pob.item.fromGame"), Fs::Sm, tk::MUTED));
+                }
+                row![look::framed(theme, icon, 92.0, 76.0), info].spacing(theme.px(16.0)).align_y(Alignment::Center).into()
+            }
+        });
+
+        // O que sai: o item que a build usa hoje no slot mostrado.
+        let slot = pob::slot_name(&current.slot, game);
+        let mut out = Row::new().spacing(theme.px(12.0)).align_y(Alignment::Center);
+        match current.replacing.as_deref().filter(|name| !name.is_empty()) {
             Some(name) => {
                 let worn = self
                     .summary()
                     .and_then(|build| build.item(&current.slot).or_else(|| build.item(menu_slot(&current.slot))))
                     .filter(|worn| worn.name == name);
-                let mut line = Row::new()
-                    .spacing(theme.px(6.0))
-                    .align_y(Alignment::Center)
-                    .push(look::say(theme, dict.t("pob.result.replaces"), Fs::Sm, tk::MUTED));
-                if let Some(handle) = worn.and_then(|worn| look::item_icon(data, &worn.name, &worn.base, &worn.rarity)) {
-                    line = line.push(look::picture(theme, Some(handle), 24.0));
-                }
-                Element::from(line.push(look::say(theme, name.to_owned(), Fs::Sm, tk::TEXT_2)))
+                let handle = worn.and_then(|worn| look::item_icon(data, &worn.name, &worn.base, &worn.rarity));
+                let color = worn.map_or(tk::TEXT_2, |worn| price::rarity_color(&look::rarity_word(&worn.rarity)));
+                out = out.push(look::framed(theme, handle, 48.0, 40.0)).push(
+                    column![
+                        look::say(theme, name.to_owned(), Fs::Md, color),
+                        look::say(theme, dict.tp("pob.item.worn", &[("slot", &slot)]), Fs::Sm, tk::MUTED),
+                    ]
+                    .spacing(theme.px(2.0)),
+                );
             }
-            None => look::say(theme, dict.t("pob.card.emptySlot"), Fs::Sm, tk::MUTED).into(),
-        });
-        out = out.push(row![look::framed(theme, icon, 92.0, 76.0), info].spacing(theme.px(16.0)).align_y(Alignment::Center));
+            None => out = out.push(look::say(theme, format!("{slot} · {}", dict.t("pob.card.emptySlot")), Fs::Md, tk::MUTED)),
+        }
+        body = body.push(
+            look::inset(theme, column![look::caption(theme, &dict.t("pob.item.out"), tk::MUTED), out].spacing(theme.px(8.0))),
+        );
 
-        if !v.slots.is_empty() {
+        let v = comparator::tab_verdict_view(outcome, shown, false, dict, game, lang);
+        let foot = (!v.slots.is_empty()).then(|| {
             let mut pills = Row::new()
                 .spacing(theme.px(8.0))
                 .align_y(Alignment::Center)
@@ -923,71 +1275,76 @@ impl State {
             for slot in &v.slots {
                 pills = pills.push(slot_pill(theme, slot));
             }
-            out = out.push(pills.wrap().vertical_spacing(theme.px(8.0)));
-        }
-        for (alert, line) in &v.alerts {
-            let color = pob_card::color(*alert);
-            let icon = if *alert == pob_card::Tone::Danger { Icon::Danger } else { Icon::Info };
-            out = out.push(pob_card::tinted(
-                row![
-                    widgets::glyph(theme, icon, theme.px(15.0), color),
-                    look::say(theme, line.clone(), Fs::Sm, tk::TEXT).width(Length::Fill),
-                ]
-                .spacing(theme.px(8.0))
-                .align_y(Alignment::Center),
-                color,
-                0.8,
-            ));
-        }
-        let heads = comparator::headlines(outcome, shown, dict, lang);
-        if !heads.is_empty() {
-            let mut tiles = Row::new().spacing(theme.px(10.0));
-            for head in heads {
-                let color = pob_card::color(head.tone);
-                let mut value = Row::new().spacing(theme.px(8.0)).align_y(Alignment::Center);
-                if let Some(up) = head.up {
-                    value = value.push(widgets::delta_mark(theme, up, color));
-                }
-                value = value.push(text(head.delta).font(tk::title_font()).size(theme.fs(Fs::Xl)).color(color));
-                tiles = tiles.push(
-                    look::inset(
-                        theme,
-                        column![
-                            look::say(theme, head.label, Fs::Sm, tk::MUTED),
-                            value,
-                            look::say(theme, head.span, Fs::Sm, tk::MUTED),
-                        ]
-                        .spacing(theme.px(2.0)),
-                    )
-                    .width(Length::FillPortion(1)),
-                );
-            }
-            out = out.push(tiles);
-        }
-        if !v.rows.is_empty() {
-            out = out.push(changes_table(theme, dict, &v));
-        }
-        if let Some(more) = &v.more {
-            out = out.push(widgets::accent_link(theme, more.clone(), Message::Card(PobCommand::More)));
-        }
-        for note in &v.notes {
-            out = out.push(look::say(theme, note.clone(), Fs::Xs, tk::MUTED));
-        }
-        out.push(widgets::hairline(tk::LINE))
-            .push(
-                row![
-                    widgets::btn(
-                        theme,
-                        dict.tp("pob.test.upgrade", &[("slot", &pob::slot_name(&current.slot, game))]),
-                        Message::Upgrade(current.slot.clone()),
-                        false,
-                    ),
-                    look::say(theme, comparator::tab_stamp(outcome, dict), Fs::Sm, tk::MUTED).width(Length::Fill),
+            Element::from(pills.wrap().vertical_spacing(theme.px(8.0)))
+        });
+        look::frame(theme, head, look::scroll(theme, body), foot)
+    }
+
+    /// A coluna do veredito: as abas Veredito e Diferenças, o veredito (a faixa, os alertas, o DPS e o EHP, o que mais
+    /// muda) ou a tabela inteira, e o "Buscar upgrade" embaixo.
+    fn verdict_column<'a>(&'a self, scene: &View<'a>) -> Element<'a, Message> {
+        let View { theme, dict, pace, game, closes_in, .. } = *scene;
+        let lang = dict.lang();
+        let ready = self
+            .tested
+            .as_ref()
+            .filter(|_| !self.testing)
+            .and_then(|tested| match &tested.result {
+                Ok(outcome) if !outcome.verdict.slots.is_empty() => Some((tested, outcome)),
+                _ => None,
+            });
+        let Some((tested, outcome)) = ready else {
+            let head = look::column_title(theme, &dict.t("pob.verdict.title"));
+            let body: Element<'a, Message> = if self.testing {
+                let detail = match closes_in {
+                    Some(_) => dict.t("pob.card.loading"),
+                    None => dict.tp("pob.card.opening", &[("s", &comparator::OPENING_SECONDS.to_string())]),
+                };
+                column![
+                    look::caption(theme, &dict.t("pob.result.calc"), tk::COPPER),
+                    look::say(theme, detail, Fs::Md, tk::TEXT),
+                    ornaments::sweep(pace, motion::key(self.serial ^ 0x5a17), theme.px(3.0)),
                 ]
                 .spacing(theme.px(12.0))
-                .align_y(Alignment::Center),
-            )
-            .into()
+                .into()
+            } else {
+                look::say(theme, dict.t("pob.verdict.empty"), Fs::Md, tk::MUTED).into()
+            };
+            return look::frame(theme, head, look::scroll(theme, body), None);
+        };
+        let shown = tested.slot.or(outcome.verdict.best).unwrap_or(0).min(outcome.verdict.slots.len() - 1);
+        let current = &outcome.verdict.slots[shown];
+        let all = comparator::tab_verdict_view(outcome, shown, true, dict, game, lang);
+        let tabs = vec![
+            (dict.t("pob.verdict.title"), Message::Pane(Pane::Verdict)),
+            (dict.tp("pob.verdict.changes", &[("n", &all.rows.len().to_string())]), Message::Pane(Pane::Changes)),
+        ];
+        let head = look::column_tabs(theme, pace, tabs, usize::from(tested.pane == Pane::Changes));
+        let body: Element<'a, Message> = match tested.pane {
+            Pane::Changes => {
+                if all.rows.is_empty() {
+                    look::say(theme, dict.t("pob.verdict.noChanges"), Fs::Md, tk::MUTED).into()
+                } else {
+                    changes_table(theme, dict, &all)
+                }
+            }
+            Pane::Verdict => {
+                let v = comparator::tab_verdict_view(outcome, shown, false, dict, game, lang);
+                verdict_pane(theme, dict, outcome, shown, &v)
+            }
+        };
+        let foot = column![
+            widgets::wide_btn(
+                theme,
+                Icon::Search,
+                dict.tp("pob.test.upgrade", &[("slot", &pob::slot_name(&current.slot, game))]),
+                Some(Message::Upgrade(current.slot.clone())),
+                false,
+            ),
+            look::say(theme, comparator::tab_stamp(outcome, dict), Fs::Xs, tk::MUTED),
+        ]
+        .spacing(theme.px(8.0));
+        look::frame(theme, head, look::scroll(theme, body), Some(foot.into()))
     }
 }
 
@@ -1081,21 +1438,33 @@ pub(crate) fn version_text(dict: Dictionary, install: &PobInstall) -> String {
     }
 }
 
-/// Os números que o PoB2 gravou na build: o dano e o EHP no cobre, o resto na cor dos títulos.
-fn stat_numbers<'a>(theme: Theme, dict: Dictionary, lang: UiLang, build: &BuildSummary) -> Element<'a, Message> {
-    let stat = |label: String, value: f64, color: Color| -> Element<'a, Message> {
-        column![look::say(theme, label, Fs::Sm, tk::MUTED), look::say(theme, pob::whole(value, lang), Fs::Lg, color)].into()
+/// Os números da build: o dano e o EHP no cobre, o resto na cor dos títulos. O DPS da habilidade escolhida no Guia vem
+/// com reticências enquanto o PoB2 calcula, e com um traço se a conta falhou.
+fn stat_numbers<'a>(theme: Theme, dict: Dictionary, lang: UiLang, build: &BuildSummary, dps: LiveDps) -> Element<'a, Message> {
+    let stat = |label: String, value: String, color: Color| -> Element<'a, Message> {
+        column![
+            look::say(theme, label, Fs::Sm, tk::MUTED).wrapping(text::Wrapping::None),
+            look::say(theme, value, Fs::Lg, color).wrapping(text::Wrapping::None),
+        ]
+        .into()
     };
-    let mut line = Row::new().spacing(theme.px(24.0));
-    for dps in build.dps() {
-        line = line.push(stat(dict.t(if dps.minion { "pob.stat.minionDps" } else { "pob.stat.dps" }), dps.value, tk::COPPER_2));
+    let mut line = Row::new().spacing(theme.px(22.0));
+    match dps {
+        LiveDps::Known => {
+            for dps in build.dps() {
+                let label = dict.t(if dps.minion { "pob.stat.minionDps" } else { "pob.stat.dps" });
+                line = line.push(stat(label, pob::whole(dps.value, lang), tk::COPPER_2));
+            }
+        }
+        LiveDps::Pending => line = line.push(stat(dict.t("pob.stat.dps"), "…".to_owned(), tk::MUTED)),
+        LiveDps::Failed => line = line.push(stat(dict.t("pob.stat.dps"), "—".to_owned(), tk::MUTED)),
     }
     if let Some(ehp) = build.player("TotalEHP") {
-        line = line.push(stat(dict.t("pob.stat.ehp"), ehp, tk::COPPER_2));
+        line = line.push(stat(dict.t("pob.stat.ehp"), pob::whole(ehp, lang), tk::COPPER_2));
     }
     for (key, label) in [("Life", "pob.stat.life"), ("EnergyShield", "pob.stat.es"), ("Mana", "pob.stat.mana"), ("Spirit", "pob.stat.spirit")] {
         if let Some(value) = build.player(key) {
-            line = line.push(stat(dict.t(label), value, tk::TITLE));
+            line = line.push(stat(dict.t(label), pob::whole(value, lang), tk::TITLE));
         }
     }
     line.wrap().vertical_spacing(theme.px(10.0)).into()
@@ -1153,18 +1522,17 @@ fn recent_line<'a>(
         detail.push(pob::slot_name(&best.slot, game));
     }
     detail.push(origin);
+    detail.push(comparator::clock(recent.at));
     let mut line = Row::new()
-        .spacing(theme.px(12.0))
+        .spacing(theme.px(10.0))
         .align_y(Alignment::Center)
-        .push(look::say(theme, comparator::clock(recent.at), Fs::Xs, tk::MUTED).width(Length::Fixed(theme.px(44.0))))
         .push(look::picture(theme, look::item_icon(data, &item.name, &item.base, &item.rarity), 32.0))
         .push(
-            row![
-                look::say(theme, widgets::ellipsis(&name, 32), Fs::Md, tk::TEXT),
-                look::say(theme, format!("· {}", detail.join(" · ")), Fs::Sm, tk::MUTED),
+            column![
+                look::say(theme, widgets::ellipsis(&name, 22), Fs::Md, tk::TEXT).wrapping(text::Wrapping::None),
+                look::say(theme, detail.join(" · "), Fs::Xs, tk::MUTED),
             ]
-            .spacing(theme.px(6.0))
-            .align_y(Alignment::Center)
+            .spacing(theme.px(1.0))
             .width(Length::Fill),
         );
     if let Some(best) = best {
@@ -1183,7 +1551,7 @@ fn game_origin(dict: Dictionary, key: &str) -> String {
     }
 }
 
-/// O resultado antes da primeira comparação: o que fazer para ver um veredito aqui.
+/// O meio antes da primeira comparação: o que fazer para ver um item aqui.
 fn empty_result<'a>(theme: Theme, dict: Dictionary, key: &str) -> Element<'a, Message> {
     let detail = if key.is_empty() {
         dict.t("pob.result.empty.nokey")
@@ -1200,13 +1568,11 @@ fn empty_result<'a>(theme: Theme, dict: Dictionary, key: &str) -> Element<'a, Me
         .align_x(Alignment::Center)
         .max_width(theme.px(400.0)),
     )
-    .padding(Padding::from([theme.px(64.0), theme.px(24.0)]))
+    .padding(Padding::from([theme.px(24.0), theme.px(24.0)]))
     .width(Length::Fill)
+    .height(Length::Fill)
     .center_x(Length::Fill)
-    .style(|_| container::Style {
-        border: Border { color: tk::LINE_2, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
-        ..Default::default()
-    })
+    .center_y(Length::Fill)
     .into()
 }
 
@@ -1250,20 +1616,20 @@ fn slot_pill<'a>(theme: Theme, slot: &SlotLine) -> Element<'a, Message> {
 fn changes_table<'a>(theme: Theme, dict: Dictionary, v: &VerdictView) -> Element<'a, Message> {
     let cols = |a: Element<'a, Message>, b: Element<'a, Message>, c: Element<'a, Message>| {
         row![
-            container(a).width(Length::FillPortion(46)),
-            container(b).width(Length::FillPortion(30)).align_x(iced::alignment::Horizontal::Right),
-            container(c).width(Length::FillPortion(24)).align_x(iced::alignment::Horizontal::Right),
+            container(a).width(Length::Fill),
+            container(b).align_x(iced::alignment::Horizontal::Right),
+            container(c).width(Length::Fixed(theme.px(58.0))).align_x(iced::alignment::Horizontal::Right),
         ]
         .spacing(theme.px(10.0))
         .align_y(Alignment::Center)
     };
-    let cell = Padding::from([theme.px(7.0), theme.px(10.0)]);
+    let cell = Padding::from([theme.px(7.0), theme.px(4.0)]);
     let mut table = Column::new()
         .push(
             container(cols(
                 look::caption(theme, &v.changes_title, tk::MUTED),
-                look::say(theme, dict.t("pob.result.beforeAfter"), Fs::Sm, tk::MUTED).into(),
-                look::say(theme, dict.t("pob.result.diff"), Fs::Sm, tk::MUTED).into(),
+                look::say(theme, dict.t("pob.result.beforeAfter"), Fs::Sm, tk::MUTED).wrapping(text::Wrapping::None).into(),
+                look::say(theme, dict.t("pob.result.diff"), Fs::Sm, tk::MUTED).wrapping(text::Wrapping::None).into(),
             ))
             .padding(cell),
         )
@@ -1279,8 +1645,10 @@ fn changes_table<'a>(theme: Theme, dict: Dictionary, v: &VerdictView) -> Element
         table = table.push(
             container(cols(
                 label.into(),
-                look::say(theme, format!("{} → {}", change.before, change.after), Fs::Md, tk::TEXT).into(),
-                look::say(theme, change.delta.clone(), Fs::Md, pob_card::color(change.tone)).into(),
+                look::say(theme, format!("{} → {}", change.before, change.after), Fs::Md, tk::TEXT)
+                    .wrapping(text::Wrapping::None)
+                    .into(),
+                look::say(theme, change.delta.clone(), Fs::Md, pob_card::color(change.tone)).wrapping(text::Wrapping::None).into(),
             ))
             .padding(cell),
         );
@@ -1289,6 +1657,115 @@ fn changes_table<'a>(theme: Theme, dict: Dictionary, v: &VerdictView) -> Element
         }
     }
     table.into()
+}
+
+/// O DPS da faixa com a habilidade escolhida no Guia: já calculado (ou o da build salva), calculando, ou a conta falhou.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LiveDps {
+    Known,
+    Pending,
+    Failed,
+}
+
+/// Onde os quadros que abrem por cima da bancada começam: logo abaixo da faixa da build (a linha das subabas e a
+/// faixa, em pixels do desenho).
+const POPOVER_TOP: f32 = 126.0;
+
+/// `Druid · Oracle · nível 96`.
+fn who_line(build: &BuildSummary, dict: Dictionary) -> String {
+    let mut parts: Vec<String> = [build.class.clone(), build.ascendancy.clone()].into_iter().filter(|p| !p.is_empty()).collect();
+    if build.level > 0 {
+        parts.push(dict.tp("pob.summary.level", &[("level", &build.level.to_string())]));
+    }
+    parts.join(" · ")
+}
+
+/// O nome de uma habilidade no idioma do jogo: o PoB2 grava em inglês, o PoE2DB dá o português. O grupo sem nome
+/// (sem gema ativa e sem rótulo) vira "Grupo N".
+fn skill_name(data: &GameData, game: GameNames, dict: Dictionary, english: &str, index: u32) -> String {
+    if english.is_empty() {
+        return dict.tp("pob.skill.group", &[("n", &index.to_string())]);
+    }
+    match game {
+        GameNames::Pt => data.pt_name(english, Some(NameKind::Bases)).unwrap_or(english).to_owned(),
+        GameNames::En => english.to_owned(),
+    }
+}
+
+/// A figura do item colado, pelo cabeçalho do texto (em inglês; o colado em português fica sem figura).
+fn pasted_art(data: &GameData, item_text: &str) -> Option<iced::widget::image::Handle> {
+    let head = gde_core::pob::upgrade::ItemHead::read(item_text);
+    look::item_icon(data, &head.name, head.base.as_deref().unwrap_or_default(), &head.rarity)
+}
+
+/// O veredito na coluna da direita: a faixa na cor dele, os alertas, o DPS e o EHP em destaque, o que mais muda e o
+/// "Todas as diferenças", que abre a outra aba.
+fn verdict_pane<'a>(theme: Theme, dict: Dictionary, outcome: &Outcome, shown: usize, v: &VerdictView) -> Element<'a, Message> {
+    let lang = dict.lang();
+    let tone = pob_card::color(v.tone);
+    let mut out = Column::new().spacing(theme.px(14.0)).push(pob_card::tinted(
+        column![
+            look::caption(theme, &v.heading, tone),
+            row![
+                text(v.band.clone()).font(tk::title_font()).size(theme.fs(Fs::X2l)).color(tone),
+                look::say(theme, v.reason.clone(), Fs::Md, tk::TEXT_2).width(Length::Fill),
+            ]
+            .spacing(theme.px(14.0))
+            .align_y(Alignment::Center),
+        ]
+        .spacing(theme.px(2.0)),
+        tone,
+        1.0,
+    ));
+    for (alert, line) in &v.alerts {
+        let color = pob_card::color(*alert);
+        let icon = if *alert == pob_card::Tone::Danger { Icon::Danger } else { Icon::Info };
+        out = out.push(pob_card::tinted(
+            row![
+                widgets::glyph(theme, icon, theme.px(15.0), color),
+                look::say(theme, line.clone(), Fs::Sm, tk::TEXT).width(Length::Fill),
+            ]
+            .spacing(theme.px(8.0))
+            .align_y(Alignment::Center),
+            color,
+            0.8,
+        ));
+    }
+    let heads = comparator::headlines(outcome, shown, dict, lang);
+    if !heads.is_empty() {
+        let mut tiles = Row::new().spacing(theme.px(10.0));
+        for head in heads {
+            let color = pob_card::color(head.tone);
+            let mut value = Row::new().spacing(theme.px(6.0)).align_y(Alignment::Center);
+            if let Some(up) = head.up {
+                value = value.push(widgets::delta_mark(theme, up, color));
+            }
+            value = value.push(text(head.delta).font(tk::title_font()).size(theme.fs(Fs::Xl)).color(color));
+            tiles = tiles.push(
+                look::inset(
+                    theme,
+                    column![
+                        look::say(theme, head.label, Fs::Sm, tk::MUTED),
+                        value,
+                        look::say(theme, head.span, Fs::Xs, tk::MUTED),
+                    ]
+                    .spacing(theme.px(2.0)),
+                )
+                .width(Length::FillPortion(1)),
+            );
+        }
+        out = out.push(tiles);
+    }
+    if !v.rows.is_empty() {
+        out = out.push(changes_table(theme, dict, v));
+    }
+    if let Some(more) = &v.more {
+        out = out.push(widgets::accent_link(theme, more.clone(), Message::Pane(Pane::Changes)));
+    }
+    for note in &v.notes {
+        out = out.push(look::say(theme, note.clone(), Fs::Xs, tk::MUTED));
+    }
+    out.into()
 }
 
 /// "hoje, 21:40" ou "08/12, 21:40".
@@ -1449,9 +1926,14 @@ mod testes {
         assert!(state.test.text().trim().is_empty());
     }
 
-    const LACAIOS: &str = r#"<PathOfBuilding2><Build level="96" className="Witch" ascendClassName="Infernalist">
+    const LACAIOS: &str = r#"<PathOfBuilding2><Build level="96" className="Witch" ascendClassName="Infernalist" mainSocketGroup="1">
         <PlayerStat stat="Life" value="1854"/><PlayerStat stat="CombinedDPS" value="0"/>
-        <MinionStat stat="CombinedDPS" value="19326.6"/></Build></PathOfBuilding2>"#;
+        <MinionStat stat="CombinedDPS" value="19326.6"/></Build>
+        <Skills activeSkillSet="1"><SkillSet id="1">
+          <Skill mainActiveSkill="1" enabled="true"><Gem nameSpec="Raise Zombie" gemId="Metadata/Items/Gems/SkillGemRaiseZombie"/></Skill>
+          <Skill mainActiveSkill="1" enabled="true"><Gem nameSpec="Fireball" gemId="Metadata/Items/Gems/SkillGemFireball"/></Skill>
+          <Skill enabled="false"><Gem nameSpec="Flame Wall" gemId="Metadata/Items/Gems/SkillGemFlameWall"/></Skill>
+        </SkillSet></Skills></PathOfBuilding2>"#;
 
     fn escrever(path: &Path, texto: &str, idade: u64) {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -1668,7 +2150,9 @@ mod testes {
                 for (key, closes_in) in [("F7", Some(4)), ("", None)] {
                     let view = View { theme: Theme::default(), dict, pace: Pace::STILL, game: GameNames::En, key, closes_in, data: &data };
                     let _ = state.view(view);
-                    let _ = state.strip(Theme::default(), dict, closes_in);
+                    let _ = state.strip(Theme::default(), dict, GameNames::Pt, &data);
+                    let _ = state.foot(Theme::default(), dict, closes_in);
+                    let _ = state.popover(Theme::default(), dict, GameNames::Pt, &data);
                     let _ = state.welcome(Theme::default(), dict);
                 }
             }
@@ -1686,26 +2170,119 @@ mod testes {
             "pob.stat.ehp", "pob.stat.dps", "pob.stat.minionDps", "pob.res.title", "pob.res.fire", "pob.res.cold",
             "pob.res.lightning", "pob.res.chaos", "pob.res.max", "pob.res.missing", "pob.kind.chosen", "pob.folder.title",
             "pob.folder.ph", "pob.folder.auto", "pob.folder.hint", "pob.folder.relative", "pob.folder.notFound",
-            "pob.folder.notPob", "pob.folder.broken", "tools.save", "pob.strip.eyebrow", "pob.strip.saved",
-            "pob.strip.change", "pob.strip.pob", "pob.strip.pobBare", "pob.strip.open", "pob.strip.closed",
+            "pob.folder.notPob", "pob.folder.broken", "tools.save", "pob.strip.change", "pob.strip.pob", "pob.strip.pobBare", "pob.strip.open", "pob.strip.closed",
             "pob.when.today", "pob.when.day", "pob.when.todayShort", "pob.picker.count.1", "pob.picker.count.n",
             "pob.picker.filter", "pob.picker.nothing", "pob.start.eyebrow", "pob.start.noPob", "pob.start.noBuild",
             "pob.start.intro", "pob.start.done", "pob.start.now", "pob.start.install", "pob.start.install.d",
             "pob.start.install.d.windows", "pob.start.found", "pob.start.save", "pob.start.save.d", "pob.start.save.empty",
             "pob.start.back", "pob.start.back.d", "pob.start.back.again", "pob.start.folder", "pob.about.title",
             "pob.about.compare", "pob.about.upgrade", "pob.about.note", "pob.tab.compare", "pob.tab.upgrade",
-            "pob.test.tip", "pob.test.tip.nokey", "pob.test.paste", "pob.test.pasteBtn", "pob.test.clear",
+            "pob.test.how", "pob.test.how.nokey", "pob.test.paste", "pob.test.pasteRun", "pob.test.showText", "pob.test.clear",
             "pob.recent.title", "pob.recent.note", "pob.recent.pasted", "pob.recent.game", "pob.recent.gameKey",
-            "pob.result.title", "pob.result.when", "pob.result.pasted", "pob.result.calc", "pob.result.empty",
-            "pob.result.empty.d", "pob.result.empty.nokey", "pob.result.replaces", "pob.result.beforeAfter",
+            "pob.result.when", "pob.result.pasted", "pob.result.calc", "pob.result.empty", "pob.result.empty.d",
+            "pob.result.empty.nokey", "pob.result.beforeAfter",
             "pob.result.diff", "pob.result.stamp", "pob.card.loading", "pob.card.opening", "pob.card.emptySlot",
-            "pob.card.noSlot",
+            "pob.card.noSlot", "pob.item.title", "pob.item.fromGame", "pob.item.out", "pob.item.worn", "pob.verdict.title",
+            "pob.verdict.changes", "pob.verdict.noChanges", "pob.verdict.empty", "pob.skill.title", "pob.skill.count.1",
+            "pob.skill.count.n", "pob.skill.group", "pob.skill.intro", "pob.skill.saved", "pob.skill.note", "pob.skill.calc",
+            "pob.skill.failed", "pob.skill.reset", "pob.skill.inUse", "pob.skill.dps", "pob.skill.minionDps",
+            "pob.skill.noDamage", "pob.skill.off", "pob.skill.none", "pob.skill.granted",
         ];
         for lang in UiLang::ALL {
             for chave in chaves {
                 assert!(Dictionary::new(lang).has(chave), "{lang:?}: {chave}");
             }
         }
+    }
+
+    #[test]
+    fn a_habilidade_escolhida_fica_por_build_e_pede_o_dps_ao_pob2_uma_vez() {
+        let (_mesa, onde) = pob_falso("habilidade");
+        let mut config = config::Pob::default();
+        let mut state = State::default();
+        state.scan_with(pob_paths::find_installs_in(std::slice::from_ref(&onde)));
+        // O caminho como a lista de builds o escreve (com a barra do sistema): é a chave da escolha na config.
+        let build = state.chosen.clone().expect("a mais recente");
+        assert_eq!(build, onde.builds.join("minions/infernalista.xml"));
+        assert_eq!((state.main_skill(), state.current_skill()), (None, Some(1)), "a que o PoB2 gravou");
+        assert!(state.take_engine_jobs().is_empty(), "nada a pedir com a lista fechada e sem escolha");
+
+        // A lista aberta pede o DPS de cada habilidade, uma vez só.
+        state.update(Message::SkillMenu, &mut config);
+        let jobs = state.take_engine_jobs();
+        assert!(matches!(jobs.as_slice(), [EngineJob::Skills { main: None, .. }]), "{jobs:?}");
+        assert!(state.take_engine_jobs().is_empty(), "o pedido não se repete");
+        let data = GameData::load().expect("os dados embutidos abrem");
+        let dict = Dictionary::new(UiLang::PtBr);
+        assert!(state.popover(Theme::default(), dict, GameNames::Pt, &data).is_some(), "calculando");
+        let resposta = vec![
+            SkillDps { index: 1, name: "Raise Zombie".into(), dps: Some(19_326.6), minion: true },
+            SkillDps { index: 2, name: "Fireball".into(), dps: Some(8_000.0), minion: false },
+            SkillDps { index: 3, name: "Flame Wall".into(), dps: None, minion: false },
+        ];
+        // A resposta de outra build não entra.
+        state.update(Message::SkillsLoaded(onde.builds.join("antiga.xml"), Ok(resposta.clone())), &mut config);
+        assert!(state.skills.as_ref().is_some_and(|load| load.result.is_none()));
+        state.update(Message::SkillsLoaded(build.clone(), Ok(resposta)), &mut config);
+        assert!(state.skills.as_ref().is_some_and(|load| load.result.is_some()));
+        assert!(state.popover(Theme::default(), dict, GameNames::Pt, &data).is_some(), "com os números");
+
+        // Escolher a outra grava na config (por build) e pede o DPS dela para a faixa.
+        let Action::SaveConfig = state.update(Message::PickSkill(Some(2)), &mut config) else { panic!("grava") };
+        assert!(!state.skill_menu, "a lista fecha");
+        assert_eq!(config.main_skill(&build.to_string_lossy()), Some(2));
+        assert_eq!(state.main_skill(), Some(2));
+        let jobs = state.take_engine_jobs();
+        assert!(matches!(jobs.as_slice(), [EngineJob::Numbers { main: 2, .. }]), "{jobs:?}");
+        assert!(state.take_engine_jobs().is_empty());
+        let (_, dps) = state.shown_summary().expect("resumo");
+        assert_eq!(dps, LiveDps::Pending, "o DPS da faixa espera o PoB2");
+        let numeros = BuildSummary::from_stats("Witch", "Infernalist", 96, &numeros(&[("CombinedDPS", 8_000.0)]));
+        state.update(Message::NumbersLoaded(build.clone(), 2, Ok(numeros)), &mut config);
+        let (shown, dps) = state.shown_summary().expect("resumo");
+        assert_eq!(dps, LiveDps::Known);
+        assert_eq!(shown.dps().first().map(|dps| (dps.value, dps.minion)), Some((8_000.0, false)));
+        assert_eq!(shown.player("Life"), Some(1854.0), "o resto continua o da build salva");
+
+        // O grupo desligado no PoB2 não vale; escolher a gravada no PoB2 tira a escolha da config.
+        state.update(Message::PickSkill(Some(3)), &mut config);
+        assert_eq!(state.main_skill(), None, "desligada no PoB2");
+        state.update(Message::PickSkill(Some(2)), &mut config);
+        let Action::SaveConfig = state.update(Message::PickSkill(None), &mut config) else { panic!("grava") };
+        assert!(config.main_skills.is_empty());
+        assert_eq!(state.current_skill(), Some(1));
+        let (shown, dps) = state.shown_summary().expect("resumo");
+        assert!(dps == LiveDps::Known && shown.dps()[0].minion);
+
+        // Voltar à mesma escolha usa a conta já feita (a build salva é a mesma).
+        state.update(Message::PickSkill(Some(2)), &mut config);
+        assert!(state.take_engine_jobs().is_empty());
+        // A conta que falhou vira um traço na faixa e sai de novo quando o jogador escolhe outra vez.
+        state.live = None;
+        assert_eq!(state.take_engine_jobs().len(), 1);
+        let falhou = gde_pob::Failure::new(gde_pob::Code::WorkerDied, "teste");
+        state.update(Message::NumbersLoaded(build.clone(), 2, Err(falhou)), &mut config);
+        assert_eq!(state.shown_summary().map(|(_, dps)| dps), Some(LiveDps::Failed));
+        assert!(state.take_engine_jobs().is_empty(), "sem repetir sozinho a cada pulso");
+        state.update(Message::PickSkill(Some(2)), &mut config);
+        assert_eq!(state.take_engine_jobs().len(), 1, "de novo, pela escolha");
+    }
+
+    #[test]
+    fn colar_e_comparar_le_e_compara_de_uma_vez() {
+        let mut config = config::Pob::default();
+        let mut state = State::default();
+        assert_eq!(state.update(Message::PasteRun, &mut config), Action::Paste);
+        let texto = "Item Class: Rings\nRarity: Rare\nGloom Band\nRuby Ring\n--------\nItem Level: 81";
+        assert_eq!(state.update(Message::Pasted(Some(texto.into())), &mut config), Action::Compare(texto.into()));
+        assert!(state.testing && state.running_text.as_deref() == Some(texto));
+        // O Colar do campo de texto só cola.
+        let mut state = State::default();
+        assert_eq!(state.update(Message::Pasted(Some(texto.into())), &mut config), Action::None);
+        assert!(!state.testing && state.test.text().contains("Gloom Band"));
+        // A área de transferência vazia não compara nada.
+        state.update(Message::PasteRun, &mut config);
+        assert_eq!(state.update(Message::Pasted(Some("  ".into())), &mut config), Action::None);
     }
 
     #[test]

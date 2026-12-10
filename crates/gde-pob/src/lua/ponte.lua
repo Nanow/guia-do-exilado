@@ -81,6 +81,9 @@ function gde_weapon_set(b)
 	return (b.itemsTab.activeItemSet and b.itemsTab.activeItemSet.useSecondWeaponSet) and 2 or 1
 end
 
+-- O grupo de gemas principal que a build trouxe (o `mainSocketGroup` gravado), para voltar a ele.
+local savedMain
+
 -- Carrega a build. Devolve `true` ou `nil, mensagem`.
 function gde_load_build(xmlText, name)
 	takePrompt()
@@ -96,6 +99,7 @@ function gde_load_build(xmlText, name)
 	if not (build and build.calcsTab and build.calcsTab.mainOutput and build.itemsTab) then
 		return nil, "o PoB2 não montou a build"
 	end
+	savedMain = build.mainSocketGroup
 	return true
 end
 
@@ -109,6 +113,68 @@ function gde_summary()
 		level = b.characterLevel or 0,
 		stats = pick(b.calcsTab.mainOutput),
 	}
+end
+
+-- Recalcula a build como o PoB2 faz depois de uma troca: a marca `buildFlag` e um quadro, até ela baixar.
+local function recalc(b)
+	for _ = 1, 4 do
+		b.buildFlag = true
+		runCallback("OnFrame")
+		if not b.buildFlag then
+			return
+		end
+	end
+end
+
+-- O grupo pode ser o principal: ligado, no conjunto de armas que a build monta e com uma habilidade.
+local function usable(group)
+	local skills = group.displaySkillList
+	return group.enabled and group.slotEnabled ~= false and skills ~= nil and skills[group.mainActiveSkill or 1] ~= nil
+end
+
+-- Troca o grupo de gemas principal só na memória e recalcula; `nil` volta ao que a build trouxe, e também o grupo que a
+-- build não tem ou que não pode ser o principal. Devolve o número em uso.
+function gde_main_skill(index)
+	local b = currentBuild()
+	local list = b.skillsTab and b.skillsTab.socketGroupList or {}
+	local want = index
+	if not (want and list[want] and usable(list[want])) then
+		want = savedMain
+	end
+	if want and b.mainSocketGroup ~= want then
+		b.mainSocketGroup = want
+		recalc(b)
+	end
+	return b.mainSocketGroup
+end
+
+-- As habilidades da build: para cada grupo de gemas, o nome da habilidade e os números com ele como principal (o PoB2
+-- recalcula uma vez por grupo). No fim volta ao principal, mesmo se uma conta quebrar.
+function gde_skills()
+	local b = currentBuild()
+	local list = b.skillsTab and b.skillsTab.socketGroupList or {}
+	local original = b.mainSocketGroup
+	local out = {}
+	local ok, err = pcall(function()
+		for index, group in ipairs(list) do
+			local skill = group.displaySkillList and group.displaySkillList[group.mainActiveSkill or 1]
+			local effect = skill and skill.activeEffect
+			local granted = effect and effect.grantedEffect
+			local row = { index = index, name = granted and granted.name or "" }
+			if usable(group) then
+				b.mainSocketGroup = index
+				recalc(b)
+				row.stats = pick(b.calcsTab.mainOutput)
+			end
+			out[#out + 1] = row
+		end
+	end)
+	b.mainSocketGroup = original
+	recalc(b)
+	if not ok then
+		error(err, 0)
+	end
+	return out
 end
 
 -- Quantas linhas de modificador o PoB2 não reconheceu: as que ele guarda com `extra` (o texto que sobrou da leitura) e

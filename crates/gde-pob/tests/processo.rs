@@ -152,3 +152,31 @@ fn a_busca_de_upgrades_pelo_processo() {
     assert_eq!(comparacao.slots[0].replacing.as_deref(), Some("Elmo Velho"), "o item copiado não ficou no slot");
     assert_eq!(cliente.trade_query("Weapon 1", None, &[], padrao).unwrap_err().code, Code::SlotEmpty);
 }
+
+/// A habilidade principal escolhida no Guia vai em cada pedido: o processo que abre de novo (depois de fechar parado)
+/// calcula com ela, e a build no disco não muda.
+#[test]
+fn a_habilidade_escolhida_vale_depois_de_fechar() {
+    const BUILD_HABILIDADES: &str = r#"<PathOfBuilding2><Build level="96" className="Druid" ascendClassName="Oracle"
+        mainSocketGroup="2"><PlayerStat stat="Life" value="1000"/></Build><Skills><SkillSet id="1">
+        <Skill enabled="true" dps="3000"><Gem nameSpec="Volcano"/></Skill>
+        <Skill enabled="true" dps="1200"><Gem nameSpec="Tornado"/></Skill>
+        </SkillSet></Skills></PathOfBuilding2>"#;
+    let mesa = Mesa::nova("habilidade");
+    fs::write(mesa.build(), BUILD_HABILIDADES).unwrap();
+    let mut cliente = cliente(Duration::from_secs(10));
+    cliente.open(&mesa.programa()).unwrap();
+    assert_eq!(cliente.load_build(&mesa.build()).unwrap().player("CombinedDPS"), Some(1200.0));
+    let lista = cliente.skills().unwrap();
+    let linhas: Vec<(&str, Option<f64>)> = lista.iter().map(|s| (s.name.as_str(), s.dps)).collect();
+    assert_eq!(linhas, [("Volcano", Some(3000.0)), ("Tornado", Some(1200.0))]);
+    cliente.set_main(Some(1));
+    assert_eq!(cliente.summary().unwrap().player("CombinedDPS"), Some(3000.0));
+    assert!(cliente.close_if_idle(Duration::ZERO));
+    let comparacao = cliente.evaluate(ELMO).unwrap();
+    assert_eq!(comparacao.before.player.get("CombinedDPS"), Some(&3000.0), "o processo novo recebe a escolha");
+    cliente.set_main(None);
+    assert_eq!(cliente.summary().unwrap().player("CombinedDPS"), Some(1200.0));
+    assert_eq!(fs::read_to_string(mesa.build()).unwrap(), BUILD_HABILIDADES);
+    cliente.close();
+}

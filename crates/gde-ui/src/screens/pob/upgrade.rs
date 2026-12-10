@@ -1,11 +1,12 @@
 //! PoB2 → Buscar upgrade (Fase C5 de `docs/PLANO_COMPARADOR_POB2.md`, com o desenho da C3): busca anúncios no site de
 //! trade público e simula cada um na build pelo PoB2.
 //!
-//! A tela tem dois momentos, como no canvas: os filtros e os resultados (a lista à esquerda, o anúncio escolhido à
-//! direita, com o mesmo veredito do card). Nos filtros (o canvas "PoB2 — interface aprimorada", 09/12/2026), os slots
-//! da build vêm numa grade, cada um com o item que a build usa e a figura dele, e ao lado ficam os quatro passos da
-//! busca, que viram o progresso enquanto ela roda. Quem roda a busca é o [`crate::upgrade_search`], numa thread que o
-//! app abre com o [`Action::Start`]; a tela só lê o progresso a cada pulso.
+//! A tela tem dois momentos, os dois no molde da bancada do Craft (o canvas "PoB2 — nova versão, com o espaço do
+//! Upgrader", 10/12/2026): nos filtros, os slots da build numa coluna (cada um com o item que a build usa e a figura
+//! dele), a busca no meio e, à direita, os quatro passos da busca, que viram o progresso enquanto ela roda; nos
+//! resultados, os slots estreitos, os anúncios no meio e o anúncio escolhido à direita, com o mesmo veredito do card.
+//! Quem roda a busca é o [`crate::upgrade_search`], numa thread que o app abre com o [`Action::Start`]; a tela só lê o
+//! progresso a cada pulso.
 //!
 //! Fica para depois (o canvas tem): "Outra conta do PoB2" (somar contas além do DPS e do EHP), "Exigir ou proibir um
 //! modificador" e "Avaliar uma busca sua" (um link do site).
@@ -32,8 +33,7 @@ use super::look;
 use crate::comparator;
 use crate::motion::Pace;
 use crate::overlays::pob_card::{self, PobCommand};
-use crate::screens::tools::{card, card_head, tile_style};
-use crate::widgets::Touch;
+use crate::screens::tools::card_head;
 use crate::theme::{self as tk, Fs, Theme};
 use crate::upgrade_search::{Found, Progress, SearchProblem, Shared, Step};
 use crate::widgets::{self, Icon};
@@ -77,6 +77,8 @@ pub enum Message {
     Stop,
     /// "Mudar filtros": volta aos filtros sem perder os resultados.
     Edit,
+    /// "Voltar aos resultados": dos filtros de volta aos resultados da busca anterior.
+    Results,
     Select(usize),
     ShowAll,
     Card(PobCommand),
@@ -307,6 +309,7 @@ impl State {
                 return Action::Stop;
             }
             Message::Edit => self.editing = true,
+            Message::Results => self.editing = self.found().is_none(),
             Message::Select(index) => {
                 self.selected = index;
                 self.more = false;
@@ -347,50 +350,71 @@ impl State {
         Action::None
     }
 
+    /// A subaba no molde da bancada (o canvas "PoB2 — nova versão, com o espaço do Upgrader", 10/12/2026). Nos filtros,
+    /// três colunas: os slots da build com o item de cada um, a busca no site de trade (os filtros e o botão) e, à
+    /// direita, o passo a passo, o progresso ou os filtros avançados. Nos resultados: os slots numa coluna estreita, os
+    /// anúncios e o anúncio escolhido.
     pub fn view<'a>(&'a self, scene: Scene<'a>) -> Element<'a, Message> {
-        let Scene { theme, dict, pace, config, build, summary, data } = scene;
-        let mut page = Column::new().spacing(theme.px(16.0));
-        let show_results = !self.editing && self.found().is_some();
-        if show_results {
-            page = page.push(self.results(theme, dict, config, data));
-            if self.running.is_some() {
-                page = page.push(self.progress_view(theme, dict));
-            }
+        let theme = scene.theme;
+        let results = !self.editing && self.found().is_some();
+        let (left, right) = if results { (240.0, 400.0) } else { (look::LEFT_COLUMN, look::RIGHT_COLUMN) };
+        let (center, side) = if results {
+            (self.listings_column(&scene), self.chosen_column(&scene))
         } else {
-            let side = if self.running.is_some() { self.progress_view(theme, dict) } else { self.steps_view(theme, dict) };
-            page = page.push(
-                row![
-                    container(self.form(theme, dict, pace, config, build.as_deref(), summary, data)).width(Length::FillPortion(5)),
-                    container(side).width(Length::FillPortion(2)),
-                ]
-                .spacing(theme.px(16.0))
-                .align_y(Alignment::Start),
-            );
-            if self.advanced {
-                page = page.push(self.advanced_view(theme, dict, pace));
-            }
-        }
-        if let Some(Err(problem)) = &self.result {
-            if self.running.is_none() {
-                page = page.push(problem_view(theme, dict, pace, problem));
-            }
-        }
-        page.into()
+            (self.search_column(&scene), self.side_column(&scene))
+        };
+        row![
+            container(self.slots_column(&scene, results)).width(Length::Fixed(theme.px(left))).height(Length::Fill),
+            container(center).width(Length::Fill).height(Length::Fill),
+            container(side).width(Length::Fixed(theme.px(right))).height(Length::Fill),
+        ]
+        .spacing(theme.px(16.0))
+        .height(Length::Fill)
+        .into()
     }
 
     // ── os filtros ──
 
-    #[allow(clippy::too_many_arguments)]
-    fn form<'a>(
-        &'a self,
-        theme: Theme,
-        dict: Dictionary,
-        pace: Pace,
-        config: &'a AppConfig,
-        build: Option<&str>,
-        summary: Option<&BuildSummary>,
-        data: &GameData,
-    ) -> Element<'a, Message> {
+    /// Os slots da build, cada um com a figura e o nome do item que ela usa nele. Nos resultados, a coluna estreita, com
+    /// o resumo da busca e o "Mudar filtros" no pé.
+    fn slots_column<'a>(&'a self, scene: &Scene<'a>, narrow: bool) -> Element<'a, Message> {
+        let (theme, dict, config, data) = (scene.theme, scene.dict, scene.config, scene.data);
+        let game = config.ui.game_names;
+        let mut list = Column::new().spacing(theme.px(6.0));
+        for slot in SLOTS {
+            let pictures = (scene.summary, data);
+            list = list.push(slot_line(theme, dict, game, slot, self.slot == slot, pictures, narrow));
+        }
+        let foot = match self.found() {
+            Some(found) if narrow => self.search_summary(theme, dict, config, found),
+            _ => look::say(theme, dict.t("pob.trade.slot.hint"), Fs::Xs, tk::MUTED).into(),
+        };
+        look::frame(theme, look::column_title(theme, &dict.t("pob.trade.slot")), look::scroll(theme, list), Some(foot))
+    }
+
+    /// O pé da coluna dos slots nos resultados: a liga, o tipo de anúncio, o preço máximo e as páginas da busca feita,
+    /// com o "Mudar filtros".
+    fn search_summary<'a>(&self, theme: Theme, dict: Dictionary, config: &AppConfig, found: &Found) -> Element<'a, Message> {
+        let lang = config.ui.lang;
+        let listing = self.listing.unwrap_or(config.price.listing);
+        let mut summary = vec![found.league.clone(), dict.t(&format!("price.listing.{}", listing.option()))];
+        if let Some(max) = parse_price(&self.max_price) {
+            let price = ListingPrice { amount: max, currency: self.unit.option().to_owned(), kind: String::new() };
+            summary.push(dict.tp("pob.trade.res.upTo", &[("price", &price_text(&price, lang))]));
+        }
+        summary.push(plural(dict, "pob.trade.res.pages", usize::from(found.pages)));
+        column![
+            look::say(theme, summary.join(" · "), Fs::Xs, tk::MUTED),
+            widgets::small_action_btn(theme, Icon::Sliders, dict.t("pob.trade.res.change"), Message::Edit),
+        ]
+        .spacing(theme.px(8.0))
+        .into()
+    }
+
+    /// A busca no site de trade: para que build, o item copiado (quando veio do popup), os filtros, a liga e, no pé, os
+    /// filtros avançados e o botão de buscar.
+    fn search_column<'a>(&'a self, scene: &Scene<'a>) -> Element<'a, Message> {
+        let (theme, dict, pace, config) = (scene.theme, scene.dict, scene.pace, scene.config);
         let game = config.ui.game_names;
         let listings: Vec<Choice<Listing>> = LISTINGS
             .iter()
@@ -409,11 +433,8 @@ impl State {
             config.price.league.clone()
         };
 
-        let intro = dict.tp("pob.trade.intro", &[("build", build.unwrap_or("—"))]);
-        let mut body = Column::new().spacing(theme.px(16.0)).push(
-            column![look::heading(theme, dict.t("pob.trade.title"), Fs::Xl), look::say(theme, intro, Fs::Md, tk::TEXT_2)]
-                .spacing(theme.px(4.0)),
-        );
+        let intro = dict.tp("pob.trade.intro", &[("build", scene.build.as_deref().unwrap_or("—"))]);
+        let mut body = Column::new().spacing(theme.px(18.0)).push(look::say(theme, intro, Fs::Md, tk::TEXT_2));
         if let Some(name) = &self.item_name {
             body = body.push(
                 row![
@@ -424,23 +445,6 @@ impl State {
                 .align_y(Alignment::Center),
             );
         }
-
-        let mut grid = Column::new().spacing(theme.px(8.0));
-        for line in SLOTS.chunks(5) {
-            let mut tiles = Row::new().spacing(theme.px(8.0));
-            for slot in line {
-                tiles = tiles.push(slot_tile(theme, dict, game, slot, self.slot == *slot, summary, data));
-            }
-            grid = grid.push(tiles);
-        }
-        body = body.push(
-            column![
-                look::caption(theme, &dict.t("pob.trade.slot"), tk::COPPER),
-                grid,
-                look::say(theme, dict.t("pob.trade.slot.hint"), Fs::Xs, tk::MUTED),
-            ]
-            .spacing(theme.px(8.0)),
-        );
 
         let price = row![
             container(widgets::field(theme, &dict.t("pob.trade.anyPrice"), &self.max_price, Message::MaxPrice))
@@ -462,22 +466,25 @@ impl State {
                 labeled(theme, dict.t("pob.trade.maxPrice"), price.into(), 1),
                 labeled(theme, dict.t("price.listing"), widgets::select(theme, listings, listing_now, Message::Listing), 1),
             ]
-            .spacing(theme.px(12.0)),
+            .spacing(theme.px(16.0)),
             row![
                 labeled(theme, dict.tp("pob.trade.pagesCount", &[("n", &listings_count.to_string())]), pages, 1),
                 labeled(theme, dict.t("pob.trade.sortBy"), widgets::select(theme, sorts, sort_now, Message::Sort), 1),
             ]
-            .spacing(theme.px(12.0)),
+            .spacing(theme.px(16.0)),
         ]
-        .spacing(theme.px(12.0));
+        .spacing(theme.px(14.0));
         body = body.push(
             column![
                 look::caption(theme, &dict.t("pob.trade.filters"), tk::COPPER),
                 filters,
                 look::say(theme, dict.tp("pob.trade.league.line", &[("league", &league)]), Fs::Sm, tk::MUTED),
             ]
-            .spacing(theme.px(8.0)),
+            .spacing(theme.px(10.0)),
         );
+        if let (Some(Err(problem)), None) = (&self.result, &self.running) {
+            body = body.push(problem_view(theme, dict, pace, problem));
+        }
 
         let busy = self.running.is_some();
         let label = if busy {
@@ -489,17 +496,38 @@ impl State {
         if busy {
             go = go.on_press_maybe(None);
         }
-        let actions = row![
-            widgets::action_btn(theme, Icon::Sliders, Some(dict.t("pob.trade.adv.toggle")), Some(Message::Advanced)),
-            Space::new().width(Length::Fill),
-            go,
-        ]
-        .spacing(theme.px(12.0))
-        .align_y(Alignment::Center);
-        body = body.push(widgets::hairline(tk::LINE)).push(actions);
-        look::block(theme, body, false)
+        let mut foot = Row::new()
+            .spacing(theme.px(12.0))
+            .align_y(Alignment::Center)
+            .push(widgets::action_btn(theme, Icon::Sliders, Some(dict.t("pob.trade.adv.toggle")), Some(Message::Advanced)));
+        if self.found().is_some() && !busy {
+            foot = foot.push(widgets::link(theme, dict.t("pob.trade.res.back"), Message::Results));
+        }
+        let foot = foot.push(Space::new().width(Length::Fill)).push(go);
+        look::frame(theme, look::column_title(theme, &dict.t("pob.trade.title")), look::scroll(theme, body), Some(foot.into()))
     }
 
+    /// A coluna da direita nos filtros: o progresso da busca que roda, os filtros avançados (quando abertos) ou o passo a
+    /// passo.
+    fn side_column<'a>(&'a self, scene: &Scene<'a>) -> Element<'a, Message> {
+        let (theme, dict, pace) = (scene.theme, scene.dict, scene.pace);
+        let steps = look::column_title(theme, &dict.t("pob.trade.steps.title"));
+        if self.running.is_some() {
+            return look::frame(theme, steps, look::scroll(theme, self.progress_view(theme, dict)), None);
+        }
+        if self.advanced {
+            let head = row![
+                look::column_title(theme, &dict.t("pob.trade.adv.toggle")),
+                Space::new().width(Length::Fill),
+                widgets::link(theme, dict.t("pob.trade.adv.close"), Message::Advanced),
+            ]
+            .align_y(Alignment::Center);
+            return look::frame(theme, head, look::scroll(theme, self.advanced_view(theme, dict, pace)), None);
+        }
+        look::frame(theme, steps, look::scroll(theme, self.steps_view(theme, dict)), None)
+    }
+
+    /// Os filtros avançados: o que a busca valoriza (os pesos) e as opções.
     fn advanced_view<'a>(&'a self, theme: Theme, dict: Dictionary, pace: Pace) -> Element<'a, Message> {
         let lang = dict.lang();
         let mut weights = Column::new().spacing(theme.px(10.0)).push(card_head(
@@ -546,15 +574,10 @@ impl State {
             muted(theme, dict.tp("pob.trade.anon.n", &[("n", &ANON_MODS.to_string())])),
         ]
         .spacing(theme.px(10.0));
-        row![
-            container(card(theme, weights)).width(Length::FillPortion(1)),
-            container(card(theme, options)).width(Length::FillPortion(1)),
-        ]
-        .spacing(theme.px(16.0))
-        .into()
+        column![weights, widgets::hairline(tk::LINE), options].spacing(theme.px(18.0)).into()
     }
 
-    /// Ao lado dos filtros, antes de buscar: os quatro passos da busca.
+    /// Antes de buscar: os quatro passos da busca.
     fn steps_view<'a>(&self, theme: Theme, dict: Dictionary) -> Element<'a, Message> {
         let listings = usize::from(self.pages.clamp(1, MAX_PAGES)) * pob_upgrade::PAGE_SIZE;
         let steps = [
@@ -563,7 +586,7 @@ impl State {
             (dict.t("pob.trade.step.fetchIdle"), dict.tp("pob.trade.step.fetch.d", &[("n", &listings.to_string())])),
             (dict.t("pob.trade.step.simulate"), dict.t("pob.trade.step.simulate.d")),
         ];
-        let mut list = Column::new().spacing(theme.px(14.0));
+        let mut list = Column::new().spacing(theme.px(16.0));
         for (index, (title, detail)) in steps.into_iter().enumerate() {
             list = list.push(
                 row![
@@ -575,13 +598,7 @@ impl State {
                 .align_y(Alignment::Start),
             );
         }
-        let body = column![
-            look::heading(theme, dict.t("pob.trade.steps.title"), Fs::Lg),
-            list,
-            look::say(theme, dict.t("pob.trade.steps.stop"), Fs::Xs, tk::MUTED),
-        ]
-        .spacing(theme.px(14.0));
-        look::block(theme, body, false)
+        column![list, look::say(theme, dict.t("pob.trade.steps.stop"), Fs::Xs, tk::MUTED)].spacing(theme.px(16.0)).into()
     }
 
     // ── o progresso ──
@@ -658,85 +675,44 @@ impl State {
         if let Some(seconds) = p.wait {
             body = body.push(muted(theme, dict.tp("pob.trade.wait", &[("s", &seconds.to_string())])));
         }
-        look::block(theme, body, true)
+        body.into()
     }
 
     // ── os resultados ──
 
-    fn results<'a>(
-        &'a self,
-        theme: Theme,
-        dict: Dictionary,
-        config: &'a AppConfig,
-        data: &GameData,
-    ) -> Element<'a, Message> {
+    /// Os anúncios simulados, do que mais melhora a build para baixo (ou na ordem escolhida), com o "Abrir a busca no
+    /// site" no pé.
+    fn listings_column<'a>(&'a self, scene: &Scene<'a>) -> Element<'a, Message> {
+        let (theme, dict, config, data) = (scene.theme, scene.dict, scene.config, scene.data);
         let Some(found) = self.found() else { return Space::new().into() };
-        let game = config.ui.game_names;
         let lang = config.ui.lang;
-        let listing = self.listing.unwrap_or(config.price.listing);
-        let mut summary = vec![
-            pob::slot_name(&found.weights.slot, game),
-            found.league.clone(),
-            dict.t(&format!("price.listing.{}", listing.option())),
-        ];
-        if let Some(max) = parse_price(&self.max_price) {
-            let price = ListingPrice { amount: max, currency: self.unit.option().to_owned(), kind: String::new() };
-            summary.push(dict.tp("pob.trade.res.upTo", &[("price", &price_text(&price, lang))]));
-        }
-        summary.push(plural(dict, "pob.trade.res.pages", usize::from(found.pages)));
-        // O resumo dos filtros numa faixa, com o botão de mudá-los na ponta (canvas "Buscar upgrade — resultados,
-        // ajustes", proposta A): o link apagado no fim do texto apagado se perdia nele.
-        let line = container(
-            row![
-                text(summary.join(" · ")).font(tk::body_font()).size(theme.fs(Fs::Md)).color(tk::TEXT_2).width(Length::Fill),
-                widgets::small_action_btn(theme, Icon::Sliders, dict.t("pob.trade.res.change"), Message::Edit),
-            ]
-            .spacing(theme.px(12.0))
-            .align_y(Alignment::Center),
-        )
-        .padding(Padding { top: theme.px(6.0), right: theme.px(6.0), bottom: theme.px(6.0), left: theme.px(16.0) })
-        .width(Length::Fill)
-        .style(tile_style);
-
         let tally = counts(&found.candidates);
         let sorts = sort_choices(dict);
         let sort_now = sorts.iter().find(|choice| choice.value == self.sort).cloned();
         let head = row![
-            row![
-                text(plural(dict, "pob.trade.res.title", found.candidates.len()))
-                    .font(tk::body_font())
-                    .size(theme.fs(Fs::Lg))
-                    .color(tk::TEXT),
-                text(format!(
-                    "{} · {}",
-                    dict.tp("pob.trade.res.found", &[("n", &pob::whole(found.total as f64, lang))]),
-                    plural(dict, "pob.trade.res.better", tally.better)
-                ))
-                .font(tk::body_font())
-                .size(theme.fs(Fs::Md))
-                .color(tk::MUTED),
-            ]
-            .spacing(theme.px(8.0))
-            .align_y(Alignment::Center)
-            .width(Length::Fill),
-            text(dict.t("pob.trade.sortBy")).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::MUTED),
+            look::column_title(theme, &dict.t("pob.trade.res.listings")),
+            Space::new().width(Length::Fill),
+            look::say(theme, dict.t("pob.trade.sortBy"), Fs::Sm, tk::MUTED).wrapping(text::Wrapping::None),
             widgets::select(theme, sorts, sort_now, Message::Sort),
-            widgets::btn(theme, dict.t("pob.trade.res.openSite"), Message::OpenSite, false),
         ]
-        .spacing(theme.px(10.0))
+        .spacing(theme.px(12.0))
         .align_y(Alignment::Center);
 
-        let mut page = Column::new().spacing(theme.px(12.0)).push(line).push(head).push(widgets::hairline(tk::LINE));
+        let tally_line = format!(
+            "{} · {}",
+            plural(dict, "pob.trade.res.title", found.candidates.len()),
+            plural(dict, "pob.trade.res.better", tally.better)
+        );
+        let mut page = Column::new().spacing(theme.px(10.0)).push(look::say(theme, tally_line, Fs::Md, tk::TEXT_2));
         for warning in warnings(dict, found) {
-            page = page.push(text(warning).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::WARN));
+            page = page.push(look::say(theme, warning, Fs::Sm, tk::WARN));
         }
         if let Some(notice) = &self.notice {
-            page = page.push(text(notice.clone()).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::OK));
+            page = page.push(look::say(theme, notice.clone(), Fs::Sm, tk::OK));
         }
         if found.candidates.is_empty() {
-            return page.push(muted(theme, dict.t("pob.trade.res.empty"))).into();
+            page = page.push(muted(theme, dict.t("pob.trade.res.empty")));
         }
-
         let shown = if self.all { found.candidates.len() } else { found.candidates.len().min(LIST_TOP) };
         let mut list = Column::new().spacing(theme.px(6.0));
         for (index, candidate) in found.candidates.iter().take(shown).enumerate() {
@@ -759,32 +735,49 @@ impl State {
             }
             list = list.push(
                 row![
-                    text(format!(
-                        "{} {}.",
-                        dict.tp("pob.trade.res.more", &[("n", &(found.candidates.len() - shown).to_string())]),
-                        parts.join(", ")
-                    ))
-                    .font(tk::body_font())
-                    .size(theme.fs(Fs::Sm))
-                    .color(tk::MUTED),
+                    look::say(
+                        theme,
+                        format!(
+                            "{} {}.",
+                            dict.tp("pob.trade.res.more", &[("n", &(found.candidates.len() - shown).to_string())]),
+                            parts.join(", ")
+                        ),
+                        Fs::Sm,
+                        tk::MUTED,
+                    ),
                     widgets::accent_link(theme, dict.t("pob.trade.res.showAll"), Message::ShowAll),
                 ]
                 .spacing(theme.px(8.0))
                 .align_y(Alignment::Center),
             );
         }
+        let foot = row![
+            look::say(theme, dict.tp("pob.trade.res.found", &[("n", &pob::whole(found.total as f64, lang))]), Fs::Sm, tk::MUTED)
+                .width(Length::Fill),
+            widgets::small_action_btn(theme, Icon::Globe, dict.t("pob.trade.res.openSite"), Message::OpenSite),
+        ]
+        .spacing(theme.px(12.0))
+        .align_y(Alignment::Center);
+        look::frame(theme, head, look::scroll(theme, page.push(list)), Some(foot.into()))
+    }
+
+    /// O anúncio escolhido: o item, o veredito com o desenho do card e, no pé, o comprar, o testar no Comparar e o
+    /// copiar. Com uma busca nova rodando, o progresso dela.
+    fn chosen_column<'a>(&'a self, scene: &Scene<'a>) -> Element<'a, Message> {
+        let (theme, dict, config, data) = (scene.theme, scene.dict, scene.config, scene.data);
+        if self.running.is_some() {
+            let head = look::column_title(theme, &dict.t("pob.trade.steps.title"));
+            return look::frame(theme, head, look::scroll(theme, self.progress_view(theme, dict)), None);
+        }
+        let head = look::column_title(theme, &dict.t("pob.trade.res.chosen"));
+        let Some(found) = self.found().filter(|found| !found.candidates.is_empty()) else {
+            return look::frame(theme, head, look::scroll(theme, muted(theme, dict.t("pob.trade.res.empty"))), None);
+        };
         let selected = self.selected.min(found.candidates.len() - 1);
         let chosen = &found.candidates[selected];
         let art = listing_art(data, &chosen.listing.item_text);
-        let detail = detail(theme, dict, game, lang, chosen, art, selected, self.more);
-        page.push(
-            row![
-                container(list).width(Length::FillPortion(11)),
-                container(detail).width(Length::FillPortion(9)),
-            ]
-            .spacing(theme.px(18.0)),
-        )
-        .into()
+        let (body, foot) = detail(theme, dict, (config.ui.game_names, config.ui.lang), chosen, art, selected, self.more);
+        look::frame(theme, head, look::scroll(theme, body), Some(foot))
     }
 }
 
@@ -840,61 +833,39 @@ fn labeled<'a>(theme: Theme, label: String, control: Element<'a, Message>, porti
         .into()
 }
 
-/// Um slot da grade: a figura do item que a build usa nele, o nome do slot e o do item (ou "Slot vazio").
-#[allow(clippy::too_many_arguments)]
-fn slot_tile<'a>(
+/// Um slot da lista: a figura do item que a build usa nele, o nome do slot e o do item na cor da raridade (ou "Slot
+/// vazio"). `pictures` são o resumo da build e os dados do jogo, de onde sai a figura.
+fn slot_line<'a>(
     theme: Theme,
     dict: Dictionary,
     game: GameNames,
     slot: &str,
     on: bool,
-    summary: Option<&BuildSummary>,
-    data: &GameData,
+    pictures: (Option<&BuildSummary>, &GameData),
+    narrow: bool,
 ) -> Element<'a, Message> {
+    let (summary, data) = pictures;
     let worn = summary.and_then(|build| build.item(slot));
     let icon = worn.and_then(|worn| look::item_icon(data, &worn.name, &worn.base, &worn.rarity));
     let name = worn.map_or_else(
         || dict.t("pob.card.emptySlot"),
         |worn| if worn.name.is_empty() { worn.base.clone() } else { worn.name.clone() },
     );
-    let face = column![
-        container(look::picture(theme, icon, 52.0)).padding(Padding { bottom: theme.px(4.0), ..Padding::ZERO }),
-        look::say(theme, pob::slot_name(slot, game), Fs::Md, if on { tk::TEXT } else { tk::TEXT_2 }),
-        look::say(theme, widgets::ellipsis(&name, 18), Fs::Xs, tk::MUTED).wrapping(text::Wrapping::None),
+    let color = worn.map_or(tk::MUTED, |worn| crate::overlays::price::rarity_color(&look::rarity_word(&worn.rarity)));
+    let face = row![
+        look::picture(theme, icon, if narrow { 32.0 } else { 40.0 }),
+        column![
+            look::say(theme, pob::slot_name(slot, game), Fs::Md, if on { tk::TEXT } else { tk::TEXT_2 }),
+            look::say(theme, widgets::ellipsis(&name, if narrow { 20 } else { 28 }), Fs::Xs, color)
+                .wrapping(text::Wrapping::None),
+        ]
+        .spacing(theme.px(1.0))
+        .width(Length::Fill),
     ]
-    .spacing(theme.px(2.0))
-    .align_x(Alignment::Center)
-    .width(Length::Fill);
-    button(face)
-        .padding(Padding::from([theme.px(10.0), theme.px(8.0)]))
-        .width(Length::FillPortion(1))
-        .on_press(Message::Slot(slot.to_owned()))
-        .style(move |_, status| {
-            let touch = Touch::of(status);
-            button::Style {
-                background: Some(if on {
-                    tk::vertical(tk::with_alpha(tk::COPPER, 0.22), tk::with_alpha(tk::COPPER, 0.06))
-                } else {
-                    Background::Color(if touch.lit() { tk::with_alpha(tk::COPPER, 0.06) } else { tk::PANEL_2 })
-                }),
-                text_color: tk::TEXT,
-                border: Border {
-                    color: if on {
-                        tk::COPPER
-                    } else if touch.lit() {
-                        tk::COPPER_DIM
-                    } else {
-                        tk::LINE
-                    },
-                    width: 1.0,
-                    radius: Radius::new(tk::RADIUS_SM),
-                },
-                ..Default::default()
-            }
-        })
-        .into()
+    .spacing(theme.px(10.0))
+    .align_y(Alignment::Center);
+    look::choice(theme, face, on, Message::Slot(slot.to_owned()))
 }
-
 /// Quanto da busca já andou (as quatro etapas, a de baixar e a de simular pelo que chegou).
 fn fraction(p: &Progress) -> f32 {
     let part = |got: usize, total: usize| if total == 0 { 0.0 } else { (got as f32 / total as f32).min(1.0) };
@@ -950,7 +921,7 @@ fn problem_view<'a>(theme: Theme, dict: Dictionary, pace: Pace, problem: &Search
             open_window: None,
         },
     };
-    card(theme, pob_card::state_view(theme, pace, 0, &state, Message::Card))
+    look::inset(theme, pob_card::state_view(theme, pace, 0, &state, Message::Card)).into()
 }
 
 fn presence_text(dict: Dictionary, presence: Presence) -> String {
@@ -1143,20 +1114,19 @@ const fn cap_label(stat: gde_core::pob::verdict::StatKey) -> &'static str {
     }
 }
 
-/// O anúncio escolhido: o item (a figura e o texto como o site mandou, em inglês), o veredito com o desenho do card e os
-/// botões.
-#[allow(clippy::too_many_arguments)]
+/// O anúncio escolhido, em corpo e pé: o item (a figura e o texto como o site mandou, em inglês) e o veredito com o
+/// desenho do card; no pé, os botões. `names` são o idioma dos nomes do jogo e o da interface.
 fn detail<'a>(
     theme: Theme,
     dict: Dictionary,
-    game: GameNames,
-    lang: UiLang,
+    names: (GameNames, UiLang),
     candidate: &Candidate,
     art: Option<image::Handle>,
     index: usize,
     more: bool,
-) -> Element<'a, Message> {
-    let mut out = Column::new().spacing(theme.px(12.0)).push(item_box(theme, &candidate.listing.item_text, art));
+) -> (Element<'a, Message>, Element<'a, Message>) {
+    let (game, lang) = names;
+    let mut out = Column::new().spacing(theme.px(12.0)).push(look::item_box(theme, &candidate.listing.item_text, art));
     match &candidate.verdict {
         Some(verdict) => {
             let view = comparator::candidate_view(verdict, more, dict, game, lang);
@@ -1164,72 +1134,26 @@ fn detail<'a>(
         }
         None => out = out.push(muted(theme, dict.t("pob.trade.res.unread"))),
     }
-    let mut buttons = Row::new().spacing(theme.px(8.0)).align_y(Alignment::Center);
-    if let Some(price) = &candidate.listing.price {
-        buttons = buttons.push(widgets::btn(
-            theme,
-            dict.tp("pob.trade.buyFor", &[("price", &price_text(price, lang))]),
-            Message::BuyFor(index),
-            true,
-        ));
-    }
-    buttons = buttons
-        .push(widgets::btn(theme, dict.t("pob.trade.testComp"), Message::Compare(index), false))
-        .push(widgets::btn(theme, dict.t("pob.trade.copyItem"), Message::Copy(index), false));
-    out = out.push(buttons.wrap().vertical_spacing(theme.px(8.0)));
+    // O "Buscar por" explicado embaixo do veredito: no pé, só os botões, para o veredito ter a altura da coluna.
     if candidate.listing.price.is_some() {
         out = out.push(muted(theme, dict.t("pob.trade.buyFor.d")));
     }
-    card(theme, out)
-}
-
-/// O item como o texto do anúncio: a figura em cima (quando o app a tem), nome e base na cor da raridade, as
-/// propriedades apagadas, os modificadores em azul.
-fn item_box<'a>(theme: Theme, item_text: &str, art: Option<image::Handle>) -> Element<'a, Message> {
-    let head = ItemHead::read(item_text);
-    let color = crate::overlays::price::rarity_color(&head.rarity);
-    let mut out = Column::new().spacing(theme.px(2.0)).align_x(Alignment::Center);
-    if art.is_some() {
-        out = out.push(container(look::framed(theme, art, 92.0, 76.0)).padding(Padding {
-            bottom: theme.px(8.0),
-            ..Padding::ZERO
-        }));
+    let mut foot = Column::new().spacing(theme.px(8.0));
+    if let Some(price) = &candidate.listing.price {
+        foot = foot.push(widgets::wide_btn(
+            theme,
+            Icon::Coins,
+            dict.tp("pob.trade.buyFor", &[("price", &price_text(price, lang))]),
+            Some(Message::BuyFor(index)),
+            true,
+        ));
     }
-    out = out.push(text(head.name.clone()).font(tk::title_font()).size(theme.fs(Fs::Lg)).color(color));
-    if let Some(base) = head.base.filter(|base| *base != head.name) {
-        out = out.push(text(base).font(tk::body_font()).size(theme.fs(Fs::Md)).color(color));
-    }
-    let mut mods = false;
-    for section in item_text.split("\n--------\n").skip(1) {
-        out = out.push(container(widgets::hairline(tk::LINE_2)).width(Length::FillPortion(1)).padding(Padding::from([
-            theme.px(4.0),
-            theme.px(40.0),
-        ])));
-        let lines: Vec<&str> = section.lines().collect();
-        if lines.first().is_some_and(|line| line.starts_with("Item Level:")) {
-            mods = true;
-        }
-        for line in lines {
-            let state = matches!(line, "Corrupted" | "Twice Corrupted" | "Mirrored" | "Unidentified" | "Sanctified");
-            let color = if state {
-                tk::DANGER
-            } else if mods && !line.starts_with("Item Level:") {
-                tk::BLUE
-            } else {
-                tk::MUTED
-            };
-            out = out.push(text(line.to_owned()).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(color));
-        }
-    }
-    container(out)
-        .padding(theme.px(12.0))
-        .width(Length::Fill)
-        .style(|_| container::Style {
-            background: Some(Background::Color(tk::BG_2)),
-            border: Border { color: tk::LINE_2, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
-            ..Default::default()
-        })
-        .into()
+    let others = row![
+        widgets::small_btn(theme, dict.t("pob.trade.testComp"), Message::Compare(index), false),
+        widgets::small_btn(theme, dict.t("pob.trade.copyItem"), Message::Copy(index), false),
+    ]
+    .spacing(theme.px(8.0));
+    (out.into(), foot.push(others).into())
 }
 
 #[cfg(test)]

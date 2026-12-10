@@ -65,11 +65,13 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
   Ferramentas). Os materiais à esquerda, o item no meio com a faixa "na mão", e à direita as abas Chances, Pool e Histórico;
   o gasto embaixo. Ver [craft.md](craft.md).
 - **PoB2** (`screens/pob/`): o comparador com o Path of Building 2 que o jogador instalou, aba própria desde 05/12/2026
-  (antes era *PoB2 (Alpha)*, dentro das Ferramentas). O botão **Ajustes**, ao lado do título, abre Configurações → PoB2,
-  onde se escolhe a pasta do PoB2 (o "O PoB2 está em outra pasta?" da aba leva para lá). Subaba *Comparar*: as builds salvas, o resumo da escolhida, "Testar um item" (colar o Ctrl+C do jogo) e a última
-  comparação feita no jogo. Subaba *Buscar upgrade*: o slot, o preço máximo, as páginas e os filtros avançados; o
-  progresso com Parar; os anúncios simulados na build, com o veredito, "Buscar por <preço>", "Abrir em Comparar" e
-  "Copiar o item". Ver [comparador.md](comparador.md).
+  (antes era *PoB2 (Alpha)*, dentro das Ferramentas). Com o PoB2 e uma build, uma bancada como a do Craft (desde
+  10/12/2026): as subabas e o **Ajustes** (que abre Configurações → PoB2, onde se escolhe a pasta) numa linha, a faixa da
+  build com a **Habilidade principal** e o **Trocar build**, três colunas da altura da janela e as resistências no pé.
+  Subaba *Comparar*: "Testar um item" (o "Colar e comparar" e os últimos comparados), o item testado com o que sai da
+  build, e o veredito com as diferenças. Subaba *Buscar upgrade*: os slots, os filtros (o preço máximo, as páginas e os
+  avançados) e o passo a passo, que vira o progresso com Parar; nos resultados, os anúncios simulados na build e o
+  escolhido, com o veredito, "Buscar por <preço>", "Abrir em Comparar" e "Copiar o item". Ver [comparador.md](comparador.md).
 - **Economia** (`screens/economy/`): preços do poe.ninja em 13 categorias, em Divine e Exalted, com cotações rápidas, busca,
   ordem por coluna, gráfico de 7 dias, painel de detalhes, conversor e "abrir no poe.ninja". Pede cada categoria uma vez e
   guarda por 30 min; não atualiza sozinha com a aba aberta, só ao voltar a ela com preços de 30 min ou mais, ou no botão

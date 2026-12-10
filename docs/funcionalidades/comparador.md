@@ -16,10 +16,21 @@ código do PoB2 roda preso: [../SEGURANCA.md](../SEGURANCA.md), "O motor do PoB2
 ## Antes de usar
 
 Sem o PoB2, ou com ele mas sem build salva, a aba mostra só o **Antes de começar**: os três passos (instalar, salvar uma
-build, voltar), cada um no seu estado, o campo da pasta e, ao lado, o que a aba faz. Com o PoB2 e uma build, a aba abre
-com a **faixa da build** no topo das duas subabas: o nome, a classe, o nível e quando foi salva, os números que o PoB2
-gravou (DPS, EHP, Vida, Escudo de energia, Mana, Espírito), as resistências (no máximo, ou quanto falta) e o estado do
-PoB2 (versão e se está aberto). O **Trocar build** abre ali mesmo a lista das builds, com filtro pelo nome.
+build, voltar), cada um no seu estado, o campo da pasta e, ao lado, o que a aba faz. Com o PoB2 e uma build, a aba vira
+uma **bancada**, no molde da do Craft (o canvas "PoB2 — nova versão, com o espaço do Upgrader", 10/12/2026): as duas
+subabas e o **Ajustes** numa linha; embaixo, a **faixa da build** numa linha só (o nome, a classe e o nível, o botão
+**Habilidade principal**, os números da build: DPS, EHP, Vida, Escudo de energia, Mana, Espírito, e o **Trocar build**);
+no meio, as três colunas da subaba aberta, que ocupam a altura da janela, cada uma rolando sozinha; e, no pé, as
+resistências (no máximo, ou quanto falta) e o estado do PoB2 (versão e se está aberto). O **Trocar build** abre por cima
+da bancada a lista das builds, com filtro pelo nome; um clique fora fecha.
+
+**A habilidade principal.** O botão mostra a habilidade que entra no DPS da faixa, da comparação e da busca de upgrade.
+Ele abre a lista dos grupos de gemas da build (do conjunto de habilidades em uso), cada um com o DPS que o PoB2 calcula
+com ele como principal (o dos lacaios, quando é de lacaio), "sem dano" para aura e afins, e os grupos desligados no PoB2
+apagados. Escolher outra vale só no Guia: ela fica guardada por build (`pob.mainSkills` no `config.json`, a chave é o
+caminho da build) e o motor troca a principal **na memória** antes de cada conta; o arquivo da build não muda. **Usar a do
+PoB2** volta à gravada na build. A lista abre o PoB2 se ele estiver fechado (uns 3 s); medido com uma build real de 11
+grupos, o DPS de todos sai em menos de 2 s.
 
 1. **O PoB2 instalado.** No Linux, o Guia acha sozinho o Rusty Path of Building do Flathub (o "Path of Building" de lá) e o
    Rusty PoB comum. Outro PoB2 (o oficial pelo Wine, o portátil, um `git clone`) entra pelo campo **Pasta do PoB2** (no
@@ -45,13 +56,15 @@ Há três caminhos para a mesma conta:
 - **O popup da omnikey**, no grupo **Na sua build**: **Comparar no PoB2** mostra o card; **Buscar upgrade** abre a janela do
   Guia na subaba Buscar upgrade, com o slot do item. Em tela cheia sem bordas o jogo prende o mouse e os botões não recebem
   clique: o popup diz qual tecla usar.
-- **PoB2 → Comparar → Testar um item:** colar o texto do Ctrl+C do jogo, em inglês ou em português (o botão **Colar** lê a
-  área de transferência uma vez, pela janela do Guia). O **Resultado**, à direita, tem o veredito do card, a figura do
-  item e a do que ele substitui, os slots onde ele cabe, o DPS e o EHP em destaque e uma tabela do que mais muda (antes →
-  depois e a diferença); o botão **Buscar upgrade para <slot>** leva o slot à outra subaba. A comparação feita no jogo
-  aparece ali também. Os **últimos comparados** (cinco, só da sessão: somem quando o Guia fecha) ficam embaixo do campo,
-  com a hora, a figura, o slot recomendado, de onde vieram e o veredito; um clique volta ao resultado de um deles sem
-  refazer a conta.
+- **PoB2 → Comparar:** três colunas. À esquerda, **Testar um item**: o **Colar e comparar** lê a área de transferência
+  uma vez (pela janela do Guia) e já compara o item copiado no jogo, em inglês ou em português; **Ver ou escrever o texto**
+  abre o campo do texto, para colar, corrigir ou escrever. Embaixo, os **últimos comparados** (cinco, só da sessão: somem
+  quando o Guia fecha), com a figura, o slot recomendado, de onde vieram, a hora e o veredito; um clique volta a um deles
+  sem refazer a conta. No meio, o **Item testado**: o texto do item (ou o nome e a figura, quando veio do jogo), o que **sai**
+  da build no slot mostrado e, no pé, **Onde equipar**, com os slots onde ele cabe. À direita, as abas **Veredito** (o
+  veredito do card, o DPS e o EHP em destaque e o que mais muda) e **Diferenças** (a tabela inteira: antes → depois e a
+  diferença), com o **Buscar upgrade para <slot>** no pé, que leva o slot à outra subaba. A comparação feita no jogo
+  aparece ali também.
 
 As figuras dos itens vêm dos ícones que o Guia já traz (`assets/data/icons.json`): o único pelo nome, o raro e o normal
 pela base, o mágico pela base achada dentro do nome. Item sem figura conhecida fica sem ela.
@@ -115,9 +128,13 @@ no máximo aparece como tal ("continua no máximo"). No rodapé, a versão do Po
 
 ## Buscar upgrade
 
-Na subaba **PoB2 → Buscar upgrade**, o jogador escolhe o slot numa grade com os dez slots da build (cada um com o item
-que a build usa nele e a figura dele, lidos do conjunto de itens ativo da build salva), o preço máximo e quantas páginas
-ler, e clica em **Buscar upgrades para <slot>**. Ao lado, os quatro passos da busca viram o progresso enquanto ela roda. Vindo do popup, o item copiado no jogo entra no slot só na memória, e a busca procura o que é melhor que ele. O
+Na subaba **PoB2 → Buscar upgrade**, o jogador escolhe o slot na coluna da esquerda, com os dez slots da build (cada um
+com o item que a build usa nele e a figura dele, lidos do conjunto de itens ativo da build salva), o preço máximo e quantas
+páginas ler no meio, e clica em **Buscar upgrades para <slot>**. À direita, os quatro passos da busca viram o progresso
+enquanto ela roda; **Filtros avançados** (os pesos e as opções) abrem no lugar deles. Os resultados ficam nas mesmas três
+colunas: os slots, estreitos, com o resumo da busca e o **Mudar filtros**; os anúncios no meio; o anúncio escolhido à
+direita, com o comprar, o testar no Comparar e o copiar no pé. Dos filtros, **Voltar aos resultados** volta sem buscar de
+novo. Vindo do popup, o item copiado no jogo entra no slot só na memória, e a busca procura o que é melhor que ele. O
 caminho tem três etapas, com o progresso na tela e o botão **Parar**, que guarda o que já chegou:
 
 1. **Os pesos, no PoB2.** O gerador de busca do próprio PoB2 (`Classes/TradeQueryGenerator.lua`, o "Find best" da janela de
@@ -160,8 +177,9 @@ copia o texto, para colar no PoB2 em "Create custom item from text" (não confer
   não compara esse tipo de item. Também não estão na lista de slots da busca.
 - **Joias:** fora da lista de slots da busca. No card, o motor usa os mesmos lugares que o PoB2 mostra; uma joia nos
   encaixes da árvore **não foi conferida**.
-- **A configuração da build é a que foi salva:** o conjunto de itens, a árvore, o loadout, a habilidade principal (a do DPS)
-  e a aba Configuration do PoB2 (inimigo, buffs, cargas). O Guia ainda não troca nenhum deles: troque no PoB2 e salve.
+- **A configuração da build é a que foi salva:** o conjunto de itens, a árvore, o loadout e a aba Configuration do PoB2
+  (inimigo, buffs, cargas). O Guia ainda não troca nenhum deles: troque no PoB2 e salve. A habilidade principal é a
+  exceção: ela se escolhe no Guia (ver "Antes de usar").
 - **Só os números da tabela acima.** Outros efeitos do item (velocidade de movimento, regeneração, efeitos que o PoB2 não
   calcula) não entram no veredito; o que o PoB2 não calcula, o Guia também não sabe.
 - **A busca é anônima:** até 12 modificadores, sem os pesos completos que o site libera com login. Quem ordena de verdade é a
@@ -178,15 +196,16 @@ copia o texto, para colar no PoB2 em "Create custom item from text" (não confer
 | Arquivo | O que faz |
 | --- | --- |
 | `crates/gde-pob/` | O motor: o PoB2 num LuaJIT embutido (`mlua`), a cerca de arquivos, o processo `--pob` e o cliente que o abre e fecha |
-| `crates/gde-pob/src/lua/ponte.lua` · `busca.lua` | As funções que o Rust chama: carregar a build, comparar, os pesos da busca |
+| `crates/gde-pob/src/lua/ponte.lua` · `busca.lua` | As funções que o Rust chama: carregar a build, comparar, os pesos da busca, trocar a habilidade principal na memória e o DPS de cada uma |
 | `crates/gde-core/src/pob/mod.rs` | O resumo da build salva e o resultado do motor (o antes e o depois de cada slot) |
+| `crates/gde-core/src/pob/skills.rs` | Os grupos de gemas da build salva (o conjunto em uso) e a principal gravada no PoB2 |
 | `crates/gde-core/src/pob/verdict.rs` | O veredito: as quatro faixas, o motivo, os alertas e o slot recomendado |
 | `crates/gde-core/src/pob/upgrade.rs` · `pob/trade.rs` | A busca de upgrades: montar, cortar, afrouxar e ordenar; o anúncio virando texto de item |
 | `crates/gde-net/src/batch.rs` | O lote de páginas, com as esperas que o site pede |
 | `crates/gde-platform/src/pob_paths.rs` | Onde está o PoB2 e a pasta das builds dele (nunca abre o `Settings.xml`) |
 | `crates/gde-ui/src/comparator.rs` | O motor do lado do app, o card e as frases do veredito |
 | `crates/gde-ui/src/upgrade_search.rs` | A busca rodando numa thread: PoB2, site, PoB2 |
-| `crates/gde-ui/src/screens/pob/` | A aba: a faixa da build, o "Antes de começar" e as subabas Comparar e Buscar upgrade (`look.rs`: as peças comuns e a figura do item) |
+| `crates/gde-ui/src/screens/pob/` | A aba: a bancada (a faixa da build, a lista das habilidades, as colunas, o pé), o "Antes de começar" e as subabas Comparar e Buscar upgrade (`look.rs`: as peças comuns, as colunas e a figura do item) |
 | `crates/gde-ui/src/overlays/pob_card.rs` | O card por cima do jogo |
 
 Para testar sem o jogo: `cargo run -p gde-pob --example avaliar -- <pasta do PoB2> <build.xml> <item.txt>` compara um item,

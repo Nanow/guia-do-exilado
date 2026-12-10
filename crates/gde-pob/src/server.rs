@@ -6,6 +6,7 @@
 //! Com a conversa parada há [`QUIET`], o motor coleta o lixo do Lua se ele cresceu ([`Engine::tidy`]).
 
 use std::io::{self, BufRead, Write};
+use std::path::Path;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
@@ -116,23 +117,36 @@ fn handle(engine: &mut Option<Engine>, call: Call) -> Result<Reply, Failure> {
             }
             Ok(Reply::Status(engine.as_ref().map(Engine::status).unwrap_or_default()))
         }
-        Call::LoadBuild { path } => opened(engine)?.load_build(&path).map(Reply::Build),
-        Call::Evaluate { item, build } => {
+        Call::LoadBuild { path, main } => {
             let engine = opened(engine)?;
-            if let Some(build) = build {
-                engine.ensure_build(&build)?;
+            let summary = engine.load_build(&path)?;
+            if main.is_none() {
+                return Ok(Reply::Build(summary));
             }
-            engine.evaluate(&item).map(Reply::Comparison)
+            engine.ensure_main(main)?;
+            engine.summary().map(Reply::Build)
         }
-        Call::TradeQuery { slot, item, build, weights, options } => {
-            let engine = opened(engine)?;
-            if let Some(build) = build {
-                engine.ensure_build(&build)?;
-            }
+        Call::Evaluate { item, build, main } => {
+            prepared(engine, build.as_deref(), main)?.evaluate(&item).map(Reply::Comparison)
+        }
+        Call::TradeQuery { slot, item, build, main, weights, options } => {
+            let engine = prepared(engine, build.as_deref(), main)?;
             engine.trade_query(&slot, item.as_deref(), &weights, options).map(Reply::TradeWeights)
         }
+        Call::Summary { build, main } => prepared(engine, build.as_deref(), main)?.summary().map(Reply::Build),
+        Call::Skills { build, main } => prepared(engine, build.as_deref(), main)?.skills().map(|skills| Reply::Skills { skills }),
         Call::Shutdown => Ok(Reply::Bye),
     }
+}
+
+/// O motor aberto, com a build (recarregada se o arquivo mudou) e a habilidade principal do pedido.
+fn prepared<'a>(engine: &'a mut Option<Engine>, build: Option<&Path>, main: Option<u32>) -> Result<&'a mut Engine, Failure> {
+    let engine = opened(engine)?;
+    if let Some(build) = build {
+        engine.ensure_build(build)?;
+    }
+    engine.ensure_main(main)?;
+    Ok(engine)
 }
 
 fn opened(engine: &mut Option<Engine>) -> Result<&mut Engine, Failure> {
@@ -163,10 +177,10 @@ mod tests {
         let build = falso.build(BUILD);
         let respostas = conversa(&[
             pedido(1, Call::Ping),
-            pedido(2, Call::Evaluate { item: ELMO.into(), build: None }),
+            pedido(2, Call::Evaluate { item: ELMO.into(), build: None, main: None }),
             pedido(3, Call::Open { program: falso.programa() }),
             pedido(4, Call::Open { program: falso.programa() }),
-            pedido(5, Call::Evaluate { item: ELMO.into(), build: Some(build.clone()) }),
+            pedido(5, Call::Evaluate { item: ELMO.into(), build: Some(build.clone()), main: None }),
             "{ não é json".into(),
             r#"{"id":7,"method":"apagar_tudo"}"#.into(),
             r#"{"id":8,"method":"load_build","params":{}}"#.into(),
@@ -228,6 +242,7 @@ mod tests {
             slot: slot.into(),
             item: item.map(str::to_owned),
             build: Some(build.clone()),
+            main: None,
             weights: Vec::new(),
             options: WeightOptions::default(),
         };

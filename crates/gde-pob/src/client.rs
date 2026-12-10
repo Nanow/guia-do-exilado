@@ -16,6 +16,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use gde_core::pob::skills::SkillDps;
 use gde_core::pob::{BuildSummary, Comparison};
 use gde_core::pob::trade::{StatWeight, TradeWeights, WeightOptions};
 
@@ -56,6 +57,8 @@ pub struct Client {
     program: Option<PathBuf>,
     /// A build pedida (vai junto em cada comparação).
     build: Option<PathBuf>,
+    /// A habilidade principal escolhida no Guia (o grupo de gemas, a partir de 1), que vai junto com a build em cada pedido.
+    main: Option<u32>,
     last_use: Instant,
     /// O fim do stderr, guardado entre um processo e outro.
     stderr: Arc<Mutex<VecDeque<String>>>,
@@ -79,6 +82,7 @@ impl Client {
             next_id: 0,
             program: None,
             build: None,
+            main: None,
             last_use: Instant::now(),
             stderr: Arc::new(Mutex::new(VecDeque::new())),
         }
@@ -114,7 +118,7 @@ impl Client {
     /// Carrega a build e devolve o resumo calculado pelo PoB2.
     pub fn load_build(&mut self, path: &Path) -> Result<BuildSummary, Failure> {
         self.ensure()?;
-        match self.call(Call::LoadBuild { path: path.to_path_buf() }, self.timeouts.heavy)? {
+        match self.call(Call::LoadBuild { path: path.to_path_buf(), main: self.main }, self.timeouts.heavy)? {
             Reply::Build(summary) => {
                 self.build = Some(path.to_path_buf());
                 Ok(summary)
@@ -129,7 +133,7 @@ impl Client {
             return Err(Failure::new(Code::NoBuildLoaded, "nenhuma build carregada"));
         }
         self.ensure()?;
-        let call = Call::Evaluate { item: item.to_owned(), build: self.build.clone() };
+        let call = Call::Evaluate { item: item.to_owned(), build: self.build.clone(), main: self.main };
         match self.call(call, self.timeouts.light)? {
             Reply::Comparison(comparison) => Ok(comparison),
             other => Err(unexpected(&other)),
@@ -154,11 +158,47 @@ impl Client {
             slot: slot.to_owned(),
             item: item.map(str::to_owned),
             build: self.build.clone(),
+            main: self.main,
             weights: weights.to_vec(),
             options,
         };
         match self.call(call, self.timeouts.heavy)? {
             Reply::TradeWeights(weights) => Ok(weights),
+            other => Err(unexpected(&other)),
+        }
+    }
+
+    /// A habilidade principal escolhida no Guia (o grupo de gemas, a partir de 1); `None`, a que a build trouxe. Vai junto
+    /// em cada pedido com a build, então vale também depois de o processo fechar e abrir de novo.
+    pub fn set_main(&mut self, group: Option<u32>) {
+        self.main = group.filter(|group| *group > 0);
+    }
+
+    pub fn main(&self) -> Option<u32> {
+        self.main
+    }
+
+    /// O resumo da build carregada com a habilidade principal em uso (o PoB2 recalcula se ela mudou).
+    pub fn summary(&mut self) -> Result<BuildSummary, Failure> {
+        if self.build.is_none() {
+            return Err(Failure::new(Code::NoBuildLoaded, "nenhuma build carregada"));
+        }
+        self.ensure()?;
+        match self.call(Call::Summary { build: self.build.clone(), main: self.main }, self.timeouts.heavy)? {
+            Reply::Build(summary) => Ok(summary),
+            other => Err(unexpected(&other)),
+        }
+    }
+
+    /// As habilidades da build carregada, com o DPS de cada grupo de gemas como principal. Usa o prazo longo: o PoB2
+    /// calcula a build uma vez por grupo.
+    pub fn skills(&mut self) -> Result<Vec<SkillDps>, Failure> {
+        if self.build.is_none() {
+            return Err(Failure::new(Code::NoBuildLoaded, "nenhuma build carregada"));
+        }
+        self.ensure()?;
+        match self.call(Call::Skills { build: self.build.clone(), main: self.main }, self.timeouts.heavy)? {
+            Reply::Skills { skills } => Ok(skills),
             other => Err(unexpected(&other)),
         }
     }

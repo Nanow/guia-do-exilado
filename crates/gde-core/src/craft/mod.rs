@@ -112,6 +112,9 @@ pub struct CraftRow {
     /// O tipo do modificador ([`mod_type`]), calculado uma vez por [`class_data`]. Não vem do arquivo.
     #[serde(skip)]
     pub kind: String,
+    /// O texto do tipo ([`generic_text`]), calculado uma vez por [`class_data`]. Não vem do arquivo.
+    #[serde(skip)]
+    pub generic: Bilingual,
 }
 
 /// O que cabe num soquete (runa, núcleo d'alma, ídolo).
@@ -923,11 +926,103 @@ pub fn mod_text(modificador: &CraftMod, lang: ModLang) -> String {
     fill(text_of(&modificador.row, lang), &valores)
 }
 
-/// Texto genérico da família: as faixas viram `#`.
+/// Texto do tipo ([`mod_type`]), o que a pool, a busca e as chances mostram antes de se escolher o tier: as faixas e os
+/// números que mudam de um tier para outro viram `#`, e o número igual em todos os tiers fica.
+///
+/// Tier de número fixo não tem faixa (`+4 to Level of all Spell Skills`, `25% increased Movement Speed`): até
+/// 09/12/2026 só as faixas viravam `#`, e o tipo saía com o número do primeiro tier. Por isso o texto do tipo é
+/// calculado comparando os tiers, uma vez, em [`class_data`]. Linha que não veio de lá (a de um item colado que não
+/// bateu com os dados) só troca as faixas.
 pub fn generic_text(row: &CraftRow, lang: ModLang) -> String {
+    let pronto = if lang == ModLang::Pt { &row.generic.pt } else { &row.generic.en };
+    if !pronto.is_empty() {
+        return pronto.clone();
+    }
     let texto = text_of(row, lang);
     let quantas = FAIXA.find_iter(texto).count();
     fill(texto, &vec![Some("#".to_string()); quantas])
+}
+
+/// Uma faixa `(a—b)` ou um número solto.
+static VALOR: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\(-?\d+(?:\.\d+)?[—–-]-?\d+(?:\.\d+)?\)|\d+(?:\.\d+)?").expect("padrão fixo")
+});
+
+/// Os valores do texto, na ordem: o número solto, ou `None` para uma faixa.
+fn values_of(text: &str) -> Vec<Option<&str>> {
+    VALOR
+        .find_iter(text)
+        .map(|achado| (!achado.as_str().starts_with('(')).then_some(achado.as_str()))
+        .collect()
+}
+
+/// O que fica de cada valor nos textos dos tiers de um tipo: o número igual em todos, ou `None` (vira `#`). `None`
+/// inteiro quando os tiers não têm a mesma quantidade de valores (`Loads an additional bolt` e
+/// `Loads 2 additional bolts`): aí todo número vira `#`.
+fn kept_values<'t>(texts: &[&'t str]) -> Option<Vec<Option<&'t str>>> {
+    let mut fica: Option<Vec<Option<&str>>> = None;
+    for texto in texts {
+        let valores = values_of(texto);
+        match fica.as_mut() {
+            None => fica = Some(valores),
+            Some(comum) if comum.len() != valores.len() => return None,
+            Some(comum) => {
+                for (lugar, valor) in comum.iter_mut().zip(valores) {
+                    if *lugar != valor {
+                        *lugar = None;
+                    }
+                }
+            }
+        }
+    }
+    fica
+}
+
+/// O texto com cada valor no lugar: o número que fica, ou `#`.
+fn write_generic(text: &str, kept: Option<&[Option<&str>]>) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut fim_anterior = 0;
+    for (posicao, achado) in VALOR.find_iter(text).enumerate() {
+        out.push_str(&text[fim_anterior..achado.start()]);
+        out.push_str(kept.and_then(|fica| fica.get(posicao).copied().flatten()).unwrap_or("#"));
+        fim_anterior = achado.end();
+    }
+    out.push_str(&text[fim_anterior..]);
+    out
+}
+
+/// O texto do tipo de cada linha da classe, na ordem de [`rows`]. Os tiers de um tipo são todas as linhas dele na
+/// classe (moeda, essência, profanação, Alloy e as outras fontes), comparadas em cada idioma.
+///
+/// O tipo tem um texto só, escrito a partir do tier com mais números e, entre esses, o de nível mais alto: o texto
+/// pode mudar de um tier para outro (`1 second` e `(3—5) seconds`, `an additional bolt` e `2 additional bolts`).
+fn generic_texts(data: &CraftClassData) -> Vec<Bilingual> {
+    struct Tipo<'d> {
+        modelo: &'d CraftRow,
+        en: Vec<&'d str>,
+        pt: Vec<&'d str>,
+    }
+    let peso = |linha: &CraftRow| (values_of(&linha.en).len(), linha.lvl);
+    let mut por_tipo: HashMap<&str, Tipo> = HashMap::new();
+    for linha in rows(data) {
+        let tipo = por_tipo.entry(linha.kind.as_str()).or_insert_with(|| Tipo { modelo: linha, en: Vec::new(), pt: Vec::new() });
+        if peso(linha) > peso(tipo.modelo) {
+            tipo.modelo = linha;
+        }
+        tipo.en.push(text_of(linha, ModLang::En));
+        tipo.pt.push(text_of(linha, ModLang::Pt));
+    }
+    let textos: HashMap<&str, Bilingual> = por_tipo
+        .iter()
+        .map(|(chave, tipo)| {
+            let texto = Bilingual {
+                en: write_generic(text_of(tipo.modelo, ModLang::En), kept_values(&tipo.en).as_deref()),
+                pt: write_generic(text_of(tipo.modelo, ModLang::Pt), kept_values(&tipo.pt).as_deref()),
+            };
+            (*chave, texto)
+        })
+        .collect();
+    rows(data).map(|linha| textos.get(linha.kind.as_str()).cloned().unwrap_or_default()).collect()
 }
 
 // ─────────────────────────── etiquetas ───────────────────────────
@@ -2079,18 +2174,35 @@ pub fn class_data(slug: &str) -> Option<CraftClassData> {
     let (_, texto) = CLASSES.iter().find(|(nome, _)| *nome == slug)?;
     let mut data: CraftClassData = serde_json::from_str(texto).ok()?;
     // O tipo de cada linha é calculado uma vez aqui: a pool, o tier e as chances (4.000 sorteios) o pedem muito.
-    let fontes = data.sources.iter_mut().flat_map(|fonte| fonte.rows.iter_mut());
-    for linha in data
-        .mods
+    for linha in rows_mut(&mut data) {
+        linha.kind = type_of(linha);
+    }
+    // E o texto do tipo, que compara os tiers.
+    let genericos = generic_texts(&data);
+    for (linha, generico) in rows_mut(&mut data).zip(genericos) {
+        linha.generic = generico;
+    }
+    Some(data)
+}
+
+/// Todas as linhas da classe: moeda, essência, profanação, Alloy e as outras fontes, nesta ordem.
+fn rows(data: &CraftClassData) -> impl Iterator<Item = &CraftRow> {
+    data.mods
+        .iter()
+        .chain(&data.essences)
+        .chain(&data.desecrated)
+        .chain(&data.alloys)
+        .chain(data.sources.iter().flat_map(|fonte| &fonte.rows))
+}
+
+/// As mesmas linhas de [`rows`], na mesma ordem, para mudar.
+fn rows_mut(data: &mut CraftClassData) -> impl Iterator<Item = &mut CraftRow> {
+    data.mods
         .iter_mut()
         .chain(data.essences.iter_mut())
         .chain(data.desecrated.iter_mut())
         .chain(data.alloys.iter_mut())
-        .chain(fontes)
-    {
-        linha.kind = type_of(linha);
-    }
-    Some(data)
+        .chain(data.sources.iter_mut().flat_map(|fonte| fonte.rows.iter_mut()))
 }
 
 /// Os slugs das classes que entram no binário.
@@ -3685,5 +3797,70 @@ mod testes {
             .chain(data.sources.iter().flat_map(|fonte| &fonte.rows))
             .all(|linha| !linha.kind.is_empty());
         assert!(todas_preenchidas, "essências, profanados, ligas e outras fontes também");
+    }
+
+    /// Tier de número fixo não tem faixa: até 09/12/2026 o tipo saía com o número do primeiro tier na pool da bancada,
+    /// na busca do Planejador e nas chances (`+4 to Level of all Spell Skills` na varinha).
+    #[test]
+    fn o_numero_que_muda_de_um_tier_para_outro_vira_cerquilha() {
+        let data = classe("Wands");
+        let item = CraftItem { mods: Vec::new(), ..novo_item(&data) };
+        let (grupos, _) = pool_groups(&item, &data, PoolOpts::default());
+        let magia = grupos
+            .iter()
+            .find(|grupo| grupo.rows[0].0.en.ends_with("to Level of all Spell Skills"))
+            .expect("a varinha tem +# to Level of all Spell Skills");
+        assert!(magia.rows.len() > 1, "vários tiers");
+        for (linha, _) in &magia.rows {
+            assert_eq!(generic_text(linha, ModLang::En), "+# to Level of all Spell Skills");
+            assert_eq!(generic_text(linha, ModLang::Pt), "+# ao nível de todas as habilidades de magia");
+        }
+        // A essência do mesmo tipo também.
+        let essencia = data.essences.iter().find(|linha| linha.en == "+3 to Level of all Spell Skills").expect("essência");
+        assert_eq!(generic_text(essencia, ModLang::En), "+# to Level of all Spell Skills");
+        // E a busca do Planejador, que mostra o texto do melhor tier do tipo.
+        let opcoes = plan::target_options(&data, 82);
+        let opcao = opcoes
+            .iter()
+            .find(|o| !o.best.en.contains('\n') && o.best.en.ends_with("to Level of all Spell Skills"))
+            .expect("no Planejador");
+        assert_eq!(generic_text(&opcao.best, ModLang::En), "+# to Level of all Spell Skills");
+        // Número que é o único do tipo fica: o Alloy tem um tier só.
+        let alloy = data.alloys.iter().find(|linha| linha.en.contains("to Level of all Spell Skills")).expect("alloy");
+        assert_eq!(generic_text(alloy, ModLang::En), "+# to maximum Mana\n+1 to Level of all Spell Skills");
+        // Na aljava, +1 é o único tier.
+        let aljava = classe("Quivers");
+        let projetil = aljava.mods.iter().find(|linha| linha.en.ends_with("Projectile Skills")).expect("aljava");
+        assert_eq!(generic_text(projetil, ModLang::En), "+1 to Level of all Projectile Skills");
+        // Número solto e faixa juntos: "Adds 1 to (4—6)" e "Adds (1—2) to (20—30)".
+        let arco = classe("Bows");
+        let um_a = arco.mods.iter().find(|linha| linha.en == "Adds 1 to (4—6) Lightning Damage").expect("arco");
+        assert_eq!(generic_text(um_a, ModLang::En), "Adds # to # Lightning Damage");
+        assert_eq!(generic_text(um_a, ModLang::Pt), "Adiciona de # a # de dano elétrico");
+        // Tiers com quantidades diferentes de números: todo número vira `#`, no texto do tier com mais números.
+        let besta = classe("Crossbows");
+        for texto in ["Loads an additional bolt", "Loads 2 additional bolts"] {
+            let linha = besta.mods.iter().find(|linha| linha.en == texto).expect("besta");
+            assert_eq!(generic_text(linha, ModLang::En), "Loads # additional bolts");
+            assert_eq!(generic_text(linha, ModLang::Pt), "Carrega # setas adicionais");
+        }
+        // Singular num tier e plural no outro: o texto do tier de nível mais alto.
+        let elmo = classe("Helmets_dex");
+        let raiva = rows(&elmo).find(|linha| linha.en == "Inherent Rage loss starts 1 second later").expect("elmo");
+        assert_eq!(generic_text(raiva, ModLang::En), "Inherent Rage loss starts # seconds later");
+    }
+
+    /// Em toda classe, todos os tiers de um tipo mostram o mesmo texto, nos dois idiomas.
+    #[test]
+    fn um_texto_por_tipo_em_toda_classe() {
+        for slug in class_slugs() {
+            let data = classe(slug);
+            let mut por_tipo: HashMap<&str, (String, String)> = HashMap::new();
+            for linha in rows(&data) {
+                let textos = (generic_text(linha, ModLang::En), generic_text(linha, ModLang::Pt));
+                let primeiro = por_tipo.entry(linha.kind.as_str()).or_insert_with(|| textos.clone());
+                assert_eq!(*primeiro, textos, "{slug}: {}", linha.en);
+            }
+        }
     }
 }

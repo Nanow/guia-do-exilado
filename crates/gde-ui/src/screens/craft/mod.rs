@@ -1306,16 +1306,17 @@ fn tag_color(tag: &str) -> Color {
 }
 
 /// As tags de um modificador, cada uma numa pílula da cor dela, pelo nome do jogo (como o PoE2DB mostra). `None` =
-/// linha sem tag.
+/// linha sem tag. Miúdas (`Fs::Xxs`), embaixo do texto do modificador na pool, no Planejador e no item: acompanham o
+/// texto sem disputar com ele (até 09/12/2026 eram do tamanho `Fs::Xs`, quase o do texto).
 fn tag_chips<'a>(theme: Theme, row: &CraftRow, lang: ModLang) -> Option<Element<'a, Message>> {
     if row.tags.is_empty() {
         return None;
     }
-    let chips = row.tags.iter().fold(Row::new().spacing(theme.px(4.0)), |line, tag| {
+    let chips = row.tags.iter().fold(Row::new().spacing(theme.px(3.0)), |line, tag| {
         let color = tag_color(tag);
         line.push(
-            container(text(craft::tag_name(tag, lang)).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(color))
-                .padding(Padding::from([0.0, theme.px(6.0)]))
+            container(text(craft::tag_name(tag, lang)).font(tk::body_font()).size(theme.fs(Fs::Xxs)).color(color))
+                .padding(Padding::from([0.0, theme.px(4.0)]))
                 .style(move |_| container::Style {
                     background: Some(Background::Color(tk::with_alpha(color, 0.10))),
                     border: Border { color: tk::with_alpha(color, 0.35), width: 1.0, radius: Radius::new(999.0) },

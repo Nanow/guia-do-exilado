@@ -134,10 +134,13 @@ pub const EB_GARAMOND: &[u8] = include_bytes!("../../../assets/fontes/EBGaramond
 
 // ── escala de texto ──
 
-/// Os tokens `--fs-*`, em `rem`. Use só estes: legenda, secundário, corpo, destaque, subtítulo,
+/// Os tokens `--fs-*`, em `rem`. Use só estes: etiqueta miúda, legenda, secundário, corpo, destaque, subtítulo,
 /// título de seção, título de página, números grandes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fs {
+    /// A etiqueta miúda, que acompanha um texto sem disputar com ele: as tags embaixo de cada modificador no Craft (na
+    /// pool, no Planejador e no item; desde 09/12/2026).
+    Xxs,
     Xs,
     Sm,
     Md,
@@ -151,6 +154,7 @@ pub enum Fs {
 impl Fs {
     const fn rem(self) -> f32 {
         match self {
+            Self::Xxs => 0.72,
             Self::Xs => 0.85,
             Self::Sm => 0.95,
             Self::Md => 1.05,

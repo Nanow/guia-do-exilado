@@ -1,0 +1,175 @@
+# Chaves do porte em Rust: a aba "Minha build", o "Seguir" da aba Builds, o card do Alt+B e o aviso de etapa nova por
+# cima do jogo. Porte da função "follow" do upstream (zahduk/guia-do-exilado, MIT), com texto próprio. Escrito à mão.
+# Uma chave mora num arquivo só (teste nenhuma_chave_do_porte_repetida). As chaves com ".one" são o singular.
+
+# ── a aba ──
+nav.myBuild = Minha build
+
+# ── seguir uma build ──
+follow.empty.title = Siga uma build enquanto joga
+follow.empty.text = Escolha uma build e o Guia mostra, etapa por etapa, o que muda em {game:gems} e itens conforme o seu nível. No jogo, o card da etapa aparece pelo atalho.
+follow.empty.or = Ainda não tem uma build?
+follow.empty.library = Escolher na aba Builds
+follow.import.label = Cole o código do Path of Building ou o link da build
+follow.import.other = Seguir outra build
+follow.import.sites = Funciona com:
+follow.import.busy = Buscando…
+follow.paste.ph = Código do PoB2, XML ou link (pobb.in, poe.ninja, poe2db, pastebin, rentry, Maxroll)
+follow.paste.hint = Um link é buscado uma vez, só quando você clica em Seguir, e só nesses sites.
+follow.paste = Colar
+follow.fetching = Buscando a build no site…
+follow.ok = Build importada. Agora você está seguindo ela.
+follow.pick.title = Das suas builds no PoB2
+follow.pick.none = Nenhuma build do PoB2 encontrada. Confira a pasta do PoB2 nas Configurações.
+follow.pick.settings = Abrir as Configurações do PoB2
+follow.pick.filter = Filtrar pelo nome
+follow.pick.empty = Nenhuma build com esse nome.
+follow.pick.more = e mais {n}. Use o filtro.
+follow.pick.hint = Seguindo uma build da pasta, ela acompanha o arquivo: salvou de novo no PoB2, o Guia lê de novo. Ela vira também a build do comparador.
+
+# ── erros ──
+follow.err.invalid = Isso não parece uma build do PoB2.
+follow.err.empty = A build não tem etapas (conjuntos de habilidades) para seguir.
+follow.err.disk = Não deu para guardar a build. Veja o debug.log.
+follow.err.net = O site não devolveu a build. Confira o link ou a sua conexão.
+follow.err.unsupported = Esse site não é aceito. Use o código do PoB2 ou um link de pobb.in, poe.ninja, poe2db, pastebin, rentry ou Maxroll.
+follow.err.code = O código está incompleto ou não é do PoB2.
+follow.err.clipboard = A área de transferência está vazia.
+follow.err.notFound = A página não tem um planner do Maxroll para seguir.
+follow.err.wait = Espere alguns segundos para atualizar de novo.
+
+# ── o cabeçalho da build seguida ──
+follow.head.noName = Build sem nome
+follow.head.level = Seu nível
+follow.head.current = Etapa atual
+follow.head.next = Próxima etapa no nível
+follow.head.imported = {src} · importada em {date}
+follow.head.refresh = Atualizar
+follow.head.stopSure = Clique de novo para parar
+follow.refresh.wait = Buscando a build de novo no Maxroll…
+follow.refresh.ok = Build atualizada. O nível e o "pular" de cada etapa continuam como você deixou.
+follow.refresh.same = Nada mudou na build desde a última vez.
+follow.refresh.cant = Só a build do Maxroll é buscada de novo. A do PoB2 acompanha o arquivo sozinha.
+follow.change = Trocar de build
+follow.unfollow = Parar de seguir
+follow.openSource = Abrir a página de onde veio
+follow.src.file = Arquivo do PoB2
+follow.src.xml = XML colado
+follow.src.code = Código colado
+follow.src.pobbin = pobb.in
+follow.src.ninja = poe.ninja
+follow.src.maxroll = Maxroll
+follow.src.mobalytics = Mobalytics
+follow.src.site = Link de site
+
+# ── os blocos das etapas ──
+follow.stage.you = você
+follow.stage.level = nível {n}
+follow.stage.from = a partir do nível
+follow.stage.levelPh = nº
+follow.stage.skippedNote = Pulada
+follow.sum.skills = {n} {game:skills}
+follow.sum.skills.one = 1 {game:skill}
+follow.sum.supports = {n} {game:supports}
+follow.sum.supports.one = 1 {game:support}
+follow.sum.newSkills = +{n} {game:skills}
+follow.sum.newSkills.one = +1 {game:skill}
+follow.sum.newSupports = +{n} {game:supports}
+follow.sum.newSupports.one = +1 {game:support}
+follow.sum.out = {n} saem
+follow.sum.out.one = 1 sai
+follow.sum.same = nada muda
+follow.skip = Pular
+follow.unskip = Voltar a seguir
+follow.noStages = A build não tem etapas para mostrar.
+follow.stageEmpty = Esta etapa não tem {game:gems}, itens nem notas.
+
+# ── a etapa escolhida ──
+follow.gems.title = {game:Gems} · {stage}
+follow.gems.out = Saem nesta etapa:
+follow.gems.newHint = entra nesta etapa
+follow.gems.off = Grupo desligado pelo autor.
+follow.items.title = Equipamento · {stage}
+follow.items.new = {n} itens trocam
+follow.items.new.one = 1 item troca
+follow.items.hint = Clique num item para ver o que ele tem.
+follow.items.noMods = O autor não colocou os atributos deste item.
+follow.points.title = {game:Passive skill points} · {stage}
+follow.tree.points = {game:passive skill points}
+follow.tree.points.one = {game:passive skill point}
+follow.tree.added = {game:passive skill points} a mais nesta etapa
+follow.tree.added.one = {game:passive skill point} a mais nesta etapa
+follow.tree.total = {n} no total
+follow.tree.total.one = 1 no total
+follow.notes.stage = Notas do autor
+follow.notes.build = Sobre a build
+
+# ── como seguir uma build ──
+follow.how.title = Como seguir uma build
+follow.how.s1 = Escolha a build
+follow.how.s1.d = Pelo "Seguir" da aba Builds, de uma build do seu PoB2 ou colando o código ou o link.
+follow.how.s2 = Veja cada etapa
+follow.how.s2.d = Clique num bloco para ver {game:gems}, itens e notas daquela fase.
+follow.how.s3 = Jogue normalmente
+follow.how.s3.d = O Guia lê o seu nível no jogo e avisa quando chega uma etapa nova.
+follow.how.s4 = Abra o card no jogo
+follow.how.s4.d = {key} mostra o card da etapa por cima do jogo.
+follow.how.s5 = Mantenha a build em dia
+follow.how.s5.d = A do PoB2 acompanha o arquivo; a do Maxroll, pelo Atualizar.
+follow.how.noKey = O atalho do card
+follow.card.box = Card no jogo
+follow.keyHint = mostra o card da etapa por cima do jogo. As setas do card trocam de etapa.
+follow.card.show = Mostrar o card
+follow.card.hide = Esconder o card
+follow.noKey = O card não tem atalho. Escolha um nas Configurações.
+follow.off.settings = O card e o aviso estão desligados.
+follow.saved = Outras builds guardadas
+follow.follow = Seguir
+follow.remove = Apagar
+follow.kept = O Guia guarda as últimas {n} builds importadas.
+
+# ── o "Seguir" da aba Builds ──
+follow.lib.following = Seguindo
+follow.lib.hint = Seguir leva a build para a aba Minha build, com as etapas e o card no jogo.
+follow.lib.manual = O Guia não lê este guia sozinho. Para seguir a build, copie o código do Path of Building no guia e cole na aba Minha build.
+
+# ── o card (Alt+B) ──
+follow.card.title = {name}
+follow.position = Etapa {n} de {total}
+follow.yourLevel = Seu nível: {n}
+follow.here = Você está aqui
+follow.backHere = Voltar ao meu nível
+follow.stageN = Etapa {n}
+follow.levels = Níveis {from} a {to}
+follow.levelFrom = A partir do nível {from}
+follow.gems = {game:Gems}
+follow.groups = {n} grupos
+follow.new = nova
+follow.off = desligado
+follow.removed = Saem: {gems}
+follow.tree = {game:Passive skill points}
+follow.points.total = {n} no total
+follow.points.added = +{n} nesta etapa ({total} no total)
+follow.items = Itens
+follow.item.unnamed = Sem nome
+follow.notes = Notas
+follow.next = Próxima etapa
+follow.next.at = Próxima etapa no nível {n}
+follow.next.gems = +{n} {game:gems}
+follow.next.points = +{n} pontos
+follow.foot = {key} fecha · clique no nome da gema para copiar
+
+# ── o aviso de etapa nova ──
+follow.notice.title = Nível {n}: {stage}
+follow.notice.newSkill = {gem} (nova)
+follow.notice.key = {key} abre o card
+
+# ── Configurações › PoB2 ──
+settings.hk.followBuild = Card da minha build
+set.follow.group = Minha build
+set.follow.on = Card da build no jogo
+set.follow.on.d = O card da etapa (pelo atalho) e o aviso quando o seu nível chega a uma etapa nova.
+set.follow.notify = Aviso de etapa nova
+set.follow.notify.d = Aparece no alto da tela por 8 segundos quando o seu nível chega a uma etapa nova.
+set.follow.key.d = Só funciona com uma build seguida, na aba Minha build.
+set.ov.build.d = Abre pela tecla, com uma build seguida na aba Minha build.

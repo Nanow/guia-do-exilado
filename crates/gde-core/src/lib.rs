@@ -33,6 +33,7 @@ pub mod config;
 pub mod craft;
 pub mod data;
 pub mod economy;
+pub mod follow;
 pub mod guide_engine;
 pub mod guides;
 pub mod hotkeys;

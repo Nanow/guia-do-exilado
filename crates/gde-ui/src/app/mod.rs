@@ -58,13 +58,14 @@ use crate::machine;
 use crate::map_log::MapLog;
 use crate::overlays::{self, HudFrame, ItemFrame, MenuFrame, Overlays};
 use crate::progress::{now_ms, Progress};
-use crate::screens::{builds, campaign, craft, economy, guides, help, maps, pob, regex, settings, tools};
+use crate::screens::{builds, campaign, craft, economy, guides, help, maps, mine, pob, regex, settings, tools};
 use crate::shell;
 use crate::theme::{self as tk, Theme};
 use crate::updates;
 
 mod game;
 mod main_window;
+mod my_build;
 mod overlay_sync;
 mod pob_engine;
 mod start;
@@ -130,6 +131,9 @@ pub enum Tab {
     Regex,
     Maps,
     Guides,
+    /// A "Minha build": a build que o jogador segue, com o card do Alt+B (desde 10/12/2026, aba própria, como no
+    /// `upstream`).
+    MyBuild,
     Builds,
     /// A bancada de craft: até 02/12/2026 morava nas Ferramentas, como "Craft (BETA)".
     Craft,
@@ -142,14 +146,24 @@ pub enum Tab {
 }
 
 impl Tab {
-    /// As abas que aparecem no cabeçalho. Guias e Builds estão em [`Tab::HIDDEN`].
-    pub const NAV: [Self; 7] =
-        [Self::Campaign, Self::Regex, Self::Maps, Self::Craft, Self::Pob, Self::Economy, Self::Tools];
+    /// As abas que aparecem no cabeçalho. Guias está em [`Tab::HIDDEN`]; Builds voltou em 10/12/2026, no lugar de antes
+    /// (depois de Mapas), com a "Minha build" logo antes dela, como no `upstream`.
+    pub const NAV: [Self; 9] = [
+        Self::Campaign,
+        Self::Regex,
+        Self::Maps,
+        Self::MyBuild,
+        Self::Builds,
+        Self::Craft,
+        Self::Pob,
+        Self::Economy,
+        Self::Tools,
+    ];
 
     /// Abas ocultas a pedido do autor (02/12/2026): saem do cabeçalho, mas o código, os dados e o que o jogador
     /// guardou (favoritos, guias lidos) ficam. Voltar = devolver a aba ao [`Tab::NAV`], na posição de antes
-    /// (Guias e Builds vinham depois de Mapas). O `GDE_TAB` ainda as abre, para captura e depuração.
-    pub const HIDDEN: [Self; 2] = [Self::Guides, Self::Builds];
+    /// (Guias vinha depois de Mapas). O `GDE_TAB` ainda a abre, para captura e depuração.
+    pub const HIDDEN: [Self; 1] = [Self::Guides];
 
     pub fn label_key(self) -> &'static str {
         match self {
@@ -157,6 +171,7 @@ impl Tab {
             Self::Regex => "nav.regex",
             Self::Maps => "nav.maps",
             Self::Guides => "nav.guides",
+            Self::MyBuild => "nav.myBuild",
             Self::Builds => "nav.builds",
             Self::Craft => "nav.craft",
             Self::Pob => "nav.pob",
@@ -174,6 +189,7 @@ impl Tab {
             Self::Regex,
             Self::Maps,
             Self::Guides,
+            Self::MyBuild,
             Self::Builds,
             Self::Craft,
             Self::Pob,
@@ -214,6 +230,8 @@ pub enum Outside {
     PriceLocked,
     /// Compara o item debaixo do mouse com a build no PoB2 (o atalho `pobCompare`).
     PobCompare,
+    /// Abre e fecha o card da "Minha build" por cima do jogo (o atalho `followBuild`).
+    FollowBuild,
     /// Uma tecla para o menu à vista. No Windows o menu não pega o teclado: as teclas dele chegam como atalho.
     MenuKey(overlays::menu::Key),
     /// O que um overlay contou: clique num botão, posição nova.
@@ -222,7 +240,7 @@ pub enum Outside {
 
 impl Outside {
     /// Todos os pedidos, para o teste da saída conseguir percorrê-los.
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 32] = [
         Self::Toggle,
         Self::Show,
         Self::Quit,
@@ -239,6 +257,7 @@ impl Outside {
         Self::PriceCheck,
         Self::PriceLocked,
         Self::PobCompare,
+        Self::FollowBuild,
         Self::MenuKey(overlays::menu::Key::Enter),
         Self::Overlay(overlays::Event::Price(overlays::price::PriceCommand::Close)),
         Self::Overlay(overlays::Event::PricePlaced(overlay::Rect { x: 0, y: 6, width: 518, height: 700 })),
@@ -276,6 +295,7 @@ impl Outside {
             "priceCheck" => Some(Self::PriceCheck),
             "priceLocked" => Some(Self::PriceLocked),
             "pobCompare" => Some(Self::PobCompare),
+            "followBuild" => Some(Self::FollowBuild),
             _ => {
                 let row: usize = id.strip_prefix("macro")?.parse().ok()?;
                 (1..=macros::MAX_ITEMS).contains(&row).then(|| Self::Macro(row - 1))
@@ -303,6 +323,7 @@ impl Outside {
             | Self::PriceCheck
             | Self::PriceLocked
             | Self::PobCompare
+            | Self::FollowBuild
             | Self::MenuKey(_)
             | Self::Overlay(_) => false,
         }
@@ -349,6 +370,8 @@ pub enum Message {
     Campaign(campaign::Message),
     /// Mensagem da aba Guias.
     Guides(guides::Message),
+    /// Mensagem da aba Minha build.
+    Mine(mine::Message),
     /// Mensagem da aba Builds.
     Builds(builds::Message),
     /// Mensagem da aba Economia.
@@ -408,6 +431,8 @@ pub struct App {
     maps: maps::State,
     /// O estado da aba Guias.
     guides: guides::State,
+    /// O estado da aba Minha build (o campo, o que está aberto).
+    mine: mine::State,
     /// O estado da aba Builds.
     builds: builds::State,
     /// O estado da aba Economia.
@@ -429,6 +454,8 @@ pub struct App {
     map_log: MapLog,
     /// Os alarmes, as notas e as trocas da aba Ferramentas, e os widgets por cima do jogo.
     desk: crate::tools_desk::Desk,
+    /// A "Minha build": as builds guardadas, a seguida, o card do Alt+B e o aviso de etapa nova.
+    my_build: crate::follow_desk::FollowDesk,
     /// Onde a planilha das campanhas é gravada.
     exports: std::path::PathBuf,
     /// O guia, o cronômetro e o `state.json`.
@@ -571,6 +598,7 @@ impl App {
             settings::Origin::Pob => Tab::Pob,
             settings::Origin::Tools => Tab::Tools,
             settings::Origin::Economy => Tab::Economy,
+            settings::Origin::MyBuild => Tab::MyBuild,
         }
     }
 

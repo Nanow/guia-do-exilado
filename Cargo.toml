@@ -58,6 +58,11 @@ interprocess = "2"
 # A build salva do Path of Building 2 (`gde-core/src/pob.rs`). MIT ou Apache-2.0, sem dependências; a 0.20 já vinha no
 # projeto pelo SVG do iced (`usvg`), então não entra crate novo.
 roxmltree = "0.20"
+# O código do PoB2 colado na "Minha build" (`gde-core/src/pob/build_data.rs`): base64 de URL com zlib dentro. Os dois já
+# vinham no projeto como dependência de outros crates (o `base64` pelo SVG do iced, `usvg`; o `miniz_oxide` pelo `png`).
+# `base64` é MIT ou Apache-2.0; `miniz_oxide` é MIT, Zlib ou Apache-2.0 e não usa `unsafe` (tranca com `forbid`).
+base64 = "0.22"
+miniz_oxide = "0.8"
 open = { version = "5", features = ["shellexecute-on-windows"] }
 # O motor do Path of Building 2 (`gde-pob`): o código Lua do PoB2 instalado rodando num LuaJIT embutido (`vendored`, compilado
 # junto, sem depender do LuaJIT do sistema), no modo seguro (`Lua::new`, sem `unsafe`). MIT, como o LuaJIT; medido na sonda

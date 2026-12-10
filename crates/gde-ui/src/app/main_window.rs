@@ -66,7 +66,7 @@ impl App {
         // As capas soltas ao fechar voltam, se a janela reabrir na aba delas.
         let art = match self.tab {
             Tab::Guides => self.guides.load_art().map(Message::Guides),
-            Tab::Builds => self.builds.load_art().map(Message::Builds),
+            Tab::Builds | Tab::MyBuild => self.builds.load_art().map(Message::Builds),
             _ => Task::none(),
         };
         Task::batch([opened, self.follow(), art])

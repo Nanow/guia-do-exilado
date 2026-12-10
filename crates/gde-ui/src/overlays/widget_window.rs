@@ -215,22 +215,29 @@ impl WidgetWindow {
     }
 }
 
-/// Os dois widgets.
+/// Os widgets: o alarme, a nota, o card da "Minha build" e o aviso de etapa nova.
 #[derive(Debug)]
 pub(super) struct Widgets {
     pub alarm: WidgetWindow,
     pub note: WidgetWindow,
+    pub build: WidgetWindow,
+    pub notice: WidgetWindow,
 }
 
 impl Default for Widgets {
     fn default() -> Self {
-        Self { alarm: WidgetWindow::new(WidgetKind::Alarm), note: WidgetWindow::new(WidgetKind::Note) }
+        Self {
+            alarm: WidgetWindow::new(WidgetKind::Alarm),
+            note: WidgetWindow::new(WidgetKind::Note),
+            build: WidgetWindow::new(WidgetKind::Build),
+            notice: WidgetWindow::new(WidgetKind::Notice),
+        }
     }
 }
 
 impl Widgets {
     fn of(&mut self, id: window::Id) -> Option<&mut WidgetWindow> {
-        [&mut self.alarm, &mut self.note]
+        [&mut self.alarm, &mut self.note, &mut self.build, &mut self.notice]
             .into_iter()
             .find(|window| window.shown.as_ref().is_some_and(|shown| shown.id == id))
     }
@@ -239,13 +246,15 @@ impl Widgets {
     pub fn update(&mut self, frame: Option<WidgetsFrame>) -> Vec<(WidgetKind, Vec<Step>)> {
         vec![
             (WidgetKind::Alarm, self.alarm.update(frame.clone())),
-            (WidgetKind::Note, self.note.update(frame)),
+            (WidgetKind::Note, self.note.update(frame.clone())),
+            (WidgetKind::Build, self.build.update(frame.clone())),
+            (WidgetKind::Notice, self.notice.update(frame)),
         ]
     }
 
     /// O widget desta janela, se for um deles.
     pub fn at(&self, id: window::Id) -> Option<(WidgetKind, &Shown)> {
-        [&self.alarm, &self.note].into_iter().find_map(|window| {
+        [&self.alarm, &self.note, &self.build, &self.notice].into_iter().find_map(|window| {
             window.shown.as_ref().filter(|shown| shown.id == id).map(|shown| (window.kind, shown))
         })
     }
@@ -272,10 +281,12 @@ impl Widgets {
     pub fn frame(&mut self) {
         self.alarm.frame();
         self.note.frame();
+        self.build.frame();
+        self.notice.frame();
     }
 
     pub fn dragging(&self) -> bool {
-        [&self.alarm, &self.note]
+        [&self.alarm, &self.note, &self.build, &self.notice]
             .into_iter()
             .any(|window| window.shown.as_ref().is_some_and(|shown| shown.drag.is_some()))
     }
@@ -312,6 +323,9 @@ mod testes {
             scale: 1.0,
             alarm_at: at,
             note_at: None,
+            build: None,
+            notice: None,
+            build_at: None,
         }
     }
 

@@ -12,6 +12,7 @@ pub mod access;
 #[cfg(any(target_os = "linux", windows))]
 pub mod clipboard;
 pub mod exports;
+pub mod follow_store;
 pub mod game_window;
 pub mod hotkey_setup;
 pub mod instance;

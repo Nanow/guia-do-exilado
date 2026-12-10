@@ -109,6 +109,13 @@ acompanha a busca de Mapas no site de trade, o modificador posto à mão no Craf
 a regra do cronômetro com personagem recriado (`timer-reset.ts`: o dono da run, os 20 min, os 10 min e a volta à
 primeira área) e a busca nas Configurações (sem acento, com todas as palavras).
 
+Da versão 0.8.2 do `upstream` (MIT) veio a **"Minha build"** (aba Builds, o card do Alt+B e o aviso de etapa nova): um
+porte em Rust da função `follow` dele (TypeScript), com o código como especificação. Vêm de lá a divisão da build em
+etapas pelo título dos conjuntos do PoB2 ("Level 15-28", "Ato 2", "59+"), a etapa do nível atual, o "pular" e o nível
+escolhido pelo jogador, as gemas novas e as que saem, o formato do arquivo de cada build (`follow/<id>.json`, formato 1),
+o código colado do PoB2 e os endereços "crus" dos sites de código. As builds de exemplo dos testes e os textos são
+próprios; as teclas Q e E do card viraram clique.
+
 No Linux, o PoB2 que o Guia acha sozinho é o do [Rusty Path of Building](https://github.com/meehl/rusty-path-of-building)
 (MIT), que roda o PoB2 fora do Windows e é o "Path of Building" do Flathub. Nenhum código dele foi copiado: o Guia só
 sabe onde ele instala o PoB2 e onde guarda as builds.

@@ -1,5 +1,5 @@
-//! Desenha a aba Ferramentas (Macros, Alarmes, Notas, Trocas e Profit) e os dois widgets por cima do jogo (alarme e
-//! nota) em PNG, **sem abrir janela**, nos dois idiomas, com alarmes, notas e trocas de exemplo. O PoB2 saiu daqui na
+//! Desenha a aba Ferramentas (Macros, Alarmes, Notas, Trocas e Profit) e os widgets por cima do jogo (alarme, nota e,
+//! desde 10/12/2026, o card e o aviso da "Minha build") em PNG, **sem abrir janela**, nos dois idiomas, com alarmes, notas e trocas de exemplo. O PoB2 saiu daqui na
 //! C4 (virou aba própria; a captura dela é o exemplo `pob_upgrade`).
 //!
 //! ```bash
@@ -17,12 +17,15 @@ use gde_core::tools::{Trade, TradeKind, WidgetKind};
 use gde_core::{Dictionary, GameData, GameView, UiLang};
 use gde_ui::motion::Pace;
 use gde_ui::overlays::widget::WidgetsFrame;
-use gde_ui::overlays::{headless, widget_alarm, widget_note};
+use gde_ui::overlays::{headless, widget_alarm, widget_build, widget_note};
 use gde_ui::screens::tools;
 use gde_ui::theme::{self as tk, Theme};
 use gde_ui::tools_desk::Desk;
 
 const T0: f64 = 1_764_547_200_000.0;
+
+/// A build de exemplo das capturas da "Minha build" (a mesma do exemplo `guias`).
+const SAMPLE: &str = include_str!("dados/build-exemplo.xml");
 
 fn main() {
     let dir = std::env::args().nth(1).map_or_else(|| std::env::temp_dir().join("ferramentas"), PathBuf::from);
@@ -102,8 +105,17 @@ fn main() {
 
         // Os widgets, como o processo dos overlays os desenha, num 1440p.
         let screen = Screen::new(2560, 1440);
-        let frame: WidgetsFrame = desk.frame(&config, "DP-1", screen, true, T0).expect("há o que mostrar");
-        for kind in [WidgetKind::Alarm, WidgetKind::Note] {
+        // O card e o aviso da "Minha build", com a build de exemplo das capturas, no nível 20 (a etapa do Ato 2).
+        let build_dir = desk_dir.join("minha-build");
+        let mut builds = gde_ui::follow_desk::FollowDesk::open(&build_dir, &data);
+        let source = gde_core::follow::Source { kind: gde_core::follow::SourceKind::Pobbin, url: String::new() };
+        config.follow.active_id = builds.import(SAMPLE, source, None, 0.0).expect("a build de exemplo entra");
+        builds.toggle(&config);
+        builds.level(Some(12), &config, Instant::now());
+        builds.level(Some(13), &config, Instant::now());
+        let parts = gde_ui::tools_desk::BuildParts { card: builds.card(&config, Some(20)), notice: builds.notice(&config) };
+        let frame: WidgetsFrame = desk.frame(&config, "DP-1", screen, true, T0, parts).expect("há o que mostrar");
+        for kind in [WidgetKind::Alarm, WidgetKind::Note, WidgetKind::Build, WidgetKind::Notice] {
             let zoom = frame.zoom(kind) as f32;
             let width = WidgetsFrame::overlay(kind).width(screen, frame.scale) as f32 / zoom;
             let theme = Theme::for_width(width).at(zoom);
@@ -112,6 +124,8 @@ fn main() {
                 match kind {
                     WidgetKind::Alarm => widget_alarm::view(theme, dict, Pace::STILL, &frame),
                     WidgetKind::Note => widget_note::view(theme, dict, &frame),
+                    WidgetKind::Build => widget_build::view(theme, dict, &frame),
+                    WidgetKind::Notice => widget_build::notice(theme, dict, Pace::STILL, &frame),
                 }
             };
             let height = headless::measured(draw(theme), width).pixels(f64::from(zoom)) as f32 / zoom;

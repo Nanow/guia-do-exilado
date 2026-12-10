@@ -30,10 +30,11 @@ pub const PAGE_LEFT: f32 = 34.0;
 /// dentro, por cima do conteúdo: finas, para não tomar a barra de rolagem que encosta na borda direita.
 const GRIP: f32 = 5.0;
 
-/// Recuo de cada lado do nome de uma aba; as 22 entre duas abas são dois destes. Com menos lugar
-/// (escala da interface em 150%, por exemplo) as abas se juntam, para caberem inteiras ao lado dos botões da janela.
+/// Recuo de cada lado do nome de uma aba; as 14 entre duas abas são dois destes (eram 22 até 10/12/2026, quando a
+/// "Minha build" fez das abas nove e a Ferramentas deixou de caber na janela padrão). Com menos lugar (escala da
+/// interface em 150%, por exemplo) as abas se juntam, para caberem inteiras ao lado dos botões da janela.
 fn tab_inset(theme: Theme) -> f32 {
-    theme.px(motion::lerp(3.5, 11.0, roomy(theme)))
+    theme.px(motion::lerp(3.5, 7.0, roomy(theme)))
 }
 
 /// De 0 (apertado) a 1 (a janela padrão ou maior).
@@ -65,7 +66,7 @@ pub fn topbar<'a>(
     // estreita), as abas que não cabem são cortadas ([`Cede`]), em vez de empurrarem o botão de fechar para fora.
     let left = row![
         drag(brand(theme, dict)),
-        Space::new().width(theme.px(motion::lerp(3.0, 27.0, roomy(theme)))),
+        Space::new().width(theme.px(motion::lerp(3.0, 20.0, roomy(theme)))),
         Cede::new(motion::marker(pace, look, selected, tabs)),
         drag(Space::new().width(Length::Fill).height(Length::Fill)),
     ]

@@ -9,11 +9,12 @@
 use serde::{Deserialize, Serialize};
 
 use gde_core::config::{GameNames, Motion};
+use gde_core::follow::card::{BuildCard, BuildNotice};
 use gde_core::overlay::{self, Overlay, Point, Rect, Screen};
 use gde_core::tools::{WidgetCommand, WidgetKind, WidgetSnapshot};
 use gde_core::{Dictionary, UiLang};
 
-/// O que os dois widgets mostram, e onde.
+/// O que os widgets mostram, e onde: o alarme, a nota, o card da "Minha build" e o aviso de etapa nova.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WidgetsFrame {
     /// O retrato, já sem o que não aparece: o tempo que corre num widget escondido não faz o retrato mudar.
@@ -35,6 +36,15 @@ pub struct WidgetsFrame {
     /// Onde o jogador deixou cada um (o canto de cima à esquerda). `None` = o canto de fábrica.
     pub alarm_at: Option<Point>,
     pub note_at: Option<Point>,
+    /// O card da "Minha build" (Alt+B), quando aberto.
+    #[serde(default)]
+    pub build: Option<BuildCard>,
+    /// O aviso de etapa nova, enquanto está no ar.
+    #[serde(default)]
+    pub notice: Option<BuildNotice>,
+    /// Onde o jogador deixou o card. `None` = o canto de fábrica.
+    #[serde(default)]
+    pub build_at: Option<Point>,
 }
 
 impl WidgetsFrame {
@@ -47,6 +57,8 @@ impl WidgetsFrame {
         match kind {
             WidgetKind::Alarm => Overlay::AlarmWidget,
             WidgetKind::Note => Overlay::NoteWidget,
+            WidgetKind::Build => Overlay::BuildCard,
+            WidgetKind::Notice => Overlay::BuildNotice,
         }
     }
 
@@ -54,6 +66,8 @@ impl WidgetsFrame {
         match kind {
             WidgetKind::Alarm => self.alarm,
             WidgetKind::Note => self.note,
+            WidgetKind::Build => self.build.is_some(),
+            WidgetKind::Notice => self.notice.is_some(),
         }
     }
 
@@ -61,6 +75,8 @@ impl WidgetsFrame {
         match kind {
             WidgetKind::Alarm => self.alarm_at,
             WidgetKind::Note => self.note_at,
+            WidgetKind::Build => self.build_at,
+            WidgetKind::Notice => None,
         }
     }
 
@@ -118,6 +134,9 @@ mod testes {
             scale: 1.0,
             alarm_at: None,
             note_at: None,
+            build: None,
+            notice: None,
+            build_at: None,
         }
     }
 

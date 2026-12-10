@@ -74,6 +74,12 @@ fn list(config: &AppConfig, alarm: Option<bool>) -> Vec<(&'static str, &'static 
         ("settings.hk.regexMenu", "set.ov.regex.d", Section::Regex, by_keys(config, &["regexMenu"])),
         ("set.ov.pob", "set.ov.pob.d", Section::Pob, by_keys(config, &["pobCompare"])),
         (
+            "set.follow.on",
+            "set.ov.build.d",
+            Section::Pob,
+            if config.follow.enabled { by_keys(config, &["followBuild"]) } else { Shown::Off },
+        ),
+        (
             "set.ov.price",
             "set.ov.price.d",
             Section::Price,

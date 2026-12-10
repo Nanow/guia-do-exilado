@@ -84,15 +84,19 @@ impl App {
         }
     }
 
-    /// Manda aos widgets de alarme e de nota o que mudou.
+    /// Manda aos widgets (o alarme, a nota, o card da "Minha build" e o aviso de etapa nova) o que mudou.
     pub(super) fn sync_widgets(&mut self) {
+        let build = crate::tools_desk::BuildParts {
+            card: self.my_build.card(&self.config, self.char_level()),
+            notice: self.my_build.notice(&self.config),
+        };
         let Some(overlays) = &mut self.overlays.process else { return };
         // Porte do `evalWidgets`: com o jogo ou o Guia em primeiro plano (sem saber, aparecem).
         let in_game = !self.game.foreground.available || self.game.foreground.poe_focused || self.window.focused;
         let monitor = self.game.place.as_ref().map_or("", |place| place.monitor.as_str());
         let frame = self
             .desk
-            .frame(&self.config, monitor, self.overlays.screen, in_game, now_ms() as f64)
+            .frame(&self.config, monitor, self.overlays.screen, in_game, now_ms() as f64, build)
             .filter(|_| !self.quitting && !waiting_for_place(self.platform.is_some(), self.game.place.is_some(), self.game.pulses));
         if frame != self.desk.sent && overlays.widgets(frame.clone()) {
             self.desk.sent = frame;
@@ -267,6 +271,19 @@ impl App {
                 self.desk.sent = None;
                 self.ingame.lost(Instant::now());
                 return Task::none();
+            }
+            overlays::Event::Widget(gde_core::tools::WidgetCommand::Build(command)) => {
+                let level = self.char_level();
+                let copy = self.my_build.command(command, &self.config, level);
+                self.sync_overlays();
+                // O nome da gema vai para a área de transferência, para colar na busca do vendedor ou do baú.
+                return match copy {
+                    Some(text) => match self.platform.as_mut().map(|platform| platform.set_clipboard_text(&text)) {
+                        Some(_) => Task::none(),
+                        None => iced::clipboard::write(text),
+                    },
+                    None => Task::none(),
+                };
             }
             overlays::Event::Widget(command) => {
                 self.desk.command(&command, agora as f64);

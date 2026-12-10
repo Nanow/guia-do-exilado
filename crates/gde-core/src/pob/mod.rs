@@ -11,6 +11,7 @@
 //!
 //! [`docs/PLANO_COMPARADOR_POB2.md`]: ../../../docs/PLANO_COMPARADOR_POB2.md
 
+pub mod build_data;
 pub mod skills;
 pub mod trade;
 pub mod upgrade;

@@ -135,6 +135,13 @@ pub(super) fn update(app: &mut App, message: Message) -> Task<Message> {
             // as ligas e os preços na primeira vez que abre (o `ngOnInit` do app em Electron).
             let opened = match tab {
                 Tab::Guides => app.guides.load_art().map(Message::Guides),
+                Tab::MyBuild => {
+                    // A lista de builds do PoB2 (procurada de novo, pega a que o jogador acabou de salvar), a build
+                    // seguida lida de novo se o arquivo dela mudou e as imagens do catálogo (a arte do cabeçalho).
+                    app.pob.opened(&app.config);
+                    app.my_build_opened();
+                    app.builds.load_art().map(Message::Builds)
+                }
                 Tab::Builds => app.builds.load_art().map(Message::Builds),
                 Tab::Economy => update(app, Message::Economy(economy::Message::Opened)),
                 Tab::Settings => {
@@ -242,10 +249,15 @@ pub(super) fn update(app: &mut App, message: Message) -> Task<Message> {
             }
             Task::none()
         }
+        Message::Mine(message) => {
+            let action = app.mine.update(message);
+            app.mine_action(action)
+        }
         Message::Builds(message) => {
             match app.builds.update(message, &mut app.config) {
                 builds::Action::None => {}
                 builds::Action::Open(url) => app.open_url(&url),
+                builds::Action::Follow(url) => return app.follow_from_catalog(url),
             }
             Task::none()
         }
@@ -408,6 +420,7 @@ pub(super) fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::Outside(Outside::PriceCheck) => app.price_key(false),
         Message::Outside(Outside::PriceLocked) => app.price_key(true),
         Message::Outside(Outside::PobCompare) => app.pob_key(),
+        Message::Outside(Outside::FollowBuild) => app.follow_key(),
         Message::Pob(message) => {
             let task = match app.pob.update(message, &mut app.config) {
                 pob::Action::None => Task::none(),

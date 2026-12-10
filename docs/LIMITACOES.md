@@ -100,6 +100,27 @@ Como funciona: [funcionalidades/comparador.md](funcionalidades/comparador.md).
 - **Memória:** com o PoB2 aberto, uns 300 MB a mais, num processo à parte que fecha sozinho depois de 5 minutos parado.
 - **Windows:** o motor rodou lá só fora do jogo, comparando um item com uma build do PoB2 da máquina.
 
+## Minha build (a aba e o card do Alt+B)
+
+- **Nunca foi usada dentro do jogo** (ver [TESTES_PENDENTES.md](TESTES_PENDENTES.md), seção 10).
+- **No Linux, em fullscreen sem bordas,** o card abre e fecha pelo `Alt+B`, mas as setas e o clique na gema não chegam
+  (o mesmo do HUD, acima): só a etapa do nível aparece.
+- **A etapa depende do título** dos conjuntos de gemas no PoB2 ("Level 15-28", "Ato 2", "59+"). Conjunto sem nível nem ato
+  no título fica "sem nível de início" até o jogador escrever um na aba.
+- **O arquivo do PoB2 é lido de novo** só ao abrir a aba Minha build ou o card, não enquanto o card está aberto.
+- **Nomes das gemas em inglês** nos dois idiomas (os dados do app não têm os nomes em português), e o slot de arma como o
+  PoB2 escreve ("Weapon 1").
+- **Sem a árvore desenhada:** a aba mostra só quantos pontos de passiva cada etapa ganha (a árvore do `upstream` ficou
+  para depois).
+- **Maxroll:** a build do Maxroll precisa do PoB2 instalado para os nomes das gemas (sem ele, o nome sai do código da
+  gema: "Grim Pillars" de `SkillGemGrimPillars`, às vezes diferente do nome do jogo); a ascendência não aparece (o
+  planner diz só "Druid1"); e se o Maxroll mudar o formato do planner, a importação para até o Guia ser ajustado.
+- **Por link**, só os sites de código do PoB2 e o planner do Maxroll. A página de uma build no Mobalytics e a build de um
+  personagem no poe.ninja não entram: exigiriam passar pela proteção contra robôs dos sites. Na aba Builds, por isso,
+  só a build com guia do Maxroll tem o **Seguir**; nas outras, a página explica como colar o código do PoB2.
+
+
+
 ## Atualização
 
 - **Só o AppImage e os dois do Windows se atualizam sozinhos** (o portátil e o instalado baixam o `-portatil.exe` e trocam o

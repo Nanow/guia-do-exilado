@@ -294,6 +294,20 @@ mod testes {
                 scale: 0.85,
                 alarm_at,
                 note_at: None,
+                // O card e o aviso da "Minha build" atravessam junto.
+                build: alarm_at.is_some().then(|| gde_core::follow::card::BuildCard {
+                    build: "Faísca".into(),
+                    stage: "Ato 2".into(),
+                    total: 3,
+                    progress: Some(0.5),
+                    ..Default::default()
+                }),
+                notice: alarm_at.is_some().then(|| gde_core::follow::card::BuildNotice {
+                    serial: 4,
+                    level: 15,
+                    ..Default::default()
+                }),
+                build_at: alarm_at,
             };
             let request = Request::Widgets(Some(Box::new(frame)));
             assert_eq!(volta(&request), request);

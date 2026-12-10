@@ -173,6 +173,10 @@ pub struct Hotkeys {
     /// vai para o arquivo quando o jogador escolhe uma.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub pob_compare: String,
+    /// Abre e fecha o card da "Minha build" por cima do jogo. A chave e a tecla (Alt+B) do `upstream`: só vai para o
+    /// arquivo quando o jogador troca a tecla, e lá a chave ausente também vale Alt+B (os dois apps concordam).
+    #[serde(skip_serializing_if = "Hotkeys::follow_build_is_default")]
+    pub follow_build: String,
     /// Como o porte recebe os atalhos no Linux (Configurações → Atalhos). Chave só do porte: ausente vale o
     /// atalho do sistema, e só vai para o arquivo quando o jogador escolhe.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -180,6 +184,15 @@ pub struct Hotkeys {
     /// Chaves que este app não conhece: voltam para o arquivo como estavam.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
+}
+
+impl Hotkeys {
+    /// A tecla de fábrica do card da "Minha build".
+    pub const FOLLOW_BUILD: &str = "Alt+B";
+
+    fn follow_build_is_default(key: &str) -> bool {
+        key == Self::FOLLOW_BUILD
+    }
 }
 
 impl Default for Hotkeys {
@@ -196,6 +209,7 @@ impl Default for Hotkeys {
             price_check: "Ctrl+Alt+D".into(),
             price_locked: "Ctrl+D".into(),
             pob_compare: String::new(),
+            follow_build: Self::FOLLOW_BUILD.into(),
             linux_mode: None,
             extra: Map::new(),
         }
@@ -642,6 +656,37 @@ impl Pob {
     }
 }
 
+/// A "Minha build" (aba Builds e o card do Alt+B). Mesma seção e mesmas chaves do `upstream` (`follow.enabled`,
+/// `follow.activeId`, `follow.notify`), para os dois apps concordarem sobre qual build é seguida; as outras chaves dele
+/// (`pos`, `pinned`) voltam intactas pelo `extra` (aqui o lugar do card fica no `widgets.json`, como o dos outros
+/// widgets).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Follow {
+    /// O card do Alt+B e o aviso de etapa nova estão ligados.
+    pub enabled: bool,
+    /// A build seguida: o arquivo `follow/<id>.json` na pasta de dados. Vazio: nenhuma.
+    pub active_id: String,
+    /// Avisar por cima do jogo quando o personagem sobe de nível e entra numa etapa nova.
+    pub notify: bool,
+    /// Chaves que este app não conhece: voltam para o arquivo como estavam.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Default for Follow {
+    fn default() -> Self {
+        Self { enabled: true, active_id: String::new(), notify: true, extra: Map::new() }
+    }
+}
+
+impl Follow {
+    /// Tudo no padrão e nada guardado: a seção não vai para o arquivo.
+    pub fn is_unset(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Regex {
@@ -677,6 +722,9 @@ pub struct AppConfig {
     /// Só vai para o arquivo quando tem algo: o config de quem nunca abriu o PoB2 fica igual ao da 0.6.0.
     #[serde(skip_serializing_if = "Pob::is_unset")]
     pub pob: Pob,
+    /// Só vai para o arquivo quando sai do padrão (uma build seguida, o aviso desligado).
+    #[serde(skip_serializing_if = "Follow::is_unset")]
+    pub follow: Follow,
     /// Chaves que este app não conhece (seções de versões futuras, `obs` do app em Electron).
     /// Voltam para o arquivo como estavam.
     #[serde(flatten)]
@@ -703,6 +751,7 @@ impl Default for AppConfig {
             map_info: MapInfo::default(),
             regex: Regex { exact_gem_names: true, ..Regex::default() },
             pob: Pob::default(),
+            follow: Follow::default(),
             extra: Map::new(),
         }
     }
@@ -846,6 +895,8 @@ pub fn prepare(stored: Option<&Value>, system_lang: UiLang) -> Prepared {
     let mut defaults = serde_json::to_value(AppConfig::default()).expect("padrões viram JSON");
     // A seção `pob` vazia não é gravada, mas o conserto de valor estranho (`fit`) precisa do modelo dela.
     defaults["pob"] = serde_json::to_value(Pob::default()).expect("padrões viram JSON");
+    // A `follow` também (só vai para o arquivo fora do padrão).
+    defaults["follow"] = serde_json::to_value(Follow::default()).expect("padrões viram JSON");
     let (mut config, repaired) = match stored {
         Some(value) => read_stored(&defaults, value, &mut applied),
         None => (AppConfig::default(), false),

@@ -122,6 +122,10 @@ pub enum Overlay {
     AlarmWidget,
     /// Widget de nota fixa.
     NoteWidget,
+    /// O card da "Minha build" (Alt+B): arrastável, nasce à esquerda do jogo, como no `upstream`.
+    BuildCard,
+    /// O aviso de etapa nova da "Minha build": no alto, no meio, e some sozinho.
+    BuildNotice,
 }
 
 impl Overlay {
@@ -132,7 +136,7 @@ impl Overlay {
             Self::Item => 0.7,
             // Os dois menus rápidos são um pouco menores (dimensões compactas).
             Self::MacroMenu | Self::RegexMenu => 0.95,
-            Self::Hud | Self::Price | Self::AlarmWidget | Self::NoteWidget => 1.0,
+            Self::Hud | Self::Price | Self::AlarmWidget | Self::NoteWidget | Self::BuildCard | Self::BuildNotice => 1.0,
         }
     }
 
@@ -145,6 +149,9 @@ impl Overlay {
             Self::Price => 575.0,
             Self::AlarmWidget => 300.0,
             Self::NoteWidget => 330.0,
+            // As medidas do `upstream` (`follow-window.cjs`, `notice-window.cjs`).
+            Self::BuildCard => 420.0,
+            Self::BuildNotice => 440.0,
         }
     }
 
@@ -158,6 +165,8 @@ impl Overlay {
             Self::RegexMenu | Self::Price => 400.0,
             Self::AlarmWidget => 120.0,
             Self::NoteWidget => 140.0,
+            Self::BuildCard => 520.0,
+            Self::BuildNotice => 90.0,
         }
     }
 
@@ -253,6 +262,21 @@ impl Overlay {
                     (screen.right() - round((self.base_width() + 24.0) * z), screen.y + round(90.0 * z))
                 } else {
                     (screen.x + round(24.0 * z), screen.y + round(140.0 * z))
+                };
+                Rect {
+                    x: clamp(x, screen.x, screen.right() - w),
+                    y: clamp(y, screen.y, screen.bottom() - h),
+                    width: w,
+                    height: h,
+                }
+            }
+
+            // Como no `upstream`: o card a 2% da largura e 10% da altura do jogo, o aviso centrado a 3% do alto.
+            Self::BuildCard | Self::BuildNotice => {
+                let (x, y) = if self == Self::BuildCard {
+                    (screen.x + round(f64::from(screen.width) * 0.02), screen.y + round(f64::from(screen.height) * 0.1))
+                } else {
+                    (screen.x + (screen.width - w) / 2, screen.y + round(f64::from(screen.height) * 0.03))
                 };
                 Rect {
                     x: clamp(x, screen.x, screen.right() - w),
@@ -576,6 +600,8 @@ mod testes {
             Overlay::Price,
             Overlay::AlarmWidget,
             Overlay::NoteWidget,
+            Overlay::BuildCard,
+            Overlay::BuildNotice,
         ];
         for tela in [FHD, QHD, UHD] {
             for tipo in tipos {

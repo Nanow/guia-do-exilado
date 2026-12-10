@@ -319,6 +319,21 @@ pub enum ReadError {
     TooBig,
 }
 
+/// O maior `Data/Gems.lua` que se lê (o do PoB2 0.24 tem uns 700 KB).
+const MAX_GEM_TABLE_BYTES: u64 = 8 * 1024 * 1024;
+
+/// A tabela de gemas do PoB2 instalado (`Data/Gems.lua`, na pasta do programa): o nome de cada gema pelo id do jogo, para
+/// a "Minha build" dar nome às gemas do planner do Maxroll (`gde_core::follow::maxroll::GemNames`). Só lê, e só esse
+/// arquivo. `None` sem o arquivo.
+pub fn read_gem_table(program: &Path) -> Option<String> {
+    let path = program.join("Data").join("Gems.lua");
+    let size = fs::metadata(&path).ok()?.len();
+    if size > MAX_GEM_TABLE_BYTES {
+        return None;
+    }
+    fs::read_to_string(path).ok()
+}
+
 /// O texto de uma build, conferindo o tamanho antes de ler.
 pub fn read_build(path: &Path) -> Result<String, ReadError> {
     let size = fs::metadata(path).map_err(|_| ReadError::Unreadable)?.len();

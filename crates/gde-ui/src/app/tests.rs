@@ -33,6 +33,7 @@ fn app_de_teste(name: &str) -> (App, std::path::PathBuf) {
         regex: regex::State::default(),
         maps: maps::State::default(),
         guides: guides::State::default(),
+        mine: mine::State::default(),
         builds: builds::State::default(),
         economy: economy::State::default(),
         craft: craft::State::default(),
@@ -44,6 +45,7 @@ fn app_de_teste(name: &str) -> (App, std::path::PathBuf) {
         updates: updates::State::new(gde_net::updater::Updater::offline(system::version())),
         map_log: MapLog::open(JsonStore::new(&dir, "mapas")),
         desk: crate::tools_desk::Desk::open(&dir),
+        my_build: crate::follow_desk::FollowDesk::open(&dir, &gde_core::GameData::load().unwrap()),
         exports: dir.join("planilhas"),
         progress: Progress::open(gde_core::GameData::load().unwrap(), JsonStore::new(&dir, "state")),
         // Nenhuma superfície nasce dentro do `cargo test`. Quem quiser olhar põe um `Palco`.
@@ -665,6 +667,7 @@ fn os_atalhos_do_compositor_fazem_o_que_os_botoes_fazem() {
         ("priceCheck", Outside::PriceCheck),
         ("priceLocked", Outside::PriceLocked),
         ("pobCompare", Outside::PobCompare),
+        ("followBuild", Outside::FollowBuild),
     ] {
         assert_eq!(Outside::from_action(id), Some(esperado), "{id}");
     }
@@ -716,13 +719,24 @@ fn os_ajustes_da_fase_1_vao_para_o_arquivo() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Guias e Builds saíram do cabeçalho em 02/12/2026, sem sumir do app: abrem por dentro e guardam o que guardavam.
+/// Guias saiu do cabeçalho em 02/12/2026, sem sumir do app: abre por dentro e guarda o que guardava. Builds saiu junto
+/// e voltou em 10/12/2026, no lugar de antes, com a "Minha build" (aba própria, como no `upstream`) logo antes dela.
 #[test]
-fn guias_e_builds_ficam_fora_do_cabecalho() {
+fn guias_fica_fora_do_cabecalho_e_builds_voltou() {
     assert_eq!(
         Tab::NAV,
-        [Tab::Campaign, Tab::Regex, Tab::Maps, Tab::Craft, Tab::Pob, Tab::Economy, Tab::Tools],
-        "o Craft fica onde estava, depois de Mapas; o PoB2 (C4), entre o Craft e a Economia"
+        [
+            Tab::Campaign,
+            Tab::Regex,
+            Tab::Maps,
+            Tab::MyBuild,
+            Tab::Builds,
+            Tab::Craft,
+            Tab::Pob,
+            Tab::Economy,
+            Tab::Tools
+        ],
+        "Minha build e Builds depois de Mapas; o Craft depois delas; o PoB2 (C4), entre o Craft e a Economia"
     );
     assert!(Tab::HIDDEN.iter().all(|tab| !Tab::NAV.contains(tab)));
     for lang in UiLang::ALL {
@@ -738,6 +752,38 @@ fn guias_e_builds_ficam_fora_do_cabecalho() {
         assert_eq!(app.tab, tab, "por dentro, a aba ainda abre");
         let _ = main_view(&app);
     }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A "Minha build" e a aba Builds conversam: o "Escolher na aba Builds" vai para o catálogo, o "Seguir" de uma build do
+/// catálogo vai para a Minha build (e pede a build ao site, fora da thread da interface), e o "Ajustes" volta para ela.
+#[test]
+fn minha_build_e_builds_levam_uma_a_outra() {
+    let (mut app, dir) = app_de_teste("minha-build");
+    let _ = update(&mut app, Message::Go(Tab::MyBuild));
+    assert_eq!(app.tab, Tab::MyBuild);
+    let _ = main_view(&app);
+    let _ = update(&mut app, Message::Mine(mine::Message::Library));
+    assert_eq!(app.tab, Tab::Builds, "o convite leva ao catálogo");
+    let _ = main_view(&app);
+
+    // A build do catálogo já seguida: o "Seguir" (que diz "Seguindo") só leva à Minha build, sem pedir nada ao site (o
+    // teste não sai para a rede).
+    let catalog = gde_core::builds::Catalog::load();
+    let url = catalog.builds.iter().find_map(builds::follow_url).expect("há uma build que o Guia sabe seguir").to_owned();
+    let source = gde_core::follow::Source { kind: gde_core::follow::SourceKind::Maxroll, url: url.clone() };
+    let xml = include_str!("../../examples/dados/build-exemplo.xml");
+    app.config.follow.active_id = app.my_build.import(xml, source, None, 1.0).expect("a build de exemplo entra");
+    let _ = update(&mut app, Message::Builds(builds::Message::Follow(url)));
+    assert_eq!(app.tab, Tab::MyBuild, "o Seguir leva à Minha build");
+    assert!(!app.mine.is_busy(), "já seguida: não busca de novo");
+    let _ = main_view(&app);
+    let _ = update(&mut app, Message::Builds(builds::Message::Follow("https://mobalytics.gg/poe-2/builds/x".into())));
+
+    let _ = update(&mut app, Message::Mine(mine::Message::Settings));
+    assert_eq!(app.tab, Tab::Settings);
+    let _ = update(&mut app, Message::Settings(settings::Message::Back));
+    assert_eq!(app.tab, Tab::MyBuild, "o Voltar das Configurações volta à Minha build");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

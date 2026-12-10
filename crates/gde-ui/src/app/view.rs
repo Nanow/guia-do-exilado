@@ -56,8 +56,24 @@ pub(super) fn main_view(app: &App) -> Element<'_, Message> {
             let scene = guides::Scene { theme, dict, pace, config: &app.config, view };
             app.guides.view(scene).map(Message::Guides)
         }
+        Tab::MyBuild => {
+            let active = app.my_build.active(&app.config);
+            let art = active.and_then(|build| app.builds.art_for(&build.class_name, &build.ascendancy));
+            let scene = mine::Scene {
+                theme,
+                dict,
+                pace,
+                config: &app.config,
+                desk: &app.my_build,
+                pob_builds: app.pob.compare.builds(),
+                level: app.char_level(),
+                art,
+            };
+            app.mine.view(scene).map(Message::Mine)
+        }
         Tab::Builds => {
-            let scene = builds::Scene { theme, dict, pace, config: &app.config };
+            let following = app.my_build.active(&app.config).map_or("", |build| build.source.url.as_str());
+            let scene = builds::Scene { theme, dict, pace, config: &app.config, following };
             app.builds.view(scene).map(Message::Builds)
         }
         Tab::Economy => {

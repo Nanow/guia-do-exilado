@@ -7,6 +7,9 @@
 //! criador aparece no cartão e na página, sem link; o guia da build já leva ao perfil dele.
 //!
 //! As regras estão em `gde_core::builds`. A tela não abre página: devolve [`Action::Open`] e a raiz abre.
+//!
+//! Desde 10/12/2026, o "Seguir" do `upstream`: a build cujo guia o Guia sabe ler (o Maxroll e os sites de código do
+//! PoB2; o Mobalytics não, `docs/PLANO_FUNCOES_UPSTREAM.md`) vira a da aba "Minha build" ([`Action::Follow`]).
 
 use std::collections::HashMap;
 
@@ -16,6 +19,7 @@ use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Task}
 
 use gde_core::builds::{self, Build, BuildFilter, Catalog, LinkKind, Purpose};
 use gde_core::config::AppConfig;
+use gde_core::follow::import::{classify_input, Input};
 use gde_core::{Dictionary, UiLang};
 use gde_platform::JsonStore;
 
@@ -27,6 +31,9 @@ use crate::widgets::{self, Icon, Touch};
 const LEFT: f32 = 100.0;
 /// De onde sai a faixa da capa do cartão: perto do alto, onde fica o rosto do personagem.
 const TOP: f32 = 0.2;
+/// O botão "Seguir" do cartão: largura e altura fixas, para a linha do criador guardar o lugar dele.
+const FOLLOW_W: f32 = 104.0;
+const FOLLOW_H: f32 = 26.0;
 
 /// As imagens das builds, pelo caminho que o `builds.json` usa.
 const PICTURES: &[(&str, &[u8])] = &[
@@ -45,6 +52,8 @@ pub struct Scene<'s> {
     pub dict: Dictionary,
     pub pace: Pace,
     pub config: &'s AppConfig,
+    /// O link de onde veio a build seguida na "Minha build" (vazio: nenhuma, ou uma sem link).
+    pub following: &'s str,
 }
 
 #[derive(Debug, Clone)]
@@ -60,6 +69,8 @@ pub enum Message {
     Back,
     Fav(String),
     Link(String),
+    /// "Seguir": o link da build que vai para a "Minha build".
+    Follow(String),
     Art(&'static str, Option<Picture>),
 }
 
@@ -69,6 +80,8 @@ pub enum Action {
     None,
     /// Abra este endereço no navegador.
     Open(String),
+    /// Siga a build deste link na aba "Minha build" (e vá para lá).
+    Follow(String),
 }
 
 pub struct State {
@@ -100,6 +113,16 @@ impl Default for State {
             art_asked: false,
         }
     }
+}
+
+/// O link pelo qual a build pode ser seguida: o primeiro que a "Minha build" sabe ler (um guia ou planner do Maxroll,
+/// ou um site de código do PoB2). O Mobalytics e os vídeos não.
+pub fn follow_url(build: &Build) -> Option<&str> {
+    build
+        .links
+        .iter()
+        .map(|link| link.url.as_str())
+        .find(|url| matches!(classify_input(url), Ok(Input::Planner(_) | Input::Link(_))))
 }
 
 impl State {
@@ -170,6 +193,12 @@ impl State {
                     return Action::Open(url);
                 }
             }
+            // Idem, e só o link que a "Minha build" sabe ler.
+            Message::Follow(url) => {
+                if self.catalog.builds.iter().any(|build| follow_url(build) == Some(url.as_str())) {
+                    return Action::Follow(url);
+                }
+            }
             Message::Art(path, picture) => {
                 // A que chega depois de a janela fechar (e a arte ser solta) não fica guardada.
                 if let Some(picture) = picture.filter(|_| self.art_asked) {
@@ -186,6 +215,77 @@ impl State {
             Some(build) => self.detail(&scene, build.clone()),
             None => self.library(&scene, &builds),
         }
+    }
+
+    /// A imagem de uma build do catálogo da mesma ascendência (senão, da mesma classe): a arte do cabeçalho da "Minha
+    /// build". `None` enquanto as imagens não abriram, ou sem build parecida.
+    pub fn art_for(&self, class: &str, ascendancy: &str) -> Option<&Picture> {
+        let same = |a: &str, b: &str| !a.is_empty() && a.eq_ignore_ascii_case(b);
+        let with_art = |build: &&Build| self.art.contains_key(build.image.as_str());
+        let builds = &self.catalog.builds;
+        let found = builds
+            .iter()
+            .filter(with_art)
+            .find(|build| same(ascendancy, &build.ascendancy))
+            .or_else(|| builds.iter().filter(with_art).find(|build| same(class, &build.class)))?;
+        self.art.get(found.image.as_str())
+    }
+
+    /// O título da aba e a busca.
+    fn head<'a>(&self, scene: &Scene<'a>, search: Element<'a, Message>) -> Element<'a, Message> {
+        let Scene { theme, dict, .. } = *scene;
+        let line = row![
+            text(dict.t("nav.builds")).font(tk::title_font()).size(theme.fs(Fs::Xl)).color(tk::TITLE),
+            container(search).width(Length::Fixed(theme.px(520.0))),
+        ]
+        .spacing(theme.px(24.0))
+        .align_y(Alignment::Center);
+        container(line)
+            .padding(Padding { top: theme.px(18.0), bottom: theme.px(14.0), left: theme.px(LEFT), right: theme.px(34.0) })
+            .into()
+    }
+
+    /// O "Seguir" (ou o "Seguindo", que leva à "Minha build") da build, quando o guia dela é um que o Guia sabe ler.
+    fn follow_btn<'a>(&self, scene: &Scene<'a>, build: &Build, small: bool) -> Option<Element<'a, Message>> {
+        let Scene { theme, dict, following, .. } = *scene;
+        let url = follow_url(build)?;
+        let on = !following.is_empty() && following == url;
+        let label = if on { dict.t("follow.lib.following") } else { dict.t("follow.follow") };
+        let tint = if on { tk::OK } else { tk::FORGE_TEXT };
+        let face = row![
+            widgets::glyph(theme, if on { Icon::Check } else { Icon::Route }, theme.px(if small { 13.0 } else { 15.0 }), tint),
+            text(label).font(tk::body_font()).size(theme.fs(if small { Fs::Sm } else { Fs::Md })).wrapping(text::Wrapping::None),
+        ]
+        .spacing(theme.px(6.0))
+        .align_y(Alignment::Center);
+        // No cartão o botão tem tamanho fixo e o texto vai ao centro; na página, ele abraça o texto.
+        let face: Element<'a, Message> =
+            if small { container(face).center_x(Length::Fill).center_y(Length::Fill).into() } else { face.into() };
+        let mut button = button(face)
+            .padding(Padding::from([theme.px(if small { 2.0 } else { 6.0 }), theme.px(if small { 10.0 } else { 16.0 })]))
+            .on_press(Message::Follow(url.to_owned()))
+            .style(move |_, status| {
+                let touch = Touch::of(status);
+                let (background, edge, ink) = if on {
+                    (tk::vertical(tk::BTN_TOP, tk::BTN_BOTTOM), tk::with_alpha(tk::OK, 0.6), tk::OK)
+                } else {
+                    (
+                        tk::vertical(tk::FORGE_TOP, tk::FORGE_BOTTOM),
+                        if touch.lit() { tk::EMBER } else { tk::COPPER },
+                        tk::FORGE_TEXT,
+                    )
+                };
+                button::Style {
+                    background: Some(background),
+                    text_color: ink,
+                    border: Border { color: edge, width: 1.0, radius: tk::RADIUS_SM.into() },
+                    ..Default::default()
+                }
+            });
+        if small {
+            button = button.width(Length::Fixed(theme.px(FOLLOW_W))).height(Length::Fixed(theme.px(FOLLOW_H)));
+        }
+        Some(button.into())
     }
 
     fn is_fav(&self, id: &str) -> bool {
@@ -269,15 +369,7 @@ impl State {
         };
 
         let search = widgets::search_field(theme, &dict.t("builds.search"), &filter.query, Message::Query);
-        let head = container(
-            row![
-                text(dict.t("nav.builds")).font(tk::title_font()).size(theme.fs(Fs::Xl)).color(tk::TITLE),
-                container(search).width(Length::Fixed(theme.px(520.0))),
-            ]
-            .spacing(theme.px(24.0))
-            .align_y(Alignment::Center),
-        )
-        .padding(Padding { top: theme.px(18.0), bottom: theme.px(14.0), left: theme.px(LEFT), right: theme.px(34.0) });
+        let head = self.head(scene, search);
         let body = column![filters, cards].spacing(theme.px(20.0));
         column![head, widgets::hairline(tk::with_alpha(tk::LINE, 0.7)), page(theme, body)].into()
     }
@@ -289,13 +381,19 @@ impl State {
         let star = star(theme, dict, fav, build.id.clone());
         let art = stack![art, container(star).width(Length::Fill).align_x(iced::alignment::Horizontal::Right).padding(theme.px(8.0))];
         let creator = self.catalog.creator(&build.creator).map_or_else(|| "—".to_owned(), |creator| creator.name.clone());
-        let by = row![
+        // O "Seguir" fica por cima do cartão (um botão dentro do outro não recebe o clique): a linha do criador guarda
+        // o lugar dele, do mesmo tamanho, no canto de baixo.
+        let follow = self.follow_btn(scene, build, true);
+        let mut by = row![
             widgets::glyph(theme, Icon::Book, theme.px(14.0), tk::MUTED),
             say(theme, creator, Fs::Sm, tk::TEXT_2).width(Length::Fill),
             say(theme, format!("{} →", dict.t("builds.view")), Fs::Sm, tk::COPPER_2),
         ]
         .spacing(theme.px(8.0))
         .align_y(Alignment::Center);
+        if follow.is_some() {
+            by = by.push(Space::new().width(Length::Fixed(theme.px(FOLLOW_W))).height(Length::Fixed(theme.px(FOLLOW_H))));
+        }
         let info = column![
             say(theme, class_line(build), Fs::Sm, tk::MUTED),
             text(build.name.clone()).font(tk::title_font()).size(theme.fs(Fs::Lg)).line_height(1.2).color(tk::TITLE),
@@ -310,7 +408,18 @@ impl State {
             .padding(0)
             .on_press(Message::Open(build.id.clone()))
             .style(|_, status| card_skin(Touch::of(status)));
-        stack![face, art].into()
+        let mut layers = stack![face, art];
+        if let Some(follow) = follow {
+            layers = layers.push(
+                container(follow)
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .align_x(iced::alignment::Horizontal::Right)
+                    .align_y(iced::alignment::Vertical::Bottom)
+                    .padding(Padding::from([theme.px(14.0), theme.px(18.0)])),
+            );
+        }
+        layers.into()
     }
 
     /// A imagem da build, ou o ícone da classe enquanto ela não abriu (ou quando não há).
@@ -340,20 +449,25 @@ impl State {
     fn detail<'a>(&'a self, scene: &Scene<'a>, build: Build) -> Element<'a, Message> {
         let Scene { theme, dict, .. } = *scene;
         let fav = self.is_fav(&build.id);
-        let head = container(
-            row![
-                widgets::action_btn(theme, Icon::ArrowLeft, Some(dict.t("builds.back")), Some(Message::Back)),
-                Space::new().width(Length::Fill),
-                pill(
-                    theme,
-                    Some(if fav { Icon::StarFull } else { Icon::Star }),
-                    dict.t(if fav { "builds.delFav" } else { "builds.addFav" }),
-                    fav,
-                    Message::Fav(build.id.clone()),
-                ),
-            ]
-            .align_y(Alignment::Center),
-        )
+        let follow = self.follow_btn(scene, &build, false);
+        let can_follow = follow.is_some();
+        let mut line = row![
+            widgets::action_btn(theme, Icon::ArrowLeft, Some(dict.t("builds.back")), Some(Message::Back)),
+            Space::new().width(Length::Fill),
+        ]
+        .spacing(theme.px(10.0))
+        .align_y(Alignment::Center);
+        if let Some(follow) = follow {
+            line = line.push(follow);
+        }
+        line = line.push(pill(
+            theme,
+            Some(if fav { Icon::StarFull } else { Icon::Star }),
+            dict.t(if fav { "builds.delFav" } else { "builds.addFav" }),
+            fav,
+            Message::Fav(build.id.clone()),
+        ));
+        let head = container(line)
         .padding(Padding { top: theme.px(12.0), bottom: theme.px(12.0), left: theme.px(LEFT), right: theme.px(34.0) });
 
         let mut about = Column::new()
@@ -455,7 +569,14 @@ impl State {
             None => Space::new().into(),
         };
 
-        let body = column![top, widgets::group_head(theme, &dict.t("builds.links")), links, creator].spacing(theme.px(20.0));
+        // Como seguir: pelo botão, ou (guia que o Guia não lê, como o do Mobalytics) colando o código do PoB2.
+        let how = status_line(
+            theme,
+            Icon::Route,
+            tk::TEXT_2,
+            dict.t(if can_follow { "follow.lib.hint" } else { "follow.lib.manual" }),
+        );
+        let body = column![top, widgets::group_head(theme, &dict.t("builds.links")), links, how, creator].spacing(theme.px(20.0));
         let key = build.id.bytes().fold(7_u64, |hash, byte| hash.wrapping_mul(31).wrapping_add(u64::from(byte)));
         column![
             head,
@@ -667,21 +788,61 @@ mod testes {
         }
     }
 
+    /// O "Seguir" só sai para o link que a "Minha build" sabe ler, e só do catálogo.
+    #[test]
+    fn so_segue_build_de_guia_que_o_guia_le() {
+        let mut cfg = config(UiLang::PtBr);
+        let mut tela = State::default();
+        let seguiveis: Vec<String> = tela.catalog.builds.iter().filter_map(follow_url).map(str::to_owned).collect();
+        assert!(!seguiveis.is_empty(), "o catálogo tem ao menos um guia do Maxroll");
+        for url in &seguiveis {
+            assert!(url.contains("maxroll.gg") || url.contains("pobb.in"), "{url}");
+            assert_eq!(tela.update(Message::Follow(url.clone()), &mut cfg), Action::Follow(url.clone()));
+        }
+        for build in &tela.catalog.builds.clone() {
+            for link in &build.links {
+                if link.url.contains("mobalytics.gg") || link.url.contains("youtube.com") {
+                    assert_eq!(tela.update(Message::Follow(link.url.clone()), &mut cfg), Action::None, "{}", link.url);
+                }
+            }
+        }
+        assert_eq!(tela.update(Message::Follow("https://pobb.in/qualquer".into()), &mut cfg), Action::None);
+    }
+
+    /// A arte da "Minha build": a imagem de uma build da mesma ascendência, senão da mesma classe.
+    #[test]
+    fn a_arte_vem_da_mesma_ascendencia_ou_classe() {
+        let mut tela = State::default();
+        assert!(tela.art_for("Druid", "Oracle").is_none(), "sem as imagens abertas, nada");
+        tela.load_art_now();
+        let oracle = tela.catalog.builds.iter().find(|build| build.ascendancy == "Oracle").expect("há uma Oracle");
+        let image = oracle.image.clone();
+        assert!(tela.art_for("", "oracle").is_some_and(|art| std::ptr::eq(art, &tela.art[image.as_str()])));
+        assert!(tela.art_for("Druid", "").is_some(), "pela classe");
+        assert!(tela.art_for("", "").is_none());
+        assert!(tela.art_for("Nenhuma", "Nenhuma").is_none());
+    }
+
     #[test]
     fn a_tela_monta_em_toda_vista() {
         let mut cfg = config(UiLang::PtBr);
         let mut com_imagens = State::default();
         com_imagens.load_art_now();
+        let seguida = com_imagens.catalog.builds.iter().find_map(follow_url).unwrap_or_default().to_owned();
         for lang in UiLang::ALL {
             cfg.ui.lang = lang;
             let dict = Dictionary::new(lang);
             for largura in [1200.0, 800.0] {
-                let mut tela = State { art: com_imagens.art.clone(), ..State::default() };
-                tela.update(Message::Class(Some("Witch".into())), &mut cfg);
-                let _ = tela.view(Scene { theme: Theme::for_width(largura), dict, pace: Pace::STILL, config: &cfg });
-                for id in tela.catalog.builds.iter().map(|b| b.id.clone()).collect::<Vec<_>>() {
-                    tela.update(Message::Open(id), &mut cfg);
-                    let _ = tela.view(Scene { theme: Theme::for_width(largura), dict, pace: Pace::STILL, config: &cfg });
+                for following in ["", seguida.as_str()] {
+                    let scene = || Scene { theme: Theme::for_width(largura), dict, pace: Pace::STILL, config: &cfg, following };
+                    let mut tela = State { art: com_imagens.art.clone(), ..State::default() };
+                    let _ = tela.view(scene());
+                    tela.update(Message::Class(Some("Witch".into())), &mut cfg.clone());
+                    let _ = tela.view(scene());
+                    for id in tela.catalog.builds.iter().map(|b| b.id.clone()).collect::<Vec<_>>() {
+                        tela.update(Message::Open(id), &mut cfg.clone());
+                        let _ = tela.view(scene());
+                    }
                 }
             }
         }

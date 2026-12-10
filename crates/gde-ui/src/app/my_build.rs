@@ -1,0 +1,229 @@
+//! Os pedidos da aba "Minha build": importar (da pasta do PoB2, colado, por link de site de código ou do Maxroll),
+//! seguir, atualizar, apagar, o nível e o "pular" de cada etapa. A tela só pede; o disco, a rede e a config são daqui.
+
+use gde_core::follow::import::{classify_input, xml_of_text, Input, InputError, PlannerLink};
+use gde_core::follow::maxroll::{self, GemNames};
+use gde_core::follow::{Source, SourceKind};
+
+use crate::follow_desk::ImportError;
+use crate::screens::mine;
+
+use super::*;
+
+/// A mensagem da tela que leva a resposta de volta.
+fn to_mine(message: mine::Message) -> Message {
+    Message::Mine(message)
+}
+
+/// Busca o planner do Maxroll: com o id, direto; de um guia, primeiro a página dele, para achar o planner que ela usa.
+/// Dois pedidos no máximo, no clique do jogador (os termos do Maxroll não aceitam coleta automática). O erro é a chave do
+/// texto para a faixa da tela.
+fn fetch_planner(link: &PlannerLink) -> Result<String, String> {
+    let id = match &link.id {
+        Some(id) => id.clone(),
+        None => {
+            let page = gde_net::pob_code::fetch(&link.url).map_err(|_| "follow.err.net".to_owned())?;
+            maxroll::planner_id_from_guide(&page).ok_or_else(|| "follow.err.notFound".to_owned())?
+        }
+    };
+    let url = maxroll::planner_url(&id).ok_or_else(|| "follow.err.notFound".to_owned())?;
+    gde_net::pob_code::fetch(&url).map_err(|_| "follow.err.net".to_owned())
+}
+
+impl App {
+    /// A aba Minha build abriu: a build seguida ligada a um arquivo do PoB2 é lida de novo se o jogador a salvou depois.
+    pub(super) fn my_build_opened(&mut self) {
+        let id = self.config.follow.active_id.clone();
+        if self.my_build.refresh(&id) {
+            self.log.line("minha build: o arquivo do PoB2 mudou, build lida de novo");
+            self.sync_overlays();
+        }
+    }
+
+    /// Segue esta build (vazio: nenhuma). O Alt+B só fica no ar com uma build seguida.
+    fn follow_build(&mut self, id: String) {
+        if self.config.follow.active_id == id {
+            return;
+        }
+        self.config.follow.active_id = id;
+        self.my_build.open = false;
+        self.save();
+        self.register_hotkeys();
+        self.sync_overlays();
+    }
+
+    /// A build importada entra e passa a ser a seguida.
+    fn imported(&mut self, result: Result<String, ImportError>) {
+        match result {
+            Ok(id) => {
+                self.follow_build(id);
+                self.mine.done("follow.ok", true);
+            }
+            Err(err) => {
+                self.log.line(&format!("minha build: importação recusada ({err:?})"));
+                self.mine.done(err.key(), false);
+            }
+        }
+    }
+
+    fn import_xml(&mut self, xml: &str, source: Source) {
+        let result = self.my_build.import(xml, source, None, now_ms() as f64);
+        self.imported(result);
+    }
+
+    /// Os nomes das gemas, do `Data/Gems.lua` do PoB2 que a aba PoB2 achou. Sem PoB2, a tabela vazia: o planner traz só
+    /// os ids, e o nome sai do próprio id (`gde_core::follow::maxroll::humanize_game_id`).
+    fn gem_names(&self) -> GemNames {
+        self.pob
+            .compare
+            .program()
+            .and_then(gde_platform::pob_paths::read_gem_table)
+            .map(|lua| GemNames::from_pob_lua(&lua))
+            .unwrap_or_default()
+    }
+
+    /// Busca o planner do Maxroll fora da thread da interface (`refresh`: é o "Atualizar" da build seguida).
+    fn ask_planner(&mut self, link: PlannerLink, refresh: bool) -> Task<Message> {
+        self.log.line(if refresh { "minha build: buscando de novo a build no Maxroll" } else { "minha build: buscando a build no Maxroll" });
+        self.mine.waiting(refresh);
+        let url = link.url.clone();
+        crate::net_task::blocking(
+            move || fetch_planner(&link),
+            move |result| {
+                let result = result.unwrap_or_else(|| Err("follow.err.net".to_owned()));
+                to_mine(mine::Message::Planner(url, refresh, result))
+            },
+        )
+    }
+
+    /// O planner chegou: importa (ou atualiza a seguida, guardando o nível e o "pular" de cada etapa).
+    fn planner_arrived(&mut self, url: String, refresh: bool, result: Result<String, String>) {
+        let json = match result {
+            Ok(json) => json,
+            Err(key) => {
+                self.log.line("minha build: o Maxroll não devolveu a build");
+                self.mine.done(&key, false);
+                return;
+            }
+        };
+        let names = self.gem_names();
+        if !refresh {
+            let result = self.my_build.import_planner(&json, url, &names, now_ms() as f64);
+            self.imported(result);
+            return;
+        }
+        let id = self.config.follow.active_id.clone();
+        match self.my_build.refresh_planner(&id, &json, &names) {
+            Ok(true) => {
+                self.log.line("minha build: build do Maxroll atualizada");
+                self.sync_overlays();
+                self.mine.done("follow.refresh.ok", true);
+            }
+            Ok(false) => self.mine.done("follow.refresh.same", true),
+            Err(err) => {
+                self.log.line(&format!("minha build: atualização recusada ({err:?})"));
+                self.mine.done(err.key(), false);
+            }
+        }
+    }
+
+    /// O "Seguir" de uma build do catálogo (aba Builds): vai para a Minha build e importa pelo link, a não ser que ela já
+    /// seja a seguida.
+    pub(super) fn follow_from_catalog(&mut self, url: String) -> Task<Message> {
+        let go = update(self, Message::Go(Tab::MyBuild));
+        let already = self.my_build.active(&self.config).is_some_and(|build| build.source.url == url);
+        // Um pedido de cada vez: com um a caminho, o clique só leva à aba.
+        if already || self.mine.is_busy() {
+            return go;
+        }
+        Task::batch([go, self.mine_action(mine::Action::Import(url))])
+    }
+
+    pub(super) fn mine_action(&mut self, action: mine::Action) -> Task<Message> {
+        match action {
+            mine::Action::None => {}
+            mine::Action::Import(text) => match classify_input(&text) {
+                Ok(Input::PobXml(xml)) => self.import_xml(&xml, Source { kind: SourceKind::Pob, url: String::new() }),
+                Ok(Input::PobCode(code)) => match xml_of_text(&code) {
+                    Ok(xml) => self.import_xml(&xml, Source { kind: SourceKind::Paste, url: String::new() }),
+                    Err(_) => self.mine.done("follow.err.code", false),
+                },
+                Ok(Input::Link(link)) => {
+                    // Um pedido, no clique, ao site de código (lista fechada de hosts, `gde_net::pob_code`).
+                    self.log.line(&format!("minha build: buscando o código em {}", link.host));
+                    self.mine.waiting(false);
+                    let (kind, url, raw) = (link.kind, link.url, link.raw_url);
+                    return crate::net_task::blocking(
+                        move || gde_net::pob_code::fetch(&raw),
+                        move |result| {
+                            let result = result.unwrap_or_else(|| Err(gde_net::NetError::new(gde_net::NetErrorKind::Offline)));
+                            to_mine(mine::Message::Fetched(kind, url, result))
+                        },
+                    );
+                }
+                Ok(Input::Planner(link)) => return self.ask_planner(link, false),
+                Err(InputError::Empty) => {}
+                Err(InputError::Unsupported) => self.mine.done("follow.err.unsupported", false),
+                Err(InputError::Invalid) => self.mine.done("follow.err.code", false),
+            },
+            mine::Action::Fetched(kind, url, result) => match result {
+                Ok(text) => match xml_of_text(&text) {
+                    Ok(xml) => self.import_xml(&xml, Source { kind, url }),
+                    Err(_) => self.mine.done("follow.err.code", false),
+                },
+                Err(err) => {
+                    self.log.line(&format!("minha build: o site não devolveu o código ({:?})", err.kind));
+                    self.mine.done("follow.err.net", false);
+                }
+            },
+            mine::Action::Planner(url, refresh, result) => self.planner_arrived(url, refresh, result),
+            mine::Action::Refresh => {
+                let url = self.my_build.active(&self.config).map(|build| build.source.url.clone()).unwrap_or_default();
+                match classify_input(&url) {
+                    Ok(Input::Planner(link)) => return self.ask_planner(link, true),
+                    _ => self.mine.done("follow.refresh.cant", false),
+                }
+            }
+            mine::Action::Paste => return iced::clipboard::read().map(|text| to_mine(mine::Message::Pasted(text))),
+            mine::Action::ImportFile(path) => {
+                let result = self.my_build.import_file(&path, now_ms() as f64);
+                if result.is_ok() {
+                    // Uma build só: a seguida da pasta do PoB2 é também a que o comparador (aba PoB2) usa.
+                    self.config.pob.build_path = path.to_string_lossy().into_owned();
+                    self.pob.opened(&self.config);
+                }
+                self.imported(result);
+            }
+            mine::Action::Follow(id) => self.follow_build(id),
+            mine::Action::Remove(id) => {
+                self.my_build.remove(&id);
+                if self.config.follow.active_id == id {
+                    self.follow_build(String::new());
+                }
+            }
+            mine::Action::Level(stage, level) => {
+                let id = self.config.follow.active_id.clone();
+                if self.my_build.set_level(&id, &stage, level) {
+                    self.sync_overlays();
+                }
+            }
+            mine::Action::Skip(stage, skipped) => {
+                let id = self.config.follow.active_id.clone();
+                if self.my_build.skip(&id, &stage, skipped) {
+                    self.sync_overlays();
+                }
+            }
+            // O botão "Mostrar o card": o mesmo caminho do atalho (relê o arquivo do PoB2 ao abrir).
+            mine::Action::ShowCard => return self.follow_key(),
+            mine::Action::Settings => return self.open_settings(settings::Origin::MyBuild),
+            mine::Action::Library => return update(self, Message::Go(Tab::Builds)),
+            mine::Action::Open(url) => {
+                // Só o link que a própria build guarda, e só https.
+                if url.starts_with("https://") && self.my_build.saved.iter().any(|build| build.source.url == url) {
+                    self.open_url(&url);
+                }
+            }
+        }
+        Task::none()
+    }
+}

@@ -287,12 +287,16 @@ mod testes {
     #[test]
     fn o_nome_do_item_segue_o_idioma_do_jogo() {
         let (dados, dict) = cenario();
-        // Um nome que existe no dicionário de itens do poe2db.
+        // Um nome que existe no dicionário de itens do poe2db, sempre o mesmo: o dicionário é um `HashMap`, e o
+        // "primeiro" mudava a cada execução. Só letras e espaços, para o `parse` não mexer no nome (o "(Level 1)" de
+        // "Uncut Skill Gem (Level 1)" vira "· nv. 1"; a vírgula separa itens).
         let (en, pt) = dados
             .names
             .items
             .iter()
-            .find(|(en, pt)| en != pt && !en.contains(','))
+            .filter(|(en, pt)| en != pt && en.trim() == en.as_str())
+            .filter(|(en, _)| en.chars().all(|c| c.is_alphabetic() || c == ' ') && !RESPEC.is_match(en))
+            .min_by(|a, b| a.0.cmp(b.0))
             .map(|(en, pt)| (en.clone(), pt.clone()))
             .expect("o dicionário de itens não pode estar vazio");
         let em_ingles = dados.view(UiLang::PtBr, GameNames::En);

@@ -84,6 +84,64 @@ impl Operation for Hits {
     }
 }
 
+/// Onde o `container` com este `id` aparece na janela dele, já descontada a rolagem (só o pedaço visível), em unidades
+/// do overlay. `None` quando ele não está em janela nenhuma ou está todo fora da rolagem.
+///
+/// É uma pergunta só, quando a resposta interessa: a janela de preço perguntava ao mouse a cada movimento onde ele
+/// estava, para pôr a prévia na altura da linha, e cada movimento refazia todas as janelas dos overlays. Adaptado do
+/// `container::visible_bounds` do iced 0.13 (MIT), que a 0.14 deixou só atrás do recurso `selector`.
+pub fn visible_bounds(id: Id) -> iced::Task<Option<Rectangle>> {
+    use iced::advanced::widget::operation::{Outcome, Scrollable};
+    use iced::Vector;
+
+    struct Find {
+        target: Id,
+        depth: usize,
+        /// As rolagens em volta de onde a busca está: o deslocamento somado, o pedaço visível e a profundidade dela.
+        scrollables: Vec<(Vector, Rectangle, usize)>,
+        bounds: Option<Rectangle>,
+    }
+
+    impl Operation<Option<Rectangle>> for Find {
+        fn scrollable(&mut self, _: Option<&Id>, bounds: Rectangle, _: Rectangle, translation: Vector, _: &mut dyn Scrollable) {
+            let entry = match self.scrollables.last() {
+                Some((outer, viewport, _)) => (
+                    translation + *outer,
+                    viewport.intersection(&(bounds - *outer)).unwrap_or(Rectangle::new(Point::ORIGIN, Size::ZERO)),
+                    self.depth,
+                ),
+                None => (translation, bounds, self.depth),
+            };
+            self.scrollables.push(entry);
+        }
+
+        fn container(&mut self, id: Option<&Id>, bounds: Rectangle) {
+            if self.bounds.is_some() || id != Some(&self.target) {
+                return;
+            }
+            self.bounds = match self.scrollables.last() {
+                Some((translation, viewport, _)) => viewport.intersection(&(bounds - *translation)),
+                None => Some(bounds),
+            };
+        }
+
+        fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<Option<Rectangle>>)) {
+            self.depth += 1;
+            operate(self);
+            self.depth -= 1;
+            if self.scrollables.last().is_some_and(|(_, _, depth)| *depth == self.depth) {
+                self.scrollables.pop();
+            }
+        }
+
+        fn finish(&self) -> Outcome<Option<Rectangle>> {
+            Outcome::Some(self.bounds)
+        }
+    }
+
+    iced::advanced::widget::operate(Find { target: id, depth: 0, scrollables: Vec::new(), bounds: None })
+}
+
 /// Envolve o overlay inteiro. Manda `on_change` quando a altura ou as partes clicáveis mudam.
 pub fn measure<'a, M>(
     content: impl Into<Element<'a, M>>,

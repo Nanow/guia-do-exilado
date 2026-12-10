@@ -86,6 +86,11 @@ impl App {
 
     /// Manda aos widgets (o alarme, a nota, o card da "Minha build" e o aviso de etapa nova) o que mudou.
     pub(super) fn sync_widgets(&mut self) {
+        // Sem o processo dos overlays não há a quem mandar: o card da build nem é montado (até 10/12/2026 era, a cada
+        // volta do relógio rápido).
+        if self.overlays.process.is_none() {
+            return;
+        }
         let build = crate::tools_desk::BuildParts {
             card: self.my_build.card(&self.config, self.char_level()),
             notice: self.my_build.notice(&self.config),

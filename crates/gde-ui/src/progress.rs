@@ -295,6 +295,8 @@ impl Progress {
 
     fn save(&mut self, now: i64) {
         self.last_save = now;
+        // Sempre lido antes de gravar, mesmo com a data do arquivo igual à da última vez: ela anda em passos de até
+        // 15 ms no Windows, e uma gravação do app em Electron logo depois desta passaria por não mudada.
         let disk = read_text(&self.store);
         let external = disk != self.seen.text;
         let parsed = parse(disk.as_deref());
@@ -333,10 +335,16 @@ impl Progress {
                 file[key] = value;
             }
         }
-        if self.store.write(&file).is_ok() {
-            self.dirty = Dirty::default();
+        // O que foi gravado é o que este app viu: não precisa ler de volta (até 10/12/2026, com o cronômetro andando,
+        // cada gravação a cada 5 s lia o arquivo de novo logo depois).
+        match self.store.write_text(&file) {
+            Ok(text) => {
+                self.dirty = Dirty::default();
+                let modified = std::fs::metadata(self.store.path()).and_then(|meta| meta.modified()).ok();
+                self.seen = Seen { text: Some(text), modified };
+            }
+            Err(_) => self.seen = self.look(),
         }
-        self.seen = self.look();
     }
 
     /// Guarda ao lado um arquivo que não deu para ler, sem apagar um que já tenha sido guardado.

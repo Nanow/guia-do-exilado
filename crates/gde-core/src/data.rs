@@ -10,7 +10,7 @@
 
 use std::collections::HashMap;
 use std::fmt;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -577,6 +577,8 @@ pub struct GameData {
     pt_pairs: Vec<(String, String)>,
     /// Ver [`GameData::map_tokens`].
     map_tokens: OnceLock<HashMap<String, String>>,
+    /// Ver [`Localized`].
+    localized: Localized,
 }
 
 impl GameData {
@@ -618,6 +620,7 @@ impl GameData {
             areas_by_id,
             pt_pairs,
             map_tokens: OnceLock::new(),
+            localized: Localized::default(),
         })
     }
 
@@ -720,14 +723,28 @@ impl GameData {
     /// A base conhecida mais longa dentro do nome de um item mágico copiado sem os nomes dos afixos (`Simmering Ultimate
     /// Life Flask of the Distiller` → `Ultimate Life Flask`), só entre palavras inteiras. Com a cópia avançada
     /// (`Ctrl+Alt+C`), o leitor do item já tira os afixos pelo nome e a base chega pronta.
+    ///
+    /// Procura cada trecho do nome entre espaços no mapa das bases (um nome de dez palavras tem 55 trechos), e não cada
+    /// base no nome: até 10/12/2026 eram as ~1.000 bases, um `format!` cada, ~300 µs por chamada, e a janela de preço
+    /// de um mágico pedia a figura a cada volta do relógio rápido. Empate no tamanho: a maior em ordem alfabética.
     pub fn base_in_name(&self, name: &str) -> Option<&str> {
-        let name = format!(" {name} ");
-        self.names
-            .bases
-            .keys()
-            .filter(|base| !base.is_empty() && name.contains(&format!(" {base} ")))
-            .max_by_key(|base| base.len())
-            .map(String::as_str)
+        let bytes = name.as_bytes();
+        let starts = std::iter::once(0).chain((0..bytes.len()).filter(|&i| bytes[i] == b' ').map(|i| i + 1));
+        let mut best: Option<&str> = None;
+        for start in starts {
+            let ends = (start..bytes.len()).filter(|&i| bytes[i] == b' ').chain(std::iter::once(bytes.len()));
+            for end in ends {
+                let Some((base, _)) = self.names.bases.get_key_value(&name[start..end]) else { continue };
+                let better = match best {
+                    None => true,
+                    Some(found) => (base.len(), base.as_str()) > (found.len(), found),
+                };
+                if !base.is_empty() && better {
+                    best = Some(base.as_str());
+                }
+            }
+        }
+        best
     }
 }
 
@@ -935,6 +952,17 @@ impl<'a> GameView<'a> {
         if text.is_empty() {
             return String::new();
         }
+        let slot = usize::from(self.names == GameNames::Pt);
+        if let Some(done) = self.data.localized.get(slot, text) {
+            return done;
+        }
+        let out = self.localize_now(text);
+        self.data.localized.put(slot, text, &out);
+        out
+    }
+
+    /// O [`GameView::localize`] sem a lembrança.
+    fn localize_now(&self, text: &str) -> String {
         // As marcas saem nos dois idiomas: a frase do jogo (`{mod:...}`) e o termo do jogo (`{game:...}`).
         let mut out = text.to_string();
         if out.contains(MOD_OPEN) {
@@ -951,6 +979,38 @@ impl<'a> GameView<'a> {
             out = replace_whole_words(&out, en, pt);
         }
         out
+    }
+}
+
+/// Os textos que o [`GameView::localize`] já preparou, um mapa por idioma do jogo. A Campanha pede os mesmos títulos a
+/// cada desenho (a cada quadro, com as animações), e em português cada título passava por todos os pares de nomes:
+/// ~22 µs cada (medido em 10/12/2026, `docs/OTIMIZACAO.md`). Os dados não mudam depois de abertos, então o texto
+/// preparado vale para sempre; passando de [`LOCALIZED_MAX`] textos, o mapa recomeça.
+#[derive(Debug, Default)]
+struct Localized(Mutex<[HashMap<String, String>; 2]>);
+
+/// Quantos textos o [`Localized`] guarda por idioma, no máximo. O guia inteiro com os bônus tem menos de mil.
+const LOCALIZED_MAX: usize = 4_096;
+
+impl Localized {
+    fn get(&self, slot: usize, text: &str) -> Option<String> {
+        self.0.lock().ok()?[slot].get(text).cloned()
+    }
+
+    fn put(&self, slot: usize, text: &str, done: &str) {
+        let Ok(mut maps) = self.0.lock() else { return };
+        let map = &mut maps[slot];
+        if map.len() >= LOCALIZED_MAX {
+            map.clear();
+        }
+        map.insert(text.to_owned(), done.to_owned());
+    }
+}
+
+/// Uma cópia dos dados começa sem lembrança: é só um atalho, refeito sob pedido.
+impl Clone for Localized {
+    fn clone(&self) -> Self {
+        Self::default()
     }
 }
 
@@ -997,6 +1057,36 @@ mod testes {
         assert_eq!(dados.base_in_name("Ultimate Life Flask"), Some("Ultimate Life Flask"));
         assert_eq!(dados.base_in_name("Gold Ringed Thing"), None, "só palavra inteira");
         assert_eq!(dados.base_in_name("Pain Guardian"), None);
+        assert_eq!(dados.base_in_name(""), None);
+        assert_eq!(dados.base_in_name(" "), None);
+    }
+
+    /// A procura pelos trechos do nome acha a mesma base que a de antes de 10/12/2026 (cada base no nome), em todas as
+    /// bases com palavras antes e depois.
+    #[test]
+    fn a_base_dentro_do_nome_bate_com_a_procura_antiga() {
+        let dados = dados();
+        let antiga = |name: &str| {
+            let name = format!(" {name} ");
+            dados
+                .names
+                .bases
+                .keys()
+                .filter(|base| !base.is_empty() && name.contains(&format!(" {base} ")))
+                .max_by_key(|base| (base.len(), base.as_str()))
+                .map(String::as_str)
+        };
+        let mut nomes = vec!["Sacred Ultimate Life Flask of the Fox".to_owned(), "Of the Lynx".to_owned()];
+        for base in dados.names.bases.keys().take(400) {
+            nomes.push(base.clone());
+            nomes.push(format!("Simmering {base}"));
+            nomes.push(format!("{base} of the Distiller"));
+            nomes.push(format!("Tempered {base} of Flowing"));
+            nomes.push(format!("X{base} of Y"));
+        }
+        for nome in &nomes {
+            assert_eq!(dados.base_in_name(nome), antiga(nome), "{nome}");
+        }
     }
 
     #[test]
@@ -1233,6 +1323,26 @@ mod testes {
         let alima = view.bonuses().iter().flat_map(|b| &b.options).find(|o| o.starts_with("Alima")).expect("Alima");
         assert!(view.localize(alima).starts_with("Pilar de Alima: Ganho de experiência aumentado em 5%, Velocidade"));
         assert_eq!(alima.matches(MOD_OPEN).count(), 7);
+    }
+
+    /// O texto lembrado é o mesmo da conta, um por idioma do jogo, e o mapa recomeça quando enche.
+    #[test]
+    fn a_traducao_lembrada_e_a_mesma_da_conta() {
+        let dados = dados();
+        let pt = dados.view(UiLang::PtBr, GameNames::Pt);
+        let en = dados.view(UiLang::PtBr, GameNames::En);
+        let texto = "Volte para Clearfell Encampment e fale com {game:waystones}";
+        for _ in 0..2 {
+            assert_eq!(pt.localize(texto), pt.localize_now(texto));
+            assert_eq!(en.localize(texto), en.localize_now(texto));
+        }
+        assert_ne!(pt.localize(texto), en.localize(texto), "um mapa por idioma do jogo");
+        for i in 0..LOCALIZED_MAX + 3 {
+            let _ = pt.localize(&format!("Clearfell {i}"));
+        }
+        assert!(dados.localized.0.lock().unwrap()[1].len() <= LOCALIZED_MAX);
+        assert_eq!(pt.localize(texto), pt.localize_now(texto));
+        assert_eq!(dados.clone().localized.0.lock().unwrap()[1].len(), 0, "a cópia começa sem lembrança");
     }
 
     /// A tabela de frases do jogo: três colunas, e o português é outro texto.

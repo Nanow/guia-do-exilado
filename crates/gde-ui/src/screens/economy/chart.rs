@@ -1,7 +1,9 @@
 //! Os dois desenhos da Economia: o mini-gráfico da linha da tabela e o gráfico de 7 dias do painel de detalhes.
 //!
-//! As contas (escala, grade, dias com rótulo) são do `gde_core::economy`; aqui só se desenha. Sem cache: são
-//! poucos pontos por desenho, e a ordem das linhas muda com a busca e com a coluna escolhida.
+//! As contas (escala, grade, dias com rótulo) são do `gde_core::economy`; aqui só se desenha. O mini-gráfico guarda o
+//! desenho ([`SparkDrawn`]): a tabela inteira era refeita a cada quadro da tela, um desenho por linha.
+
+use std::cell::RefCell;
 
 use iced::advanced::text::Alignment as TextAlign;
 use iced::alignment::Vertical;
@@ -29,32 +31,52 @@ struct Spark {
     width: f32,
 }
 
+/// O desenho guardado de um mini-gráfico, e de que ele é. A árvore do iced guarda um destes por lugar na tabela: quando
+/// a busca ou a ordem põem outra linha naquele lugar, os pontos mudam e o desenho é refeito; o tamanho, o próprio
+/// [`canvas::Cache`] confere.
+#[derive(Default)]
+pub struct SparkDrawn {
+    of: RefCell<Option<(Vec<f64>, Color, f32)>>,
+    cache: canvas::Cache,
+}
+
 impl<M> canvas::Program<M> for Spark {
-    type State = ();
+    type State = SparkDrawn;
 
     fn draw(
         &self,
-        _state: &Self::State,
+        state: &Self::State,
         renderer: &Renderer,
         _theme: &iced::Theme,
         bounds: Rectangle,
         _cursor: mouse::Cursor,
     ) -> Vec<Geometry> {
-        let mut frame = Frame::new(renderer, bounds.size());
-        let (w, h) = (bounds.width, bounds.height);
-        let last = (self.points.len().max(2) - 1) as f32;
-        let path = Path::new(|path| {
-            for (index, value) in self.points.iter().enumerate() {
-                let point = Point::new(index as f32 / last * w, h - 1.0 - *value as f32 * (h - 2.0));
-                if index == 0 {
-                    path.move_to(point);
-                } else {
-                    path.line_to(point);
-                }
+        {
+            let mut of = state.of.borrow_mut();
+            let same = of
+                .as_ref()
+                .is_some_and(|(points, color, width)| *points == self.points && *color == self.color && *width == self.width);
+            if !same {
+                state.cache.clear();
+                *of = Some((self.points.clone(), self.color, self.width));
             }
+        }
+        let geometry = state.cache.draw(renderer, bounds.size(), |frame| {
+            let (w, h) = (bounds.width, bounds.height);
+            let last = (self.points.len().max(2) - 1) as f32;
+            let path = Path::new(|path| {
+                for (index, value) in self.points.iter().enumerate() {
+                    let point = Point::new(index as f32 / last * w, h - 1.0 - *value as f32 * (h - 2.0));
+                    if index == 0 {
+                        path.move_to(point);
+                    } else {
+                        path.line_to(point);
+                    }
+                }
+            });
+            frame.stroke(&path, Stroke::default().with_color(self.color).with_width(self.width));
         });
-        frame.stroke(&path, Stroke::default().with_color(self.color).with_width(self.width));
-        vec![frame.into_geometry()]
+        vec![geometry]
     }
 }
 

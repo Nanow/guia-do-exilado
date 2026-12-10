@@ -125,8 +125,18 @@ pub fn body_font() -> Font {
 
 /// Letra de largura fixa, para as buscas: nela `|`, `l` e `I` não se confundem. É a do sistema: uma busca é
 /// feita de letras comuns, que qualquer fonte tem.
+///
+/// No Windows, a Consolas pelo nome. Com a família genérica (`Font::MONOSPACE`) o cosmic-text abre **todas** as fontes
+/// de largura fixa que cobrem a escrita do texto, para contar quantos caracteres cada uma tem, e no Windows isso inclui
+/// as chinesas e a japonesa (SimSun, SimSun-ExtB e ExtG, MS Gothic): ~50 MB mapeados para sempre na primeira busca
+/// (medido em 10/12/2026, `docs/OTIMIZACAO.md`). A Consolas vem com o Windows desde o Vista; sem ela, o texto cai no
+/// fallback comum (Segoe UI). No Linux continua a genérica: lá isso não foi medido.
 pub fn code_font() -> Font {
-    Font::MONOSPACE
+    if cfg!(windows) {
+        Font::with_name("Consolas")
+    } else {
+        Font::MONOSPACE
+    }
 }
 
 pub const CINZEL: &[u8] = include_bytes!("../../../assets/fontes/Cinzel.ttf");

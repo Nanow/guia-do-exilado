@@ -120,9 +120,10 @@ pub fn odds_for_targets(
     let omens = craft::omens_for_action(omens, mat.action);
     let omens = omens.as_slice();
     let tiers = tier_map(data);
-    let varios = mat.action == Action::Alchemy || (mat.action == Action::Exalt && craft::has_effect(omens, Effect::Greater));
-    if varios {
-        return Some(sampled(item, data, mat, omens, targets, &tiers));
+    if is_sampled(mat, omens) {
+        let sample = draw(item, data, mat, omens, &tiers);
+        let hit = sample.hit(targets);
+        return Some((sample.odds, hit));
     }
     let mut tally = Tally::default();
     for (linha, chance) in exact_rows(item, data, mat, omens)? {
@@ -143,7 +144,7 @@ pub fn target_chance(
     targets: &HashSet<String>,
 ) -> Option<f64> {
     let validos = craft::omens_for_action(omens, mat.action);
-    if mat.action == Action::Alchemy || (mat.action == Action::Exalt && craft::has_effect(&validos, Effect::Greater)) {
+    if is_sampled(mat, &validos) {
         return odds_for_targets(item, data, mat, omens, targets).map(|(_, hit)| hit);
     }
     if craft::why_not(item, data, mat, omens).is_some() {
@@ -313,36 +314,94 @@ fn generator(seed: u64) -> impl FnMut() -> f64 {
     }
 }
 
-/// Vários modificadores de uma vez: o próprio `craft::apply` roda [`TRIALS`] vezes e conta.
-fn sampled(
-    item: &CraftItem,
-    data: &CraftClassData,
-    mat: &Material,
-    omens: &[&Omen],
-    targets: &HashSet<String>,
-    tiers: &craft::TierMap,
-) -> (Odds, f64) {
+/// Se as chances de `mat` com os presságios ativos saem do sorteio repetido, e não da conta fechada: a Alchemy e o
+/// Exalted com o Omen of Greater Exaltation. A tela usa para mandar o sorteio para fora da interface ([`sample`]).
+pub fn is_sampled(mat: &Material, omens: &[&Omen]) -> bool {
+    mat.action == Action::Alchemy
+        || (mat.action == Action::Exalt && craft::has_effect(&craft::omens_for_action(omens, mat.action), Effect::Greater))
+}
+
+/// Um sorteio repetido guardado: as chances e, de cada tentativa que deu certo, os tipos que saíram. Marcar outro alvo
+/// só reconta ([`Sample::hit`]), sem sortear de novo: as [`TRIALS`] tentativas da Alchemy levam ~100 ms (medido no
+/// Windows em 10/12/2026, `docs/OTIMIZACAO.md`), e a chance dos alvos ~0,1 ms.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sample {
+    pub odds: Odds,
+    /// Os tipos que apareceram ([`craft::mod_type`]), cada um uma vez.
+    types: Vec<String>,
+    /// De cada tentativa válida, as posições (em `types`) dos tipos que saíram, uma tentativa atrás da outra.
+    picks: Vec<u32>,
+    /// Onde cada tentativa válida termina em `picks`.
+    ends: Vec<u32>,
+}
+
+impl Sample {
+    /// A chance de pelo menos um dos tipos de `targets` sair, contada tentativa por tentativa, sem contar duas vezes.
+    pub fn hit(&self, targets: &HashSet<String>) -> f64 {
+        let validas = self.ends.len() as u32;
+        if validas == 0 {
+            return 0.0;
+        }
+        let wanted: Vec<bool> = self.types.iter().map(|tipo| targets.contains(tipo)).collect();
+        let mut start = 0;
+        let mut acertos = 0u32;
+        for &end in &self.ends {
+            let end = end as usize;
+            if self.picks[start..end].iter().any(|&tipo| wanted[tipo as usize]) {
+                acertos += 1;
+            }
+            start = end;
+        }
+        f64::from(acertos) / f64::from(validas)
+    }
+}
+
+/// O sorteio repetido de `mat` no item, para guardar e recontar os alvos com [`Sample::hit`]. `None` quando o material
+/// não serve agora ou não é dos sorteados ([`is_sampled`]). As chances são as mesmas de [`odds_for_targets`].
+pub fn sample(item: &CraftItem, data: &CraftClassData, mat: &Material, omens: &[&Omen]) -> Option<Sample> {
+    if craft::why_not(item, data, mat, omens).is_some() || !is_sampled(mat, omens) {
+        return None;
+    }
+    let omens = craft::omens_for_action(omens, mat.action);
+    Some(draw(item, data, mat, &omens, &tier_map(data)))
+}
+
+/// Vários modificadores de uma vez: o próprio `craft::apply` roda [`TRIALS`] vezes e conta. `omens` já são só os
+/// desta moeda.
+fn draw(item: &CraftItem, data: &CraftClassData, mat: &Material, omens: &[&Omen], tiers: &craft::TierMap) -> Sample {
     let mut rnd = generator(0x9E37_79B9_7F4A_7C15);
     let mut tally = Tally::default();
-    let mut acertos = 0u32;
-    let mut validas = 0u32;
+    let mut types: Vec<String> = Vec::new();
+    let mut index: HashMap<String, u32> = HashMap::new();
+    let mut picks: Vec<u32> = Vec::new();
+    let mut ends: Vec<u32> = Vec::new();
     let mut adds = 0u32;
     let peso = 1.0 / f64::from(TRIALS);
     for _ in 0..TRIALS {
         let ApplyResult::Ok { added, .. } = craft::apply(item, data, mat, omens, &mut rnd) else { continue };
-        validas += 1;
         adds = adds.max(added.len() as u32);
         let mut vistos: HashSet<std::borrow::Cow<'_, str>> = HashSet::new();
         for modificador in &added {
+            let tipo = craft::mod_type(&modificador.row);
             // A mesma família (e então o mesmo tipo) não sai duas vezes no mesmo item, mas a conta não depende disso.
-            if vistos.insert(craft::mod_type(&modificador.row)) {
-                tally.add(&modificador.row, peso, tiers);
+            if !vistos.insert(tipo.clone()) {
+                continue;
             }
+            tally.add(&modificador.row, peso, tiers);
+            let posicao = match index.get(tipo.as_ref()) {
+                Some(&posicao) => posicao,
+                None => {
+                    let posicao = types.len() as u32;
+                    index.insert(tipo.to_string(), posicao);
+                    types.push(tipo.into_owned());
+                    posicao
+                }
+            };
+            picks.push(posicao);
         }
-        if added.iter().any(|modificador| targets.contains(craft::mod_type(&modificador.row).as_ref())) {
-            acertos += 1;
-        }
+        ends.push(picks.len() as u32);
     }
+    let validas = ends.len() as u32;
     let mut odds = tally.finish(false, adds);
     // Tentativa que falhou (pool vazia no meio) não conta: as chances são sobre as que deram certo.
     if validas > 0 && validas < TRIALS {
@@ -352,8 +411,7 @@ fn sampled(
             familia.top *= ajuste;
         }
     }
-    let hit = if validas == 0 { 0.0 } else { f64::from(acertos) / f64::from(validas) };
-    (odds, hit)
+    Sample { odds, types, picks, ends }
 }
 
 #[cfg(test)]
@@ -633,6 +691,48 @@ mod testes {
                 (a, b) => assert_eq!(a, b, "{} {omens:?}", mat.id),
             }
         }
+    }
+
+    /// O sorteio guardado reconta qualquer alvo com o mesmo número de sortear de novo (a conta de antes de 10/12/2026,
+    /// tentativa por tentativa), e só os materiais sorteados têm um.
+    #[test]
+    fn o_sorteio_guardado_reconta_os_alvos() {
+        let data = arco();
+        let mut raro = novo(&data, 82);
+        raro.rarity = Rarity::Rare;
+        let normal = novo(&data, 82);
+        let p = |id: &str| pressagio(id).expect("existe");
+        let maior = [p("om-gr-exal")];
+        for (item, mat, omens) in [(&normal, moeda("alchemy"), &[][..]), (&raro, moeda("exalt"), &maior[..])] {
+            assert!(is_sampled(mat, omens));
+            let guardado = sample(item, &data, mat, omens).expect("serve");
+            assert_eq!(Some(guardado.odds.clone()), odds(item, &data, mat, omens));
+            let familias = &guardado.odds.families;
+            let conjuntos: Vec<HashSet<String>> = vec![
+                HashSet::new(),
+                familias.iter().take(1).map(|familia| familia.key.clone()).collect(),
+                familias.iter().step_by(3).map(|familia| familia.key.clone()).collect(),
+                ["nenhum tipo".to_owned()].into(),
+            ];
+            let validos = craft::omens_for_action(omens, mat.action);
+            for alvos in conjuntos {
+                let mut rnd = generator(0x9E37_79B9_7F4A_7C15);
+                let (mut acertos, mut validas) = (0u32, 0u32);
+                for _ in 0..TRIALS {
+                    let ApplyResult::Ok { added, .. } = craft::apply(item, &data, mat, &validos, &mut rnd) else { continue };
+                    validas += 1;
+                    if added.iter().any(|m| alvos.contains(craft::mod_type(&m.row).as_ref())) {
+                        acertos += 1;
+                    }
+                }
+                let esperado = f64::from(acertos) / f64::from(validas);
+                assert_eq!(guardado.hit(&alvos), esperado, "{} {alvos:?}", mat.id);
+            }
+        }
+        assert!(!is_sampled(moeda("exalt"), &[]));
+        assert!(!is_sampled(moeda("transmute"), &[]));
+        assert!(sample(&normal, &data, moeda("transmute"), &[]).is_none(), "a conta fechada não sorteia");
+        assert!(sample(&raro, &data, moeda("alchemy"), &[]).is_none(), "alchemy num raro não serve");
     }
 
     /// Material que não serve agora, ou que não sorteia, não tem chance para mostrar.

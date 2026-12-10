@@ -1610,6 +1610,12 @@ fn listing_head<'a>(theme: Theme, dict: Dictionary, result: &ResultView) -> Elem
     container(line.push(th(dict.t("price.th.listed"), 72.0))).padding(Padding::from([0, 4])).into()
 }
 
+/// O olho da prévia da linha `i`: quando o mouse entra nele, o palco pergunta onde ele está
+/// ([`measure::visible_bounds`]) para pôr a prévia na altura da linha.
+pub(super) fn eye_id(i: usize) -> iced::widget::Id {
+    iced::widget::Id::from(format!("gde.price.eye.{i}"))
+}
+
 fn listing_row<'a>(
     theme: Theme,
     dict: Dictionary,
@@ -1624,7 +1630,8 @@ fn listing_row<'a>(
     let eye = mouse_area(
         container(widgets::glyph(theme, Icon::Eye, 15.0, if r.tip.is_some() { tk::TEXT_2 } else { tk::faded(tk::MUTED) }))
             .width(24)
-            .center_x(24),
+            .center_x(24)
+            .id(eye_id(i)),
     )
     .on_enter(Message::Tip(r.tip.is_some().then_some(i)))
     .on_exit(Message::Tip(None));

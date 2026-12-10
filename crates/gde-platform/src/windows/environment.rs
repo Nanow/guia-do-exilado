@@ -6,22 +6,27 @@
 //! janela, e elas se esperam: a da janela escondida nunca responde, e o Guia inteiro para — a janela, a bandeja e o
 //! "Sair" dela. Visto em 06/12/2026: todas as threads de janela paradas na mesma mensagem (`WM_INPUTLANGCHANGEREQUEST`).
 //!
-//! O Guia desenha pelo Vulkan ou pelo DirectX 12, e onde os dois faltam o iced cai para o desenho sem placa de vídeo
-//! (tiny-skia): o OpenGL não faz falta. Quem já escolheu (`WGPU_BACKEND` definida, mesmo vazia) fica com a escolha. O
-//! processo dos overlays herda a variável do app; um programa que o Guia abre (o navegador) também, e não a lê.
+//! **Só o DirectX 12** (desde 10/12/2026). Pedindo o Vulkan e o DirectX 12, o wgpu abre os dois para escolher: carrega os
+//! dois drivers da placa, fica com o Vulkan, e o driver do Vulkan e o compilador de shaders continuam carregados depois de
+//! a janela fechar. Medido numa NVIDIA (`docs/OTIMIZACAO.md`, a rodada do Windows): só com o DirectX 12, 30 MB a menos com
+//! a janela aberta e 35 MB a menos no processo dos overlays, a janela reabre 60 ms mais rápido, e todos os arquivos do
+//! driver saem quando ela fecha. Onde o DirectX 12 falta, o iced cai para o desenho sem placa de vídeo (tiny-skia).
+//!
+//! Quem já escolheu (`WGPU_BACKEND` definida, mesmo vazia; `vulkan` volta ao Vulkan) fica com a escolha. O processo dos
+//! overlays herda a variável do app; um programa que o Guia abre (o navegador) também, e não a lê.
 
 use std::sync::OnceLock;
 
 /// Qual interface gráfica o motor do iced usa (o `iced_wgpu` a lê, no `Backends::from_env`).
 const BACKEND: &str = "WGPU_BACKEND";
 
-/// As interfaces que o wgpu já escolheria no Windows, sem o OpenGL.
-const WITHOUT_GL: &str = "vulkan,dx12";
+/// A interface do Guia no Windows: só o DirectX 12, sem o OpenGL e sem o Vulkan.
+const ONLY_DX12: &str = "dx12";
 
 /// Se foi o Guia quem escolheu, para o `debug.log`.
 static OURS: OnceLock<bool> = OnceLock::new();
 
-/// Tira o OpenGL do wgpu, a não ser que o jogador já tenha escolhido. No Windows, mudar o ambiente com o processo
+/// Deixa o wgpu só com o DirectX 12, a não ser que o jogador já tenha escolhido. No Windows, mudar o ambiente com o processo
 /// rodando é seguro mesmo com outras threads; aqui ainda não há nenhuma do Guia.
 pub fn ensure() {
     let ours = match plan(|name| std::env::var_os(name).is_some()) {
@@ -37,7 +42,7 @@ pub fn ensure() {
 /// O que foi preparado, para o `debug.log`.
 pub fn summary() -> String {
     if OURS.get() == Some(&true) {
-        return "vídeo: Vulkan ou DirectX 12, sem o OpenGL do wgpu".into();
+        return "vídeo: só o DirectX 12, sem o Vulkan e o OpenGL do wgpu".into();
     }
     match std::env::var(BACKEND) {
         Ok(value) => format!("vídeo: {BACKEND}={value} (escolha do jogador)"),
@@ -47,17 +52,18 @@ pub fn summary() -> String {
 
 /// O que definir, e com que valor. Variável vazia conta como definida: é assim que se desliga uma delas.
 fn plan(is_set: impl Fn(&str) -> bool) -> Option<(&'static str, &'static str)> {
-    (!is_set(BACKEND)).then_some((BACKEND, WITHOUT_GL))
+    (!is_set(BACKEND)).then_some((BACKEND, ONLY_DX12))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Os nomes são os que o wgpu entende (`Backends::from_comma_list`), e nenhum é o do OpenGL (`opengl`, `gles`, `gl`).
+    /// O nome é o que o wgpu entende (`Backends::from_comma_list`): nem o do OpenGL (`opengl`, `gles`, `gl`), que trava o
+    /// Guia na troca do idioma do teclado, nem o do Vulkan, que deixa o driver dele carregado.
     #[test]
-    fn sem_escolha_do_jogador_o_wgpu_fica_sem_opengl() {
-        assert_eq!(plan(|_| false), Some(("WGPU_BACKEND", "vulkan,dx12")));
+    fn sem_escolha_do_jogador_o_wgpu_fica_so_com_o_directx_12() {
+        assert_eq!(plan(|_| false), Some(("WGPU_BACKEND", "dx12")));
     }
 
     #[test]

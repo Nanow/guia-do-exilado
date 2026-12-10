@@ -133,8 +133,12 @@ impl Win32Focus {
 
     /// Em que monitor o jogo está; sem o jogo, o monitor principal.
     pub fn game_place(&self, matcher: &GameMatcher) -> Option<GamePlace> {
-        let janela = self.game_window(matcher);
-        let monitor = match &janela {
+        Self::place_of(self.game_window(matcher).as_ref())
+    }
+
+    /// Em que monitor está esta janela do jogo (já procurada); sem ela, o monitor principal.
+    pub fn place_of(janela: Option<&WindowInfo>) -> Option<GamePlace> {
+        let monitor = match janela {
             Some(janela) => gde_win32::system::monitor_of(janela.handle),
             None => gde_win32::system::primary_monitor(),
         }?;

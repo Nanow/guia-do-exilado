@@ -11,7 +11,7 @@
 //! Desde 10/12/2026, o "Seguir" do `upstream`: a build cujo guia o Guia sabe ler (o Maxroll e os sites de código do
 //! PoB2; o Mobalytics não, `docs/PLANO_FUNCOES_UPSTREAM.md`) vira a da aba "Minha build" ([`Action::Follow`]).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::screens::guides::art::{open, Picture};
 use iced::widget::{button, column, container, keyed_column, row, scrollable, stack, text, Column, Row, Space};
@@ -31,6 +31,9 @@ use crate::widgets::{self, Icon, Touch};
 const LEFT: f32 = 100.0;
 /// De onde sai a faixa da capa do cartão: perto do alto, onde fica o rosto do personagem.
 const TOP: f32 = 0.2;
+/// A altura máxima da imagem inteira, em pixels: a página da build a mostra com 280 de altura (o dobro, pela escala do
+/// app em 2). As imagens têm 1500×1500.
+const FULL_H: u32 = 560;
 /// O botão "Seguir" do cartão: largura e altura fixas, para a linha do criador guardar o lugar dele.
 const FOLLOW_W: f32 = 104.0;
 const FOLLOW_H: f32 = 26.0;
@@ -92,7 +95,8 @@ pub struct State {
     /// Onde as favoritas são gravadas. `None` nos testes e nas capturas.
     store: Option<JsonStore>,
     art: HashMap<&'static str, Picture>,
-    art_asked: bool,
+    /// As imagens já pedidas (abertas ou abrindo). A "Minha build" pede só a do cabeçalho dela; a aba, todas.
+    asked: HashSet<&'static str>,
 }
 
 impl std::fmt::Debug for State {
@@ -110,9 +114,14 @@ impl Default for State {
             favs: Vec::new(),
             store: None,
             art: HashMap::new(),
-            art_asked: false,
+            asked: HashSet::new(),
         }
     }
+}
+
+/// O caminho embutido da imagem de uma build (a chave de [`PICTURES`]), se ela estiver no executável.
+fn picture_path(image: &str) -> Option<&'static str> {
+    PICTURES.iter().map(|(path, _)| *path).find(|path| !image.is_empty() && *path == image)
 }
 
 /// O link pelo qual a build pode ser seguida: o primeiro que a "Minha build" sabe ler (um guia ou planner do Maxroll,
@@ -135,30 +144,40 @@ impl State {
 
     /// As imagens, abertas fora da interface na primeira vez que a aba aparece.
     pub fn load_art(&mut self) -> Task<Message> {
-        if self.art_asked {
-            return Task::none();
+        self.ask(PICTURES.iter().map(|(path, _)| *path))
+    }
+
+    /// Só a imagem do cabeçalho da "Minha build" (ver [`State::art_for`]): a aba não precisa das outras seis.
+    pub fn load_art_for(&mut self, class: &str, ascendancy: &str) -> Task<Message> {
+        match self.art_build(class, ascendancy).and_then(|build| picture_path(&build.image)) {
+            Some(path) => self.ask([path]),
+            None => Task::none(),
         }
-        self.art_asked = true;
-        Task::batch(PICTURES.iter().map(|(path, bytes)| {
-            let (path, bytes): (&'static str, &'static [u8]) = (path, bytes);
-            Task::perform(async move { open(bytes, TOP) }, move |picture| Message::Art(path, picture))
+    }
+
+    /// Pede as que ainda não foram pedidas, cada uma numa tarefa.
+    fn ask(&mut self, paths: impl IntoIterator<Item = &'static str>) -> Task<Message> {
+        let fresh: Vec<&'static str> = paths.into_iter().filter(|path| self.asked.insert(*path)).collect();
+        Task::batch(fresh.into_iter().filter_map(|path| {
+            let bytes = PICTURES.iter().find(|(known, _)| *known == path)?.1;
+            Some(Task::perform(async move { open(bytes, TOP, FULL_H) }, move |picture| Message::Art(path, picture)))
         }))
     }
 
     /// A janela fechou: solta as imagens, que voltam a ser abertas quando a aba aparecer de novo.
     pub fn release_art(&mut self) {
         self.art = HashMap::new();
-        self.art_asked = false;
+        self.asked = HashSet::new();
     }
 
     /// Abre as imagens aqui mesmo (capturas e testes).
     pub fn load_art_now(&mut self) {
         for (path, bytes) in PICTURES {
-            if let Some(picture) = open(bytes, TOP) {
+            if let Some(picture) = open(bytes, TOP, FULL_H) {
                 self.art.insert(path, picture);
             }
+            self.asked.insert(path);
         }
-        self.art_asked = true;
     }
 
     fn save(&self) {
@@ -201,7 +220,7 @@ impl State {
             }
             Message::Art(path, picture) => {
                 // A que chega depois de a janela fechar (e a arte ser solta) não fica guardada.
-                if let Some(picture) = picture.filter(|_| self.art_asked) {
+                if let Some(picture) = picture.filter(|_| self.asked.contains(path)) {
                     self.art.insert(path, picture);
                 }
             }
@@ -218,17 +237,22 @@ impl State {
     }
 
     /// A imagem de uma build do catálogo da mesma ascendência (senão, da mesma classe): a arte do cabeçalho da "Minha
-    /// build". `None` enquanto as imagens não abriram, ou sem build parecida.
+    /// build". `None` enquanto a imagem não abriu, ou sem build parecida.
     pub fn art_for(&self, class: &str, ascendancy: &str) -> Option<&Picture> {
+        self.art.get(self.art_build(class, ascendancy)?.image.as_str())
+    }
+
+    /// A build do catálogo cuja imagem vai no cabeçalho da "Minha build": entre as que têm imagem, a primeira da mesma
+    /// ascendência, senão a primeira da mesma classe.
+    fn art_build(&self, class: &str, ascendancy: &str) -> Option<&Build> {
         let same = |a: &str, b: &str| !a.is_empty() && a.eq_ignore_ascii_case(b);
-        let with_art = |build: &&Build| self.art.contains_key(build.image.as_str());
+        let with_image = |build: &&Build| picture_path(&build.image).is_some();
         let builds = &self.catalog.builds;
-        let found = builds
+        builds
             .iter()
-            .filter(with_art)
+            .filter(with_image)
             .find(|build| same(ascendancy, &build.ascendancy))
-            .or_else(|| builds.iter().filter(with_art).find(|build| same(class, &build.class)))?;
-        self.art.get(found.image.as_str())
+            .or_else(|| builds.iter().filter(with_image).find(|build| same(class, &build.class)))
     }
 
     /// O título da aba e a busca.
@@ -738,7 +762,7 @@ mod testes {
             assert!(catalogo.builds.iter().any(|build| build.image == *path), "{path} sem build que a use");
         }
         for (path, bytes) in PICTURES {
-            assert!(open(bytes, TOP).is_some(), "{path}");
+            assert!(open(bytes, TOP, FULL_H).is_some(), "{path}");
         }
     }
 
@@ -821,6 +845,47 @@ mod testes {
         assert!(tela.art_for("Druid", "").is_some(), "pela classe");
         assert!(tela.art_for("", "").is_none());
         assert!(tela.art_for("Nenhuma", "Nenhuma").is_none());
+    }
+
+    /// A "Minha build" pede só a imagem do cabeçalho dela; a aba pede as outras, cada uma uma vez só. Solta a arte, a
+    /// imagem que chega depois não fica.
+    #[test]
+    fn a_minha_build_pede_so_a_imagem_dela() {
+        let mut cfg = config(UiLang::PtBr);
+        let mut tela = State::default();
+        let oracle = tela.catalog.builds.iter().find(|build| build.ascendancy == "Oracle").expect("há uma Oracle");
+        let image = oracle.image.clone();
+        let _ = tela.load_art_for("", "Oracle");
+        assert_eq!(tela.asked.len(), 1);
+        assert!(tela.asked.contains(image.as_str()));
+        let _ = tela.load_art_for("Druid", "Oracle");
+        assert_eq!(tela.asked.len(), 1, "a mesma não é pedida de novo");
+        let _ = tela.load_art_for("Nenhuma", "Nenhuma");
+        assert_eq!(tela.asked.len(), 1, "sem build parecida, nada");
+        let _ = tela.load_art();
+        assert_eq!(tela.asked.len(), PICTURES.len());
+        tela.release_art();
+        assert!(tela.asked.is_empty());
+        let (path, bytes) = PICTURES[0];
+        tela.update(Message::Art(path, open(bytes, TOP, FULL_H)), &mut cfg);
+        assert!(tela.art.is_empty(), "chegou depois de a janela fechar");
+    }
+
+    /// As imagens de 1500×1500 abrem no tamanho de uso: a inteira com até [`FULL_H`] de altura, a capa com até
+    /// `COVER_MAX_H`.
+    #[test]
+    fn as_imagens_abrem_no_tamanho_de_uso() {
+        let mut tela = State::default();
+        tela.load_art_now();
+        assert_eq!(tela.art.len(), PICTURES.len());
+        let height = |handle: &iced::widget::image::Handle| match handle {
+            iced::widget::image::Handle::Rgba { height, .. } => *height,
+            other => panic!("esperava uma imagem aberta: {other:?}"),
+        };
+        for (path, picture) in &tela.art {
+            assert_eq!(height(&picture.full), FULL_H, "{path}");
+            assert!(height(&picture.cover) <= crate::screens::guides::art::COVER_MAX_H, "{path}");
+        }
     }
 
     #[test]

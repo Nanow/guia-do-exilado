@@ -9,8 +9,17 @@ use super::*;
 ///   está em foco porque o clique ou a tecla vieram dela (docs/POLITICAS_GGG.md). Não passa pela camada de sistema, que só
 ///   lê com o jogo em foco, para a consulta de preço.
 /// - Uma conta do Planejador: roda numa thread fora da interface e volta como mensagem.
+/// - O sorteio das Chances, se a escolha pediu um: o mesmo caminho.
 pub(super) fn craft_action(app: &mut App, action: craft::Action) -> Task<Message> {
-    match action {
+    // O sorteio das Chances que a última escolha pediu (Alchemy, Greater Exaltation): também fora da interface.
+    let odds = match app.craft.take_odds_job() {
+        Some(job) => {
+            let lost = job.lost();
+            crate::net_task::blocking(move || job.run(), move |done| Message::Craft(done.unwrap_or(lost)))
+        }
+        None => Task::none(),
+    };
+    let task = match action {
         craft::Action::None => Task::none(),
         craft::Action::Copy(text) => app.copy(text),
         craft::Action::Paste => iced::clipboard::read().map(|text| Message::Craft(craft::Message::pasted(text))),
@@ -18,7 +27,8 @@ pub(super) fn craft_action(app: &mut App, action: craft::Action) -> Task<Message
             let lost = job.lost();
             crate::net_task::blocking(move || job.run(), move |done| Message::Craft(done.unwrap_or(lost)))
         }
-    }
+    };
+    Task::batch([task, odds])
 }
 
 pub(super) fn update(app: &mut App, message: Message) -> Task<Message> {
@@ -137,10 +147,10 @@ pub(super) fn update(app: &mut App, message: Message) -> Task<Message> {
                 Tab::Guides => app.guides.load_art().map(Message::Guides),
                 Tab::MyBuild => {
                     // A lista de builds do PoB2 (procurada de novo, pega a que o jogador acabou de salvar), a build
-                    // seguida lida de novo se o arquivo dela mudou e as imagens do catálogo (a arte do cabeçalho).
+                    // seguida lida de novo se o arquivo dela mudou e a imagem do catálogo do cabeçalho.
                     app.pob.opened(&app.config);
                     app.my_build_opened();
-                    app.builds.load_art().map(Message::Builds)
+                    app.my_build_art()
                 }
                 Tab::Builds => app.builds.load_art().map(Message::Builds),
                 Tab::Economy => update(app, Message::Economy(economy::Message::Opened)),
@@ -511,7 +521,21 @@ pub(super) fn update(app: &mut App, message: Message) -> Task<Message> {
             } else {
                 Task::none()
             };
-            Task::batch([app.follow(), app.price_jobs(), app.pob_jobs(), app.pob_tab_jobs(), app.pob_idle(), craft_prices])
+            // A build seguida pode ter mudado com a aba à vista (importada, trocada): a imagem do cabeçalho vem junto.
+            let my_build_art = if app.tab == Tab::MyBuild && app.main_window().is_some() {
+                app.my_build_art()
+            } else {
+                Task::none()
+            };
+            Task::batch([
+                app.follow(),
+                app.price_jobs(),
+                app.pob_jobs(),
+                app.pob_tab_jobs(),
+                app.pob_idle(),
+                craft_prices,
+                my_build_art,
+            ])
         }
         // Modo captura: espera a tela assentar (fontes e primeiro desenho) e salva o PNG.
         Message::Frame => {

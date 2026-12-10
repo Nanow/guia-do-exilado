@@ -418,7 +418,7 @@ pub fn side_item<'a, M: Clone + 'a>(
 /// Nada de glifo de fonte aqui. A engrenagem (U+2699), o xis (U+2715) e a seta circular (U+21BA)
 /// não existem na EB Garamond nem na Cinzel: vinham de uma fonte do sistema, em outra família, e
 /// em máquina sem nenhuma que os tivesse vinha quadradinho.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Icon {
     /// Engrenagem das Configurações.
     Gear,
@@ -718,7 +718,36 @@ impl Icon {
 /// Os arquivos têm o desenho (24 pontos) no meio de uma caixa de 40. Aqui a caixa é recortada para o
 /// desenho sair do tamanho pedido **dentro** de um quadrado do tamanho pedido: é o que deixa o ícone
 /// de 20 num botão de 44 acender na área inteira do botão, e o de 18 ao lado de um texto sem folga.
+///
+/// O mesmo ícone no mesmo tamanho sai do [`FRAMED`]: até 10/12/2026 cada desenho da tela refazia o texto do arquivo e o
+/// `Handle` de cada ícone (duas trocas de texto e o hash do arquivo, dezenas de vezes por quadro).
 fn framed(name: Icon, drawn: f32, side: f32, stroke: f32) -> svg::Handle {
+    let key = (name, drawn.to_bits(), side.to_bits(), stroke.to_bits());
+    if let Some(handle) = FRAMED.lock().ok().and_then(|kept| kept.get(&key).cloned()) {
+        return handle;
+    }
+    let handle = framed_now(name, drawn, side, stroke);
+    if let Ok(mut kept) = FRAMED.lock() {
+        // Cada escala da interface tem os seus tamanhos; trocar muitas vezes de escala não faz o mapa crescer sem fim.
+        if kept.len() >= FRAMED_MAX {
+            kept.clear();
+        }
+        kept.insert(key, handle.clone());
+    }
+    handle
+}
+
+/// Os ícones já recortados, por ícone, tamanho do desenho, lado e traço (os `f32` pelos bits).
+static FRAMED: std::sync::LazyLock<std::sync::Mutex<FramedIcons>> = std::sync::LazyLock::new(Default::default);
+
+/// O mapa do [`FRAMED`].
+type FramedIcons = std::collections::HashMap<(Icon, u32, u32, u32), svg::Handle>;
+
+/// Quantos o [`FRAMED`] guarda no máximo.
+const FRAMED_MAX: usize = 1_024;
+
+/// O [`framed`] sem a lembrança.
+fn framed_now(name: Icon, drawn: f32, side: f32, stroke: f32) -> svg::Handle {
     let view = 24.0 * side / drawn;
     let edge = 20.0 - view / 2.0;
     let file = String::from_utf8_lossy(name.bytes())
@@ -1536,6 +1565,18 @@ fn step_targets(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// O ícone lembrado é o mesmo arquivo que o recorte faria, e outro tamanho ou traço é outro arquivo.
+    #[test]
+    fn o_icone_recortado_e_lembrado() {
+        let feito = framed_now(Icon::Eye, 15.0, 24.0, STROKE);
+        let lembrado = framed(Icon::Eye, 15.0, 24.0, STROKE);
+        assert_eq!(framed(Icon::Eye, 15.0, 24.0, STROKE).id(), lembrado.id());
+        assert_eq!(lembrado.id(), feito.id(), "o mesmo conteúdo");
+        assert_ne!(framed(Icon::Eye, 15.0, 24.0, 2.6).id(), lembrado.id());
+        assert_ne!(framed(Icon::Eye, 18.0, 24.0, STROKE).id(), lembrado.id());
+        assert_ne!(framed(Icon::Copy, 15.0, 24.0, STROKE).id(), lembrado.id());
+    }
 
     #[test]
     fn o_ponto_de_estado_tem_as_tres_cores_do_css() {

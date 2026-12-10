@@ -1,6 +1,6 @@
 # Otimização (memória, processador, placa de vídeo e tamanho)
 
-Última revisão: 05/12/2026, sobre o app em Rust (só Linux). Objetivo: o Guia ser leve em PC fraco, sem perder função nem
+Última revisão: 10/12/2026, a primeira rodada no Windows (0.9.8) e as melhorias que saíram dela; as anteriores foram só no Linux. Objetivo: o Guia ser leve em PC fraco, sem perder função nem
 fluidez. Regra: **antes de criar um relógio, um overlay, uma imagem guardada ou um movimento contínuo, ler "Regras para não
 voltar a pesar"**, no fim deste arquivo. Como o código é organizado: [ARQUITETURA.md](ARQUITETURA.md).
 
@@ -49,7 +49,149 @@ O `GDE_MOTION` só vale para a janela principal (`crates/gde-ui/src/motion.rs:10
 contínuo. O `debug.log` da pasta de teste ajuda a cronometrar: `overlays: processo N aberto`, `overlays: o jogo está fechado;
 processo dispensado até ele voltar`, `janela fechada; o Guia segue na bandeja` e, na abertura, `vídeo: só Vulkan, drivers …`.
 
+### No Windows
+
+O mesmo roteiro, em PowerShell. Não há PSS no Windows; os números do Windows **não se comparam um a um** com os do Linux,
+só em ordem de grandeza. São três medidas de memória:
+
+- **privada** (`PrivateMemorySize64`): tudo o que o processo comprometeu e é só dele. É a mais estável e a usada aqui;
+- **a "Memória" do Gerenciador de Tarefas** (o conjunto de trabalho privado): a parte da privada que está na RAM agora.
+  O Windows tira páginas do processo parado, então ela oscila;
+- **a da placa de vídeo** (dedicada e compartilhada), do contador `GPU Process Memory`.
+
+```powershell
+$env:GDE_USER_DATA = "$env:TEMP\gde-medida"   # pasta de teste
+.\target\release\guia-do-exilado.exe          # abre na bandeja
+.\target\release\guia-do-exilado.exe          # de novo, com a mesma pasta: mostra a janela
+
+# Os processos (o dos overlays tem --overlays; o do motor do PoB2, --pob):
+Get-CimInstance Win32_Process -Filter "Name='guia-do-exilado.exe'" | Select-Object ProcessId, CommandLine
+
+# Memória privada e a "Memória" do Gerenciador, em MB:
+$id = 1234
+$p = Get-Process -Id $id
+$w = (Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "IDProcess=$id").WorkingSetPrivate
+"privada {0:N1} · Gerenciador {1:N1}" -f ($p.PrivateMemorySize64 / 1MB), ($w / 1MB)
+
+# Placa de vídeo (bytes):
+Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory |
+  Where-Object Name -like "pid_${id}_*" | Select-Object DedicatedUsage, SharedUsage
+```
+
+**Processador: pelos ciclos, não pelo `TotalProcessorTime`.** O Windows conta o tempo de processador em fatias de 15,6 ms.
+Com centenas de despertares por segundo, a mesma aba parada saiu com 0% numa medida e 5 a 7% na seguinte. Os ciclos
+(`QueryProcessCycleTime`) são exatos: divididos pela frequência do momento, dão a fração de um núcleo.
+
+```powershell
+Add-Type 'using System;using System.Runtime.InteropServices;public static class C{[DllImport("kernel32.dll")]static extern
+bool QueryProcessCycleTime(IntPtr h,out ulong c);[DllImport("kernel32.dll")]static extern IntPtr OpenProcess(uint a,bool i,
+int p);public static ulong Of(int p){ulong c;QueryProcessCycleTime(OpenProcess(0x1000,false,p),out c);return c;}}'
+$a = [C]::Of($id); Start-Sleep 10; $b = [C]::Of($id)
+$f = Get-CimInstance Win32_PerfFormattedData_Counters_ProcessorInformation -Filter "Name='_Total'"
+"{0:N2}% de um núcleo" -f (100 * ($b - $a) / ($f.ProcessorFrequency * $f.PercentofMaximumFrequency / 100 * 1e6) / 10)
+```
+
+Detalhes que mudam o número:
+
+- **O 1º uso de um `.exe` novo leva ~3,4 s até a bandeja** (contra ~0,11 s depois): é o antivírus lendo o arquivo. Abrir
+  uma vez antes de medir.
+- **Esperar o Guia da medida anterior sair de vez** antes de abrir o próximo (`Get-Process` até não sobrar nenhum): se ele
+  ainda está fechando, o novo diz "já tinha um Guia aberto", pede a janela a ele e sai, e o roteiro mede um processo que
+  não existe mais. No `debug.log`, essa linha **antes** do "abrindo" denuncia (depois dele, é o 2º `.exe` que pede a
+  janela, o normal).
+- Com o DirectX 12, a memória de uma aba com figuras tem um pico nos primeiros ~4 s depois de a janela abrir (no Craft,
+  ~260 MB, que assentam em ~226): medir depois dele.
+- O `GDE_TAB=<aba>` (o fim da chave `nav.*`: `campaign`, `myBuild`, `builds`, `pob`, …) abre a janela direto numa aba: é
+  como se mede a memória de cada uma.
+- **Para o processo dos overlays nascer sem o jogo**, um alarme vencido com o widget ligado: com a janela em foco não
+  dá, porque o PowerShell não consegue trazê-la para a frente. No `ferramentas.json` da pasta de teste:
+  `{"tools":{"alarms":[{"id":"a","label":"x","total":4000,"endsAt":<agora + 4000 ms>,"left":0,"state":"running"}],"overlay":true,"sound":false}}`.
+- `WGPU_BACKEND=dx12`, `vulkan` ou `ICED_BACKEND=tiny-skia` escolhem o desenho, para comparar.
+- O motor do PoB2 se mede pelo stdin e pelo stdout (`guia-do-exilado.exe --pob`), um pedido JSON por linha (ver
+  `crates/gde-pob/src/protocol.rs`). O PowerShell 5.1 põe um BOM no começo da entrada: o 1º pedido deve ser descartável.
+
 ## Números medidos
+
+### 10/12/2026, no Windows, sem o jogo (0.9.8)
+
+A mesma máquina das rodadas do Linux (Ryzen 7 5700X, RTX 3070, 1440p a 60 Hz), agora no **Windows 11 Home** (26300), driver
+da NVIDIA 32.0.16.2147, com o executável de release do `main` da 0.9.8 (64,5 MB). Medido com o método de "No Windows",
+acima. Os roteiros desta rodada ficaram fora do repositório. Na coluna do Linux, o PSS de 05/12/2026, que serve só como
+ordem de grandeza.
+
+| Medida | Windows, 0.9.8 | Linux, 05/12 |
+| --- | --- | --- |
+| Abrir até a bandeja | 113 ms (3,4 s no 1º uso de um `.exe` novo: o antivírus) | — |
+| Na bandeja, nunca aberto (2 s) · depois do aquecimento (16 s) | **9,6 · 13,4 MB** privada (8,3 · 11,6 no Gerenciador) | 28 a 29 · 39 |
+| Janela aberta (Campanha) | 311 MB privada · 152 no Gerenciador · vídeo 126 dedicada + 74 compartilhada | 131 |
+| Fechada depois de aberta (1ª / 2ª / 10ª vez) | **207 / 212 / 227 MB** privada (133 / 152 / 172 no Gerenciador) | 58 / 62 |
+| Janela à vista: 1ª vez · de novo | 590 · 450 ms (contando ~110 ms da 2ª abertura do `.exe`, que pede a janela) | 239 · 251 a 259 (até o 1º quadro) |
+| Processador: com animações · sem · na bandeja (pelos ciclos) | 5,5% · 0,8 a 1,0% · 0,2% | 4,6% · 0,8 a 0,9% · 0 a 0,2% |
+| Despertares por segundo: na bandeja · janela parada | ~70 · ~450 (três threads do driver acordam 155, 111 e 111 vezes) | ~58 · — |
+| Processo dos overlays, com um widget de alarme | 190 MB privada · 95 no Gerenciador · vídeo 49 + 58 · 0,1% | 78 (com o HUD) |
+
+**Cada aba**, num processo novo, sem animação, 6 s depois de abrir (memória privada · Gerenciador · vídeo dedicado). A
+maioria fica no mesmo patamar: Regex, Mapas, Craft, PoB2 (sem build), Economia e Ferramentas, de 235 a 241 MB · 106 a 110 ·
+98,5. Acima dele: Campanha **294** · 133 · 126 (a ilustração do ato); Configurações 256 · 109 · 115; **Minha build 312 · 185**
+· 98,5; **Builds 368 · 185 · 150**; Guias (oculta) 340 · 145 · 163. A Minha build abre as sete capas das Builds só para usar
+uma no cabeçalho (`App::load_art`, `Tab::Builds | Tab::MyBuild`). Parado, o processador fica entre 0,8 e 1,0% em todas as
+abas.
+
+**O desenho pela placa: qual interface.** A 0.9.8 pede `WGPU_BACKEND=vulkan,dx12` (`windows/environment.rs`, sem o OpenGL; depois desta rodada, só `dx12`).
+O wgpu abre as duas para escolher, carrega os dois drivers da NVIDIA e fica com o Vulkan (os números do padrão e os de "só
+Vulkan" são iguais). Na aba Ferramentas, abrindo e fechando a janela 4 vezes:
+
+| | Padrão (Vulkan e DX12) | Só Vulkan | Só DX12 | Em software (tiny-skia) |
+| --- | --- | --- | --- | --- |
+| Janela aberta: privada · Gerenciador · vídeo | 234 · 106 · 98,5 + 57,5 | 236 · 106 · 98,5 + 57,5 | **205 · 97 · 78 + 48** | **21** · — · 0 |
+| Fechada, da 1ª à 4ª vez (privada) | 134 → 138 | 153 → 154 | 120 → 154 | **14,2 → 14,6** |
+| Janela à vista: 1ª vez · seguintes | 590 · 450 ms | **400 · 270** | 580 · 390 | — |
+| Arquivos da NVIDIA depois de fechar | o do Vulkan e o compilador (`nvoglv64`, `nvgpucomp64`) ficam | ficam | **todos saem** | — |
+| Overlays, widget do alarme: privada · Gerenciador · processador | 190 · 95 · 0,1% | 190 · 95 · 0,1% | **160 · 60 · 0,03%** | — |
+
+**De quem é a memória que fica depois de fechar.** O desenho em software prova que não é do app: com ele, o Guia tem 21 MB
+privados com a janela aberta e volta a 14 MB ao fechar, estável depois de 4 aberturas. Com a placa, sobram 115 a 155 MB, e a
+maior parte está em três blocos de 32, 32 e 18 MB que sobrevivem ao fechamento (lido região por região, com
+`VirtualQueryEx`). O iced solta o compositor quando a última janela fecha e cria outro na abertura seguinte
+(`iced_winit` 0.14.1, `lib.rs:1419`), mas o wgpu e o driver não devolvem tudo, e a sobra cresce alguns MB a cada abertura.
+Na Campanha, ela fica de 155 a 227 MB. À parte, nos dois modos, **~50 MB de fontes chinesas e japonesas do Windows ficam
+mapeadas** (`simsunb.ttf` 21, `simsun.ttc` 17,5, `msgothic.ttc` 8,6, `SimsunExtG.ttf` 3,4): o texto do iced vai atrás delas
+procurando algum caractere que as fontes do Guia não têm. É memória de arquivo, que o Windows descarta sozinho; o
+Gerenciador nem a conta na coluna "Memória".
+
+**Depois das melhorias** (o mesmo dia, o ramo `desempenho-windows` em release, 64,6 MB; os itens em "Anotado em
+10/12/2026", abaixo). O mesmo roteiro, lado a lado com a 0.9.8 (memória privada; no Gerenciador entre parênteses):
+
+| Medida | 0.9.8 | Depois |
+| --- | --- | --- |
+| Na bandeja (2 s · 16 s) | 9,6 · 13,4 MB | 9,2 · 13,8 (igual) |
+| Janela aberta, Campanha: aos 4 s · depois de 20 s animando · sem animação | 311 · 314 · 291 | 287 · **259** · **248** |
+| Fechada depois de aberta (1ª / 2ª / 10ª vez) | 207 / 212 / 227 (133 / 152 / 172) | **135 / 152 / 187** (86 / 120 / 155) |
+| Abas, sem animação: Regex, Mapas, PoB2, Economia, Ferramentas | 235 a 241 (106 a 110) | **195 a 200** (84 a 90) |
+| Campanha · Configurações · Guias | 294 · 256 · 340 | 249 · 217 · 230 |
+| **Minha build · Builds** | **312 · 368** (185 · 185) | **200 · 232** (90 · 115) |
+| Craft, assentado | 241 | 228 (com o DirectX 12, um pico de ~260 nos primeiros 4 s, igual na 0.9.8 forçada a ele) |
+| Fontes do Windows mapeadas (Ferramentas) | 53,4 MB (SimSun, MS Gothic, Courier, Cascadia…) | **0,4** (só a Consolas) |
+| Processo dos overlays, widget do alarme | 190 (95) · 0,1% | **157 (60)** · 0,09% |
+| Processador pelos ciclos: bandeja · janela parada · com animações | 0,25% · 0,92 a 0,99% · 5,8% | 0,23% · 0,95 a 1,01% · 5,6% (igual) |
+| Despertares por segundo, janela parada (as threads que mais acordam) | 152, 108, 108, 49… | **69, 47, 26…** (as três do driver do Vulkan saem) |
+| Janela à vista, por aba | 572 a 688 ms | 456 a 602 |
+
+O tempo das contas, no programa à parte que chama o `gde-core` com os dados reais, as duas versões em seguida e nas mesmas
+condições: a tradução de um título da Campanha em português, **18,6 → 0,1 µs**, e a lista do Ato 1, **284 → 16 µs**; a figura
+de um item mágico (`base_in_name`), **307 → 0,4 µs**; a busca da Economia ordenada pelo nome, 293 → 107 µs (pelo preço,
+107 → 89). A Alquimia continua com ~94 ms, agora fora da janela; marcar um alvo depois dela só reconta. O processador da
+tabela foi lido pelos ciclos, porque o roteiro geral (pelo `TotalProcessorTime`) deu o dobro para a versão nova numa
+medida e o mesmo na seguinte. Os tempos de abrir até a bandeja e a primeira janela da rodada (7,8 e 3,6 s) são do
+antivírus lendo o `.exe` novo; e parte das medidas de depois rodou com outro trabalho pesado na máquina (não do Guia):
+os números de memória privada não mudam com isso, os de tempo foram refeitos quando ela ficou livre.
+
+**O motor do PoB2**, com o PoB2 0.24.0 desta máquina, a build de exemplo do repositório
+(`crates/gde-ui/examples/dados/build-exemplo.xml`, nível 52, pequena: não havia build salva no PoB2) e a mesma armadura rara.
+Subir o PoB2 **2,2 s**; carregar a build, 8 ms; a 1ª comparação, 24 ms, e as seguintes, 5 a 8 ms; os pesos de um slot (a busca
+de upgrades), 217 ms e depois 130 ms; memória, ~310 MB depois da 1ª comparação e 326 MB depois dos pesos (a coleta, 1 s
+depois, gastou 0,3 s de processador e não devolveu nada); fechar, 293 ms. Com uma build de verdade, carregar e
+comparar levam mais.
 
 ### 05/12/2026, sem o jogo
 
@@ -333,6 +475,97 @@ Anotado em 05/12/2026:
 - O `malloc_trim` ao fechar a janela ficou de fora (decisão do mantenedor, 07/12/2026); o ajuste sem `unsafe` foi
   testado e não serve.
 
+Anotado em 10/12/2026 (a rodada do Windows, na 0.9.8), do maior ganho para o menor, e **feito no mesmo dia** no ramo
+`desempenho-windows`, menos o que cada item diz que ficou de fora (o depois, em "Depois das melhorias", na rodada do
+Windows acima). Os itens 4 a 9 vêm de uma leitura do código. Onde há tempo, ele foi medido num programa à parte que chama as funções do `gde-core` com os dados
+reais, e não no app.
+
+1. **No Windows, desenhar só pelo DirectX 12** (`WITHOUT_GL = "dx12"` em `crates/gde-platform/src/windows/environment.rs`,
+   no lugar de `"vulkan,dx12"`). Medido na NVIDIA: −30 MB com a janela aberta, **−35 MB no processo dos overlays**, que
+   vive a partida inteira, menos processador parado nele, a janela reabre 60 ms mais rápido, e todos os arquivos do driver
+   saem ao fechar. "Só Vulkan" abre a janela mais rápido (270 ms em vez de 450), sem ganho de memória. Falta conferir numa
+   placa AMD e numa Intel, e o que acontece numa máquina sem DirectX 12 (pela regra do iced, cai no desenho em software).
+   **Feito** (`ONLY_DX12`); quem pôs o `WGPU_BACKEND` continua com o seu.
+2. **A memória que fica depois de fechar a janela no Windows** (115 a 227 MB, contra 14 MB do próprio app) é do wgpu e
+   do driver, e não do código do Guia. O item 1 diminui a sobra. Para tirá-la de vez, só desenhando a janela principal num
+   processo à parte, como os overlays, que sai quando ela fecha: é uma reestruturação grande, e não vale antes de saber se
+   o jogador nota. Vale também conferir se a sobra que cresce a cada abertura é um vazamento do iced/wgpu ao recriar o
+   compositor, para relatar lá. **Ficou de fora:** o processo à parte (pelo tamanho da mudança) e o relato (é publicar
+   fora do projeto, decisão do mantenedor).
+3. **As capas das Builds, agora no cabeçalho:** a aba soma **+133 MB** (+51 na placa) e a Minha build **+77 MB**, porque
+   abre as sete capas de 1500×1500 só para usar uma no cabeçalho. É o que estava anotado para "antes de elas voltarem"
+   (acima, 02 para 03/12/2026). O que fazer: encolher as imagens no `gde-importar` para o tamanho de uso (o cartão tem 150 px
+   de altura; a página, a largura da coluna), e na Minha build abrir só a capa que ela mostra. Pela conta, cada capa
+   aberta passa de 9 MB para menos de 3. **Feito ao abrir, e não no `gde-importar`:** `art::open` encolhe a capa a 320 px
+   de altura (`COVER_MAX_H`) e a imagem inteira a 560 nas Builds (`FULL_H`) e a 640 nos Guias, e a Minha build pede só a
+   imagem da build dela (`Builds::load_art_for`). Medido: Builds de 368 para **232 MB**, Minha build de 312 para **200**.
+   Encolher os arquivos não serve: o `image` só grava WebP sem perda, e a
+   560 px o arquivo sai maior que o de 1500 px com perda (625 KB → 1.065 KB nas três capas medidas).
+4. **As chances da Alquimia, no Craft, travam a janela ~0,1 s por clique:** 4.000 sorteios no `update`, ao escolher a
+   Alquimia (ou o Exalt com o Omen of Greater Exaltation) e a cada alvo marcado (`refresh_odds`,
+   `crates/gde-ui/src/screens/craft/mod.rs`; `TRIALS`, `crates/gde-core/src/craft/odds.rs`). Medido: 95 a 104 ms em
+   release. O que fazer: rodar fora da interface, como o Planejador (`net_task::blocking`), ou guardar os sorteios por item,
+   material e presságios e só recontar os acertos quando os alvos mudam. **Feitos os dois** (`odds::sample` e
+   `Sample::hit`; a tela em [funcionalidades/craft.md](funcionalidades/craft.md), "Chances").
+5. **A janela de preço por cima do jogo refaz mais do que precisa:** cada movimento do mouse sobre ela vira uma mensagem
+   (`price_pointer`, `crates/gde-ui/src/overlays/stage.rs`), e cada mensagem remonta todas as telas do processo dos
+   overlays. O relógio de 40 ms monta o quadro dela duas vezes por volta (`App::quick` chama `play`, que já termina em
+   `sync_overlays`, e chama `sync_overlays` de novo; `app/game.rs`), e cada quadro procura a figura de um item mágico
+   percorrendo as 2.108 bases com um `format!` cada (`data.base_in_name`, ~0,3 ms medido). Só isso dá ~1,5% de um núcleo
+   enquanto a janela está aberta. O que fazer: só ouvir o mouse com a dica à vista, tirar a segunda chamada, guardar a
+   figura no `Check` quando o plano chega e procurar a base por um `HashSet` com os pedaços do nome. O mesmo `base_in_name`
+   roda na `view` das telas do PoB2 (`pob/look.rs`), por candidato sem figura. O cartão da Minha build
+   (`sync_widgets`) é montado antes de ver se o processo dos overlays existe. **Feito**, menos guardar a figura no `Check`,
+   que deixou de ser preciso: a prévia pergunta onde está o olho da linha quando abre (`measure::visible_bounds`, uma
+   operação de widget), sem ouvir o mouse; o relógio monta o quadro uma vez (`App::act`); o `base_in_name` procura os
+   trechos do nome direto no mapa das bases (`get_key_value`), sem `format!`; e o `sync_widgets` sai antes de montar o
+   cartão quando não há processo dos overlays.
+6. **Gravação no disco na linha da interface:** cada tecla nas Notas lê, interpreta e regrava o `ferramentas.json`
+   (`tools_desk.rs`, `save`), e o cronômetro da Campanha regrava e relê o `state.json` a cada 5 s (`progress.rs`). Com o
+   antivírus do Windows, cada gravação pode custar alguns ms. O que fazer: nas Notas, gravar 0,5 s depois da última tecla e
+   ao sair; no cronômetro, guardar o que foi gravado em vez de reler. **Feito** (`ToolsDesk::change_typing` e `flush`;
+   `Store::write_text`). O cronômetro ainda lê o `state.json` **antes** de gravar: é a regra do arquivo dividido com a 0.6.0
+   (olhar se mudou por fora), e pular a leitura pela data do arquivo não é seguro no Windows, onde ela anda em passos de até
+   15 ms.
+7. **Leituras do PoB2 na linha da interface:** a primeira comparação percorre a pasta de builds e interpreta o XML da build
+   (`pob.ensure_scanned`, `screens/pob/mod.rs` e `compare.rs`), e a Minha build interpreta o `Data/Gems.lua` do PoB2
+   (`crates/gde-ui/src/app/my_build.rs`). Com muitas builds, pode passar de 100 ms (não medido). O que fazer: `net_task::blocking`.
+   **Feito em parte:** o `Gems.lua` é lido na thread da busca do Planejador, e o comparador não relê a build quando o
+   caminho e a data do arquivo são os mesmos (`summary_of`). **Ficou de fora** a primeira procura na pasta de builds
+   (`ensure_scanned`), que continua na interface: ela alimenta a lista, o "Antes de começar" e a escolha da build no mesmo
+   `update`, e passá-la para uma thread muda o fluxo dessa tela inteira.
+8. **A Campanha com os nomes do jogo em português:** `GameView::localize` percorre ~1.200 pares de nomes por título (~22 µs
+   cada; 0,1 µs em inglês), e a lista remonta a cada evento de rolagem. Medido: ~0,3 ms por remontagem do Ato 1, ~2% de um
+   núcleo rolando. O que fazer: guardar os textos traduzidos por passo, refeitos só quando muda o idioma. **Feito** no
+   próprio `localize`, que lembra até 4.096 traduções por idioma (`Localized`, em `gde-core/src/data.rs`).
+9. Menores, cada um abaixo de 0,6 ms por remontagem: a lista de modificadores e os motivos de bloqueio da bancada do Craft
+   refeitos a cada `view`; a tabela da Economia inteira, sem lista virtual, e os gráficos pequenos sem `Cache`; o
+   `svg::Handle` dos ícones refeito a cada `view` (`widgets.rs`, `framed`); com o jogo fechado, o foco percorre todas as
+   janelas do sistema duas vezes por segundo (`game_window_exists` e `game_place` no mesmo pulso;
+   `crates/gde-platform/src/windows/mod.rs` e `focus.rs`). **Feito:** a pool da bancada guardada pela escolha e refeita só
+   com a aba Pool à vista (`refresh_pool`); a Economia ordena pelo nome com a chave calculada uma vez e busca sem copiar o
+   nome quando ele é ASCII; os gráficos pequenos com `canvas::Cache` (`SparkDrawn`); os ícones recortados lembrados
+   (`FRAMED`); e a janela do jogo procurada uma vez por volta do pulso (lembrada por 100 ms, `janela_do_jogo`). **Ficaram de
+   fora** os motivos de bloqueio da bancada (~0,12 ms por desenho) e a lista virtual da Economia (o iced 0.14 não traz uma pronta; seria
+   um widget próprio, para uma tabela de algumas centenas de linhas).
+10. **Tamanho:** as figuras ainda vão no tamanho em que o PoE2DB entrega. 464 das `icons/poe2db` (6,4 MB) e 392 das
+    `icons/bases` (5,0 MB) passam de 128 px, e o cartão da bancada mostra a base em no máximo 84×132. Encolher no
+    `gde-importar` tiraria uns 5 a 9 MB do executável e do pacote, sem efeito na memória (ver 05/12/2026, acima).
+    **Medido e deixado de fora:** o `image` só grava WebP sem perda, e as do PoE2DB vêm com perda. Encolhidas a 128 px
+    (`poe2db`) e a 132 (`bases`), ficando com o menor arquivo de cada, as 856 passam de 11,9 MB para 9,2 MB: **−2,7 MB**, e
+    370 delas sairiam maiores. E 132 px é o tamanho lógico: numa tela com escala de 150% o cartão desenha ~200 px, e em 2×
+    o ganho seria menor ainda. Não compensa mudar a regra do importador (e do `scripts/importar-craft-poe2db.py`), que
+    guarda os bytes como o site entrega.
+11. **As fontes chinesas e japonesas mapeadas** (~50 MB de arquivo, ver a rodada do Windows): falta achar o caractere que
+    o texto não acha nas fontes do Guia. Os candidatos são os símbolos da interface (▲ ▼ ◆ ○ ● ★ ☠ ✓ ⌄ ≈ ≤ ≥). Trocar
+    por ícone SVG, ou embutir uma fonte pequena com eles. **Achado e feito:** não era um símbolo (todos estão na Segoe UI
+    Symbol, que o fallback do `cosmic-text` tenta antes), e sim a letra de largura fixa das buscas: com a família genérica
+    (`Font::MONOSPACE`), o `cosmic-text` abre **todas** as fontes de largura fixa do sistema que cobrem a escrita do texto,
+    para contar quantos caracteres cada uma tem, e no Windows entram as chinesas e a japonesa. No Windows, `code_font`
+    pede a Consolas pelo nome (`theme.rs`): de 53,4 MB mapeados para 0,4. À parte, o `ㅤ` (U+3164, invisível) que o poe2db
+    põe em alguns textos em português do Craft abria a Malgun Gothic só para ele: sai ao ler os dados
+    (`craft::without_filler`).
+
 ## O que não foi conferido
 
 - **A rodada de 02 para 03/12/2026 foi sem o jogo.** A primeira checagem de preço lendo as listas do disco foi medida só pela
@@ -347,6 +580,10 @@ Anotado em 05/12/2026:
 - **A rodada de 05/12/2026 também foi sem o jogo.** Não medidos: a janela de preço com a figura por cima do jogo, a busca de
   upgrades contra o site de trade (só a parte do motor, sem pedido ao site) e o card do comparador no jogo. Os pacotes não
   foram refeitos.
+- **A rodada do Windows (10/12/2026) também foi sem o jogo**, numa placa só (NVIDIA): nada medido com o PoE2 aberto, nem o
+  HUD, a janela de preço ou o card do comparador por cima dele; nenhuma placa AMD ou Intel. O motor do PoB2 foi medido com
+  uma build de exemplo pequena, e não com uma de verdade. Os tempos de abrir a janela da primeira rodada daquele dia
+  tiveram uma compilação rodando ao lado; os da tabela das interfaces foram refeitos com a máquina parada e batem com eles.
 - **Com o jogo, só o teste de 01/12/2026.** Não conferidos: o HUD voltando quando o jogo abre de novo, depois de o processo
   dos overlays ser dispensado; os menus e o popup por cima do jogo; o efeito nos quadros do jogo; placas AMD e Intel e
   notebook com duas placas (só a regra da escolha de driver foi testada, com os arquivos delas). Ver

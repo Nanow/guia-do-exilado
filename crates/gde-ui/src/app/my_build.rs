@@ -31,6 +31,15 @@ fn fetch_planner(link: &PlannerLink) -> Result<String, String> {
 }
 
 impl App {
+    /// A arte do cabeçalho da "Minha build": só a imagem da build seguida (uma das capas da aba Builds), aberta fora da
+    /// interface se ainda não estiver. Até 10/12/2026 a aba abria as sete capas para usar uma (+77 MB).
+    pub(super) fn my_build_art(&mut self) -> Task<Message> {
+        match self.my_build.active(&self.config) {
+            Some(build) => self.builds.load_art_for(&build.class_name, &build.ascendancy).map(Message::Builds),
+            None => Task::none(),
+        }
+    }
+
     /// A aba Minha build abriu: a build seguida ligada a um arquivo do PoB2 é lida de novo se o jogador a salvou depois.
     pub(super) fn my_build_opened(&mut self) {
         let id = self.config.follow.active_id.clone();
@@ -71,24 +80,25 @@ impl App {
         self.imported(result);
     }
 
-    /// Os nomes das gemas, do `Data/Gems.lua` do PoB2 que a aba PoB2 achou. Sem PoB2, a tabela vazia: o planner traz só
-    /// os ids, e o nome sai do próprio id (`gde_core::follow::maxroll::humanize_game_id`).
-    fn gem_names(&self) -> GemNames {
-        self.pob
-            .compare
-            .program()
-            .and_then(gde_platform::pob_paths::read_gem_table)
-            .map(|lua| GemNames::from_pob_lua(&lua))
-            .unwrap_or_default()
-    }
-
-    /// Busca o planner do Maxroll fora da thread da interface (`refresh`: é o "Atualizar" da build seguida).
+    /// Busca o planner do Maxroll fora da thread da interface (`refresh`: é o "Atualizar" da build seguida). Na mesma
+    /// thread saem os nomes das gemas, do `Data/Gems.lua` do PoB2 que a aba PoB2 achou: até 10/12/2026 o arquivo era
+    /// lido e interpretado na interface quando o planner chegava. Sem PoB2, a tabela vazia: o planner traz só os ids, e o
+    /// nome sai do próprio id (`gde_core::follow::maxroll::humanize_game_id`).
     fn ask_planner(&mut self, link: PlannerLink, refresh: bool) -> Task<Message> {
         self.log.line(if refresh { "minha build: buscando de novo a build no Maxroll" } else { "minha build: buscando a build no Maxroll" });
         self.mine.waiting(refresh);
         let url = link.url.clone();
+        let program = self.pob.compare.program().map(std::path::Path::to_path_buf);
         crate::net_task::blocking(
-            move || fetch_planner(&link),
+            move || -> Result<(String, GemNames), String> {
+                let json = fetch_planner(&link)?;
+                let names = program
+                    .as_deref()
+                    .and_then(gde_platform::pob_paths::read_gem_table)
+                    .map(|lua| GemNames::from_pob_lua(&lua))
+                    .unwrap_or_default();
+                Ok((json, names))
+            },
             move |result| {
                 let result = result.unwrap_or_else(|| Err("follow.err.net".to_owned()));
                 to_mine(mine::Message::Planner(url, refresh, result))
@@ -97,16 +107,15 @@ impl App {
     }
 
     /// O planner chegou: importa (ou atualiza a seguida, guardando o nível e o "pular" de cada etapa).
-    fn planner_arrived(&mut self, url: String, refresh: bool, result: Result<String, String>) {
-        let json = match result {
-            Ok(json) => json,
+    fn planner_arrived(&mut self, url: String, refresh: bool, result: Result<(String, GemNames), String>) {
+        let (json, names) = match result {
+            Ok(arrived) => arrived,
             Err(key) => {
                 self.log.line("minha build: o Maxroll não devolveu a build");
                 self.mine.done(&key, false);
                 return;
             }
         };
-        let names = self.gem_names();
         if !refresh {
             let result = self.my_build.import_planner(&json, url, &names, now_ms() as f64);
             self.imported(result);

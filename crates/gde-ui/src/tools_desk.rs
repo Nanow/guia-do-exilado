@@ -39,7 +39,13 @@ pub struct Desk {
     /// O último retrato mandado aos widgets: só o que muda atravessa.
     pub sent: Option<WidgetsFrame>,
     log: Option<DebugLog>,
+    /// Quando veio a última tecla ainda não gravada no título ou no texto de uma nota (ms, o relógio do [`Desk::tick`]).
+    typed: Option<f64>,
 }
+
+/// Quanto tempo depois da última tecla o texto de uma nota vai para o arquivo. Até 10/12/2026 cada tecla regravava o
+/// `ferramentas.json` inteiro (lido e escrito de novo).
+const TYPED_SAVE_MS: f64 = 500.0;
 
 impl Desk {
     /// Abre com o que está guardado. Não grava nada no arquivo.
@@ -62,6 +68,7 @@ impl Desk {
             issued: 0,
             sent: None,
             log: None,
+            typed: None,
         }
     }
 
@@ -96,21 +103,44 @@ impl Desk {
     /// Muda os alarmes ou as notas e grava.
     pub fn change<T>(&mut self, act: impl FnOnce(&mut Tools) -> T) -> T {
         let out = act(&mut self.tools);
-        self.save();
+        self.write();
         out
+    }
+
+    /// Muda o título ou o texto de uma nota enquanto o jogador digita: grava [`TYPED_SAVE_MS`] depois da última tecla
+    /// (no [`Desk::tick`]) ou ao sair ([`Desk::flush`]), e não a cada tecla. Os widgets já mostram o texto novo.
+    pub fn change_typing<T>(&mut self, now: f64, act: impl FnOnce(&mut Tools) -> T) -> T {
+        let out = act(&mut self.tools);
+        self.typed = Some(now);
+        out
+    }
+
+    /// Grava a digitação que ainda não foi para o arquivo, se houver (o app vai sair).
+    pub fn flush(&mut self) {
+        if self.typed.is_some() {
+            self.write();
+        }
     }
 
     /// Muda o diário de trocas e grava.
     pub fn change_trades(&mut self, act: impl FnOnce(&mut Vec<Trade>)) {
         act(&mut self.trades);
+        self.write();
+    }
+
+    /// Grava, levando junto a digitação que esperava.
+    fn write(&mut self) {
+        self.typed = None;
         self.save();
     }
 
-    /// Uma volta do relógio (o pulso de 250 ms): alarme vencido passa a tocar, e o aviso sonoro repete.
+    /// Uma volta do relógio (o pulso de 250 ms): alarme vencido passa a tocar, e o aviso sonoro repete. A digitação
+    /// parada há [`TYPED_SAVE_MS`] vai para o arquivo.
     pub fn tick(&mut self, now: f64) {
         let rang = self.tools.tick(now);
-        if rang {
-            self.save();
+        let typed = self.typed.is_some_and(|at| now - at >= TYPED_SAVE_MS || now < at);
+        if rang || typed {
+            self.write();
         }
         if self.ringer.due(rang, self.tools.ringing(), now) {
             self.chime();
@@ -135,7 +165,7 @@ impl Desk {
     /// O botão de um widget.
     pub fn command(&mut self, command: &WidgetCommand, now: f64) {
         if self.tools.command(command, now) {
-            self.save();
+            self.write();
         }
     }
 
@@ -250,6 +280,30 @@ mod tests {
         let de_novo = Desk::open(&mesa.0);
         assert_eq!(de_novo.tools, desk.tools);
         assert_eq!(de_novo.trades, desk.trades);
+    }
+
+    /// O texto de uma nota vai para o arquivo meio segundo depois da última tecla, e não a cada uma; saindo antes disso,
+    /// vai na hora.
+    #[test]
+    fn a_digitacao_grava_depois_da_ultima_tecla() {
+        let mesa = Mesa::nova("digitando");
+        let mut desk = Desk::open(&mesa.0);
+        let mut ids = { let mut n = 0; move || { n += 1; tools::uid(n) } };
+        let id = desk.change(|t| t.add_note("map", "Farm", "", &[], T0, &mut ids));
+        let gravado = || Desk::open(&mesa.0).tools.notes[0].text.clone();
+        desk.change_typing(T0 + 100.0, |t| t.set_note_text(&id, "a", T0 + 100.0));
+        desk.change_typing(T0 + 300.0, |t| t.set_note_text(&id, "ab", T0 + 300.0));
+        assert_eq!(desk.tools.notes[0].text, "ab", "a memória já tem o texto novo");
+        desk.tick(T0 + 700.0);
+        assert_eq!(gravado(), "", "400 ms depois da última tecla, ainda não");
+        desk.tick(T0 + 800.0);
+        assert_eq!(gravado(), "ab");
+        desk.change_typing(T0 + 900.0, |t| t.set_note_title(&id, "Liga", T0 + 900.0));
+        desk.flush();
+        assert_eq!(Desk::open(&mesa.0).tools.notes[0].title, "Liga", "sair grava na hora");
+        desk.change_typing(T0 + 1_000.0, |t| t.set_note_text(&id, "abc", T0 + 1_000.0));
+        desk.change(|t| t.toggle_pin(&id));
+        assert_eq!(gravado(), "abc", "outra mudança grava junto o que esperava");
     }
 
     #[test]

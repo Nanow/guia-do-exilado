@@ -98,7 +98,7 @@ impl State {
             }
             Message::Title(value) => {
                 if let Some(id) = open {
-                    desk.change(|tools| tools.set_note_title(&id, &value, now));
+                    desk.change_typing(now, |tools| tools.set_note_title(&id, &value, now));
                 }
             }
             Message::Text(action) => {
@@ -106,7 +106,7 @@ impl State {
                 self.content.perform(action);
                 if let (true, Some(id)) = (edits, open) {
                     let text = self.content.text();
-                    desk.change(|tools| tools.set_note_text(&id, &text, now));
+                    desk.change_typing(now, |tools| tools.set_note_text(&id, &text, now));
                 }
             }
             Message::IconMenu => self.icon_menu = !self.icon_menu,

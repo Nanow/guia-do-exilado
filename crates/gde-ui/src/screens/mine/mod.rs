@@ -25,6 +25,7 @@ use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
 
 use gde_core::config::AppConfig;
 use gde_core::follow::import::{classify_input, Input};
+use gde_core::follow::maxroll::GemNames;
 use gde_core::follow::{page, FollowBuild, SourceKind};
 use gde_core::Dictionary;
 use gde_platform::pob_paths::BuildFile;
@@ -71,8 +72,9 @@ pub enum Message {
     Pasted(Option<String>),
     /// A resposta do site de código: de onde veio e o texto (ou o erro).
     Fetched(SourceKind, String, Result<String, gde_net::NetError>),
-    /// A resposta do Maxroll: o link guardado na build, se é um "Atualizar" e o JSON do planner (ou a chave do erro).
-    Planner(String, bool, Result<String, String>),
+    /// A resposta do Maxroll: o link guardado na build, se é um "Atualizar" e o JSON do planner com os nomes das gemas
+    /// do PoB2 (ou a chave do erro).
+    Planner(String, bool, Result<(String, GemNames), String>),
     /// Abre e fecha o "Trocar de build".
     Choose,
     Filter(String),
@@ -115,7 +117,7 @@ pub enum Action {
     /// O texto que um site de código devolveu: importe e siga.
     Fetched(SourceKind, String, Result<String, gde_net::NetError>),
     /// O planner que o Maxroll devolveu: importe (ou atualize, com `true`) e siga.
-    Planner(String, bool, Result<String, String>),
+    Planner(String, bool, Result<(String, GemNames), String>),
     /// Importe este arquivo do PoB2 e siga.
     ImportFile(PathBuf),
     /// Siga esta build (vazio: nenhuma).

@@ -5,7 +5,7 @@ exclude = ["vendor"]
 resolver = "2"
 
 [workspace.package]
-version = "0.9.7"
+version = "0.9.8"
 edition = "2021"
 # O iced 0.14 exige 1.88; o 1.80 que estava aqui nunca teria compilado o workspace inteiro.
 rust-version = "1.88"

@@ -105,6 +105,7 @@ fn main() {
                     ("minha-build-vazia", false, None),
                     ("minha-build", true, None),
                     ("minha-build-item", true, Some(mine::Message::Slot("weapon".into()))),
+                    ("minha-build-grupos", true, None),
                     ("minha-build-trocar", true, Some(mine::Message::Choose)),
                 ] {
                     if only.as_deref().is_some_and(|wanted| !name.starts_with(wanted)) {
@@ -118,6 +119,13 @@ fn main() {
                     if let Some(step) = step {
                         state.update(step);
                     }
+                    // A segunda etapa, com os grupos de gemas todos abertos.
+                    if name == "minha-build-grupos" {
+                        if let Some(stage) = desk.active(&config).and_then(|build| build.stages.get(1)) {
+                            state.update(mine::Message::Pick(stage.id.clone()));
+                            state.update(mine::Message::Groups(stage.id.clone(), stage.groups.len()));
+                        }
+                    }
                     let art = desk.active(&config).and_then(|build| catalog.art_for(&build.class_name, &build.ascendancy));
                     let scene = mine::Scene {
                         theme,
@@ -128,6 +136,7 @@ fn main() {
                         pob_builds: &[],
                         level: Some(20),
                         art,
+                        data: &data,
                     };
                     let (w, h, pixels) = headless::picture(state.view(scene), units, scale, tk::BG);
                     let file = dir.join(format!("{name}-{tag}.png"));

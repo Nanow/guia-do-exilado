@@ -1,11 +1,12 @@
 //! A aba "Minha build" — porte da página `follow-page` do `upstream` (MIT), com o design system do Guia.
 //!
 //! Com uma build seguida: o cabeçalho (a arte da ascendência, a classe, o nome, o seu nível, a etapa atual, a próxima e de
-//! onde a build veio, com Atualizar, Trocar de build e Parar de seguir), os blocos das etapas (o nível de início, que o
-//! jogador pode trocar, o resumo do que muda, o Pular e o "você"), e a etapa escolhida em duas colunas: as gemas e as
-//! notas dela; o equipamento (clique num item para ver o que ele tem) e os pontos de passiva. Ao lado, o "Como seguir uma
-//! build", o campo de seguir outra e o card do jogo. Sem build: o convite, o campo grande, as builds do PoB2 e as
-//! guardadas, e o caminho para a aba Builds.
+//! onde a build veio, com Atualizar, Trocar de build e Parar de seguir, e o card do jogo numa linha), os blocos das etapas
+//! (todos da mesma altura: o nível de início, que o jogador pode trocar, o resumo em contadores, o Pular e o "você"), e a
+//! etapa escolhida, com o nome uma vez só, em duas colunas: as gemas (cada grupo abre e fecha; "Abrir todos") e as notas
+//! dela; o equipamento (a figura de cada item; clique para ver o que ele tem) e os pontos de passiva. No fim, o "Como
+//! seguir uma build" numa faixa. O desenho é o do canvas "Minha build — layout arrumado" (10/12/2026). Sem build: o
+//! convite, o campo grande, as builds do PoB2 e as guardadas, e o caminho para a aba Builds.
 //!
 //! **Diferenças do `upstream`, de propósito:** a árvore desenhada fica para depois (pedido do mantenedor, 10/12/2026); no
 //! lugar dela, os pontos de passiva da etapa. As builds do Mobalytics e o personagem do poe.ninja ficam de fora
@@ -16,7 +17,7 @@
 
 mod parts;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -24,6 +25,7 @@ use iced::widget::{button, column, container, image, row, scrollable, text, Colu
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
 
 use gde_core::config::AppConfig;
+use gde_core::data::GameData;
 use gde_core::follow::import::{classify_input, Input};
 use gde_core::follow::maxroll::GemNames;
 use gde_core::follow::{page, FollowBuild, SourceKind};
@@ -40,7 +42,7 @@ use crate::widgets::{self, Icon, Touch};
 const PICK_SHOWN: usize = 8;
 /// Onde o conteúdo começa: à direita da ponta do estandarte (o mesmo das outras abas).
 const LEFT: f32 = 100.0;
-/// A largura da coluna do lado ("Como seguir uma build").
+/// A largura da coluna do lado ("Como seguir uma build", só sem build seguida).
 const SIDE: f32 = 300.0;
 /// O espaço entre um "Atualizar" e o próximo: o site guarda o planner, não precisa pedir de novo a cada clique.
 const REFRESH_GAP: Duration = Duration::from_secs(10);
@@ -59,6 +61,8 @@ pub struct Scene<'s> {
     pub level: Option<u32>,
     /// A arte da ascendência da build seguida (a imagem de uma build do catálogo da mesma ascendência).
     pub art: Option<&'s Picture>,
+    /// Os dados do jogo: as figuras dos itens do equipamento.
+    pub data: &'s GameData,
 }
 
 #[derive(Debug, Clone)]
@@ -92,6 +96,10 @@ pub enum Message {
     Skip(String, bool),
     /// Um item do equipamento: mostra o que ele tem (de novo, esconde).
     Slot(String),
+    /// Abre ou fecha um grupo de gemas (a etapa e a posição do grupo).
+    Group(String, usize),
+    /// "Abrir todos" / "Fechar todos" os grupos da etapa (a etapa e quantos grupos ela tem).
+    Groups(String, usize),
     /// "Mostrar o card" / "Esconder o card": o mesmo que o atalho, sem precisar do jogo em foco.
     ShowCard,
     /// O link "Ajustes" (o Alt+B e o aviso).
@@ -164,6 +172,9 @@ pub struct State {
     stop_sure: bool,
     /// Quando foi o último "Atualizar".
     refreshed: Option<Instant>,
+    /// Os grupos de gemas abertos: a etapa e a posição do grupo. Fechados por padrão; vale só enquanto o app está
+    /// aberto (não vai para a config).
+    groups: HashSet<(String, usize)>,
 }
 
 impl State {
@@ -228,6 +239,20 @@ impl State {
             }
             Message::Skip(id, skipped) => return Action::Skip(id, skipped),
             Message::Slot(slot) => self.slot = if self.slot.as_ref() == Some(&slot) { None } else { Some(slot) },
+            Message::Group(stage, index) => {
+                let key = (stage, index);
+                if !self.groups.remove(&key) {
+                    self.groups.insert(key);
+                }
+            }
+            Message::Groups(stage, total) => {
+                let all_open = (0..total).all(|index| self.groups.contains(&(stage.clone(), index)));
+                if all_open {
+                    self.groups.retain(|(id, _)| *id != stage);
+                } else {
+                    self.groups.extend((0..total).map(|index| (stage.clone(), index)));
+                }
+            }
             Message::ShowCard => return Action::ShowCard,
             Message::Settings => return Action::Settings,
             Message::Source(url) => return Action::Open(url),
@@ -270,6 +295,7 @@ impl State {
             self.picked = None;
             self.slot = None;
             self.levels.clear();
+            self.groups.clear();
         }
     }
 
@@ -287,17 +313,16 @@ impl State {
         }
         match desk.active(config) {
             Some(build) => {
+                // Com a build seguida, a página usa a largura toda: o card do jogo fica no cabeçalho e o "Como seguir"
+                // numa faixa no fim (o canvas "Minha build — layout arrumado", 10/12/2026).
                 body = body.push(self.header(scene, build));
                 if self.choosing {
                     body = body.push(self.change(scene));
                 }
-                let main = self.main(scene, build);
-                let side = column![parts::howto(theme, dict, config, Some(self.importer(scene, false))), parts::card_box(scene)]
-                    .spacing(theme.px(16.0));
-                body = body.push(layout(theme, main, side.into()));
+                body = body.push(self.main(scene, build)).push(parts::howto_strip(theme, dict, config));
             }
             None => {
-                let side = parts::howto(theme, dict, config, None);
+                let side = parts::howto(theme, dict, config);
                 body = body.push(layout(theme, self.hero(scene), side));
             }
         }
@@ -347,28 +372,25 @@ impl State {
 
     fn header<'a>(&'a self, scene: Scene<'a>, build: &'a FollowBuild) -> Element<'a, Message> {
         let Scene { theme, dict, config, desk, level, art, .. } = scene;
-        let side = theme.px(150.0);
-        let tall = theme.px(104.0);
-        let radius = iced::border::Radius::new(tk::RADIUS_SM);
-        let picture: Element<'a, Message> = match art {
-            Some(art) => image(art.full.clone())
-                .width(Length::Fixed(side))
-                .height(Length::Fixed(tall))
-                .content_fit(iced::ContentFit::Cover)
-                .border_radius(radius)
-                .into(),
-            None => container(widgets::emblem(theme, Icon::Route, theme.px(40.0), tk::COPPER_DIM))
-                .width(Length::Fixed(side))
-                .height(Length::Fixed(tall))
-                .align_x(iced::alignment::Horizontal::Center)
-                .align_y(iced::alignment::Vertical::Center)
-                .style(|_| container::Style {
-                    background: Some(Background::Color(tk::BG_2)),
-                    border: Border { color: tk::LINE, width: 1.0, radius: tk::RADIUS_SM.into() },
-                    ..Default::default()
-                })
-                .into(),
+        let (side, tall) = (theme.px(176.0), theme.px(116.0));
+        // A arte inteira dentro da moldura (`Contain`): com `Cover` ela vaza da caixa por cima do texto (o iced não
+        // recorta a imagem), o mesmo cuidado do `guides::picture`.
+        let face: Element<'a, Message> = match art {
+            Some(art) => image(art.full.clone()).width(Length::Fill).height(Length::Fill).content_fit(iced::ContentFit::Contain).into(),
+            None => widgets::emblem(theme, Icon::Route, theme.px(40.0), tk::COPPER_DIM),
         };
+        let picture: Element<'a, Message> = container(face)
+            .width(Length::Fixed(side))
+            .height(Length::Fixed(tall))
+            .clip(true)
+            .align_x(iced::alignment::Horizontal::Center)
+            .align_y(iced::alignment::Vertical::Center)
+            .style(|_| container::Style {
+                background: Some(Background::Color(tk::BG_2)),
+                border: Border { color: tk::LINE, width: 1.0, radius: tk::RADIUS_SM.into() },
+                ..Default::default()
+            })
+            .into();
         let class = [build.class_name.as_str(), build.ascendancy.as_str()]
             .iter()
             .filter(|part| !part.is_empty())
@@ -378,46 +400,50 @@ impl State {
         let mut info = Column::new().spacing(theme.px(6.0)).width(Length::Fill);
         if !class.is_empty() {
             info = info.push(
-                text(tk::spaced(&class.to_uppercase())).font(tk::title_font()).size(theme.fs(Fs::Xs)).color(tk::COPPER_2),
+                text(tk::spaced(&class.to_uppercase())).font(tk::title_font()).size(theme.fs(Fs::Sm)).color(tk::COPPER_2),
             );
         }
         let name = if build.name.trim().is_empty() { dict.t("follow.head.noName") } else { build.name.clone() };
-        info = info.push(text(name).font(tk::title_font()).size(theme.fs(Fs::Xl)).line_height(1.15).color(tk::TITLE));
+        info = info.push(text(name).font(tk::title_font()).size(theme.fs(Fs::Xl)).line_height(1.2).color(tk::TITLE));
+        // O seu nível e as etapas numa linha; de onde a build veio, na outra.
         let head = page::head(build, level, desk.acts());
-        let mut meta = Row::new().spacing(theme.px(16.0)).align_y(Alignment::Center);
-        let fact = |label: String, value: String| {
-            row![say(theme, label, Fs::Sm, tk::MUTED), say(theme, value, Fs::Sm, tk::COPPER_2)].spacing(theme.px(5.0))
+        let fact = |label: String, value: String| -> Element<'a, Message> {
+            row![say(theme, label, Fs::Md, tk::MUTED), say(theme, value, Fs::Md, tk::COPPER_2)].spacing(theme.px(5.0)).into()
         };
+        let mut facts = Row::new().spacing(theme.px(18.0));
         if let Some(level) = level {
-            meta = meta.push(fact(dict.t("follow.head.level"), level.to_string()));
+            facts = facts.push(fact(dict.t("follow.head.level"), level.to_string()));
         }
         if !head.current.is_empty() {
-            meta = meta.push(fact(dict.t("follow.head.current"), widgets::ellipsis(&head.current, 28)));
+            facts = facts.push(fact(dict.t("follow.head.current"), widgets::ellipsis(&head.current, 28)));
         }
         if let Some(next) = head.next_level {
-            meta = meta.push(fact(dict.t("follow.head.next"), next.to_string()));
+            facts = facts.push(fact(dict.t("follow.head.next"), next.to_string()));
+        }
+        if level.is_some() || !head.current.is_empty() || head.next_level.is_some() {
+            info = info.push(facts.wrap().vertical_spacing(theme.px(2.0)));
         }
         let date = gde_platform::local_time::local(build.imported_at as i64).short(config.ui.lang);
         let from = dict.tp("follow.head.imported", &[("src", &dict.t(source_key(build))), ("date", &date)]);
-        meta = meta.push(say(theme, from, Fs::Sm, tk::MUTED));
-        info = info.push(meta.wrap().vertical_spacing(theme.px(4.0)));
+        let mut origin = Row::new().spacing(theme.px(18.0)).align_y(Alignment::Center).push(say(theme, from, Fs::Md, tk::MUTED));
         if build.source.url.starts_with("https://") {
-            info = info.push(widgets::link(theme, dict.t("follow.openSource"), Message::Source(build.source.url.clone())));
+            origin = origin.push(widgets::accent_link(theme, dict.t("follow.openSource"), Message::Source(build.source.url.clone())));
         }
+        info = info.push(origin.wrap().vertical_spacing(theme.px(2.0)));
 
-        let mut acts = Row::new().spacing(theme.px(8.0)).align_y(Alignment::Center);
+        let mut buttons = Row::new().spacing(theme.px(8.0)).align_y(Alignment::Center);
         if can_refresh(build) {
-            acts = acts.push(widgets::small_btn_maybe(
+            buttons = buttons.push(widgets::small_btn_maybe(
                 theme,
                 dict.t("follow.head.refresh"),
                 (!self.busy).then_some(Message::Refresh),
                 false,
             ));
         }
-        acts = acts.push(widgets::small_btn(theme, dict.t("follow.change"), Message::Choose, true));
+        buttons = buttons.push(widgets::small_btn(theme, dict.t("follow.change"), Message::Choose, true));
         let stop = if self.stop_sure { dict.t("follow.head.stopSure") } else { dict.t("follow.unfollow") };
         let sure = self.stop_sure;
-        acts = acts.push(
+        buttons = buttons.push(
             button(text(stop).font(tk::body_font()).size(theme.fs(Fs::Md)))
                 .padding(Padding::from([theme.px(6.0), theme.px(16.0)]))
                 .on_press(Message::Unfollow)
@@ -436,14 +462,15 @@ impl State {
                     }
                 }),
         );
+        let acts = column![buttons, parts::card_inline(scene)].spacing(theme.px(12.0)).align_x(Alignment::End);
         let top: Element<'a, Message> = if theme.room() < 0.8 {
-            column![row![picture, info].spacing(theme.px(18.0)), acts].spacing(theme.px(14.0)).into()
+            column![row![picture, info].spacing(theme.px(18.0)).align_y(Alignment::Center), acts].spacing(theme.px(14.0)).into()
         } else {
             row![picture, info, acts].spacing(theme.px(20.0)).align_y(Alignment::Center).into()
         };
         container(top)
             .width(Length::Fill)
-            .padding(theme.px(14.0))
+            .padding(theme.px(18.0))
             .style(|_| container::Style {
                 background: Some(tk::vertical(tk::PANEL_2, tk::PANEL)),
                 border: Border { color: tk::LINE, width: 1.0, radius: tk::RADIUS.into() },
@@ -456,7 +483,7 @@ impl State {
 
     fn main<'a>(&'a self, scene: Scene<'a>, build: &'a FollowBuild) -> Element<'a, Message> {
         let Scene { theme, dict, desk, .. } = scene;
-        let mut main = Column::new().spacing(theme.px(16.0));
+        let mut main = Column::new().spacing(theme.px(24.0));
         let shown = self.shown(scene, build);
         if build.stages.len() > 1 {
             main = main.push(parts::stages(scene, build, shown, &self.levels));
@@ -467,27 +494,31 @@ impl State {
             Some((index, detail)) => {
                 let stage = &build.stages[index];
                 let title = if stage.title.is_empty() { dict.tp("follow.stageN", &[("n", &(index + 1).to_string())]) } else { stage.title.clone() };
+                let has_left = !detail.groups.is_empty() || !detail.notes.trim().is_empty();
+                let has_right = !detail.items.is_empty() || detail.points.is_some();
+                let beside = parts::side_by_side(theme) && has_left && has_right;
                 let mut left = Column::new().spacing(theme.px(16.0));
                 if !detail.groups.is_empty() {
-                    left = left.push(parts::gems(theme, dict, &title, &detail));
+                    left = left.push(parts::gems(theme, dict, &stage.id, &detail, &self.groups, parts::gems_width(theme, beside)));
                 }
                 if !detail.notes.trim().is_empty() {
                     left = left.push(parts::notes(theme, dict.t("follow.notes.stage"), detail.notes.clone()));
                 }
                 let mut right = Column::new().spacing(theme.px(16.0));
                 if !detail.items.is_empty() {
-                    right = right.push(parts::doll(scene, &title, &detail, self.slot.as_deref()));
+                    right = right.push(parts::doll(scene, &detail, self.slot.as_deref()));
                 }
                 if let Some(points) = detail.points {
-                    right = right.push(parts::points(theme, dict, &title, points));
+                    right = right.push(parts::points(theme, dict, points));
                 }
-                let (has_left, has_right) = (!detail.groups.is_empty() || !detail.notes.trim().is_empty(), !detail.items.is_empty() || detail.points.is_some());
-                let cols: Element<'a, Message> = if parts::main_width(theme) < theme.px(720.0) || !(has_left && has_right) {
-                    column![left, right].spacing(theme.px(16.0)).into()
+                // Lado a lado: as gemas no que sobra, o equipamento com largura fixa. Uma embaixo da outra na janela
+                // estreita, com o boneco sem esticar (as figuras ficariam pequenas numa casa larga demais).
+                let cols: Element<'a, Message> = if beside {
+                    row![left.width(Length::Fill), right.width(Length::Fixed(parts::kit_width(theme)))].spacing(theme.px(16.0)).into()
                 } else {
-                    row![left.width(Length::FillPortion(1)), right.width(Length::FillPortion(1))].spacing(theme.px(16.0)).into()
+                    column![left, right.max_width(parts::kit_width(theme) * 1.3)].spacing(theme.px(16.0)).into()
                 };
-                main = main.push(cols);
+                main = main.push(column![parts::picked_head(theme, dict, &title, &detail), cols].spacing(theme.px(14.0)));
             }
             None => main = main.push(say(theme, dict.t("follow.noStages"), Fs::Md, tk::MUTED)),
         }
@@ -499,8 +530,8 @@ impl State {
 
     // ───────────────────────── importar ─────────────────────────
 
-    /// O campo de seguir uma build: grande no convite (com os sites), pequeno do lado.
-    fn importer<'a>(&'a self, scene: Scene<'a>, big: bool) -> Element<'a, Message> {
+    /// O campo de seguir uma build, com os sites aceitos.
+    fn importer<'a>(&'a self, scene: Scene<'a>) -> Element<'a, Message> {
         let Scene { theme, dict, .. } = scene;
         let can = !self.busy && !self.draft.trim().is_empty();
         let mut field = widgets::field(theme, &dict.t("follow.paste.ph"), &self.draft, Message::Draft).width(Length::Fill);
@@ -510,29 +541,23 @@ impl State {
         let label = if self.busy { dict.t("follow.import.busy") } else { dict.t("follow.follow") };
         let go = widgets::small_btn_maybe(theme, label, can.then_some(Message::Import), true);
         let paste = widgets::small_btn_maybe(theme, dict.t("follow.paste"), (!self.busy).then_some(Message::Paste), false);
-        let title = if big { dict.t("follow.import.label") } else { dict.t("follow.import.other") };
-        let mut column = Column::new().spacing(theme.px(8.0)).push(say(theme, title, if big { Fs::Md } else { Fs::Sm }, tk::TEXT_2));
-        if big {
-            column = column.push(row![field, go, paste].spacing(theme.px(8.0)).align_y(Alignment::Center));
-            let mut sites = Row::new()
-                .spacing(theme.px(6.0))
-                .align_y(Alignment::Center)
-                .push(say(theme, dict.t("follow.import.sites"), Fs::Sm, tk::MUTED));
-            for site in ["Path of Building", "pobb.in", "poe.ninja", "poe2db", "pastebin", "rentry", "Maxroll"] {
-                sites = sites.push(widgets::chip(theme, site.to_owned()));
-            }
-            column = column.push(sites.wrap().vertical_spacing(theme.px(6.0)));
-            column = column.push(say(theme, dict.t("follow.paste.hint"), Fs::Sm, tk::MUTED));
-        } else {
-            column = column.push(field).push(row![go, paste].spacing(theme.px(8.0)));
+        let mut column = Column::new().spacing(theme.px(8.0)).push(say(theme, dict.t("follow.import.label"), Fs::Md, tk::TEXT_2));
+        column = column.push(row![field, go, paste].spacing(theme.px(8.0)).align_y(Alignment::Center));
+        let mut sites = Row::new()
+            .spacing(theme.px(6.0))
+            .align_y(Alignment::Center)
+            .push(say(theme, dict.t("follow.import.sites"), Fs::Sm, tk::MUTED));
+        for site in ["Path of Building", "pobb.in", "poe.ninja", "poe2db", "pastebin", "rentry", "Maxroll"] {
+            sites = sites.push(widgets::chip(theme, site.to_owned()));
         }
-        column.into()
+        column = column.push(sites.wrap().vertical_spacing(theme.px(6.0)));
+        column.push(say(theme, dict.t("follow.paste.hint"), Fs::Sm, tk::MUTED)).into()
     }
 
     /// O "Trocar de build": o campo, as builds do PoB2 e as guardadas.
     fn change<'a>(&'a self, scene: Scene<'a>) -> Element<'a, Message> {
         let Scene { theme, .. } = scene;
-        let mut column = Column::new().spacing(theme.px(16.0)).push(self.importer(scene, true)).push(widgets::hairline(tk::LINE)).push(self.pick(scene));
+        let mut column = Column::new().spacing(theme.px(16.0)).push(self.importer(scene)).push(widgets::hairline(tk::LINE)).push(self.pick(scene));
         if let Some(saved) = saved(scene) {
             column = column.push(widgets::hairline(tk::LINE)).push(saved);
         }
@@ -557,7 +582,7 @@ impl State {
         let mut column = Column::new()
             .spacing(theme.px(20.0))
             .push(invite)
-            .push(self.importer(scene, true))
+            .push(self.importer(scene))
             .push(library)
             .push(widgets::hairline(tk::LINE))
             .push(self.pick(scene));

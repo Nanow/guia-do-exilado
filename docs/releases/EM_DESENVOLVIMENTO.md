@@ -154,6 +154,37 @@ Windows pelas capturas do exemplo `regex` (as três vistas, nos dois idiomas, na
 modo captura (`GDE_TAB=tools GDE_TOOLS=regex`), e por testes (o Ajustes e o Voltar, o Abrir Regex da Campanha). Os
 cliques não foram feitos à mão; nada usado no jogo, nem visto no Linux.
 
+## Imagens menores
+
+- **As imagens das Builds, das capas dos Guias e das ilustrações dos atos ocupam 42% menos dentro do app** (17 arquivos,
+  de 2.705 para 1.557 KB). As das Builds passaram de 1500×1500 para 1000×1000, o bastante para ficarem nítidas com o
+  Windows a 200%; as capas e as ilustrações ficaram do mesmo tamanho. Todas foram regravadas pelo `cwebp` (libwebp), que
+  comprime melhor que a ferramenta do app.
+- Na tela não muda nada: os recortes comparados lado a lado, em tamanho real, não mostram diferença.
+
+*The Builds images, the Guides covers and the act illustrations take 42% less space inside the app (2,705 → 1,557 KB).
+The Builds images went from 1500×1500 to 1000×1000, still sharp with Windows at 200%; they look the same on screen.*
+
+Conferido pelas capturas das abas Builds, Guias, Minha build e Campanha (exemplos `guias` e `campanha`) e pelos testes.
+Com o Windows a mais de 200% (ou a 200% com a "Escala da interface" acima da padrão), a imagem inteira da página de uma
+build pode ficar um pouco esticada; **não foi visto numa tela assim**. Nada usado no jogo.
+
+## Por dentro (para quem contribui): a bateria de testes na metade do tempo
+
+- **A bateria inteira (`cargo test --workspace --tests`, já compilada) caiu de ~50 s para ~25 s** no Windows; rodando um
+  teste por vez, de 163 s para 79 s. Os 4 testes mais lentos (11 s cada) abriam as imagens das Builds com a biblioteca de
+  imagens sem otimização.
+- O `image` e o `image-webp` compilam otimizados também no perfil de desenvolvimento (`Cargo.toml`), e o encolher das
+  imagens passa pelo caminho que vem pronto de dentro deles (`art::fit_height`, o mesmo cálculo de antes). De brinde,
+  as imagens abrem mais rápido no `cargo run`.
+- O teste `varias_classes_voltam_iguais` (Craft) monta 6 itens por classe em vez de 20 e confere que algum passou por um
+  modificador de duas linhas, em vez de contar com a sorte: de 11 s para 2,6 s.
+- O teste `quem_copiou_e_travou_nao_trava_o_app` (área de transferência) falhava às vezes com a máquina ocupada: o teto
+  de 1 s incluía gravar uma linha no registro. O teto passou a 10 s; que a leitura usa o prazo curto, outro teste já cobre.
+
+Nada muda no app além da velocidade das imagens na versão de desenvolvimento. Conferido no Windows: a bateria e o clippy
+passam. **Não medido no Linux.**
+
 ## Por dentro (para quem contribui): o LuaJIT compila em qualquer terminal do Windows
 
 - O `luajit-src` (o código do LuaJIT que o `mlua` compila) vem de `vendor/luajit-src`, pelo `[patch.crates-io]`, com uma

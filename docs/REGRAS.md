@@ -109,8 +109,11 @@ cargo test -p gde-platform instance
 cargo clippy -p gde-platform --all-targets -- -D warnings
 ```
 
-A bateria inteira (~1.330 testes, e o clippy de todos os crates) roda **só antes de abrir um PR ou de commitar e enviar ao
-`main`** (decisão do mantenedor, 03/12/2026):
+A bateria inteira (~1.700 testes, e o clippy de todos os crates) roda **só antes de abrir um PR ou de commitar e enviar ao
+`main`** (decisão do mantenedor, 03/12/2026). Medido no Windows em 10/12/2026: já compilada, ~25 s; a primeira rodada
+depois de compilar leva uns 20 s a mais (o antivírus examina os executáveis novos); recompilar depois de mexer no `gde-core`,
+~1 min. Teste que passa de 1 s é quase sempre simulação do Craft; se um novo passar disso, ver se ele repete trabalho caro
+(abrir os mesmos dados ou imagens a cada volta) antes de aceitar:
 
 ```bash
 cargo test --workspace --tests

@@ -506,6 +506,14 @@ reais, e não no app.
    de novo); com o Windows a 200%, com o dobro.
    Encolher os arquivos não serve: o `image` só grava WebP sem perda, e a
    560 px o arquivo sai maior que o de 1500 px com perda (625 KB → 1.065 KB nas três capas medidas).
+   **Revisto mais tarde no mesmo dia, a pedido do mantenedor:** com o `cwebp` (libwebp 1.6.0, o oficial do Google,
+   assinatura conferida), que grava com perda, encolher serve. As 8 das Builds foram de 1500×1500 para **1000×1000**
+   (nítidas até o Windows a 200%, onde a página usa 870 px de altura), com qualidade 80; as 4 capas dos Guias e as 5
+   ilustrações dos atos ficaram do mesmo tamanho (já estão no limite do que a tela a 200% usa) e foram regravadas com
+   qualidade 85 (os originais tinham ~90; as das Builds, ~74, do PoE2DB). As 17 foram de **2.705 KB para 1.557 KB**
+   (−42%); a diferença para o original ficou acima de 39 dB de PSNR em todas, e os recortes conferidos lado a lado,
+   em tamanho real, não mostram diferença. A `previa.webp` (26 KB) ficou como estava. O comando de cada grupo está em
+   [funcionalidades/builds.md](funcionalidades/builds.md) e em [ARTE_PROMPTS.md](ARTE_PROMPTS.md).
 4. **As chances da Alquimia, no Craft, travam a janela ~0,1 s por clique:** 4.000 sorteios no `update`, ao escolher a
    Alquimia (ou o Exalt com o Omen of Greater Exaltation) e a cada alvo marcado (`refresh_odds`,
    `crates/gde-ui/src/screens/craft/mod.rs`; `TRIALS`, `crates/gde-core/src/craft/odds.rs`). Medido: 95 a 104 ms em

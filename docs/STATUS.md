@@ -111,8 +111,8 @@ formato das telas ficou escrito. A CI por PR foi proposta e recusada. Detalhes e
   0.9.7 ([releases/v0.9.7.md](releases/v0.9.7.md)). A cada PoB2 novo: os testes `de_verdade` do `gde-pob` com ele, e a
   versão em `comparator::TESTED`.
 - **Desempenho no Windows** (medido em 10/12/2026, na 0.9.8, sem o jogo e só numa placa NVIDIA): os números e onze pontos
-  a melhorar em [OTIMIZACAO.md](OTIMIZACAO.md) ("Anotado em 10/12/2026"). Feitos no mesmo dia, no ramo
-  `desempenho-windows` (ainda sem commit nem PR): o desenho só pelo DirectX 12, as capas das Builds no tamanho de uso, as
+  a melhorar em [OTIMIZACAO.md](OTIMIZACAO.md) ("Anotado em 10/12/2026"). Feitos no mesmo dia (o ramo
+  `desempenho-windows`, no main por PR): o desenho só pelo DirectX 12, as capas das Builds no tamanho de uso, as
   chances da Alquimia fora da janela, a janela de preço mais leve, menos disco na linha da janela, as fontes chinesas e
   japonesas que não abrem mais e os menores; o antes e o depois estão lá. **Ficaram de fora:** a janela principal num
   processo à parte (a memória que o driver segura depois de fechar), relatar a sobra ao iced/wgpu, a primeira procura das

@@ -1,9 +1,11 @@
 //! A aba Ferramentas — porte de `pages/tools` do app em Electron.
 //!
-//! Um menu lateral, como o das Configurações, com seis itens: Macros, Profit ("em breve", como no app em
-//! Electron), Alarmes, Notas e Trocas (o PoB2, que nasceu aqui, virou a aba própria `screens::pob` na C4). Cada item é uma subtela com o próprio `Message` e o próprio estado, num
-//! arquivo seu; este só escolhe qual aparece e repassa. O Craft, que morava aqui como "Craft (BETA)", virou aba
-//! própria do cabeçalho em 02/12/2026 ([`crate::screens::craft`]).
+//! Um menu lateral, como o das Configurações, com seis itens: Macros, Regex, Profit ("em breve", como no app em
+//! Electron), Alarmes, Notas e Trocas (o PoB2, que nasceu aqui, virou a aba própria `screens::pob` na C4). Cada item é
+//! uma subtela com o próprio `Message` e o próprio estado, num arquivo (ou pasta) seu; este só escolhe qual aparece e
+//! repassa. O Craft, que morava aqui como "Craft (BETA)", virou aba própria do cabeçalho em 02/12/2026
+//! ([`crate::screens::craft`]); a Regex fez o caminho contrário em 10/12/2026: era aba do cabeçalho e virou item daqui
+//! ([`regex`]), com as três vistas dela (Criar, Biblioteca, Meus RegEx) no lugar do conteúdo.
 //!
 //! Os alarmes, as notas e as trocas são da janela principal (o [`Desk`]), e não da tela: os alarmes tocam e
 //! aparecem no HUD e nos widgets com a aba fechada.
@@ -11,6 +13,7 @@
 pub mod alarms;
 pub mod macros;
 pub mod notes;
+pub mod regex;
 pub mod trades;
 
 use std::time::Instant;
@@ -28,11 +31,13 @@ use crate::theme::{self as tk, Fs, Theme};
 use crate::tools_desk::Desk;
 use crate::widgets::{self, Icon};
 
-/// Os itens do menu lateral, na ordem do app em Electron.
+/// Os itens do menu lateral, na ordem do app em Electron, com a Regex (que lá era aba do cabeçalho) logo depois das
+/// Macros: as duas mandam texto para o jogo, e cada uma tem o seu menu rápido.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Tab {
     #[default]
     Macros,
+    Regex,
     Profit,
     Alarm,
     Notes,
@@ -40,12 +45,13 @@ pub enum Tab {
 }
 
 impl Tab {
-    pub const ALL: [Self; 5] = [Self::Macros, Self::Profit, Self::Alarm, Self::Notes, Self::Trades];
+    pub const ALL: [Self; 6] = [Self::Macros, Self::Regex, Self::Profit, Self::Alarm, Self::Notes, Self::Trades];
 
-    /// Chave do nome no dicionário (as mesmas do app em Electron).
+    /// Chave do nome no dicionário (as mesmas do app em Electron; a da Regex é nova).
     pub const fn label_key(self) -> &'static str {
         match self {
             Self::Macros => "tools.tab.macros",
+            Self::Regex => "tools.tab.regex",
             Self::Profit => "tools.tab.profit",
             Self::Alarm => "tools.tab.alarm",
             Self::Notes => "tools.tab.notes",
@@ -56,6 +62,8 @@ impl Tab {
     const fn icon(self) -> Icon {
         match self {
             Self::Macros => Icon::Chat,
+            // O mesmo da seção Regex nas Configurações.
+            Self::Regex => Icon::Search,
             Self::Profit => Icon::Spark,
             Self::Alarm => Icon::Timer,
             Self::Notes => Icon::Book,
@@ -63,7 +71,8 @@ impl Tab {
         }
     }
 
-    /// `GDE_TOOLS=alarm` abre direto nesse item — só serve ao modo captura, como a `GDE_TAB`.
+    /// `GDE_TOOLS=alarm` abre direto nesse item — só serve ao modo captura, como a `GDE_TAB`. Com `GDE_TOOLS=regex`, o
+    /// `GDE_SECTION` escolhe a vista da Regex ([`regex::State::from_env`]).
     fn from_env() -> Self {
         let wanted = std::env::var("GDE_TOOLS").unwrap_or_default();
         Self::ALL
@@ -125,10 +134,11 @@ pub struct Ctx<'c> {
 pub enum Message {
     Open(Tab),
     Macros(macros::Message),
+    Regex(regex::Message),
     Alarms(alarms::Message),
     Notes(notes::Message),
     Trades(trades::Message),
-    /// O "Ajustes" do menu: abre as Configurações › Ferramentas.
+    /// O "Ajustes" do menu: abre as Configurações › Ferramentas, ou as › Regex com a Regex aberta.
     Settings,
 }
 
@@ -140,26 +150,51 @@ pub enum Action {
     SaveConfig,
     /// Abra as Configurações › Ferramentas (o som e o widget dos alarmes, as teclas).
     Settings,
+    /// O que a Regex pede: gravar (as favoritas vão à dica do HUD), copiar, abrir as Configurações › Regex. Nunca
+    /// [`regex::Action::None`].
+    Regex(regex::Action),
 }
 
 #[derive(Debug, Default)]
 pub struct State {
     tab: Tab,
     macros: macros::State,
+    regex: regex::State,
     alarms: alarms::State,
     notes: notes::State,
     trades: trades::State,
 }
 
 impl State {
-    /// O estado de partida, com o item de `GDE_TOOLS` aberto.
-    pub fn from_env(_config: &AppConfig) -> Self {
-        Self { tab: Tab::from_env(), ..Self::default() }
+    /// O estado de partida, com o item de `GDE_TOOLS` aberto (e a vista da Regex de `GDE_SECTION`).
+    pub fn from_env(config: &AppConfig) -> Self {
+        Self { tab: Tab::from_env(), regex: regex::State::from_env(config), ..Self::default() }
     }
 
     /// O item aberto.
     pub fn tab(&self) -> Tab {
         self.tab
+    }
+
+    /// Abre a Regex nas buscas guardadas: o "Abrir Regex" do vendedor da Campanha.
+    pub fn show_regex_saved(&mut self) {
+        self.tab = Tab::Regex;
+        self.regex.show_saved();
+    }
+
+    /// Abre este item sem mais nada: o "‹ Voltar para Regex" das Configurações.
+    pub fn show(&mut self, tab: Tab) {
+        self.tab = tab;
+    }
+
+    /// O relógio da raiz: o aviso da Regex e o "Copiado" do gerador somem.
+    pub fn tick(&mut self, now: Instant) {
+        self.regex.tick(now);
+    }
+
+    /// A raiz tentou copiar o que a Regex pediu: ela conta ao jogador se deu certo.
+    pub fn copied(&mut self, done: bool, dict: Dictionary, now: Instant) {
+        self.regex.copied(done, dict, now);
     }
 
     /// O texto no editor das Notas, para os testes.
@@ -185,6 +220,16 @@ impl State {
                     macros::Outcome::Save => Action::SaveConfig,
                 }
             }
+            Message::Regex(message) => {
+                let dict = Dictionary::new(ctx.config.ui.lang).with_game(ctx.config.ui.game_names);
+                match self.regex.update(message, ctx.config, dict) {
+                    regex::Action::None => Action::None,
+                    action => Action::Regex(action),
+                }
+            }
+            // Com a Regex aberta, o "Ajustes" leva à seção dela (o menu rápido e a tecla), como o botão que ela tinha
+            // quando era aba.
+            Message::Settings if self.tab == Tab::Regex => Action::Regex(regex::Action::Settings),
             Message::Alarms(alarms::Message::Settings) | Message::Settings => Action::Settings,
             Message::Alarms(message) => {
                 self.alarms.update(message, ctx);
@@ -212,8 +257,8 @@ impl State {
         );
         let menu = menu.push(widgets::side_item(theme, Icon::Gear, dict.t("set.gear"), Message::Settings, false));
         // A mesma coluna das Configurações: a folga de cima é onde a ponta do estandarte pende.
-        let side_width = motion::lerp(210.0, 260.0, ((theme.room() - 0.75) / 0.2).clamp(0.0, 1.0));
-        let side = container(menu).width(Length::Fixed(theme.px(side_width))).padding(Padding {
+        let side_width = theme.px(motion::lerp(210.0, 260.0, ((theme.room() - 0.75) / 0.2).clamp(0.0, 1.0)));
+        let side = container(menu).width(Length::Fixed(side_width)).padding(Padding {
             top: theme.px(64.0),
             right: theme.px(14.0),
             bottom: theme.px(20.0),
@@ -222,6 +267,13 @@ impl State {
 
         let body: Element<'a, Message> = match self.tab {
             Tab::Macros => self.macros.view(theme, dict, config).map(Message::Macros),
+            // A Regex ocupa o conteúdo inteiro, com as vistas em cima e as colunas que rolam cada uma por si: nem a
+            // margem nem a rolagem das outras subtelas. As colunas dela se medem pelo lugar ao lado do menu (e do fio).
+            Tab::Regex => {
+                let theme = theme.without(side_width + 1.0);
+                let regex = self.regex.view(regex::Scene { theme, dict, pace, config }).map(Message::Regex);
+                return frame(side, regex, self.tab, theme, pace, Fit::Bare);
+            }
             // "Em breve", como no app em Electron: o selo da aba que ainda não chegou, dentro do menu.
             Tab::Profit => {
                 let soon = coming_soon::view(
@@ -235,34 +287,49 @@ impl State {
                         when: dict.t("tools.tab.soon"),
                     },
                 );
-                return frame(side, soon, self.tab, theme, pace, false);
+                return frame(side, soon, self.tab, theme, pace, Fit::Still);
             }
             Tab::Alarm => self.alarms.view(theme, dict, config.ui.lang, desk, now).map(Message::Alarms),
             Tab::Notes => self.notes.view(theme, dict, desk).map(Message::Notes),
             Tab::Trades => self.trades.view(theme, dict, view, config.ui.lang, desk).map(Message::Trades),
         };
-        frame(side, body, self.tab, theme, pace, true)
+        frame(side, body, self.tab, theme, pace, Fit::Scroll)
     }
 }
 
-/// O menu, o fio e o conteúdo. `scroll`: a subtela rola inteira (o "em breve" do Profit fica parado).
+/// Como a subtela se acomoda ao lado do menu.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Fit {
+    /// Com margem, rolando inteira (Macros, Alarmes, Notas, Trocas).
+    Scroll,
+    /// Com margem, parada (o "em breve" do Profit).
+    Still,
+    /// Sem margem nem rolagem: a subtela cuida das duas (a Regex).
+    Bare,
+}
+
+/// O menu, o fio e o conteúdo.
 fn frame<'a>(
     side: impl Into<Element<'a, Message>>,
     body: Element<'a, Message>,
     tab: Tab,
     theme: Theme,
     pace: Pace,
-    scroll: bool,
+    fit: Fit,
 ) -> Element<'a, Message> {
-    let page = container(body).width(Length::Fill).padding(Padding {
-        top: theme.px(34.0),
-        right: theme.px(30.0),
-        bottom: theme.px(30.0),
-        left: theme.px(36.0),
-    });
+    let page = container(body).width(Length::Fill);
+    let page = match fit {
+        Fit::Bare => page,
+        Fit::Scroll | Fit::Still => page.padding(Padding {
+            top: theme.px(34.0),
+            right: theme.px(30.0),
+            bottom: theme.px(30.0),
+            left: theme.px(36.0),
+        }),
+    };
     // Trocar de item: o conteúdo sobe de trás de um véu da cor do fundo, como nas Configurações.
     let page = motion::reveal(pace, motion::key(tab.label_key()), page).rise(theme.px(12.0)).veil(tk::BG);
-    let content: Element<'a, Message> = if scroll {
+    let content: Element<'a, Message> = if fit == Fit::Scroll {
         scrollable(page).direction(widgets::slim_bar()).style(widgets::slim_rail).height(Length::Fill).into()
     } else {
         container(page).height(Length::Fill).into()
@@ -397,6 +464,29 @@ pub(crate) mod testes {
         assert_eq!(state.tab(), Tab::Macros, "abre nas Macros, como o app em Electron");
         assert_eq!(state.update(Message::Open(Tab::Trades), ctx(&mut config, &mut desk, 0.0)), Action::None);
         assert_eq!(state.tab(), Tab::Trades);
+    }
+
+    /// A Regex virou item daqui em 10/12/2026: logo depois das Macros, com o "Ajustes" do menu levando à seção dela.
+    #[test]
+    fn a_regex_mora_aqui_e_o_ajustes_segue_o_item() {
+        assert_eq!(Tab::ALL[..2], [Tab::Macros, Tab::Regex]);
+        let (mut config, mut desk, _mesa) = bancada("regex");
+        let mut state = State::default();
+        assert_eq!(state.update(Message::Settings, ctx(&mut config, &mut desk, 0.0)), Action::Settings);
+        let _ = state.update(Message::Open(Tab::Regex), ctx(&mut config, &mut desk, 0.0));
+        assert_eq!(
+            state.update(Message::Settings, ctx(&mut config, &mut desk, 0.0)),
+            Action::Regex(regex::Action::Settings),
+            "com a Regex aberta, o Ajustes vai às Configurações › Regex"
+        );
+        // Trocar de vista é com ela: a raiz não fica sabendo.
+        let trocar = Message::Regex(regex::Message::Show(regex::View::Library));
+        assert_eq!(state.update(trocar, ctx(&mut config, &mut desk, 0.0)), Action::None);
+
+        // O "Abrir Regex" do vendedor da Campanha abre o item, de onde quer que a tela esteja.
+        let mut outra = State::default();
+        outra.show_regex_saved();
+        assert_eq!(outra.tab(), Tab::Regex);
     }
 
     #[test]

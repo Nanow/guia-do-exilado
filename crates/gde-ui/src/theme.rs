@@ -249,6 +249,12 @@ impl Theme {
         self.width / self.px(DESIGN_WIDTH)
     }
 
+    /// O mesmo tema para o que sobra da janela depois de `taken` pontos de interface (um menu lateral): quem se adapta
+    /// pelo [`Theme::room`] passa a se medir pelo lugar que tem ao lado dele. O texto e as medidas não mudam.
+    pub fn without(self, taken: f32) -> Self {
+        Self { width: (self.width - taken.max(0.0)).max(0.0), ..self }
+    }
+
     /// Quantos pixels da tela vale uma unidade de interface. Só o desenho dos ícones precisa saber.
     pub fn pixel(self) -> f32 {
         self.pixel
@@ -351,6 +357,17 @@ mod tests {
     fn a_folga_da_janela_e_um_na_janela_padrao() {
         assert!((Theme::for_width(1200.0).room() - 1.0).abs() < 0.01);
         assert!(Theme::for_width(880.0).room() < 0.8, "em 150% cabe bem menos");
+    }
+
+    /// Ao lado de um menu, a subtela tem menos lugar, mas o texto e as medidas continuam os da janela.
+    #[test]
+    fn ao_lado_de_um_menu_sobra_menos_lugar_e_o_texto_e_o_mesmo() {
+        let janela = Theme::for_width(1200.0);
+        let resto = janela.without(janela.px(260.0));
+        assert!((resto.room() - (1320.0 - 260.0) / 1320.0).abs() < 0.01, "{}", resto.room());
+        assert_eq!((resto.fs(Fs::Md), resto.px(64.0)), (janela.fs(Fs::Md), janela.px(64.0)));
+        assert_eq!(janela.without(-5.0), janela, "não ganha lugar");
+        assert_eq!(janela.without(5000.0).room(), 0.0, "nem fica com menos que nada");
     }
 
     #[test]

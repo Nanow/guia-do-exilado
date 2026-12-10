@@ -1,4 +1,4 @@
-//! Regex — porte de `pages/regex`.
+//! Regex — porte de `pages/regex`, um item das Ferramentas desde 10/12/2026 (até ali, aba própria do cabeçalho).
 //!
 //! Monta buscas para o campo do vendedor (`Ctrl+F` no jogo), com uma biblioteca de prontas e a coleção do
 //! jogador. **A tela só copia**: quem cola no jogo é o jogador, ou o menu rápido ([`crate::overlays::quick`]).
@@ -43,8 +43,8 @@ pub enum View {
 }
 
 impl View {
-    /// As três vistas. Os ajustes do menu rápido moram nas Configurações › Regex desde 09/12/2026: na ponta direita
-    /// fica o botão "Ajustes", que abre a seção.
+    /// As três vistas. Os ajustes do menu rápido moram nas Configurações › Regex desde 09/12/2026: o "Ajustes" do menu
+    /// das Ferramentas, com a Regex aberta, leva à seção.
     const LEFT: [Self; 3] = [Self::Create, Self::Library, Self::Saved];
 
     fn label_key(self) -> &'static str {
@@ -62,8 +62,6 @@ pub enum Message {
     Create(create::Message),
     Library(library::Message),
     Saved(saved::Message),
-    /// O botão "Ajustes": abre as Configurações › Regex.
-    Settings,
 }
 
 /// O que a tela pede à raiz.
@@ -74,7 +72,7 @@ pub enum Action {
     Save,
     /// Ponha este texto na área de transferência, e conte se deu certo ([`State::copied`]).
     Copy(String),
-    /// Abra as Configurações › Regex (o menu rápido e a tecla).
+    /// Abra as Configurações › Regex (o menu rápido e a tecla). Quem pede é o "Ajustes" do menu das Ferramentas.
     Settings,
 }
 
@@ -194,7 +192,6 @@ impl State {
                 }
             },
             Message::Saved(message) => self.saved.update(message, &mut desk),
-            Message::Settings => (Action::Settings, None),
         };
         if let Some(notice) = notice {
             self.say(notice, now);
@@ -209,12 +206,8 @@ impl State {
             View::Library => self.library.view(scene).map(Message::Library),
             View::Saved => self.saved.view(scene).map(Message::Saved),
         };
-        // O estandarte pende da borda até aqui: as vistas começam à direita dele.
-        let tabs = container(self.tabs(scene)).padding(Padding {
-            left: theme.px(100.0),
-            right: theme.px(34.0),
-            ..Padding::ZERO
-        });
+        // O estandarte pende sobre o menu das Ferramentas: as vistas começam na margem do conteúdo.
+        let tabs = container(self.tabs(scene)).padding(Padding { left: gutter(theme), right: gutter(theme), ..Padding::ZERO });
         let page = column![tabs, widgets::hairline(tk::with_alpha(tk::LINE, 0.7)), container(body).height(Length::Fill)];
         match &self.notice {
             Some((text, _)) => stack![page, widgets::notice(theme, text.clone())].into(),
@@ -226,20 +219,16 @@ impl State {
         let Scene { theme, dict, pace, .. } = scene;
         let views = View::LEFT.iter().map(|view| (dict.t(view.label_key()), Message::Show(*view))).collect();
         let selected = View::LEFT.iter().position(|view| *view == self.view);
-        row![
-            widgets::subtabs(theme, pace, views, selected),
-            Space::new().width(Length::Fill),
-            widgets::settings_link(theme, dict.t("set.gear"), Message::Settings),
-        ]
-        .height(Length::Fixed(theme.px(widgets::SUBTABS_HEIGHT)))
-        .align_y(Alignment::Center)
-        .into()
+        row![widgets::subtabs(theme, pace, views, selected), Space::new().width(Length::Fill)]
+            .height(Length::Fixed(theme.px(widgets::SUBTABS_HEIGHT)))
+            .align_y(Alignment::Center)
+            .into()
     }
 }
 
 // ───────────────────────── pedaços comuns ─────────────────────────
 
-/// Quanto o conteúdo se afasta da borda da janela.
+/// Quanto o conteúdo se afasta da borda da janela (e, nas Ferramentas, do fio do menu).
 fn gutter(theme: Theme) -> f32 {
     theme.px(34.0)
 }
@@ -323,7 +312,7 @@ mod testes {
     /// Os rótulos que estão nos dois dicionários, vindos do app em Electron ou escritos para o porte.
     const CHAVES: &[&str] = &[
         "regex.copied", "regex.copyFail", "regex.lib.savedOk", "regex.tab.create", "regex.tab.library",
-        "regex.tab.saved", "set.gear", "regex.sec.equip", "regex.sec.mods", "regex.vendor.any",
+        "regex.tab.saved", "regex.sec.equip", "regex.sec.mods", "regex.vendor.any",
         "regex.vendor.all", "regex.mode.before", "regex.mode.after", "regex.search.mods", "regex.all", "regex.none", "regex.move.min",
         "regex.any", "regex.vendor.minIlvl", "regex.vendor.maxReq", "regex.summary", "regex.clear",
         "regex.s.equip", "regex.s.props", "regex.anyEquip", "regex.s.modsAll", "regex.s.modsAny", "regex.s.noMods",

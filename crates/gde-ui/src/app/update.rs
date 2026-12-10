@@ -234,19 +234,6 @@ pub(super) fn update(app: &mut App, message: Message) -> Task<Message> {
             app.sync_hud();
             task
         }
-        Message::Regex(message) => {
-            match app.regex.update(message, &mut app.config, app.dict) {
-                regex::Action::None => {}
-                regex::Action::Save => {
-                    app.save();
-                    // As favoritas aparecem na dica do vendedor do HUD.
-                    app.sync_hud();
-                }
-                regex::Action::Copy(text) => return app.copy(text),
-                regex::Action::Settings => return app.open_settings(settings::Origin::Regex),
-            }
-            Task::none()
-        }
         Message::Maps(message) => {
             match app.maps.update(message, &mut app.config, app.dict, app.map_log.search()) {
                 maps::Action::None => {}
@@ -313,6 +300,14 @@ pub(super) fn update(app: &mut App, message: Message) -> Task<Message> {
                 tools::Action::None => {}
                 tools::Action::SaveConfig => app.save(),
                 tools::Action::Settings => return app.open_settings(settings::Origin::Tools),
+                tools::Action::Regex(tools::regex::Action::None) => {}
+                tools::Action::Regex(tools::regex::Action::Save) => {
+                    app.save();
+                    // As favoritas aparecem na dica do vendedor do HUD.
+                    app.sync_hud();
+                }
+                tools::Action::Regex(tools::regex::Action::Copy(text)) => return app.copy(text),
+                tools::Action::Regex(tools::regex::Action::Settings) => return app.open_settings(settings::Origin::Regex),
             }
             Task::none()
         }
@@ -381,8 +376,8 @@ pub(super) fn update(app: &mut App, message: Message) -> Task<Message> {
                     app.progress.toggle_timer(&app.config, &env, agora);
                 }
                 campaign::Action::OpenRegex => {
-                    app.regex.show_saved();
-                    return update(app, Message::Go(Tab::Regex));
+                    app.tools.show_regex_saved();
+                    return update(app, Message::Go(Tab::Tools));
                 }
                 campaign::Action::TimerReset => app.progress.reset_timer(agora),
                 campaign::Action::Export => {
@@ -509,7 +504,7 @@ pub(super) fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::Pulse if app.quitting => app.leave(),
         Message::Pulse => {
             app.pulse();
-            app.regex.tick(Instant::now());
+            app.tools.tick(Instant::now());
             app.campaign.tick(Instant::now());
             app.maps.tick(Instant::now());
             app.guides.tick(Instant::now());

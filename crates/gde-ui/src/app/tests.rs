@@ -30,7 +30,6 @@ fn app_de_teste(name: &str) -> (App, std::path::PathBuf) {
         tab: Tab::Settings,
         settings: settings::State::default(),
         campaign: campaign::State::default(),
-        regex: regex::State::default(),
         maps: maps::State::default(),
         guides: guides::State::default(),
         mine: mine::State::default(),
@@ -291,7 +290,6 @@ fn o_ajustes_de_cada_aba_abre_a_secao_e_volta() {
     let (mut app, dir) = app_de_teste("ajustes-das-abas");
     let casos = [
         (Tab::Campaign, Message::Campaign(campaign::Message::Settings), settings::Section::Campaign),
-        (Tab::Regex, Message::Regex(regex::Message::Settings), settings::Section::Regex),
         (Tab::Maps, Message::Maps(maps::Message::Settings), settings::Section::Items),
         (Tab::Pob, Message::Pob(pob::Message::Settings), settings::Section::Pob),
         (Tab::Tools, Message::Tools(tools::Message::Settings), settings::Section::Tools),
@@ -306,6 +304,23 @@ fn o_ajustes_de_cada_aba_abre_a_secao_e_volta() {
         ajuste(&mut app, settings::Message::Back);
         assert_eq!(app.tab, tab, "o Voltar devolve à aba");
     }
+    // A Regex é um item das Ferramentas desde 10/12/2026: com ela aberta, o Ajustes do menu vai à seção dela, e o
+    // Voltar reabre o item, mesmo que outro tenha sido aberto no caminho.
+    let _ = update(&mut app, Message::Go(Tab::Tools));
+    let _ = update(&mut app, Message::Tools(tools::Message::Open(tools::Tab::Regex)));
+    let _ = update(&mut app, Message::Tools(tools::Message::Settings));
+    assert_eq!((app.tab, app.settings.section()), (Tab::Settings, settings::Section::Regex));
+    assert_eq!(app.settings.origin(), Some(settings::Origin::Regex));
+    let _ = main_view(&app);
+    app.tools.show(tools::Tab::Macros);
+    ajuste(&mut app, settings::Message::Back);
+    assert_eq!((app.tab, app.tools.tab()), (Tab::Tools, tools::Tab::Regex));
+    // O "Abrir Regex" do vendedor da Campanha cai no mesmo item.
+    app.tools.show(tools::Tab::Notes);
+    let _ = update(&mut app, Message::Go(Tab::Campaign));
+    let _ = update(&mut app, Message::Campaign(campaign::Message::OpenRegex));
+    assert_eq!((app.tab, app.tools.tab()), (Tab::Tools, tools::Tab::Regex));
+    let _ = main_view(&app);
     // Saindo por outro caminho, o Voltar some.
     let _ = update(&mut app, Message::Campaign(campaign::Message::Settings));
     let _ = update(&mut app, Message::Go(Tab::Craft));
@@ -720,14 +735,14 @@ fn os_ajustes_da_fase_1_vao_para_o_arquivo() {
 }
 
 /// Guias saiu do cabeçalho em 02/12/2026, sem sumir do app: abre por dentro e guarda o que guardava. Builds saiu junto
-/// e voltou em 10/12/2026, no lugar de antes, com a "Minha build" (aba própria, como no `upstream`) logo antes dela.
+/// e voltou em 10/12/2026, no lugar de antes, com a "Minha build" (aba própria, como no `upstream`) logo antes dela. No
+/// mesmo dia a Regex saiu do cabeçalho para dentro das Ferramentas.
 #[test]
 fn guias_fica_fora_do_cabecalho_e_builds_voltou() {
     assert_eq!(
         Tab::NAV,
         [
             Tab::Campaign,
-            Tab::Regex,
             Tab::Maps,
             Tab::MyBuild,
             Tab::Builds,

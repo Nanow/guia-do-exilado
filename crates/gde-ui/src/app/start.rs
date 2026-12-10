@@ -259,7 +259,6 @@ pub fn run() -> iced::Result {
             tab: Tab::from_env().unwrap_or(Tab::Campaign),
             settings: settings::State::from_env(),
             campaign: campaign::State::from_env(),
-            regex: regex::State::from_env(&config),
             maps: maps::State::from_env(),
             // Favoritos e o que foi lido: arquivos próprios, ao lado do `config.json` (no app em Electron,
             // `localStorage`).

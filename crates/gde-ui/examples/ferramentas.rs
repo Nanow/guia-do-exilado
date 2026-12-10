@@ -1,4 +1,5 @@
-//! Desenha a aba Ferramentas (Macros, Alarmes, Notas, Trocas e Profit) e os widgets por cima do jogo (alarme, nota e,
+//! Desenha a aba Ferramentas (Macros, Regex — só a vista de abertura; as outras, no exemplo `regex` —, Alarmes, Notas,
+//! Trocas e Profit) e os widgets por cima do jogo (alarme, nota e,
 //! desde 10/12/2026, o card e o aviso da "Minha build") em PNG, **sem abrir janela**, nos dois idiomas, com alarmes, notas e trocas de exemplo. O PoB2 saiu daqui na
 //! C4 (virou aba própria; a captura dela é o exemplo `pob_upgrade`).
 //!

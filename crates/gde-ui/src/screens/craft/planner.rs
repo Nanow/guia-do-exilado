@@ -133,10 +133,16 @@ pub struct Job {
 impl Job {
     /// Faz a conta (na thread de fora) e devolve a mensagem da tela.
     pub fn run(self) -> Up {
+        self.run_with(&SimOpts::default(), &OptOpts::default())
+    }
+
+    /// A conta com outros limites. Os testes da tela pedem uma curta: eles só conferem que ela volta e desenha, e a do
+    /// jogador (até 4.000 crafts), compilada sem otimização como nos testes, gastava 15 s de processador num teste só.
+    pub(crate) fn run_with(self, sim: &SimOpts, opt: &OptOpts) -> Up {
         let out = match self.work {
-            Work::Recipe(spec) => Outcome::Recipe(Box::new(self.plan.simulate(&spec, &SimOpts::default(), &self.cancel))),
-            Work::Best => Outcome::Best(craft_optimizer::best_path(&self.plan, &OptOpts::default(), &self.cancel).map(Box::new)),
-            Work::Example(result) => Outcome::Example(Box::new(self.plan.example(&result, SimOpts::default().max_moves))),
+            Work::Recipe(spec) => Outcome::Recipe(Box::new(self.plan.simulate(&spec, sim, &self.cancel))),
+            Work::Best => Outcome::Best(craft_optimizer::best_path(&self.plan, opt, &self.cancel).map(Box::new)),
+            Work::Example(result) => Outcome::Example(Box::new(self.plan.example(&result, sim.max_moves))),
         };
         Up::Plan(Message::Finished(self.gen, Some(out)))
     }

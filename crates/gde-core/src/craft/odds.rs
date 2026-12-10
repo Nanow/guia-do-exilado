@@ -694,7 +694,9 @@ mod testes {
     }
 
     /// O sorteio guardado reconta qualquer alvo com o mesmo número de sortear de novo (a conta de antes de 10/12/2026,
-    /// tentativa por tentativa), e só os materiais sorteados têm um.
+    /// tentativa por tentativa), e só os materiais sorteados têm um. A conta de antes sorteia uma vez só para os quatro
+    /// grupos de alvos: com a mesma semente, as tentativas são as mesmas. Sorteando de novo para cada grupo, o teste
+    /// levava 4,6 s (medido no Windows em 10/12/2026, sozinho).
     #[test]
     fn o_sorteio_guardado_reconta_os_alvos() {
         let data = arco();
@@ -715,17 +717,18 @@ mod testes {
                 ["nenhum tipo".to_owned()].into(),
             ];
             let validos = craft::omens_for_action(omens, mat.action);
+            // Os tipos novos de cada tentativa que serviu.
+            let mut rnd = generator(0x9E37_79B9_7F4A_7C15);
+            let tentativas: Vec<Vec<String>> = (0..TRIALS)
+                .filter_map(|_| match craft::apply(item, &data, mat, &validos, &mut rnd) {
+                    ApplyResult::Ok { added, .. } => Some(added.iter().map(|m| craft::mod_type(&m.row).into_owned()).collect()),
+                    _ => None,
+                })
+                .collect();
+            let validas = u32::try_from(tentativas.len()).expect("cabe");
             for alvos in conjuntos {
-                let mut rnd = generator(0x9E37_79B9_7F4A_7C15);
-                let (mut acertos, mut validas) = (0u32, 0u32);
-                for _ in 0..TRIALS {
-                    let ApplyResult::Ok { added, .. } = craft::apply(item, &data, mat, &validos, &mut rnd) else { continue };
-                    validas += 1;
-                    if added.iter().any(|m| alvos.contains(craft::mod_type(&m.row).as_ref())) {
-                        acertos += 1;
-                    }
-                }
-                let esperado = f64::from(acertos) / f64::from(validas);
+                let acertos = tentativas.iter().filter(|tipos| tipos.iter().any(|tipo| alvos.contains(tipo))).count();
+                let esperado = f64::from(u32::try_from(acertos).expect("cabe")) / f64::from(validas);
                 assert_eq!(guardado.hit(&alvos), esperado, "{} {alvos:?}", mat.id);
             }
         }

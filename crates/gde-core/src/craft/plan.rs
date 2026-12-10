@@ -1951,6 +1951,9 @@ mod testes {
         assert_eq!(a.runs, b.runs);
     }
 
+    /// O erro pedido é largo para a conta parar pelo erro, no meio de um lote: é ali que as linhas a mais já fizeram
+    /// crafts que a conta descarta. Com os limites do `rapido`, duas das três receitas iam até as 300 rodadas, só uma
+    /// parava pelo erro, e o teste levava 6,6 s, o mais longo da bateria (medido no Windows em 10/12/2026, sozinho).
     #[test]
     fn a_medicao_nao_depende_do_numero_de_linhas() {
         let data = arco();
@@ -1960,13 +1963,17 @@ mod testes {
         ];
         let plan = Plan::new(data.clone(), base_branca(&data, 82), alvos, precos());
         let (specs, _) = plan.recipes();
+        let opts = SimOpts { min_runs: 20, max_runs: 120, rel_error: 0.15, screen_runs: 10, ..rapido() };
+        let mut pelo_erro = 0;
         for spec in specs.iter().take(3) {
-            let uma = plan.simulate(spec, &SimOpts { threads: 1, ..rapido() }, &AtomicBool::new(false));
+            let uma = plan.simulate(spec, &SimOpts { threads: 1, ..opts }, &AtomicBool::new(false));
+            pelo_erro += usize::from(uma.runs < opts.max_runs);
             for linhas in [2, 5] {
-                let varias = plan.simulate(spec, &SimOpts { threads: linhas, ..rapido() }, &AtomicBool::new(false));
+                let varias = plan.simulate(spec, &SimOpts { threads: linhas, ..opts }, &AtomicBool::new(false));
                 assert_eq!(uma, varias, "{:?} com {linhas} linhas", spec.id);
             }
         }
+        assert!(pelo_erro > 0, "nenhuma conta parou pelo erro: o lote cortado ficou sem teste");
     }
 
     #[test]

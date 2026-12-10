@@ -435,9 +435,12 @@ mod testes {
         }
         assert_eq!(ids(&regex), "abcde", "nada mudou");
 
+        // Só a primeira precisa ser grande: é a que o teste confere campo a campo; as outras só fazem a coleção passar do
+        // limite de strings. Com as 400 grandes, eram 22 MB de texto e 80 MB de memória (medido no Windows em 10/12/2026).
         let variantes: Vec<String> = (0..30).map(|_| "ç".repeat(900)).collect();
-        let item = json!({ "name": "n".repeat(200), "category": "c".repeat(200), "variants": variantes, "fav": 1 });
-        let grande = json!({ "kind": "regex-collection", "items": vec![item; 400] }).to_string();
+        let mut itens = vec![json!({ "name": "p", "variants": ["v"] }); 400];
+        itens[0] = json!({ "name": "n".repeat(200), "category": "c".repeat(200), "variants": variantes, "fav": 1 });
+        let grande = json!({ "kind": "regex-collection", "items": itens }).to_string();
         assert_eq!(regex.import(&grande, || "i".into()), Some(MAX_IMPORT));
         let veio = &regex.saved[0];
         assert_eq!((veio.name.len(), veio.category.len()), (MAX_NAME, MAX_CATEGORY));

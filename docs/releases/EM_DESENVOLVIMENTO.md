@@ -169,16 +169,25 @@ Conferido pelas capturas das abas Builds, Guias, Minha build e Campanha (exemplo
 Com o Windows a mais de 200% (ou a 200% com a "Escala da interface" acima da padrão), a imagem inteira da página de uma
 build pode ficar um pouco esticada; **não foi visto numa tela assim**. Nada usado no jogo.
 
-## Por dentro (para quem contribui): a bateria de testes na metade do tempo
+## Por dentro (para quem contribui): a bateria de testes de 50 s para 18 s
 
-- **A bateria inteira (`cargo test --workspace --tests`, já compilada) caiu de ~50 s para ~25 s** no Windows; rodando um
-  teste por vez, de 163 s para 79 s. Os 4 testes mais lentos (11 s cada) abriam as imagens das Builds com a biblioteca de
-  imagens sem otimização.
+- **A bateria inteira (`cargo test --workspace --tests`, já compilada) caiu de ~50 s para ~18 s** no Windows. Os 4 testes
+  mais lentos (11 s cada) abriam as imagens das Builds com a biblioteca de imagens sem otimização. A memória dos testes
+  nunca passa de ~170 MB, todos somados; quem pesa é a compilação (até ~3 GB).
 - O `image` e o `image-webp` compilam otimizados também no perfil de desenvolvimento (`Cargo.toml`), e o encolher das
   imagens passa pelo caminho que vem pronto de dentro deles (`art::fit_height`, o mesmo cálculo de antes). De brinde,
   as imagens abrem mais rápido no `cargo run`.
 - O teste `varias_classes_voltam_iguais` (Craft) monta 6 itens por classe em vez de 20 e confere que algum passou por um
   modificador de duas linhas, em vez de contar com a sorte: de 11 s para 2,6 s.
+- Três testes do Craft faziam conta demais e deixavam a bateria com uma ou duas linhas do processador trabalhando:
+  `o_sorteio_guardado_reconta_os_alvos` sorteava as mesmas 4.000 vezes para cada um dos quatro grupos de alvos (agora
+  sorteia uma vez: de 4,6 s para 2,4 s); `a_medicao_nao_depende_do_numero_de_linhas` ia até 300 rodadas em duas das três
+  receitas, quando o que ele confere é a conta parando pelo erro no meio de um lote (agora as três param assim: de 6,6 s
+  para 1,4 s); e `o_planejador_do_colar_a_bancada`, que só confere a tela, rodava a conta do Planejador com os limites
+  do jogador (de 15 s de processador para 1,4 s). O processador gasto pela bateria caiu de ~185 s para ~150 s.
+- Dois testes de texto grande demais passavam de 80 MB: `colecao_estranha_nao_entra_e_a_grande_e_cortada` (Regex)
+  montava 400 entradas de 54 KB e só conferia a primeira (agora 2 MB), e `recusa_o_que_nao_e_build` (PoB2) copiava o
+  texto de 20 MB mais de uma vez (agora 21 MB).
 - O teste `quem_copiou_e_travou_nao_trava_o_app` (área de transferência) falhava às vezes com a máquina ocupada: o teto
   de 1 s incluía gravar uma linha no registro. O teto passou a 10 s; que a leitura usa o prazo curto, outro teste já cobre.
 

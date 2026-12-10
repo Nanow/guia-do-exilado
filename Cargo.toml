@@ -120,10 +120,12 @@ embed-resource = "3"
 workspace = true
 
 # Pacotes corrigidos à mão; o motivo de cada um está em `vendor/LEIA.md`. O primeiro não compila com o
-# winit-core de hoje; o segundo derruba o app quando uma janela abre e fecha.
+# winit-core de hoje; o segundo derruba o app quando uma janela abre e fecha; o terceiro não compila o LuaJIT no
+# Windows onde a pasta atual fica fora da busca de programas.
 [patch.crates-io]
 iced_exdevtools = { path = "vendor/iced_exdevtools" }
 clipboard_wayland = { path = "vendor/clipboard_wayland" }
+luajit-src = { path = "vendor/luajit-src" }
 
 [profile.release]
 strip = true

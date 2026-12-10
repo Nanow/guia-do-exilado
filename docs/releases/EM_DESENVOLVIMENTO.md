@@ -115,3 +115,14 @@ e `configuracoes`); nada usado no jogo, e o quadro dos atalhos só aparece no Li
 (Compare in PoB2 and the `Alt+B` build card) that were missing.*
 
 Conferido no Windows pelas capturas do exemplo `configuracoes`, nos dois idiomas. Nada usado no jogo, nem visto no Linux.
+
+## Por dentro (para quem contribui): o LuaJIT compila em qualquer terminal do Windows
+
+- O `luajit-src` (o código do LuaJIT que o `mlua` compila) vem de `vendor/luajit-src`, pelo `[patch.crates-io]`, com uma
+  mudança só: o `msvcbuild.bat` chama `.\minilua` e `.\buildvm` em vez do nome puro. Onde a variável
+  `NoDefaultCurrentDirectoryInExePath` está ligada (o terminal do Claude Code a liga), a primeira compilação parava em
+  "'minilua' não é reconhecido" e pedia a pasta do LuaJIT no `PATH`. O motivo e como atualizar estão em
+  `vendor/LEIA.md`.
+- O `.gitattributes` deixa a pasta sem conversão de fim de linha, para o `.bat` continuar em CRLF.
+
+Nada muda no app. Conferido no Windows: o `gde-pob` compilado do zero com a variável ligada, sem mexer no `PATH`.

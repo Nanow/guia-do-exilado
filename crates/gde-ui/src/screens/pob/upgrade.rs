@@ -26,7 +26,7 @@ use gde_core::pob::upgrade::{
     self as pob_upgrade, counts, menu_slot, price_text, slot_of_class, sort_candidates, Candidate, ItemHead, PriceUnit, Side, Sort,
     UpgradeFilters, ANON_MODS, DEFAULT_PAGES, DEFAULT_SLOT, MAX_PAGES, SLOTS,
 };
-use gde_core::price::check::{trade_url, Presence};
+use gde_core::price::check::{on_site, search_url, trade_url, Presence};
 use gde_core::{Dictionary, UiLang};
 
 use super::look;
@@ -107,8 +107,6 @@ pub enum Action {
     Start(Box<Ask>),
     Stop,
     Open(String),
-    /// Abre no site a busca deste anúncio (um pedido ao site, numa thread).
-    BuyFor { body: serde_json::Value, league: String },
     /// Leva o item à subaba Comparar.
     Compare(String),
     Copy(String),
@@ -321,20 +319,22 @@ impl State {
                 if let Some(found) = self.found() {
                     let url = trade_url(&found.league, &found.search_id);
                     if !url.is_empty() {
-                        return Action::Open(url);
+                        return Action::Open(on_site(&url, config.ui.game_names));
                     }
                 }
             }
             Message::BuyFor(index) => {
                 let Some(found) = self.found() else { return Action::None };
                 let Some(candidate) = found.candidates.get(index) else { return Action::None };
-                return match pob_upgrade::listing_search(&candidate.listing, &found.weights.category) {
-                    Some(body) => Action::BuyFor { body, league: found.league.clone() },
-                    None => {
-                        let url = trade_url(&found.league, &found.search_id);
-                        if url.is_empty() { Action::None } else { Action::Open(url) }
-                    }
-                };
+                // A busca do anúncio vai no próprio endereço: abre na hora, sem pedido ao site.
+                let body = pob_upgrade::listing_search(&found.body, &candidate.listing, &found.weights.category);
+                let mut url = search_url(&found.league, &body["query"]);
+                if url.is_empty() {
+                    url = trade_url(&found.league, &found.search_id);
+                }
+                if !url.is_empty() {
+                    return Action::Open(on_site(&url, config.ui.game_names));
+                }
             }
             Message::Compare(index) => {
                 if let Some(candidate) = self.candidate(index) {
@@ -761,8 +761,8 @@ impl State {
         look::frame(theme, head, look::scroll(theme, page.push(list)), Some(foot.into()))
     }
 
-    /// O anúncio escolhido: o item, o veredito com o desenho do card e, no pé, o comprar, o testar no Comparar e o
-    /// copiar. Com uma busca nova rodando, o progresso dela.
+    /// O anúncio escolhido: o item, o veredito com o desenho do card e, no pé, o "Comprar por" (abre o anúncio no site),
+    /// o testar no Comparar e o copiar. Com uma busca nova rodando, o progresso dela.
     fn chosen_column<'a>(&'a self, scene: &Scene<'a>) -> Element<'a, Message> {
         let (theme, dict, config, data) = (scene.theme, scene.dict, scene.config, scene.data);
         if self.running.is_some() {
@@ -1134,20 +1134,15 @@ fn detail<'a>(
         }
         None => out = out.push(muted(theme, dict.t("pob.trade.res.unread"))),
     }
-    // O "Buscar por" explicado embaixo do veredito: no pé, só os botões, para o veredito ter a altura da coluna.
-    if candidate.listing.price.is_some() {
-        out = out.push(muted(theme, dict.t("pob.trade.buyFor.d")));
-    }
-    let mut foot = Column::new().spacing(theme.px(8.0));
-    if let Some(price) = &candidate.listing.price {
-        foot = foot.push(widgets::wide_btn(
-            theme,
-            Icon::Coins,
-            dict.tp("pob.trade.buyFor", &[("price", &price_text(price, lang))]),
-            Some(Message::BuyFor(index)),
-            true,
-        ));
-    }
+    // O "Comprar por" explicado embaixo do veredito: no pé, só os botões, para o veredito ter a altura da coluna.
+    out = out.push(muted(theme, dict.t("pob.trade.buyFor.d")));
+    let (icon, label) = match &candidate.listing.price {
+        Some(price) => (Icon::Coins, dict.tp("pob.trade.buyFor", &[("price", &price_text(price, lang))])),
+        None => (Icon::Globe, dict.t("pob.trade.viewListing")),
+    };
+    let foot = Column::new()
+        .spacing(theme.px(8.0))
+        .push(widgets::wide_btn(theme, icon, label, Some(Message::BuyFor(index)), true));
     let others = row![
         widgets::small_btn(theme, dict.t("pob.trade.testComp"), Message::Compare(index), false),
         widgets::small_btn(theme, dict.t("pob.trade.copyItem"), Message::Copy(index), false),
@@ -1224,6 +1219,72 @@ mod tests {
             coins: HashMap::new(),
         }));
         assert_eq!(state.slot, "Weapon 2");
+    }
+
+    /// O "Comprar por" abre na hora a busca exata do anúncio (no site em português para quem joga em português), sem
+    /// pedido ao site; o "Abrir a busca no site" segue o mesmo site.
+    #[test]
+    fn comprar_abre_o_anuncio_no_site_sem_pedido() {
+        use gde_core::config::GameNames;
+        use gde_core::pob::trade::{ListingPrice, ListingSeller, TradeListing};
+        use gde_core::price::check::CurrencyValues;
+
+        let listing = TradeListing {
+            id: "abc".into(),
+            item_text: "Item Class: Helmets\nRarity: Rare\nDoom Visage\nVisored Helm\n--------\nItem Level: 81".into(),
+            price: Some(ListingPrice { amount: 2.0, currency: "divine".into(), kind: "~price".into() }),
+            seller: ListingSeller {
+                account: "Vendedor#1234".into(),
+                character: "Exilado".into(),
+                presence: Presence::Online,
+                instant: false,
+            },
+            indexed: None,
+            weight_sum: None,
+        };
+        let weights = TradeWeights {
+            slot: "Helmet".into(),
+            category: "armour.helmet".into(),
+            pob_category: "Helmet".into(),
+            item: None,
+            temporary: false,
+            stats: Vec::new(),
+            min_weight: 0.0,
+            mods: Vec::new(),
+            query: None,
+        };
+        let mut state = State::default();
+        state.finished(Ok(Found {
+            weights,
+            league: "Fate of the Vaal".into(),
+            body: serde_json::json!({ "query": { "status": { "option": "online" }, "stats": [] }, "sort": { "price": "asc" } }),
+            search_id: "Q1".into(),
+            total: 1,
+            candidates: vec![Candidate::new(listing, None, &CurrencyValues::default())],
+            fetched: 1,
+            pages: 1,
+            stopped: false,
+            net_error: None,
+            motor_error: None,
+            shrunk: false,
+            adjusted: 0,
+            coins: HashMap::new(),
+        }));
+        let mut config = AppConfig::default();
+        let Action::Open(url) = state.update(Message::BuyFor(0), &config) else { panic!("abre o anúncio") };
+        let id = url
+            .strip_prefix("https://www.pathofexile.com/trade2/search/poe2/Fate%20of%20the%20Vaal/")
+            .expect("a busca do anúncio, na liga da busca");
+        assert!(id.starts_with("H4sI") && id != "Q1", "a busca exata vai no endereço: {id}");
+
+        config.ui.game_names = GameNames::Pt;
+        let Action::Open(url) = state.update(Message::BuyFor(0), &config) else { panic!("abre o anúncio") };
+        assert!(url.starts_with("https://br.pathofexile.com/trade2/search/poe2/"), "{url}");
+        assert_eq!(
+            state.update(Message::OpenSite, &config),
+            Action::Open("https://br.pathofexile.com/trade2/search/poe2/Fate%20of%20the%20Vaal/Q1".into())
+        );
+        assert_eq!(state.update(Message::BuyFor(9), &config), Action::None, "anúncio que não existe");
     }
 
     #[test]

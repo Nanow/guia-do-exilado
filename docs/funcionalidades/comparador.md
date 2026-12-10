@@ -167,8 +167,12 @@ vem com a figura do item (pela base, como no Comparar), na lista e no anúncio e
 | Menor preço | O preço em Divine |
 | Mais DPS · Mais EHP | A mudança daquele número |
 
-O anúncio que o PoB2 não leu vai sempre para o fim. Em cada candidato: **Buscar por <preço>** abre no navegador a busca exata
-daquele anúncio, onde dá para falar com o vendedor; **Abrir em Comparar** leva o item à outra subaba; **Copiar o item**
+O anúncio que o PoB2 não leu vai sempre para o fim. Em cada candidato: **Comprar por <preço>** (sem preço, **Ver anúncio**)
+abre na hora, no navegador, a busca exata daquele anúncio, onde dá para falar com o vendedor — a mesma busca que o achou, mais
+a conta do vendedor, a base, o nome do único, o preço exato e o nível do item, em qualquer situação (`listing_search`, no
+molde do "Comprar por" do `upstream`). A busca vai escrita no endereço, compactada como o site faz (`search_url`), sem
+pedido ao site; com os nomes do jogo em português, abre o `br.pathofexile.com`, e o "Abrir a busca no site" também.
+**Abrir em Comparar** leva o item à outra subaba; **Copiar o item**
 copia o texto, para colar no PoB2 em "Create custom item from text" (não conferido no PoB2). A liga é a de **Configurações → Preço**.
 
 ## O que não é avaliado

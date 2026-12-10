@@ -457,17 +457,6 @@ pub(super) fn update(app: &mut App, message: Message) -> Task<Message> {
             app.upgrade_done(outcome);
             Task::none()
         }
-        Message::UpgradeUrl(answer) => {
-            match answer {
-                Some(Ok(url)) => app.open_url(&url),
-                Some(Err(err)) => {
-                    let error = crate::net_text::error_text(app.dict, &err);
-                    app.pob.upgrade.notice(app.dict.tp("pob.trade.buyFor.fail", &[("error", &error)]));
-                }
-                None => {}
-            }
-            Task::none()
-        }
         Message::PobAnswer { card, answer } => {
             app.pob_answer(card, answer);
             Task::none()

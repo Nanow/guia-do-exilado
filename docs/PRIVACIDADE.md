@@ -34,10 +34,11 @@ Two things, both can be turned off:
 - **PoB2 → Search upgrade** (the Search upgrades button): the search criteria (the slot's item category, the ids of the
   modifiers your build gains the most from, the maximum price, and, with "Only what the build can use", your build's
   Strength, Dexterity, Intelligence and level as requirement limits) go to the GGG trade website; then up to 5 pages of
-  10 listings are read, waiting whenever the site asks. **Search for <price>** sends the trade site one search with the
-  seller's account name, the base type and the price of that listing, all of which the site itself sent, and opens it in
-  your browser. Your build itself, your account and the item texts are not sent; the listings are compared with your
-  build by PoB2, on this computer.
+  10 listings are read, waiting whenever the site asks. **Buy for <price>** makes no request: it opens in your browser
+  the trade site's page for that listing, with the search written into the address (the same search, plus the seller's
+  account name, the base type, the price and the item level of that listing, all of which the site itself sent). Your
+  build itself, your account and the item texts are not sent; the listings are compared with your build by PoB2, on this
+  computer.
 - **Economy tab**: opening it, filtering and the Refresh button read the league list (trade site and poe.ninja) and prices
   from poe.ninja.
 - **Craft tab**: the first time it opens, it reads current prices from poe.ninja and, if no league was chosen in
@@ -53,7 +54,7 @@ Two things, both can be turned off:
   or pasting the code (or the XML) makes no request at all.
 
 The item text itself, your account name, the game log and any personal data are **never** sent by these requests (the
-only account name that goes is a seller's, in Search for <price>, taken from the site's own listing).
+only account name that goes is a seller's, in the address that Buy for <price> opens, taken from the site's own listing).
 
 ### The only hosts the app talks to
 
@@ -127,10 +128,10 @@ Duas coisas, e as duas podem ser desligadas:
 - **PoB2 → Buscar upgrade** (o botão Buscar upgrades): os critérios da busca (a categoria de item do slot, os ids dos
   modificadores com que a sua build mais ganha, o preço máximo e, com "Só o que a build consegue usar", a Força, a
   Destreza, a Inteligência e o nível da build como limite de requisito) vão para o site de trade da GGG; depois, até 5
-  páginas de 10 anúncios são lidas, esperando sempre que o site pede. **Buscar por <preço>** manda ao site de trade uma
-  busca com o nome da conta do vendedor, a base e o preço daquele anúncio, tudo vindo do próprio site, e a abre no
-  navegador. A sua build, a sua conta e o texto dos itens não vão; quem compara os anúncios com a sua build é o PoB2,
-  neste computador.
+  páginas de 10 anúncios são lidas, esperando sempre que o site pede. **Comprar por <preço>** não faz pedido: abre no
+  navegador a página do site de trade daquele anúncio, com a busca escrita no próprio endereço (a mesma busca, mais o
+  nome da conta do vendedor, a base, o preço e o nível do item daquele anúncio, tudo vindo do próprio site). A sua build,
+  a sua conta e o texto dos itens não vão; quem compara os anúncios com a sua build é o PoB2, neste computador.
 - **Aba Economia**: abrir, filtrar e o botão Atualizar leem a lista de ligas (site de trade e poe.ninja) e os preços do
   poe.ninja.
 - **Aba Craft**: na primeira vez que abre, lê os preços atuais no poe.ninja e, se nenhuma liga foi escolhida em
@@ -146,7 +147,7 @@ Duas coisas, e as duas podem ser desligadas:
   colar o código (ou o XML) não faz pedido nenhum.
 
 O texto do item, o nome da sua conta, o log do jogo e dados pessoais **nunca** são enviados nesses pedidos (o único nome
-de conta que vai é o de um vendedor, no Buscar por <preço>, tirado do anúncio do próprio site).
+de conta que vai é o de um vendedor, no endereço que o Comprar por <preço> abre, tirado do anúncio do próprio site).
 
 ### Os únicos endereços com que o app conversa
 

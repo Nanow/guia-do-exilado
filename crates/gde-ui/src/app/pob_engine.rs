@@ -155,13 +155,6 @@ impl App {
                 task
             }
             Action::Compare(text) => self.pob_test(text),
-            Action::BuyFor { body, league } => {
-                let api = self.net.clone();
-                crate::net_task::blocking(
-                    move || crate::upgrade_search::listing_url(api.as_ref(), &league, &body),
-                    Message::UpgradeUrl,
-                )
-            }
         }
     }
 

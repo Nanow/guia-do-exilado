@@ -21,7 +21,7 @@ use gde_core::pob::verdict as pob_verdict;
 use gde_core::price::RawStaticGroup;
 use gde_core::price::check::CurrencyValues;
 use gde_net::batch::{self, Watch};
-use gde_net::{NetError, NetErrorKind, SearchResult, TradeApi};
+use gde_net::{NetError, NetErrorKind, TradeApi};
 use gde_pob::{Code, Failure};
 
 use crate::comparator::{english_text, Motor, Problem};
@@ -349,17 +349,6 @@ fn simulate(
 /// O motor em si caiu (e não só recusou um item).
 fn worker_down(code: Code) -> bool {
     matches!(code, Code::WorkerDied | Code::WorkerTimeout | Code::WorkerFailed | Code::PobBootFailed | Code::NotOpen)
-}
-
-/// A busca deste anúncio no site, pronta para abrir: o mesmo vendedor, a mesma base e o mesmo preço. **Bloqueante**
-/// (um pedido ao site). Devolve o endereço.
-pub fn listing_url(api: &dyn TradeApi, league: &str, body: &serde_json::Value) -> Result<String, NetError> {
-    let found: SearchResult = api.search(league, body)?;
-    let url = gde_core::price::check::trade_url(league, &found.id);
-    if url.is_empty() {
-        return Err(NetError::new(NetErrorKind::InvalidQuery));
-    }
-    Ok(url)
 }
 
 #[cfg(test)]

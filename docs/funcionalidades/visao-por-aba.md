@@ -75,7 +75,7 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
   Subaba *Comparar*: "Testar um item" (o "Colar e comparar" e os últimos comparados), o item testado com o que sai da
   build, e o veredito com as diferenças. Subaba *Buscar upgrade*: os slots, os filtros (o preço máximo, as páginas e os
   avançados) e o passo a passo, que vira o progresso com Parar; nos resultados, os anúncios simulados na build e o
-  escolhido, com o veredito, "Buscar por <preço>", "Abrir em Comparar" e "Copiar o item". Ver [comparador.md](comparador.md).
+  escolhido, com o veredito, "Comprar por <preço>", "Abrir em Comparar" e "Copiar o item". Ver [comparador.md](comparador.md).
 - **Economia** (`screens/economy/`): preços do poe.ninja em 13 categorias, em Divine e Exalted, com cotações rápidas, busca,
   ordem por coluna, gráfico de 7 dias, painel de detalhes, conversor e "abrir no poe.ninja". Pede cada categoria uma vez e
   guarda por 30 min; não atualiza sozinha com a aba aberta, só ao voltar a ela com preços de 30 min ou mais, ou no botão

@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Última atualização: 10/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.9** (10/12/2026: tag `v0.9.9`,
+Última atualização: 10/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.10** (10/12/2026: tag `v0.9.10`,
 Release pelo `release.yml`; a primeira com o Windows foi a 0.9.0, em 06/12/2026, e a primeira do app em Rust, a 0.7.0, em
 03/12/2026).
 
@@ -28,7 +28,7 @@ próprio, listado em "Onde está cada coisa".
    clippy limpo; em 09/12/2026, depois da revisão da arquitetura, 1.586 passando (3 ignorados) e o clippy
    limpo, e na 0.9.7, 1.588 (3 ignorados). Na 0.9.8, com a aba PoB2 em bancada e a "Minha build", 1.665
    passando (4 ignorados) e o clippy limpo; na 0.9.9, depois das melhorias de desempenho, 1.682 (4
-   ignorados).
+   ignorados), e na 0.9.10, com a Minha build arrumada, 1.684 (4 ignorados) e o clippy limpo.
    **No GitHub, em 06/12/2026:** os workflows "Linux" e "Windows" passaram no `main` (clippy, testes e os pacotes; a
    primeira vez da camada do Windows compilada e testada num Linux, e a primeira do `windows.yml`), e de novo na tag
    `v0.9.0`.
@@ -57,6 +57,7 @@ próprio, listado em "Onde está cada coisa".
   tomadas na migração, à espera: importar por link de seis sites de código do PoB2 (pobb.in, poe.ninja, poe2db,
   pastebin, rentry, maxroll) e do planner do Maxroll (com Atualizar), sem o Mobalytics; a build da pasta seguida ser
   também a do comparador; e as duas abas no cabeçalho (nove abas). A árvore desenhada ficou para depois, a pedido.
+  A tela, o card e o aviso no desenho dos canvas de 10/12/2026 entraram pelos PRs #84 e #85 e saíram na 0.9.10.
   Detalhes: [funcionalidades/minha-build.md](funcionalidades/minha-build.md).
 - **Configurações reorganizadas** (canvas "Configurações — reorganização", 09/12/2026): no `main` pelo PR #70 e na
   0.9.5, com as decisões abertas do canvas tomadas pelo padrão dele, à espera do mantenedor: a liga mora em Jogo; o

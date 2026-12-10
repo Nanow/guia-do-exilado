@@ -34,8 +34,9 @@ item, análise) e a faixa do gasto.
 3. **Clica no item** (coluna do meio). Com material na mão, o cartão inteiro é o botão de aplicar, com a borda em cobre e o
    selo "Clique para aplicar". O cartão mostra a figura da base ao lado das propriedades, os encaixes, e os prefixos e
    sufixos com as **vagas livres à vista** ("Prefixo livre") e quantas estão ocupadas ("2 de 3"). Cada modificador leva o
-   tier (T1, T2...; com o mouse em cima, a faixa de valores daquele tier). O que acabou de entrar fica aceso por um instante,
-   com o selo **Novo**; o que só teve o valor rerrolado acende sem o selo.
+   tier (T1, T2...; com o mouse em cima, a faixa de valores daquele tier) e, embaixo do texto, as **tags** dele, nas
+   mesmas pílulas da pool (desde 09/12/2026). O que acabou de entrar fica aceso por um instante, com o selo **Novo**; o
+   que só teve o valor rerrolado acende sem o selo.
 4. Embaixo do item fica a faixa **"Na mão"**: o material escolhido (com o preço), o × para soltar, os **presságios ativos**
    — cada um com o seu x para tirar; com um material na mão, o que é de outra moeda fica apagado, esperando a moeda dele —,
    o botão "+ Presságio", que abre a aba dos presságios para pôr mais um, e a opção **"Manter na mão"**, que deixa o
@@ -56,8 +57,8 @@ item, análise) e a faixa do gasto.
    tier e uma barrinha do tamanho da chance. **Pool**: cada tipo de modificador com a **chance** de cair na próxima adição,
    com o material e os presságios escolhidos — a mesma conta da aba Chances (ver "Chances", abaixo); clicar num tipo abre
    os tiers (tier, iLvl, peso e chance); embaixo do texto de cada tipo, as **tags** dele (as etiquetas do PoE2DB, pelo nome
-   do jogo: Dano, Fogo, Ataque), cada uma numa pílula com a cor dela (`TAG_*` em `theme.rs`: fogo vermelho, frio azul,
-   raio amarelo, caos roxo, vida carmim, escudo de energia ciano...; as raras e o "Dano", que está em quase tudo, ficam
+   do jogo: Dano, Fogo, Ataque), cada uma numa pílula miúda (`Fs::Xxs`) com a cor dela (`TAG_*` em `theme.rs`: fogo
+   vermelho, frio azul, raio amarelo, caos roxo, vida carmim, escudo de energia ciano...; as raras e o "Dano", que está em quase tudo, ficam
    discretas); há busca (no idioma
    do jogo ou em inglês, em todos os tiers do tipo, e pelo nome da tag), filtro de prefixo e sufixo e as listas de origem (abaixo). O que é
    "tipo" está em "Família e tipo", abaixo. Em cada tier aberto, um **"+"** põe aquele modificador no item **sem

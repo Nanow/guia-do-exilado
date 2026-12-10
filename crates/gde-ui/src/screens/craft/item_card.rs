@@ -10,7 +10,7 @@ use gde_core::craft::{ModSource, Rarity};
 use gde_core::craft::bench::{self as craft_bench, Bench, ItemView, ModLine, RevealOrigin};
 use gde_core::{Dictionary, GameView};
 
-use super::{badge, base_name, frame, line_text, mat_name, mod_lang, named_icon, note, panel_title, scroll, shown, tier_pill, Message, State};
+use super::{badge, base_name, frame, line_text, mat_name, mod_lang, named_icon, note, panel_title, scroll, shown, tag_chips, tier_pill, Message, State};
 use crate::theme::{self as tk, Fs, Theme};
 use crate::widgets::{self, Icon, Touch};
 
@@ -246,30 +246,36 @@ fn mod_line<'a>(state: &'a State, bench: &Bench, theme: Theme, dict: Dictionary,
         right = right.push(badge(theme, dict.t("craft.new"), tk::COPPER_2));
     }
     let (tier, tint) = if line.fractured { (format!("◆ T{}", line.tier), tk::EDGE) } else { (format!("T{}", line.tier), tk::COPPER_2) };
+    let lang = mod_lang(view);
+    let source = bench.item.mods.iter().find(|m| m.uid == line.uid).map(|m| &m.row);
     // A faixa do tier ("Dano físico aumentado em (155—169)%") aparece com o mouse em cima do T.
-    let range = bench.item.mods.iter().find(|m| m.uid == line.uid).map(|m| craft_bench::row_text(&m.row, mod_lang(view)));
+    let range = source.map(|row| craft_bench::row_text(row, lang));
     let pill = tier_pill(theme, tier, tint);
     right = right.push(match range {
         Some(range) => tooltip(pill, widgets::tip(theme, range, 320.0), tooltip::Position::Top).gap(theme.px(4.0)).into(),
         None => pill,
     });
-    container(
-        row![text(line.text.clone()).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(ink).width(Length::Fill), right]
-            .spacing(theme.px(8.0))
-            .align_y(iced::Alignment::Center),
-    )
-    .width(Length::Fill)
-    .padding(Padding::from([theme.px(6.0), theme.px(10.0)]))
-    .style(move |_| container::Style {
-        background: Some(if lit {
-            tk::horizontal(&[(0.0, tk::with_alpha(tk::EMBER, 0.14)), (1.0, tk::with_alpha(tk::EMBER, 0.03))])
-        } else {
-            Background::Color(tk::PANEL_2)
-        }),
-        border: Border { color: if lit { tk::COPPER_DIM } else { Color::TRANSPARENT }, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
-        ..Default::default()
-    })
-    .into()
+    // O texto e, embaixo, as tags do modificador, cada uma na cor dela, como na pool.
+    let mut words = Column::new()
+        .spacing(theme.px(2.0))
+        .width(Length::Fill)
+        .push(text(line.text.clone()).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(ink));
+    if let Some(chips) = source.and_then(|row| tag_chips(theme, row, lang)) {
+        words = words.push(chips);
+    }
+    container(row![words, right].spacing(theme.px(8.0)).align_y(iced::Alignment::Center))
+        .width(Length::Fill)
+        .padding(Padding::from([theme.px(6.0), theme.px(10.0)]))
+        .style(move |_| container::Style {
+            background: Some(if lit {
+                tk::horizontal(&[(0.0, tk::with_alpha(tk::EMBER, 0.14)), (1.0, tk::with_alpha(tk::EMBER, 0.03))])
+            } else {
+                Background::Color(tk::PANEL_2)
+            }),
+            border: Border { color: if lit { tk::COPPER_DIM } else { Color::TRANSPARENT }, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
+            ..Default::default()
+        })
+        .into()
 }
 
 /// Um soquete. Cheio e sem material na mão, clicar tira a runa; com material, o clique é do item.

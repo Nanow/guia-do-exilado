@@ -284,8 +284,13 @@ discordam.
 - Material que não sorteia modificador (Divine, Annulment, essência, profanação...) não tem conta.
 - Presságio de outra moeda não muda a conta; combinação inválida de presságios não tem conta (o painel diz por quê).
 - "Usos em média" é 1 dividido pela chance, recomeçando sempre do mesmo item.
-- A conta é refeita só quando a escolha muda (item, material, presságios ou alvos), na própria interface. O item conta
-  também o que está fraturado: até 08/12/2026, desfazer um Fracturing deixava as chances do Chaos com o item de antes.
+- A conta é refeita só quando a escolha muda (item, material, presságios ou alvos). A conta exata roda na própria
+  interface. **O sorteio da estimativa roda fora dela** (desde 10/12/2026: travava a janela ~0,1 s por clique): o
+  `refresh_odds` da tela deixa o pedido em `odds_job`, a raiz o roda em `net_task::blocking`, e enquanto isso o painel diz
+  "Sorteando 4.000 vezes…". O sorteio fica guardado (`odds::Sample`, por item, material e presságios), e marcar ou
+  desmarcar alvos só reconta os acertos de cada tentativa (`Sample::hit`), na hora. Resposta de uma escolha que já mudou é
+  descartada. O item conta também o que está fraturado: até 08/12/2026, desfazer um Fracturing deixava as chances do Chaos
+  com o item de antes.
 - **A aba Pool usa a mesma conta fechada**, linha por linha (`craft_odds::row_chances`), então as duas abas dão o mesmo
   número: com o Chaos, a pool que sobra depois de tirar um (o lado do Erasure diz o que sai, não o que entra); com o
   Exalted, o lado do presságio e o Homogenising; com o Omen of Greater Exaltation, a chance do primeiro dos dois. Sem

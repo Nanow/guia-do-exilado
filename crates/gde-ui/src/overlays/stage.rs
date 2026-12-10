@@ -457,8 +457,10 @@ pub(super) struct Stage {
     tip: TipWindow,
     /// O último lugar da janela de preço que o app ficou sabendo.
     price_told: Option<(window::Id, Rect)>,
-    /// Onde o mouse está na janela de preço (em unidades), para alinhar a prévia à linha.
+    /// O meio do olho da linha com a prévia (em unidades da janela de preço), para alinhar a prévia à linha.
     price_pointer: f32,
+    /// A linha cujo olho o mouse acabou de achar: a posição dele vem numa pergunta ([`Message::TipAt`]).
+    tip_wanted: Option<usize>,
     /// Os widgets de alarme e de nota.
     widgets: Widgets,
 }
@@ -511,8 +513,8 @@ pub(super) enum Message {
     Item(item::Message),
     Menu(menu::Message),
     Price(price::Message),
-    /// O mouse andou em cima de uma janela (só com a de preço à vista).
-    PricePointer(window::Id, Point),
+    /// Onde está o olho da linha com a prévia (`None`: fora da janela, ou todo fora da rolagem).
+    TipAt(usize, Option<iced::Rectangle>),
     /// Uma tecla, com um menu à vista.
     Key(menu::Key),
     /// Uma tecla de número numa janela, com o campo de número da janela de preço aberto (Wayland).
@@ -746,12 +748,25 @@ pub(super) fn update(stage: &mut Stage, message: Message) -> Task<Message> {
             reply(&Reply::Event(Event::Price(command)));
             return Task::none();
         }
-        Message::Price(price::Message::Tip(row)) => (Overlay::Price, stage.tip(row)),
-        Message::PricePointer(id, at) => {
-            if stage.price.at(id).is_some() {
-                stage.price_pointer = at.y;
+        // O mouse entrou no olho de uma linha: pergunta onde ele está e só então mostra a prévia. Até 10/12/2026 a
+        // janela ouvia cada movimento do mouse em cima dela, e cada um refazia todas as janelas dos overlays.
+        Message::Price(price::Message::Tip(Some(row))) => {
+            stage.tip_wanted = Some(row);
+            return measure::visible_bounds(price::eye_id(row)).map(move |bounds| Message::TipAt(row, bounds));
+        }
+        Message::Price(price::Message::Tip(None)) => {
+            stage.tip_wanted = None;
+            (Overlay::Price, stage.tip(None))
+        }
+        Message::TipAt(row, bounds) => {
+            // O mouse já saiu do olho (ou foi para outro) antes da resposta chegar.
+            if stage.tip_wanted != Some(row) {
+                return Task::none();
             }
-            return Task::none();
+            if let Some(bounds) = bounds {
+                stage.price_pointer = bounds.center_y();
+            }
+            (Overlay::Price, stage.tip(Some(row)))
         }
         Message::Request(Request::Menu(frame)) => {
             // Menu novo começa na lista, e não nas variações de quem o jogador abriu da última vez.
@@ -972,10 +987,6 @@ pub(super) fn subscription(stage: &Stage) -> Subscription<Message> {
     if stage.menu.shown.is_some() {
         subscriptions.push(event::listen_with(key));
     }
-    // O mouse na janela de preço, para a prévia ficar na altura da linha.
-    if stage.price.shown.is_some() {
-        subscriptions.push(event::listen_with(price_pointer));
-    }
     // As teclas de número, só com o campo da janela de preço aberto, onde a própria janela pega o teclado.
     if stage.keys_by_surface() && stage.price_typing().is_some() {
         subscriptions.push(event::listen_with(price_key));
@@ -1011,13 +1022,6 @@ fn price_key(event: iced::Event, _: event::Status, id: window::Id) -> Option<Mes
     price::TypeKey::of(&key, physical_key, modifiers)
         .filter(|key| !repeat || key.repeats())
         .map(|key| Message::PriceKey(id, key))
-}
-
-fn price_pointer(event: iced::Event, _: event::Status, id: window::Id) -> Option<Message> {
-    match event {
-        iced::Event::Mouse(mouse::Event::CursorMoved { position }) => Some(Message::PricePointer(id, position)),
-        _ => None,
-    }
 }
 
 fn pointer(event: iced::Event, _: event::Status, _: window::Id) -> Option<Message> {

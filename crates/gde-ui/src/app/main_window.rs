@@ -66,7 +66,8 @@ impl App {
         // As capas soltas ao fechar voltam, se a janela reabrir na aba delas.
         let art = match self.tab {
             Tab::Guides => self.guides.load_art().map(Message::Guides),
-            Tab::Builds | Tab::MyBuild => self.builds.load_art().map(Message::Builds),
+            Tab::Builds => self.builds.load_art().map(Message::Builds),
+            Tab::MyBuild => self.my_build_art(),
             _ => Task::none(),
         };
         Task::batch([opened, self.follow(), art])
@@ -100,6 +101,8 @@ impl App {
         self.window.visible = false;
         // Os últimos segundos do cronômetro e da passada aberta ainda podem estar só na memória.
         self.progress.flush(now_ms());
+        // O texto de uma nota digitado há menos de meio segundo.
+        self.desk.flush();
         self.map_log.leave(now_ms());
         // O que era do jogador na área de transferência volta para lá antes de o app acabar.
         if let Some(platform) = &mut self.platform {

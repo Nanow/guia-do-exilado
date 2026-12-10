@@ -49,6 +49,7 @@ craft.odds.tries = Em média, {n} usos (recomeçando do mesmo item)
 craft.odds.within = em {n} usos: {p}
 craft.odds.never = Nenhum alvo pode sair com este material neste item.
 craft.odds.clear = Limpar alvos
+craft.odds.counting = Sorteando 4.000 vezes para estimar as chances…
 craft.odds.none = Este material não tira modificador novo da pool: não há chance a mostrar.
 # A aba de moedas da bancada segue o idioma do jogo (02/12/2026, junção).
 craft.tab.currencies = {game:Currencies}

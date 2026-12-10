@@ -32,6 +32,12 @@ pub(super) fn view<'a>(state: &'a State, bench: &Bench, theme: Theme, dict: Dict
         return empty(theme, dict);
     };
     let name = shown(view, &mat.name);
+    if state.counting() {
+        // O sorteio repetido está fora da interface (~0,1 s): nada da escolha de antes fica na tela.
+        return column![line_text(theme, dict.tp("craft.odds.on", &[("name", &name)]), tk::TEXT_2), note(theme, dict.t("craft.odds.counting"), tk::MUTED)]
+            .spacing(theme.px(8.0))
+            .into();
+    }
     let Some((odds, each)) = &state.odds else {
         // Sem conta: o material não serve agora ou não tira modificador novo (Divine, Annulment, fluxo).
         let why = craft::why_not(&bench.item, &bench.data, mat, &state.omens()).map(|err| {

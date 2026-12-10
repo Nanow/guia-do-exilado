@@ -25,6 +25,7 @@ pub mod setup;
 pub mod tray;
 
 use std::sync::mpsc::Receiver;
+use std::time::{Duration, Instant};
 
 use gde_core::overlay::Point;
 
@@ -35,12 +36,15 @@ use crate::log::DebugLog;
 use crate::platform::{Binding, Copies, Foreground, GamePlace, HotkeyFired, HotkeyReport, Platform, Strategy};
 use crate::vk;
 
+use gde_win32::window::WindowInfo;
+
 use focus::Win32Focus;
 use hotkeys::{Focus, Listener};
 use keyboard::Keyboard;
 
-/// Antes de qualquer thread e de a placa de vídeo ser aberta: o wgpu só pelo Vulkan e pelo DirectX 12, sem o OpenGL, que
-/// travava o Guia na troca do idioma do teclado ([`environment::ensure`]).
+/// Antes de qualquer thread e de a placa de vídeo ser aberta: o wgpu só pelo DirectX 12, sem o OpenGL, que travava o Guia
+/// na troca do idioma do teclado, e sem o Vulkan, que deixava o driver dele na memória depois de a janela fechar
+/// ([`environment::ensure`]).
 pub fn prepare_process() {
     environment::ensure();
 }
@@ -82,7 +86,14 @@ pub struct WindowsPlatform {
     ultimo: Foreground,
     /// O processo do jogo cuja elevação já foi conferida.
     elevacao_vista: u32,
+    /// A última procura da janela do jogo, e quando. O pulso pergunta se ela existe e onde ela está, uma pergunta logo
+    /// depois da outra, e cada uma percorria todas as janelas visíveis com o jogo fechado (até 10/12/2026).
+    janela_vista: Option<(Instant, Option<WindowInfo>)>,
 }
+
+/// Quanto tempo a procura da janela do jogo vale: o bastante para as duas perguntas da mesma volta do pulso, pouco
+/// demais para o jogo abrir ou fechar no meio.
+const JANELA_VALE: Duration = Duration::from_millis(100);
 
 impl WindowsPlatform {
     /// Monta a camada e devolve por onde os atalhos chegam. Nada aqui derruba o app: cada peça que faltar vira uma linha
@@ -110,6 +121,7 @@ impl WindowsPlatform {
             log,
             ultimo: Foreground::default(),
             elevacao_vista: 0,
+            janela_vista: None,
         };
         (plataforma, atalhos)
     }
@@ -131,6 +143,19 @@ impl WindowsPlatform {
                 None
             }
         }
+    }
+
+    /// A janela do jogo, aberta mesmo sem foco ([`Win32Focus::game_window`]), procurada no máximo uma vez a cada
+    /// [`JANELA_VALE`].
+    fn janela_do_jogo(&mut self) -> Option<WindowInfo> {
+        if let Some((quando, janela)) = &self.janela_vista {
+            if quando.elapsed() < JANELA_VALE {
+                return janela.clone();
+            }
+        }
+        let janela = self.focus.game_window(&self.matcher);
+        self.janela_vista = Some((Instant::now(), janela.clone()));
+        janela
     }
 
     /// O jogo como administrador e o Guia não: o Windows recusaria o ESC devolvido, então ele não é registrado. Uma
@@ -180,11 +205,12 @@ impl Platform for WindowsPlatform {
     }
 
     fn game_window_exists(&mut self) -> Option<bool> {
-        Some(self.focus.game_window(&self.matcher).is_some())
+        Some(self.janela_do_jogo().is_some())
     }
 
     fn game_place(&mut self) -> Option<GamePlace> {
-        self.focus.game_place(&self.matcher)
+        let janela = self.janela_do_jogo();
+        Win32Focus::place_of(janela.as_ref())
     }
 
     fn cursor(&mut self) -> Option<Point> {

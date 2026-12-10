@@ -227,6 +227,9 @@ pub struct State {
     builds: Vec<BuildFile>,
     chosen: Option<PathBuf>,
     summary: Option<Result<BuildSummary, Problem>>,
+    /// De que arquivo, e de quando, é o resumo: abrir a aba de novo com a mesma build sem mudança não relê nem
+    /// reinterpreta o XML (até 10/12/2026 relia, na linha da interface, a cada abertura da aba PoB2 e da Minha build).
+    summary_of: Option<(PathBuf, std::time::SystemTime)>,
     show_all: bool,
     /// As pastas de partida; `None` (o normal) são as desta máquina. Os testes põem as de uma pasta de teste.
     places: Option<Places>,
@@ -320,10 +323,19 @@ impl State {
     }
 
     fn load_summary(&mut self) {
+        // A data é a da lista, lida agora mesmo; sem data (a leitura dela falhou), lê de novo.
+        let stamp = self.chosen.as_ref().and_then(|path| {
+            let found = self.builds.iter().find(|build| &build.path == path)?;
+            (found.modified != std::time::SystemTime::UNIX_EPOCH).then(|| (path.clone(), found.modified))
+        });
+        if stamp.is_some() && stamp == self.summary_of && self.summary.is_some() {
+            return;
+        }
         self.summary = self.chosen.as_deref().map(|path| match pob_paths::read_build(path) {
             Ok(xml) => BuildSummary::parse(&xml).map_err(Problem::Parse),
             Err(err) => Err(Problem::Read(err)),
         });
+        self.summary_of = stamp;
     }
 
     /// Por onde o card compara: o PoB2 achado e a build escolhida, ou o que falta.
@@ -2003,6 +2015,27 @@ mod testes {
         // Caminho que não está na lista é ignorado.
         state.update(Message::PickBuild(onde.program.join("userdata/Path of Building (PoE2)/Settings.xml")), &mut config::Pob::default());
         assert_eq!(state.chosen.as_deref(), Some(onde.builds.join("nova.xml").as_path()));
+    }
+
+    /// Abrir a aba de novo com a mesma build, sem mudança, não relê o XML; salva de novo no PoB2 (outra data), relê.
+    #[test]
+    fn procurar_de_novo_sem_mudanca_nao_rele_a_build() {
+        let (_mesa, onde) = pob_falso("rele");
+        let mut state = State::default();
+        let achados = pob_paths::find_installs_in(std::slice::from_ref(&onde));
+        state.scan_with(achados.clone());
+        assert!(matches!(state.summary, Some(Ok(_))));
+        let escolhida = state.chosen.clone().unwrap();
+        let data = fs::metadata(&escolhida).unwrap().modified().unwrap();
+        // O texto muda por baixo, com a mesma data: o resumo é o guardado.
+        fs::write(&escolhida, "<PathOfBuilding2><Build").unwrap();
+        fs::File::options().write(true).open(&escolhida).unwrap().set_modified(data).unwrap();
+        state.scan_with(achados.clone());
+        assert!(matches!(state.summary, Some(Ok(_))), "mesma data: não releu");
+        // Salva de novo (outra data): relê.
+        fs::File::options().write(true).open(&escolhida).unwrap().set_modified(data + Duration::from_secs(5)).unwrap();
+        state.scan_with(achados);
+        assert_eq!(state.summary, Some(Err(Problem::Parse(BuildError::NotXml))));
     }
 
     #[test]

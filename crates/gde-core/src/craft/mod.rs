@@ -2172,7 +2172,8 @@ pub fn index() -> CraftIndex {
 /// uma classe por vez. Quem chama guarda o resultado.
 pub fn class_data(slug: &str) -> Option<CraftClassData> {
     let (_, texto) = CLASSES.iter().find(|(nome, _)| *nome == slug)?;
-    let mut data: CraftClassData = serde_json::from_str(texto).ok()?;
+    let texto = without_filler(texto);
+    let mut data: CraftClassData = serde_json::from_str(&texto).ok()?;
     // O tipo de cada linha é calculado uma vez aqui: a pool, o tier e as chances (4.000 sorteios) o pedem muito.
     for linha in rows_mut(&mut data) {
         linha.kind = type_of(linha);
@@ -2183,6 +2184,18 @@ pub fn class_data(slug: &str) -> Option<CraftClassData> {
         linha.generic = generico;
     }
     Some(data)
+}
+
+/// O `ㅤ` (U+3164, o "preenchimento" invisível do coreano) que o poe2db põe em alguns textos em português (no começo de
+/// uma linha de runa, depois de uma quebra de linha), fora. Na tela ele não aparece, mas o desenho do texto ia buscar uma
+/// fonte coreana do sistema só para ele (a Malgun Gothic, no Windows: medido em 10/12/2026).
+fn without_filler(texto: &str) -> std::borrow::Cow<'_, str> {
+    const FILLER: char = '\u{3164}';
+    if texto.contains(FILLER) {
+        std::borrow::Cow::Owned(texto.replace(FILLER, ""))
+    } else {
+        std::borrow::Cow::Borrowed(texto)
+    }
 }
 
 /// Todas as linhas da classe: moeda, essência, profanação, Alloy e as outras fontes, nesta ordem.
@@ -2238,6 +2251,20 @@ mod testes {
 
     fn anel() -> CraftClassData {
         class_data("Rings").expect("Rings.json tem de abrir")
+    }
+
+    /// O arco tem o `ㅤ` do poe2db no texto em português de uma runa; aberto, nenhum texto o traz, e o resto fica igual.
+    #[test]
+    fn o_preenchimento_invisivel_do_poe2db_sai_dos_textos() {
+        let (_, bruto) = CLASSES.iter().find(|(nome, _)| *nome == "Bows").expect("Bows.json");
+        assert!(bruto.contains('\u{3164}'), "o arquivo de hoje tem o caractere; se o poe2db parou, o teste perde o sentido");
+        let tem = |texto: &str| texto.contains('\u{3164}');
+        let data = arco();
+        assert!(rows(&data).all(|linha| !tem(&linha.pt) && !tem(&linha.en)));
+        assert!(data.sockets.iter().all(|runa| !tem(&runa.pt) && !tem(&runa.name.pt)));
+        let runa = data.sockets.iter().find(|runa| runa.pt.starts_with("Velocidade de ataque aumentada em 50%"));
+        assert_eq!(runa.map(|r| r.pt.contains("\n")), Some(true), "a quebra de linha continua");
+        assert!(matches!(without_filler("sem nada"), std::borrow::Cow::Borrowed(_)));
     }
 
     /// Um arco novo, nível 82, como o `fresh()` do teste original.

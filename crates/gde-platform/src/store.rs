@@ -39,6 +39,12 @@ impl JsonStore {
     /// Primeiro em `<arquivo>.tmp`, depois renomeia: uma queda de energia no meio da gravação
     /// deixa o arquivo antigo inteiro em vez de um arquivo cortado.
     pub fn write<T: Serialize>(&self, data: &T) -> io::Result<()> {
+        self.write_text(data).map(drop)
+    }
+
+    /// Como [`JsonStore::write`], e devolve o texto gravado: quem precisa lembrar do que está no arquivo não precisa
+    /// lê-lo de volta.
+    pub fn write_text<T: Serialize>(&self, data: &T) -> io::Result<String> {
         let text = serde_json::to_string_pretty(data)
             .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
         let tmp = self.file.with_extension("json.tmp");
@@ -46,7 +52,8 @@ impl JsonStore {
             fs::create_dir_all(dir)?;
         }
         fs::write(&tmp, text.as_bytes())?;
-        fs::rename(&tmp, &self.file)
+        fs::rename(&tmp, &self.file)?;
+        Ok(text)
     }
 
     /// Guarda uma cópia do arquivo ao lado (`<nome>.ilegivel.json`) antes de ele ser regravado com algo trocado: o que o

@@ -195,9 +195,17 @@ impl App {
     /// Faz alguma coisa por cima do jogo, cumpre o que ela pedir e manda o que mudou aos overlays. Sem a
     /// camada de sistema não há o que fazer.
     pub(super) fn play(&mut self, act: impl FnOnce(&mut InGame, &mut dyn Platform, &Scene<'_>)) {
+        if self.act(act) {
+            self.sync_overlays();
+        }
+    }
+
+    /// O `play` sem mandar nada aos overlays, para quem ainda vai mexer em mais coisa antes. `false` sem a camada de
+    /// sistema.
+    fn act(&mut self, act: impl FnOnce(&mut InGame, &mut dyn Platform, &Scene<'_>)) -> bool {
         // Sem overlays não há onde mostrar, e o app nem olha a área de transferência; as macros, que não
         // mostram nada, seguem valendo.
-        let Some(platform) = &mut self.platform else { return };
+        let Some(platform) = &mut self.platform else { return false };
         let scene = Scene {
             now: Instant::now(),
             config: &self.config,
@@ -211,12 +219,13 @@ impl App {
         for effect in self.ingame.take_effects() {
             self.carry_out(effect);
         }
-        self.sync_overlays();
+        true
     }
 
-    /// Uma volta do relógio rápido.
+    /// Uma volta do relógio rápido. Os overlays recebem o que mudou uma vez só, no fim: até 10/12/2026 o quadro de
+    /// cada um era montado duas vezes por volta (uma no `play`, outra aqui).
     pub(super) fn quick(&mut self) {
-        self.play(|ingame, platform, scene| ingame.tick(platform, scene));
+        self.act(|ingame, platform, scene| ingame.tick(platform, scene));
         self.price_tick();
         self.card_tick();
         self.my_build.tick(Instant::now());

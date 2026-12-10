@@ -31,6 +31,7 @@ pub mod planner;
 mod pool;
 
 use std::collections::HashSet;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use iced::border::Radius;
@@ -39,7 +40,8 @@ use iced::{Background, Border, Color, Element, Length, Padding};
 
 use gde_core::craft::{self, CraftClassInfo, CraftRow, Material, ModLang, Omen};
 use gde_core::craft::bench::{self as craft_bench, Bench, MatTab, Rng, SideFilter, DEFAULT_ILVL, DEFAULT_SLUG};
-use gde_core::craft::odds::Odds;
+use gde_core::craft::odds::{self as craft_odds, Odds, Sample};
+use gde_core::craft::{CraftClassData, CraftItem, PoolGroup};
 use gde_core::craft::prices::CraftPrices;
 use gde_core::config::GameNames;
 use gde_core::data::NameKind;
@@ -265,6 +267,35 @@ pub enum Message {
     Unit(Unit),
     /// Mensagem do Planejador.
     Plan(planner::Message),
+    /// O sorteio repetido de uma escolha (a chave de `draw_key`) voltou de fora da interface: [`OddsJob::run`].
+    Sampled(String, Option<Arc<Sample>>),
+    /// A thread do sorteio nem começou: a conta é feita aqui mesmo, como antes de 10/12/2026.
+    SampleLost(String),
+}
+
+/// O sorteio repetido das Chances (Alchemy, Exalted com o Omen of Greater Exaltation) para a raiz rodar fora da
+/// interface ([`crate::net_task::blocking`]): as 4.000 tentativas levavam ~100 ms na linha da interface a cada escolha
+/// (medido no Windows em 10/12/2026, `docs/OTIMIZACAO.md`).
+#[derive(Debug)]
+pub struct OddsJob {
+    key: String,
+    item: CraftItem,
+    data: CraftClassData,
+    mat: Material,
+    omens: Vec<&'static Omen>,
+}
+
+impl OddsJob {
+    /// Sorteia (na thread de fora) e devolve a mensagem da tela.
+    pub fn run(self) -> Message {
+        let sample = craft_odds::sample(&self.item, &self.data, &self.mat, &self.omens).map(Arc::new);
+        Message::Sampled(self.key, sample)
+    }
+
+    /// A mensagem de quando a thread nem começou.
+    pub fn lost(&self) -> Message {
+        Message::SampleLost(self.key.clone())
+    }
 }
 
 impl Message {
@@ -329,6 +360,14 @@ pub struct State {
     odds: Option<(Odds, f64)>,
     /// Do que são as chances guardadas.
     odds_key: String,
+    /// O último sorteio repetido que voltou, com a chave da escolha (sem os alvos): marcar outro alvo só reconta.
+    sample: Option<(String, Arc<Sample>)>,
+    /// O sorteio que a tela espera (a chave da escolha): enquanto isso, a aba Chances diz que está contando.
+    sampling: Option<String>,
+    /// O sorteio a mandar para fora da interface, que a raiz busca em [`State::take_odds_job`].
+    odds_job: Option<OddsJob>,
+    /// A pool da aba Pool, com a chave da escolha de que ela é ([`State::refresh_pool`]).
+    pool: Option<(String, Vec<PoolGroup>, f64)>,
     /// As cotações do poe.ninja para o gasto (`None` = ainda não chegaram).
     prices: Option<CraftPrices>,
     /// Um pedido das cotações está a caminho.
@@ -377,6 +416,10 @@ impl Default for State {
             targets: HashSet::new(),
             odds: None,
             odds_key: String::new(),
+            sample: None,
+            sampling: None,
+            odds_job: None,
+            pool: None,
             prices: None,
             prices_pending: false,
             prices_due: None,
@@ -554,12 +597,27 @@ impl State {
                     }
                 };
                 self.refresh_odds();
+                self.refresh_pool();
                 return action;
+            }
+            Message::Sampled(key, sample) => {
+                self.sampled(key, sample);
+                return Action::None;
+            }
+            Message::SampleLost(key) => {
+                if self.sampling.as_deref() == Some(key.as_str()) && key == self.draw_key() {
+                    let sample = self.bench.as_ref().zip(self.selected_material()).and_then(|(bench, mat)| {
+                        craft_odds::sample(&bench.item, &bench.data, &mat, &self.omens()).map(Arc::new)
+                    });
+                    self.sampled(key, sample);
+                }
+                return Action::None;
             }
             other => other,
         };
         let action = self.handle(message, view, now);
         self.refresh_odds();
+        self.refresh_pool();
         action
     }
 
@@ -594,32 +652,117 @@ impl State {
         Action::None
     }
 
-    /// De que escolha seriam as chances agora: o item, o material e o presságio na mão e os alvos.
-    fn odds_key(&self) -> String {
-        let (Some(bench), Some(selected)) = (&self.bench, &self.selected) else { return String::new() };
+    /// De que escolha seriam as chances agora, sem os alvos: o item, o material e o presságio na mão.
+    fn draw_key(&self) -> String {
+        if self.selected.is_none() {
+            return String::new();
+        }
+        self.choice_key()
+    }
+
+    /// O item, o material na mão (ou nenhum) e os presságios: de que são as chances e a pool. Vazio sem bancada.
+    fn choice_key(&self) -> String {
+        let Some(bench) = &self.bench else { return String::new() };
         let item = &bench.item;
         // O fraturado entra na chave: o Fracturing (e o desfazer dele) muda o que o Chaos pode tirar sem trocar os
         // uids. Até 08/12/2026, depois do Ctrl+Z num Fracturing, as Chances do Chaos ficavam com o item de antes.
         let uids: Vec<(u64, bool)> = item.mods.iter().map(|m| (m.uid, m.fractured)).collect();
-        let mut targets: Vec<&String> = self.targets.iter().collect();
-        targets.sort();
+        let selected = self.selected.as_deref().unwrap_or_default();
         format!(
-            "{}|{}|{}|{:?}|{}|{uids:?}|{selected}|{:?}|{targets:?}",
+            "{}|{}|{}|{:?}|{}|{uids:?}|{selected}|{:?}",
             self.slug, item.base.name, item.ilvl, item.rarity, item.corrupted, self.omens
         )
     }
 
-    /// Refaz as chances se a escolha mudou. A Alquimia sorteia 4.000 vezes: não dá para refazer a cada desenho.
+    /// Refaz a pool da aba Pool se a escolha mudou, e só com a aba à vista: até 10/12/2026 ela era refeita a cada
+    /// desenho (as chances de cada linha e os grupos da classe inteira).
+    fn refresh_pool(&mut self) {
+        if self.pane != Pane::Pool {
+            return;
+        }
+        let key = self.choice_key();
+        if self.pool.as_ref().is_some_and(|(known, ..)| *known == key) {
+            return;
+        }
+        let mat = self.selected_material();
+        let omens = self.omens();
+        self.pool = self.bench.as_ref().map(|bench| {
+            let (groups, total) = bench.pool(mat.as_ref(), &omens);
+            (key, groups, total)
+        });
+    }
+
+    /// A pool guardada, se é a da escolha de agora.
+    fn pool_now(&self) -> Option<(&[PoolGroup], f64)> {
+        let (known, groups, total) = self.pool.as_ref()?;
+        (*known == self.choice_key()).then_some((groups.as_slice(), *total))
+    }
+
+    /// A escolha e os alvos.
+    fn odds_key(&self, draw: &str) -> String {
+        let mut targets: Vec<&String> = self.targets.iter().collect();
+        targets.sort();
+        format!("{draw}|{targets:?}")
+    }
+
+    /// Refaz as chances se a escolha mudou. A conta fechada é feita aqui; o sorteio repetido (4.000 tentativas da
+    /// Alchemy) vai para fora da interface e volta em [`Message::Sampled`]. Com o sorteio guardado, marcar outro alvo só
+    /// reconta.
     fn refresh_odds(&mut self) {
-        let key = self.odds_key();
+        let draw = self.draw_key();
+        let key = self.odds_key(&draw);
         if key == self.odds_key {
             return;
         }
-        self.odds = match (&self.bench, self.selected_material()) {
-            (Some(bench), Some(mat)) => bench.odds(&mat, &self.omens(), &self.targets),
-            _ => None,
-        };
         self.odds_key = key;
+        let (Some(bench), Some(mat)) = (&self.bench, self.selected_material()) else {
+            self.odds = None;
+            self.sampling = None;
+            return;
+        };
+        let omens = self.omens();
+        if !craft_odds::is_sampled(&mat, &omens) || craft::why_not(&bench.item, &bench.data, &mat, &omens).is_some() {
+            self.odds = bench.odds(&mat, &omens, &self.targets);
+            self.sampling = None;
+            return;
+        }
+        if let Some((known, sample)) = &self.sample {
+            if *known == draw {
+                self.odds = Some((sample.odds.clone(), sample.hit(&self.targets)));
+                self.sampling = None;
+                return;
+            }
+        }
+        self.odds = None;
+        // Os alvos mudaram com o sorteio ainda fora: ele volta e a conta usa os alvos de então.
+        if self.sampling.as_deref() == Some(draw.as_str()) {
+            return;
+        }
+        self.odds_job =
+            Some(OddsJob { key: draw.clone(), item: bench.item.clone(), data: bench.data.clone(), mat, omens });
+        self.sampling = Some(draw);
+    }
+
+    /// Um sorteio voltou: fica guardado (o jogador pode voltar a ele) e vira as chances se é o que a tela espera.
+    fn sampled(&mut self, key: String, sample: Option<Arc<Sample>>) {
+        let awaited = self.sampling.as_deref() == Some(key.as_str());
+        if awaited {
+            self.sampling = None;
+            self.odds = sample.as_ref().map(|sample| (sample.odds.clone(), sample.hit(&self.targets)));
+        }
+        if let Some(sample) = sample {
+            self.sample = Some((key, sample));
+        }
+    }
+
+    /// O sorteio que a raiz deve rodar fora da interface, se a última escolha pediu um.
+    pub fn take_odds_job(&mut self) -> Option<OddsJob> {
+        self.odds_job.take()
+    }
+
+    /// O sorteio das Chances ainda está fora: a aba diz que está contando.
+    fn counting(&self) -> bool {
+        self.sampling.is_some()
     }
 
     fn handle(&mut self, message: Message, view: GameView<'_>, now: Instant) -> Action {
@@ -768,7 +911,7 @@ impl State {
             Message::Sub(sub) => self.sub = sub,
             Message::Unit(unit) => self.unit = unit,
             // Atendidas em `update`, antes de chegar aqui.
-            Message::Prices(_) | Message::Plan(_) => {}
+            Message::Prices(_) | Message::Plan(_) | Message::Sampled(..) | Message::SampleLost(_) => {}
         }
         Action::None
     }
@@ -1389,8 +1532,15 @@ mod testes {
         GameView { data: dados(), lang: UiLang::PtBr, names }
     }
 
+    /// Manda a mensagem e, como a raiz, roda o sorteio das Chances que ela pedir (aqui mesmo, e não numa thread).
     fn manda(state: &mut State, message: Message) -> Action {
-        state.update(message, jogo(GameNames::En), Instant::now())
+        let action = state.update(message, jogo(GameNames::En), Instant::now());
+        if let Some(job) = state.take_odds_job() {
+            assert!(state.counting(), "enquanto o sorteio está fora, a aba diz que está contando");
+            let _ = state.update(job.run(), jogo(GameNames::En), Instant::now());
+            assert!(!state.counting());
+        }
+        action
     }
 
     fn bancada(state: &State) -> &Bench {
@@ -1810,6 +1960,65 @@ mod testes {
         assert!(state.targets.is_empty());
         manda(&mut state, Message::Class("Rings".into()));
         assert!(state.odds.is_none() && state.targets.is_empty(), "outra classe, outra conta");
+    }
+
+    /// A pool só é feita com a aba Pool à vista, e acompanha o material, os presságios e o item.
+    #[test]
+    fn a_pool_guardada_acompanha_a_escolha() {
+        let mut state = State::default();
+        manda(&mut state, Message::Pick("transmute".into()));
+        assert!(state.pool.is_none(), "com a aba Chances à vista, nada");
+        manda(&mut state, Message::Pane(Pane::Pool));
+        let mesma = |state: &State| {
+            let mat = state.selected_material();
+            let feita = bancada(state).pool(mat.as_ref(), &state.omens());
+            state.pool_now().map(|(groups, total)| (groups.to_vec(), total)) == Some(feita)
+        };
+        assert!(mesma(&state));
+        manda(&mut state, Message::Apply);
+        assert!(mesma(&state), "o item mudou");
+        manda(&mut state, Message::Pick("exalt".into()));
+        assert!(mesma(&state), "outro material");
+        manda(&mut state, Message::Pick("exalt".into()));
+        assert!(state.selected.is_none() && mesma(&state), "sem material");
+        let _ = state.view(cena(UiLang::PtBr, GameNames::Pt));
+    }
+
+    /// A Alquimia sorteia fora da interface: marcar outro alvo só reconta o sorteio guardado, o sorteio que volta
+    /// depois de o jogador trocar de material não vira as chances, e sem a thread a conta é feita aqui.
+    #[test]
+    fn o_sorteio_da_alquimia_sai_da_interface() {
+        let view = jogo(GameNames::En);
+        let agora = Instant::now();
+        let mut state = State::default();
+        let _ = state.update(Message::Pick("alchemy".into()), view, agora);
+        let job = state.take_odds_job().expect("a Alquimia sorteia fora");
+        assert!(state.counting() && state.odds.is_none());
+        let _ = state.view(cena(UiLang::PtBr, GameNames::Pt));
+        // Troca para a Transmutation antes de o sorteio voltar: a conta fechada vale na hora; o sorteio só fica guardado.
+        let _ = state.update(Message::Pick("transmute".into()), view, agora);
+        assert!(state.take_odds_job().is_none() && !state.counting());
+        let transmute = state.odds.clone().expect("conta fechada");
+        let _ = state.update(job.run(), view, agora);
+        assert_eq!(state.odds, Some(transmute), "o sorteio velho não muda as chances");
+        // De volta à Alquimia: vale o sorteio guardado, sem sortear de novo.
+        let _ = state.update(Message::Pick("alchemy".into()), view, agora);
+        assert!(state.take_odds_job().is_none(), "o sorteio guardado serve");
+        let alchemy = bancada(&state).materials.find("alchemy").cloned().unwrap();
+        assert_eq!(state.odds, bancada(&state).odds(&alchemy, &[], &state.targets));
+        let alvo = state.odds.as_ref().unwrap().0.families[0].key.clone();
+        let _ = state.update(Message::Target(alvo), view, agora);
+        assert!(state.take_odds_job().is_none(), "outro alvo só reconta");
+        let (_, acerto) = state.odds.clone().unwrap();
+        assert!(acerto > 0.0);
+        assert_eq!(state.odds, bancada(&state).odds(&alchemy, &[], &state.targets));
+        // Sem a thread, a conta é feita aqui.
+        let mut sem_thread = State::default();
+        let _ = sem_thread.update(Message::Pick("alchemy".into()), view, agora);
+        let job = sem_thread.take_odds_job().expect("a Alquimia sorteia fora");
+        let _ = sem_thread.update(job.lost(), view, agora);
+        assert!(!sem_thread.counting());
+        assert_eq!(sem_thread.odds, bancada(&sem_thread).odds(&alchemy, &[], &HashSet::new()));
     }
 
     /// Desfazer um Fracturing não muda os uids, mas muda o que o Chaos pode tirar: as chances são refeitas. Até

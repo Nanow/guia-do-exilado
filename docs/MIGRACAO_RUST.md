@@ -392,7 +392,8 @@ instalado. Falta tudo o que só o jogo mostra: passo 8 e [TESTES_PENDENTES.md](T
   idioma do teclado trocou. Lido o processo parado: todas as threads com janela estavam na mesma mensagem
   (`WM_INPUTLANGCHANGEREQUEST`), esperando a do `wgpu_hal::gles::wgl`, que cria uma janela escondida só para conhecer o
   OpenGL e fica parada num canal, sem nunca atender o Windows. O iced pede ao wgpu todas as interfaces; o
-  `prepare_process` do Windows agora define `WGPU_BACKEND=vulkan,dx12` (`gde-platform/src/windows/environment.rs`),
+  `prepare_process` do Windows agora define `WGPU_BACKEND=vulkan,dx12` (desde 10/12/2026, só `dx12`: OTIMIZACAO.md,
+  "Anotado em 10/12/2026"; `gde-platform/src/windows/environment.rs`),
   menos quando o jogador já definiu a variável. Sem Vulkan e sem DirectX 12, o iced cai para o tiny-skia. Os overlays
   herdam a variável do app. Reproduzido no mesmo dia, mandando `WM_INPUTLANGCHANGEREQUEST` (outro layout) à janela do
   Guia de depuração: com `WGPU_BACKEND=vulkan,dx12,gl` ele trava na hora, sem o `gl` não.

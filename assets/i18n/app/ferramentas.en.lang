@@ -49,6 +49,7 @@ craft.odds.tries = On average, {n} uses (starting over from the same item)
 craft.odds.within = in {n} uses: {p}
 craft.odds.never = No target can roll with this material on this item.
 craft.odds.clear = Clear targets
+craft.odds.counting = Rolling 4,000 times to estimate the odds…
 craft.odds.none = This material doesn't roll a new modifier from the pool: there are no odds to show.
 # The currency tab of the bench follows the game language (02/12/2026, merge).
 craft.tab.currencies = {game:Currencies}

@@ -153,17 +153,23 @@ impl Sort {
 
 /// Põe as linhas na ordem pedida. Sem valor, o Exalted conta como 0 e a variação fica por último.
 pub fn sort_rows(rows: &mut [&Row], sort: Sort) {
+    // Pelo nome, cada nome vai para minúsculas uma vez só (as duas ordens são estáveis: empate fica como estava). Até
+    // 10/12/2026 a comparação fazia as minúsculas dos dois lados a cada par, a cada desenho da tabela.
+    if sort.key == SortKey::Name {
+        if sort.desc {
+            rows.sort_by_cached_key(|row| std::cmp::Reverse(row.name.to_lowercase()));
+        } else {
+            rows.sort_by_cached_key(|row| row.name.to_lowercase());
+        }
+        return;
+    }
     let number = |row: &Row| match sort.key {
         SortKey::Div | SortKey::Name => row.div,
         SortKey::Ex => row.ex.unwrap_or(0.0),
         SortKey::Change => row.change.unwrap_or(f64::NEG_INFINITY),
     };
     rows.sort_by(|a, b| {
-        let order = if sort.key == SortKey::Name {
-            a.name.to_lowercase().cmp(&b.name.to_lowercase())
-        } else {
-            number(a).total_cmp(&number(b))
-        };
+        let order = number(a).total_cmp(&number(b));
         if sort.desc {
             order.reverse()
         } else {
@@ -218,10 +224,20 @@ pub fn visible<'a>(
         }
     };
     if !query.is_empty() {
-        rows.retain(|row| row.name.to_lowercase().contains(&query) || localized(&row.name).to_lowercase().contains(&query));
+        rows.retain(|row| contains_folded(&row.name, &query) || contains_folded(&localized(&row.name), &query));
     }
     sort_rows(&mut rows, sort);
     rows
+}
+
+/// `text` em minúsculas contém `lower` (já em minúsculas)? Com o texto todo em ASCII (os nomes em inglês), sem criar
+/// outro texto: a busca da Economia passa por todas as linhas carregadas a cada desenho.
+fn contains_folded(text: &str, lower: &str) -> bool {
+    if !text.is_ascii() || !lower.is_ascii() {
+        return text.to_lowercase().contains(lower);
+    }
+    let (text, lower) = (text.as_bytes(), lower.as_bytes());
+    lower.is_empty() || text.windows(lower.len()).any(|window| window.eq_ignore_ascii_case(lower))
 }
 
 /// As categorias que a vista precisa: as moedas sempre (cotações e conversor), mais a da vista ou as dos favoritos.
@@ -504,6 +520,32 @@ mod tests {
         assert_eq!(ids(Sort::default().click(SortKey::Name)), "bac", "nome: de A a Z, sem diferença de maiúsculas");
         assert_eq!(ids(Sort::default().click(SortKey::Ex)), "acb", "sem Exalted conta 0");
         assert_eq!(ids(Sort::default().click(SortKey::Change)), "cab", "sem variação vai para o fim");
+        // Nome de Z a A, e o empate (mesmo nome, outra caixa) fica na ordem em que estava, nos dois sentidos.
+        let d = row("Currency", "d", "ALFA", 0.5, None, None);
+        let nomes = |desc: bool| {
+            let mut rows = vec![&a, &b, &c, &d];
+            sort_rows(&mut rows, Sort { key: SortKey::Name, desc });
+            rows.iter().map(|r| r.id.as_str()).collect::<String>()
+        };
+        assert_eq!(nomes(false), "bdac");
+        assert_eq!(nomes(true), "cabd");
+    }
+
+    /// A busca sem diferença de maiúsculas, com e sem acento, dá o mesmo que pôr tudo em minúsculas.
+    #[test]
+    fn a_busca_ignora_maiusculas() {
+        for (texto, busca) in [
+            ("Divine Orb", "divine"),
+            ("Divine Orb", "ne o"),
+            ("Divine Orb", "orbs"),
+            ("Orbe Divino", "orbe d"),
+            ("Pedra Élfica", "élf"),
+            ("Pedra Élfica", "elf"),
+            ("Chaos", ""),
+            ("", "a"),
+        ] {
+            assert_eq!(contains_folded(texto, busca), texto.to_lowercase().contains(busca), "{texto} / {busca}");
+        }
     }
 
     #[test]

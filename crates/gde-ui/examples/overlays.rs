@@ -8,10 +8,12 @@
 //! GDE_SEGUNDOS=30 cargo run -p gde-ui --example overlays -- janela  # fica 30 s à vista (o padrão é 10)
 //! GDE_MENU=1 cargo run -p gde-ui --example overlays -- janela       # com o menu de macros no meio da tela
 //! GDE_CARD=1 cargo run -p gde-ui --example overlays -- janela       # com o card da "Minha build", para arrastar
+//! GDE_ALARME=20 cargo run -p gde-ui --example overlays -- janela    # com o widget de alarme, que toca em 20 s
 //! ```
 //!
 //! O card (`GDE_CARD`) usa a build de exemplo das capturas, na etapa do nível 20, e nasce à esquerda da tela; o processo
-//! conta no terminal onde ele foi solto (`WidgetMoved`).
+//! conta no terminal onde ele foi solto (`WidgetMoved`). O alarme (`GDE_ALARME`, os segundos até tocar; sem número, 10
+//! minutos) nasce no canto de fábrica, conta o tempo a cada segundo, como no app, e toca sem som.
 //!
 //! O ponto e o tamanho são os do monitor em pixels de verdade, como o Windows os dá a um programa que enxerga a escala
 //! de cada monitor (no PowerShell, `[System.Windows.Forms.Screen]::AllScreens` dá outros números acima de 100%).
@@ -29,7 +31,6 @@ use gde_core::overlay::{Point, Screen};
 use gde_core::UiLang;
 use gde_platform::DebugLog;
 use gde_ui::overlays::process::Process;
-use gde_ui::overlays::widget::WidgetsFrame;
 use gde_ui::overlays::{Engine, HudFrame, MacroFrame, MenuFrame, Overlays, Spot};
 use gde_ui::tools_desk::{BuildParts, Desk};
 
@@ -43,7 +44,7 @@ fn main() {
     let mut args = std::env::args().skip(1);
     let engine = Engine::from_arg(args.next().as_deref());
     let screen = args.next().and_then(|text| screen_of(&text)).unwrap_or(Screen::new(1920, 1080));
-    let seconds = std::env::var("GDE_SEGUNDOS").ok().and_then(|text| text.parse().ok()).unwrap_or(10);
+    let seconds: u32 = std::env::var("GDE_SEGUNDOS").ok().and_then(|text| text.parse().ok()).unwrap_or(10);
 
     let dir = std::env::temp_dir().join(format!("gde-exemplo-overlays-{}", std::process::id()));
     let log = DebugLog::new(&dir);
@@ -71,14 +72,26 @@ fn main() {
             spot: Spot { monitor: String::new(), screen, scale: 1.0, cursor },
         })
     });
-    let card = std::env::var_os("GDE_CARD").is_some().then(|| card_frame(&dir, screen));
+    let config = gde_core::config::prepare(None, UiLang::PtBr).config;
+    let parts = if std::env::var_os("GDE_CARD").is_some() { card_parts(&dir) } else { BuildParts::default() };
+    let mut desk = Desk::open(dir.join("ferramentas"));
+    if let Some(text) = std::env::var_os("GDE_ALARME") {
+        let ring_in = text.to_str().and_then(|text| text.parse::<f64>().ok()).unwrap_or(600.0);
+        desk.tools.sound = false;
+        let id = desk.id(0.0);
+        desk.change(|tools| tools.add_alarm(ring_in * 1000.0, "Teste de arrasto", 0.0, id));
+    }
+    let widgets = parts.card.is_some() || !desk.tools.alarms.is_empty();
     for segundo in 0..seconds {
         process.hud(Some(frame.clone()));
         if segundo == 0 && menu.is_some() {
             process.menu(menu.clone());
         }
-        if card.is_some() {
-            process.widgets(card.clone());
+        if widgets {
+            // O relógio do alarme anda um segundo por volta, e o retrato vai de novo, como o app faz com o tempo correndo.
+            let now = f64::from(segundo) * 1000.0;
+            desk.tick(now);
+            process.widgets(desk.frame(&config, "", screen, true, now, parts.clone()));
         }
         process.watch();
         std::thread::sleep(Duration::from_secs(1));
@@ -86,7 +99,7 @@ fn main() {
     if menu.is_some() {
         process.menu(None);
     }
-    if card.is_some() {
+    if widgets {
         process.widgets(None);
     }
     process.hud(None);
@@ -97,17 +110,18 @@ fn main() {
     }
 }
 
-/// O retrato dos widgets com o card da "Minha build": a build de exemplo das capturas (a do exemplo `ferramentas`), na
+/// O card da "Minha build" para o retrato dos widgets: a build de exemplo das capturas (a do exemplo `ferramentas`), na
 /// etapa do nível 20.
-fn card_frame(dir: &std::path::Path, screen: Screen) -> WidgetsFrame {
+fn card_parts(dir: &std::path::Path) -> BuildParts {
     let data = gde_core::GameData::load().expect("os dados embutidos");
     let mut config = gde_core::config::prepare(None, UiLang::PtBr).config;
     let mut builds = gde_ui::follow_desk::FollowDesk::open(&dir.join("minha-build"), &data);
     let source = gde_core::follow::Source { kind: gde_core::follow::SourceKind::Pobbin, url: String::new() };
     config.follow.active_id = builds.import(SAMPLE, source, None, 0.0).expect("a build de exemplo entra");
     builds.toggle(&config);
-    let parts = BuildParts { card: builds.card(&config, Some(20), &data), notice: None };
-    Desk::open(dir.join("ferramentas")).frame(&config, "", screen, true, 0.0, parts).expect("o card está à vista")
+    let card = builds.card(&config, Some(20), &data);
+    assert!(card.is_some(), "o card está à vista");
+    BuildParts { card, notice: None }
 }
 
 /// `1920x1080` (a tela começa no canto da área de trabalho) ou `1920x1080@-1920,148` (começa nesse ponto).

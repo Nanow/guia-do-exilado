@@ -19,8 +19,10 @@ bar. On Windows the drag no longer stops when the mouse leaves the overlay.*
 
 Conferido no Windows sem o jogo, com o exemplo `overlays` (`GDE_CARD=1`) e o mouse movido por um script, com outro
 programa na frente: o card e o HUD andaram exatamente o que o mouse andou, aos poucos e num salto só (o mouse já longe
-deles), pararam na borda da tela, o lugar novo foi contado ao soltar e a janela da frente não mudou. O alarme e a nota
-usam o mesmo caminho do card, mas não foram arrastados à mão. Um detalhe que ficou: apertar
+deles), pararam na borda da tela, o lugar novo foi contado ao soltar e a janela da frente não mudou. O widget de alarme
+passou pelo mesmo teste (`GDE_ALARME`, que põe um alarme no exemplo): quatro arrastos, com ele rodando e tocando e o tempo
+correndo no meio do arrasto, todos iguais ao mouse, presos à borda e contados ao soltar. A nota usa o mesmo caminho, mas
+não foi arrastada. Um detalhe que ficou: apertar
 de novo **no mesmo pixel** em que o overlay foi solto, sem mexer o mouse, não pega (a biblioteca de janelas não avisa um
 movimento para a mesma posição dentro da janela, e o overlay andou junto); mexendo um pixel, pega. **Não testado com o
 jogo, nem no Linux** (lá o arrasto continua pelo mouse que chega à janela; só o cabeçalho mudou).

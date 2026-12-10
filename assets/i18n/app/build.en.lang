@@ -145,33 +145,39 @@ follow.lib.manual = The Guide can't read this guide on its own. To follow the bu
 # ── the card (Alt+B) ──
 follow.card.title = {name}
 follow.position = Stage {n} of {total}
-follow.yourLevel = Your level: {n}
-follow.here = You are here
-follow.backHere = Back to my level
+follow.you = you
+follow.backTo = Back to my level ({stage})
+follow.bar.level = your level {n}
+follow.bar.next = {stage} at level {n}
 follow.stageN = Stage {n}
-follow.levels = Levels {from} to {to}
-follow.levelFrom = From level {from}
+follow.levels = levels {from} to {to}
+follow.levelFrom = from level {from}
 follow.gems = {game:Gems}
 follow.groups = {n} groups
+follow.groups.one = 1 group
 follow.new = new
 follow.off = off
-follow.removed = Out: {gems}
+follow.out = Out:
 follow.tree = {game:Passive skill points}
-follow.points.total = {n} total
-follow.points.added = +{n} this stage ({total} total)
+follow.points.plus = +{n} {game:passive skill points} this stage
+follow.points.plus.one = +1 {game:passive skill point} this stage
+follow.points.all = {n} {game:passive skill points} in total
+follow.points.all.one = 1 {game:passive skill point} in total
 follow.items = Items
+follow.items.hover = hover to see the stats
 follow.item.unnamed = Unnamed
-follow.notes = Notes
 follow.next = Next stage
-follow.next.at = Next stage at level {n}
+follow.next.box = Next stage · level {n}
 follow.next.gems = +{n} {game:gems}
-follow.next.points = +{n} points
-follow.foot = {key} closes · click a gem's name to copy it
+follow.next.points = +{n} {game:passive skill points}
+follow.next.points.one = +1 {game:passive skill point}
+follow.foot = closes · click a gem's name to copy it
 
 # ── the new-stage notice ──
-follow.notice.title = Level {n}: {stage}
-follow.notice.newSkill = {gem} (new)
-follow.notice.key = {key} opens the card
+follow.notice.eyebrow = Level {n} · new stage
+follow.notice.more = and {n} more groups change: the card shows them all
+follow.notice.more.one = and 1 more group changes: the card shows it
+follow.notice.key = opens the card
 
 # ── Settings › PoB2 ──
 settings.hk.followBuild = My build card

@@ -14,7 +14,13 @@ use crate::widgets::Touch;
 /// base; o mágico, que traz a base no meio do nome, pela base conhecida dentro dele. `None` quando o app não tem a
 /// figura: a tela mostra só o nome.
 pub(crate) fn item_icon(data: &GameData, name: &str, base: &str, rarity: &str) -> Option<image::Handle> {
-    let by = |english: &str| crate::game_icons::by_name(&data.icons, english);
+    item_icon_path(data, name, base, rarity).and_then(|path| crate::game_icons::by_path(&path))
+}
+
+/// O caminho da figura do item no `icons.json`, achado como em [`item_icon`]: é o que atravessa até o processo dos
+/// overlays (o card da "Minha build"), que não carrega os dados.
+pub(crate) fn item_icon_path(data: &GameData, name: &str, base: &str, rarity: &str) -> Option<String> {
+    let by = |english: &str| crate::game_icons::path_by_name(&data.icons, english);
     let unique = rarity.eq_ignore_ascii_case("unique") || rarity.eq_ignore_ascii_case("relic");
     let rare = rarity.eq_ignore_ascii_case("rare");
     unique

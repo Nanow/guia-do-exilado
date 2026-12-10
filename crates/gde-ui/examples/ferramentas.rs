@@ -113,7 +113,7 @@ fn main() {
         builds.toggle(&config);
         builds.level(Some(12), &config, Instant::now());
         builds.level(Some(13), &config, Instant::now());
-        let parts = gde_ui::tools_desk::BuildParts { card: builds.card(&config, Some(20)), notice: builds.notice(&config) };
+        let parts = gde_ui::tools_desk::BuildParts { card: builds.card(&config, Some(20), &data), notice: builds.notice(&config) };
         let frame: WidgetsFrame = desk.frame(&config, "DP-1", screen, true, T0, parts).expect("há o que mostrar");
         for kind in [WidgetKind::Alarm, WidgetKind::Note, WidgetKind::Build, WidgetKind::Notice] {
             let zoom = frame.zoom(kind) as f32;

@@ -128,4 +128,4 @@ Como funciona: [funcionalidades/comparador.md](funcionalidades/comparador.md).
   jogador.
 - **O atualizador nunca rodou de ponta a ponta:** a 0.7.0 e a 0.8.0 têm AppImage, mas ninguém abriu o AppImage da 0.7.0
   para ver se ele acha a 0.8.0, baixa, confere e se troca. No Windows, a 0.9.0 é a primeira com `.exe`, e da 0.9.1
-  à 0.9.8, as primeiras que ela pode baixar: a troca ainda não foi vista.
+  à 0.9.9, as primeiras que ela pode baixar: a troca ainda não foi vista.

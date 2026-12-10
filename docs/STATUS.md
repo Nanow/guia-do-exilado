@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Última atualização: 10/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.8** (10/12/2026: tag `v0.9.8`,
+Última atualização: 10/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.9** (10/12/2026: tag `v0.9.9`,
 Release pelo `release.yml`; a primeira com o Windows foi a 0.9.0, em 06/12/2026, e a primeira do app em Rust, a 0.7.0, em
 03/12/2026).
 
@@ -27,7 +27,8 @@ próprio, listado em "Onde está cada coisa".
    ignorados; os do Linux não rodam lá) e o clippy limpo (05/12/2026); em 08/12/2026, 1.513 passando (3 ignorados) e o
    clippy limpo; em 09/12/2026, depois da revisão da arquitetura, 1.586 passando (3 ignorados) e o clippy
    limpo, e na 0.9.7, 1.588 (3 ignorados). Na 0.9.8, com a aba PoB2 em bancada e a "Minha build", 1.665
-   passando (4 ignorados) e o clippy limpo.
+   passando (4 ignorados) e o clippy limpo; na 0.9.9, depois das melhorias de desempenho, 1.682 (4
+   ignorados).
    **No GitHub, em 06/12/2026:** os workflows "Linux" e "Windows" passaram no `main` (clippy, testes e os pacotes; a
    primeira vez da camada do Windows compilada e testada num Linux, e a primeira do `windows.yml`), e de novo na tag
    `v0.9.0`.
@@ -111,14 +112,14 @@ formato das telas ficou escrito. A CI por PR foi proposta e recusada. Detalhes e
   0.9.7 ([releases/v0.9.7.md](releases/v0.9.7.md)). A cada PoB2 novo: os testes `de_verdade` do `gde-pob` com ele, e a
   versão em `comparator::TESTED`.
 - **Desempenho no Windows** (medido em 10/12/2026, na 0.9.8, sem o jogo e só numa placa NVIDIA): os números e onze pontos
-  a melhorar em [OTIMIZACAO.md](OTIMIZACAO.md) ("Anotado em 10/12/2026"). Feitos no mesmo dia (o ramo
-  `desempenho-windows`, no main por PR): o desenho só pelo DirectX 12, as capas das Builds no tamanho de uso, as
+  a melhorar em [OTIMIZACAO.md](OTIMIZACAO.md) ("Anotado em 10/12/2026"). Feitos no mesmo dia (no main pelos PRs
+  #81 e #82, e na 0.9.9): o desenho só pelo DirectX 12, as capas das Builds no tamanho de uso, as
   chances da Alquimia fora da janela, a janela de preço mais leve, menos disco na linha da janela, as fontes chinesas e
   japonesas que não abrem mais e os menores; o antes e o depois estão lá. **Ficaram de fora:** a janela principal num
   processo à parte (a memória que o driver segura depois de fechar), relatar a sobra ao iced/wgpu, a primeira procura das
   builds do PoB2 fora da janela, a lista virtual da Economia e encolher as figuras no `gde-importar` (o WebP sem perda sai
   maior). Falta conferir o DirectX 12 numa placa AMD e numa Intel, e tudo com o jogo
-  ([releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md)).
+  ([releases/v0.9.9.md](releases/v0.9.9.md)).
 - Profit Calculator (hoje "em breve" em Ferramentas), o resto do Craft e as próximas fases da checagem de preço.
 
 ## Onde está cada coisa

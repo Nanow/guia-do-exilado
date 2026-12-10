@@ -25,6 +25,21 @@ de novo **no mesmo pixel** em que o overlay foi solto, sem mexer o mouse, não p
 movimento para a mesma posição dentro da janela, e o overlay andou junto); mexendo um pixel, pega. **Não testado com o
 jogo, nem no Linux** (lá o arrasto continua pelo mouse que chega à janela; só o cabeçalho mudou).
 
+## O card da Minha build com tudo aberto
+
+- **Com tudo aberto (Abrir todos, as notas), o topo do card (`Alt+B`) não sumia mais da tela.** A janela do overlay
+  não passa da altura da tela, e o conteúdo mais alto que ela era cortado em cima: o nome da build, o X e o cabeçalho
+  por onde ele se arrasta ficavam fora de alcance. Agora o cabeçalho fica sempre à vista e o resto **rola por dentro**,
+  com a roda do mouse, como na janela de preço.
+- Fechado ou com pouca coisa aberta, nada muda: sem o que rolar, só os botões recebem clique e o resto passa para o jogo.
+
+*With everything expanded, the `Alt+B` build card no longer loses its top off the screen: the header stays visible and
+the rest scrolls inside the card with the mouse wheel.*
+
+Conferido por teste, sem janela (um card de 12 grupos de 5 suportes, 10 itens e as notas abertas numa tela de 1080p:
+antes passava da tela, agora cabe e a rolagem recebe o mouse). **Não testado com o jogo**, nem a roda do mouse por
+cima do jogo no Windows e no Linux.
+
 ## A janela volta onde estava
 
 - **Fechar a janela (o X, que deixa o Guia na bandeja) e abrir de novo traz a janela no mesmo lugar e do mesmo

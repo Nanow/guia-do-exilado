@@ -194,9 +194,15 @@ impl Overlay {
         round(self.base_height() * self.zoom(screen, user))
     }
 
+    /// A altura mais alta que este overlay pode ter nesta tela: ela menos a folga. Conteúdo mais alto que isso é cortado,
+    /// então quem pode passar dela (o card da "Minha build" com tudo aberto) rola por dentro.
+    pub const fn max_height(self, screen: Screen) -> i32 {
+        screen.height - self.vertical_margin()
+    }
+
     /// A altura final: o que o conteúdo pediu, sem passar da tela.
     pub fn fit_height(self, screen: Screen, content_height: i32) -> i32 {
-        content_height.min(screen.height - self.vertical_margin()).max(1)
+        content_height.min(self.max_height(screen)).max(1)
     }
 
     /// Onde este overlay aparece, dado o cursor e a altura que o conteúdo pediu.

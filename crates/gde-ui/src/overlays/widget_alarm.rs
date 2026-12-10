@@ -49,6 +49,9 @@ pub(super) fn card<'a>(content: impl Into<Element<'a, Message>>, edge: Color) ->
         .into()
 }
 
+/// A altura do cabeçalho de um widget, em pixels de uma tela de 1080p (a régua do [`u`]).
+pub(super) const HEAD: f32 = 36.0;
+
 /// Ícone, título e fechar, numa linha só. A linha toda, menos o fechar, arrasta o widget, como a barra de título de uma
 /// janela (até 10/12/2026 era uma alça à esquerda, como a do HUD).
 pub(super) fn head<'a>(theme: Theme, icon: Icon, title: String, close: Message) -> Element<'a, Message> {
@@ -71,7 +74,7 @@ pub(super) fn head<'a>(theme: Theme, icon: Icon, title: String, close: Message) 
     let close = widgets::ghost_btn(theme, Icon::Hide, u(15.0), Size::new(u(36.0), u(32.0)), tk::MUTED, Some(close));
     row![bar, measure::hit(close)]
         .spacing(u(10.0))
-        .height(Length::Fixed(u(36.0)))
+        .height(Length::Fixed(u(HEAD)))
         .padding(Padding { right: u(4.0), ..Padding::ZERO })
         .align_y(iced::Alignment::Center)
         .into()

@@ -4,6 +4,27 @@ Notas do que já está no código mas ainda não saiu numa versão. Quando o man
 
 Depois da [0.9.10](v0.9.10.md):
 
+## Os overlays se arrastam como uma janela
+
+- **O HUD, o card da Minha build (`Alt+B`) e os widgets de alarme e de notas se arrastam pelo cabeçalho inteiro**
+  (qualquer ponto dele, menos o X), como uma janela pela barra de título. A alça à esquerda saiu de todos. Em
+  Configurações › Campanha, a dica da posição do HUD diz isso.
+- **No Windows o arrasto não para mais quando o mouse sai do overlay.** Lá só a janela da frente (o jogo) pode prender o
+  mouse, então o overlay só recebia o movimento enquanto o mouse estava em cima dele: num arrasto normal o card mal saía
+  do lugar. Agora, durante o arrasto, o processo dos overlays pergunta ao Windows onde o mouse está e se o botão continua
+  apertado (as mesmas perguntas pontuais que os atalhos já fazem), e o overlay vai junto até soltar.
+
+*The HUD, the `Alt+B` build card and the alarm and notes widgets now drag by their whole header, like a window title
+bar. On Windows the drag no longer stops when the mouse leaves the overlay.*
+
+Conferido no Windows sem o jogo, com o exemplo `overlays` (`GDE_CARD=1`) e o mouse movido por um script, com outro
+programa na frente: o card e o HUD andaram exatamente o que o mouse andou, aos poucos e num salto só (o mouse já longe
+deles), pararam na borda da tela, o lugar novo foi contado ao soltar e a janela da frente não mudou. O alarme e a nota
+usam o mesmo caminho do card, mas não foram arrastados à mão. Um detalhe que ficou: apertar
+de novo **no mesmo pixel** em que o overlay foi solto, sem mexer o mouse, não pega (a biblioteca de janelas não avisa um
+movimento para a mesma posição dentro da janela, e o overlay andou junto); mexendo um pixel, pega. **Não testado com o
+jogo, nem no Linux** (lá o arrasto continua pelo mouse que chega à janela; só o cabeçalho mudou).
+
 ## A janela volta onde estava
 
 - **Fechar a janela (o X, que deixa o Guia na bandeja) e abrir de novo traz a janela no mesmo lugar e do mesmo

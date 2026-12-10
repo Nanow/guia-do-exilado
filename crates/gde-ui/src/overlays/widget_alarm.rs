@@ -2,9 +2,9 @@
 //!
 //! O nome, o tempo que falta e os botões (pausar, repetir, tirar), numa linha só, com a barra fina embaixo.
 //! Tocando, vira um bloco na cor de aviso com "Tempo encerrado", o nome e dois botões de verdade (dispensar e
-//! repetir). Arrasta-se pela alça, à esquerda, como no HUD; o X fecha até o próximo alarme. Só a alça e os
-//! botões recebem clique: o resto do cartão deixa o clique passar para o jogo. Desenho do canvas "Overlays —
-//! redesenho" (03/12/2026).
+//! repetir). Arrasta-se pelo cabeçalho, como uma janela pela barra de título (até 10/12/2026, por uma alça à
+//! esquerda); o X fecha até o próximo alarme. Só o cabeçalho e os botões recebem clique: o resto do cartão deixa o
+//! clique passar para o jogo. Desenho do canvas "Overlays — redesenho" (03/12/2026).
 
 use iced::border::Radius;
 use iced::widget::{button, column, container, mouse_area, row, stack, text, Column, Row, Space};
@@ -49,32 +49,32 @@ pub(super) fn card<'a>(content: impl Into<Element<'a, Message>>, edge: Color) ->
         .into()
 }
 
-/// Alça, ícone, título e fechar, numa linha só — como a cabeça do HUD, com a alça à esquerda.
+/// Ícone, título e fechar, numa linha só. A linha toda, menos o fechar, arrasta o widget, como a barra de título de uma
+/// janela (até 10/12/2026 era uma alça à esquerda, como a do HUD).
 pub(super) fn head<'a>(theme: Theme, icon: Icon, title: String, close: Message) -> Element<'a, Message> {
-    let grip = container(widgets::glyph(theme, Icon::Grip, u(16.0), tk::MUTED))
-        .height(Length::Fill)
-        .align_y(iced::alignment::Vertical::Center);
-    let grip = measure::hit(mouse_area(grip).on_press(Message::Grab).interaction(iced::mouse::Interaction::Grab));
-    let close = widgets::ghost_btn(theme, Icon::Hide, u(15.0), Size::new(u(36.0), u(32.0)), tk::MUTED, Some(close));
-    row![
-        grip,
-        widgets::glyph(theme, icon, u(17.0), tk::COPPER_2),
-        container(
-            text(tk::spaced(&title.to_uppercase()))
-                .font(tk::title_font())
-                .size(theme.fs(Fs::Xs))
-                .color(tk::COPPER_2)
-                .wrapping(text::Wrapping::None),
-        )
+    let title = container(
+        text(tk::spaced(&title.to_uppercase()))
+            .font(tk::title_font())
+            .size(theme.fs(Fs::Xs))
+            .color(tk::COPPER_2)
+            .wrapping(text::Wrapping::None),
+    )
+    .width(Length::Fill)
+    .clip(true);
+    // A faixa que arrasta, com o recuo da esquerda dentro dela: pegar rente à borda também arrasta.
+    let bar = container(row![widgets::glyph(theme, icon, u(17.0), tk::COPPER_2), title].spacing(u(10.0)).align_y(iced::Alignment::Center))
         .width(Length::Fill)
-        .clip(true),
-        measure::hit(close),
-    ]
-    .spacing(u(10.0))
-    .height(Length::Fixed(u(36.0)))
-    .padding(Padding { left: u(14.0), right: u(4.0), ..Padding::ZERO })
-    .align_y(iced::Alignment::Center)
-    .into()
+        .height(Length::Fill)
+        .padding(Padding { left: u(14.0), ..Padding::ZERO })
+        .align_y(iced::alignment::Vertical::Center);
+    let bar = measure::hit(mouse_area(bar).on_press(Message::Grab).interaction(iced::mouse::Interaction::Grab));
+    let close = widgets::ghost_btn(theme, Icon::Hide, u(15.0), Size::new(u(36.0), u(32.0)), tk::MUTED, Some(close));
+    row![bar, measure::hit(close)]
+        .spacing(u(10.0))
+        .height(Length::Fixed(u(36.0)))
+        .padding(Padding { right: u(4.0), ..Padding::ZERO })
+        .align_y(iced::Alignment::Center)
+        .into()
 }
 
 /// Uma barra de progresso de 0 a 100, fina.

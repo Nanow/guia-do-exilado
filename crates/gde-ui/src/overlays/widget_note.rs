@@ -2,8 +2,8 @@
 //!
 //! O título, o progresso (`1/4`) e o soltar na mesma linha, a barra fina embaixo, o texto e os objetivos de
 //! cada nota fixada; um clique no círculo marca o objetivo, que fica riscado; o X de cada nota a solta do jogo,
-//! e o X de cima solta todas. Só a alça e os botões recebem clique. Desenho do canvas "Overlays — redesenho"
-//! (03/12/2026).
+//! e o X de cima solta todas. Arrasta-se pelo cabeçalho, como uma janela pela barra de título. Só o cabeçalho e os
+//! botões recebem clique. Desenho do canvas "Overlays — redesenho" (03/12/2026).
 
 use iced::border::Radius;
 use iced::widget::{button, column, container, rich_text, row, span, text, Column, Space};

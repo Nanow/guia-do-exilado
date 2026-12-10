@@ -1,8 +1,16 @@
-//! A janela de cada widget: onde fica, com que altura e o arrasto pela alça.
+//! A janela de cada widget: onde fica, com que altura e o arrasto pelo cabeçalho.
 //!
 //! Como a do HUD ([`super::stage`]), ela não fala com o compositor: devolve uma lista de [`Step`] e se testa
 //! sem Wayland. A diferença é o lugar: o widget guarda o canto **de cima** (o `widgets.json` do app em Electron), e
 //! a altura cresce para baixo. Ancorado embaixo, como os outros, o lugar vai antes do tamanho.
+//!
+//! O arrasto tem duas contas. No Linux o mouse chega pela janela, **relativo a ela**, que está andando ([`pointer`]).
+//! No Windows a janela só recebe o mouse enquanto ele está em cima dela: o jogo está na frente, e o Windows só deixa a
+//! janela da frente prender o mouse. Ao sair do card, o arrasto acabava. Lá o motor pergunta ao sistema onde o mouse
+//! está na tela, e o widget segue o mouse como uma janela comum pela barra de título ([`follow`]).
+//!
+//! [`pointer`]: WidgetWindow::pointer
+//! [`follow`]: WidgetWindow::follow
 
 use iced::window;
 
@@ -21,8 +29,11 @@ const DRAG_SETTLE: u8 = 2;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 struct Drag {
+    /// Onde a mão pegou, em pixels da superfície ([`WidgetWindow::pointer`]).
     grab: Option<(f64, f64)>,
     settling: u8,
+    /// Onde a mão segura o widget, contado do canto de cima: o mouse na tela menos o canto ([`WidgetWindow::follow`]).
+    hold: Option<Point>,
     moved: bool,
 }
 
@@ -191,6 +202,28 @@ impl WidgetWindow {
         vec![Step::Move(shown.id, shown.margins())]
     }
 
+    /// O mouse está em `cursor`, na tela, em pixels de verdade. A primeira vez só marca onde a mão segura o widget;
+    /// depois ele vai para onde a mão está. Sem quadros para esperar: a posição não depende da janela, que anda. Preso à
+    /// tela, como no [`pointer`](Self::pointer): ao bater na borda a mão passa a segurá-lo por onde ela está.
+    fn follow(&mut self, cursor: Point) -> Vec<Step> {
+        let kind = self.kind;
+        let Some(shown) = &mut self.shown else { return Vec::new() };
+        let Some(drag) = &mut shown.drag else { return Vec::new() };
+        let Some(hold) = drag.hold else {
+            drag.hold = Some(Point { x: cursor.x - shown.rect.x, y: cursor.y - shown.rect.y });
+            return Vec::new();
+        };
+        let wanted = Point { x: cursor.x - hold.x, y: cursor.y - hold.y };
+        let wanted = shown.frame.place(kind, Some(wanted), shown.rect.height);
+        drag.hold = Some(Point { x: cursor.x - wanted.x, y: cursor.y - wanted.y });
+        if wanted == shown.rect {
+            return Vec::new();
+        }
+        drag.moved = true;
+        shown.rect = wanted;
+        vec![Step::Move(shown.id, shown.margins())]
+    }
+
     fn frame(&mut self) {
         if let Some(drag) = self.shown.as_mut().and_then(|shown| shown.drag.as_mut()) {
             drag.settling = drag.settling.saturating_sub(1);
@@ -271,6 +304,11 @@ impl Widgets {
         self.of(id).map(|window| window.pointer(at)).unwrap_or_default()
     }
 
+    /// O mouse está em `cursor`, na tela, durante o arrasto (o do Windows, [`WidgetWindow::follow`]).
+    pub fn follow(&mut self, id: window::Id, cursor: Point) -> Vec<Step> {
+        self.of(id).map(|window| window.follow(cursor)).unwrap_or_default()
+    }
+
     pub fn release(&mut self, id: window::Id) -> (Option<(WidgetKind, Point)>, Vec<Step>) {
         let Some(window) = self.of(id) else { return (None, Vec::new()) };
         let kind = window.kind;
@@ -286,9 +324,14 @@ impl Widgets {
     }
 
     pub fn dragging(&self) -> bool {
+        self.dragged().is_some()
+    }
+
+    /// A janela do widget que o jogador está arrastando (um de cada vez: há um mouse só).
+    pub fn dragged(&self) -> Option<window::Id> {
         [&self.alarm, &self.note, &self.build, &self.notice]
             .into_iter()
-            .any(|window| window.shown.as_ref().is_some_and(|shown| shown.drag.is_some()))
+            .find_map(|window| window.shown.as_ref().filter(|shown| shown.drag.is_some()).map(|shown| shown.id))
     }
 
     /// A superfície deixou de existir. Qual widget era, se ninguém pediu.
@@ -394,6 +437,46 @@ mod testes {
         widgets.pointer(id, iced::Point::new(500.0, -500.0));
         let rect = widgets.alarm.shown.as_ref().unwrap().rect;
         assert_eq!((rect.right(), rect.y), (2560, 0), "preso à tela: {rect:?}");
+    }
+
+    /// O arrasto do Windows: o mouse na tela, e não relativo à janela. O widget vai junto mesmo num salto grande (o
+    /// mouse já fora dele), sem esperar quadro, e solto conta o canto novo.
+    #[test]
+    fn seguir_o_mouse_na_tela_anda_junto_e_conta_ao_soltar() {
+        let (mut widgets, id) = aberto(Some(Point { x: 300, y: 200 }));
+        widgets.measured(id, &medida(150.0));
+        assert_eq!(widgets.dragged(), None);
+        widgets.grab(id);
+        assert_eq!(widgets.dragged(), Some(id));
+        // A mão pegou o cabeçalho 40 px à direita e 10 abaixo do canto.
+        assert!(widgets.follow(id, Point { x: 340, y: 210 }).is_empty(), "o primeiro só marca onde a mão segura");
+        assert!(widgets.follow(id, Point { x: 340, y: 210 }).is_empty(), "o mouse parado não move");
+        let passos = widgets.follow(id, Point { x: 1340, y: 710 });
+        assert!(matches!(passos.as_slice(), [Step::Move(..)]), "{passos:?}");
+        let rect = widgets.alarm.shown.as_ref().unwrap().rect;
+        assert_eq!((rect.x, rect.y), (1300, 700));
+        widgets.follow(id, Point { x: 1350, y: 715 });
+        let rect = widgets.alarm.shown.as_ref().unwrap().rect;
+        assert_eq!((rect.x, rect.y), (1310, 705), "logo em seguida, sem esperar a janela chegar");
+        let (lugar, passos) = widgets.release(id);
+        assert_eq!(lugar, Some((WidgetKind::Alarm, Point { x: 1310, y: 705 })));
+        assert!(matches!(passos.last(), Some(Step::Region(..))));
+        assert_eq!(widgets.dragged(), None);
+        assert!(widgets.follow(id, Point { x: 0, y: 0 }).is_empty(), "solto, o mouse não leva mais o widget");
+    }
+
+    #[test]
+    fn seguir_o_mouse_para_na_borda_e_volta_logo() {
+        let (mut widgets, id) = aberto(Some(Point { x: 300, y: 200 }));
+        widgets.measured(id, &medida(150.0));
+        let largura = widgets.alarm.shown.as_ref().unwrap().rect.width;
+        widgets.grab(id);
+        widgets.follow(id, Point { x: 340, y: 210 });
+        widgets.follow(id, Point { x: 9000, y: 210 });
+        assert_eq!(widgets.alarm.shown.as_ref().unwrap().rect.right(), 2560, "encosta na borda");
+        // Voltando 100 px ele volta 100 px, sem esperar o mouse desfazer o que andou além da borda.
+        widgets.follow(id, Point { x: 8900, y: 210 });
+        assert_eq!(widgets.alarm.shown.as_ref().unwrap().rect.x, 2560 - largura - 100);
     }
 
     #[test]

@@ -61,8 +61,8 @@ set.group.ovPlace = Size, opacity and position
 set.group.ovKeys = Hotkeys
 set.ovKeys.d = In system shortcut mode (the default), create a COSMIC custom shortcut for each command, and the Guide does not read the keyboard. In the mode that reads the keyboard, keys are chosen in Settings → Hotkeys.
 set.ovKeys.more = There are also macro1 to macro9 (send the macro without opening the menu) and itemWiki, itemDb, itemMods and itemCraft (the item popup buttons), which work even in fullscreen.
-# O original cita o desenho da alça com um caractere que as fontes do app não têm.
-fs.hudPos.d = Drag it by the handle in the HUD corner.
+# O original cita o desenho da alça com um caractere que as fontes do app não têm; desde 10/12/2026 não há alça.
+fs.hudPos.d = Drag it by its header, like a window.
 # Regex.
 regex.copyFail = Could not copy. Try again.
 regex.englishOnly = The searches only work with the game in English. At the vendor: Ctrl+F and paste.

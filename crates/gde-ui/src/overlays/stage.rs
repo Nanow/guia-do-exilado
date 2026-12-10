@@ -65,6 +65,10 @@ pub(super) const NAMESPACE: &str = "guia-do-exilado";
 /// resposta a um desenho anterior ao pedido; o segundo, não.
 const DRAG_SETTLE: u8 = 2;
 
+/// De quanto em quanto tempo o arrasto do HUD ou de um widget pergunta ao sistema pelo mouse, no Windows (cerca de 120
+/// vezes por segundo: o overlay acompanha a mão sem degraus). Só enquanto o botão está apertado nele.
+const HELD_TICK: Duration = Duration::from_millis(8);
+
 // ───────────────────────── o que o HUD faz (sem Wayland) ─────────────────────────
 
 /// A região de clique durante o arrasto: a superfície inteira, qualquer que seja o tamanho dela. Encostado
@@ -113,6 +117,9 @@ struct Drag {
     grab: Option<(f64, f64)>,
     /// Quadros que faltam para a posição do mouse voltar a valer.
     settling: u8,
+    /// No Windows: onde a mão segura o HUD, contado do canto de cima (o mouse na tela menos o canto). Ver
+    /// [`HudWindow::follow`].
+    hold: Option<overlay::Point>,
     moved: bool,
 }
 
@@ -298,6 +305,28 @@ impl HudWindow {
             return Vec::new();
         }
         drag.settling = DRAG_SETTLE;
+        drag.moved = true;
+        shown.rect = wanted;
+        vec![Step::Move(shown.id, shown.margins())]
+    }
+
+    /// O mouse está em `cursor`, na tela, em pixels de verdade: o arrasto do Windows, onde a janela só recebe o mouse
+    /// enquanto ele está em cima dela ([`super::windowed::POLL_DRAG`]). A primeira vez só marca onde a mão segura o HUD;
+    /// depois ele vai para onde a mão está, sem quadros para esperar (a posição não depende da janela, que anda). Preso à
+    /// tela, e ao bater na borda a mão passa a segurá-lo por onde ela está, como no [`pointer`](Self::pointer).
+    fn follow(&mut self, cursor: overlay::Point) -> Vec<Step> {
+        let Some(shown) = &mut self.shown else { return Vec::new() };
+        let Some(drag) = &mut shown.drag else { return Vec::new() };
+        let Some(hold) = drag.hold else {
+            drag.hold = Some(overlay::Point { x: cursor.x - shown.rect.x, y: cursor.y - shown.rect.y });
+            return Vec::new();
+        };
+        let wanted = Rect { x: cursor.x - hold.x, y: cursor.y - hold.y, ..shown.rect };
+        let wanted = overlay::hud_fit(shown.frame.screen, wanted, wanted.height);
+        drag.hold = Some(overlay::Point { x: cursor.x - wanted.x, y: cursor.y - wanted.y });
+        if wanted == shown.rect {
+            return Vec::new();
+        }
         drag.moved = true;
         shown.rect = wanted;
         vec![Step::Move(shown.id, shown.margins())]
@@ -534,6 +563,11 @@ pub(super) enum Message {
     /// O mouse andou durante o arrasto de um widget.
     WidgetPointer(window::Id, Point),
     WidgetReleased(window::Id),
+    /// Hora de perguntar ao sistema pelo mouse, durante o arrasto do HUD ou de um widget no Windows
+    /// ([`windowed::POLL_DRAG`]).
+    ///
+    /// [`windowed::POLL_DRAG`]: super::windowed::POLL_DRAG
+    Held,
 }
 
 /// Os passos, na ordem em que foram pedidos, pelo caminho em uso. A janela comum precisa, de cada janela, do lugar
@@ -794,7 +828,15 @@ pub(super) fn update(stage: &mut Stage, message: Message) -> Task<Message> {
                 reply(&Reply::Event(Event::Command(command)));
                 return Task::none();
             }
-            None => (Overlay::Hud, stage.hud.grab()),
+            None => {
+                let mut steps = stage.hud.grab();
+                // No Windows a mão já marca onde segura o HUD, com o botão ainda apertado em cima dele (fora do
+                // Windows o `held` responde sempre `None`).
+                if let Some(cursor) = super::windowed::held() {
+                    steps.extend(stage.hud.follow(cursor));
+                }
+                (Overlay::Hud, steps)
+            }
         },
         Message::Item(message) => {
             reply(&Reply::Event(Event::Item(message)));
@@ -825,14 +867,7 @@ pub(super) fn update(stage: &mut Stage, message: Message) -> Task<Message> {
             return Task::none();
         }
         Message::Pointer(at) => (Overlay::Hud, stage.hud.pointer(at)),
-        Message::Released => {
-            let (place, steps) = stage.hud.release();
-            if let Some(place) = place {
-                log(format!("overlays: HUD arrastado para {},{}", place.x, place.y));
-                reply(&Reply::Event(Event::Moved(place)));
-            }
-            (Overlay::Hud, steps)
-        }
+        Message::Released => hud_released(stage),
         Message::Frame => {
             stage.hud.frame();
             stage.widgets.frame();
@@ -857,24 +892,60 @@ pub(super) fn update(stage: &mut Stage, message: Message) -> Task<Message> {
             }
             return perform(stage, all);
         }
-        Message::Widget(id, widget::Message::Grab) => (stage.owner(id), stage.widgets.grab(id)),
+        Message::Widget(id, widget::Message::Grab) => {
+            let mut steps = stage.widgets.grab(id);
+            // No Windows a mão já marca onde segura o widget, com o botão ainda apertado em cima dele. Fora do Windows o
+            // `held` responde sempre `None`, e o arrasto segue pelo mouse que chega à janela.
+            if let Some(cursor) = super::windowed::held() {
+                steps.extend(stage.widgets.follow(id, cursor));
+            }
+            (stage.owner(id), steps)
+        }
         Message::Widget(_, widget::Message::Do(command)) => {
             reply(&Reply::Event(Event::Widget(command)));
             return Task::none();
         }
         Message::WidgetPointer(id, at) => (stage.owner(id), stage.widgets.pointer(id, at)),
-        Message::WidgetReleased(id) => {
-            let (place, steps) = stage.widgets.release(id);
-            if let Some((kind, at)) = place {
-                log(format!("overlays: {} arrastado para {},{}", name_of(WidgetsFrame::overlay(kind)), at.x, at.y));
-                reply(&Reply::Event(Event::WidgetMoved(kind, at)));
+        Message::WidgetReleased(id) => widget_released(stage, id),
+        Message::Held => {
+            let cursor = super::windowed::held();
+            if stage.hud.dragging() {
+                match cursor {
+                    Some(cursor) => (Overlay::Hud, stage.hud.follow(cursor)),
+                    None => hud_released(stage),
+                }
+            } else {
+                let Some(id) = stage.widgets.dragged() else { return Task::none() };
+                match cursor {
+                    Some(cursor) => (stage.owner(id), stage.widgets.follow(id, cursor)),
+                    None => widget_released(stage, id),
+                }
             }
-            (stage.owner(id), steps)
         }
     };
     let steps = anchored(&mut stage.anchor, steps);
     stage.note(kind, &steps);
     perform(stage, steps)
+}
+
+/// O jogador soltou o HUD: o lugar novo vai para a janela principal, se ele saiu de onde estava.
+fn hud_released(stage: &mut Stage) -> (Overlay, Vec<Step>) {
+    let (place, steps) = stage.hud.release();
+    if let Some(place) = place {
+        log(format!("overlays: HUD arrastado para {},{}", place.x, place.y));
+        reply(&Reply::Event(Event::Moved(place)));
+    }
+    (Overlay::Hud, steps)
+}
+
+/// O jogador soltou o widget: o canto novo vai para a janela principal, se ele saiu do lugar.
+fn widget_released(stage: &mut Stage, id: window::Id) -> (Overlay, Vec<Step>) {
+    let (place, steps) = stage.widgets.release(id);
+    if let Some((kind, at)) = place {
+        log(format!("overlays: {} arrastado para {},{}", name_of(WidgetsFrame::overlay(kind)), at.x, at.y));
+        reply(&Reply::Event(Event::WidgetMoved(kind, at)));
+    }
+    (stage.owner(id), steps)
 }
 
 /// A janela de preço pede ou solta o teclado quando o campo de número abre ou fecha (só no Wayland). `before`: a janela
@@ -983,8 +1054,13 @@ pub(super) fn scale(stage: &Stage, id: window::Id) -> f32 {
 pub(super) fn subscription(stage: &Stage) -> Subscription<Message> {
     let mut subscriptions =
         vec![Subscription::run(requests), window::close_events().map(Message::Closed)];
-    // O mouse e os quadros só interessam durante o arrasto: fora dele o HUD não pede nada à placa.
-    if stage.hud.dragging() {
+    // O mouse e os quadros só interessam durante o arrasto: fora dele o HUD não pede nada à placa. No Windows, o
+    // arrasto (do HUD ou de um widget) pergunta ao sistema pelo mouse, num relógio que só corre enquanto ele dura.
+    if super::windowed::POLL_DRAG {
+        if stage.hud.dragging() || stage.widgets.dragging() {
+            subscriptions.push(iced::time::every(HELD_TICK).map(|_| Message::Held));
+        }
+    } else if stage.hud.dragging() {
         subscriptions.push(event::listen_with(pointer));
         subscriptions.push(window::frames().map(|_| Message::Frame));
     }
@@ -996,8 +1072,8 @@ pub(super) fn subscription(stage: &Stage) -> Subscription<Message> {
     if stage.keys_by_surface() && stage.price_typing().is_some() {
         subscriptions.push(event::listen_with(price_key));
     }
-    // O arrasto de um widget, como o do HUD.
-    if stage.widgets.dragging() {
+    // O arrasto de um widget fora do Windows, como o do HUD.
+    if !super::windowed::POLL_DRAG && stage.widgets.dragging() {
         subscriptions.push(event::listen_with(widget_pointer));
         subscriptions.push(window::frames().map(|_| Message::Frame));
     }
@@ -1163,6 +1239,7 @@ mod testes {
         assert!(hud.measured(id, &medida(300.0)).is_empty(), "medida atrasada");
         assert!(hud.settle().is_empty());
         assert!(hud.pointer(Point::ORIGIN).is_empty());
+        assert!(hud.follow(overlay::Point::default()).is_empty());
         assert!(hud.grab().is_empty());
         assert_eq!(hud.release(), (None, Vec::new()));
         assert!(!hud.closed(id), "o fechamento que nós pedimos não é perda");
@@ -1373,6 +1450,43 @@ mod testes {
         hud.measured(id, &medida(300.0));
         assert_eq!(rect(&hud).bottom(), embaixo, "cresce para cima, sem sair da mão do jogador");
         assert!(hud.dragging());
+    }
+
+    /// O arrasto do Windows: o mouse na tela, e não relativo à janela. O HUD vai junto mesmo num salto grande (o
+    /// mouse já fora dele), sem esperar quadro, e solto conta o lugar novo.
+    #[test]
+    fn seguir_o_mouse_na_tela_leva_o_hud() {
+        let (mut hud, _) = aberto(250.0);
+        let antes = rect(&hud);
+        hud.grab();
+        let mao = overlay::Point { x: antes.x + 50, y: antes.y + 10 };
+        assert!(hud.follow(mao).is_empty(), "o primeiro só marca onde a mão segura");
+        assert!(hud.follow(mao).is_empty(), "o mouse parado não move");
+        let passos = hud.follow(overlay::Point { x: mao.x - 700, y: mao.y - 400 });
+        assert!(matches!(passos.as_slice(), [Step::Move(..)]), "{passos:?}");
+        assert_eq!((rect(&hud).x, rect(&hud).y), (antes.x - 700, antes.y - 400));
+        hud.follow(overlay::Point { x: mao.x - 690, y: mao.y - 400 });
+        assert_eq!(rect(&hud).x, antes.x - 690, "logo em seguida, sem esperar a janela chegar");
+        let (lugar, passos) = hud.release();
+        assert!(lugar.is_some(), "solto, o lugar novo vai para a janela principal");
+        assert!(matches!(passos.last(), Some(Step::Region(..))));
+        assert!(!hud.dragging());
+        assert!(hud.follow(mao).is_empty(), "solto, o mouse não leva mais o HUD");
+    }
+
+    #[test]
+    fn seguir_o_mouse_para_na_borda_do_hud_e_volta_logo() {
+        let (mut hud, _) = aberto(250.0);
+        let antes = rect(&hud);
+        hud.grab();
+        let mao = overlay::Point { x: antes.x + 50, y: antes.y + 10 };
+        hud.follow(mao);
+        hud.follow(overlay::Point { x: mao.x - 9000, y: mao.y });
+        assert_eq!(rect(&hud).x, 0, "encosta na borda");
+        // Voltando 100 px ele volta 100 px, sem esperar o mouse desfazer o que andou além da borda.
+        hud.follow(overlay::Point { x: mao.x - 8900, y: mao.y });
+        assert_eq!(rect(&hud).x, 100);
+        assert_eq!(rect(&hud).y, antes.y, "na outra direção, nada muda");
     }
 
     /// O cano fechar é o app saindo ou caindo: o processo termina junto, sem deixar HUD órfão.

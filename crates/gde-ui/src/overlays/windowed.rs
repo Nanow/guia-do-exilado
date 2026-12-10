@@ -15,7 +15,11 @@
 //!   pela janela: trazê-la para a frente, o winit só faz mandando um Alt falso ao
 //!   jogo. O clique que atravessa também vai pelo `gde-win32`, porque a biblioteca de janelas reescreve o estilo
 //!   inteiro (e esconderia de novo a janela que ela não mostrou) a cada troca dela;
-//! - **a âncora** não abre nada: o iced segura a conexão gráfica enquanto o processo vive.
+//! - **a âncora** não abre nada: o iced segura a conexão gráfica enquanto o processo vive;
+//! - **o arrasto** do HUD e dos widgets, no Windows, não vem pela janela ([`POLL_DRAG`]): ela só recebe o mouse enquanto
+//!   ele está em cima dela, porque o Windows só deixa a janela da frente (o jogo) prender o mouse. Durante o arrasto o
+//!   motor pergunta ao sistema onde o mouse está e se o botão continua apertado ([`held`]), e o overlay vai junto, como
+//!   uma janela comum pela barra de título. Até 10/12/2026 o card da "Minha build" parava assim que o mouse saía dele.
 //!
 //! O iced multiplica pelo zoom da janela o tamanho que recebe, então o tamanho vai dividido por ele. As medidas são as
 //! da tela como o sistema as dá ao iced (no X11, pixels). No Windows, lugar e tamanho não passam pelo iced: vão em
@@ -109,6 +113,25 @@ fn move_to(id: window::Id, rect: Option<Rect>) -> Task<Message> {
 
 /// No Windows toda janela nasce escondida e aparece sem ser ativada ([`native::show_quietly`]), a do menu também.
 const QUIET: bool = cfg!(target_os = "windows");
+
+/// O arrasto do HUD e dos widgets pergunta ao sistema pelo mouse ([`held`]), em vez de esperar o movimento pela janela:
+/// no Windows. No Linux o mouse chega pela superfície (no X11, preso a ela enquanto o botão está apertado).
+pub(super) const POLL_DRAG: bool = cfg!(target_os = "windows");
+
+/// Onde o mouse está na tela, em pixels de verdade, enquanto o botão principal continua apertado. `None`: foi solto.
+/// São as duas perguntas pontuais que os atalhos já fazem (`gde_win32::input`): nenhum clique é lido nem guardado, e o
+/// clique segue para quem ele ia. Fora do Windows não é usado ([`POLL_DRAG`]) e responde sempre `None`.
+pub(super) fn held() -> Option<gde_core::overlay::Point> {
+    #[cfg(target_os = "windows")]
+    {
+        if !gde_win32::input::primary_button_down() {
+            return None;
+        }
+        gde_win32::input::cursor().map(|(x, y)| gde_core::overlay::Point { x, y })
+    }
+    #[cfg(not(target_os = "windows"))]
+    None
+}
 
 /// O clique atravessa a janela (`true`) ou para nela.
 fn click_through(id: window::Id, through: bool) -> Task<Message> {

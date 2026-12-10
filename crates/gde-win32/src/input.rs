@@ -8,9 +8,9 @@ use windows_sys::Win32::Foundation::POINT;
 use windows_sys::Win32::System::SystemInformation::GetTickCount;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetLastInputInfo, MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
-    KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, LASTINPUTINFO, MAPVK_VK_TO_VSC,
+    KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, LASTINPUTINFO, MAPVK_VK_TO_VSC, VK_LBUTTON, VK_RBUTTON,
 };
-use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
+use windows_sys::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetSystemMetrics, SM_SWAPBUTTON};
 
 /// As teclas que o Windows marca como "estendidas" (as setas e o bloco de navegação, fora do teclado numérico): sem a
 /// marca, o jogo as leria como as do teclado numérico.
@@ -43,6 +43,14 @@ pub fn key_down(vk: u16) -> bool {
     state as u16 & 0x8000 != 0
 }
 
+/// O botão principal do mouse está apertado agora? É o esquerdo, ou o direito para quem trocou os dois nas configurações
+/// do Windows (o [`key_down`] olha o botão físico). Só pergunta, como o [`key_down`]: o clique segue para quem ele ia.
+pub fn primary_button_down() -> bool {
+    // SAFETY: só lê um número do sistema, sem ponteiro.
+    let swapped = unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0;
+    key_down(if swapped { VK_RBUTTON } else { VK_LBUTTON })
+}
+
 /// Onde o mouse está, em pixels da área de trabalho.
 pub fn cursor() -> Option<(i32, i32)> {
     let mut point = POINT { x: 0, y: 0 };
@@ -72,6 +80,7 @@ mod tests {
     #[test]
     fn as_perguntas_respondem_sem_mandar_tecla() {
         let _ = key_down(0x1B);
+        let _ = primary_button_down();
         if let Some(parado) = idle_millis() {
             assert!(parado < u32::MAX);
         }

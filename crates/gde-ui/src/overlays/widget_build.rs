@@ -1,7 +1,8 @@
 //! O card da "Minha build" por cima do jogo (Alt+B) e o aviso de etapa nova — porte do `follow-card.component.html`
 //! e do aviso (`notice`) do `upstream` (MIT), no desenho do canvas "Overlays da build — card e aviso" (10/12/2026).
 //!
-//! O card: a alça, o nome da build e o fechar; a etapa à vista, com as setas para a anterior e a próxima (no
+//! O card: o cabeçalho com o nome da build e o fechar, que arrasta o card como a barra de título de uma janela (até
+//! 10/12/2026 era uma alça à esquerda); a etapa à vista, com as setas para a anterior e a próxima (no
 //! `upstream` são Q e E, que também chegam ao jogo; aqui é clique), o "você" ao lado do nome dela ou o "voltar ao meu
 //! nível", a faixa de níveis e a barra do caminho até a próxima etapa, com o seu nível e onde a próxima começa; os
 //! grupos de gemas, que abrem e fecham (abre sozinho o que muda na etapa), com o "nova" no que entrou; as gemas que
@@ -575,8 +576,9 @@ pub fn view<'a>(theme: Theme, dict: Dictionary, frame: &'a WidgetsFrame) -> Elem
                 .align_y(Alignment::Center),
         );
     }
-    // O nome da build (o do Mobalytics passa de 60 letras) termina em "…", em vez de ser cortado no meio de uma letra.
-    let room = u(CARD_PX - 14.0 - 16.0 - 17.0 - 36.0 - 4.0 - 30.0);
+    // O nome da build (o do Mobalytics passa de 60 letras) termina em "…", em vez de ser cortado no meio de uma letra. O
+    // que sobra: o card menos o recuo, o ícone, o fechar e os dois espaços entre eles.
+    let room = u(CARD_PX - 14.0 - 17.0 - 36.0 - 4.0 - 20.0);
     let title = widgets::ellipsis(&dict.tp("follow.card.title", &[("name", &build.build)]), letters(room, theme.fs(Fs::Xs), CAPS_EM));
     card(column![head(theme, Icon::Layers, title, command(CardCommand::Close)), widgets::hairline(tk::LINE), body], tk::LINE_2)
 }

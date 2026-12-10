@@ -778,10 +778,12 @@ pub(crate) mod tests {
             "do maior ganho para o menor; o de ganho negativo fica de fora"
         );
         assert_eq!(elmo.min_weight, 37.5, "metade do ganho do item do slot");
+        // O falso é a 9.9.9: entrega a tabela da busca, como a 0.24.0, e a ponte a vira no mesmo JSON de antes.
         let query = elmo.query.as_ref().expect("o JSON que o PoB2 montou");
         assert_eq!(query.pointer("/query/filters/type_filters/filters/category/option").unwrap(), "armour.helmet");
         assert_eq!(query.pointer("/query/status/option").unwrap(), "securable");
         assert_eq!(query.pointer("/query/stats/0/filters/0/id").unwrap(), "explicit.stat_3299347043");
+        assert_eq!(query.pointer("/query/stats/1/type").unwrap(), "and");
         let opcoes: Table = engine.lua.globals().get("ULTIMAS_OPCOES").unwrap();
         assert!(opcoes.get::<bool>("includeCorrupted").unwrap());
         assert!(!opcoes.get::<bool>("includeRunes").unwrap());
@@ -849,6 +851,51 @@ pub(crate) mod tests {
         assert_eq!(swap.item.as_ref().map(|i| i.name.as_str()), Some("Maça Velha"), "a arma que está na mão");
         assert!(!swap.temporary);
         assert_eq!(engine.trade_query("Weapon 1", Some(maca), &[], padrao).unwrap().slot, "Weapon 1 Swap");
+    }
+
+    /// Da 0.24.0 em diante, o PoB2 calcula com o conjunto de armas da habilidade principal (`mainEnv.weaponSet`), que
+    /// pode não ser o mostrado na aba Items: a comparação usa as mãos dele, como o tooltip do PoB2, e a busca também.
+    #[test]
+    fn o_conjunto_de_armas_e_o_da_habilidade_principal() {
+        let falso = Falso::novo("conjunto");
+        let mut engine = Engine::open(&falso.programa()).unwrap();
+        engine.load_build(&falso.build(BUILD)).unwrap();
+        // Como na aba Items do PoB2: só a mão do conjunto mostrado aparece.
+        engine
+            .lua
+            .load("local s, set = build.itemsTab.slots, build.itemsTab.activeItemSet
+                s['Weapon 1'].shown = function() return not set.useSecondWeaponSet end
+                s['Weapon 1 Swap'].shown = function() return set.useSecondWeaponSet end")
+            .exec()
+            .unwrap();
+        let maca = "Item Class: One Hand Maces\nRarity: Rare\nMaça Teste\nWooden Club\n--------\n+10 to maximum Life\n";
+        let maos = |engine: &mut Engine| engine.evaluate(maca).unwrap().slots.into_iter().map(|s| s.slot).collect::<Vec<_>>();
+        assert_eq!(maos(&mut engine), vec!["Weapon 1"], "sem o conjunto das contas (a 0.23.1), o mostrado");
+        engine.lua.load("build.calcsTab.mainEnv = { weaponSet = 2 }").exec().unwrap();
+        assert_eq!(maos(&mut engine), vec!["Weapon 1 Swap"], "a habilidade principal no segundo conjunto, mesmo escondido");
+        let pesos = engine.trade_query("Weapon 1", Some(maca), &[], WeightOptions::default()).unwrap();
+        assert_eq!(pesos.slot, "Weapon 1 Swap", "a busca vai à mesma mão");
+    }
+
+    /// Até a 0.23.1, o `new` do PoB2 chamava o construtor com os argumentos (`new("Item", raw)`) e o gerador de busca
+    /// entregava o JSON pronto. O falso imita isso com o `manifest.xml` da 0.23.1: a comparação e a busca dão o mesmo.
+    #[test]
+    fn com_o_jeito_da_0_23_1_da_o_mesmo() {
+        let falso = Falso::novo("antigo");
+        fs::write(falso.programa().join("manifest.xml"), "<PoBVersion><Version number=\"0.23.1\"/></PoBVersion>").unwrap();
+        let mut engine = Engine::open(&falso.programa()).unwrap();
+        assert_eq!(engine.status().version.as_deref(), Some("0.23.1"));
+        assert!(engine.lua.globals().get::<bool>("ANTIGO").unwrap(), "o falso no jeito da 0.23.1");
+        engine.load_build(&falso.build(BUILD)).unwrap();
+        let elmo = engine.evaluate(ELMO).unwrap();
+        assert_eq!(elmo.delta(&elmo.slots[0], "Life", false), Some(70.0));
+        let pesos = engine.trade_query("Helmet", Some(ELMO), &[], WeightOptions::default()).unwrap();
+        assert!(pesos.temporary);
+        assert_eq!(pesos.min_weight, 90.0);
+        assert_eq!(pesos.mods.first().map(|m| (m.id.as_str(), m.gain)), Some(("explicit.stat_3299347043", 30.0)));
+        let query = pesos.query.as_ref().expect("o JSON que o PoB2 montou");
+        assert_eq!(query.pointer("/query/filters/type_filters/filters/category/option").unwrap(), "armour.helmet");
+        assert_eq!(query.pointer("/query/stats/0/filters/0/id").unwrap(), "explicit.stat_3299347043");
     }
 
     #[test]

@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Última atualização: 09/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.6** (09/12/2026: tag `v0.9.6`,
+Última atualização: 09/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.7** (09/12/2026: tag `v0.9.7`,
 Release pelo `release.yml`; a primeira com o Windows foi a 0.9.0, em 06/12/2026, e a primeira do app em Rust, a 0.7.0, em
 03/12/2026).
 
@@ -24,7 +24,8 @@ próprio, listado em "Onde está cada coisa".
 4. **Testes:** `cargo test --workspace --tests` com 1.491 testes passando (3 ignorados), e `cargo clippy --workspace --all-targets -- -D
    warnings` limpo (05/12/2026, no Linux, no ramo `divida-tecnica`). No Windows 11, com a camada nova: 1.468 passando (3
    ignorados; os do Linux não rodam lá) e o clippy limpo (05/12/2026); em 08/12/2026, 1.513 passando (3 ignorados) e o
-   clippy limpo; em 09/12/2026, depois da revisão da arquitetura, 1.586 passando (3 ignorados) e o clippy limpo.
+   clippy limpo; em 09/12/2026, depois da revisão da arquitetura, 1.586 passando (3 ignorados) e o clippy
+   limpo, e na 0.9.7, 1.588 (3 ignorados).
    **No GitHub, em 06/12/2026:** os workflows "Linux" e "Windows" passaram no `main` (clippy, testes e os pacotes; a
    primeira vez da camada do Windows compilada e testada num Linux, e a primeira do `windows.yml`), e de novo na tag
    `v0.9.0`.
@@ -96,6 +97,9 @@ formato das telas ficou escrito. A CI por PR foi proposta e recusada. Detalhes e
   [plano da migração](MIGRACAO_RUST.md); a arquitetura, em [ARQUITETURA.md](ARQUITETURA.md), "Para o Windows".
 - **Comparador com o PoB2:** a C6 no jogo, com o mantenedor ([TESTES_PENDENTES.md](TESTES_PENDENTES.md), seção 9; os
   documentos já foram feitos), e o que ficou para depois da C4 e da C5 ([PLANO_COMPARADOR_POB2.md](PLANO_COMPARADOR_POB2.md), "Andamento").
+  **O PoB2 0.24.0 (08/12/2026) quebra a comparação e a busca da 0.9.6;** a correção, para a 0.23.1 e a 0.24.0, saiu na
+  0.9.7 ([releases/v0.9.7.md](releases/v0.9.7.md)). A cada PoB2 novo: os testes `de_verdade` do `gde-pob` com ele, e a
+  versão em `comparator::TESTED`.
 - Profit Calculator (hoje "em breve" em Ferramentas), o resto do Craft e as próximas fases da checagem de preço.
 
 ## Onde está cada coisa

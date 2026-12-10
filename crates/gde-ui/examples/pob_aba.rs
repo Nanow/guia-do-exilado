@@ -18,7 +18,7 @@ use gde_core::config::GameNames;
 use gde_core::pob::{Comparison, ItemInfo, SlotChange, Stats};
 use gde_core::pob::verdict as pob_verdict;
 use gde_core::{Dictionary, GameData, UiLang};
-use gde_ui::comparator::{Outcome, TESTED};
+use gde_ui::comparator::{latest_tested, Outcome};
 use gde_ui::motion::Pace;
 use gde_ui::overlays::headless;
 use gde_ui::screens::pob::{self, compare, upgrade};
@@ -114,7 +114,7 @@ fn pob_falso(program: &Path, builds: bool) -> PathBuf {
     let pasta = program.join("userdata/Path of Building (PoE2)/Builds");
     fs::create_dir_all(&pasta).expect("a pasta das builds");
     fs::write(program.join("Launch.lua"), "-- PoB2").expect("o Launch.lua");
-    fs::write(program.join("manifest.xml"), format!("<PoBVersion><Version number=\"{TESTED}\"/>")).expect("a versão");
+    fs::write(program.join("manifest.xml"), format!("<PoBVersion><Version number=\"{}\"/>", latest_tested())).expect("a versão");
     if builds {
         escrever(&pasta.join("Stormweaver Spark.xml"), &build_xml(), 40 * 60);
         escrever(&pasta.join("Leveling/Spark Act 3.xml"), "<PathOfBuilding2><Build className=\"Sorceress\" level=\"38\"/></PathOfBuilding2>", 3 * 86_400);
@@ -189,7 +189,7 @@ fn resultado(nome: &str, base: &str, dps: f64, raio: f64) -> Outcome {
     Outcome {
         comparison,
         verdict,
-        version: Some(TESTED.into()),
+        version: Some(latest_tested().into()),
         class: "Sorceress".into(),
         saved_ms: Some(0),
         build: PathBuf::from("Stormweaver Spark.xml"),

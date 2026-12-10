@@ -6,8 +6,8 @@
 -- modificador do site no slot; o `OnFrame` do gerador roda a corrotina aos poucos e, no fim, `FinishQuery` ordena os
 -- pesos, monta o JSON da busca e o entrega a uma função de volta. Aqui as opções vêm do app, a corrotina roda até o fim
 -- (sem tela, o `GetTime` do hospedeiro é sempre 0 e ela nem pausa), a função de volta guarda o JSON, e a lista inteira de
--- pesos é copiada antes de o `FinishQuery` cortá-la em 35. O aviso só existe na memória, e o próprio `FinishQuery` o fecha
--- (ou este arquivo, se a conta parar no meio). O código do PoB2 não muda.
+-- pesos é copiada antes do `FinishQuery` (até a 0.23.1, ele a cortava em 35). O aviso só existe na memória, e o próprio
+-- `FinishQuery` o fecha (ou este arquivo, se a conta parar no meio). O código do PoB2 não muda.
 --
 -- Nada de rede: sem o `Data/QueryMods.lua`, o gerador baixaria a lista de modificadores do site de trade e gravaria dois
 -- arquivos na pasta do PoB2. Aqui ele nem é criado (e, de todo jeito, o `lcurl` não existe no hospedeiro e a cerca recusa
@@ -18,7 +18,7 @@
 -- no fim, mesmo com erro no meio, tudo volta: o slot ao item de antes, o item sai da lista, a build é recalculada. O
 -- `.xml` nunca é gravado.
 --
--- Vem da `ponte.lua`: `gde_main` e `gde_take_prompt`.
+-- Vem da `ponte.lua`: `gde_main`, `gde_take_prompt`, `gde_new` e `gde_weapon_set`.
 
 local generator -- criado na primeira busca: o `InitMods` dele lê o `Data/QueryMods.lua` (uns 700 KB)
 local tradeTexts -- o id de cada modificador do site → o texto dele, de todo o QueryMods
@@ -61,7 +61,7 @@ local function getGenerator(itemsTab)
 			return nil, "QUERY_MODS_MISSING", "o PoB2 não tem o Data/QueryMods.lua"
 		end
 		probe:close()
-		local ok, made = pcall(new, "TradeQueryGenerator", { itemsTab = itemsTab })
+		local ok, made = pcall(gde_new, "TradeQueryGenerator", { itemsTab = itemsTab })
 		if not ok then
 			return nil, "CALC_FAILED", tostring(made)
 		end
@@ -141,8 +141,13 @@ local function runQuery(gen, slot, weights, opts)
 	gen.tradeTypeIndex = 1 -- "securable", o de fábrica do PoB2
 	gen.calcContext = {}
 	gen.requesterContext = {}
-	gen.requesterCallback = function(_, json)
-		query = json
+	gen.requesterCallback = function(_, made)
+		-- Até a 0.23.1 vinha o JSON pronto (`{"query": ..., "sort": ...}`); da 0.24.0 em diante vem a tabela da busca, sem o
+		-- envelope `query`. O app lê o mesmo JSON nos dois casos (com o `dkjson` do próprio PoB2).
+		if type(made) == "table" then
+			made = require("dkjson").encode({ query = made })
+		end
+		query = made
 	end
 	gen:StartQuery(slot, options)
 	local context = gen.calcContext
@@ -157,7 +162,7 @@ local function runQuery(gen, slot, weights, opts)
 	end
 	context.co = nil
 
-	-- A lista inteira: o `FinishQuery` deixa só as 35 que cabem na busca dele.
+	-- A lista inteira: o `FinishQuery` da 0.23.1 deixava só as 35 que cabiam na busca dele.
 	local all = {}
 	for _, w in ipairs(gen.modWeights or {}) do
 		if finite(w.weight) and finite(w.meanStatDiff) then
@@ -186,11 +191,10 @@ local function runQuery(gen, slot, weights, opts)
 	}
 end
 
--- As mãos do conjunto de armas em uso, como a comparação (`gde_evaluate`) as escolhe: no segundo conjunto, `Weapon 1`
--- vira `Weapon 1 Swap`. O resto passa igual.
-local function inUse(tab, slotName)
-	if (slotName == "Weapon 1" or slotName == "Weapon 2")
-		and tab.activeItemSet and tab.activeItemSet.useSecondWeaponSet then
+-- As mãos do conjunto de armas das contas, como a comparação (`gde_evaluate`) as escolhe (`gde_weapon_set`): no segundo
+-- conjunto, `Weapon 1` vira `Weapon 1 Swap`. O resto passa igual.
+local function inUse(b, slotName)
+	if (slotName == "Weapon 1" or slotName == "Weapon 2") and gde_weapon_set(b) == 2 then
 		return slotName .. " Swap"
 	end
 	return slotName
@@ -237,14 +241,14 @@ function gde_trade_query(slotName, raw, weights, opts)
 	local b = gde_main().main.modes["BUILD"]
 	local tab = b.itemsTab
 	tab:UpdateSockets()
-	slotName = inUse(tab, slotName)
+	slotName = inUse(b, slotName)
 	local slot = tab.slots[slotName]
 	if not slot then
 		return nil, "SLOT_INVALID", "o PoB2 não tem o slot " .. tostring(slotName)
 	end
 	local temp
 	if raw then
-		local ok, item = pcall(new, "Item", raw)
+		local ok, item = pcall(gde_new, "Item", raw)
 		if not ok then
 			return nil, "ITEM_PARSE_FAILED", tostring(item)
 		end

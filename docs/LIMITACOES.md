@@ -79,8 +79,12 @@ não vale no menu: só o mouse.
 
 Como funciona: [funcionalidades/comparador.md](funcionalidades/comparador.md).
 
-- **Nunca foi usado dentro do jogo**, e foi testado só com o PoB2 **0.23.1** (com outra versão, o card avisa e pede para
-  conferir o número no PoB2).
+- **Nunca foi usado dentro do jogo**, e foi testado só com o PoB2 **0.23.1** e **0.24.0** (com outra versão, o card avisa e
+  pede para conferir o número no PoB2). Cada versão nova do PoB2 pode mudar o que o Guia usa por dentro: a 0.24.0 quebrou
+  a comparação e a busca da 0.9.6.
+- **A grade de slots da busca mostra a arma do conjunto aberto na aba Items do PoB2.** Com o PoB2 0.24.0, as contas usam o
+  conjunto da habilidade principal: numa build com a habilidade principal só no outro conjunto, a grade mostra uma arma e a
+  busca procura para a outra (a do resultado é a certa).
 - **Vale a build como foi salva:** o conjunto de itens, a árvore, o loadout, a habilidade principal (a do DPS) e a aba
   Configuration do PoB2. O Guia ainda não troca nenhum deles; troque no PoB2 e salve.
 - **Frascos e patuás não são comparados** (o PoB2 não os compara por troca de slot). Joia nos encaixes da árvore não foi
@@ -103,4 +107,4 @@ Como funciona: [funcionalidades/comparador.md](funcionalidades/comparador.md).
   jogador.
 - **O atualizador nunca rodou de ponta a ponta:** a 0.7.0 e a 0.8.0 têm AppImage, mas ninguém abriu o AppImage da 0.7.0
   para ver se ele acha a 0.8.0, baixa, confere e se troca. No Windows, a 0.9.0 é a primeira com `.exe`, e da 0.9.1
-  à 0.9.6, as primeiras que ela pode baixar: a troca ainda não foi vista.
+  à 0.9.7, as primeiras que ela pode baixar: a troca ainda não foi vista.

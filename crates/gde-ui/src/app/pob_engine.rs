@@ -32,9 +32,11 @@ impl App {
         } else {
             gde_core::data::ReverseNames::default()
         };
+        let main = self.config.pob.main_skill(&build.to_string_lossy());
         crate::comparator::Ask {
             program,
             build,
+            main,
             text,
             pt: self.price.pt_dicts(),
             api: self.net.clone(),
@@ -72,6 +74,43 @@ impl App {
                 crate::net_task::blocking(move || motor.compare(ask), |answer| Message::PobAnswer { card: None, answer })
             }
         }
+    }
+
+    /// Os pedidos da aba PoB2 ao motor (o DPS da habilidade escolhida, a lista das habilidades), cada um numa thread. Só
+    /// com a aba à vista: o PoB2 não abre à toa com o Guia escondido.
+    pub(super) fn pob_tab_jobs(&mut self) -> Task<Message> {
+        use pob::compare::{EngineJob, Message as Compare};
+        if self.tab != Tab::Pob || self.main_window().is_none() {
+            return Task::none();
+        }
+        let jobs = self.pob.compare.take_engine_jobs();
+        if jobs.is_empty() {
+            return Task::none();
+        }
+        self.comparator.motor_used = Some(Instant::now());
+        let died = || gde_pob::Failure::new(gde_pob::Code::WorkerDied, "a thread do pedido caiu");
+        let tasks = jobs.into_iter().map(|job| {
+            let motor = self.comparator.motor.clone();
+            match job {
+                EngineJob::Skills { program, build, main } => {
+                    let back = build.clone();
+                    crate::net_task::blocking(
+                        move || motor.skills(&program, &build, main),
+                        move |result| Message::Pob(pob::Message::Compare(Compare::SkillsLoaded(back, result.unwrap_or_else(|| Err(died()))))),
+                    )
+                }
+                EngineJob::Numbers { program, build, main } => {
+                    let back = build.clone();
+                    crate::net_task::blocking(
+                        move || motor.numbers(&program, &build, Some(main)),
+                        move |result| {
+                            Message::Pob(pob::Message::Compare(Compare::NumbersLoaded(back, main, result.unwrap_or_else(|| Err(died())))))
+                        },
+                    )
+                }
+            }
+        });
+        Task::batch(tasks.collect::<Vec<_>>())
     }
 
     /// A resposta do PoB2.
@@ -147,9 +186,11 @@ impl App {
             }
             _ => gde_core::data::ReverseNames::default(),
         };
+        let main = self.config.pob.main_skill(&build.to_string_lossy());
         let request = crate::upgrade_search::Request {
             program,
             build,
+            main,
             slot: ask.slot,
             item: ask.item,
             weights: ask.weights,

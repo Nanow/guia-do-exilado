@@ -14,8 +14,8 @@ pub mod compare;
 mod look;
 pub mod upgrade;
 
-use iced::widget::{column, container, row, scrollable, Column};
-use iced::{Element, Length, Padding};
+use iced::widget::{column, container, mouse_area, row, scrollable, stack, Space};
+use iced::{Alignment, Element, Length, Padding};
 
 use gde_core::config::AppConfig;
 use gde_core::data::GameData;
@@ -174,10 +174,86 @@ impl State {
         }
     }
 
-    /// A aba: o título; com o PoB2 e uma build, a faixa da build, as subabas e a subaba aberta; sem eles, o "Antes de
-    /// começar" (o canvas "PoB2 — interface aprimorada").
+    /// A aba. Com o PoB2 e uma build, a bancada (o canvas "PoB2 — nova versão, com o espaço do Upgrader", 10/12/2026):
+    /// as subabas e o "Ajustes" numa linha, a faixa da build, as três colunas da subaba aberta, que ocupam a altura toda,
+    /// e a faixa de baixo com as resistências e o PoB2; a lista de builds e a das habilidades abrem por cima. Sem o PoB2
+    /// ou sem build, o "Antes de começar", numa página que rola.
     pub fn view<'a>(&'a self, scene: Scene<'a>) -> Element<'a, Message> {
         let Scene { theme, dict, pace, config, closes_in, data } = scene;
+        if !self.compare.ready() {
+            return self.welcome(theme, dict);
+        }
+        let game = config.ui.game_names;
+        let tabs = widgets::segmented(
+            theme,
+            pace,
+            360.0,
+            Sub::ALL.iter().map(|sub| (dict.t(sub.label_key()), Message::Open(*sub))).collect(),
+            Sub::ALL.iter().position(|sub| *sub == self.sub),
+        );
+        let tabs = row![tabs, Space::new().width(Length::Fill), widgets::settings_link(theme, dict.t("set.gear"), Message::Settings)]
+            .spacing(theme.px(16.0))
+            .align_y(Alignment::Center);
+        let tabs = container(tabs).padding(Padding {
+            top: theme.px(14.0),
+            right: theme.px(look::SIDE),
+            bottom: theme.px(2.0),
+            left: theme.px(look::LEFT),
+        });
+        let strip = container(self.compare.strip(theme, dict, game, data).map(Message::Compare)).padding(Padding {
+            top: theme.px(10.0),
+            right: theme.px(look::SIDE),
+            bottom: theme.px(12.0),
+            left: theme.px(look::LEFT),
+        });
+        let key = config.hotkeys.pob_compare.trim();
+        let body: Element<'a, Message> = match self.sub {
+            Sub::Compare => {
+                let view = compare::View { theme, dict, pace, game, key, closes_in, data };
+                self.compare.view(view).map(Message::Compare)
+            }
+            Sub::Upgrade => {
+                let scene = upgrade::Scene {
+                    theme,
+                    dict,
+                    pace,
+                    config,
+                    build: self.compare.build_name(),
+                    summary: self.compare.summary(),
+                    data,
+                };
+                self.upgrade.view(scene).map(Message::Upgrade)
+            }
+        };
+        let body = motion::reveal(pace, motion::key(self.sub.label_key()), body).rise(theme.px(12.0)).veil(tk::BG);
+        let page = column![
+            tabs,
+            strip,
+            widgets::hairline(tk::with_alpha(tk::LINE, 0.7)),
+            container(body).height(Length::Fill).padding(Padding {
+                top: theme.px(14.0),
+                right: theme.px(look::SIDE),
+                bottom: 0.0,
+                left: theme.px(look::SIDE),
+            }),
+            container(self.compare.foot(theme, dict, closes_in).map(Message::Compare))
+                .padding(Padding::from([theme.px(12.0), theme.px(look::SIDE)])),
+        ]
+        .height(Length::Fill);
+        match self.compare.popover(theme, dict, game, data) {
+            // O quadro por cima: o clique fora dele (na bancada toda) fecha.
+            Some(popover) => {
+                let outside = mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill))
+                    .on_press(Message::Compare(compare::Message::ClosePopover));
+                stack![page, outside, popover.map(Message::Compare)].width(Length::Fill).height(Length::Fill).into()
+            }
+            None => page.into(),
+        }
+    }
+
+    /// O "Antes de começar" (sem o PoB2 ou sem build salva nele): o título, os passos e o que a aba faz, numa página
+    /// que rola.
+    fn welcome<'a>(&'a self, theme: Theme, dict: Dictionary) -> Element<'a, Message> {
         let title = row![
             column![
                 look::heading(theme, dict.t("pob.title"), Fs::X2l),
@@ -188,44 +264,8 @@ impl State {
             widgets::settings_link(theme, dict.t("set.gear"), Message::Settings),
         ]
         .spacing(theme.px(16.0))
-        .align_y(iced::Alignment::Center);
-        let mut page = Column::new().spacing(theme.px(16.0)).push(title);
-        if self.compare.ready() {
-            let tabs = widgets::segmented(
-                theme,
-                pace,
-                380.0,
-                Sub::ALL.iter().map(|sub| (dict.t(sub.label_key()), Message::Open(*sub))).collect(),
-                Sub::ALL.iter().position(|sub| *sub == self.sub),
-            );
-            let key = config.hotkeys.pob_compare.trim();
-            let game = config.ui.game_names;
-            let body: Element<'a, Message> = match self.sub {
-                Sub::Compare => {
-                    let view = compare::View { theme, dict, pace, game, key, closes_in, data };
-                    self.compare.view(view).map(Message::Compare)
-                }
-                Sub::Upgrade => {
-                    let scene = upgrade::Scene {
-                        theme,
-                        dict,
-                        pace,
-                        config,
-                        build: self.compare.build_name(),
-                        summary: self.compare.summary(),
-                        data,
-                    };
-                    self.upgrade.view(scene).map(Message::Upgrade)
-                }
-            };
-            let body = motion::reveal(pace, motion::key(self.sub.label_key()), body).rise(theme.px(12.0)).veil(tk::BG);
-            page = page
-                .push(self.compare.strip(theme, dict, closes_in).map(Message::Compare))
-                .push(tabs)
-                .push(body);
-        } else {
-            page = page.push(self.compare.welcome(theme, dict).map(Message::Compare));
-        }
+        .align_y(Alignment::Center);
+        let page = column![title, self.compare.welcome(theme, dict).map(Message::Compare)].spacing(theme.px(16.0));
         let page = container(page).width(Length::Fill).max_width(theme.px(1240.0)).padding(Padding {
             top: theme.px(28.0),
             right: theme.px(36.0),

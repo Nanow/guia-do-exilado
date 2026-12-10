@@ -31,6 +31,8 @@ use crate::comparator::{english_text, Motor, Problem};
 pub struct Request {
     pub program: PathBuf,
     pub build: PathBuf,
+    /// A habilidade principal escolhida no Guia para a build (`None`: a do PoB2).
+    pub main: Option<u32>,
     /// O slot do PoB2 (`Helmet`, `Ring 1`).
     pub slot: String,
     /// O item copiado no jogo (pelo popup), que fica no slot durante a conta dos pesos.
@@ -175,7 +177,7 @@ pub struct Outcome {
 
 /// A busca inteira. **Bloqueante**: roda numa thread, com `sleep` para as esperas (o `std::thread::sleep` no app).
 pub fn run(motor: &Motor, request: Request, shared: &Shared, sleep: &dyn Fn(Duration)) -> Outcome {
-    let Request { program, build, slot, item, weights, options, filters, wearable, league, pt, api, names } = request;
+    let Request { program, build, main, slot, item, weights, options, filters, wearable, league, pt, api, names } = request;
     let mut loaded_pt = None;
     let item = match item {
         Some(text) => match english_text(text, pt, api.as_ref(), &names) {
@@ -191,7 +193,7 @@ pub fn run(motor: &Motor, request: Request, shared: &Shared, sleep: &dyn Fn(Dura
     let result = (|| {
         shared.step(Step::Weights);
         let (weights, requirements) = motor
-            .session(&program, &build, |client, session| {
+            .session(&program, &build, main, |client, session| {
                 let weights = client.trade_query(&slot, item.as_deref(), &weights, options)?;
                 Ok((weights, session.summary.and_then(requirements_of)))
             })
@@ -247,7 +249,7 @@ pub fn run(motor: &Motor, request: Request, shared: &Shared, sleep: &dyn Fn(Dura
         // O slot que o motor usou, e não o pedido: no segundo conjunto de armas, a "Weapon 1" é a "Weapon 1 Swap", que é o
         // nome que a comparação de cada anúncio devolve.
         let (candidates, motor_error, stopped_in_sim) =
-            simulate(motor, &program, &build, &weights.slot, &weights.category, &lot.listings, &values, shared);
+            simulate(motor, (&program, &build, main), &weights.slot, &weights.category, &lot.listings, &values, shared);
         let coins = coin_names(api.as_ref(), &candidates);
         Ok(Found {
             league,
@@ -315,11 +317,9 @@ fn currency(api: &dyn TradeApi, league: &str) -> CurrencyValues {
 
 /// Cada anúncio no slot, um por vez (o motor fica livre entre um e outro). O PoB2 que não lê um item deixa o candidato
 /// sem veredito; o motor que cai encerra a simulação.
-#[expect(clippy::too_many_arguments, reason = "cada anúncio pede o motor, a build, o slot, os valores das moedas e o botão de parar")]
 fn simulate(
     motor: &Motor,
-    program: &std::path::Path,
-    build: &std::path::Path,
+    (program, build, main): (&std::path::Path, &std::path::Path, Option<u32>),
     slot: &str,
     category: &str,
     listings: &[serde_json::Value],
@@ -332,7 +332,7 @@ fn simulate(
             return (out, None, true);
         }
         let Some(listing) = listing_from_fetch(result, Some(category)) else { continue };
-        let verdict = motor.session(program, build, |client, _| client.evaluate(&listing.item_text));
+        let verdict = motor.session(program, build, main, |client, _| client.evaluate(&listing.item_text));
         let verdict = match verdict {
             Ok(comparison) => pob_verdict::judge(&comparison).slots.into_iter().find(|v| v.slot == slot),
             Err(failure) if worker_down(failure.code) => {

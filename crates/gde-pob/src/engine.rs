@@ -27,6 +27,7 @@ use mlua::{Function, Lua, Table, Value};
 use gde_core::pob::{
     BuildSummary, Comparison, ItemInfo, SlotChange, Stats, MANIFEST_HEAD_BYTES, MAX_BUILD_BYTES, MINION_STATS, PLAYER_STATS,
 };
+use gde_core::pob::skills::SkillDps;
 use gde_core::pob::trade::{ModWeight, StatWeight, TradeWeights, WeightOptions};
 
 use crate::protocol::{Code, Failure, Status};
@@ -61,6 +62,9 @@ pub struct Engine {
     fence: Rc<Fence>,
     /// Quanto o Lua ocupava depois da última coleta de lixo.
     collected: usize,
+    /// A habilidade principal posta pelo Guia na build carregada (o grupo de gemas, a partir de 1); `None`, a que a build
+    /// trouxe. Carregar a build volta a `None`.
+    main: Option<u32>,
 }
 
 /// A build carregada e o selo do arquivo quando foi lida (para recarregar se ele mudar).
@@ -85,7 +89,7 @@ impl Engine {
         lua.load(BRIDGE).set_name("@gde/ponte.lua").exec().map_err(|err| lua_failure(Code::PobBootFailed, &err))?;
         lua.load(SEARCH).set_name("@gde/busca.lua").exec().map_err(|err| lua_failure(Code::PobBootFailed, &err))?;
         let version = fence.roots.iter().find_map(|root| read_version(&root.join("manifest.xml")));
-        Ok(Self { lua, program, version, build: None, fence, collected: 0 })
+        Ok(Self { lua, program, version, build: None, fence, collected: 0, main: None })
     }
 
     pub fn program(&self) -> &Path {
@@ -128,6 +132,7 @@ impl Engine {
     /// Carrega a build `.xml` e devolve o resumo calculado agora pelo PoB2.
     pub fn load_build(&mut self, path: &Path) -> Result<BuildSummary, Failure> {
         self.build = None;
+        self.main = None;
         let xml = read_build(path)?;
         // Antes do PoB2: recusa o que nem é build, com a mensagem do Guia.
         BuildSummary::parse(&xml).map_err(|err| Failure::new(Code::BuildParseFailed, format!("{err:?}")))?;
@@ -249,6 +254,57 @@ impl Engine {
             self.build = None;
         }
         outcome
+    }
+
+    /// Põe a habilidade principal escolhida no Guia (o grupo de gemas, a partir de 1) na build carregada, só na memória, e
+    /// recalcula; `None` volta à que a build trouxe. Não faz nada se ela já está. Um grupo que a build não tem é ignorado.
+    pub fn ensure_main(&mut self, group: Option<u32>) -> Result<(), Failure> {
+        if self.build.is_none() {
+            return Err(Failure::new(Code::NoBuildLoaded, "nenhuma build carregada"));
+        }
+        if self.main == group {
+            return Ok(());
+        }
+        let apply: Function = self.global("gde_main_skill")?;
+        apply.call::<Value>(group).map_err(|err| lua_failure(Code::CalcFailed, &err))?;
+        self.main = group;
+        Ok(())
+    }
+
+    /// As habilidades da build carregada, com o DPS de cada grupo de gemas como principal. O PoB2 recalcula a build uma
+    /// vez por grupo e volta ao principal no fim.
+    pub fn skills(&mut self) -> Result<Vec<SkillDps>, Failure> {
+        if self.build.is_none() {
+            return Err(Failure::new(Code::NoBuildLoaded, "nenhuma build carregada"));
+        }
+        let read = || -> mlua::Result<Vec<SkillDps>> {
+            let list: Table = self.lua.globals().get::<Function>("gde_skills")?.call(())?;
+            let mut out = Vec::new();
+            for row in list.sequence_values::<Table>() {
+                let row = row?;
+                let (dps, minion) = match row.get::<Option<Table>>("stats")? {
+                    Some(table) => {
+                        let stats = read_stats(Some(table))?;
+                        let player = stats.get("CombinedDPS", false).filter(|v| *v > 0.0);
+                        let minion = stats.get("CombinedDPS", true).filter(|v| *v > 0.0);
+                        match (player, minion) {
+                            (Some(value), _) => (Some(value), false),
+                            (None, Some(value)) => (Some(value), true),
+                            (None, None) => (Some(0.0), false),
+                        }
+                    }
+                    None => (None, false),
+                };
+                out.push(SkillDps {
+                    index: row.get::<Option<u32>>("index")?.unwrap_or(0),
+                    name: row.get::<Option<String>>("name")?.unwrap_or_default(),
+                    dps,
+                    minion,
+                });
+            }
+            Ok(out)
+        };
+        read().map_err(|err| lua_failure(Code::CalcFailed, &err))
     }
 
     fn global(&self, name: &str) -> Result<Function, Failure> {
@@ -722,6 +778,88 @@ pub(crate) mod tests {
         let comparacao = engine.evaluate(anel).unwrap();
         assert!(comparacao.slots.iter().any(|s| s.slot.starts_with("Ring")), "{comparacao:?}");
         println!("{} {} {} · cerca recusou {}", agora.class, agora.ascendancy, agora.level, engine.denied());
+    }
+
+    /// A lista de habilidades com o PoB2 de verdade: cada grupo com o nome e o DPS como principal, a principal de volta no
+    /// fim, e a escolha de outra muda o DPS da build (e volta).
+    #[test]
+    #[ignore = "precisa de GDE_POB_DIR e GDE_POB_BUILD"]
+    fn com_o_pob2_de_verdade_lista_as_habilidades() {
+        let programa = std::env::var_os("GDE_POB_DIR").expect("GDE_POB_DIR");
+        let build = PathBuf::from(std::env::var_os("GDE_POB_BUILD").expect("GDE_POB_BUILD"));
+        let mut engine = Engine::open(Path::new(&programa)).unwrap();
+        let antes = engine.load_build(&build).unwrap().player("CombinedDPS");
+        let gravado = BuildSummary::parse(&fs::read_to_string(&build).unwrap()).unwrap().skills;
+        let inicio = std::time::Instant::now();
+        let lista = engine.skills().unwrap();
+        println!("{} grupos em {:.2} s", lista.len(), inicio.elapsed().as_secs_f64());
+        for skill in &lista {
+            let lido = gravado.group(skill.index).map(|g| g.name()).unwrap_or_default();
+            println!("  {} {:?} (xml: {lido:?}) dps {:?} lacaios {}", skill.index, skill.name, skill.dps, skill.minion);
+        }
+        assert_eq!(lista.len(), gravado.groups.len(), "um por grupo do conjunto em uso");
+        assert_eq!(engine.summary().unwrap().player("CombinedDPS"), antes, "a principal volta no fim");
+        let outra = lista.iter().find(|s| s.index != gravado.main && s.dps.is_some_and(|d| d > 0.0)).expect("outra com dano");
+        engine.ensure_main(Some(outra.index)).unwrap();
+        let depois = engine.summary().unwrap().player("CombinedDPS");
+        println!("principal {} → {}: {antes:?} → {depois:?}", gravado.main, outra.index);
+        assert_eq!(depois.map(|d| d.round()), outra.dps.map(|d| d.round()));
+        engine.ensure_main(None).unwrap();
+        assert_eq!(engine.summary().unwrap().player("CombinedDPS"), antes);
+    }
+
+    /// Uma build com quatro grupos de gemas: o PoB2 gravou o segundo como principal.
+    pub(crate) const BUILD_HABILIDADES: &str = r#"<PathOfBuilding2><Build level="96" className="Druid" ascendClassName="Oracle"
+        mainSocketGroup="2"><PlayerStat stat="Life" value="1000"/></Build>
+        <Skills activeSkillSet="1"><SkillSet id="1">
+        <Skill enabled="true" dps="3000"><Gem nameSpec="Volcano"/></Skill>
+        <Skill enabled="true" dps="1200"><Gem nameSpec="Tornado"/></Skill>
+        <Skill enabled="false" dps="900"><Gem nameSpec="Wing Blast"/></Skill>
+        <Skill enabled="true" lacaio="1"><Gem nameSpec="Summon Wolf"/></Skill>
+        <Skill enabled="true"><Gem nameSpec="Barkskin"/></Skill>
+        </SkillSet></Skills></PathOfBuilding2>"#;
+
+    #[test]
+    fn a_habilidade_principal_troca_so_na_memoria() {
+        let falso = Falso::novo("habilidade");
+        let mut engine = Engine::open(&falso.programa()).unwrap();
+        assert_eq!(engine.skills().unwrap_err().code, Code::NoBuildLoaded);
+        let build = falso.build(BUILD_HABILIDADES);
+        let dps = |engine: &Engine| engine.summary().unwrap().player("CombinedDPS");
+        let resumo = engine.load_build(&build).unwrap();
+        assert_eq!(resumo.player("CombinedDPS"), Some(1200.0), "a do PoB2: o grupo 2");
+
+        let lista = engine.skills().unwrap();
+        let linhas: Vec<(u32, &str, Option<f64>, bool)> =
+            lista.iter().map(|s| (s.index, s.name.as_str(), s.dps, s.minion)).collect();
+        assert_eq!(
+            linhas,
+            vec![
+                (1, "Volcano", Some(3000.0), false),
+                (2, "Tornado", Some(1200.0), false),
+                (3, "Wing Blast", None, false),
+                (4, "Summon Wolf", Some(5000.0), true),
+                (5, "Barkskin", Some(0.0), false),
+            ],
+            "o desligado fica sem número; o de lacaios, o dos lacaios; o sem dano, zero"
+        );
+        assert_eq!(dps(&engine), Some(1200.0), "a lista volta à principal no fim");
+
+        engine.ensure_main(Some(1)).unwrap();
+        assert_eq!(dps(&engine), Some(3000.0));
+        let elmo = engine.evaluate(ELMO).unwrap();
+        assert_eq!(elmo.before.player.get("CombinedDPS"), Some(&3000.0), "a comparação usa a escolhida");
+        engine.ensure_main(Some(3)).unwrap();
+        assert_eq!(dps(&engine), Some(1200.0), "o desligado não pode ser o principal: volta à do PoB2");
+        engine.ensure_main(Some(9)).unwrap();
+        assert_eq!(dps(&engine), Some(1200.0), "o grupo que não existe também");
+        engine.ensure_main(Some(1)).unwrap();
+        engine.ensure_main(None).unwrap();
+        assert_eq!(dps(&engine), Some(1200.0), "volta à do PoB2");
+        assert_eq!(fs::read_to_string(&build).unwrap(), BUILD_HABILIDADES, "a build no disco não muda");
+
+        engine.ensure_main(Some(1)).unwrap();
+        assert_eq!(engine.load_build(&build).unwrap().player("CombinedDPS"), Some(1200.0), "carregar de novo esquece");
     }
 
     #[test]

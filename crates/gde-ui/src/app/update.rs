@@ -408,24 +408,28 @@ pub(super) fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::Outside(Outside::PriceCheck) => app.price_key(false),
         Message::Outside(Outside::PriceLocked) => app.price_key(true),
         Message::Outside(Outside::PobCompare) => app.pob_key(),
-        Message::Pob(message) => match app.pob.update(message, &mut app.config) {
-            pob::Action::None => Task::none(),
-            pob::Action::SaveConfig => {
-                app.save();
-                Task::none()
-            }
-            pob::Action::Compare(text) => app.pob_test(text),
-            pob::Action::Upgrade(action) => app.upgrade_action(action),
-            pob::Action::Open(url) => {
-                app.open_url(&url);
-                Task::none()
-            }
-            // O Colar do "Testar um item": **uma** leitura da área de transferência pela janela do Guia, que está em foco
-            // porque o clique veio dela (como o Colar do Craft).
-            pob::Action::Settings => app.open_settings(settings::Origin::Pob),
-            pob::Action::Paste => iced::clipboard::read()
-                .map(|text| Message::Pob(pob::Message::Compare(pob::compare::Message::Pasted(text)))),
-        },
+        Message::Pob(message) => {
+            let task = match app.pob.update(message, &mut app.config) {
+                pob::Action::None => Task::none(),
+                pob::Action::SaveConfig => {
+                    app.save();
+                    Task::none()
+                }
+                pob::Action::Compare(text) => app.pob_test(text),
+                pob::Action::Upgrade(action) => app.upgrade_action(action),
+                pob::Action::Open(url) => {
+                    app.open_url(&url);
+                    Task::none()
+                }
+                // O Colar do "Testar um item": **uma** leitura da área de transferência pela janela do Guia, que está em foco
+                // porque o clique veio dela (como o Colar do Craft).
+                pob::Action::Settings => app.open_settings(settings::Origin::Pob),
+                pob::Action::Paste => iced::clipboard::read()
+                    .map(|text| Message::Pob(pob::Message::Compare(pob::compare::Message::Pasted(text)))),
+            };
+            // A habilidade escolhida, a lista aberta: o pedido ao PoB2 sai já, sem esperar o pulso.
+            Task::batch([task, app.pob_tab_jobs()])
+        }
         Message::UpgradeDone(outcome) => {
             app.upgrade_done(outcome);
             Task::none()
@@ -494,7 +498,7 @@ pub(super) fn update(app: &mut App, message: Message) -> Task<Message> {
             } else {
                 Task::none()
             };
-            Task::batch([app.follow(), app.price_jobs(), app.pob_jobs(), app.pob_idle(), craft_prices])
+            Task::batch([app.follow(), app.price_jobs(), app.pob_jobs(), app.pob_tab_jobs(), app.pob_idle(), craft_prices])
         }
         // Modo captura: espera a tela assentar (fontes e primeiro desenho) e salva o PNG.
         Message::Frame => {

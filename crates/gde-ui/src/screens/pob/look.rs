@@ -172,3 +172,170 @@ pub(crate) fn bar<'a, M: 'a>(theme: Theme, fraction: f32) -> Element<'a, M> {
     ]
     .into()
 }
+
+// ───────────────────────── a bancada ─────────────────────────
+//
+// O molde é o da bancada do Craft (`screens/craft`): a linha das subabas e a faixa da build presas no alto, três
+// colunas que ocupam a altura toda (cada uma com a cabeça da mesma altura e o corpo que rola sozinho) e uma faixa
+// embaixo. As medidas são as do canvas "PoB2 — nova versão, com o espaço do Upgrader" (10/12/2026).
+
+/// A margem esquerda das faixas do alto: a ponta do estandarte pende ali, como nas outras abas.
+pub(crate) const LEFT: f32 = 100.0;
+/// A margem dos lados da bancada.
+pub(crate) const SIDE: f32 = 32.0;
+/// A altura da cabeça das colunas: as três linhas de cima se alinham.
+pub(crate) const HEAD: f32 = 48.0;
+/// A coluna da esquerda (o "Testar um item", os slots) e a da direita (o veredito, o passo a passo). O meio fica com o
+/// resto.
+pub(crate) const LEFT_COLUMN: f32 = 300.0;
+pub(crate) const RIGHT_COLUMN: f32 = 380.0;
+
+/// O título de uma coluna: versal espaçada, na letra dos títulos.
+pub(crate) fn column_title<'a, M: 'a>(theme: Theme, label: &str) -> Element<'a, M> {
+    text(tk::spaced(&label.to_uppercase())).font(tk::title_font()).size(theme.fs(Fs::Sm)).color(tk::TITLE).into()
+}
+
+/// Uma coluna da bancada: a cabeça (da mesma altura nas três), o corpo e, se houver, o pé.
+pub(crate) fn frame<'a, M: 'a>(
+    theme: Theme,
+    head: impl Into<Element<'a, M>>,
+    body: impl Into<Element<'a, M>>,
+    foot: Option<Element<'a, M>>,
+) -> Element<'a, M> {
+    let head = container(head)
+        .height(Length::Fixed(theme.px(HEAD)))
+        .width(Length::Fill)
+        .align_y(iced::alignment::Vertical::Center)
+        .padding(Padding::from([0.0, theme.px(16.0)]));
+    let mut parts = iced::widget::Column::new()
+        .push(head)
+        .push(crate::widgets::hairline(tk::LINE))
+        .push(container(body).height(Length::Fill));
+    if let Some(foot) = foot {
+        parts = parts
+            .push(crate::widgets::hairline(tk::LINE))
+            .push(container(foot).width(Length::Fill).padding(Padding::from([theme.px(12.0), theme.px(16.0)])));
+    }
+    crate::widgets::panel(parts).padding(0).width(Length::Fill).height(Length::Fill).clip(true).into()
+}
+
+/// O corpo que rola de uma coluna.
+pub(crate) fn scroll<'a, M: 'a>(theme: Theme, content: impl Into<Element<'a, M>>) -> Element<'a, M> {
+    iced::widget::scrollable(container(content).width(Length::Fill).padding(Padding {
+        top: theme.px(14.0),
+        right: theme.px(18.0),
+        bottom: theme.px(16.0),
+        left: theme.px(16.0),
+    }))
+    .direction(crate::widgets::slim_bar())
+    .style(crate::widgets::slim_rail)
+    .height(Length::Fill)
+    .into()
+}
+
+/// Uma faixa da bancada (a de baixo, com as resistências e o PoB2): o fundo mais escuro e a borda fina.
+pub(crate) fn band<'a, M: 'a>(theme: Theme, content: impl Into<Element<'a, M>>) -> Element<'a, M> {
+    container(content)
+        .width(Length::Fill)
+        .padding(Padding::from([theme.px(8.0), theme.px(14.0)]))
+        .style(|_| container::Style {
+            background: Some(Background::Color(tk::BG_2)),
+            border: Border { color: tk::LINE, width: 1.0, radius: Radius::new(tk::RADIUS) },
+            ..Default::default()
+        })
+        .into()
+}
+
+/// O quadro que abre por cima da bancada (a lista de builds, a das habilidades): o painel mais claro e a borda.
+pub(crate) fn popover<'a, M: 'a>(theme: Theme, content: impl Into<Element<'a, M>>, width: f32) -> Element<'a, M> {
+    container(content)
+        .width(Length::Fixed(theme.px(width)))
+        .padding(theme.px(14.0))
+        .style(move |_| container::Style {
+            background: Some(Background::Color(tk::PANEL_2)),
+            border: Border { color: tk::LINE_2, width: 1.0, radius: Radius::new(tk::RADIUS) },
+            shadow: iced::Shadow {
+                color: tk::with_alpha(tk::BG, 0.6),
+                offset: iced::Vector::new(0.0, theme.px(18.0)),
+                blur_radius: theme.px(50.0),
+            },
+            ..Default::default()
+        })
+        .into()
+}
+
+/// As abas da cabeça de uma coluna (Veredito, Diferenças), com o fio que desliza até a aberta, como no Craft.
+pub(crate) fn column_tabs<'a, M: Clone + 'a>(
+    theme: Theme,
+    pace: crate::motion::Pace,
+    tabs: Vec<(String, M)>,
+    selected: usize,
+) -> Element<'a, M> {
+    let line = tabs.into_iter().enumerate().fold(iced::widget::Row::new().spacing(theme.px(22.0)).height(Length::Fill), |line, (index, (label, message))| {
+        let active = index == selected;
+        let face = text(tk::spaced(&label.to_uppercase()))
+            .font(tk::title_font())
+            .size(theme.fs(Fs::Xs))
+            .height(Length::Fill)
+            .align_y(iced::alignment::Vertical::Center);
+        line.push(button(face).height(Length::Fill).padding(0).on_press(message).style(move |_, status| button::Style {
+            background: None,
+            text_color: if active {
+                tk::NAV_ACTIVE
+            } else if Touch::of(status).lit() {
+                tk::EMBER
+            } else {
+                tk::MUTED
+            },
+            ..Default::default()
+        }))
+    });
+    crate::motion::marker(pace, crate::motion::Look::Line, Some(selected), line).into()
+}
+
+/// O item como o texto dele (o colado, o do anúncio): a figura em cima (quando o app a tem), nome e base na cor da
+/// raridade, as propriedades apagadas, os modificadores em azul.
+pub(crate) fn item_box<'a, M: 'a>(theme: Theme, item_text: &str, art: Option<image::Handle>) -> Element<'a, M> {
+    let head = gde_core::pob::upgrade::ItemHead::read(item_text);
+    let color = crate::overlays::price::rarity_color(&head.rarity);
+    let mut out = iced::widget::Column::new().spacing(theme.px(2.0)).align_x(iced::Alignment::Center);
+    if art.is_some() {
+        out = out.push(container(framed(theme, art, 92.0, 76.0)).padding(Padding { bottom: theme.px(8.0), ..Padding::ZERO }));
+    }
+    out = out.push(text(head.name.clone()).font(tk::title_font()).size(theme.fs(Fs::Lg)).color(color));
+    if let Some(base) = head.base.filter(|base| *base != head.name) {
+        out = out.push(text(base).font(tk::body_font()).size(theme.fs(Fs::Md)).color(color));
+    }
+    let body = item_text.replace("\r\n", "\n");
+    let mut mods = false;
+    for section in body.split("\n--------\n").skip(1) {
+        out = out.push(container(crate::widgets::hairline(tk::LINE_2)).width(Length::FillPortion(1)).padding(Padding::from([
+            theme.px(4.0),
+            theme.px(40.0),
+        ])));
+        let lines: Vec<&str> = section.lines().collect();
+        if lines.first().is_some_and(|line| line.starts_with("Item Level:") || line.starts_with("Nível do Item:")) {
+            mods = true;
+        }
+        for line in lines {
+            let state = matches!(line, "Corrupted" | "Twice Corrupted" | "Mirrored" | "Unidentified" | "Sanctified");
+            let color = if state {
+                tk::DANGER
+            } else if mods && !line.starts_with("Item Level:") && !line.starts_with("Nível do Item:") {
+                tk::BLUE
+            } else {
+                tk::MUTED
+            };
+            out = out.push(text(line.to_owned()).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(color));
+        }
+    }
+    container(out)
+        .padding(theme.px(12.0))
+        .width(Length::Fill)
+        .style(|_| container::Style {
+            background: Some(Background::Color(tk::BG_2)),
+            border: Border { color: tk::LINE_2, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
+            ..Default::default()
+        })
+        .into()
+}

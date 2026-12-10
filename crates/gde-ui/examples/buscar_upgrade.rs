@@ -74,6 +74,7 @@ fn main() -> ExitCode {
     let request = Request {
         program: PathBuf::from(program),
         build: PathBuf::from(build),
+        main: None,
         slot: slot.clone(),
         item,
         weights: StatWeight::defaults(),

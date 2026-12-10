@@ -601,15 +601,44 @@ pub struct Pob {
     /// a build salva mais recente.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub build_path: String,
+    /// A habilidade principal escolhida no Guia, por build (o caminho do `.xml` → o número do grupo de gemas no PoB2, a
+    /// partir de 1). Chave só deste app; a build sem entrada usa a que o PoB2 gravou. A build no PoB2 não muda.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty", deserialize_with = "tolerant::number_map")]
+    pub main_skills: BTreeMap<String, i64>,
     /// Chaves que este app não conhece: voltam para o arquivo como estavam.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
 
+/// O grupo de gemas escolhido para a build num mapa como o `mainSkills` da config (`None`: o que o PoB2 gravou; zero,
+/// negativo ou ausente também).
+pub fn main_skill_in(map: &BTreeMap<String, i64>, build: &str) -> Option<u32> {
+    map.get(build).and_then(|group| u32::try_from(*group).ok()).filter(|group| *group > 0)
+}
+
 impl Pob {
     /// Nenhuma pasta escolhida e nenhuma chave da PR guardada.
     pub fn is_unset(&self) -> bool {
-        self.pob_path.is_empty() && self.build_path.is_empty() && self.extra.is_empty()
+        self.pob_path.is_empty() && self.build_path.is_empty() && self.main_skills.is_empty() && self.extra.is_empty()
+    }
+
+    /// O grupo de gemas escolhido no Guia para esta build (`None`: o que o PoB2 gravou).
+    pub fn main_skill(&self, build: &str) -> Option<u32> {
+        main_skill_in(&self.main_skills, build)
+    }
+
+    /// Escolhe o grupo principal desta build; `None` volta ao do PoB2. `true` se mudou.
+    pub fn set_main_skill(&mut self, build: &str, group: Option<u32>) -> bool {
+        let before = self.main_skills.get(build).copied();
+        match group.filter(|group| *group > 0) {
+            Some(group) => {
+                self.main_skills.insert(build.to_owned(), i64::from(group));
+            }
+            None => {
+                self.main_skills.remove(build);
+            }
+        }
+        before != self.main_skills.get(build).copied()
     }
 }
 
@@ -1282,6 +1311,24 @@ mod tests {
         let secao_estranha = json!({ "version": 8, "ui": { "lang": "pt-BR" }, "pob": "texto" });
         assert!(prepare(Some(&secao_estranha), UiLang::PtBr).config.pob.is_unset(), "a seção inteira estranha vira o padrão");
         assert_eq!(prepare(None, UiLang::PtBr).config.pob.pob_path, "", "de fábrica, procura sozinho");
+    }
+
+    /// A habilidade principal escolhida no Guia, por build: volta como foi gravada, e o que não é número sai.
+    #[test]
+    fn a_habilidade_principal_fica_por_build() {
+        let stored = json!({
+            "version": 8, "ui": { "lang": "pt-BR" },
+            "pob": { "pobPath": "", "mainSkills": { "/b/oracle.xml": 3, "/b/x.xml": "dois", "/b/y.xml": 0 } }
+        });
+        let mut pob = prepare(Some(&stored), UiLang::PtBr).config.pob;
+        assert_eq!(pob.main_skill("/b/oracle.xml"), Some(3));
+        assert_eq!(pob.main_skill("/b/x.xml"), None, "texto no lugar do número sai");
+        assert_eq!(pob.main_skill("/b/y.xml"), None, "zero é o do PoB2");
+        assert!(pob.set_main_skill("/b/nova.xml", Some(2)));
+        assert!(!pob.set_main_skill("/b/nova.xml", Some(2)), "a mesma escolha não muda nada");
+        assert!(pob.set_main_skill("/b/oracle.xml", None), "voltar ao do PoB2 apaga a entrada");
+        assert_eq!(serde_json::to_value(&pob).unwrap()["mainSkills"], json!({ "/b/nova.xml": 2, "/b/y.xml": 0 }));
+        assert!(serde_json::to_value(Pob::default()).unwrap().get("mainSkills").is_none(), "vazio não vai para o arquivo");
     }
 
     #[test]

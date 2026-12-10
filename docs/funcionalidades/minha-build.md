@@ -80,7 +80,10 @@ já seguida diz **Seguindo** e só leva à aba. Na página das outras, uma linha
   primeira linha (abertas, rolam numa caixa baixa; a escolha vale enquanto o app estiver aberto); e o que vem na próxima
   etapa. As **setas** trocam de etapa por clique; **Voltar ao meu nível (etapa)** volta à etapa do nível. O clique no
   nome de uma gema copia o nome (para colar na busca do vendedor). O nome comprido da build termina em "…". O card se
-  arrasta pela alça, e o lugar fica guardado no `widgets.json` (chave `build`).
+  arrasta pelo **cabeçalho inteiro** (menos o X), como uma janela pela barra de título, e o lugar fica guardado no
+  `widgets.json` (chave `build`). Até 10/12/2026 era por uma alça à esquerda, e no Windows o arrasto parava assim que o
+  mouse saía do card (lá só a janela da frente, o jogo, pode prender o mouse): agora, no Windows, o motor dos overlays
+  pergunta ao sistema onde o mouse está e se o botão continua apertado, e o card vai junto até soltar.
 - **O aviso de etapa nova:** quando o nível lido do `Client.txt` entra numa etapa nova, um aviso aparece no alto e no
   centro da tela por 8 segundos, com até 4 grupos que mudam (a habilidade, o **NOVA** como no card, e a figura e o nome dos
   suportes que entram), "e mais N grupos mudam" quando há mais, as gemas que saem numa linha própria e os pontos. O título

@@ -212,6 +212,9 @@ instalado (oficial 0.23.1, builds no OneDrive). Para testar no jogo, o `debug.lo
       menus; a janela de preço, o popup de item e os widgets; o arrasto do HUD. **Em parte, 07/12/2026**, na tela de login:
       um clique na linha "Vida máxima" do menu de regex escolheu a busca, e o jogo continuou na frente. Os dois menus
       nasceram junto do mouse. O HUD não aparece na tela de login, e a janela de preço e o popup pedem um item do jogo.
+      Desde 10/12/2026 o HUD e os widgets se arrastam pelo cabeçalho inteiro (sem a alça), e o arrasto pergunta ao
+      Windows pelo mouse: sem o jogo, com o exemplo `overlays` e o mouse movido por script, o HUD seguiu o mouse aos
+      poucos e num salto e parou na borda da tela, com outro programa na frente. O alarme e a nota não foram arrastados.
 - [ ] **O jogo num monitor de outra escala:** com dois monitores de escalas diferentes, o jogo no que não é o principal:
       o HUD aparece embaixo e no meio dele, do mesmo tamanho que a 100%, e o menu de macros no meio. Levando o jogo de
       uma tela para a outra, o HUD vai junto. Em 06/12/2026, sem o jogo, com o exemplo `overlays` (o HUD e o menu de
@@ -311,7 +314,10 @@ nível no título ("Level 1-12", "Ato 2"...). No modo atalho do sistema, registr
       janela comum? Em tela cheia sem bordas, no Linux, aparece com a tecla (o clique não chega, como no HUD)?
 - [ ] **As setas e o "Voltar ao meu nível":** trocam de etapa por clique, sem nenhuma tecla chegar ao jogo.
 - [ ] **Copiar a gema:** o clique no nome copia; colado na busca do vendedor (Ctrl+F), acha a gema?
-- [ ] **Arrastar:** o card se arrasta pela alça e volta no mesmo lugar depois de fechar o Guia.
+- [ ] **Arrastar:** o card se arrasta pelo cabeçalho (qualquer ponto dele, menos o X), acompanha o mouse mesmo rápido e
+      fora do card, e volta no mesmo lugar depois de fechar o Guia. **Em parte, 10/12/2026, no Windows, sem o jogo:** com
+      o exemplo `overlays` (`GDE_CARD=1`) e o mouse movido por script, o card seguiu o mouse (aos poucos e num salto),
+      parou na borda e contou o lugar novo; a janela da frente não mudou. Falta com o jogo na frente e no Linux.
 - [ ] **O aviso:** subir de nível e entrar numa etapa nova mostra o aviso no alto por 8 s, uma vez. O primeiro nível lido
       ao abrir o Guia não avisa. Desligado em Configurações › PoB2, não aparece.
 - [ ] **O arquivo do PoB2 mudou:** salvar a build de novo no PoB2 (uma gema a mais) e abrir o card ou a aba Minha build: a

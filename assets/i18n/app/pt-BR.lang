@@ -61,8 +61,8 @@ set.group.ovPlace = Tamanho, opacidade e posição
 set.group.ovKeys = Atalhos
 set.ovKeys.d = No modo do atalho do sistema (o de fábrica), crie no COSMIC um atalho personalizado para cada comando, e o Guia não lê o teclado. No modo que lê o teclado, as teclas se escolhem em Configurações → Atalhos.
 set.ovKeys.more = Também existem macro1 a macro9 (mandam a macro sem abrir o menu) e itemWiki, itemDb, itemMods e itemCraft (os botões do popup de item), que funcionam mesmo em tela cheia.
-# O original cita o desenho da alça com um caractere que as fontes do app não têm.
-fs.hudPos.d = Arraste pela alça no canto do HUD.
+# O original cita o desenho da alça com um caractere que as fontes do app não têm; desde 10/12/2026 não há alça.
+fs.hudPos.d = Arraste pelo cabeçalho do HUD, como uma janela.
 # Regex.
 regex.copyFail = Não deu para copiar. Tente de novo.
 regex.englishOnly = As buscas só funcionam com o jogo em inglês. No vendedor: Ctrl+F e cole.

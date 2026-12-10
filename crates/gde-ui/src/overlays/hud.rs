@@ -45,7 +45,7 @@ pub enum Message {
     Next,
     OpenRoute,
     Close,
-    /// Pegou a alça: a raiz começa a arrastar a janela.
+    /// Pegou o cabeçalho: a raiz começa a arrastar a janela.
     Drag,
 }
 
@@ -123,17 +123,10 @@ fn say<'a>(theme: Theme, content: impl text::IntoFragment<'a>, size: Fs, color: 
     text(content).font(tk::body_font()).size(theme.fs(size)).color(color).into()
 }
 
-/// Alça, `ATO 1 · Clearfell`, `Etapa 4 de 182` e esconder, numa linha só.
+/// `ATO 1 · Clearfell`, `Etapa 4 de 182` e esconder, numa linha só. A linha toda, menos o esconder, arrasta o HUD, como
+/// a barra de título de uma janela (até 10/12/2026 era uma alça à esquerda).
 fn head<'a>(theme: Theme, pace: Pace, snap: &'a HudSnapshot) -> Element<'a, Message> {
-    // A alça é o arrasto da janela, como o `-webkit-app-region: drag` de hoje.
-    let grip = container(widgets::glyph(theme, Icon::Grip, u(16.0), tk::MUTED))
-        .height(Length::Fill)
-        .align_y(iced::alignment::Vertical::Center);
-    let grip = measure::hit(
-        mouse_area(grip).on_press(Message::Drag).interaction(iced::mouse::Interaction::Grab),
-    );
-
-    let mut line = Row::new().spacing(u(10.0)).align_y(iced::Alignment::Center).push(grip);
+    let mut line = Row::new().spacing(u(10.0)).align_y(iced::Alignment::Center);
     if !snap.act_label.is_empty() {
         line = line
             .push(
@@ -166,11 +159,20 @@ fn head<'a>(theme: Theme, pace: Pace, snap: &'a HudSnapshot) -> Element<'a, Mess
                 .wrapping(text::Wrapping::None),
         );
     }
+    // A faixa que arrasta, com o recuo da esquerda dentro dela: pegar rente à borda também arrasta.
+    let bar = container(line)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .padding(Padding { left: u(14.0), ..Padding::ZERO })
+        .align_y(iced::alignment::Vertical::Center);
+    let bar = measure::hit(mouse_area(bar).on_press(Message::Drag).interaction(iced::mouse::Interaction::Grab));
     let close = Size::new(u(40.0), u(36.0));
     let close = widgets::ghost_btn(theme, Icon::Hide, u(16.0), close, tk::MUTED, Some(Message::Close));
-    line.push(measure::hit(close))
+    row![bar, measure::hit(close)]
+        .spacing(u(10.0))
         .height(Length::Fixed(u(38.0)))
-        .padding(Padding { left: u(14.0), right: u(4.0), ..Padding::ZERO })
+        .padding(Padding { right: u(4.0), ..Padding::ZERO })
+        .align_y(iced::Alignment::Center)
         .into()
 }
 
@@ -767,7 +769,7 @@ mod testes {
         }
     }
 
-    /// O clique é do jogo, menos em cima da alça, do fechar, das setas acesas e do "ver rota".
+    /// O clique é do jogo, menos em cima do cabeçalho (que arrasta), do fechar, das setas acesas e do "ver rota".
     #[test]
     fn so_os_botoes_recebem_clique() {
         let window = Size::new(440.0, 300.0);

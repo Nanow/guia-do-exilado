@@ -37,6 +37,8 @@ pub struct Row {
     /// O `id` da ação (o mesmo do `--acao`), para o modo em que o atalho é do sistema.
     pub id: &'static str,
     pub state: KeyState,
+    /// Uma linha embaixo do nome, quando a tecla existe mas ainda não faz nada (chave do dicionário).
+    pub note: Option<&'static str>,
 }
 
 /// Um grupo da Ajuda.
@@ -48,51 +50,68 @@ pub struct Group {
 
 /// Os atalhos lidos da config do jogador, agrupados por função — o `groups()` do app em Electron.
 ///
+/// A lista é a das Configurações ([`hotkeys::FIELDS`]), nos mesmos grupos e na mesma ordem: atalho novo aparece aqui
+/// sozinho. Até 10/12/2026 era escrita à mão e tinha ficado sem os dois do PoB2.
+///
 /// A linha "Abrir o Guia: segurar ESC" entra só quando as teclas são escolhidas no Guia ([`hotkey_setup`]): no atalho do
 /// sistema do Linux o compositor não conta quando a tecla é solta, então segurar o ESC não tem como ser percebido.
 pub fn groups(config: &AppConfig) -> Vec<Group> {
-    let row = |id: &'static str, label_key: &'static str, enabled: bool| {
-        let keys = hotkeys::value(&config.hotkeys, id).unwrap_or_default().trim();
-        let state = if !enabled {
+    let row = |field: hotkeys::Field| {
+        let keys = hotkeys::value(&config.hotkeys, field.id).unwrap_or_default().trim();
+        let state = if !enabled(config, field.id) {
             KeyState::Off
         } else if keys.is_empty() {
             KeyState::Unset
         } else {
             KeyState::On(hotkeys::pretty(keys))
         };
-        Row { label_key, id, state }
+        // O card da build abre só com uma build seguida: sem ela, a tecla existe e não faz nada.
+        let waiting = field.id == "followBuild" && config.follow.active_id.is_empty();
+        let note = (waiting && matches!(state, KeyState::On(_))).then_some("set.follow.key.d");
+        Row { label_key: label_key(field), id: field.id, state, note }
     };
     let mut out = Vec::new();
     if hotkey_setup::describe(config).keys_in_app() {
         let state = if config.window.esc_menu { KeyState::On(String::new()) } else { KeyState::Off };
         out.push(Group {
             title_key: "help.g.general",
-            rows: vec![Row { label_key: "help.k.openGuide", id: hotkeys::ESC_MENU, state }],
+            rows: vec![Row { label_key: "help.k.openGuide", id: hotkeys::ESC_MENU, state, note: None }],
         });
     }
-    out.push(Group {
-        title_key: "help.g.campaign",
-        rows: vec![
-            row("regexMenu", "help.k.regex", true),
-            row("omnikey", "help.k.omnikey", config.item_info.enabled && config.item_info.omnikey),
-            row("next", "help.k.next", true),
-            row("prev", "help.k.prev", true),
-            row("pause", "help.k.pause", true),
-            row("toggleHud", "help.k.hud", true),
-        ],
-    });
-    out.push(Group {
-        title_key: "help.g.price",
-        rows: vec![
-            row("priceCheck", "help.k.priceAuto", config.price.enabled),
-            row("priceLocked", "help.k.priceLocked", config.price.enabled),
-        ],
-    });
-    out.push(Group {
-        title_key: "help.g.chat",
-        rows: vec![row("macroMenu", "help.k.macros", true), row("hideout", "help.k.hideout", true)],
-    });
+    for group in hotkeys::Group::ALL {
+        out.push(Group { title_key: group.label_key(), rows: hotkeys::fields_of(group).map(row).collect() });
+    }
     out
+}
+
+/// A função do atalho está ligada? Desligada, a Ajuda diz "Desligado" em vez da tecla.
+fn enabled(config: &AppConfig, id: &str) -> bool {
+    match id {
+        "priceCheck" | "priceLocked" => config.price.enabled,
+        "omnikey" => config.item_info.enabled && config.item_info.omnikey,
+        "followBuild" => config.follow.enabled,
+        _ => true,
+    }
+}
+
+/// O nome da linha: o da Ajuda, que diz o que a tecla faz, ou o das Configurações, para um atalho que ainda não tem o
+/// seu.
+fn label_key(field: hotkeys::Field) -> &'static str {
+    match field.id {
+        "next" => "help.k.next",
+        "prev" => "help.k.prev",
+        "pause" => "help.k.pause",
+        "toggleHud" => "help.k.hud",
+        "regexMenu" => "help.k.regex",
+        "omnikey" => "help.k.omnikey",
+        "pobCompare" => "help.k.pobCompare",
+        "followBuild" => "help.k.followBuild",
+        "priceCheck" => "help.k.priceAuto",
+        "priceLocked" => "help.k.priceLocked",
+        "macroMenu" => "help.k.macros",
+        "hideout" => "help.k.hideout",
+        _ => field.label_key,
+    }
 }
 
 /// O painel por cima do conteúdo. Genérico na mensagem: quem chama diz o que é fechar, o que é personalizar e o que é
@@ -144,6 +163,9 @@ pub fn view<'a, M: Clone + 'a>(
             };
             let name = say(dict.t(line.label_key), Fs::Md, tk::TEXT_2);
             let mut left = Column::new().push(name).width(Length::Fill);
+            if let Some(note) = line.note {
+                left = left.push(say(dict.t(note), Fs::Xs, tk::MUTED));
+            }
             // Só o comando de uma ação que o app atende pelo `--acao`.
             if compositor && crate::app::Outside::from_action(line.id).is_some() {
                 // Em letra de largura fixa: na fonte do texto, os dois hífens se juntam num traço só.
@@ -262,6 +284,41 @@ mod testes {
         assert_eq!(estado(&c, "priceCheck"), KeyState::Off);
         c.item_info.omnikey = false;
         assert_eq!(estado(&c, "omnikey"), KeyState::Off);
+        assert_eq!(estado(&c, "pobCompare"), KeyState::Unset, "de fábrica, sem tecla");
+        assert_eq!(estado(&c, "followBuild"), KeyState::On("Alt+B".into()));
+        c.follow.enabled = false;
+        assert_eq!(estado(&c, "followBuild"), KeyState::Off);
+    }
+
+    /// A Ajuda mostra todo atalho que as Configurações deixam escolher, uma vez só, nos mesmos grupos e na mesma ordem
+    /// — foi assim que os dois do PoB2 ficaram de fora até 10/12/2026.
+    #[test]
+    fn a_ajuda_tem_todos_os_atalhos_das_configuracoes() {
+        let grupos = groups(&config());
+        let ids: Vec<&str> =
+            grupos.iter().flat_map(|group| &group.rows).map(|row| row.id).filter(|id| *id != hotkeys::ESC_MENU).collect();
+        let todos: Vec<&str> = hotkeys::FIELDS.iter().map(|field| field.id).collect();
+        assert_eq!(ids, todos);
+        for field in hotkeys::FIELDS {
+            let grupo = grupos.iter().find(|group| group.rows.iter().any(|row| row.id == field.id)).unwrap();
+            assert_eq!(grupo.title_key, field.group.label_key(), "{}", field.id);
+            assert_ne!(label_key(field), field.label_key, "{} sem nome próprio na Ajuda", field.id);
+        }
+    }
+
+    /// Sem build seguida, a tecla do card aparece com o aviso de que ainda não faz nada.
+    #[test]
+    fn o_card_da_build_avisa_quando_nao_ha_build_seguida() {
+        let mut c = config();
+        let nota = |c: &AppConfig| {
+            groups(c).into_iter().flat_map(|group| group.rows).find(|row| row.id == "followBuild").unwrap().note
+        };
+        assert_eq!(nota(&c), Some("set.follow.key.d"));
+        c.follow.active_id = "minha".into();
+        assert_eq!(nota(&c), None);
+        c.follow.active_id = String::new();
+        c.follow.enabled = false;
+        assert_eq!(nota(&c), None, "desligado já diz tudo");
     }
 
     /// Segurar o ESC só existe no modo que lê o teclado (o atalho do sistema do Linux não vê a soltura).
@@ -312,6 +369,7 @@ mod testes {
             for group in groups(&c) {
                 chaves.push(group.title_key);
                 chaves.extend(group.rows.iter().map(|row| row.label_key));
+                chaves.extend(group.rows.iter().filter_map(|row| row.note));
             }
             for chave in chaves {
                 assert!(dict.has(chave), "falta {chave} em {}", lang.tag());

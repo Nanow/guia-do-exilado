@@ -111,8 +111,10 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
     segurança e créditos em texto, sem link).
   A config não mudou: as mesmas chaves do `config.json`, nos mesmos lugares; só a tela mudou de lugar.
 - **Ajuda** (o (i) do cabeçalho; `screens/help.rs`): a Central de ajuda, um painel por cima do conteúdo. Mostra os atalhos
-  **lidos da configuração do jogador** (nunca teclas fixas no código), agrupados por função (Geral, Campanha e mapas, Checagem de
-  preço, Comandos de chat), com "Desligado" quando a função está desligada e "Não configurado" quando não há tecla. O "Abrir o
+  **lidos da configuração do jogador** (nunca teclas fixas no código): todos os que as Configurações deixam escolher, nos mesmos
+  grupos por função e na mesma ordem (a lista é a mesma, `hotkeys::FIELDS`; até 10/12/2026 era escrita à mão e não tinha os dois
+  do PoB2), mais o Geral do ESC. "Desligado" quando a função está desligada, "Não configurado" quando não há tecla, e o card
+  da minha build avisa quando ainda não há build seguida. O "Abrir o
   Guia: Segurar ESC" só aparece no modo que lê o teclado; no modo atalho do sistema, cada linha mostra o comando `--acao` e há
   uma explicação no alto. Link "Personalizar atalhos" (abre Configurações → Atalhos) e a versão do app (a do `Cargo.toml`).
   Fecha com ESC, clique fora ou no X. Acima do rodapé, fora da rolagem, fica o suporte (desde 07/12/2026): "Precisa de

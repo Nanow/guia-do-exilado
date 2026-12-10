@@ -181,6 +181,7 @@ follow.notice.key = abre o card
 
 # ── Configurações › PoB2 ──
 settings.hk.followBuild = Card da minha build
+help.k.followBuild = Mostrar ou ocultar o card da minha build
 set.follow.group = Minha build
 set.follow.on = Card da build no jogo
 set.follow.on.d = O card da etapa (pelo atalho) e o aviso quando o seu nível chega a uma etapa nova.

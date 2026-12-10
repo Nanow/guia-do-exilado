@@ -7,11 +7,12 @@
 //! É o `hud:rects` do app em Electron. Lá a página mandava os retângulos e o app conferia o cursor várias
 //! vezes por segundo; aqui a região vai para o compositor, que faz essa conta sozinho.
 
+use iced::advanced::widget::operation::Scrollable;
 use iced::advanced::widget::{tree, Operation, Tree};
 use iced::advanced::{layout, mouse, renderer, Clipboard, Layout, Shell, Widget};
 use iced::widget::container;
 use iced::widget::Id;
-use iced::{Element, Event, Length, Point, Rectangle, Renderer, Size};
+use iced::{Element, Event, Length, Point, Rectangle, Renderer, Size, Vector};
 
 use crate::motion;
 
@@ -82,6 +83,15 @@ impl Operation for Hits {
             self.0.push(bounds);
         }
     }
+
+    /// Uma rolagem que tem o que rolar recebe o mouse inteira: fora da região a roda iria para o jogo, e o corpo do card
+    /// da "Minha build" com tudo aberto não rolaria. A que cabe sem rolar não conta, e o clique no que não é botão
+    /// continua passando. As partes marcadas dentro dela vêm sem a rolagem descontada, mas a região dela já as cobre.
+    fn scrollable(&mut self, _: Option<&Id>, bounds: Rectangle, content: Rectangle, _: Vector, _: &mut dyn Scrollable) {
+        if content.height - bounds.height > 0.5 || content.width - bounds.width > 0.5 {
+            self.0.push(bounds);
+        }
+    }
 }
 
 /// Onde o `container` com este `id` aparece na janela dele, já descontada a rolagem (só o pedaço visível), em unidades
@@ -91,8 +101,7 @@ impl Operation for Hits {
 /// estava, para pôr a prévia na altura da linha, e cada movimento refazia todas as janelas dos overlays. Adaptado do
 /// `container::visible_bounds` do iced 0.13 (MIT), que a 0.14 deixou só atrás do recurso `selector`.
 pub fn visible_bounds(id: Id) -> iced::Task<Option<Rectangle>> {
-    use iced::advanced::widget::operation::{Outcome, Scrollable};
-    use iced::Vector;
+    use iced::advanced::widget::operation::Outcome;
 
     struct Find {
         target: Id,
@@ -328,5 +337,20 @@ mod testes {
         };
         assert!(vazio.regions(1.2).is_empty());
         assert_eq!(vazio.pixels(1.2), 1, "janela de altura zero o compositor recusa");
+    }
+
+    /// A rolagem que tem o que rolar recebe o mouse (a roda); a que cabe sem rolar deixa o clique passar.
+    #[test]
+    fn rolagem_que_rola_recebe_o_mouse() {
+        let rolagem = |alto: f32| -> Element<'static, ()> {
+            container(iced::widget::scrollable(iced::widget::Space::new().width(Length::Fill).height(alto)))
+                .max_height(100.0)
+                .into()
+        };
+        let rola = crate::overlays::headless::measured(rolagem(400.0), 200.0);
+        assert_eq!(rola.hits.len(), 1, "{rola:?}");
+        assert_eq!((rola.hits[0].width, rola.hits[0].height), (200.0, 100.0));
+        let cabe = crate::overlays::headless::measured(rolagem(60.0), 200.0);
+        assert!(cabe.hits.is_empty(), "{cabe:?}");
     }
 }

@@ -83,7 +83,10 @@ já seguida diz **Seguindo** e só leva à aba. Na página das outras, uma linha
   arrasta pelo **cabeçalho inteiro** (menos o X), como uma janela pela barra de título, e o lugar fica guardado no
   `widgets.json` (chave `build`). Até 10/12/2026 era por uma alça à esquerda, e no Windows o arrasto parava assim que o
   mouse saía do card (lá só a janela da frente, o jogo, pode prender o mouse): agora, no Windows, o motor dos overlays
-  pergunta ao sistema onde o mouse está e se o botão continua apertado, e o card vai junto até soltar.
+  pergunta ao sistema onde o mouse está e se o botão continua apertado, e o card vai junto até soltar. **Mais alto que a
+  tela** (tudo aberto), o card para na altura da tela e o que passa **rola por dentro**, com a roda, embaixo do
+  cabeçalho, que fica sempre à vista; a rolagem recebe o mouse só quando há o que rolar. Até 10/12/2026 a janela parava
+  na altura da tela e o excesso era cortado em cima, com o cabeçalho junto.
 - **O aviso de etapa nova:** quando o nível lido do `Client.txt` entra numa etapa nova, um aviso aparece no alto e no
   centro da tela por 8 segundos, com até 4 grupos que mudam (a habilidade, o **NOVA** como no card, e a figura e o nome dos
   suportes que entram), "e mais N grupos mudam" quando há mais, as gemas que saem numa linha própria e os pontos. O título

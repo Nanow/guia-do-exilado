@@ -8,7 +8,7 @@
 //! grupos de gemas, que abrem e fecham (abre sozinho o que muda na etapa), com o "nova" no que entrou; as gemas que
 //! saem; os pontos de passiva; os itens pela figura, com os atributos ao passar o mouse; as notas, fechadas na
 //! primeira linha; o que a próxima etapa traz. Um clique no nome de uma gema a copia (para colar na busca do vendedor
-//! ou do baú).
+//! ou do baú). O que não cabe na altura da tela rola por dentro, embaixo do cabeçalho, que fica sempre à vista.
 //!
 //! O aviso aparece no alto quando o personagem sobe de nível e entra numa etapa nova, e some sozinho (quem conta o
 //! tempo é a janela principal). O título dele esfria da brasa uma vez: é um acontecimento, não um enfeite que fica.
@@ -22,13 +22,13 @@ use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Size}
 use gde_core::config::GameNames;
 use gde_core::follow::card::{BuildCard, CardCommand, CardGem, CardGroup, CardItem, CardNext, CardPoints, GemColor, NoticeLine};
 use gde_core::pob::slot_name;
-use gde_core::tools::WidgetCommand;
+use gde_core::tools::{WidgetCommand, WidgetKind};
 use gde_core::Dictionary;
 
 use crate::motion::{self, Pace};
 use crate::overlays::measure;
 use crate::overlays::widget::{u, Message, WidgetsFrame};
-use crate::overlays::widget_alarm::{bar, card, head};
+use crate::overlays::widget_alarm::{bar, card, head, HEAD};
 use crate::theme::{self as tk, Fs, Theme};
 use crate::widgets::{self, Icon, Touch};
 
@@ -580,6 +580,12 @@ pub fn view<'a>(theme: Theme, dict: Dictionary, frame: &'a WidgetsFrame) -> Elem
     // que sobra: o card menos o recuo, o ícone, o fechar e os dois espaços entre eles.
     let room = u(CARD_PX - 14.0 - 17.0 - 36.0 - 4.0 - 20.0);
     let title = widgets::ellipsis(&dict.tp("follow.card.title", &[("name", &build.build)]), letters(room, theme.fs(Fs::Xs), CAPS_EM));
+    // Com tudo aberto o card passa da altura da tela, e a janela não passa dela: o conteúdo encosta embaixo e o que
+    // sobrava era cortado em cima, o cabeçalho junto (até 10/12/2026). Agora o cabeçalho (o nome, o fechar e onde se
+    // arrasta) fica sempre à vista e o resto rola por dentro, com a roda, como na janela de preço.
+    let tallest = f64::from(WidgetsFrame::overlay(WidgetKind::Build).max_height(frame.screen)) / frame.zoom(WidgetKind::Build);
+    let body = scrollable(body).direction(widgets::slim_bar()).style(widgets::slim_rail);
+    let body = container(body).max_height((tallest as f32 - u(HEAD) - 1.0).floor().max(u(HEAD)));
     card(column![head(theme, Icon::Layers, title, command(CardCommand::Close)), widgets::hairline(tk::LINE), body], tk::LINE_2)
 }
 
@@ -670,7 +676,83 @@ pub fn notice<'a>(theme: Theme, dict: Dictionary, pace: Pace, frame: &'a Widgets
 
 #[cfg(test)]
 mod testes {
-    use gde_core::{Dictionary, UiLang};
+    use super::*;
+
+    use gde_core::config::Motion;
+    use gde_core::overlay::Screen;
+    use gde_core::tools::WidgetSnapshot;
+    use gde_core::UiLang;
+
+    use crate::overlays::headless;
+
+    /// Um card de 12 grupos de 5 suportes, com 10 itens e notas compridas; `open` abre os grupos e as notas.
+    fn card_grande(open: bool) -> BuildCard {
+        let gem = |name: String| CardGem { name, color: GemColor::Blue, ..CardGem::default() };
+        let groups = (0..12)
+            .map(|n| CardGroup {
+                head: Some(gem(format!("Skill {n}"))),
+                rest: (0..5).map(|m| gem(format!("Support {n}.{m}"))).collect(),
+                enabled: true,
+                open,
+            })
+            .collect();
+        let items = (0..10)
+            .map(|n| CardItem { slot: "weapon".into(), name: format!("Item {n}"), rarity: "rare".into(), ..CardItem::default() })
+            .collect();
+        BuildCard {
+            build: "Exemplo".into(),
+            stage: "Act 2".into(),
+            index: 1,
+            total: 3,
+            here: true,
+            groups,
+            items,
+            notes: "Uma linha das notas.\n".repeat(40),
+            notes_open: open,
+            next: Some(CardNext { level: Some(30), title: "Act 3".into(), ..CardNext::default() }),
+            key: "Alt+B".into(),
+            ..BuildCard::default()
+        }
+    }
+
+    /// O card como o processo dos overlays o mede, numa tela de 1080p.
+    fn medido(card: BuildCard) -> (measure::Report, f64, i32) {
+        let screen = Screen::new(1920, 1080);
+        let frame = WidgetsFrame {
+            snap: WidgetSnapshot::default(),
+            alarm: false,
+            note: false,
+            lang: UiLang::PtBr,
+            names: GameNames::En,
+            motion: Motion::Full,
+            monitor: String::new(),
+            screen,
+            scale: 1.0,
+            alarm_at: None,
+            note_at: None,
+            build: Some(card),
+            notice: None,
+            build_at: None,
+        };
+        let overlay = WidgetsFrame::overlay(WidgetKind::Build);
+        let zoom = frame.zoom(WidgetKind::Build);
+        let width = overlay.width(screen, frame.scale) as f32 / zoom as f32;
+        let theme = Theme::for_width(width).at(zoom as f32);
+        (headless::measured(view(theme, frame.dict(), &frame), width), zoom, overlay.max_height(screen))
+    }
+
+    /// Com tudo aberto o card passaria da altura da tela, e a janela não passa dela: o que sobrava era cortado em cima,
+    /// com o cabeçalho (o nome, o fechar e onde se arrasta). Agora ele cabe, e o corpo rola, recebendo a roda.
+    #[test]
+    fn tudo_aberto_cabe_na_tela_com_o_cabecalho_a_vista() {
+        let (aberto, zoom, tela) = medido(card_grande(true));
+        assert!(aberto.pixels(zoom) <= tela, "o card tem {} px e a tela deixa {tela}", aberto.pixels(zoom));
+        assert!(aberto.hits.iter().any(|hit| hit.height > aberto.height / 2.0), "a rolagem recebe a roda: {:?}", aberto.hits);
+        // Fechado ele cabe sem rolar: só o cabeçalho e os botões recebem clique, e o resto passa para o jogo.
+        let (fechado, zoom, tela) = medido(card_grande(false));
+        assert!(fechado.pixels(zoom) < tela);
+        assert!(fechado.hits.iter().all(|hit| hit.height < fechado.height / 2.0), "{:?}", fechado.hits);
+    }
 
     /// Toda chave do card e do aviso existe nos dois idiomas.
     #[test]

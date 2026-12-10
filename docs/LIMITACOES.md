@@ -108,6 +108,9 @@ Como funciona: [funcionalidades/comparador.md](funcionalidades/comparador.md).
 - **A etapa depende do título** dos conjuntos de gemas no PoB2 ("Level 15-28", "Ato 2", "59+"). Conjunto sem nível nem ato
   no título fica "sem nível de início" até o jogador escrever um na aba.
 - **O arquivo do PoB2 é lido de novo** só ao abrir a aba Minha build ou o card, não enquanto o card está aberto.
+- **A ficha de um item não passa da janela do card.** Num card curto (uma etapa com poucos grupos de gemas, sem notas) e
+  um item de muitas linhas (um único de 13 modificadores), a ficha cobre o card inteiro e as últimas linhas ficam
+  cortadas embaixo. No card comum ela cabe com folga.
 - **Nomes das gemas em inglês** nos dois idiomas (os dados do app não têm os nomes em português), e o slot de arma como o
   PoB2 escreve ("Weapon 1").
 - **Sem a árvore desenhada:** a aba mostra só quantos pontos de passiva cada etapa ganha (a árvore do `upstream` ficou

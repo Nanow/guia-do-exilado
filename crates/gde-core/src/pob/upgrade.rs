@@ -435,35 +435,66 @@ pub fn price_text(price: &ListingPrice, lang: UiLang) -> String {
     format!("{} {unit}", num(price.amount, lang))
 }
 
-/// A busca que acha este anúncio no site: o mesmo vendedor, a mesma base e o mesmo preço, em qualquer situação. É o que
-/// o "Buscar por" abre, para o jogador falar com o vendedor pelo site. `None` sem vendedor ou sem base.
-pub fn listing_search(listing: &TradeListing, category: &str) -> Option<Value> {
-    let account = listing.seller.account.trim();
-    let head = ItemHead::read(&listing.item_text);
-    if account.is_empty() {
-        return None;
-    }
-    let mut query = json!({
-        "status": { "option": "any" },
-        "stats": [{ "type": "and", "filters": [] }],
-        "filters": {
-            "type_filters": { "filters": { "category": { "option": category } } },
-            "trade_filters": { "filters": { "account": { "input": account } } },
-        },
-    });
-    match (head.rarity.as_str(), head.base) {
-        ("Unique", Some(base)) => {
-            query["name"] = json!(head.name);
-            query["type"] = json!(base);
+/// A busca que acha este anúncio no site, para o "Comprar por" abrir (no molde do `build_exact_search_url` do
+/// `upstream`): a mesma busca que o achou (`search`, a que foi ao site) mais a conta do vendedor. No grupo de pesos, com a
+/// soma que o site deu ao item, a soma fica numa janela de ±1; sem isso (a busca sem login, de contagem), entram a base,
+/// o nome do único, o preço exato e o nível do item. A situação vira "qualquer": o anúncio de quem saiu do jogo aparece
+/// marcado, em vez de sumir. `category` é a do slot, para quando `search` não é uma busca.
+pub fn listing_search(search: &Value, listing: &TradeListing, category: &str) -> Value {
+    let mut body = match search.get("query") {
+        Some(query) if query.is_object() => search.clone(),
+        _ => json!({
+            "query": { "stats": [], "filters": { "type_filters": { "filters": { "category": { "option": category } } } } },
+            "sort": { "price": "asc" },
+        }),
+    };
+    let weight = listing.weight_sum.filter(|w| w.is_finite() && *w > 0.0);
+    let windowed = match (weight, mod_group_mut(&mut body)) {
+        (Some(w), Some(group)) if group.get("type").and_then(Value::as_str) == Some("weight") => {
+            group["value"] = json!({ "min": (w * 10.0).floor() / 10.0 - 1.0, "max": (w * 10.0).round() / 10.0 + 1.0 });
+            true
         }
-        (_, Some(base)) => query["type"] = json!(base),
-        _ => return None,
+        _ => false,
+    };
+    *place(&mut body, &["query", "status"]) = json!({ "option": "any" });
+    let account = listing.seller.account.trim();
+    if !account.is_empty() {
+        *place(&mut body, &["query", "filters", "trade_filters", "filters", "account"]) = json!({ "input": account });
+    }
+    if windowed {
+        return body;
+    }
+    let head = ItemHead::read(&listing.item_text);
+    if let Some(base) = head.base {
+        if head.rarity == "Unique" {
+            *place(&mut body, &["query", "name"]) = json!(head.name);
+        }
+        *place(&mut body, &["query", "type"]) = json!(base);
     }
     if let Some(price) = &listing.price {
-        query["filters"]["trade_filters"]["filters"]["price"] =
+        *place(&mut body, &["query", "filters", "trade_filters", "filters", "price"]) =
             json!({ "option": price.currency, "min": price.amount, "max": price.amount });
     }
-    Some(json!({ "query": query, "sort": { "price": "asc" } }))
+    if let Some(level) = item_level(&listing.item_text) {
+        *place(&mut body, &["query", "filters", "type_filters", "filters", "ilvl"]) = json!({ "min": level, "max": level });
+    }
+    body
+}
+
+/// O lugar `keys` dentro de `value`, criando os objetos que faltam (o que não é objeto no caminho vira um).
+fn place<'a>(mut at: &'a mut Value, keys: &[&str]) -> &'a mut Value {
+    for key in keys {
+        if !at.is_object() {
+            *at = json!({});
+        }
+        at = &mut at[*key];
+    }
+    at
+}
+
+/// O nível do item, pela linha `Item Level:` do texto.
+fn item_level(item_text: &str) -> Option<u32> {
+    item_text.lines().find_map(|line| line.trim().strip_prefix("Item Level:")?.trim().parse().ok())
 }
 
 // ─────────────────────────── os candidatos ───────────────────────────
@@ -760,18 +791,73 @@ mod tests {
         );
         assert_eq!(ItemHead::read("Rarity: Magic\nVisored Helm of the Fox\n--------\nx").base, None);
         assert_eq!(ItemHead::read("Rarity: Normal\nVisored Helm\n--------").base.as_deref(), Some("Visored Helm"));
-        let corpo = listing_search(&anuncio(RARO, Some((2.0, "divine"))), "armour.helmet").unwrap();
+        assert_eq!(price_text(&ListingPrice { amount: 1.5, currency: "divine".into(), kind: String::new() }, UiLang::PtBr), "1,5 div");
+    }
+
+    /// O "Comprar por" na busca sem login (de contagem): a mesma busca, mais o vendedor, a base, o preço e o nível.
+    #[test]
+    fn a_busca_do_anuncio_parte_da_busca_que_o_achou() {
+        let filtros = UpgradeFilters { max_price: Some(5.0), ..UpgradeFilters::default() };
+        let busca = build_search(&pesos(20), &filtros).expect("busca");
+        let raro = format!("{RARO}\n--------\nItem Level: 81");
+        let corpo = listing_search(&busca, &anuncio(&raro, Some((2.0, "divine"))), "armour.helmet");
+        let query = &corpo["query"];
+        assert_eq!(query["stats"], busca["query"]["stats"], "o grupo que achou o anúncio fica");
+        assert_eq!(query["filters"]["type_filters"]["filters"]["category"]["option"], "armour.helmet");
+        assert_eq!(query["status"]["option"], "any", "o vendedor que saiu aparece marcado");
+        assert_eq!(query["type"], "Visored Helm");
+        assert!(query.get("name").is_none(), "nome de raro é sorteado: o site não acha por ele");
+        let trade = &query["filters"]["trade_filters"]["filters"];
+        assert_eq!(trade["account"]["input"], "Vendedor#1234");
+        assert_eq!(trade["price"], json!({ "option": "divine", "min": 2.0, "max": 2.0 }), "o preço exato, no lugar do máximo");
+        assert_eq!(query["filters"]["type_filters"]["filters"]["ilvl"], json!({ "min": 81, "max": 81 }));
+
+        let unico = "Item Class: Helmets\nRarity: Unique\nThe Bringer of Rain\nVisored Helm\n--------\nx";
+        let corpo = listing_search(&busca, &anuncio(unico, None), "armour.helmet");
+        assert_eq!(corpo["query"]["name"], "The Bringer of Rain");
         assert_eq!(corpo["query"]["type"], "Visored Helm");
-        assert!(corpo["query"].get("name").is_none(), "nome de raro é sorteado: o site não acha por ele");
-        assert_eq!(corpo["query"]["filters"]["trade_filters"]["filters"]["account"]["input"], "Vendedor#1234");
         assert_eq!(
             corpo["query"]["filters"]["trade_filters"]["filters"]["price"],
-            json!({ "option": "divine", "min": 2.0, "max": 2.0 })
+            busca["query"]["filters"]["trade_filters"]["filters"]["price"],
+            "sem preço no anúncio, fica o máximo da busca"
         );
-        let mut sem_conta = anuncio(RARO, None);
+
+        let magico = "Item Class: Helmets\nRarity: Magic\nVisored Helm of the Fox\n--------\nItem Level: 7";
+        let mut sem_conta = anuncio(magico, None);
         sem_conta.seller.account.clear();
-        assert_eq!(listing_search(&sem_conta, "armour.helmet"), None);
-        assert_eq!(price_text(&ListingPrice { amount: 1.5, currency: "divine".into(), kind: String::new() }, UiLang::PtBr), "1,5 div");
+        let corpo = listing_search(&busca, &sem_conta, "armour.helmet");
+        assert!(corpo["query"].get("type").is_none(), "o mágico não tem a base separada");
+        assert!(corpo["query"]["filters"]["trade_filters"]["filters"].get("account").is_none());
+        assert_eq!(corpo["query"]["filters"]["type_filters"]["filters"]["ilvl"]["min"], 7);
+    }
+
+    /// Com o grupo de pesos e a soma que o site deu ao item, a busca do anúncio é a mesma, com a soma numa janela de ±1.
+    #[test]
+    fn a_busca_do_anuncio_com_pesos_usa_a_soma() {
+        let logado = UpgradeFilters { max_mods: MAX_FILTERS, group: Group::Weight, ..UpgradeFilters::default() };
+        let busca = build_search(&pesos(10), &logado).expect("busca");
+        let mut com_soma = anuncio(RARO, Some((2.0, "divine")));
+        com_soma.weight_sum = Some(412.57);
+        let corpo = listing_search(&busca, &com_soma, "armour.helmet");
+        let grupo = &corpo["query"]["stats"][0];
+        assert_eq!(grupo["type"], "weight");
+        let (min, max) = (grupo["value"]["min"].as_f64().unwrap(), grupo["value"]["max"].as_f64().unwrap());
+        assert!((min - 411.5).abs() < 1e-9 && (max - 413.6).abs() < 1e-9, "{min} {max}");
+        assert_eq!(corpo["query"]["filters"]["trade_filters"]["filters"]["account"]["input"], "Vendedor#1234");
+        assert!(corpo["query"].get("type").is_none(), "a soma já acha o item");
+        assert!(corpo["query"]["filters"]["trade_filters"]["filters"].get("price").is_none());
+    }
+
+    /// Corpo que não é uma busca (o exemplo de captura, uma busca que não chegou): sobra uma busca mínima, com a categoria.
+    #[test]
+    fn a_busca_do_anuncio_sem_a_busca_feita() {
+        let corpo = listing_search(&json!({}), &anuncio(RARO, Some((40.0, "exalted"))), "armour.helmet");
+        assert_eq!(corpo["query"]["filters"]["type_filters"]["filters"]["category"]["option"], "armour.helmet");
+        assert_eq!(corpo["query"]["type"], "Visored Helm");
+        assert_eq!(corpo["query"]["filters"]["trade_filters"]["filters"]["account"]["input"], "Vendedor#1234");
+        let estranho = json!({ "query": { "filters": 5 } });
+        let corpo = listing_search(&estranho, &anuncio(RARO, None), "armour.helmet");
+        assert_eq!(corpo["query"]["filters"]["trade_filters"]["filters"]["account"]["input"], "Vendedor#1234", "sem pânico");
     }
 
     fn veredito(band: Band, score: f64, dano: f64, defesa: f64) -> SlotVerdict {

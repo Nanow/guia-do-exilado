@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::config::CoreCurrency;
+use crate::config::{CoreCurrency, GameNames};
 use crate::i18n::{Dictionary, UiLang};
 use crate::overlay::{Point, Rect};
 use crate::price::{Corrupted, ItemFilterState, NumFilter, PriceData, PriceMode, PricePlan, RarityOption};
@@ -707,6 +707,54 @@ pub fn exchange_url(league: &str, query_id: &str) -> String {
     format!("https://www.pathofexile.com/trade2/exchange/poe2/{}/{query_id}", encode_component(league))
 }
 
+/// O endereço que abre esta busca no site sem pedido nenhum. O id que o site devolve é a própria busca: o `query` (sem o
+/// `sort`) em gzip e base64 de endereço sem `=` — medido em 10/12/2026, o id de uma busca, aberto, era o JSON do `query`
+/// dela. Montado aqui, ele abre do mesmo jeito. Vazio se o `query` não é um objeto.
+pub fn search_url(league: &str, query: &Value) -> String {
+    if !query.is_object() {
+        return String::new();
+    }
+    trade_url(league, &packed_query(query))
+}
+
+/// O `query` como o site o põe no id: o JSON em gzip, em base64 de endereço sem `=`.
+fn packed_query(query: &Value) -> String {
+    use base64::Engine as _;
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(gzip(query.to_string().as_bytes()))
+}
+
+/// Gzip (RFC 1952) de um bloco só: o cabeçalho mínimo, o deflate do `miniz_oxide`, o CRC32 e o tamanho.
+fn gzip(data: &[u8]) -> Vec<u8> {
+    // Assinatura, deflate, sem marcas, sem data, sem extra, sistema "desconhecido".
+    let mut out = vec![0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff];
+    out.extend(miniz_oxide::deflate::compress_to_vec(data, 6));
+    out.extend(crc32(data).to_le_bytes());
+    // O gzip guarda o tamanho módulo 2³².
+    out.extend((data.len() as u32).to_le_bytes());
+    out
+}
+
+/// O CRC32 do gzip (polinômio refletido `0xEDB88320`).
+fn crc32(data: &[u8]) -> u32 {
+    let mut crc = !0u32;
+    for &byte in data {
+        crc ^= u32::from(byte);
+        for _ in 0..8 {
+            crc = if crc & 1 == 1 { (crc >> 1) ^ 0xEDB8_8320 } else { crc >> 1 };
+        }
+    }
+    !crc
+}
+
+/// O endereço no site em português (`br.pathofexile.com`) quando os nomes do jogo estão em português: as buscas valem
+/// nos dois sites, e o jogador vê o item com os nomes do jogo dele. Endereço de outro lugar fica como está.
+pub fn on_site(url: &str, game: GameNames) -> String {
+    match (game, url.strip_prefix("https://www.pathofexile.com/")) {
+        (GameNames::Pt, Some(rest)) => format!("https://br.pathofexile.com/{rest}"),
+        _ => url.to_owned(),
+    }
+}
+
 // ─────────────────────────── o editor de runas ───────────────────────────
 
 /// Uma runa, núcleo d'alma ou ídolo que vale para o equipamento, com o valor já multiplicado pelos soquetes vazios.
@@ -1115,6 +1163,47 @@ mod testes {
             "https://www.pathofexile.com/trade2/search/poe2/Standard/H4sIAAAAAAAAA4WQXYrDMAyE76LnUNKm7t9VSgnaRC0Cxw620jYE333l7RJS2KV-svUNM2NNEAVliHCawPfC3sEJIjVDwC9LkIofrvg8gYw9KUXXQgFXtkIhg0sqZua8vLEJuNUxPXvLDcsqm9Xr3eZYmX11KFXbcsxJqrqijZSWbo0fXPa7ox0oN-xY663Tx4SNMeXW7Iyp_ky4"
         );
         assert_eq!(exchange_url("HC Liga", "Zz9"), "https://www.pathofexile.com/trade2/exchange/poe2/HC%20Liga/Zz9");
+    }
+
+    /// Abre um id compactado: tira o cabeçalho de 10 bytes do gzip, descompacta e confere o CRC32 e o tamanho.
+    fn unpack(id: &str) -> String {
+        use base64::Engine as _;
+        let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(id).expect("base64 de endereço");
+        assert_eq!(bytes[..3], [0x1f, 0x8b, 8], "gzip com deflate");
+        let (body, tail) = bytes[10..].split_at(bytes.len() - 18);
+        let data = miniz_oxide::inflate::decompress_to_vec(body).expect("deflate");
+        assert_eq!(tail[..4], crc32(&data).to_le_bytes(), "CRC32");
+        assert_eq!(tail[4..], (data.len() as u32).to_le_bytes(), "tamanho");
+        String::from_utf8(data).expect("texto")
+    }
+
+    /// O botão do anúncio no Buscar upgrade abre a busca sem pedir nada ao site: o id é a própria busca compactada.
+    #[test]
+    fn a_busca_vira_endereco_sem_pedido() {
+        // O id que o site devolveu em 10/12/2026 para esta busca: o `query`, sem o `sort`. Confere também o CRC32 daqui.
+        let do_site = "H4sIAAAAAAAAA6tWKi5JLCktVrKqVsovKMnMz1OyUipOTS4tSkzKSVWq1VEqqSxIBYqFZRbnF6WmKHik5uQq1QIAyI9ZPDcAAAA";
+        assert_eq!(unpack(do_site), r#"{"status":{"option":"securable"},"type":"Visored Helm"}"#);
+
+        let query = json!({ "status": { "option": "any" }, "type": "Visored Helm", "filters": {
+            "trade_filters": { "filters": { "account": { "input": "Vendedor#1234" } } } } });
+        let url = search_url("Fate of the Vaal", &query);
+        let id = url
+            .strip_prefix("https://www.pathofexile.com/trade2/search/poe2/Fate%20of%20the%20Vaal/")
+            .expect("o endereço da busca, com a liga");
+        assert!(id.starts_with("H4sI"), "{id}");
+        assert!(safe_query_id(id));
+        assert_eq!(serde_json::from_str::<Value>(&unpack(id)).expect("JSON"), query);
+        assert_eq!(search_url("Standard", &Value::Null), "");
+        assert_eq!(search_url("Standard", &json!([1])), "");
+    }
+
+    #[test]
+    fn o_site_em_portugues_para_quem_joga_em_portugues() {
+        let url = "https://www.pathofexile.com/trade2/search/poe2/Standard/H4sIabc";
+        assert_eq!(on_site(url, GameNames::En), url);
+        assert_eq!(on_site(url, GameNames::Pt), "https://br.pathofexile.com/trade2/search/poe2/Standard/H4sIabc");
+        assert_eq!(on_site("https://poe.ninja/x", GameNames::Pt), "https://poe.ninja/x");
+        assert_eq!(on_site("", GameNames::Pt), "");
     }
 
     /// O câmbio também devolve o id compactado, com `-` e `_`: o "Trade ↗" saía vazio.

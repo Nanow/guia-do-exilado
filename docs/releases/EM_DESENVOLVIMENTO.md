@@ -25,3 +25,19 @@ Conferido no Windows com o app de verdade (uma cópia com outra pasta de dados, 
 maximizada por um script, fechada pelo X e reaberta): nos três casos ela voltou ao mesmo retângulo, maximizada quando
 estava. No Linux o lugar fica com o compositor (no Wayland o app nem sabe onde a janela está); lá muda só o tamanho
 depois de maximizar e a volta maximizada, que **não foram testados no Linux**. Nada usado no jogo.
+
+## Buscar upgrade: "Comprar por" abre o anúncio exato
+
+- **No anúncio escolhido, o "Buscar por <preço>" virou "Comprar por <preço>"** (sem preço, "Ver anúncio"), como no
+  `upstream`: abre na hora, no navegador, o site de trade com aquele item — a mesma busca que o achou, mais o vendedor, a
+  base, o nome do único, o preço exato e o nível do item.
+- **Sem pedido ao site:** antes o botão mandava uma busca e esperava a resposta para abrir (podia demorar, gastar o limite
+  de buscas ou falhar). Agora a busca vai escrita no próprio endereço, compactada do mesmo jeito que o site faz.
+- Com os nomes do jogo em português, o botão e o "Abrir a busca no site" abrem o `br.pathofexile.com`.
+
+*In Search upgrade, the chosen listing's button is now "Buy for <price>": it opens that exact item on the trade site
+right away, with no request to the site first.*
+
+Conferido o formato do endereço contra um id de busca que o site devolveu, e um endereço montado assim (base, nível do
+item e preço exato) aberto no Chrome: o site mostrou a busca com os filtros (10/12/2026). Clicar no botão depois de uma
+busca de verdade, com o PoB2, **não foi testado**. Nada usado no jogo.

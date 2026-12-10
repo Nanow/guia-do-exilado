@@ -286,7 +286,7 @@ Antes de começar: na aba **PoB2 → Comparar**, escolher a build (o PoB2 do Fla
 - [ ] **Os resultados:** o preço vem com o ícone da moeda (exalted, divine, chaos e as outras que o site mandar);
       **Mudar filtros**, na ponta do resumo, volta aos filtros sem perder a busca; as setas de DPS e EHP ficam pequenas e
       legíveis no tamanho de texto que você usa.
-- [ ] **Os botões do candidato:** **Buscar por <preço>** abre no navegador a busca daquele anúncio (o vendedor aparece);
+- [ ] **Os botões do candidato:** **Comprar por <preço>** abre no navegador a busca daquele anúncio (o vendedor aparece);
       **Abrir em Comparar** leva o item à subaba Comparar; **Copiar o item** copia o texto (colado no PoB2, em "Create custom
       item from text", sai o mesmo item?). **Em parte, 06/12/2026:** o texto copiado é o mesmo que a busca passa ao PoB2;
       no teste com o PoB2 de verdade (`com_o_pob2_de_verdade_busca_de_verdade`), um capacete do site entrou sem linha não

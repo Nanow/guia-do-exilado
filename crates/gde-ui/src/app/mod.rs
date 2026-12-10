@@ -399,8 +399,6 @@ pub enum Message {
     PobClosed(bool),
     /// A busca de upgrades acabou (ou parou).
     UpgradeDone(Option<Box<crate::upgrade_search::Outcome>>),
-    /// A busca de um anúncio no site (o "Buscar por") voltou com o endereço.
-    UpgradeUrl(Option<Result<String, gde_net::NetError>>),
     /// A busca de pedras-guia da aba Mapas voltou do site de trade: o endereço para abrir, ou o erro.
     MapTrade(Result<String, gde_net::NetError>),
     /// Mensagem do atualizador.

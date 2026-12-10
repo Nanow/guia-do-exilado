@@ -24,9 +24,9 @@ PoB2 (versão e se está aberto). O **Trocar build** abre ali mesmo a lista das 
 1. **O PoB2 instalado.** No Linux, o Guia acha sozinho o Rusty Path of Building do Flathub (o "Path of Building" de lá) e o
    Rusty PoB comum. Outro PoB2 (o oficial pelo Wine, o portátil, um `git clone`) entra pelo campo **Pasta do PoB2** (no
    "Antes de começar", ou em **Trocar build → Usar outra pasta**): a pasta onde fica a `Launch.lua`. O Guia foi testado
-   com o PoB2 **0.23.1**; com outra versão, a faixa e o card avisam e pedem para conferir o número no PoB2. Sem PoB2
-   achado, o primeiro passo tem um botão que abre a página de onde baixá-lo (o Flathub no Linux, as Releases do PoB2
-   oficial no GitHub no Windows).
+   com o PoB2 **0.23.1** e **0.24.0**; com outra versão, a faixa e o card avisam e pedem para conferir o número no
+   PoB2. Sem PoB2 achado, o primeiro passo tem um botão que abre a página de onde baixá-lo (o Flathub no Linux, as
+   Releases do PoB2 oficial no GitHub no Windows).
 2. **A build salva no PoB2** (Ctrl+S nele). O Guia abre na mais recente; **Trocar build** mostra as da pasta `Builds` do
    PoB2, da mais recente para a mais antiga, com a data e a subpasta. Não precisa recarregar nada: antes de cada
    comparação o Guia confere a data do arquivo, e a build salva de novo vale na comparação seguinte.
@@ -70,9 +70,9 @@ card diz quantas foram: o resultado pode mudar.
 ## De onde vem cada número
 
 **A conta é a do tooltip do PoB2**, a mesma que ele mostra ao passar o mouse num item na aba Items: para cada slot ativo e
-visível onde o item cabe (no conjunto de armas em uso), o PoB2 recalcula a build com o item no lugar do que está equipado.
-Um anel dá duas contas (Ring 1 e Ring 2); um capacete, uma. O código está em `crates/gde-pob/src/lua/ponte.lua`
-(`gde_evaluate`).
+visível onde o item cabe (nas armas, as mãos do conjunto das contas: o da habilidade principal com o PoB2 0.24.0, o
+mostrado na aba Items com a 0.23.1), o PoB2 recalcula a build com o item no lugar do que está equipado. Um anel dá
+duas contas (Ring 1 e Ring 2); um capacete, uma. O código está em `crates/gde-pob/src/lua/ponte.lua` (`gde_evaluate`).
 
 Os números que o card mostra saem da saída do PoB2, com estes nomes:
 
@@ -135,10 +135,10 @@ caminho tem três etapas, com o progresso na tela e o botão **Parar**, que guar
    colado (`crates/gde-core/src/pob/trade.rs`), e volta ao PoB2: o resultado é o mesmo veredito do card, no slot buscado.
 
 **Os slots** são os dez da build: Weapon 1, Weapon 2, Elmo, Peitoral, Luvas, Botas, Amuleto, Anel 1, Anel 2 e Cinto (com o
-jogo em inglês, os nomes do PoB2: Helmet, Body Armour e os outros). **Armas:** sempre as do conjunto em uso no PoB2 (no
-segundo conjunto, a `Weapon 1 Swap`), e a categoria sai do item da mão: varinha busca varinhas; foco, focos. A mão vazia não
-tem busca (o aviso diz "Este slot está vazio na build"). O item copiado troca de mão se só cabe na outra, ou se cabe nas duas e
-a outra tem um item do mesmo tipo.
+jogo em inglês, os nomes do PoB2: Helmet, Body Armour e os outros). **Armas:** sempre as do conjunto das contas, como na
+comparação (no segundo conjunto, a `Weapon 1 Swap`), e a categoria sai do item da mão: varinha busca varinhas; foco,
+focos. A mão vazia não tem busca (o aviso diz "Este slot está vazio na build"). O item copiado troca de mão se só
+cabe na outra, ou se cabe nas duas e a outra tem um item do mesmo tipo.
 
 **Os resultados** dizem quantos anúncios o site achou, quantos foram simulados e quantos melhoram a build. Cada anúncio
 vem com a figura do item (pela base, como no Comparar), na lista e no anúncio escolhido. A ordem:

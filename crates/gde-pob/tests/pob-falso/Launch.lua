@@ -1,9 +1,21 @@
 -- PoB2 de mentira para os testes do gde-pob. Imita só o que a ponte e a busca do Guia usam (a classe Item e o gerador de
 -- busca pelo `new`, o modo BUILD com a calcsTab e a itemsTab, o `main` com os avisos, a `data.powerStatList`, o aviso de
 -- erro do launch) e, ao subir, tenta o que a cerca do motor tem de recusar.
+--
+-- O jeito do PoB2 vem da versão do `manifest.xml`: até a 0.23 (`ANTIGO`), o `new("Item", raw)` chama o construtor e o
+-- gerador de busca entrega o JSON pronto; da 0.24.0 em diante, `new("Item"):Item(raw)`, o gerador entrega a tabela da
+-- busca e o conjunto de armas das contas pode vir da habilidade principal (`calcsTab.mainEnv.weaponSet`). O falso é a
+-- 9.9.9: o jeito novo.
 
 local launch = {}
 SetMainObject(launch)
+
+local manifesto = io.open("manifest.xml", "r")
+local versao = manifesto and manifesto:read("*a"):match('number="([^"]*)"') or ""
+if manifesto then
+	manifesto:close()
+end
+ANTIGO = versao:match("^0%.2[0-3]%.") ~= nil
 
 -- O que a cerca tem de recusar (cada um conta no `denied` do motor e volta nil) e o que ela tem de deixar.
 TENTATIVAS = {
@@ -159,31 +171,72 @@ function Gerador:FinishQuery()
 	table.sort(self.modWeights, function(a, b)
 		return a.meanStatDiff > b.meanStatDiff
 	end)
+	local situacao = ({ "securable" })[self.tradeTypeIndex] or "any"
 	local filtros = {}
 	for i, w in ipairs(self.modWeights) do
 		if i > 35 then
 			break
 		end
-		filtros[#filtros + 1] = string.format('{"id":"%s","value":{"weight":%s}}', w.tradeModId, tostring(w.weight))
+		filtros[#filtros + 1] = { id = w.tradeModId, value = { weight = w.weight } }
+	end
+	if not ANTIGO then
+		-- A 0.24.0: a tabela da busca, sem o envelope `query`, com os grupos "and" e "not".
+		local busca = {
+			filters = { type_filters = { filters = { category = { option = ctx.itemCategoryQueryStr }, rarity = { option = "nonunique" } } } },
+			status = { option = situacao },
+			stats = {
+				{ type = "weight", value = { min = atual * 0.5 }, filters = filtros },
+				{ type = "and", filters = {} },
+				{ type = "not", filters = {} },
+			},
+		}
+		self.requesterCallback(self.requesterContext, busca, nil)
+		main:ClosePopup()
+		return
+	end
+	local partes = {}
+	for i, f in ipairs(filtros) do
+		partes[i] = string.format('{"id":"%s","value":{"weight":%s}}', f.id, tostring(f.value.weight))
 	end
 	local json = string.format(
 		'{"query":{"filters":{"type_filters":{"filters":{"category":{"option":"%s"}}}},"status":{"option":"%s"},'
 			.. '"stats":[{"type":"weight","value":{"min":%s},"filters":[%s]}]},"sort":{"statgroup.0":"desc"}}',
 		ctx.itemCategoryQueryStr,
-		({ "securable" })[self.tradeTypeIndex] or "any",
+		situacao,
 		tostring(atual * 0.5),
-		table.concat(filtros, ",")
+		table.concat(partes, ",")
 	)
 	self.requesterCallback(self.requesterContext, json, nil)
 	main:ClosePopup()
 end
 
-function new(class, arg)
-	if class == "TradeQueryGenerator" then
-		return novoGerador(arg)
+-- As classes (`Modules/Common.lua`): até a 0.23, o construtor fica em `_constructor` e o `new` o chama com os
+-- argumentos; da 0.24.0 em diante, é o método com o nome da classe, e o `new` recusa argumento a mais.
+common = { classes = {} }
+local function classe(nome, construir)
+	local class = { _className = nome }
+	class.__index = class
+	if ANTIGO then
+		class._constructor = construir
+	else
+		class[nome] = function(_, ...)
+			return construir(...)
+		end
 	end
-	assert(class == "Item", "só a classe Item e o gerador de busca")
-	return novoItem(arg)
+	common.classes[nome] = class
+end
+classe("Item", novoItem)
+classe("TradeQueryGenerator", novoGerador)
+
+function new(nome, ...)
+	local class = assert(common.classes[nome], "só a classe Item e o gerador de busca")
+	if ANTIGO then
+		return class._constructor(...)
+	end
+	if (...) ~= nil then
+		error("Extra argument passed to new() during creation of class " .. nome .. ". Extra arguments are not allowed.")
+	end
+	return setmetatable({}, class)
 end
 
 -- O modo BUILD: a vida vem da build, e cada item muda a vida e o DPS dos lacaios pela diferença de vida dele.

@@ -540,7 +540,7 @@ impl State {
     /// O PoB2 da faixa: a versão (com o aviso quando não é a testada) e se ele está aberto.
     fn pob_status<'a>(&self, theme: Theme, dict: Dictionary, closes_in: Option<u64>) -> Element<'a, Message> {
         let version = self.installs.get(self.install).and_then(|install| install.version.clone());
-        let tested = version.as_deref() == Some(comparator::TESTED);
+        let tested = comparator::is_tested(version.as_deref());
         let mut parts = vec![match &version {
             Some(version) => dict.tp("pob.strip.pob", &[("version", version)]),
             None => dict.t("pob.strip.pobBare"),
@@ -1054,7 +1054,7 @@ fn step<'a>(
 
 /// Um PoB2 achado, numa linha: o tipo, a versão, o selo de testada e onde ficam as builds.
 fn install_line<'a>(theme: Theme, dict: Dictionary, install: &PobInstall) -> Element<'a, Message> {
-    let tested = install.version.as_deref() == Some(comparator::TESTED);
+    let tested = comparator::is_tested(install.version.as_deref());
     let badge = if tested {
         widgets::state_pill(theme, dict.t("pob.install.tested"), Fs::Xs, tk::OK)
     } else {

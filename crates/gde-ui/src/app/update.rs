@@ -144,15 +144,15 @@ pub(super) fn update(app: &mut App, message: Message) -> Task<Message> {
             // As capas dos guias e as imagens das builds abrem fora da interface, na primeira visita; a Economia pede
             // as ligas e os preços na primeira vez que abre (o `ngOnInit` do app em Electron).
             let opened = match tab {
-                Tab::Guides => app.guides.load_art().map(Message::Guides),
+                Tab::Guides => app.tab_art(),
                 Tab::MyBuild => {
                     // A lista de builds do PoB2 (procurada de novo, pega a que o jogador acabou de salvar), a build
                     // seguida lida de novo se o arquivo dela mudou e a imagem do catálogo do cabeçalho.
                     app.pob.opened(&app.config);
                     app.my_build_opened();
-                    app.my_build_art()
+                    app.tab_art()
                 }
-                Tab::Builds => app.builds.load_art().map(Message::Builds),
+                Tab::Builds => app.tab_art(),
                 Tab::Economy => update(app, Message::Economy(economy::Message::Opened)),
                 Tab::Settings => {
                     app.scan_pob_for_settings();
@@ -521,12 +521,10 @@ pub(super) fn update(app: &mut App, message: Message) -> Task<Message> {
             } else {
                 Task::none()
             };
-            // A build seguida pode ter mudado com a aba à vista (importada, trocada): a imagem do cabeçalho vem junto.
-            let my_build_art = if app.tab == Tab::MyBuild && app.main_window().is_some() {
-                app.my_build_art()
-            } else {
-                Task::none()
-            };
+            // As imagens da aba à vista acompanham o que muda com ela aberta: a build seguida (importada, trocada)
+            // traz a imagem do cabeçalho dela, e a escala da tela crescendo (outro monitor, a "Escala da interface")
+            // as abre de novo, maiores. Sem nada disso, não pede nada.
+            let tab_art = if app.main_window().is_some() { app.tab_art() } else { Task::none() };
             Task::batch([
                 app.follow(),
                 app.price_jobs(),
@@ -534,7 +532,7 @@ pub(super) fn update(app: &mut App, message: Message) -> Task<Message> {
                 app.pob_tab_jobs(),
                 app.pob_idle(),
                 craft_prices,
-                my_build_art,
+                tab_art,
             ])
         }
         // Modo captura: espera a tela assentar (fontes e primeiro desenho) e salva o PNG.

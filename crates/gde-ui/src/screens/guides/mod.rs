@@ -63,8 +63,8 @@ pub enum Message {
     Copy(String),
     Link(String),
     Workshop(workshop::Message),
-    /// Uma capa aberta fora da interface.
-    Art(&'static str, Option<art::Picture>),
+    /// Uma capa aberta fora da interface, e em que tamanho.
+    Art(&'static str, art::Fit, Option<art::Picture>),
 }
 
 /// O que a tela não resolve sozinha.
@@ -92,8 +92,8 @@ pub struct State {
     workshop: workshop::State,
     /// As capas já abertas.
     art: HashMap<&'static str, art::Picture>,
-    /// As capas já pedidas, para não pedir de novo.
-    art_asked: bool,
+    /// As capas já pedidas, e em que tamanho: para não pedir de novo, e pedir de novo se a escala da tela crescer.
+    art_fit: Option<art::Fit>,
 }
 
 impl std::fmt::Debug for State {
@@ -114,31 +114,38 @@ impl State {
         state
     }
 
-    /// As capas, abertas fora da interface na primeira vez que a aba aparece.
-    pub fn load_art(&mut self) -> Task<Message> {
-        if self.art_asked {
+    /// As capas, abertas fora da interface na primeira vez que a aba aparece, no tamanho da escala do `theme`. Abertas
+    /// numa escala menor que a de agora (a janela foi para outro monitor, a "Escala da interface" cresceu), elas
+    /// ficariam esticadas: são abertas de novo.
+    pub fn load_art(&mut self, theme: Theme) -> Task<Message> {
+        let fit = art::guide_fit(theme);
+        if self.art_fit.is_some_and(|had| !had.covers(fit)) {
+            self.release_art();
+        }
+        if self.art_fit.is_some() {
             return Task::none();
         }
-        self.art_asked = true;
-        Task::batch(art::pictures().map(|path| {
-            Task::perform(async move { art::decode(path) }, move |handle| Message::Art(path, handle))
+        self.art_fit = Some(fit);
+        Task::batch(art::pictures().map(move |path| {
+            Task::perform(async move { art::decode(path, fit) }, move |handle| Message::Art(path, fit, handle))
         }))
     }
 
     /// A janela fechou: solta as capas, que voltam a ser abertas quando a aba aparecer de novo.
     pub fn release_art(&mut self) {
         self.art = HashMap::new();
-        self.art_asked = false;
+        self.art_fit = None;
     }
 
-    /// Abre as capas aqui mesmo (capturas e testes).
+    /// Abre as capas aqui mesmo (capturas e testes), na escala padrão.
     pub fn load_art_now(&mut self) {
+        let fit = art::guide_fit(Theme::default());
         for path in art::pictures() {
-            if let Some(picture) = art::decode(path) {
+            if let Some(picture) = art::decode(path, fit) {
                 self.art.insert(path, picture);
             }
         }
-        self.art_asked = true;
+        self.art_fit = Some(fit);
     }
 
     /// Capturas: algumas moedas já usadas na oficina.
@@ -216,9 +223,10 @@ impl State {
                 }
             }
             Message::Workshop(message) => self.workshop.update(message),
-            Message::Art(path, picture) => {
-                // A que chega depois de a janela fechar (e a arte ser solta) não fica guardada.
-                if let Some(picture) = picture.filter(|_| self.art_asked) {
+            Message::Art(path, fit, picture) => {
+                // A que chega depois de a janela fechar (e a arte ser solta), ou aberta numa escala que já mudou, não
+                // fica guardada.
+                if let Some(picture) = picture.filter(|_| self.art_fit == Some(fit)) {
                     self.art.insert(path, picture);
                 }
             }
@@ -466,7 +474,7 @@ impl State {
         );
         let mut article = Column::new()
             .spacing(theme.px(16.0))
-            .push(self.cover(theme, guide.cover.as_deref(), 160.0))
+            .push(self.cover(theme, guide.cover.as_deref(), art::COVER_TALL))
             .push(meta)
             .push(text(guide.title.clone()).font(tk::title_font()).size(theme.fs(Fs::X2l)).line_height(1.15).color(tk::TITLE))
             .push(say(theme, minutes, Fs::Sm, tk::MUTED))

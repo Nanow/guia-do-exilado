@@ -103,7 +103,7 @@ pub fn view<'a>(ctx: &Ctx<'_, 'a>, block: &'a Block) -> Element<'a, Message> {
         Block::Table { head, rows } => table(scene, head, rows),
         Block::Image { src, alt, caption } => {
             let picture: Element<'a, Message> = match ctx.art.get(src.as_str()) {
-                Some(picture) => super::picture(&picture.full, theme.px(320.0), tk::RADIUS.into()),
+                Some(picture) => super::picture(&picture.full, theme.px(art::FULL_TALL), tk::RADIUS.into()),
                 None => say(theme, alt.clone(), Fs::Sm, tk::MUTED).into(),
             };
             let mut figure = Column::new().spacing(theme.px(6.0)).push(picture);

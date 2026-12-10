@@ -763,9 +763,14 @@ pub(super) fn update(stage: &mut Stage, message: Message) -> Task<Message> {
             if stage.tip_wanted != Some(row) {
                 return Task::none();
             }
-            if let Some(bounds) = bounds {
-                stage.price_pointer = bounds.center_y();
-            }
+            // Sem o olho à vista (a lista mudou antes da resposta: chegaram resultados, a linha rolou para fora),
+            // não há altura certa para a prévia: ela não aparece, em vez de abrir na altura da linha de antes (ou no
+            // alto da janela). O mouse voltando ao olho pergunta de novo.
+            let Some(bounds) = bounds else {
+                stage.tip_wanted = None;
+                return Task::none();
+            };
+            stage.price_pointer = bounds.center_y();
             (Overlay::Price, stage.tip(Some(row)))
         }
         Message::Request(Request::Menu(frame)) => {
@@ -1651,5 +1656,19 @@ mod testes {
         // Sem menu à vista, tecla atrasada não faz nada.
         pede(&mut stage, None);
         stage.key(menu::Key::Digit(1));
+    }
+
+    /// A medida do olho voltou vazia (a lista mudou antes da resposta): a prévia não aparece na altura de antes, e a
+    /// próxima pergunta vale. Com a medida, a prévia vai para o meio do olho.
+    #[test]
+    fn a_previa_sem_o_olho_a_vista_nao_usa_a_altura_velha() {
+        let mut stage = Stage { price_pointer: 40.0, tip_wanted: Some(2), ..Stage::default() };
+        let _ = update(&mut stage, Message::TipAt(2, None));
+        assert_eq!(stage.tip_wanted, None, "a pergunta acabou");
+        assert!((stage.price_pointer - 40.0).abs() < f32::EPSILON, "nada mexeu na altura");
+        stage.tip_wanted = Some(3);
+        let olho = iced::Rectangle::new(iced::Point::new(0.0, 100.0), iced::Size::new(16.0, 20.0));
+        let _ = update(&mut stage, Message::TipAt(3, Some(olho)));
+        assert!((stage.price_pointer - 110.0).abs() < f32::EPSILON, "{}", stage.price_pointer);
     }
 }

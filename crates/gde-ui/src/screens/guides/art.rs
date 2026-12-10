@@ -5,6 +5,8 @@
 
 use iced::widget::image::Handle;
 
+use crate::theme::Theme;
+
 /// As capas e a ilustração dos guias, pelo caminho que os dados usam.
 const PICTURES: &[(&str, &[u8])] = &[
     ("guias/craft-basico.webp", include_bytes!("../../../../../assets/guias/craft-basico.webp")),
@@ -28,17 +30,42 @@ pub struct Picture {
     pub full: Handle,
 }
 
-/// A altura máxima da capa recortada, em pixels: o cartão a mostra com até 160 de altura, e a imagem leva o dobro, para
-/// continuar nítida com a escala do app em 2.
-pub const COVER_MAX_H: u32 = 320;
+/// Com que altura, em pixels, uma imagem é aberta: a capa recortada e a inteira. Sai da escala da tela
+/// ([`Fit::of`]): a imagem tem os pixels que a tela vai mostrar, nem menos (borrada) nem mais (memória à toa).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Fit {
+    pub cover: u32,
+    pub full: u32,
+}
 
-/// A altura máxima da ilustração inteira de um guia: o bloco a mostra com 320 de altura (o dobro, pela escala).
-const GUIDE_FULL_H: u32 = 640;
+impl Fit {
+    /// Para uma capa mostrada com até `cover` de altura e uma inteira com até `full` (medidas do desenho), na escala do
+    /// tema: o tanto que elas chegam a ocupar na janela mais larga ([`Theme::most_pixels`]).
+    pub fn of(theme: Theme, cover: f32, full: f32) -> Self {
+        Self { cover: theme.most_pixels(cover), full: theme.most_pixels(full) }
+    }
+
+    /// Estas imagens servem para mostrar as de `other` sem esticar.
+    pub fn covers(self, other: Self) -> bool {
+        self.cover >= other.cover && self.full >= other.full
+    }
+}
+
+/// A altura da capa no cartão maior da biblioteca (o do guia em destaque).
+pub const COVER_TALL: f32 = 160.0;
+
+/// A altura da ilustração inteira num bloco de guia.
+pub const FULL_TALL: f32 = 320.0;
+
+/// As alturas das capas e ilustrações dos Guias, na escala do tema.
+pub fn guide_fit(theme: Theme) -> Fit {
+    Fit::of(theme, COVER_TALL, FULL_TALL)
+}
 
 /// Abre uma capa (WebP). `None` quando o caminho não é de uma imagem embutida ou não decodifica.
-pub fn decode(path: &str) -> Option<Picture> {
+pub fn decode(path: &str, fit: Fit) -> Option<Picture> {
     let bytes = PICTURES.iter().find(|(known, _)| *known == path)?.1;
-    open(bytes, 0.5, GUIDE_FULL_H)
+    open(bytes, 0.5, fit)
 }
 
 /// Abre um WebP embutido e recorta a capa na proporção [`COVER_ASPECT`], com o corte vertical saindo de `top`
@@ -48,10 +75,11 @@ pub fn decode(path: &str) -> Option<Picture> {
 /// com o renderizador para cortar a sobra, e o desenho sem placa de vídeo (tiny-skia) não corta — a capa saía por
 /// cima do texto. Recortada antes e mostrada com `Contain`, ela nunca passa da caixa.
 ///
-/// As duas saem já no tamanho de uso: a capa com até [`COVER_MAX_H`] de altura, a inteira com até `full_max_h`. As das
-/// Builds têm 1500×1500 e eram guardadas assim, 11,5 MB cada (a inteira e o recorte) para um cartão de 150 de altura e
-/// uma página de 280: a aba somava 133 MB (medido no Windows em 10/12/2026, `docs/OTIMIZACAO.md`). Encolhidas, ~2,7 MB.
-pub fn open(bytes: &[u8], top: f32, full_max_h: u32) -> Option<Picture> {
+/// As duas saem já no tamanho de uso, o do [`Fit`]: a capa com até `fit.cover` de altura, a inteira com até
+/// `fit.full`. As das Builds têm 1500×1500 e eram guardadas assim, 11,5 MB cada (a inteira e o recorte) para um cartão
+/// de 150 de altura e uma página de 280: a aba somava 133 MB (medido no Windows em 10/12/2026, `docs/OTIMIZACAO.md`).
+/// Encolhidas, ~1,5 MB na escala padrão.
+pub fn open(bytes: &[u8], top: f32, fit: Fit) -> Option<Picture> {
     let picture = image::load_from_memory(bytes).ok()?.into_rgba8();
     let (w, h) = picture.dimensions();
     let (fw, fh) = (w as f32, h as f32);
@@ -62,8 +90,8 @@ pub fn open(bytes: &[u8], top: f32, full_max_h: u32) -> Option<Picture> {
         let cut = (fw / COVER_ASPECT) as u32;
         (0, ((h - cut) as f32 * top.clamp(0.0, 1.0)) as u32, w, cut)
     };
-    let cover = fit_height(&*image::imageops::crop_imm(&picture, x, y, cw, ch), COVER_MAX_H);
-    let full = fit_height(&picture, full_max_h);
+    let cover = fit_height(&*image::imageops::crop_imm(&picture, x, y, cw, ch), fit.cover);
+    let full = fit_height(&picture, fit.full);
     drop(picture);
     Some(Picture {
         cover: Handle::from_rgba(cover.width(), cover.height(), cover.into_raw()),
@@ -94,24 +122,39 @@ mod testes {
     #[test]
     fn toda_capa_abre() {
         for path in pictures() {
-            assert!(decode(path).is_some(), "{path}");
+            assert!(decode(path, guide_fit(Theme::default())).is_some(), "{path}");
         }
-        assert!(decode("guias/nao-existe.webp").is_none());
+        assert!(decode("guias/nao-existe.webp", guide_fit(Theme::default())).is_none());
     }
 
     /// As capas saem no tamanho de uso, na proporção certa; a imagem menor que o limite não cresce.
     #[test]
     fn as_capas_saem_no_tamanho_de_uso() {
+        let fit = guide_fit(Theme::default());
         for path in pictures() {
-            let picture = decode(path).expect(path);
+            let picture = decode(path, fit).expect(path);
             let (cover, full) = (dims(&picture.cover), dims(&picture.full));
-            assert!(cover.1 <= COVER_MAX_H && full.1 <= GUIDE_FULL_H, "{path}: {cover:?} {full:?}");
+            assert!(cover.1 <= fit.cover && full.1 <= fit.full, "{path}: {cover:?} {full:?}");
             let aspect = cover.0 as f32 / cover.1 as f32;
             assert!((aspect - COVER_ASPECT).abs() < 0.05, "{path}: {aspect}");
         }
         let small = image::RgbaImage::from_pixel(40, 20, image::Rgba([1, 2, 3, 255]));
         assert_eq!(fit_height(&small, 320).dimensions(), (40, 20));
         assert_eq!(fit_height(&small, 10).dimensions(), (20, 10));
+    }
+
+    /// A altura acompanha a escala da tela: com o Windows a 200%, a imagem tem o dobro de pixels, e não fica esticada
+    /// (até 10/12/2026 o limite era fixo, pensado só para a escala do app em 2).
+    #[test]
+    fn a_altura_acompanha_a_escala_da_tela() {
+        let normal = Theme::default();
+        let dobro = normal.at(normal.pixel() * 2.0);
+        let (fit, maior) = (guide_fit(normal), guide_fit(dobro));
+        assert!(maior.full >= fit.full * 2 - 1 && maior.cover >= fit.cover * 2 - 1, "{fit:?} {maior:?}");
+        assert!(maior.covers(fit) && !fit.covers(maior));
+        // Na janela mais larga possível, a ilustração do bloco ocupa no máximo a altura aberta.
+        let larga = Theme::for_width(10_000.0).at(dobro.pixel());
+        assert!(larga.px(FULL_TALL) * larga.pixel() <= maior.full as f32);
     }
 
     fn dims(handle: &Handle) -> (u32, u32) {

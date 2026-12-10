@@ -13,7 +13,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::screens::guides::art::{open, Picture};
+use crate::screens::guides::art::{open, Fit, Picture};
 use iced::widget::{button, column, container, keyed_column, row, scrollable, stack, text, Column, Row, Space};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Task};
 
@@ -31,9 +31,17 @@ use crate::widgets::{self, Icon, Touch};
 const LEFT: f32 = 100.0;
 /// De onde sai a faixa da capa do cartão: perto do alto, onde fica o rosto do personagem.
 const TOP: f32 = 0.2;
-/// A altura máxima da imagem inteira, em pixels: a página da build a mostra com 280 de altura (o dobro, pela escala do
-/// app em 2). As imagens têm 1500×1500.
-const FULL_H: u32 = 560;
+/// A altura da capa no cartão da biblioteca.
+const CARD_ART: f32 = 150.0;
+/// A altura da imagem inteira na página da build (a maior em que ela aparece; o cabeçalho da "Minha build" a mostra
+/// menor). As imagens têm 1500×1500: abertas no tamanho de uso ([`builds_fit`]), não guardam os pixels que a tela
+/// não mostra.
+const PAGE_ART: f32 = 280.0;
+
+/// As alturas em que as imagens das builds são abertas, na escala do tema.
+fn builds_fit(theme: Theme) -> Fit {
+    Fit::of(theme, CARD_ART, PAGE_ART)
+}
 /// O botão "Seguir" do cartão: largura e altura fixas, para a linha do criador guardar o lugar dele.
 const FOLLOW_W: f32 = 104.0;
 const FOLLOW_H: f32 = 26.0;
@@ -74,7 +82,8 @@ pub enum Message {
     Link(String),
     /// "Seguir": o link da build que vai para a "Minha build".
     Follow(String),
-    Art(&'static str, Option<Picture>),
+    /// Uma imagem aberta fora da interface, e em que tamanho.
+    Art(&'static str, Fit, Option<Picture>),
 }
 
 /// O que a tela não resolve sozinha.
@@ -97,6 +106,8 @@ pub struct State {
     art: HashMap<&'static str, Picture>,
     /// As imagens já pedidas (abertas ou abrindo). A "Minha build" pede só a do cabeçalho dela; a aba, todas.
     asked: HashSet<&'static str>,
+    /// Em que tamanho as pedidas foram abertas: a escala da tela crescendo, são pedidas de novo.
+    art_fit: Option<Fit>,
 }
 
 impl std::fmt::Debug for State {
@@ -115,6 +126,7 @@ impl Default for State {
             store: None,
             art: HashMap::new(),
             asked: HashSet::new(),
+            art_fit: None,
         }
     }
 }
@@ -142,25 +154,31 @@ impl State {
         Self { favs, filter, store: Some(store), ..Self::default() }
     }
 
-    /// As imagens, abertas fora da interface na primeira vez que a aba aparece.
-    pub fn load_art(&mut self) -> Task<Message> {
-        self.ask(PICTURES.iter().map(|(path, _)| *path))
+    /// As imagens, abertas fora da interface na primeira vez que a aba aparece, no tamanho da escala do `theme`.
+    pub fn load_art(&mut self, theme: Theme) -> Task<Message> {
+        self.ask(PICTURES.iter().map(|(path, _)| *path), theme)
     }
 
     /// Só a imagem do cabeçalho da "Minha build" (ver [`State::art_for`]): a aba não precisa das outras seis.
-    pub fn load_art_for(&mut self, class: &str, ascendancy: &str) -> Task<Message> {
+    pub fn load_art_for(&mut self, class: &str, ascendancy: &str, theme: Theme) -> Task<Message> {
         match self.art_build(class, ascendancy).and_then(|build| picture_path(&build.image)) {
-            Some(path) => self.ask([path]),
+            Some(path) => self.ask([path], theme),
             None => Task::none(),
         }
     }
 
-    /// Pede as que ainda não foram pedidas, cada uma numa tarefa.
-    fn ask(&mut self, paths: impl IntoIterator<Item = &'static str>) -> Task<Message> {
+    /// Pede as que ainda não foram pedidas, cada uma numa tarefa. As abertas numa escala menor que a de agora (a janela
+    /// foi para outro monitor, a "Escala da interface" cresceu) ficariam esticadas: são soltas e pedidas de novo.
+    fn ask(&mut self, paths: impl IntoIterator<Item = &'static str>, theme: Theme) -> Task<Message> {
+        let fit = builds_fit(theme);
+        if self.art_fit.is_some_and(|had| !had.covers(fit)) {
+            self.release_art();
+        }
+        let fit = *self.art_fit.get_or_insert(fit);
         let fresh: Vec<&'static str> = paths.into_iter().filter(|path| self.asked.insert(*path)).collect();
         Task::batch(fresh.into_iter().filter_map(|path| {
             let bytes = PICTURES.iter().find(|(known, _)| *known == path)?.1;
-            Some(Task::perform(async move { open(bytes, TOP, FULL_H) }, move |picture| Message::Art(path, picture)))
+            Some(Task::perform(async move { open(bytes, TOP, fit) }, move |picture| Message::Art(path, fit, picture)))
         }))
     }
 
@@ -168,16 +186,19 @@ impl State {
     pub fn release_art(&mut self) {
         self.art = HashMap::new();
         self.asked = HashSet::new();
+        self.art_fit = None;
     }
 
-    /// Abre as imagens aqui mesmo (capturas e testes).
+    /// Abre as imagens aqui mesmo (capturas e testes), na escala padrão.
     pub fn load_art_now(&mut self) {
+        let fit = builds_fit(Theme::default());
         for (path, bytes) in PICTURES {
-            if let Some(picture) = open(bytes, TOP, FULL_H) {
+            if let Some(picture) = open(bytes, TOP, fit) {
                 self.art.insert(path, picture);
             }
             self.asked.insert(path);
         }
+        self.art_fit = Some(fit);
     }
 
     fn save(&self) {
@@ -218,9 +239,10 @@ impl State {
                     return Action::Follow(url);
                 }
             }
-            Message::Art(path, picture) => {
-                // A que chega depois de a janela fechar (e a arte ser solta) não fica guardada.
-                if let Some(picture) = picture.filter(|_| self.asked.contains(path)) {
+            Message::Art(path, fit, picture) => {
+                // A que chega depois de a janela fechar (e a arte ser solta), ou aberta numa escala que já mudou, não
+                // fica guardada.
+                if let Some(picture) = picture.filter(|_| self.asked.contains(path) && self.art_fit == Some(fit)) {
                     self.art.insert(path, picture);
                 }
             }
@@ -401,7 +423,7 @@ impl State {
     fn card<'a>(&'a self, scene: &Scene<'a>, build: &Build) -> Element<'a, Message> {
         let Scene { theme, dict, .. } = *scene;
         let fav = self.is_fav(&build.id);
-        let art = self.picture(theme, build, false, 150.0);
+        let art = self.picture(theme, build, false, CARD_ART);
         let star = star(theme, dict, fav, build.id.clone());
         let art = stack![art, container(star).width(Length::Fill).align_x(iced::alignment::Horizontal::Right).padding(theme.px(8.0))];
         let creator = self.catalog.creator(&build.creator).map_or_else(|| "—".to_owned(), |creator| creator.name.clone());
@@ -551,7 +573,7 @@ impl State {
             about = about.push(Row::with_children(facts).spacing(theme.px(10.0)));
         }
 
-        let picture = container(self.picture(theme, &build, true, 280.0)).width(Length::FillPortion(2));
+        let picture = container(self.picture(theme, &build, true, PAGE_ART)).width(Length::FillPortion(2));
         let top: Element<'a, Message> = if theme.room() < 0.8 {
             column![picture, about].spacing(theme.px(18.0)).into()
         } else {
@@ -762,7 +784,7 @@ mod testes {
             assert!(catalogo.builds.iter().any(|build| build.image == *path), "{path} sem build que a use");
         }
         for (path, bytes) in PICTURES {
-            assert!(open(bytes, TOP, FULL_H).is_some(), "{path}");
+            assert!(open(bytes, TOP, builds_fit(Theme::default())).is_some(), "{path}");
         }
     }
 
@@ -855,24 +877,51 @@ mod testes {
         let mut tela = State::default();
         let oracle = tela.catalog.builds.iter().find(|build| build.ascendancy == "Oracle").expect("há uma Oracle");
         let image = oracle.image.clone();
-        let _ = tela.load_art_for("", "Oracle");
+        let theme = Theme::default();
+        let _ = tela.load_art_for("", "Oracle", theme);
         assert_eq!(tela.asked.len(), 1);
         assert!(tela.asked.contains(image.as_str()));
-        let _ = tela.load_art_for("Druid", "Oracle");
+        let _ = tela.load_art_for("Druid", "Oracle", theme);
         assert_eq!(tela.asked.len(), 1, "a mesma não é pedida de novo");
-        let _ = tela.load_art_for("Nenhuma", "Nenhuma");
+        let _ = tela.load_art_for("Nenhuma", "Nenhuma", theme);
         assert_eq!(tela.asked.len(), 1, "sem build parecida, nada");
-        let _ = tela.load_art();
+        let _ = tela.load_art(theme);
         assert_eq!(tela.asked.len(), PICTURES.len());
         tela.release_art();
         assert!(tela.asked.is_empty());
         let (path, bytes) = PICTURES[0];
-        tela.update(Message::Art(path, open(bytes, TOP, FULL_H)), &mut cfg);
+        let fit = builds_fit(theme);
+        tela.update(Message::Art(path, fit, open(bytes, TOP, fit)), &mut cfg);
         assert!(tela.art.is_empty(), "chegou depois de a janela fechar");
     }
 
-    /// As imagens de 1500×1500 abrem no tamanho de uso: a inteira com até [`FULL_H`] de altura, a capa com até
-    /// `COVER_MAX_H`.
+    /// A escala da tela cresceu (outro monitor, a "Escala da interface"): as imagens são pedidas de novo, maiores, e a
+    /// que chega da escala de antes não fica. Escala menor não pede nada: as abertas servem.
+    #[test]
+    fn a_escala_maior_pede_as_imagens_de_novo() {
+        let mut cfg = config(UiLang::PtBr);
+        let mut tela = State::default();
+        let normal = Theme::default();
+        let dobro = normal.at(normal.pixel() * 2.0);
+        let _ = tela.load_art(normal);
+        let (path, bytes) = PICTURES[0];
+        let antes = builds_fit(normal);
+        tela.update(Message::Art(path, antes, open(bytes, TOP, antes)), &mut cfg);
+        assert_eq!(tela.art.len(), 1);
+        let _ = tela.load_art(dobro);
+        assert!(tela.art.is_empty(), "as de antes saem");
+        assert_eq!(tela.asked.len(), PICTURES.len(), "e são pedidas de novo");
+        tela.update(Message::Art(path, antes, open(bytes, TOP, antes)), &mut cfg);
+        assert!(tela.art.is_empty(), "a da escala de antes, chegando atrasada, não fica");
+        let agora = builds_fit(dobro);
+        tela.update(Message::Art(path, agora, open(bytes, TOP, agora)), &mut cfg);
+        assert_eq!(tela.art.len(), 1);
+        let _ = tela.load_art(normal);
+        assert_eq!(tela.art.len(), 1, "escala menor: as abertas servem");
+    }
+
+    /// As imagens de 1500×1500 abrem no tamanho de uso: a inteira e a capa com a altura que a tela chega a mostrar
+    /// ([`builds_fit`]).
     #[test]
     fn as_imagens_abrem_no_tamanho_de_uso() {
         let mut tela = State::default();
@@ -882,9 +931,10 @@ mod testes {
             iced::widget::image::Handle::Rgba { height, .. } => *height,
             other => panic!("esperava uma imagem aberta: {other:?}"),
         };
+        let fit = builds_fit(Theme::default());
         for (path, picture) in &tela.art {
-            assert_eq!(height(&picture.full), FULL_H, "{path}");
-            assert!(height(&picture.cover) <= crate::screens::guides::art::COVER_MAX_H, "{path}");
+            assert_eq!(height(&picture.full), fit.full, "{path}");
+            assert!(height(&picture.cover) <= fit.cover, "{path}");
         }
     }
 

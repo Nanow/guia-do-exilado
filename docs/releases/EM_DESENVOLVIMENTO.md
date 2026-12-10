@@ -11,7 +11,8 @@ Da rodada de medidas no Windows de 10/12/2026 ([OTIMIZACAO.md](../OTIMIZACAO.md)
   jogo a partida inteira) gastam menos memória, e o driver sai todo quando a janela fecha. Quem escolheu outro desenho
   (`WGPU_BACKEND`) continua com o seu.
 - **As capas das Builds no tamanho em que aparecem.** As imagens das builds são de 1500×1500; agora abrem encolhidas
-  (a capa do cartão a 320 px de altura, a imagem da página a 560). A aba Minha build abre só a capa da build dela, e não
+  à altura que a tela mostra, pela escala do app e do monitor (com o Windows a 200%, com o dobro de pixels, e
+  continuam nítidas). A aba Minha build abre só a capa da build dela, e não
   as sete.
 - **O Craft não trava mais ao calcular as chances da Alquimia.** Os 4.000 sorteios rodam fora da janela, com o aviso
   "Sorteando 4.000 vezes…" enquanto isso, e ficam guardados: marcar e desmarcar alvos só reconta, na hora. A lista de

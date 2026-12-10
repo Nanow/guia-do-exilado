@@ -323,12 +323,15 @@ impl State {
     }
 
     fn load_summary(&mut self) {
-        // A data é a da lista, lida agora mesmo; sem data (a leitura dela falhou), lê de novo.
+        // A data é a do arquivo agora, e não a da lista: escolher de novo a mesma build depois de salvá-la no PoB2 não
+        // passa por uma procura nova, e a lista teria a data de antes. Sem data (a leitura dela falhou), lê de novo.
         let stamp = self.chosen.as_ref().and_then(|path| {
-            let found = self.builds.iter().find(|build| &build.path == path)?;
-            (found.modified != std::time::SystemTime::UNIX_EPOCH).then(|| (path.clone(), found.modified))
+            let modified = std::fs::metadata(path).and_then(|meta| meta.modified()).ok()?;
+            Some((path.clone(), modified))
         });
-        if stamp.is_some() && stamp == self.summary_of && self.summary.is_some() {
+        // Só o resumo que deu certo é reaproveitado: um erro (o arquivo preso pelo antivírus, lido no meio da gravação)
+        // é tentado de novo na próxima vez, mesmo com a data igual.
+        if stamp.is_some() && stamp == self.summary_of && matches!(self.summary, Some(Ok(_))) {
             return;
         }
         self.summary = self.chosen.as_deref().map(|path| match pob_paths::read_build(path) {
@@ -2034,7 +2037,28 @@ mod testes {
         assert!(matches!(state.summary, Some(Ok(_))), "mesma data: não releu");
         // Salva de novo (outra data): relê.
         fs::File::options().write(true).open(&escolhida).unwrap().set_modified(data + Duration::from_secs(5)).unwrap();
+        state.scan_with(achados.clone());
+        assert_eq!(state.summary, Some(Err(Problem::Parse(BuildError::NotXml))));
+        // O erro não fica guardado: o arquivo consertado com a mesma data é lido de novo na próxima procura.
+        fs::write(&escolhida, LACAIOS).unwrap();
+        fs::File::options().write(true).open(&escolhida).unwrap().set_modified(data + Duration::from_secs(5)).unwrap();
         state.scan_with(achados);
+        assert!(matches!(state.summary, Some(Ok(_))), "o erro foi tentado de novo");
+    }
+
+    /// Escolher de novo a mesma build, salva no PoB2 depois da última procura, relê: a data é a do arquivo, e não a da
+    /// lista (que ainda tem a de antes).
+    #[test]
+    fn escolher_de_novo_a_mesma_build_salva_no_pob2_rele() {
+        let (_mesa, onde) = pob_falso("mesma-de-novo");
+        let mut state = State::default();
+        state.scan_with(pob_paths::find_installs_in(std::slice::from_ref(&onde)));
+        assert!(matches!(state.summary, Some(Ok(_))));
+        let escolhida = state.chosen.clone().unwrap();
+        let data = fs::metadata(&escolhida).unwrap().modified().unwrap();
+        fs::write(&escolhida, "<PathOfBuilding2><Build").unwrap();
+        fs::File::options().write(true).open(&escolhida).unwrap().set_modified(data + Duration::from_secs(5)).unwrap();
+        state.update(Message::PickBuild(escolhida), &mut config::Pob::default());
         assert_eq!(state.summary, Some(Err(Problem::Parse(BuildError::NotXml))));
     }
 

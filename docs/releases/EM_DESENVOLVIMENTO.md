@@ -62,3 +62,26 @@ right away, with no request to the site first.*
 Conferido o formato do endereço contra um id de busca que o site devolveu, e um endereço montado assim (base, nível do
 item e preço exato) aberto no Chrome: o site mostrou a busca com os filtros (10/12/2026). Clicar no botão depois de uma
 busca de verdade, com o PoB2, **não foi testado**. Nada usado no jogo.
+
+## Um jeito só de escolher entre opções
+
+O seletor de placas lado a lado (a placa acesa deslizando de uma opção para outra) saiu do app. Cada lugar que o usava
+ganhou a peça que combina com o tipo de escolha, pelo canvas de 10/12/2026:
+
+- **Subabas** (Craft: Bancada e Planejador; PoB2: Comparar e Buscar upgrade): o mesmo fio de cobre embaixo da subaba
+  aberta que a Campanha, a Regex e os Mapas já usavam. As cinco abas passam a desenhar as subabas pela mesma peça.
+- **Moeda dos valores no Craft**: "Valores em" e as três moedas soltas, a escolhida com um aro de cobre, na ponta direita
+  da fila das subabas.
+- **Filtro da Biblioteca de Regex** (Favoritos, Todos, Essenciais, Armas): pílulas, como filtro de lista.
+- **Criar Regex, modificadores**: a regra virou uma frase com a lista no meio — "O item precisa ter [qualquer um ▾] dos
+  modificadores marcados." Antes, "Todos" sozinho ao lado do título podia ser lido como "mostrar todos".
+- **Páginas do Buscar upgrade** (1 a 5): o contador de − e +, como o tamanho do texto e o dos overlays.
+- **Configurações**: os dois idiomas viram lista de escolha; as Animações e a moeda para preços baixos (com o ícone de
+  cada moeda), bolinhas; no Linux, o modo dos atalhos vira dois quadros com a explicação de cada modo à vista.
+
+*The side-by-side "plates" selector is gone: subtabs use the copper underline everywhere, the Craft currency is a row of
+coins, the Regex library filter uses pills, the modifier rule reads as a sentence with a dropdown, the upgrade pages use
+the − / + stepper, and Settings use dropdowns and radio buttons.*
+
+Nada muda no `config.json`. Conferido pelas capturas das telas (os exemplos `craft`, `pob_aba`, `pob_upgrade`, `regex`
+e `configuracoes`); nada usado no jogo, e o quadro dos atalhos só aparece no Linux, onde **não foi visto**.

@@ -94,6 +94,10 @@ Detalhes em [SEGURANCA.md](SEGURANCA.md) e [POLITICAS_GGG.md](POLITICAS_GGG.md).
 
 - Tema escuro, detalhes em cobre/laranja, tipografia serifada (EB Garamond + Cinzel), azul para destaques no HUD.
 - Overlays priorizam **legibilidade sobre o jogo**: fundo quase preto, texto claro e grande.
+- **Escolher uma entre várias tem a peça certa para cada caso** (`widgets.rs`, desde 10/12/2026): subaba, `subtabs`
+  (o fio de cobre); filtro de lista, `filter_pills`; nomes curtos que ninguém troca toda hora, `select`; até umas três
+  opções, ou opções que pedem explicação, `radios`; um número pequeno, `plain_stepper`. O seletor de placas lado a lado
+  saiu do app a pedido do mantenedor: não voltar com ele.
 - Paridade com o app antigo é **função**, não semelhança de pixel: nada de comparar print com o Angular.
 
 ## 6. Como testar

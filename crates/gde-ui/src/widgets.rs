@@ -1007,87 +1007,243 @@ pub fn switch_row<'a, M: Clone + 'a>(
         .into()
 }
 
-/// Opções lado a lado, com a placa quente deslizando até a escolhida. Para ajustes de duas ou três
-/// opções: tudo à vista e um clique, no lugar de abrir uma lista. `width` em pixels do desenho.
-pub fn segmented<'a, M: Clone + 'a>(
+// ── escolher uma entre várias ──
+//
+// Cada tipo de escolha tem a sua peça (o canvas "Seletor lado a lado — alternativas", 10/12/2026, que tirou do app o
+// seletor de placas): trocar de subaba é a [`subtabs`]; filtrar uma lista, as [`filter_pills`]; um ajuste de nomes
+// curtos (os idiomas), a [`select`]; um ajuste de três opções, ou de opções que pedem explicação, as [`radios`]; um
+// número pequeno, o [`plain_stepper`]; a moeda dos valores, as [`icon_choices`].
+
+/// As subabas de uma aba: os nomes lado a lado, com o fio de cobre embaixo da aberta, que desliza na troca. O mesmo
+/// desenho nas cinco abas que têm subaba (Campanha, Regex, Mapas, Craft e PoB2). Quem chama põe à direita o que for da
+/// aba (o personagem, a moeda dos valores, o "Ajustes"), numa fila de [`SUBTABS_HEIGHT`].
+pub fn subtabs<'a, M: Clone + 'a>(
     theme: Theme,
     pace: Pace,
-    width: f32,
     options: Vec<(String, M)>,
     selected: Option<usize>,
 ) -> Element<'a, M> {
-    let items = options.into_iter().enumerate().fold(
-        Row::new().width(Length::Fill),
-        |items, (i, (label, message))| {
-            let chosen = selected == Some(i);
-            items.push(
-                button(
-                    text(label)
-                        .font(tk::body_font())
-                        .size(theme.fs(Fs::Md))
-                        .width(Length::Fill)
-                        .height(Length::Fill)
-                        .align_x(iced::alignment::Horizontal::Center)
-                        .align_y(iced::alignment::Vertical::Center),
-                )
-                .width(Length::FillPortion(1))
-                .height(Length::Fixed(theme.px(42.0)))
-                .padding(0)
-                .on_press(message)
-                .style(move |_, status| button::Style {
-                    background: None,
-                    text_color: if chosen {
-                        tk::FORGE_TEXT
-                    } else if Touch::of(status).lit() {
-                        tk::EMBER
-                    } else {
-                        tk::TEXT_2
-                    },
-                    ..Default::default()
-                }),
+    let items = options.into_iter().enumerate().fold(Row::new().spacing(theme.px(28.0)), |items, (i, (label, message))| {
+        let active = selected == Some(i);
+        items.push(
+            button(
+                text(label)
+                    .font(tk::body_font())
+                    .size(theme.fs(Fs::Md))
+                    .height(Length::Fill)
+                    .align_y(iced::alignment::Vertical::Center),
             )
-        },
-    );
-    container(motion::marker(pace, Look::Slab, selected, items))
-        .width(Length::Fixed(theme.px(width)))
-        .padding(1)
-        .style(segmented_skin)
-        .into()
-}
-
-/// O [`segmented`] só de ícones (a moeda dos valores do Craft), na mesma altura. Cada opção diz o nome ao passar o
-/// mouse, porque ícone sem nome é adivinhação. O ícone vem pronto de quem chama, apagado quando não é o escolhido;
-/// com o mouse em cima, a opção ganha um fundo quente.
-pub fn icon_segmented<'a, M: Clone + 'a>(
-    theme: Theme,
-    pace: Pace,
-    options: Vec<(Element<'a, M>, String, M)>,
-    selected: Option<usize>,
-) -> Element<'a, M> {
-    let items = options.into_iter().enumerate().fold(Row::new(), |items, (i, (face, label, message))| {
-        let chosen = selected == Some(i);
-        let face = button(container(face).center_x(Length::Fill).center_y(Length::Fill))
-            .width(Length::Fixed(theme.px(46.0)))
-            .height(Length::Fixed(theme.px(42.0)))
+            .height(Length::Fixed(theme.px(44.0)))
             .padding(0)
             .on_press(message)
             .style(move |_, status| button::Style {
-                background: (!chosen && Touch::of(status).lit()).then_some(Background::Color(tk::with_alpha(tk::EMBER, 0.08))),
-                border: Border { radius: Radius::new(tk::RADIUS_SM), ..Default::default() },
+                background: None,
+                text_color: if active {
+                    tk::TITLE
+                } else if Touch::of(status).lit() {
+                    tk::EMBER
+                } else {
+                    tk::TEXT_2
+                },
                 ..Default::default()
-            });
-        items.push(hint(theme, face, label, tooltip::Position::Bottom))
+            }),
+        )
     });
-    container(motion::marker(pace, Look::Slab, selected, items)).padding(1).style(segmented_skin).into()
+    motion::marker(pace, Look::Line, selected, items).into()
 }
 
-/// A moldura dos seletores de opções lado a lado.
-fn segmented_skin(_: &iced::Theme) -> container::Style {
-    container::Style {
-        background: Some(Background::Color(tk::PANEL)),
-        border: Border { color: tk::LINE_2, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
-        ..Default::default()
+/// A altura da fila das [`subtabs`], em pixels do desenho.
+pub const SUBTABS_HEIGHT: f32 = 60.0;
+
+/// Os filtros de uma lista, como etiquetas soltas em pílula, a escolhida acesa em cobre (a Biblioteca do Regex). Não
+/// disputa com as subabas logo acima, que são fio.
+pub fn filter_pills<'a, M: Clone + 'a>(theme: Theme, options: Vec<(String, M)>, selected: Option<usize>) -> Element<'a, M> {
+    options
+        .into_iter()
+        .enumerate()
+        .fold(Row::new().spacing(theme.px(6.0)).align_y(iced::Alignment::Center), |pills, (i, (label, message))| {
+            let chosen = selected == Some(i);
+            pills.push(
+                button(text(label).font(tk::body_font()).size(theme.fs(Fs::Sm)).wrapping(text::Wrapping::None))
+                    .padding(Padding::from([theme.px(4.0), theme.px(14.0)]))
+                    .on_press(message)
+                    .style(move |_, status| {
+                        let lit = Touch::of(status).lit();
+                        button::Style {
+                            background: chosen.then_some(Background::Color(tk::with_alpha(tk::COPPER, 0.14))),
+                            text_color: if chosen {
+                                tk::FORGE_TEXT
+                            } else if lit {
+                                tk::EMBER
+                            } else {
+                                tk::TEXT_2
+                            },
+                            border: Border {
+                                color: if chosen {
+                                    tk::COPPER
+                                } else if lit {
+                                    tk::COPPER_DIM
+                                } else {
+                                    tk::LINE_2
+                                },
+                                width: 1.0,
+                                radius: Radius::new(tk::RADIUS_PILL),
+                            },
+                            ..Default::default()
+                        }
+                    }),
+            )
+        })
+        .into()
+}
+
+/// Uma opção das [`radios`]: o nome, a figura antes dele (o ícone de uma moeda), a explicação embaixo e a mensagem de
+/// escolher.
+pub struct Radio<'a, M> {
+    label: String,
+    figure: Option<Element<'a, M>>,
+    about: Option<String>,
+    message: M,
+}
+
+impl<'a, M> Radio<'a, M> {
+    pub fn new(label: String, message: M) -> Self {
+        Self { label, figure: None, about: None, message }
     }
+
+    /// Uma figura entre a bolinha e o nome.
+    pub fn figure(mut self, figure: impl Into<Element<'a, M>>) -> Self {
+        self.figure = Some(figure.into());
+        self
+    }
+
+    /// A explicação, embaixo do nome.
+    pub fn about(mut self, about: String) -> Self {
+        self.about = Some(about);
+        self
+    }
+}
+
+/// Escolher uma entre poucas, uma opção por linha, com a bolinha na frente: tudo à vista e um clique. A linha inteira é
+/// clicável, como a [`switch_row`]. `cards` desenha cada opção num quadro, que acende na escolhida: para opções com
+/// explicação longa (o modo dos atalhos), em que a diferença entre elas é o motivo da escolha.
+pub fn radios<'a, M: Clone + 'a>(
+    theme: Theme,
+    options: Vec<Radio<'a, M>>,
+    selected: Option<usize>,
+    cards: bool,
+) -> Element<'a, M> {
+    let spacing = theme.px(if cards { 8.0 } else { 2.0 });
+    let list = options.into_iter().enumerate().fold(Column::new().spacing(spacing), |list, (i, option)| {
+        let chosen = selected == Some(i);
+        let Radio { label, figure, about, message } = option;
+        let mut name = Row::new().spacing(theme.px(8.0)).align_y(iced::Alignment::Center);
+        if let Some(figure) = figure {
+            name = name.push(figure);
+        }
+        name = name.push(text(label).font(tk::body_font()).size(theme.fs(Fs::Md)).line_height(1.2));
+        let described = about.is_some();
+        let mut words = Column::new().spacing(theme.px(2.0)).push(name);
+        if let Some(about) = about {
+            words = words.push(text(about).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::MUTED));
+        }
+        // Com explicação, a bolinha fica na altura do nome, não no meio do bloco.
+        let dot = container(radio_dot(theme, chosen))
+            .padding(Padding { top: if described { theme.px(3.0) } else { 0.0 }, ..Padding::ZERO });
+        let face = row![dot, words]
+            .spacing(theme.px(10.0))
+            .align_y(if described { iced::Alignment::Start } else { iced::Alignment::Center });
+        let padding = if cards {
+            Padding::from([theme.px(12.0), theme.px(14.0)])
+        } else {
+            Padding::from([theme.px(5.0), theme.px(6.0)])
+        };
+        let line = button(face).padding(padding).on_press(message).style(move |_, status| {
+            let touch = Touch::of(status);
+            let ink = if touch.lit() {
+                tk::EMBER
+            } else if chosen {
+                tk::TEXT
+            } else {
+                tk::TEXT_2
+            };
+            let (fill, edge) = match (cards, chosen) {
+                (true, true) => (Background::Color(tk::with_alpha(tk::COPPER, 0.06)), tk::COPPER_DIM),
+                (true, false) => (Background::Color(veil(touch, 0.03)), if touch.lit() { tk::COPPER_DIM } else { tk::LINE }),
+                (false, _) => (Background::Color(veil(touch, 0.03)), Color::TRANSPARENT),
+            };
+            button::Style {
+                background: Some(fill),
+                text_color: ink,
+                border: Border { color: edge, width: if cards { 1.0 } else { 0.0 }, radius: Radius::new(tk::RADIUS_SM) },
+                ..Default::default()
+            }
+        });
+        list.push(if cards { line.width(Length::Fill) } else { line })
+    });
+    list.into()
+}
+
+/// A bolinha de uma [`radios`]: o aro, e o ponto de cobre na escolhida.
+fn radio_dot<'a, M: 'a>(theme: Theme, on: bool) -> Element<'a, M> {
+    let point: Element<'a, M> = if on {
+        container(Space::new().width(theme.px(7.0)).height(theme.px(7.0)))
+            .style(|_| container::Style {
+                background: Some(Background::Color(tk::COPPER_2)),
+                border: Border { radius: Radius::new(tk::RADIUS_PILL), ..Default::default() },
+                ..Default::default()
+            })
+            .into()
+    } else {
+        Space::new().width(0).height(0).into()
+    };
+    let side = theme.px(16.0);
+    container(point)
+        .width(Length::Fixed(side))
+        .height(Length::Fixed(side))
+        .align_x(iced::alignment::Horizontal::Center)
+        .align_y(iced::alignment::Vertical::Center)
+        .style(move |_| container::Style {
+            background: Some(Background::Color(tk::with_alpha(Color::WHITE, 0.02))),
+            border: Border {
+                color: if on { tk::COPPER } else { tk::LINE_2 },
+                width: 1.5,
+                radius: Radius::new(tk::RADIUS_PILL),
+            },
+            ..Default::default()
+        })
+        .into()
+}
+
+/// Opções só de ícone, soltas e sem moldura (a moeda dos valores do Craft): a escolhida num anel de cobre; as outras,
+/// apagadas por quem chama ([`tk::UNCHOSEN`]), ganham um fundo quente com o mouse em cima. Cada uma diz o nome ao passar
+/// o mouse, porque ícone sem nome é adivinhação.
+pub fn icon_choices<'a, M: Clone + 'a>(
+    theme: Theme,
+    options: Vec<(Element<'a, M>, String, M)>,
+    selected: Option<usize>,
+) -> Element<'a, M> {
+    options
+        .into_iter()
+        .enumerate()
+        .fold(Row::new().spacing(theme.px(4.0)).align_y(iced::Alignment::Center), |items, (i, (face, label, message))| {
+            let chosen = selected == Some(i);
+            let ring = button(face).padding(theme.px(4.0)).on_press(message).style(move |_, status| button::Style {
+                background: if chosen {
+                    Some(Background::Color(tk::with_alpha(tk::COPPER, 0.14)))
+                } else {
+                    Touch::of(status).lit().then_some(Background::Color(tk::with_alpha(tk::EMBER, 0.08)))
+                },
+                border: Border {
+                    color: if chosen { tk::COPPER } else { Color::TRANSPARENT },
+                    width: 1.0,
+                    radius: Radius::new(tk::RADIUS_PILL),
+                },
+                ..Default::default()
+            });
+            items.push(hint(theme, ring, label, tooltip::Position::Bottom))
+        })
+        .into()
 }
 
 /// A lista de escolha acende como o botão: borda de cobre com o mouse em cima, fundo afundado
@@ -1108,6 +1264,35 @@ fn select_skin(touch: Touch) -> pick_list::Style {
             radius: Radius::new(8.0),
         },
     }
+}
+
+/// Uma opção da [`select`]: o nome na tela e o valor que ela escolhe.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Choice<T> {
+    pub label: String,
+    pub value: T,
+}
+
+impl<T> std::fmt::Display for Choice<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.label)
+    }
+}
+
+/// A [`select`] de valores com nome: as opções, o valor de agora e a mensagem de escolher.
+pub fn select_value<'a, T, M>(
+    theme: Theme,
+    options: Vec<(String, T)>,
+    current: T,
+    on_select: impl Fn(T) -> M + 'a,
+) -> Element<'a, M>
+where
+    T: Clone + PartialEq + 'a,
+    M: Clone + 'a,
+{
+    let choices: Vec<Choice<T>> = options.into_iter().map(|(label, value)| Choice { label, value }).collect();
+    let now = choices.iter().find(|choice| choice.value == current).cloned();
+    select(theme, choices, now, move |choice: Choice<T>| on_select(choice.value))
 }
 
 /// Lista de escolha (`app-select`).
@@ -1511,7 +1696,8 @@ pub fn percent_stepper<'a, M: Clone + 'a>(
     stepper(theme, pace, format!("{:.0}%", value * 100.0), less.map(&on_change), more.map(&on_change), reset)
 }
 
-/// O desenho de um valor que anda de passo em passo. Sem mensagem, o botão daquele lado fica apagado.
+/// O desenho de um valor que anda de passo em passo, com o botão de voltar ao padrão. Sem mensagem, o botão daquele
+/// lado fica apagado.
 pub fn stepper<'a, M: Clone + 'a>(
     theme: Theme,
     pace: Pace,
@@ -1520,6 +1706,26 @@ pub fn stepper<'a, M: Clone + 'a>(
     up: Option<M>,
     reset: M,
 ) -> Element<'a, M> {
+    let side = theme.px(44.0);
+    steps(theme, pace, shown, down, up)
+        .push(ghost_btn(theme, Icon::Reset, theme.px(16.0), iced::Size::new(side, side), tk::TEXT_2, Some(reset)))
+        .into()
+}
+
+/// O [`stepper`] sem o botão de voltar ao padrão: um número pequeno que não tem padrão a lembrar (as páginas da busca
+/// de upgrades).
+pub fn plain_stepper<'a, M: Clone + 'a>(
+    theme: Theme,
+    pace: Pace,
+    shown: String,
+    down: Option<M>,
+    up: Option<M>,
+) -> Element<'a, M> {
+    steps(theme, pace, shown, down, up).into()
+}
+
+/// O `−`, o valor e o `+`.
+fn steps<'a, M: Clone + 'a>(theme: Theme, pace: Pace, shown: String, down: Option<M>, up: Option<M>) -> Row<'a, M> {
     // O valor muda e esfria: é a resposta do clique, já que o resto da linha fica parado.
     let number = motion::reveal(
         pace,
@@ -1532,16 +1738,9 @@ pub fn stepper<'a, M: Clone + 'a>(
     )
     .cool(tk::COPPER_2)
     .waits();
-    let side = theme.px(44.0);
-    row![
-        icon_btn_maybe(theme, Icon::Minus, down),
-        number,
-        icon_btn_maybe(theme, Icon::Plus, up),
-        ghost_btn(theme, Icon::Reset, theme.px(16.0), iced::Size::new(side, side), tk::TEXT_2, Some(reset)),
-    ]
-    .spacing(theme.px(8.0))
-    .align_y(iced::Alignment::Center)
-    .into()
+    row![icon_btn_maybe(theme, Icon::Minus, down), number, icon_btn_maybe(theme, Icon::Plus, up)]
+        .spacing(theme.px(8.0))
+        .align_y(iced::Alignment::Center)
 }
 
 /// Para onde o `−` e o `+` levam, ou `None` quando já está no limite.

@@ -111,6 +111,8 @@ pub const ROSE: Color = hex(0xd4, 0x9a, 0x66);
 pub const RADIUS: f32 = 10.0;
 /// Botões, campos e botão de ícone.
 pub const RADIUS_SM: f32 = 8.0;
+/// Pílulas: chips, selos, filtros e a bolinha das opções.
+pub const RADIUS_PILL: f32 = 999.0;
 
 // ── fontes ──
 /// `--font-title: 'Cinzel'` — títulos, abas, rótulos em versal.

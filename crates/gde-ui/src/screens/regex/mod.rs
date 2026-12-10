@@ -19,16 +19,16 @@ mod saved;
 use std::hash::{BuildHasher, Hasher};
 use std::time::{Duration, Instant};
 
-use iced::widget::{button, column, container, row, stack, text, Row, Space};
+use iced::widget::{column, container, row, stack, text, Space};
 use iced::{Alignment, Element, Length, Padding};
 
 use gde_core::config::AppConfig;
 use gde_core::data::GameNames;
 use gde_core::Dictionary;
 
-use crate::motion::{self, Look, Pace};
+use crate::motion::Pace;
 use crate::theme::{self as tk, Fs, Theme};
-use crate::widgets::{self, Icon, Touch};
+use crate::widgets::{self, Icon};
 
 /// Quanto um aviso fica na tela.
 const NOTICE: Duration = Duration::from_millis(2200);
@@ -224,40 +224,14 @@ impl State {
 
     fn tabs<'a>(&self, scene: Scene<'_>) -> Element<'a, Message> {
         let Scene { theme, dict, pace, .. } = scene;
-        let tab = |view: View| {
-            let active = self.view == view;
-            button(
-                text(dict.t(view.label_key()))
-                    .font(tk::body_font())
-                    .size(theme.fs(Fs::Md))
-                    .height(Length::Fill)
-                    .align_y(iced::alignment::Vertical::Center),
-            )
-            .height(Length::Fixed(theme.px(44.0)))
-            .padding(0)
-            .on_press(Message::Show(view))
-            .style(move |_, status| button::Style {
-                background: None,
-                text_color: if active {
-                    tk::TITLE
-                } else if Touch::of(status).lit() {
-                    tk::EMBER
-                } else {
-                    tk::TEXT_2
-                },
-                ..Default::default()
-            })
-        };
-        let left = View::LEFT
-            .into_iter()
-            .fold(Row::new().spacing(theme.px(28.0)), |items, view| items.push(tab(view)));
+        let views = View::LEFT.iter().map(|view| (dict.t(view.label_key()), Message::Show(*view))).collect();
         let selected = View::LEFT.iter().position(|view| *view == self.view);
         row![
-            motion::marker(pace, Look::Line, selected, left),
+            widgets::subtabs(theme, pace, views, selected),
             Space::new().width(Length::Fill),
             widgets::settings_link(theme, dict.t("set.gear"), Message::Settings),
         ]
-        .height(Length::Fixed(theme.px(60.0)))
+        .height(Length::Fixed(theme.px(widgets::SUBTABS_HEIGHT)))
         .align_y(Alignment::Center)
         .into()
     }
@@ -350,7 +324,7 @@ mod testes {
     const CHAVES: &[&str] = &[
         "regex.copied", "regex.copyFail", "regex.lib.savedOk", "regex.tab.create", "regex.tab.library",
         "regex.tab.saved", "set.gear", "regex.sec.equip", "regex.sec.mods", "regex.vendor.any",
-        "regex.vendor.all", "regex.search.mods", "regex.all", "regex.none", "regex.move.min",
+        "regex.vendor.all", "regex.mode.before", "regex.mode.after", "regex.search.mods", "regex.all", "regex.none", "regex.move.min",
         "regex.any", "regex.vendor.minIlvl", "regex.vendor.maxReq", "regex.summary", "regex.clear",
         "regex.s.equip", "regex.s.props", "regex.anyEquip", "regex.s.modsAll", "regex.s.modsAny", "regex.s.noMods",
         "regex.explain.move", "regex.explain.ilvl", "regex.explain.req", "regex.genRegex",

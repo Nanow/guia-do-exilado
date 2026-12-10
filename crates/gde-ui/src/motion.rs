@@ -20,9 +20,8 @@ use std::sync::OnceLock;
 use iced::advanced::layout::{self, Layout};
 use iced::advanced::widget::{tree, Operation, Tree, Widget};
 use iced::advanced::{mouse, overlay, renderer, Clipboard, Renderer as _, Shell};
-use iced::border::Radius;
 use iced::time::{Duration, Instant};
-use iced::{window, Border, Color, Element, Event, Length, Rectangle, Renderer, Size, Vector};
+use iced::{window, Color, Element, Event, Length, Rectangle, Renderer, Size, Vector};
 
 use gde_core::config::Motion;
 
@@ -480,9 +479,7 @@ impl<'a, M: 'a> From<Reveal<'a, M>> for Element<'a, M> {
 pub enum Look {
     /// O fio de cobre com o losango, na borda de baixo (as abas). `inset` é o recuo de cada lado.
     Wire { inset: f32 },
-    /// A placa quente com o fio embaixo (as opções lado a lado).
-    Slab,
-    /// Só um fio fino embaixo (as vistas de dentro de uma tela).
+    /// Só um fio fino embaixo (as subabas, [`crate::widgets::subtabs`]).
     Line,
 }
 
@@ -562,23 +559,6 @@ impl<M> Marker<'_, M> {
 
     fn draw_mark(&self, renderer: &mut Renderer, rect: Rectangle) {
         match self.look {
-            Look::Slab => {
-                let slab = renderer::Quad {
-                    bounds: rect,
-                    border: Border {
-                        radius: Radius::new(tk::RADIUS_SM - 1.0),
-                        ..Default::default()
-                    },
-                    ..Default::default()
-                };
-                renderer.fill_quad(slab, tk::vertical(tk::FORGE_TOP, tk::FORGE_BOTTOM));
-                let wire = Rectangle { y: rect.y + rect.height - 2.0, height: 2.0, ..rect };
-                let wire = renderer::Quad {
-                    bounds: wire.shrink(iced::Padding::ZERO.left(6.0).right(6.0)),
-                    ..Default::default()
-                };
-                renderer.fill_quad(wire, tk::COPPER);
-            }
             Look::Line => {
                 let line = Rectangle { y: rect.y + rect.height - 1.0, height: 1.0, ..rect };
                 renderer.fill_quad(renderer::Quad { bounds: line, ..Default::default() }, tk::COPPER);

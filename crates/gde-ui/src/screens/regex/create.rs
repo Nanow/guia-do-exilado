@@ -192,15 +192,20 @@ impl State {
     // ───────────────── modificadores ─────────────────
 
     fn modifiers<'a>(&'a self, scene: Scene<'_>) -> Element<'a, Message> {
-        let Scene { theme, dict, pace, .. } = scene;
-        let modes = [(ModMode::Any, "regex.vendor.any"), (ModMode::All, "regex.vendor.all")];
-        let selected = modes.iter().position(|(mode, _)| *mode == self.sel.mod_mode);
-        let options = modes.iter().map(|(mode, key)| (dict.t(key), Message::Mode(*mode))).collect();
-        let head = row![
-            container(heading(theme, dict.t("regex.sec.mods"))).width(Length::Fill),
-            widgets::segmented(theme, pace, 220.0, options, selected),
+        let Scene { theme, dict, .. } = scene;
+        // A regra em uma frase, com a lista no meio: "Todos" sozinho, ao lado do título, podia ser lido como "mostrar
+        // todos os modificadores". As propriedades (raridade, defesa, soquetes) são sempre exigidas.
+        let modes = vec![(dict.t("regex.vendor.any"), ModMode::Any), (dict.t("regex.vendor.all"), ModMode::All)];
+        let rule = row![
+            say(theme, dict.t("regex.mode.before"), Fs::Md, tk::TEXT_2),
+            widgets::select_value(theme, modes, self.sel.mod_mode, Message::Mode),
+            say(theme, dict.t("regex.mode.after"), Fs::Md, tk::TEXT_2),
         ]
-        .align_y(Alignment::Center);
+        .spacing(theme.px(8.0))
+        .align_y(Alignment::Center)
+        .wrap()
+        .vertical_spacing(theme.px(6.0));
+        let head = column![heading(theme, dict.t("regex.sec.mods")), rule].spacing(theme.px(8.0));
         let search = widgets::search_field(theme, &dict.t("regex.search.mods"), &self.query, Message::Query);
 
         let mut list = Column::new().spacing(theme.px(20.0));

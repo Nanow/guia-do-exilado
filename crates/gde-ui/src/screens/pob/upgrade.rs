@@ -453,14 +453,15 @@ impl State {
         ]
         .spacing(theme.px(8.0))
         .align_y(Alignment::Center);
-        let pages = widgets::segmented(
+        let now = self.pages.clamp(1, MAX_PAGES);
+        let pages = widgets::plain_stepper(
             theme,
             pace,
-            260.0,
-            (1..=MAX_PAGES).map(|n| (n.to_string(), Message::Pages(n))).collect(),
-            Some(usize::from(self.pages.clamp(1, MAX_PAGES) - 1)),
+            now.to_string(),
+            (now > 1).then(|| Message::Pages(now - 1)),
+            (now < MAX_PAGES).then(|| Message::Pages(now + 1)),
         );
-        let listings_count = usize::from(self.pages.clamp(1, MAX_PAGES)) * pob_upgrade::PAGE_SIZE;
+        let listings_count = usize::from(now) * pob_upgrade::PAGE_SIZE;
         let filters = column![
             row![
                 labeled(theme, dict.t("pob.trade.maxPrice"), price.into(), 1),

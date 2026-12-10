@@ -1,5 +1,5 @@
-//! As janelas: quem está em foco, a classe e o título, achar a do jogo pela classe, o retângulo e o ajuste que impede
-//! uma janela do Guia de roubar o foco do jogo.
+//! As janelas: quem está em foco, a classe e o título, achar a do jogo pela classe, o retângulo, o ajuste que impede
+//! uma janela do Guia de roubar o foco do jogo e o lugar da janela principal, guardado ao fechar e devolvido ao abrir.
 //!
 //! As mesmas consultas de leitura que uma barra de tarefas faz (`GetForegroundWindow`, `GetClassNameW`,
 //! `GetWindowTextW`, `FindWindowW`, `EnumWindows`): nenhuma abre o processo dono da janela.
@@ -7,12 +7,13 @@
 use std::ptr;
 
 use windows_sys::core::BOOL;
-use windows_sys::Win32::Foundation::{HWND, LPARAM, RECT};
+use windows_sys::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, FindWindowW, GetClassNameW, GetForegroundWindow, GetWindowLongW, GetWindowRect, GetWindowTextLengthW,
-    GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SetWindowLongW, SetWindowPos, ShowWindow,
-    GWL_EXSTYLE, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, SW_SHOWNOACTIVATE, WS_EX_LAYERED, WS_EX_NOACTIVATE,
-    WS_EX_TRANSPARENT,
+    EnumWindows, FindWindowW, GetClassNameW, GetForegroundWindow, GetWindowLongW, GetWindowPlacement, GetWindowRect,
+    GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SetWindowLongW,
+    SetWindowPlacement, SetWindowPos, ShowWindow, GWL_EXSTYLE, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, SW_HIDE,
+    SW_SHOWMAXIMIZED, SW_SHOWMINIMIZED, SW_SHOWNOACTIVATE, WINDOWPLACEMENT, WPF_RESTORETOMAXIMIZED, WS_EX_LAYERED,
+    WS_EX_NOACTIVATE, WS_EX_TRANSPARENT,
 };
 
 /// Uma janela de primeiro nível. `handle` é o `HWND` como número, para atravessar threads.
@@ -202,6 +203,71 @@ pub fn place_overlay(handle: isize, wanted: Bounds) -> bool {
     false
 }
 
+/// Onde uma janela fica quando não está maximizada nem minimizada, e se ela está maximizada.
+///
+/// O retângulo é o do `GetWindowPlacement`, que o Windows guarda mesmo com a janela maximizada: é ele que volta quando
+/// ela deixa de estar. Vem em coordenadas da área de trabalho (que só diferem das da tela com a barra de tarefas em
+/// cima ou à esquerda), por isso só serve ao [`restore_placement`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Placement {
+    pub normal: Bounds,
+    pub maximized: bool,
+}
+
+/// O `WINDOWPLACEMENT` da janela como o Windows o tem agora.
+fn raw_placement(handle: isize) -> Option<WINDOWPLACEMENT> {
+    let origin = POINT { x: 0, y: 0 };
+    let mut placement = WINDOWPLACEMENT {
+        length: size_of::<WINDOWPLACEMENT>() as u32,
+        flags: 0,
+        showCmd: 0,
+        ptMinPosition: origin,
+        ptMaxPosition: origin,
+        rcNormalPosition: RECT { left: 0, top: 0, right: 0, bottom: 0 },
+    };
+    // SAFETY: `placement` é local, com o `length` que o Windows confere; a função só escreve nele.
+    let ok = unsafe { GetWindowPlacement(hwnd(handle), &mut placement) } != 0;
+    ok.then_some(placement)
+}
+
+/// Onde a janela está ([`Placement`]). `None` quando ela não existe mais.
+pub fn placement(handle: isize) -> Option<Placement> {
+    let placement = raw_placement(handle)?;
+    let normal = Bounds::from_rect(&placement.rcNormalPosition);
+    let shown = placement.showCmd;
+    // Minimizada a partir de maximizada, ela volta maximizada.
+    let maximized = shown == SW_SHOWMAXIMIZED as u32
+        || (shown == SW_SHOWMINIMIZED as u32 && placement.flags & WPF_RESTORETOMAXIMIZED != 0);
+    (normal.width > 0 && normal.height > 0).then_some(Placement { normal, maximized })
+}
+
+/// Devolve uma janela **escondida** ao retângulo que o [`placement`] deu, sem mostrá-la nem maximizá-la: quem chama a
+/// mostra depois pela biblioteca de janelas (`winit`), que assim continua sabendo como ela está. Se o retângulo caiu
+/// fora de todas as telas (o monitor dele foi desligado, a resolução mudou), o próprio Windows o traz para a tela.
+/// `false` quando a janela não existe mais ou não ficou onde foi pedido.
+///
+/// A segunda chamada é a mesma do [`place_overlay`]: se a janela caiu num monitor de outra escala, a biblioteca de
+/// janelas mudou o tamanho dela por conta própria, e na segunda a escala já é a de lá.
+pub fn restore_placement(handle: isize, normal: Bounds) -> bool {
+    let Some(mut wanted) = raw_placement(handle) else { return false };
+    wanted.flags = 0;
+    wanted.showCmd = SW_HIDE as u32;
+    wanted.rcNormalPosition =
+        RECT { left: normal.x, top: normal.y, right: normal.x + normal.width, bottom: normal.y + normal.height };
+    for _ in 0..2 {
+        // SAFETY: `wanted` é local e completo, com o `length` certo; a função só lê dele e só muda lugar, tamanho e
+        // visibilidade de uma janela deste processo. Uma janela inválida faz a função falhar.
+        let ok = unsafe { SetWindowPlacement(hwnd(handle), &wanted) } != 0;
+        if !ok {
+            return false;
+        }
+        if placement(handle).map(|now| now.normal) == Some(normal) {
+            return true;
+        }
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -228,5 +294,7 @@ mod tests {
         assert_eq!(bounds(0), None, "janela nula não tem retângulo");
         assert!(!show_overlay(0) && !set_click_through(0, true), "janela nula não muda");
         assert!(!place_overlay(0, Bounds { x: 0, y: 0, width: 10, height: 10 }), "nem de lugar");
+        assert_eq!(placement(0), None, "janela nula não tem lugar guardado");
+        assert!(!restore_placement(0, Bounds { x: 0, y: 0, width: 10, height: 10 }), "nem volta a ele");
     }
 }

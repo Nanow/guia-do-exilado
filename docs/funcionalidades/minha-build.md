@@ -71,13 +71,19 @@ já seguida diz **Seguindo** e só leva à aba. Na página das outras, uma linha
 
 **No jogo** (só com o jogo ou o Guia na frente):
 
-- **O card** (`Alt+B`, abre e fecha): a etapa do nível atual, com a posição ("Etapa 2 de 3"), os níveis, o seu nível, a
-  barra de progresso dentro da etapa, as gemas com a figura e a cor, os pontos, os itens, as notas (cortadas em 600
-  caracteres) e o que vem na próxima etapa. As **setas** trocam de etapa por clique; **Voltar ao meu nível** volta à
-  etapa do nível. O clique no nome de uma gema copia o nome (para colar na busca do vendedor). O card se arrasta pela
-  alça, e o lugar fica guardado no `widgets.json` (chave `build`).
+- **O card** (`Alt+B`, abre e fecha), no desenho do canvas "Overlays da build — card e aviso" (10/12/2026): a etapa do
+  nível atual com o **você** ao lado do nome, a posição ("Etapa 2 de 3") e os níveis; a barra de progresso dentro da
+  etapa, com o seu nível de um lado e onde a próxima etapa começa do outro. Os **grupos de gemas abrem e fecham** como
+  na aba: fechados, a habilidade e a figura dos suportes; abre sozinho o grupo que muda na etapa, e há **Abrir todos /
+  Fechar todos** (vale enquanto o card estiver aberto; nada vai para a config). As gemas que saem numa linha própria; os
+  pontos numa linha só; os **itens pela figura**, com a ficha dos atributos ao passar o mouse; as **notas fechadas** na
+  primeira linha (abertas, rolam numa caixa baixa; a escolha vale enquanto o app estiver aberto); e o que vem na próxima
+  etapa. As **setas** trocam de etapa por clique; **Voltar ao meu nível (etapa)** volta à etapa do nível. O clique no
+  nome de uma gema copia o nome (para colar na busca do vendedor). O nome comprido da build termina em "…". O card se
+  arrasta pela alça, e o lugar fica guardado no `widgets.json` (chave `build`).
 - **O aviso de etapa nova:** quando o nível lido do `Client.txt` entra numa etapa nova, um aviso aparece no alto e no
-  centro da tela por 8 segundos, com as habilidades novas e os suportes delas, os pontos e as gemas que saem. O título
+  centro da tela por 8 segundos, com até 4 grupos que mudam (a habilidade, o **NOVA** como no card, e a figura e o nome dos
+  suportes que entram), "e mais N grupos mudam" quando há mais, as gemas que saem numa linha própria e os pontos. O título
   esfria da brasa uma vez (movimento só por `motion`, um acontecimento). O primeiro nível lido na sessão não avisa.
 
 **Configurações › PoB2**, grupo "Minha build": **Card da build no jogo** (desligado, nem card nem aviso, e o `Alt+B` sai
@@ -162,5 +168,4 @@ em [PRIVACIDADE.md](../PRIVACIDADE.md) e [SEGURANCA.md](../SEGURANCA.md).
   por cima do jogo** (`Alt+T`) e **A8, as gemas da build com a omnikey**: ver o plano.
 - O Mobalytics e o personagem do poe.ninja (ver as decisões).
 - A ascendência das builds do Maxroll (o planner diz "Druid1"; o nome que o número quer dizer não foi conferido).
-- A figura dos itens no card do jogo (na aba ela já aparece desde 10/12/2026).
 - Vigiar o arquivo do PoB2 o tempo todo (hoje, só ao abrir a aba ou o card).

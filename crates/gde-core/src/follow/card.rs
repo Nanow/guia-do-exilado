@@ -56,6 +56,16 @@ pub struct CardGroup {
     pub rest: Vec<CardGem>,
     /// Desligado no PoB2: aparece apagado.
     pub enabled: bool,
+    /// Aberto no card (os suportes à vista). Abre sozinho o grupo que muda na etapa; o jogador troca com um clique.
+    #[serde(default)]
+    pub open: bool,
+}
+
+impl CardGroup {
+    /// Alguma gema do grupo entrou nesta etapa.
+    pub fn changes(&self) -> bool {
+        self.head.as_ref().is_some_and(|gem| gem.is_new) || self.rest.iter().any(|gem| gem.is_new)
+    }
 }
 
 /// Os pontos de passiva da etapa.
@@ -77,6 +87,9 @@ pub struct CardItem {
     pub rarity: String,
     pub mods: Vec<String>,
     pub implicit_count: usize,
+    /// O caminho da figura embutida (o do `icons.json`), se houver: quem acha é a janela principal, que tem os dados.
+    #[serde(default)]
+    pub icon: Option<String>,
 }
 
 /// O que a próxima etapa traz.
@@ -107,6 +120,11 @@ pub struct BuildCard {
     pub level: Option<u32>,
     /// É a etapa do nível do personagem.
     pub here: bool,
+    /// O título da etapa do nível do personagem e a posição dela, para o "voltar ao meu nível" (vazio: "Etapa N").
+    #[serde(default)]
+    pub home_stage: String,
+    #[serde(default)]
+    pub home_index: usize,
     /// De 0 a 1 entre esta etapa e a próxima, só na etapa do nível.
     pub progress: Option<f64>,
     pub groups: Vec<CardGroup>,
@@ -115,6 +133,9 @@ pub struct BuildCard {
     pub points: Option<CardPoints>,
     pub items: Vec<CardItem>,
     pub notes: String,
+    /// As notas abertas no card. Fechadas, só a primeira linha aparece.
+    #[serde(default)]
+    pub notes_open: bool,
     pub next: Option<CardNext>,
     /// A tecla que abre e fecha o card, já escrita (para o rodapé).
     pub key: String,
@@ -171,6 +192,12 @@ pub enum CardCommand {
     Copy(String),
     /// Fecha o aviso.
     CloseNotice,
+    /// Abre ou fecha um grupo de gemas (a posição dele na etapa à vista).
+    Group(usize),
+    /// Abre (`true`) ou fecha todos os grupos da etapa à vista.
+    Groups(bool),
+    /// Abre ou fecha as notas.
+    Notes,
 }
 
 /// As etapas seguidas (sem as puladas).
@@ -209,9 +236,21 @@ pub fn stage_groups(current: &Stage, added: &[String], look: &dyn Fn(&str) -> Ge
                 None => (None, Vec::new()),
             };
             rest.extend(gems);
-            CardGroup { head, rest, enabled: group.enabled }
+            CardGroup { head, rest, enabled: group.enabled, open: false }
         })
         .collect()
+}
+
+/// Abre o grupo que muda na etapa e fecha os outros, trocando os que o jogador clicou (`flipped`, pela posição).
+pub fn fold(groups: &mut [CardGroup], flipped: impl Fn(usize) -> bool) {
+    for (index, group) in groups.iter_mut().enumerate() {
+        group.open = group.changes() != flipped(index);
+    }
+}
+
+/// Os grupos a trocar para que fiquem todos abertos (`open`) ou todos fechados.
+pub fn flips_for(groups: &[CardGroup], open: bool) -> Vec<usize> {
+    groups.iter().enumerate().filter(|(_, group)| group.changes() != open).map(|(index, _)| index).collect()
 }
 
 /// Os pontos de passiva da etapa: o total e quantos entraram desde a anterior.
@@ -234,6 +273,7 @@ pub fn stage_items(current: &Stage) -> Vec<CardItem> {
             rarity: item.rarity.clone(),
             mods: item.mods.clone(),
             implicit_count: item.implicit_count as usize,
+            icon: None,
         })
         .collect();
     let order = |slot: &str| SLOT_ORDER.iter().position(|s| *s == slot).unwrap_or(SLOT_ORDER.len());
@@ -263,7 +303,8 @@ pub fn card(
     let next_level = next_start(&starts, index);
     let here = index == at_level;
     let diff = diff_stages(previous, current);
-    let groups = stage_groups(current, &diff.added_gems, look);
+    let mut groups = stage_groups(current, &diff.added_gems, look);
+    fold(&mut groups, |_| false);
     let points = stage_points(previous, current, diff.added_nodes);
     let items = stage_items(current);
     let next = stages.get(index + 1).and_then(|after| {
@@ -287,12 +328,15 @@ pub fn card(
         end: next_level.filter(|next| start.is_none_or(|start| *next > start)).map(|next| next - 1),
         level,
         here,
+        home_stage: stages[at_level.min(stages.len() - 1)].title.clone(),
+        home_index: at_level.min(stages.len() - 1),
         progress: if here { stage_progress(start, next_level, level) } else { None },
         groups,
         removed: diff.removed_gems,
         points,
         items,
         notes: current.notes.clone(),
+        notes_open: false,
         next,
         key: key.to_owned(),
     })
@@ -414,6 +458,21 @@ mod tests {
         let last = super::card(&build(), Some(99), None, &acts(), &look, "").unwrap();
         assert_eq!((last.index, last.next.is_none(), last.can_next()), (2, true, false));
         assert!(super::card(&FollowBuild::default(), None, None, &acts(), &look, "").is_none());
+    }
+
+    #[test]
+    fn abre_sozinho_o_grupo_que_muda_e_o_clique_troca() {
+        let mut card = card(&build(), None, Some(22), &acts(), &look, "").unwrap();
+        let abertos: Vec<bool> = card.groups.iter().map(|g| g.open).collect();
+        assert_eq!(abertos, [true, true], "o Chain I e o Frost Bomb entraram nesta etapa");
+        assert_eq!((card.home_stage.as_str(), card.home_index, card.notes_open), ("Etapa 2", 1, false));
+        fold(&mut card.groups, |index| index == 0);
+        assert!(!card.groups[0].open && card.groups[1].open, "o clique fecha o que abriu sozinho");
+        assert!(flips_for(&card.groups, true).is_empty(), "todos já abrem sozinhos");
+        assert_eq!(flips_for(&card.groups, false), [0, 1]);
+        let primeira = super::card(&build(), Some(0), Some(22), &acts(), &look, "").unwrap();
+        assert!(primeira.groups.iter().all(|g| !g.open), "na primeira etapa nada é novo");
+        assert_eq!(primeira.home_index, 1, "a etapa do nível continua a do nível 22");
     }
 
     #[test]

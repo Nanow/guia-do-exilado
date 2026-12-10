@@ -92,7 +92,7 @@ impl App {
             return;
         }
         let build = crate::tools_desk::BuildParts {
-            card: self.my_build.card(&self.config, self.char_level()),
+            card: self.my_build.card(&self.config, self.char_level(), self.progress.view(&self.config).data),
             notice: self.my_build.notice(&self.config),
         };
         let Some(overlays) = &mut self.overlays.process else { return };

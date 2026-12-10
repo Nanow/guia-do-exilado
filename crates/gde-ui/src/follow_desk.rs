@@ -5,7 +5,7 @@
 //! As regras (etapas, o card, o aviso, o arquivo) são do `gde_core::follow`; aqui fica o que tem disco, relógio e
 //! dados do jogo. A janela principal é dona disto mesmo com a aba fechada: o card e o aviso aparecem no jogo.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -49,6 +49,11 @@ pub struct FollowDesk {
     pub open: bool,
     /// A etapa à vista no card, entre as seguidas. `None`: a do nível do personagem.
     viewed: Option<usize>,
+    /// Os grupos de gemas que o jogador abriu ou fechou ao contrário do padrão (o que muda na etapa abre sozinho), pela
+    /// etapa (a posição entre as seguidas) e pela posição do grupo. Esquece quando o card abre de novo.
+    flipped: HashSet<(usize, usize)>,
+    /// As notas abertas no card. Valem enquanto o app estiver aberto.
+    notes_open: bool,
     /// O último nível lido do `Client.txt`.
     last_level: Option<u32>,
     /// O aviso no ar e quando ele apareceu.
@@ -68,7 +73,7 @@ impl FollowDesk {
     pub fn open(data_dir: &Path, data: &GameData) -> Self {
         let store = FollowStore::new(data_dir);
         let saved = store.list().iter().filter_map(|id| store.load(id)).collect();
-        let looks = data
+        let mut looks: HashMap<String, GemLook> = data
             .gems
             .iter()
             .map(|gem| {
@@ -82,11 +87,22 @@ impl FollowDesk {
                 (gem.name.clone(), GemLook { color, support: Some(gem.kind == GemKind::Support), icon })
             })
             .collect();
+        // A gema que os dados ainda não listam (a Savage Fury, da 0.4) pode ter figura: a cor fica a branca e o tipo, o que
+        // o PoB2 gravou.
+        for (name, path) in &data.icons {
+            if path.contains("gem") {
+                if let Some(icon) = crate::game_icons::path_by_name(&data.icons, name) {
+                    looks.entry(name.clone()).or_insert_with(|| GemLook { icon: Some(icon), ..GemLook::default() });
+                }
+            }
+        }
         Self {
             store,
             saved,
             open: false,
             viewed: None,
+            flipped: HashSet::new(),
+            notes_open: false,
             last_level: None,
             notice: None,
             serial: 0,
@@ -128,13 +144,20 @@ impl FollowDesk {
 
     // ───────────────────────── o card e o aviso ─────────────────────────
 
-    /// O card, se aberto e com a função ligada.
-    pub fn card(&self, config: &AppConfig, level: Option<u32>) -> Option<BuildCard> {
+    /// O card, se aberto e com a função ligada: os grupos abertos e fechados, as notas e a figura de cada item.
+    pub fn card(&self, config: &AppConfig, level: Option<u32>, data: &GameData) -> Option<BuildCard> {
         if !self.open || !config.follow.enabled {
             return None;
         }
         let build = self.active(config)?;
-        card::card(build, self.viewed, level, &self.acts, &|name| self.look(name), &config.hotkeys.follow_build)
+        let mut card = card::card(build, self.viewed, level, &self.acts, &|name| self.look(name), &config.hotkeys.follow_build)?;
+        let stage = card.index;
+        card::fold(&mut card.groups, |group| self.flipped.contains(&(stage, group)));
+        card.notes_open = self.notes_open;
+        for item in &mut card.items {
+            item.icon = crate::screens::pob::look::item_icon_path(data, &item.name, &item.base, &item.rarity);
+        }
+        Some(card)
     }
 
     /// O aviso no ar.
@@ -150,6 +173,7 @@ impl FollowDesk {
         }
         self.open = !self.open;
         self.viewed = None;
+        self.flipped.clear();
         true
     }
 
@@ -165,6 +189,21 @@ impl FollowDesk {
             CardCommand::Close => self.open = false,
             CardCommand::CloseNotice => self.notice = None,
             CardCommand::Copy(text) => return Some(text),
+            CardCommand::Group(group) => {
+                if !self.flipped.remove(&(shown, group)) {
+                    self.flipped.insert((shown, group));
+                }
+            }
+            CardCommand::Groups(open) => {
+                let flips = self
+                    .active(config)
+                    .and_then(|build| card::card(build, Some(shown), level, &self.acts, &|name| self.look(name), ""))
+                    .map(|card| card::flips_for(&card.groups, open))
+                    .unwrap_or_default();
+                self.flipped.retain(|(stage, _)| *stage != shown);
+                self.flipped.extend(flips.into_iter().map(|group| (shown, group)));
+            }
+            CardCommand::Notes => self.notes_open = !self.notes_open,
         }
         // Voltar à etapa do nível pelas setas é o mesmo que "voltar ao meu nível": o card segue o nível de novo.
         if self.viewed.is_some() && self.viewed == Some(at) {
@@ -298,6 +337,8 @@ impl FollowDesk {
         if let Some(old) = self.saved.iter_mut().find(|old| old.id == build.id) {
             *old = build;
         }
+        // As etapas podem ter mudado: os grupos voltam ao padrão.
+        self.flipped.clear();
         true
     }
 
@@ -356,13 +397,14 @@ mod tests {
     #[test]
     fn importa_segue_e_avisa_ao_subir_de_etapa() {
         let (mut desk, dir, mut config) = mesa("importa");
+        let data = GameData::load().unwrap();
         let source = Source { kind: follow::SourceKind::Paste, url: String::new() };
         let id = desk.import(XML, source, None, 1.0).expect("a build entra");
         assert_eq!(desk.saved.len(), 1);
         assert!(!desk.toggle(&config), "sem build seguida, o Alt+B não abre nada");
         config.follow.active_id = id.clone();
         assert!(desk.toggle(&config));
-        let card = desk.card(&config, Some(5)).expect("o card abre");
+        let card = desk.card(&config, Some(5), &data).expect("o card abre");
         assert_eq!((card.index, card.total), (0, 2));
         let head = card.groups[0].head.as_ref().unwrap();
         assert_eq!((head.name.as_str(), head.color), ("Spark", GemColor::Blue), "a cor vem dos dados");
@@ -380,14 +422,30 @@ mod tests {
         assert!(desk.notice(&config).is_none());
 
         // As setas, e voltar ao nível.
-        assert_eq!(desk.card(&config, Some(20)).unwrap().index, 1);
+        assert_eq!(desk.card(&config, Some(20), &data).unwrap().index, 1);
         desk.command(CardCommand::Prev, &config, Some(20));
-        assert_eq!(desk.card(&config, Some(20)).unwrap().index, 0);
+        assert_eq!(desk.card(&config, Some(20), &data).unwrap().index, 0);
         desk.command(CardCommand::Next, &config, Some(20));
         assert_eq!(desk.viewed, None, "de volta à etapa do nível, o card segue o nível");
         assert_eq!(desk.command(CardCommand::Copy("Spark".into()), &config, None).as_deref(), Some("Spark"));
+
+        // Os grupos: o que muda abre sozinho, o clique troca, e o "Abrir todos" abre os da etapa à vista.
+        let abertos = |desk: &FollowDesk| desk.card(&config, Some(20), &data).unwrap().groups.iter().map(|g| g.open).collect::<Vec<_>>();
+        assert_eq!(abertos(&desk), [true, true], "o Pierce I e o Frost Bomb entraram nesta etapa");
+        desk.command(CardCommand::Group(1), &config, Some(20));
+        assert_eq!(abertos(&desk), [true, false]);
+        desk.command(CardCommand::Groups(false), &config, Some(20));
+        assert_eq!(abertos(&desk), [false, false]);
+        desk.command(CardCommand::Groups(true), &config, Some(20));
+        assert_eq!(abertos(&desk), [true, true]);
+        desk.command(CardCommand::Notes, &config, Some(20));
+        assert!(desk.card(&config, Some(20), &data).unwrap().notes_open);
+        desk.command(CardCommand::Group(0), &config, Some(20));
+        desk.toggle(&config);
+        desk.toggle(&config);
+        assert_eq!(abertos(&desk), [true, true], "o card aberto de novo volta ao padrão");
         desk.command(CardCommand::Close, &config, None);
-        assert!(desk.card(&config, Some(20)).is_none());
+        assert!(desk.card(&config, Some(20), &data).is_none());
 
         // O nível escolhido pelo jogador e a etapa pulada ficam gravados.
         let stage = desk.saved[0].stages[1].id.clone();

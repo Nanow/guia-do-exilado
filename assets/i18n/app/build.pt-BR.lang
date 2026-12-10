@@ -145,33 +145,39 @@ follow.lib.manual = O Guia não lê este guia sozinho. Para seguir a build, copi
 # ── o card (Alt+B) ──
 follow.card.title = {name}
 follow.position = Etapa {n} de {total}
-follow.yourLevel = Seu nível: {n}
-follow.here = Você está aqui
-follow.backHere = Voltar ao meu nível
+follow.you = você
+follow.backTo = Voltar ao meu nível ({stage})
+follow.bar.level = seu nível {n}
+follow.bar.next = {stage} no nível {n}
 follow.stageN = Etapa {n}
-follow.levels = Níveis {from} a {to}
-follow.levelFrom = A partir do nível {from}
+follow.levels = níveis {from} a {to}
+follow.levelFrom = a partir do nível {from}
 follow.gems = {game:Gems}
 follow.groups = {n} grupos
+follow.groups.one = 1 grupo
 follow.new = nova
 follow.off = desligado
-follow.removed = Saem: {gems}
+follow.out = Saem:
 follow.tree = {game:Passive skill points}
-follow.points.total = {n} no total
-follow.points.added = +{n} nesta etapa ({total} no total)
+follow.points.plus = +{n} {game:passive skill points} nesta etapa
+follow.points.plus.one = +1 {game:passive skill point} nesta etapa
+follow.points.all = {n} {game:passive skill points} no total
+follow.points.all.one = 1 {game:passive skill point} no total
 follow.items = Itens
+follow.items.hover = passe o mouse para ver os atributos
 follow.item.unnamed = Sem nome
-follow.notes = Notas
 follow.next = Próxima etapa
-follow.next.at = Próxima etapa no nível {n}
+follow.next.box = Próxima etapa · nível {n}
 follow.next.gems = +{n} {game:gems}
-follow.next.points = +{n} pontos
-follow.foot = {key} fecha · clique no nome da gema para copiar
+follow.next.points = +{n} {game:passive skill points}
+follow.next.points.one = +1 {game:passive skill point}
+follow.foot = fecha · clique no nome da gema para copiar
 
 # ── o aviso de etapa nova ──
-follow.notice.title = Nível {n}: {stage}
-follow.notice.newSkill = {gem} (nova)
-follow.notice.key = {key} abre o card
+follow.notice.eyebrow = Nível {n} · etapa nova
+follow.notice.more = e mais {n} grupos mudam: o card mostra tudo
+follow.notice.more.one = e mais 1 grupo muda: o card mostra tudo
+follow.notice.key = abre o card
 
 # ── Configurações › PoB2 ──
 settings.hk.followBuild = Card da minha build

@@ -11,7 +11,7 @@
 //! build salva, a aba mostra o "Antes de começar", com os passos.
 
 pub mod compare;
-mod look;
+pub(crate) mod look;
 pub mod upgrade;
 
 use iced::widget::{column, container, mouse_area, row, scrollable, stack, Space};

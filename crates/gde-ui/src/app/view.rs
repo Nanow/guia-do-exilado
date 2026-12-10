@@ -67,6 +67,7 @@ pub(super) fn main_view(app: &App) -> Element<'_, Message> {
                 pob_builds: app.pob.compare.builds(),
                 level: app.char_level(),
                 art,
+                data: app.progress.view(&app.config).data,
             };
             app.mine.view(scene).map(Message::Mine)
         }

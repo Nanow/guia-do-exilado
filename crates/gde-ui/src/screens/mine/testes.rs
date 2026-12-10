@@ -29,17 +29,20 @@ const CHAVES: &[&str] = &[
     "follow.head.stopSure", "follow.refresh.wait", "follow.refresh.ok", "follow.refresh.same", "follow.refresh.cant",
     "follow.change", "follow.unfollow", "follow.openSource", "follow.src.file", "follow.src.xml", "follow.src.code",
     "follow.src.pobbin", "follow.src.ninja", "follow.src.maxroll", "follow.src.mobalytics", "follow.src.site",
-    "follow.stage.you", "follow.stage.level", "follow.stage.from", "follow.stage.levelPh", "follow.stage.skippedNote",
+    "follow.stage.you", "follow.stage.level", "follow.stage.levelPh", "follow.stage.skippedNote", "follow.stage.levelLabel",
+    "follow.stages.title", "follow.stages.hint", "follow.legend.skills", "follow.legend.supports", "follow.legend.out",
     "follow.sum.skills", "follow.sum.skills.one", "follow.sum.supports", "follow.sum.supports.one",
-    "follow.sum.newSkills", "follow.sum.newSkills.one", "follow.sum.newSupports", "follow.sum.newSupports.one",
-    "follow.sum.out", "follow.sum.out.one", "follow.sum.same", "follow.skip", "follow.unskip", "follow.noStages",
-    "follow.stageEmpty", "follow.stageN", "follow.gems.title", "follow.gems.out", "follow.gems.newHint",
-    "follow.gems.off", "follow.new", "follow.items.title", "follow.items.new", "follow.items.new.one",
-    "follow.items.hint", "follow.items.noMods", "follow.points.title", "follow.tree.points", "follow.tree.points.one",
+    "follow.sum.same", "follow.skip", "follow.unskip", "follow.noStages",
+    "follow.stageEmpty", "follow.stageN", "follow.picked", "follow.picked.points", "follow.picked.points.one", "follow.gems.openAll",
+    "follow.gems.closeAll", "follow.gems.out", "follow.gems.newHint",
+    "follow.gems.off", "follow.new", "follow.items.box", "follow.items.count", "follow.items.count.one", "follow.items.charms",
+    "follow.items.changes", "follow.rarity.normal", "follow.rarity.magic", "follow.rarity.rare", "follow.rarity.unique",
+    "follow.items.new", "follow.items.new.one",
+    "follow.items.hint", "follow.items.noMods", "follow.tree.points", "follow.tree.points.one",
     "follow.tree.added", "follow.tree.added.one", "follow.tree.total", "follow.tree.total.one", "follow.notes.stage",
     "follow.notes.build", "follow.how.title", "follow.how.s1", "follow.how.s1.d", "follow.how.s2", "follow.how.s2.d",
     "follow.how.s3", "follow.how.s3.d", "follow.how.s4", "follow.how.s4.d", "follow.how.s5", "follow.how.s5.d",
-    "follow.how.noKey", "follow.card.box", "follow.keyHint", "follow.card.show", "follow.card.hide", "follow.noKey",
+    "follow.how.noKey", "follow.card.inline", "follow.card.show", "follow.card.hide", "follow.noKey",
     "follow.off.settings", "follow.saved", "follow.follow", "follow.remove", "follow.kept", "set.gear",
     "follow.lib.following", "follow.lib.hint", "follow.lib.manual",
 ];
@@ -61,7 +64,8 @@ fn o_resumo_usa_os_nomes_do_jogo() {
     assert_eq!(dict.tp("follow.sum.skills", &[("n", "3")]), "3 habilidades");
     assert_eq!(dict.t("follow.sum.supports.one"), "1 reforço");
     let dict = dict.with_game(gde_core::config::GameNames::En);
-    assert_eq!(dict.tp("follow.sum.newSupports", &[("n", "2")]), "+2 supports");
+    assert_eq!(dict.tp("follow.sum.supports", &[("n", "2")]), "2 supports");
+    assert_eq!(dict.t("follow.items.charms"), "Flasks · Charms");
 }
 
 #[test]
@@ -146,6 +150,7 @@ fn so_a_build_do_maxroll_se_atualiza() {
 fn a_tela_monta_em_toda_vista() {
     let (pasta, desk, id) = desk_with_build("tela");
     let mut cfg = config(UiLang::PtBr);
+    let data = gde_core::GameData::load().expect("dados do jogo");
     let stages: Vec<String> = desk.get(&id).expect("guardada").stages.iter().map(|stage| stage.id.clone()).collect();
     assert!(stages.len() > 2, "a build de exemplo tem várias etapas");
     for lang in UiLang::ALL {
@@ -153,37 +158,64 @@ fn a_tela_monta_em_toda_vista() {
         let dict = Dictionary::new(lang);
         for largura in [1600.0, 1200.0, 800.0] {
             for level in [None, Some(1), Some(30), Some(100)] {
-                fn scene<'a>(largura: f32, dict: Dictionary, cfg: &'a AppConfig, desk: &'a FollowDesk, level: Option<u32>) -> Scene<'a> {
+                fn scene<'a>(largura: f32, dict: Dictionary, cfg: &'a AppConfig, desk: &'a FollowDesk, level: Option<u32>, data: &'a gde_core::GameData) -> Scene<'a> {
                     let theme = Theme::for_width(largura);
-                    Scene { theme, dict, pace: Pace::STILL, config: cfg, desk, pob_builds: &[], level, art: None }
+                    Scene { theme, dict, pace: Pace::STILL, config: cfg, desk, pob_builds: &[], level, art: None, data }
                 }
                 // Sem build seguida: o convite.
                 cfg.follow.active_id = String::new();
                 let mut tela = State::default();
-                let _ = tela.view(scene(largura, dict, &cfg, &desk, level));
+                let _ = tela.view(scene(largura, dict, &cfg, &desk, level, &data));
                 // Com ela: o cabeçalho, os blocos e a etapa do nível.
                 cfg.follow.active_id.clone_from(&id);
-                let _ = tela.view(scene(largura, dict, &cfg, &desk, level));
+                let _ = tela.view(scene(largura, dict, &cfg, &desk, level, &data));
                 // Cada etapa escolhida, com cada item aberto, e o "Trocar" aberto.
                 tela.update(Message::Choose);
                 tela.update(Message::Unfollow);
                 for stage in &stages {
                     tela.update(Message::Pick(stage.clone()));
-                    let _ = tela.view(scene(largura, dict, &cfg, &desk, level));
+                    let _ = tela.view(scene(largura, dict, &cfg, &desk, level, &data));
                     for slot in ["weapon", "body", "ring1", "amulet", "flask1"] {
                         tela.update(Message::Slot(slot.into()));
-                        let _ = tela.view(scene(largura, dict, &cfg, &desk, level));
+                        let _ = tela.view(scene(largura, dict, &cfg, &desk, level, &data));
                     }
+                    // Os grupos de gemas abertos, um a um e todos.
+                    tela.update(Message::Group(stage.clone(), 0));
+                    let _ = tela.view(scene(largura, dict, &cfg, &desk, level, &data));
+                    tela.update(Message::Groups(stage.clone(), 12));
+                    let _ = tela.view(scene(largura, dict, &cfg, &desk, level, &data));
                 }
                 // O card desligado e sem tecla.
                 cfg.follow.enabled = false;
-                let _ = tela.view(scene(largura, dict, &cfg, &desk, level));
+                let _ = tela.view(scene(largura, dict, &cfg, &desk, level, &data));
                 cfg.follow.enabled = true;
                 cfg.hotkeys.follow_build = String::new();
-                let _ = tela.view(scene(largura, dict, &cfg, &desk, level));
+                let _ = tela.view(scene(largura, dict, &cfg, &desk, level, &data));
                 cfg.hotkeys.follow_build = "Alt+B".into();
             }
         }
     }
     let _ = std::fs::remove_dir_all(&pasta);
+}
+
+#[test]
+fn os_grupos_de_gemas_abrem_e_fecham() {
+    let mut tela = State::default();
+    let etapa = String::from("e1");
+    assert!(tela.groups.is_empty(), "todos fechados ao abrir");
+    tela.update(Message::Group(etapa.clone(), 1));
+    assert!(tela.groups.contains(&(etapa.clone(), 1)));
+    tela.update(Message::Group(etapa.clone(), 1));
+    assert!(tela.groups.is_empty(), "o segundo clique fecha");
+    // "Abrir todos" com um já aberto abre o resto; de novo, fecha todos (os da outra etapa ficam).
+    tela.update(Message::Group(etapa.clone(), 0));
+    tela.update(Message::Group("e2".into(), 0));
+    tela.update(Message::Groups(etapa.clone(), 3));
+    assert!((0..3).all(|index| tela.groups.contains(&(etapa.clone(), index))));
+    tela.update(Message::Groups(etapa.clone(), 3));
+    assert!(!tela.groups.iter().any(|(id, _)| *id == etapa));
+    assert!(tela.groups.contains(&("e2".to_owned(), 0)), "a outra etapa não muda");
+    // Build nova: tudo fechado de novo.
+    tela.done("follow.ok", true);
+    assert!(tela.groups.is_empty());
 }

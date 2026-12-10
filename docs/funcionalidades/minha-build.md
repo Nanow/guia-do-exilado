@@ -26,30 +26,39 @@ catálogo de builds de criadores ([builds.md](builds.md)), agora com o **Seguir*
 **Com build seguida:**
 
 - **O cabeçalho:** a arte (a imagem de uma build do catálogo da mesma ascendência, senão da mesma classe; sem nenhuma,
-  o ícone da rota), a classe e a ascendência, o nome, **Seu nível**, **Etapa atual**, **Próxima etapa no nível**, de onde
-  veio e quando foi importada, o link da página de onde veio (só o que a própria build guarda, só `https`) e os botões
-  **Atualizar** (só na build do Maxroll; ver abaixo), **Trocar de build** (abre o campo, as builds do PoB2 e as
-  guardadas) e **Parar de seguir** (pede um segundo clique: "Clique de novo para parar").
-- **Os blocos das etapas**, em grade (quantos cabem na largura): uma por conjunto de gemas do PoB2 (ou por passo do
-  planner do Maxroll, com o nome do perfil numa linha pequena em cima), na ordem dela. Cada um mostra o título, o nível em
-  que começa (ou o campo **a partir do nível**, quando a build não diz o nível ou o jogador escolheu um; vazio volta ao da
-  build, Enter grava), o resumo ("7 habilidades · 9 reforços" na primeira; depois "+1 habilidade · +5 reforços · 2 saem",
-  ou "nada muda"), **Pular** (a última etapa seguida não pode ser pulada; a pulada fica apagada e diz "Pulada") e a marca
-  **você** na etapa do nível. A etapa atual tem a borda e o degradê cobre; a escolhida, a borda clara.
-- **A etapa escolhida** (a do nível, até o jogador clicar noutro bloco), em duas colunas (uma, na janela estreita):
-  - **Gemas · etapa**, com a contagem: cada grupo numa caixa, a gema principal com a figura e o nome na cor do atributo,
-    os reforços embaixo, **NOVA** no que entra nesta etapa, o "Grupo desligado pelo autor", as gemas que **saem** e a
-    legenda. Depois, as **Notas do autor** da etapa.
-  - **Equipamento · etapa**, com "N itens trocam": o boneco em grade 5×5 (arma, elmo, amuleto, anéis, peitoral, luvas,
-    cinto, botas, mão secundária; o encaixe vazio fica tracejado com o nome) e os frascos e patuás embaixo. O item que
-    troca nesta etapa tem a borda cobre. O clique num item mostra o que ele tem (nome na cor da raridade, base,
-    implícitos em azul, explícitos, ou "O autor não colocou os atributos deste item").
-  - **Pontos de habilidade passiva · etapa**, no lugar da árvore desenhada do `upstream` (que fica para depois, pedido do
+  o ícone da rota), inteira dentro da moldura, a classe e a ascendência, o nome, **Seu nível**, **Etapa atual**,
+  **Próxima etapa no nível**, de onde veio e quando foi importada, o link da página de onde veio (só o que a própria build
+  guarda, só `https`) e os botões **Atualizar** (só na build do Maxroll; ver abaixo), **Trocar de build** (abre o campo,
+  as builds do PoB2 e as guardadas) e **Parar de seguir** (pede um segundo clique: "Clique de novo para parar"). Embaixo
+  dos botões, o **card no jogo** numa linha: a tecla (`Alt+B`), **Mostrar o card** (abre o card sem o jogo, para ver como
+  fica e arrastá-lo antes de jogar) e **Ajustes** (Configurações › PoB2). Card desligado ou sem tecla: a linha diz.
+- **Os blocos das etapas**, em grade (quantos cabem na largura, de 180 em diante), **todos da mesma altura**: uma por
+  conjunto de gemas do PoB2 (ou por passo do planner do Maxroll, com o passo primeiro e o perfil em letra menor no que
+  sobra), na ordem dela. Cada um tem três linhas que não quebram: o título (cortado com "…" se não couber) e a marca
+  **você** na etapa do nível; o nível em que começa (ou **nível** com um campo pequeno, quando a build não diz o nível ou
+  o jogador escolheu um; vazio volta ao da build, Enter grava) e o **Pular** (a última etapa seguida não pode ser pulada; a
+  pulada fica apagada e diz "Pulada"); e o resumo em contadores com símbolo: na primeira, o total de habilidades e de
+  reforços; depois, o que entra (`+1`, `+5`) e quantas gemas saem, ou "nada muda". A legenda dos símbolos fica uma vez só,
+  acima dos blocos. A etapa atual tem a borda e o degradê cobre; a escolhida, a borda clara.
+- **A etapa escolhida** (a do nível, até o jogador clicar noutro bloco): o nome dela uma vez só, grande, com o que ela
+  tem ("10 habilidades · 31 reforços · 13 itens · 138 pontos de habilidade passiva"), e embaixo duas colunas (uma, na
+  janela estreita):
+  - **Gemas**, com quantos grupos e **Abrir todos / Fechar todos**: os grupos em grade, **cada um fechado na gema
+    principal** (a figura, o nome na cor do atributo, **NOVA**, quantos reforços e a seta); o clique abre os reforços.
+    Abertos ou fechados valem só enquanto o app está aberto (não vão para a config); build nova volta tudo fechado.
+    Depois, o "Grupo desligado pelo autor", as gemas que **saem** e as **Notas do autor** da etapa.
+  - **Equipamento**, com "N itens trocam": o boneco no arranjo do inventário do jogo (arma e mão secundária dos lados,
+    elmo, peitoral e cinto no meio, anéis dos lados do peitoral, amuleto ao lado do elmo, luvas e botas embaixo), **cada
+    item pela figura** (a do único pelo nome, senão a da base, como na aba PoB2), com a borda na cor da raridade; sem
+    figura, o símbolo do lugar e o começo do nome. O encaixe vazio mostra o nome do lugar. Embaixo, **Frascos · Patuás**
+    numa fileira de cinco (com os vazios). O item que troca nesta etapa tem a borda cobre. O clique num item mostra o que
+    ele tem (a figura, o nome na cor da raridade, o lugar, a raridade e a base, implícitos em azul, explícitos, ou "O autor
+    não colocou os atributos deste item").
+  - **Pontos de habilidade passiva**, no lugar da árvore desenhada do `upstream` (que fica para depois, pedido do
     mantenedor de 10/12/2026): quantos pontos a mais nesta etapa e o total.
-- **Sobre a build:** as notas da build.
-- **Ao lado:** o **Como seguir uma build**, o campo **Seguir outra build** e a caixa **Card no jogo**: a tecla (`Alt+B`),
-  **Mostrar o card** (abre o card sem o jogo, para ver como fica e arrastá-lo antes de jogar) e **Ajustes**
-  (Configurações › PoB2). Card desligado ou sem tecla: a caixa diz.
+- **Sobre a build:** as notas da build, na largura toda.
+- **No fim, o Como seguir uma build** numa faixa (os cinco passos lado a lado) e o link **Seguir outra build** (abre o
+  "Trocar de build").
 - **A faixa do resultado**, no alto: buscando, importada, atualizada, nada mudou, ou o erro (com o × para fechar).
 
 **Atualizar (só a build do Maxroll):** busca o planner de novo e troca as etapas, guardando o nível escolhido e o "pular"
@@ -100,7 +109,7 @@ Maxroll não foi conferido com o nome. De um guia (`build-guides`), o Guia lê a
 | A pasta `follow/` em disco; o `Data/Gems.lua` do PoB2 (`read_gem_table`) | `crates/gde-platform/src/follow_store.rs`, `pob_paths.rs` |
 | O pedido ao site de código e ao Maxroll | `crates/gde-net/src/pob_code.rs` |
 | O estado do lado da interface (etapa vista, aviso, figuras das gemas, importar e atualizar o planner) | `crates/gde-ui/src/follow_desk.rs` |
-| A aba | `crates/gde-ui/src/screens/mine/mod.rs` (estado, cabeçalho, importar) e `parts.rs` (blocos, gemas, boneco, lado) |
+| A aba | `crates/gde-ui/src/screens/mine/mod.rs` (estado, cabeçalho, importar) e `parts.rs` (blocos, gemas, boneco, como seguir, card) |
 | O "Seguir" do catálogo e a arte da ascendência (`art_for`) | `crates/gde-ui/src/screens/builds/mod.rs` |
 | Os pedidos da aba na raiz (importar, Maxroll, atualizar, seguir, apagar, nível, pular) | `crates/gde-ui/src/app/my_build.rs` |
 | O desenho do card e do aviso por cima do jogo | `crates/gde-ui/src/overlays/widget_build.rs` |
@@ -143,7 +152,7 @@ em [PRIVACIDADE.md](../PRIVACIDADE.md) e [SEGURANCA.md](../SEGURANCA.md).
 ## Capturas
 
 `cargo run -p gde-ui --example guias -- <pasta>` desenha, com `GDE_SHOT=minha`, a aba vazia, com a build de exemplo
-(`crates/gde-ui/examples/dados/build-exemplo.xml`, própria), com um item aberto e com o "Trocar de build"; com
+(`crates/gde-ui/examples/dados/build-exemplo.xml`, própria), com um item aberto, com os grupos de gemas abertos e com o "Trocar de build"; com
 `GDE_SHOT=build`, o catálogo e as páginas de build (com e sem o Seguir). `cargo run -p gde-ui --example ferramentas --
 <pasta>` desenha o card (`widget-build-*.png`) e o aviso (`widget-notice-*.png`), nos dois idiomas.
 
@@ -153,5 +162,5 @@ em [PRIVACIDADE.md](../PRIVACIDADE.md) e [SEGURANCA.md](../SEGURANCA.md).
   por cima do jogo** (`Alt+T`) e **A8, as gemas da build com a omnikey**: ver o plano.
 - O Mobalytics e o personagem do poe.ninja (ver as decisões).
 - A ascendência das builds do Maxroll (o planner diz "Druid1"; o nome que o número quer dizer não foi conferido).
-- A figura dos itens no boneco e no card.
+- A figura dos itens no card do jogo (na aba ela já aparece desde 10/12/2026).
 - Vigiar o arquivo do PoB2 o tempo todo (hoje, só ao abrir a aba ou o card).

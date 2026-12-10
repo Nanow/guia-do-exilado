@@ -866,7 +866,8 @@ fn app_com_janela(name: &str) -> (App, window::Id, std::path::PathBuf) {
 fn o_x_fecha_a_janela_e_o_guia_continua() {
     let (mut app, _, dir) = app_com_janela("x");
     let tarefa = update(&mut app, Message::HideToTray);
-    assert_eq!(tarefa.units(), 1, "fechar a janela é um pedido de verdade");
+    // No Windows vai junto a pergunta de onde a janela estava.
+    assert!(tarefa.units() >= 1, "fechar a janela é um pedido de verdade");
     assert!(app.window.ids.is_empty(), "não sobra janela");
     assert!(!app.window.visible && !app.window.focused);
     assert!(!app.quitting, "e o app não encerra");
@@ -907,12 +908,15 @@ fn a_janela_volta_do_tamanho_que_estava() {
     let (mut app, primeira, dir) = app_com_janela("x-tamanho");
     let deixou = Size::new(1500.0, 900.0);
     let _ = update(&mut app, Message::Resized(deixou));
+    // O sistema confirma que ela não está maximizada (a pergunta que o `Resized` faz).
+    let _ = update(&mut app, Message::Maximized(false));
     // Uma janela se fechando pode avisar tamanho zero.
     let _ = update(&mut app, Message::Resized(Size::ZERO));
     let _ = update(&mut app, Message::HideToTray);
     let _ = update(&mut app, Message::Outside(Outside::Show));
     assert_ne!(app.main_window().unwrap(), primeira, "é outra janela");
     assert_eq!(main_window_settings(&app.config, app.window.size).size, deixou);
+    assert_eq!(app.main_settings().size, deixou, "e é com ele que ela abre");
     // Nunca menor que o mínimo, e de fábrica o tamanho de sempre.
     let min = main_window_settings(&app.config, Some(Size::new(10.0, 10.0)));
     assert_eq!(Some(min.size), min.min_size);
@@ -920,8 +924,75 @@ fn a_janela_volta_do_tamanho_que_estava() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// O defeito: maximizar (ou crescer a janela até o tamanho da tela), fechar e abrir de novo trazia a janela do tamanho
+/// da tela, mas sem maximizar e um pouco abaixo e à direita, passando da borda. Agora o tamanho de maximizada não
+/// conta, e a janela que fechou maximizada volta maximizada.
+#[test]
+fn maximizar_nao_troca_o_tamanho_de_voltar_e_a_janela_volta_maximizada() {
+    let (mut app, _, dir) = app_com_janela("x-maximizada");
+    let deixou = Size::new(1500.0, 900.0);
+    let _ = update(&mut app, Message::Resized(deixou));
+    let _ = update(&mut app, Message::Maximized(false));
+    // Maximizando, o sistema diz o tamanho novo antes de dizer que maximizou.
+    let _ = update(&mut app, Message::Resized(Size::new(2560.0, 1400.0)));
+    let _ = update(&mut app, Message::Maximized(true));
+    assert_eq!(app.window.size, Some(deixou), "o tamanho da tela não é o de voltar");
+
+    let _ = update(&mut app, Message::HideToTray);
+    let _ = update(&mut app, Message::Outside(Outside::Show));
+    let nova = app.main_settings();
+    assert_eq!(nova.size, deixou);
+    assert!(nova.maximized && nova.visible, "fechou maximizada, abre maximizada");
+    assert!(!app.window.maximized, "quem diz que ela maximizou é o sistema, pelo `Resized`");
+
+    // Voltando ao tamanho de antes, o sistema diz os dois; daí em diante ela abre comum.
+    let _ = update(&mut app, Message::Resized(Size::new(2560.0, 1400.0)));
+    let _ = update(&mut app, Message::Maximized(true));
+    let _ = update(&mut app, Message::Resized(deixou));
+    let _ = update(&mut app, Message::Maximized(false));
+    let _ = update(&mut app, Message::HideToTray);
+    let _ = update(&mut app, Message::Outside(Outside::Show));
+    assert!(!app.main_settings().maximized);
+    assert_eq!(app.main_settings().size, deixou);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// No Windows a janela volta ao lugar onde estava: o sistema diz onde, antes de ela fechar; a nova nasce escondida, vai
+/// para lá, maximiza se a anterior estava maximizada e só então aparece.
+#[test]
+fn com_o_lugar_guardado_a_janela_nasce_escondida_e_vai_para_la() {
+    let (mut app, _, dir) = app_com_janela("x-lugar");
+    let _ = update(&mut app, Message::Maximized(true));
+    let _ = update(&mut app, Message::HideToTray);
+    // Fora do Windows ninguém diz onde ela estava: nada muda.
+    let _ = update(&mut app, Message::Placed(None));
+    assert_eq!(app.window.placement, None);
+    let lugar = machine::Placement { x: 1940, y: 80, width: 1320, height: 820 };
+    let _ = update(&mut app, Message::Placed(Some(lugar)));
+
+    let _ = update(&mut app, Message::Outside(Outside::Show));
+    let nova = app.main_window().unwrap();
+    let ajustes = app.main_settings();
+    assert!(!ajustes.visible, "nasce escondida, para não pular de lugar à vista");
+    assert!(!ajustes.maximized, "maximiza depois de ir para o monitor de antes");
+    assert_eq!(app.window.placing, Some((nova, lugar)));
+
+    // Ir para o lugar, maximizar e aparecer vêm antes do foco e da medida.
+    let sem_lugar = {
+        let (mut outro, outra, dir_outro) = app_com_janela("x-lugar-sem");
+        let tarefas = update(&mut outro, Message::Opened(outra)).units();
+        let _ = std::fs::remove_dir_all(&dir_outro);
+        tarefas
+    };
+    assert!(update(&mut app, Message::Opened(nova)).units() > sem_lugar);
+    assert_eq!(app.window.placing, None, "uma vez só");
+    assert_eq!(app.window.placement, Some(lugar), "e fica guardado para a próxima");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// As bordas de puxar: pegar uma é um pedido ao sistema, e mudar de tamanho pergunta se a janela ficou
-/// maximizada, que é quando elas somem. Escondida na bandeja maximizada, a janela nova nasce comum, com bordas.
+/// maximizada, que é quando elas somem. Escondida na bandeja maximizada, a janela nova nasce maximizada, mas as bordas só
+/// somem quando o sistema disser que ela maximizou.
 #[test]
 fn as_bordas_de_puxar_somem_so_com_a_janela_maximizada() {
     let (mut sem_janela, dir_vazio) = app_de_teste("x-bordas-sem-janela");
@@ -945,7 +1016,8 @@ fn as_bordas_de_puxar_somem_so_com_a_janela_maximizada() {
     let _ = update(&mut app, Message::HideToTray);
     assert_eq!(update(&mut app, Message::ToggleMaximize).units(), 0, "sem janela, nada a pedir");
     let _ = update(&mut app, Message::Outside(Outside::Show));
-    assert!(!app.window.maximized, "a janela nova nasce sem maximizar");
+    assert!(!app.window.maximized, "a janela nova espera o sistema dizer que maximizou");
+    assert!(app.main_settings().maximized, "mas nasce maximizada, como a anterior");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

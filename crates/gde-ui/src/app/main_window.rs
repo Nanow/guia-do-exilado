@@ -15,8 +15,17 @@ pub(super) struct MainWindow {
     pub(super) minimized: bool,
     /// A janela principal está maximizada (Win+↑, ou arrastada até o alto da tela): as faixas de puxar somem.
     pub(super) maximized: bool,
-    /// O tamanho em que o jogador deixou a janela: ela é fechada e aberta de novo, e volta igual.
+    /// O tamanho em que o jogador deixou a janela, sem maximizar: ela é fechada e aberta de novo, e volta igual.
     pub(super) size: Option<Size>,
+    /// O último tamanho que o sistema disse. Só passa a ser o [`MainWindow::size`] quando o sistema confirma que a
+    /// janela não está maximizada: o tamanho da tela inteira não é o tamanho em que o jogador a deixou.
+    pub(super) seen: Option<Size>,
+    /// A janela estava maximizada quando fechou: a próxima nasce maximizada.
+    pub(super) reopen_maximized: bool,
+    /// Onde a janela estava quando fechou, sem maximizar. Só o Windows diz ([`machine::placement_of`]).
+    pub(super) placement: Option<machine::Placement>,
+    /// A janela que nasceu escondida e espera ir para o lugar da anterior para aparecer ([`App::place_new`]).
+    pub(super) placing: Option<(window::Id, machine::Placement)>,
     /// O sistema deixa o app trazer uma janela para a frente. Ver [`system::can_raise_windows`].
     pub(super) can_raise: bool,
     /// A escala do monitor da janela principal (1 enquanto o sistema não disser).
@@ -34,6 +43,10 @@ impl MainWindow {
             minimized: false,
             maximized: false,
             size: None,
+            seen: None,
+            reopen_maximized: false,
+            placement: None,
+            placing: None,
             can_raise,
             monitor: 1.0,
             opening: None,
@@ -52,10 +65,37 @@ impl App {
     /// O id vem **na hora** — `window::open` devolve `(Id, Task<Id>)` —, então o `App` já sabe qual
     /// é a janela principal antes de ela existir; o `Task` só avisa quando ela abriu de fato.
     pub(super) fn open_main(&mut self) -> Task<window::Id> {
-        let (id, opened) = window::open(main_window_settings(&self.config, self.window.size));
+        let (id, opened) = window::open(self.main_settings());
         self.window.ids.insert(id);
         self.window.opening = Some((id, Instant::now()));
+        self.window.placing = self.window.placement.map(|placement| (id, placement));
         opened
+    }
+
+    /// Os ajustes da próxima janela principal: o tamanho em que o jogador deixou a anterior e, se ela estava
+    /// maximizada, maximizada.
+    ///
+    /// Com o lugar da anterior guardado (no Windows), a nova nasce **escondida** e só aparece depois de ir para lá
+    /// ([`App::place_new`]): nascendo à vista, o jogador a veria pular do canto onde o Windows põe toda janela nova.
+    /// Aí ela também maximiza só depois, para maximizar no monitor onde a anterior estava.
+    pub(super) fn main_settings(&self) -> window::Settings {
+        let mut settings = main_window_settings(&self.config, self.window.size);
+        if self.window.placement.is_some() {
+            settings.visible = false;
+        } else {
+            settings.maximized = self.window.reopen_maximized;
+        }
+        settings
+    }
+
+    /// A janela que nasceu escondida vai para o lugar onde a anterior estava, maximiza se a anterior estava maximizada e
+    /// só então aparece. As duas últimas pelo iced, para a biblioteca de janelas continuar sabendo como ela está.
+    pub(super) fn place_new(&mut self, id: window::Id) -> Task<Message> {
+        let Some((_, placement)) = self.window.placing.take_if(|(placing, _)| *placing == id) else {
+            return Task::none();
+        };
+        let maximize = if self.window.reopen_maximized { window::maximize(id, true) } else { Task::none() };
+        machine::place_main(id, placement).chain(maximize).chain(window::set_mode(id, window::Mode::Windowed))
     }
 
     /// Abre uma janela principal nova. Quem a deixa pronta é o [`Message::Opened`].
@@ -95,12 +135,14 @@ impl App {
         self.settings.release_art();
     }
 
-    /// Tira a janela principal do mapa, para ninguém mais falar com ela, e devolve o id para fechar.
+    /// Tira a janela principal do mapa, para ninguém mais falar com ela, e devolve o id para fechar. Se ela estava
+    /// maximizada, a próxima nasce maximizada.
     pub(super) fn forget_main(&mut self) -> Option<window::Id> {
         let id = self.main_window()?;
         self.window.ids.remove(&id);
         self.window.focused = false;
         self.window.minimized = false;
+        self.window.reopen_maximized = self.window.maximized;
         self.window.maximized = false;
         Some(id)
     }
@@ -187,7 +229,8 @@ impl App {
             Some(id) => {
                 self.release_art();
                 self.log.line("janela fechada; o Guia segue na bandeja");
-                window::close(id)
+                // Onde ela estava se pergunta antes de fechar: depois não há mais a quem perguntar.
+                machine::placement_of(id).map(Message::Placed).chain(window::close(id))
             }
             None => Task::none(),
         }

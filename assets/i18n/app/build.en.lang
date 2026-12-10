@@ -181,6 +181,7 @@ follow.notice.key = opens the card
 
 # ── Settings › PoB2 ──
 settings.hk.followBuild = My build card
+help.k.followBuild = Show or hide my build card
 set.follow.group = My build
 set.follow.on = Build card in game
 set.follow.on.d = The stage card (by shortcut) and the notice when your level reaches a new stage.

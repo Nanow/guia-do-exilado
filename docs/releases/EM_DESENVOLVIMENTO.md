@@ -85,3 +85,18 @@ the − / + stepper, and Settings use dropdowns and radio buttons.*
 
 Nada muda no `config.json`. Conferido pelas capturas das telas (os exemplos `craft`, `pob_aba`, `pob_upgrade`, `regex`
 e `configuracoes`); nada usado no jogo, e o quadro dos atalhos só aparece no Linux, onde **não foi visto**.
+
+## A Central de ajuda mostra todos os atalhos
+
+- **Os dois atalhos do PoB2 entraram na Ajuda:** "Comparar no PoB2" e "Mostrar ou ocultar o card da minha build"
+  (`Alt+B`). A lista da Ajuda era escrita à mão e tinha ficado sem eles.
+- **A Ajuda usa a mesma lista das Configurações**, nos mesmos grupos e na mesma ordem (Campanha, Regex, Itens e pedras-guia,
+  PoB2, Checagem de preço, Ferramentas), com o "Geral" do ESC no alto. Um atalho novo passa a aparecer nela sozinho, e um
+  teste cobra isso.
+- O card da minha build diz "Desligado" com a função desligada e, sem build seguida, avisa embaixo do nome que só
+  funciona com uma build seguida.
+
+*The Help center now lists every shortcut from Settings, in the same groups and order, including the two PoB2 ones
+(Compare in PoB2 and the `Alt+B` build card) that were missing.*
+
+Conferido no Windows pelas capturas do exemplo `configuracoes`, nos dois idiomas. Nada usado no jogo, nem visto no Linux.

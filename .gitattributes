@@ -12,3 +12,7 @@
 *.ttf binary
 *.otf binary
 *.exe binary
+
+# A cópia do LuaJIT vai byte a byte como foi publicada: o `msvcbuild.bat` dela é CRLF, e o `cmd` com um `.bat` só em LF
+# erra os `goto` de vez em quando.
+vendor/luajit-src/** -text

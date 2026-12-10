@@ -402,9 +402,9 @@ instalado. Falta tudo o que só o jogo mostra: passo 8 e [TESTES_PENDENTES.md](T
 
 1. [x] **Compilar para Windows**: do Linux (03/12/2026, `x86_64-pc-windows-gnu`, 1.311 testes no Wine) e num Windows de
    verdade (05/12/2026, Windows 11, `x86_64-pc-windows-msvc`, à mão), com o clippy limpo e a bateria passando. O
-   `msvcbuild.bat` do LuaJIT chama o `minilua` sem `.\`, então falha onde a variável `NoDefaultCurrentDirectoryInExePath`
-   está ligada (o terminal do Claude Code a liga): a primeira compilação de cada perfil vai num PowerShell comum, ou com a
-   pasta do erro (`target\<perfil>\build\mlua-sys\<hash>\out\luajit-build\src`) no `PATH` daquele comando. O
+   `msvcbuild.bat` do LuaJIT chama o `minilua` sem `.\`, então falhava onde a variável `NoDefaultCurrentDirectoryInExePath`
+   está ligada (o terminal do Claude Code a liga); desde 10/12/2026 o `luajit-src` vem corrigido de `vendor/`
+   ([vendor/LEIA.md](../vendor/LEIA.md)) e compila em qualquer terminal. O
    `.github/workflows/windows.yml` rodou pela primeira vez no GitHub em 06/12/2026, sem falha, e o `linux.yml`
    compilou e testou a camada do Windows num Linux no mesmo dia. **O lado do Linux, conferido do Windows**
    (06/12/2026): o clippy com

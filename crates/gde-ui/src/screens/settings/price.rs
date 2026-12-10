@@ -4,14 +4,14 @@
 //! A liga morava aqui até 09/12/2026; agora fica em Jogo, porque vale para mais funções. Esta seção mostra a liga em uso
 //! e o caminho até lá.
 
-use iced::widget::Column;
+use iced::widget::{image, Column};
 use iced::{Element, Length};
 
 use gde_core::config::{CoreCurrency, Listing, Price};
 use gde_core::data::NameKind;
 use gde_core::{GameData, GameView};
 
-use super::{appearance::choices, Message, Scene, Section};
+use super::{Message, Scene, Section};
 use crate::theme::{self as tk};
 use crate::widgets;
 
@@ -77,22 +77,33 @@ pub(super) fn view<'a>(scene: Scene<'a>) -> Element<'a, Message> {
         ),
     );
 
+    // A moeda é escolha de duas, cada uma com o ícone do jogo antes do nome: as bolinhas.
+    let coins = [CoreCurrency::Exalted, CoreCurrency::Chaos];
+    let options = coins
+        .iter()
+        .map(|&coin| {
+            let en = match coin {
+                CoreCurrency::Exalted => "Exalted Orb",
+                CoreCurrency::Chaos => "Chaos Orb",
+            };
+            let option = widgets::Radio::new(currency_name(en), Message::SetCoreCurrency(coin));
+            match facts.data.and_then(|data| crate::game_icons::by_name(&data.icons, en)) {
+                Some(icon) => option.figure(
+                    image(icon)
+                        .width(Length::Fixed(theme.px(22.0)))
+                        .height(Length::Fixed(theme.px(22.0)))
+                        .opacity(if coin == price.core_currency { 1.0 } else { tk::UNCHOSEN }),
+                ),
+                None => option,
+            }
+        })
+        .collect();
     let core = widgets::setting_row(
         theme,
         dict.t("set.price.core"),
         // O "Divine" do texto do app em Electron é nome do jogo: aqui ele sai no idioma do jogo, com o nome oficial.
         Some(dict.tp("set.price.core.game", &[("divine", &currency_name("Divine Orb"))])),
-        choices(
-            theme,
-            pace,
-            340.0,
-            vec![
-                (currency_name("Exalted Orb"), CoreCurrency::Exalted),
-                (currency_name("Chaos Orb"), CoreCurrency::Chaos),
-            ],
-            price.core_currency,
-            Message::SetCoreCurrency,
-        ),
+        widgets::radios(theme, options, coins.iter().position(|&coin| coin == price.core_currency), false),
     );
 
     let settings = super::group(

@@ -184,21 +184,20 @@ impl State {
             return self.welcome(theme, dict);
         }
         let game = config.ui.game_names;
-        let tabs = widgets::segmented(
+        let tabs = widgets::subtabs(
             theme,
             pace,
-            360.0,
             Sub::ALL.iter().map(|sub| (dict.t(sub.label_key()), Message::Open(*sub))).collect(),
             Sub::ALL.iter().position(|sub| *sub == self.sub),
         );
         let tabs = row![tabs, Space::new().width(Length::Fill), widgets::settings_link(theme, dict.t("set.gear"), Message::Settings)]
             .spacing(theme.px(16.0))
+            .height(Length::Fixed(theme.px(widgets::SUBTABS_HEIGHT)))
             .align_y(Alignment::Center);
         let tabs = container(tabs).padding(Padding {
-            top: theme.px(14.0),
             right: theme.px(look::SIDE),
-            bottom: theme.px(2.0),
             left: theme.px(look::LEFT),
+            ..Padding::ZERO
         });
         let strip = container(self.compare.strip(theme, dict, game, data).map(Message::Compare)).padding(Padding {
             top: theme.px(10.0),

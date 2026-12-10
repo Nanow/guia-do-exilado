@@ -1016,9 +1016,9 @@ impl State {
         self.sub
     }
 
-    /// O seletor da moeda dos valores, ao lado das subabas: o ícone de cada moeda, com o nome ao passar o mouse. Vale
-    /// para a Bancada e para o Planejador.
-    fn unit_picker<'a>(&self, theme: Theme, pace: Pace, dict: Dictionary, view: GameView<'_>) -> Element<'a, Message> {
+    /// A moeda dos valores, na ponta direita da fila das subabas: "Valores em" e as três moedas soltas, a escolhida
+    /// acesa, com o nome ao passar o mouse. Vale para a Bancada e para o Planejador.
+    fn unit_picker<'a>(&self, theme: Theme, dict: Dictionary, view: GameView<'_>) -> Element<'a, Message> {
         let options = Unit::ALL
             .iter()
             .map(|&unit| {
@@ -1040,23 +1040,29 @@ impl State {
                         .color(if chosen { tk::FORGE_TEXT } else { tk::TEXT_2 })
                         .into(),
                 };
-                (face, dict.tp("craft.unit", &[("orb", &word)]), Message::Unit(unit))
+                (face, word, Message::Unit(unit))
             })
             .collect();
-        widgets::icon_segmented(theme, pace, options, Unit::ALL.iter().position(|&unit| unit == self.unit))
+        let coins = widgets::icon_choices(theme, options, Unit::ALL.iter().position(|&unit| unit == self.unit));
+        row![text(dict.t("craft.unitIn")).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::MUTED), coins]
+            .spacing(theme.px(10.0))
+            .align_y(iced::Alignment::Center)
+            .into()
     }
 
     pub fn view<'a>(&'a self, scene: Scene<'a>) -> Element<'a, Message> {
         let Scene { theme, dict, pace, view } = scene;
-        let tabs = widgets::segmented(
+        let tabs = widgets::subtabs(
             theme,
             pace,
-            380.0,
             Sub::ALL.iter().map(|sub| (dict.t(sub.label_key()), Message::Sub(*sub))).collect(),
             Sub::ALL.iter().position(|sub| *sub == self.sub),
         );
-        let tabs = row![tabs, self.unit_picker(theme, pace, dict, view)].spacing(theme.px(12.0)).align_y(iced::Alignment::Center);
-        let tabs = container(tabs).padding(Padding { top: theme.px(14.0), right: theme.px(SIDE), bottom: theme.px(2.0), left: theme.px(LEFT) });
+        let tabs = row![tabs, Space::new().width(Length::Fill), self.unit_picker(theme, dict, view)]
+            .spacing(theme.px(16.0))
+            .height(Length::Fixed(theme.px(widgets::SUBTABS_HEIGHT)))
+            .align_y(iced::Alignment::Center);
+        let tabs = container(tabs).padding(Padding { right: theme.px(SIDE), left: theme.px(LEFT), ..Padding::ZERO });
         let body = match self.sub {
             Sub::Bench => self.bench_view(Scene { theme, dict, pace, view }),
             Sub::Planner => self.planner.view(theme, dict, pace, view, self.prices.as_ref(), self.unit),

@@ -144,7 +144,7 @@ impl State {
     }
 
     pub fn view<'a>(&'a self, scene: Scene<'a>) -> Element<'a, Message> {
-        let Scene { theme, dict, pace, config } = scene;
+        let Scene { theme, dict, config, .. } = scene;
         let filter = self.filter();
         let list = listed(config, filter, &self.query);
         let current = self.current(&list);
@@ -152,7 +152,7 @@ impl State {
         let filters = Filter::ALL.iter().map(|f| (dict.t(f.label_key()), Message::Show(*f))).collect();
         let selected = Filter::ALL.iter().position(|f| *f == filter);
         let top = row![
-            widgets::segmented(theme, pace, 430.0, filters, selected),
+            widgets::filter_pills(theme, filters, selected),
             widgets::search_field(theme, &dict.t("regex.lib.filter"), &self.query, Message::Query),
         ]
         .spacing(theme.px(18.0))

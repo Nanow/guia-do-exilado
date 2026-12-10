@@ -308,8 +308,8 @@ conta em ordem, então o resultado não muda com o número de núcleos. Mesmo ar
   implementação, o otimizador ficou à parte, em `craft/optimizer.rs`, e o leitor do item colado em `craft/paste.rs`. Sem
   iced e sem sistema, testável com `cargo test` (REGRAS, seção 8).
 - **`crates/gde-ui/src/screens/craft/`**: a tela. **Decidido em 08/12/2026: o planejador é uma subaba do Craft**, ao lado
-  da bancada ("Bancada" e "Planejador"), com o mesmo controle das subabas da PoB2 (`widgets::segmented`), logo abaixo do
-  menu. A bancada fica como está: o planejador é uma função a mais e não substitui nada. Cada subaba tem o seu item: a
+  da bancada ("Bancada" e "Planejador"), com o mesmo controle das subabas da PoB2 (`widgets::subtabs`, o fio de cobre
+  embaixo da subaba aberta, desde 10/12/2026), logo abaixo do menu. A bancada fica como está: o planejador é uma função a mais e não substitui nada. Cada subaba tem o seu item: a
   bancada, o que o jogador monta nela; o planejador, o item colado. O planejador não tem seletores de tipo, base e iLvl:
   tudo vem do item colado. (A coluna da direita da bancada, com Chances, Pool e Histórico, seria estreita para a
   tabela de receitas e para a estratégia.) Dentro da subaba, duas vistas: **Receitas** (Etapa 1) e **Melhor caminho**

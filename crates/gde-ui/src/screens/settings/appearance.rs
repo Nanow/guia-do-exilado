@@ -20,34 +20,31 @@ use crate::widgets;
 /// Abaixo desta folga a prévia vai para baixo dos ajustes.
 const SIDE_BY_SIDE: f32 = 0.99;
 
-/// Uma opção lado a lado: o valor, a chave do rótulo e a mensagem de escolher.
-pub(super) fn choices<'a, T: Copy + PartialEq>(
+/// Um ajuste de poucas opções sem explicação própria (as animações): as bolinhas, uma por linha.
+pub(super) fn radio_choices<'a, T: Copy + PartialEq>(
     theme: Theme,
-    pace: Pace,
-    width: f32,
     options: Vec<(String, T)>,
     current: T,
     message: impl Fn(T) -> Message,
 ) -> Element<'a, Message> {
     let selected = options.iter().position(|(_, value)| *value == current);
-    let options = options.into_iter().map(|(label, value)| (label, message(value))).collect();
-    widgets::segmented(theme, pace, width, options, selected)
+    let options = options.into_iter().map(|(label, value)| widgets::Radio::new(label, message(value))).collect();
+    widgets::radios(theme, options, selected, false)
 }
 
 pub(super) fn view<'a>(scene: Scene<'a>) -> Element<'a, Message> {
     let Scene { theme, dict, pace, config, facts, state } = scene;
     let head = super::head(scene, Section::General);
     let shown = Shown { step: preview_step(facts.data, config), art: state.preview_art() };
+    // Os idiomas são nomes curtos que ninguém troca toda hora: a lista de escolha.
     let language = column![
         widgets::group_head(theme, &dict.t("set.group.lang")),
         widgets::setting_row(
             theme,
             dict.t("set.uiLang"),
             None,
-            choices(
+            widgets::select_value(
                 theme,
-                pace,
-                312.0,
                 // Os nomes dos idiomas ficam cada um na sua própria língua, como no app em Electron.
                 vec![("Português (Brasil)".to_owned(), UiLang::PtBr), ("English".to_owned(), UiLang::En)],
                 config.ui.lang,
@@ -59,10 +56,8 @@ pub(super) fn view<'a>(scene: Scene<'a>) -> Element<'a, Message> {
             theme,
             dict.t("set.gameLang"),
             Some(dict.t("set.gameLang.d")),
-            choices(
+            widgets::select_value(
                 theme,
-                pace,
-                312.0,
                 vec![(dict.t("set.gameLang.en"), GameNames::En), (dict.t("set.gameLang.pt"), GameNames::Pt)],
                 config.ui.game_names,
                 Message::SetGameNames,
@@ -90,10 +85,8 @@ pub(super) fn view<'a>(scene: Scene<'a>) -> Element<'a, Message> {
             theme,
             dict.t("set.motion"),
             Some(dict.t("set.motion.d")),
-            choices(
+            radio_choices(
                 theme,
-                pace,
-                312.0,
                 vec![
                     (dict.t("set.motion.full"), Motion::Full),
                     (dict.t("set.motion.subtle"), Motion::Subtle),

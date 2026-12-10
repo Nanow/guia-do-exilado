@@ -6,14 +6,14 @@
 //! e a escolha **vale na próxima abertura**: a camada de sistema nasce com ela, junto do teclado virtual. As teclas, essas,
 //! valem na hora.
 
-use iced::widget::{column, row, Column};
+use iced::widget::{column, container, row, Column};
 use iced::{Alignment, Element, Length};
 
 use gde_core::hotkeys::{self as keys, Group};
 use gde_platform::hotkey_setup::{self, Extra, Notice, Tone};
 use gde_platform::platform::RejectReason;
 
-use super::{appearance::choices, callout, Hint, Message, Scene, Section};
+use super::{callout, Hint, Message, Scene, Section};
 use crate::theme::{self as tk, Fs, Theme};
 use crate::widgets::{self, Icon};
 
@@ -96,26 +96,25 @@ pub(super) fn key_row<'a>(scene: Scene<'_>, id: &'static str, label: String) -> 
 }
 
 pub(super) fn view<'a>(scene: Scene<'a>) -> Element<'a, Message> {
-    let Scene { theme, dict, pace, config, facts, state } = scene;
+    let Scene { theme, dict, config, facts, state, .. } = scene;
     let setup = hotkey_setup::describe(config);
     let mut parts: Vec<Element<'a, Message>> = vec![super::head(scene, Section::Hotkeys)];
 
-    // ── o modo, quando o sistema oferece mais de um ──
+    // ── o modo, quando o sistema oferece mais de um: um quadro por modo, com a explicação de cada um à vista, porque a
+    // diferença entre eles (o Guia lê ou não lê o teclado) é o motivo da escolha ──
     if setup.can_choose() {
         let mut mode = Column::new().push(widgets::group_head(theme, &dict.t("set.hk.mode")));
-        mode = mode.push(widgets::setting_row(
-            theme,
-            dict.t("set.hk.mode.pick"),
-            setup.chosen_route().map(|route| dict.t(route.about)),
-            choices(
-                theme,
-                pace,
-                340.0,
-                setup.routes.iter().map(|route| (dict.t(route.label), route.mode)).collect(),
-                setup.chosen.unwrap_or_default(),
-                Message::SetHotkeyMode,
-            ),
-        ));
+        let chosen = setup.chosen.unwrap_or_default();
+        let routes = setup
+            .routes
+            .iter()
+            .map(|route| widgets::Radio::new(dict.t(route.label), Message::SetHotkeyMode(route.mode)).about(dict.t(route.about)))
+            .collect();
+        let selected = setup.routes.iter().position(|route| route.mode == chosen);
+        mode = mode.push(
+            container(widgets::radios(theme, routes, selected, true))
+                .padding(iced::Padding { top: theme.px(14.0), bottom: theme.px(6.0), ..iced::Padding::ZERO }),
+        );
         if super::running_mode(state).is_some_and(|running| Some(running) != setup.chosen) {
             mode = mode.push(super::note(theme, dict.t("set.hk.mode.restart"), tk::WARN));
         }

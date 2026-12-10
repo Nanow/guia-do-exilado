@@ -1,5 +1,5 @@
-//! Desenha as abas Guias e Builds em PNG, **sem abrir janela**, do tamanho que elas têm na janela do app. Nenhum
-//! arquivo do jogador é lido nem gravado.
+//! Desenha as abas Guias, Builds e Minha build em PNG, **sem abrir janela**, do tamanho que elas têm na janela do
+//! app. Nenhum arquivo do jogador é lido nem gravado.
 //!
 //! ```bash
 //! cargo run -p gde-ui --example guias -- /tmp/guias
@@ -13,8 +13,11 @@ use gde_core::config::GameNames;
 use gde_core::{Dictionary, GameData, UiLang};
 use gde_ui::motion::Pace;
 use gde_ui::overlays::headless;
-use gde_ui::screens::{builds, guides};
+use gde_ui::screens::{builds, guides, mine};
 use gde_ui::theme::{self as tk, Theme};
+
+/// A build de exemplo das capturas da "Minha build".
+const SAMPLE: &str = include_str!("dados/build-exemplo.xml");
 
 fn main() {
     let dir = std::env::args().nth(1).map_or_else(|| std::env::temp_dir().join("guias"), PathBuf::from);
@@ -67,16 +70,65 @@ fn main() {
                     let file = dir.join(format!("guias-{name}-{tag}.png"));
                     image::RgbaImage::from_raw(w, h, pixels).expect("a imagem").save(&file).expect("o PNG");
                 }
-                for (name, open) in [("builds", None), ("build", Some("chaos-dot-lich"))] {
+                // A "Minha build": uma build de exemplo, importada numa pasta de dados temporária.
+                let desk_dir = std::env::temp_dir().join(format!("gde-capturas-minha-build-{}", std::process::id()));
+                let _ = std::fs::remove_dir_all(&desk_dir);
+                let mut desk = gde_ui::follow_desk::FollowDesk::open(&desk_dir, &gde_core::GameData::load().expect("os dados"));
+                let source = gde_core::follow::Source { kind: gde_core::follow::SourceKind::Pobbin, url: "https://pobb.in/exemplo".into() };
+                let followed = desk.import(SAMPLE, source, None, 0.0).expect("a build de exemplo entra");
+                let mut catalog = builds::State::default();
+                catalog.load_art_now();
+                // A aba Builds: a biblioteca, a página de uma build sem "Seguir" e a de uma com ele.
+                let can_follow = gde_core::builds::Catalog::load()
+                    .builds
+                    .iter()
+                    .find(|build| builds::follow_url(build).is_some())
+                    .map(|build| build.id.clone())
+                    .expect("uma build do catálogo que o Guia sabe seguir");
+                for (name, open) in [("builds", None), ("build", Some("chaos-dot-lich")), ("build-seguir", Some(can_follow.as_str()))] {
                     if only.as_deref().is_some_and(|wanted| !name.starts_with(wanted)) {
                         continue;
                     }
                     let mut state = builds::State::default();
                     state.load_art_now();
+                    let mut config = config.clone();
                     if let Some(id) = open {
                         state.update(builds::Message::Open(id.into()), &mut config);
                     }
-                    let scene = builds::Scene { theme, dict, pace: Pace::POSED, config: &config };
+                    let scene = builds::Scene { theme, dict, pace: Pace::POSED, config: &config, following: "" };
+                    let (w, h, pixels) = headless::picture(state.view(scene), units, scale, tk::BG);
+                    let file = dir.join(format!("{name}-{tag}.png"));
+                    image::RgbaImage::from_raw(w, h, pixels).expect("a imagem").save(&file).expect("o PNG");
+                }
+                // A aba Minha build: o convite, a build seguida (no nível 20), um item aberto e o "Trocar de build".
+                for (name, follows, step) in [
+                    ("minha-build-vazia", false, None),
+                    ("minha-build", true, None),
+                    ("minha-build-item", true, Some(mine::Message::Slot("weapon".into()))),
+                    ("minha-build-trocar", true, Some(mine::Message::Choose)),
+                ] {
+                    if only.as_deref().is_some_and(|wanted| !name.starts_with(wanted)) {
+                        continue;
+                    }
+                    let mut config = config.clone();
+                    if follows {
+                        config.follow.active_id.clone_from(&followed);
+                    }
+                    let mut state = mine::State::default();
+                    if let Some(step) = step {
+                        state.update(step);
+                    }
+                    let art = desk.active(&config).and_then(|build| catalog.art_for(&build.class_name, &build.ascendancy));
+                    let scene = mine::Scene {
+                        theme,
+                        dict,
+                        pace: Pace::POSED,
+                        config: &config,
+                        desk: &desk,
+                        pob_builds: &[],
+                        level: Some(20),
+                        art,
+                    };
                     let (w, h, pixels) = headless::picture(state.view(scene), units, scale, tk::BG);
                     let file = dir.join(format!("{name}-{tag}.png"));
                     image::RgbaImage::from_raw(w, h, pixels).expect("a imagem").save(&file).expect("o PNG");
@@ -84,5 +136,6 @@ fn main() {
             }
         }
     }
+    let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("gde-capturas-minha-build-{}", std::process::id())));
     println!("capturas em {}", dir.display());
 }

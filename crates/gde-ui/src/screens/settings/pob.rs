@@ -51,9 +51,37 @@ pub(super) fn view<'a>(scene: Scene<'a>) -> Element<'a, Message> {
         rows.push(folder(scene, &found));
     }
     let program = super::group(theme, dict.t("set.pob.group"), rows);
-    let keys = super::keys_group(scene, vec![("pobCompare", dict.t("settings.hk.pobCompare"), None)]);
+    let follow = super::group(
+        theme,
+        dict.t("set.follow.group"),
+        vec![
+            widgets::switch_row(
+                theme,
+                scene.pace,
+                dict.t("set.follow.on"),
+                Some(dict.t("set.follow.on.d")),
+                scene.config.follow.enabled,
+                Message::SetFollow,
+            ),
+            widgets::switch_row(
+                theme,
+                scene.pace,
+                dict.t("set.follow.notify"),
+                Some(dict.t("set.follow.notify.d")),
+                scene.config.follow.notify,
+                Message::SetFollowNotify,
+            ),
+        ],
+    );
+    let keys = super::keys_group(
+        scene,
+        vec![
+            ("pobCompare", dict.t("settings.hk.pobCompare"), None),
+            ("followBuild", dict.t("settings.hk.followBuild"), Some(dict.t("set.follow.key.d"))),
+        ],
+    );
     let foot = super::note(theme, dict.t("set.pob.foot"), tk::MUTED);
-    super::sheet(theme, vec![super::head(scene, Section::Pob), program.into(), keys, column![foot].into()])
+    super::sheet(theme, vec![super::head(scene, Section::Pob), program.into(), follow.into(), keys, column![foot].into()])
 }
 
 /// O PoB2 em uso: a versão, onde ele está e o tipo (achado sozinho, escolhido), com o "Procurar de novo".

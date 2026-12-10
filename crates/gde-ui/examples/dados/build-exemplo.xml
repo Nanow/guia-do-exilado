@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Uma build de exemplo, escrita para as capturas da "Minha build" (não é a build de ninguém). -->
+<PathOfBuilding2>
+  <Build level="52" className="Witch" ascendClassName="Infernalist" targetVersion="0_4"/>
+  <Skills activeSkillSet="2">
+    <SkillSet id="1" title="Act 1 (Level 1-12)">
+      <Skill enabled="true" label=""><Gem nameSpec="Spark" gemId="Metadata/Items/Gems/SkillGemSpark" level="3" enabled="true"/><Gem nameSpec="Pierce I" gemId="Metadata/Items/Gem/SupportGemPierce" level="1" enabled="true"/></Skill>
+      <Skill enabled="true" label=""><Gem nameSpec="Frost Bomb" gemId="Metadata/Items/Gems/SkillGemFrostBomb" level="2" enabled="true"/></Skill>
+    </SkillSet>
+    <SkillSet id="2" title="Level 13-32 (Act 2)">
+      <Skill enabled="true" label=""><Gem nameSpec="Spark" gemId="Metadata/Items/Gems/SkillGemSpark" level="11" enabled="true"/><Gem nameSpec="Chain I" skillId="SupportChainPlayer" level="1" enabled="true"/><Gem nameSpec="Pierce I" gemId="Metadata/Items/Gem/SupportGemPierce" level="1" enabled="true"/></Skill>
+      <Skill enabled="true" label=""><Gem nameSpec="Frost Bomb" gemId="Metadata/Items/Gems/SkillGemFrostBomb" level="9" enabled="true"/></Skill>
+      <Skill enabled="true" label=""><Gem nameSpec="Archmage" gemId="Metadata/Items/Gems/SkillGemArchmage" level="5" enabled="true"/></Skill>
+      <Skill enabled="false" label=""><Gem nameSpec="Fireball" gemId="Metadata/Items/Gems/SkillGemFireball" level="5" enabled="true"/></Skill>
+    </SkillSet>
+    <SkillSet id="3" title="Level 33+ (Act 3)">
+      <Skill enabled="true" label=""><Gem nameSpec="Spark" gemId="Metadata/Items/Gems/SkillGemSpark" level="16" enabled="true"/><Gem nameSpec="Chain I" skillId="SupportChainPlayer" level="1" enabled="true"/></Skill>
+      <Skill enabled="true" label=""><Gem nameSpec="Archmage" gemId="Metadata/Items/Gems/SkillGemArchmage" level="10" enabled="true"/></Skill>
+    </SkillSet>
+  </Skills>
+  <Tree activeSpec="2">
+    <Spec title="Act 1 (Level 1-12)" treeVersion="0_4" classId="3" ascendClassId="0" nodes="1,2,3,4,5,6,7,8,9,10,11"/>
+    <Spec title="Level 13-32 (Act 2)" treeVersion="0_4" classId="3" ascendClassId="1" nodes="1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31"/>
+    <Spec title="Level 33+ (Act 3)" treeVersion="0_4" classId="3" ascendClassId="1" nodes="1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43"/>
+  </Tree>
+  <Items activeItemSet="1">
+    <Item id="1">Rarity: RARE
+Storm Song
+Ashen Staff
+--------
++1 to Level of all Lightning Spell Skills
+32% increased Spell Damage</Item>
+    <Item id="2">Rarity: MAGIC
+Sapphire Ring of the Fox
++18% to Cold Resistance</Item>
+    <Item id="3">Rarity: UNIQUE
+Tabula Rasa
+Simple Robe</Item>
+    <ItemSet id="1" title="Default"><Slot name="Weapon 1" itemId="1"/><Slot name="Ring 1" itemId="2"/><Slot name="Body Armour" itemId="3"/></ItemSet>
+  </Items>
+  <Notes>Ato 1: pegue o Spark assim que puder.
+Ato 2: troque o Pierce pelo Chain e use o Archmage.</Notes>
+</PathOfBuilding2>

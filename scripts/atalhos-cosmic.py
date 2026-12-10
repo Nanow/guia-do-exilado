@@ -40,7 +40,7 @@ PADRAO = {
 # Tudo o que o Guia entende hoje (`Outside::from_action`, em crates/gde-ui/src/app.rs).
 ACOES = (
     *PADRAO, "prev", "next", "pause",
-    "itemWiki", "itemDb", "itemMods", "itemCraft", "pobCompare",
+    "itemWiki", "itemDb", "itemMods", "itemCraft", "pobCompare", "followBuild",
     *(f"macro{n}" for n in range(1, 10)),
 )
 

@@ -9,9 +9,10 @@ Estado do app em Rust em 02/12/2026. Detalhes por assunto: [builds.md](builds.md
 o log avançar o guia, o popup de item aparecer e uma passada por mapa bater com o log; o resto só foi visto em captura e nos
 testes. O que falta conferir jogando está em [../TESTES_PENDENTES.md](../TESTES_PENDENTES.md).
 
-As abas ficam no cabeçalho, nesta ordem: Campanha, Regex, Mapas, Craft, PoB2, Economia e Ferramentas. Guias e Builds estão **ocultas**
-desde 02/12/2026, a pedido do mantenedor: saíram do cabeçalho, mas o código, os dados e o que o jogador guardou ficaram (ver
-`Tab::HIDDEN` em `crates/gde-ui/src/app/mod.rs`). À direita, o (!) quando
+As abas ficam no cabeçalho, nesta ordem: Campanha, Regex, Mapas, Minha build, Builds, Craft, PoB2, Economia e Ferramentas.
+Guias está **oculta** desde 02/12/2026, a pedido do mantenedor: saiu do cabeçalho, mas o código, os dados e o que o
+jogador guardou ficaram (ver `Tab::HIDDEN` em `crates/gde-ui/src/app/mod.rs`). Builds saiu junto e voltou em 10/12/2026,
+com a Minha build. À direita, o (!) quando
 há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões da janela. Cada tela é uma pasta em
 `crates/gde-ui/src/screens/`.
 
@@ -59,8 +60,11 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
     a contagem. O detalhe dobrável mostra cada grupo como vai para o site.
 - **Guias** (`screens/guides/`, oculta): biblioteca com busca, assunto, dificuldade, favoritos, ler mais tarde e histórico; leitor com
   capítulos, a árvore de decisão e a oficina de craft. Ver [guias.md](guias.md).
-- **Builds** (`screens/builds/`, oculta): biblioteca de builds de criadores, com filtros, favoritas e página de detalhes com os links do
-  guia de cada build. Ver [builds.md](builds.md).
+- **Minha build** (`screens/mine/`, desde 10/12/2026): a build que o jogador segue, em etapas por nível (blocos, gemas,
+  boneco do equipamento, pontos, notas), importada da pasta do PoB2, colada ou por link (inclusive do Maxroll), e o card
+  do Alt+B por cima do jogo. Ver [minha-build.md](minha-build.md).
+- **Builds** (`screens/builds/`): biblioteca de builds de criadores, com filtros, favoritas e página de detalhes com os
+  links do guia de cada build e o **Seguir**. Ver [builds.md](builds.md).
 - **Craft** (`screens/craft/`): a bancada de craft, aba própria desde 02/12/2026 (antes era *Craft (BETA)*, dentro das
   Ferramentas). Os materiais à esquerda, o item no meio com a faixa "na mão", e à direita as abas Chances, Pool e Histórico;
   o gasto embaixo. Ver [craft.md](craft.md).

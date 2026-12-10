@@ -19,6 +19,7 @@ pub mod price;
 pub mod screens;
 pub mod shell;
 pub mod theme;
+pub mod follow_desk;
 pub mod tools_desk;
 pub mod updates;
 pub mod upgrade_search;

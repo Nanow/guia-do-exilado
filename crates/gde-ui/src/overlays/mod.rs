@@ -49,6 +49,7 @@ pub mod wire;
 // Os widgets de alarme e de nota.
 pub mod widget;
 pub mod widget_alarm;
+pub mod widget_build;
 pub mod widget_note;
 mod widget_window;
 mod windowed;

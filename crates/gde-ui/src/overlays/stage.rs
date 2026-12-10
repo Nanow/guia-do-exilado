@@ -53,7 +53,7 @@ use crate::theme::Theme;
 // Os widgets de alarme e de nota.
 use crate::overlays::widget::{self, WidgetsFrame};
 use crate::overlays::widget_window::Widgets;
-use crate::overlays::{widget_alarm, widget_note};
+use crate::overlays::{widget_alarm, widget_build, widget_note};
 
 /// Nome da superfície no compositor, e da janela no X11. Serve a quem escreve regra de janela (sway, Hyprland).
 pub(super) const NAMESPACE: &str = "guia-do-exilado";
@@ -554,6 +554,8 @@ const fn name_of(kind: Overlay) -> &'static str {
         Overlay::Price => "janela de preço",
         Overlay::AlarmWidget => "alarme",
         Overlay::NoteWidget => "nota",
+        Overlay::BuildCard => "card da build",
+        Overlay::BuildNotice => "aviso de etapa",
     }
 }
 
@@ -934,6 +936,10 @@ pub(super) fn view(stage: &Stage, id: window::Id) -> Element<'_, Message> {
                 widget_alarm::view(theme, frame.dict(), Pace::overlay(frame.motion), frame)
             }
             gde_core::tools::WidgetKind::Note => widget_note::view(theme, frame.dict(), frame),
+            gde_core::tools::WidgetKind::Build => widget_build::view(theme, frame.dict(), frame),
+            gde_core::tools::WidgetKind::Notice => {
+                widget_build::notice(theme, frame.dict(), Pace::overlay(frame.motion), frame)
+            }
         };
         return measure::measure(content.map(move |message| Message::Widget(id, message)), move |report| {
             Message::Measured(id, report)

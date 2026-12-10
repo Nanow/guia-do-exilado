@@ -227,6 +227,7 @@ pub fn run() -> iced::Result {
     // O iced pede um `Fn` para a abertura, mas só chama uma vez; o estado sai daqui de uma vez só.
     // Os dados do jogo entram no binário e um teste garante que abrem: aqui não há o que tratar.
     let data = gde_core::GameData::load().expect("os dados embutidos abrem");
+    let my_build = crate::follow_desk::FollowDesk::open(&data_dir, &data).with_log(log.clone());
     let progress = Progress::open(data, JsonStore::new(&data_dir, "state"));
     let map_log = MapLog::open(JsonStore::new(&data_dir, "mapas"));
     let desk = crate::tools_desk::Desk::open(&data_dir).with_log(log.clone());
@@ -245,11 +246,11 @@ pub fn run() -> iced::Result {
     // Os favoritos da Economia, num arquivo próprio (o app em Electron os guardava no `localStorage`).
     let economy_store = JsonStore::new(&data_dir, "economia");
 
-    let parts = Mutex::new(Some((config, store, log, tray, platform, overlays, progress, map_log, desk)));
+    let parts = Mutex::new(Some((config, store, log, tray, platform, overlays, progress, map_log, desk, my_build)));
 
     let boot = move || {
         let mut slot = parts.lock().expect("abertura sem concorrência");
-        let (config, store, log, tray, platform, overlays, progress, map_log, desk) =
+        let (config, store, log, tray, platform, overlays, progress, map_log, desk, my_build) =
             slot.take().expect("a abertura roda uma vez");
 
         let mut app = App {
@@ -267,6 +268,7 @@ pub fn run() -> iced::Result {
                 .parent()
                 .map(|dir| guides::State::open_store(JsonStore::new(dir, "guias")))
                 .unwrap_or_default(),
+            mine: mine::State::default(),
             builds: store
                 .path()
                 .parent()
@@ -281,6 +283,7 @@ pub fn run() -> iced::Result {
             updates: updates::State::new(gde_net::updater::Updater::new(system::version())),
             map_log,
             desk,
+            my_build,
             exports: exports::dir(),
             progress,
             overlays: OverlaySync::new(overlays),

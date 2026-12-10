@@ -1,0 +1,175 @@
+# Keys of the Rust port: the "My build" tab, the Builds tab's "Follow", the Alt+B card and the new-stage notice over the
+# game. Port of the "follow" feature of the upstream (zahduk/guia-do-exilado, MIT), with our own text. Written by hand.
+# A key lives in one file only (test nenhuma_chave_do_porte_repetida). Keys ending in ".one" are the singular.
+
+# ── the tab ──
+nav.myBuild = My build
+
+# ── following a build ──
+follow.empty.title = Follow a build while you play
+follow.empty.text = Pick a build and the Guide shows, stage by stage, what changes in {game:gems} and items as you level. In game, the stage card shows up with the shortcut.
+follow.empty.or = No build yet?
+follow.empty.library = Pick one in the Builds tab
+follow.import.label = Paste the Path of Building code or the build's link
+follow.import.other = Follow another build
+follow.import.sites = Works with:
+follow.import.busy = Fetching…
+follow.paste.ph = PoB2 code, XML or link (pobb.in, poe.ninja, poe2db, pastebin, rentry, Maxroll)
+follow.paste.hint = A link is fetched once, only when you click Follow, and only from these sites.
+follow.paste = Paste
+follow.fetching = Fetching the build from the site…
+follow.ok = Build imported. You are now following it.
+follow.pick.title = From your PoB2 builds
+follow.pick.none = No PoB2 build found. Check the PoB2 folder in Settings.
+follow.pick.settings = Open the PoB2 settings
+follow.pick.filter = Filter by name
+follow.pick.empty = No build with that name.
+follow.pick.more = and {n} more. Use the filter.
+follow.pick.hint = A build from the folder follows its file: save it again in PoB2 and the Guide reads it again. It also becomes the comparer's build.
+
+# ── errors ──
+follow.err.invalid = This doesn't look like a PoB2 build.
+follow.err.empty = The build has no stages (skill sets) to follow.
+follow.err.disk = Couldn't save the build. See debug.log.
+follow.err.net = The site didn't return the build. Check the link or your connection.
+follow.err.unsupported = That site isn't accepted. Use the PoB2 code or a link from pobb.in, poe.ninja, poe2db, pastebin, rentry or Maxroll.
+follow.err.code = The code is incomplete or isn't from PoB2.
+follow.err.clipboard = The clipboard is empty.
+follow.err.notFound = The page has no Maxroll planner to follow.
+follow.err.wait = Wait a few seconds to refresh again.
+
+# ── the followed build's header ──
+follow.head.noName = Unnamed build
+follow.head.level = Your level
+follow.head.current = Current stage
+follow.head.next = Next stage at level
+follow.head.imported = {src} · imported on {date}
+follow.head.refresh = Refresh
+follow.head.stopSure = Click again to stop
+follow.refresh.wait = Fetching the build from Maxroll again…
+follow.refresh.ok = Build refreshed. Each stage's level and "skip" stay as you left them.
+follow.refresh.same = Nothing changed in the build since last time.
+follow.refresh.cant = Only a Maxroll build is fetched again. A PoB2 build follows its file on its own.
+follow.change = Change build
+follow.unfollow = Stop following
+follow.openSource = Open the page it came from
+follow.src.file = PoB2 file
+follow.src.xml = Pasted XML
+follow.src.code = Pasted code
+follow.src.pobbin = pobb.in
+follow.src.ninja = poe.ninja
+follow.src.maxroll = Maxroll
+follow.src.mobalytics = Mobalytics
+follow.src.site = Site link
+
+# ── the stage blocks ──
+follow.stage.you = you
+follow.stage.level = level {n}
+follow.stage.from = from level
+follow.stage.levelPh = #
+follow.stage.skippedNote = Skipped
+follow.sum.skills = {n} {game:skills}
+follow.sum.skills.one = 1 {game:skill}
+follow.sum.supports = {n} {game:supports}
+follow.sum.supports.one = 1 {game:support}
+follow.sum.newSkills = +{n} {game:skills}
+follow.sum.newSkills.one = +1 {game:skill}
+follow.sum.newSupports = +{n} {game:supports}
+follow.sum.newSupports.one = +1 {game:support}
+follow.sum.out = {n} out
+follow.sum.out.one = 1 out
+follow.sum.same = no change
+follow.skip = Skip
+follow.unskip = Follow again
+follow.noStages = The build has no stages to show.
+follow.stageEmpty = This stage has no {game:gems}, items or notes.
+
+# ── the chosen stage ──
+follow.gems.title = {game:Gems} · {stage}
+follow.gems.out = Out at this stage:
+follow.gems.newHint = comes in at this stage
+follow.gems.off = Group turned off by the author.
+follow.items.title = Equipment · {stage}
+follow.items.new = {n} items change
+follow.items.new.one = 1 item changes
+follow.items.hint = Click an item to see what it has.
+follow.items.noMods = The author didn't add this item's stats.
+follow.points.title = {game:Passive skill points} · {stage}
+follow.tree.points = {game:passive skill points}
+follow.tree.points.one = {game:passive skill point}
+follow.tree.added = more {game:passive skill points} this stage
+follow.tree.added.one = more {game:passive skill point} this stage
+follow.tree.total = {n} total
+follow.tree.total.one = 1 total
+follow.notes.stage = Author's notes
+follow.notes.build = About the build
+
+# ── how to follow a build ──
+follow.how.title = How to follow a build
+follow.how.s1 = Pick the build
+follow.how.s1.d = With "Follow" in the Builds tab, from your PoB2 builds, or by pasting its code or link.
+follow.how.s2 = Look at each stage
+follow.how.s2.d = Click a block to see that phase's {game:gems}, items and notes.
+follow.how.s3 = Play as usual
+follow.how.s3.d = The Guide reads your level in game and tells you when a new stage comes.
+follow.how.s4 = Open the card in game
+follow.how.s4.d = {key} shows the stage card over the game.
+follow.how.s5 = Keep the build up to date
+follow.how.s5.d = A PoB2 build follows its file; a Maxroll one, with Refresh.
+follow.how.noKey = The card's shortcut
+follow.card.box = Card in game
+follow.keyHint = shows the stage card over the game. The card's arrows change stage.
+follow.card.show = Show the card
+follow.card.hide = Hide the card
+follow.noKey = The card has no shortcut. Pick one in Settings.
+follow.off.settings = The card and the notice are turned off.
+follow.saved = Other saved builds
+follow.follow = Follow
+follow.remove = Delete
+follow.kept = The Guide keeps the last {n} imported builds.
+
+# ── the Builds tab's "Follow" ──
+follow.lib.following = Following
+follow.lib.hint = Follow takes the build to the My build tab, with its stages and the in-game card.
+follow.lib.manual = The Guide can't read this guide on its own. To follow the build, copy the Path of Building code from the guide and paste it in the My build tab.
+
+# ── the card (Alt+B) ──
+follow.card.title = {name}
+follow.position = Stage {n} of {total}
+follow.yourLevel = Your level: {n}
+follow.here = You are here
+follow.backHere = Back to my level
+follow.stageN = Stage {n}
+follow.levels = Levels {from} to {to}
+follow.levelFrom = From level {from}
+follow.gems = {game:Gems}
+follow.groups = {n} groups
+follow.new = new
+follow.off = off
+follow.removed = Out: {gems}
+follow.tree = {game:Passive skill points}
+follow.points.total = {n} total
+follow.points.added = +{n} this stage ({total} total)
+follow.items = Items
+follow.item.unnamed = Unnamed
+follow.notes = Notes
+follow.next = Next stage
+follow.next.at = Next stage at level {n}
+follow.next.gems = +{n} {game:gems}
+follow.next.points = +{n} points
+follow.foot = {key} closes · click a gem's name to copy it
+
+# ── the new-stage notice ──
+follow.notice.title = Level {n}: {stage}
+follow.notice.newSkill = {gem} (new)
+follow.notice.key = {key} opens the card
+
+# ── Settings › PoB2 ──
+settings.hk.followBuild = My build card
+set.follow.group = My build
+set.follow.on = Build card in game
+set.follow.on.d = The stage card (by shortcut) and the notice when your level reaches a new stage.
+set.follow.notify = New-stage notice
+set.follow.notify.d = Shows at the top of the screen for 8 seconds when your level reaches a new stage.
+set.follow.key.d = Only works with a followed build, in the My build tab.
+set.ov.build.d = Opens with its key, with a build followed in the My build tab.

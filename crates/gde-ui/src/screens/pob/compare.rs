@@ -335,6 +335,16 @@ impl State {
         }
     }
 
+    /// As builds salvas no PoB2 achado (a "Minha build" escolhe entre elas).
+    pub fn builds(&self) -> &[BuildFile] {
+        &self.builds
+    }
+
+    /// A pasta do programa do PoB2 achado (a "Minha build" lê a tabela de gemas dele).
+    pub fn program(&self) -> Option<&std::path::Path> {
+        self.installs.get(self.install).map(|install| install.program.as_path())
+    }
+
     /// Já procurou o PoB2 alguma vez.
     /// Põe um item no "Testar um item" (o "Abrir em Comparar" da busca de upgrades).
     pub fn load_test(&mut self, text: &str) {

@@ -85,6 +85,7 @@ const PT_BR_APP: &[&str] = &[
     include_str!("../../../assets/i18n/app/rede.pt-BR.lang"),
     include_str!("../../../assets/i18n/app/preco.pt-BR.lang"),
     include_str!("../../../assets/i18n/app/pob.pt-BR.lang"),
+    include_str!("../../../assets/i18n/app/build.pt-BR.lang"),
 ];
 const EN_APP: &[&str] = &[
     include_str!("../../../assets/i18n/app/en.lang"),
@@ -95,6 +96,7 @@ const EN_APP: &[&str] = &[
     include_str!("../../../assets/i18n/app/rede.en.lang"),
     include_str!("../../../assets/i18n/app/preco.en.lang"),
     include_str!("../../../assets/i18n/app/pob.en.lang"),
+    include_str!("../../../assets/i18n/app/build.en.lang"),
 ];
 
 /// Uma linha `chave = valor`. `\n` escapado volta a ser quebra de linha; `#` no começo é comentário.
@@ -234,6 +236,16 @@ const GAME_WORDS: &[(&str, &str, &str)] = &[
     ("intelligence", "Intelligence", "Inteligência"),
     ("armour", "armour", "armadura"),
     ("evasion", "evasion", "evasão"),
+    // A "Minha build" (a aba, o "Seguir" da aba Builds e o card do Alt+B): "Skill Gems" = "Gemas de Habilidade",
+    // "Support Gems" = "Gemas de Reforço", "Passive Skill Points" = "pontos de habilidade passiva" (`names-pt.json`). O
+    // resumo de cada etapa encurta com as palavras deles: "habilidades" e "reforços".
+    ("gems", "gems", "gemas"),
+    ("skill", "skill", "habilidade"),
+    ("skills", "skills", "habilidades"),
+    ("support", "support", "reforço"),
+    ("supports", "supports", "reforços"),
+    ("passive skill point", "passive skill point", "ponto de habilidade passiva"),
+    ("passive skill points", "passive skill points", "pontos de habilidade passiva"),
 ];
 
 /// Onde começa um termo do jogo no texto do dicionário.

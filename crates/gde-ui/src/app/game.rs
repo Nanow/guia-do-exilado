@@ -70,6 +70,9 @@ impl App {
                 let _ = self.export_csv();
             }
         }
+        // A "Minha build" acompanha o nível: subir para outra etapa põe o aviso no ar.
+        let level = self.char_level();
+        self.my_build.level(level, &self.config, Instant::now());
     }
 
     /// O que o cronômetro precisa saber: foco, inatividade e onde o personagem está.
@@ -216,6 +219,7 @@ impl App {
         self.play(|ingame, platform, scene| ingame.tick(platform, scene));
         self.price_tick();
         self.card_tick();
+        self.my_build.tick(Instant::now());
         self.sync_overlays();
     }
 
@@ -265,5 +269,28 @@ impl App {
                 self.log.line("comparador: busca de upgrade pedida pelo popup");
             }
         }
+    }
+}
+
+impl App {
+    /// O nível do personagem, pelo `Client.txt`.
+    pub(super) fn char_level(&self) -> Option<u32> {
+        self.game.state.level.and_then(|level| u32::try_from(level).ok())
+    }
+
+    /// O Alt+B: abre ou fecha o card da "Minha build". Ao abrir, a build ligada a um arquivo do PoB2 é lida de novo se
+    /// o jogador a salvou depois (o `pob-follow.cjs` do `upstream` vigia o arquivo; aqui ele é conferido ao abrir).
+    pub(super) fn follow_key(&mut self) -> Task<Message> {
+        if !self.my_build.open {
+            let id = self.config.follow.active_id.clone();
+            if self.my_build.refresh(&id) {
+                self.log.line("minha build: o arquivo do PoB2 mudou, build lida de novo");
+            }
+        }
+        if !self.my_build.toggle(&self.config) {
+            self.log.line("minha build: Alt+B sem build seguida");
+        }
+        self.sync_overlays();
+        Task::none()
     }
 }

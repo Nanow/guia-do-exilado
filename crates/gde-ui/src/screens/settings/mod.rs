@@ -197,6 +197,8 @@ pub enum Origin {
     Tools,
     /// Economia: o "Mudar a sua liga", que mora em Jogo.
     Economy,
+    /// Minha build: o card (o Alt+B e o aviso), que mora em PoB2.
+    MyBuild,
 }
 
 impl Origin {
@@ -209,6 +211,7 @@ impl Origin {
             Self::Pob => Section::Pob,
             Self::Tools => Section::Tools,
             Self::Economy => Section::Game,
+            Self::MyBuild => Section::Pob,
         }
     }
 
@@ -221,6 +224,7 @@ impl Origin {
             Self::Pob => "nav.pob",
             Self::Tools => "nav.tools",
             Self::Economy => "nav.economy",
+            Self::MyBuild => "nav.myBuild",
         }
     }
 }
@@ -298,6 +302,11 @@ pub enum Message {
     SetStatRange(u32),
     SetCoreCurrency(CoreCurrency),
     SetShowSeller(bool),
+    // ── a "Minha build" (PoB2) ──
+    /// O card do Alt+B e o aviso de etapa nova (`follow.enabled`).
+    SetFollow(bool),
+    /// O aviso de etapa nova (`follow.notify`).
+    SetFollowNotify(bool),
     // ── versão (Sobre) ──
     /// O cartão do atualizador. A raiz atende antes de chegar aqui: é o mesmo `Message::Updates` dela.
     Updates(crate::updates::Message),
@@ -458,7 +467,7 @@ impl State {
         let wanted = std::env::var("GDE_SECTION").unwrap_or_default();
         let section = Section::READY.into_iter().find(|section| section.name() == wanted).unwrap_or_default();
         let from = std::env::var("GDE_FROM").unwrap_or_default();
-        let back = [Origin::Campaign, Origin::Regex, Origin::Maps, Origin::Pob, Origin::Tools, Origin::Economy]
+        let back = [Origin::Campaign, Origin::Regex, Origin::Maps, Origin::Pob, Origin::Tools, Origin::Economy, Origin::MyBuild]
             .into_iter()
             .find(|origin| origin.tab_key().ends_with(from.as_str()) && !from.is_empty());
         let help = std::env::var("GDE_HELP").is_ok_and(|value| value == "1");
@@ -716,6 +725,15 @@ impl State {
             }
             Message::SetShowSeller(on) => {
                 config.price.show_seller = on;
+                Action::Save
+            }
+            Message::SetFollow(on) => {
+                config.follow.enabled = on;
+                // O Alt+B só fica no ar com a função ligada.
+                Action::Hotkeys
+            }
+            Message::SetFollowNotify(on) => {
+                config.follow.notify = on;
                 Action::Save
             }
             Message::SetAutoCheck(on) => {
@@ -1191,7 +1209,7 @@ mod testes {
     #[test]
     fn o_ajustes_da_aba_abre_a_secao_com_o_caminho_de_volta() {
         let mut config = config_de_teste();
-        for origin in [Origin::Campaign, Origin::Regex, Origin::Maps, Origin::Pob, Origin::Tools, Origin::Economy] {
+        for origin in [Origin::Campaign, Origin::Regex, Origin::Maps, Origin::Pob, Origin::Tools, Origin::Economy, Origin::MyBuild] {
             let mut tela = State::default();
             tela.update(Message::Search("hud".into()), &mut config);
             tela.open(origin.section(), Some(origin));

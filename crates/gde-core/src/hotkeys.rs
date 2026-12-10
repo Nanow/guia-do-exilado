@@ -46,7 +46,7 @@ pub struct Field {
 }
 
 /// Todos os atalhos que o jogador escolhe, na ordem das Configurações: grupo a grupo, como [`Group::ALL`].
-pub const FIELDS: [Field; 11] = [
+pub const FIELDS: [Field; 12] = [
     Field { id: "next", label_key: "settings.hk.next", group: Group::Campaign },
     Field { id: "prev", label_key: "settings.hk.prev", group: Group::Campaign },
     Field { id: "pause", label_key: "settings.hk.pause", group: Group::Campaign },
@@ -54,6 +54,7 @@ pub const FIELDS: [Field; 11] = [
     Field { id: "regexMenu", label_key: "settings.hk.regexMenu", group: Group::Regex },
     Field { id: "omnikey", label_key: "settings.hk.omnikey", group: Group::Items },
     Field { id: "pobCompare", label_key: "settings.hk.pobCompare", group: Group::Pob },
+    Field { id: "followBuild", label_key: "settings.hk.followBuild", group: Group::Pob },
     Field { id: "priceCheck", label_key: "settings.hk.priceCheck", group: Group::Price },
     Field { id: "priceLocked", label_key: "settings.hk.priceLocked", group: Group::Price },
     Field { id: "macroMenu", label_key: "settings.hk.macroMenu", group: Group::Tools },
@@ -84,6 +85,7 @@ pub fn value<'a>(hotkeys: &'a Hotkeys, id: &str) -> Option<&'a str> {
         "priceCheck" => &hotkeys.price_check,
         "priceLocked" => &hotkeys.price_locked,
         "pobCompare" => &hotkeys.pob_compare,
+        "followBuild" => &hotkeys.follow_build,
         _ => return None,
     };
     Some(text.as_str())
@@ -103,6 +105,7 @@ pub fn set(hotkeys: &mut Hotkeys, id: &str, accel: &str) -> bool {
         "priceCheck" => &mut hotkeys.price_check,
         "priceLocked" => &mut hotkeys.price_locked,
         "pobCompare" => &mut hotkeys.pob_compare,
+        "followBuild" => &mut hotkeys.follow_build,
         _ => return false,
     };
     accel.clone_into(slot);
@@ -120,6 +123,8 @@ pub fn active(config: &AppConfig, id: &str) -> bool {
     let on = match id {
         "priceCheck" | "priceLocked" => config.price.enabled,
         "omnikey" => config.item_info.omnikey,
+        // Só com uma build seguida: quem não usa a "Minha build" não perde o Alt+B no jogo.
+        "followBuild" => config.follow.enabled && !config.follow.active_id.is_empty(),
         _ => field(id).is_some(),
     };
     on && value(&config.hotkeys, id).is_some_and(|text| !text.trim().is_empty())

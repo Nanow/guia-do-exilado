@@ -414,6 +414,10 @@ pub fn bindings_from_config(config: &gde_core::AppConfig) -> Vec<Binding> {
     }
     // O card do PoB2 (nasce sem tecla: vazio não entra).
     lista.push(Binding::in_game("pobCompare", &hk.pob_compare));
+    // O card da "Minha build" (Alt+B): só com a função ligada e uma build seguida.
+    if gde_core::hotkeys::active(config, "followBuild") {
+        lista.push(Binding::in_game("followBuild", &hk.follow_build));
+    }
 
     // Andar no guia e pausar o cronômetro valem com a janela do Guia na frente também.
     lista.push(Binding::anywhere("prev", &hk.prev));

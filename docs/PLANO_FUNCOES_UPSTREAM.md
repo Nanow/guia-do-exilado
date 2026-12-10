@@ -1,6 +1,6 @@
 # Plano: as funções novas do `upstream` (0.8.0 e 0.8.1)
 
-Escrito em 09/12/2026, a pedido. **Feitos:** o bloco U (no `main` pelo PR #67) e, no mesmo dia, A2 e C1 (ramo `cronometro-e-busca-configuracoes`). O plano diz o que o `upstream` fez depois que este fork saiu, o
+Escrito em 09/12/2026, a pedido. **Feitos:** o bloco U (no `main` pelo PR #67) e, no mesmo dia, A2 e C1 (ramo `cronometro-e-busca-configuracoes`). Em 10/12/2026, a pedido, **B1, B2 e B3**, a "Minha build" da 0.8.2 do `upstream` (ramo `minha-build`, ver o fim do bloco B). O plano diz o que o `upstream` fez depois que este fork saiu, o
 que vale trazer para o app em Rust, por onde entra, o que bate nas regras do projeto e o que espera o mantenedor.
 
 ## De onde vem
@@ -41,9 +41,9 @@ Tamanho, como nos outros planos: **P** 1 a 3 dias · **M** 4 a 8 · **G** 9 a 15
 | A5 | Runeshape com preço (Alt+R) | P a M | Esperar a 1.0: a mecânica é da liga 0.5 |
 | A6 | Regex e trade das tábuas (tablets) | M a G | Depois da 1.0; sem os dados do poe.re |
 | A7 | Layouts das áreas (Alt+L) | M | Licença das imagens incerta; campanha muda na 1.0 |
-| B1 | Ler a build inteira do PoB2 (gemas, árvores, conjuntos) e o código colado | P a M | Base de B2 a B5 e de A8 |
-| B2 | "Minha build": seguir uma build com etapas por nível | M | Decisões: hosts e "uma build só" |
-| B3 | Card da build no jogo (Alt+B) e aviso de etapa nova | M | Trocar Q/E por clique |
+| B1 | Ler a build inteira do PoB2 (gemas, árvores, conjuntos) e o código colado | P a M | Feito (10/12/2026) |
+| B2 | "Minha build": seguir uma build com etapas por nível | M | Feito (10/12/2026); decisões tomadas, à espera |
+| B3 | Card da build no jogo (Alt+B) e aviso de etapa nova | M | Feito (10/12/2026), com clique no lugar de Q/E |
 | B4 | Árvore de passivas por cima do jogo (Alt+T) | M a G | "Acompanhar" o mouse fica de fora no Wayland |
 | B5 | Aba PoB2: o que o Upgrader tem a mais, sem login | M a G | Junta com o "ficou para depois" do comparador |
 | A8 | Gemas da build com a omnikey numa gema (e nas uncut) | M | Depende de B1 |
@@ -233,6 +233,27 @@ site; copiar a mensagem para o vendedor; mais números (FullDPS, sangramento, ig
 vida). Junta com o "Ficou para depois" do [PLANO_COMPARADOR_POB2.md](PLANO_COMPARADOR_POB2.md) e segue por lá. **Decidir**
 se o comparar ganha tecla padrão (no `upstream`, Ctrl+Shift+C; aqui vem sem).
 
+**Feito em 10/12/2026 (B1 a B3, ramo `minha-build`)**, a pedido do mantenedor ("quero adicionar overlay de build igual ao
+que ele implementou"), lido no `upstream` 0.8.2 (09/12/2026). Nada usado no jogo. Como funciona e onde está:
+[funcionalidades/minha-build.md](funcionalidades/minha-build.md). As decisões, tomadas na migração e à espera do
+mantenedor:
+
+- **Hosts por link:** os sites de código do PoB2 (pobb.in, poe.ninja `/pob/`, poe2db, pastebin, rentry, maxroll) e o
+  planner do Maxroll (`planners.maxroll.gg`; de um guia, a página dele primeiro, para achar o planner), numa lista
+  fechada própria (`gde_net::pob_code`), só no clique. Mobalytics e a build do personagem no poe.ninja ficam de fora (ver
+  "Fica de fora"; o pedido ao Mobalytics dá 403 da proteção contra robôs, conferido em 10/12/2026). Voltar ao "sem rede" =
+  esvaziar a lista.
+- **Uma build só:** seguir uma build da pasta do PoB2 também a escolhe no comparador (`pob.buildPath`).
+- Q e E viraram clique nas setas do card; o arquivo do PoB2 é lido de novo ao abrir a aba ou o card (o `upstream` vigia o
+  arquivo); o card e o aviso só aparecem com o jogo ou o Guia na frente.
+- **Abas, como no `upstream`:** "Minha build" é aba própria, logo antes de Builds, que voltou ao cabeçalho só com o
+  catálogo. A tela segue a do `upstream` (cabeçalho com a arte, blocos das etapas, gemas e boneco do equipamento lado a
+  lado, "Como seguir uma build" ao lado), com o design do Guia. Guias continua oculta.
+- **"Seguir" no catálogo** (cartão e página), para a build cujo guia o Guia sabe ler (hoje, a do Maxroll); a build do
+  Maxroll ganha **Atualizar**, que guarda o nível e o "pular" de cada etapa.
+- Ficaram para depois: a árvore desenhada na aba (pedido do mantenedor, 10/12/2026; no lugar, os pontos da etapa), B4 (a
+  árvore no jogo), A8 (as gemas na omnikey), a árvore pequena no card e o Mobalytics.
+
 **A8. Gemas da build com a omnikey.** Numa gema, os grupos da build em que ela está; numa gema uncut, as gemas da build
 daquele tipo (skill, support, spirit), com a figura. O clique cola a busca na janela de lapidação (Ctrl+F e Ctrl+V, a
 mesma ação que o menu rápido de regex já manda por cima do jogo). O `assets/data/gems.json` já tem os tipos; os
@@ -325,8 +346,10 @@ A aba Guias está **oculta** desde 02/12/2026. O `upstream` trouxe 8 guias (pt e
 
 1. **A ordem.** A sugestão está abaixo: as correções (U, W) já; o resto depois da 1.0 (11/12/2026), como decidido em
    07/12/2026 para o que depende do jogo.
-2. **Hosts para importar build por link** (B2): nenhum, só o pobb.in, ou mais?
-3. **Uma build ativa só**, a da aba PoB2, para seguir e para comparar (B2)?
+2. **Hosts para importar build por link** (B2): nenhum, só o pobb.in, ou mais? *Em 10/12/2026, na migração: os seis
+   sites de código do PoB2 (ver o bloco B); confirmar.*
+3. **Uma build ativa só**, a da aba PoB2, para seguir e para comparar (B2)? *Em 10/12/2026: sim, a da pasta do PoB2
+   seguida vira a do comparador; confirmar.*
 4. **Filtro** (D1): gravar na pasta de documentos do jogo? Como o jogador aplica?
 5. **ESC fechando overlays** (C3), sabendo que no Linux ele também chega ao jogo.
 6. **Tecla padrão do comparar** (B5): Ctrl+Shift+C, como no `upstream`?
@@ -339,7 +362,7 @@ A aba Guias está **oculta** desde 02/12/2026. O `upstream` trouxe 8 guias (pt e
 | --- | --- | --- |
 | F1 | U1 a U5 (cada um pequeno, um PR só) | Feito em 09/12/2026 (PR #67) |
 | F2 | W2 e W3 agora; W1 e W4 com o Windows e o jogo | Já, na Fase 4 |
-| F3 | B1, B2, B3 e A8: "Minha build" sem rede | Depois da 1.0 (o PoB2 1.0 muda as builds) |
+| F3 | B1, B2, B3 e A8: "Minha build" sem rede | B1 a B3 feitos em 10/12/2026, a pedido, antes da 1.0 (com links); A8 depois |
 | F4 | A1 Unções e A3 figuras da campanha (o A2 foi adiantado: feito em 09/12/2026) | Depois da 1.0 |
 | F5 | B4 árvore e B5 extras do comparador | Depois de F3 |
 | F6 | C2 Ajuda (o C1 foi feito em 09/12/2026) | Depois das funções novas |

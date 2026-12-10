@@ -45,16 +45,24 @@ Two things, both can be turned off:
   minutes old, only with the tab open and the window on screen (hidden in the tray, never). The **Planner** subtab makes
   no request of its own: it uses those same prices, and the item you paste stays on this computer.
 - **Settings → Price check**: opening it reads the league list.
+- **My build tab** (and **Follow** in the Builds tab): following a build **by link** makes one request, when you click
+  Follow, to the site in the link (pobb.in, poe.ninja, poe2db, pastebin, rentry or maxroll), to read the PoB2 code behind
+  it. A Maxroll planner is read from `planners.maxroll.gg` (one request); a Maxroll guide takes two (the guide's page, to
+  find its planner, then the planner). **Refresh**, only on a Maxroll build, repeats that when you click it. Only the
+  address you pasted (or the build's own link) goes, with no login and no cookie. Picking a build from the PoB2 folder
+  or pasting the code (or the XML) makes no request at all.
 
 The item text itself, your account name, the game log and any personal data are **never** sent by these requests (the
 only account name that goes is a seller's, in Search for <price>, taken from the site's own listing).
 
 ### The only hosts the app talks to
 
-`www.pathofexile.com` and `br.pathofexile.com` (trade site), `poe.ninja` (prices), and, for the updater only,
-`api.github.com`, `github.com`, `release-assets.githubusercontent.com` and `objects.githubusercontent.com`. The list is
-closed in the code: any other address is refused, and redirects are not followed (the updater checks each hop against its
-list). Item icons and pictures are bundled with the app; nothing is requested for them.
+`www.pathofexile.com` and `br.pathofexile.com` (trade site), `poe.ninja` (prices), for the updater only,
+`api.github.com`, `github.com`, `release-assets.githubusercontent.com` and `objects.githubusercontent.com`, and, only to
+import a build by link (My build), `pobb.in`, `poe.ninja`, `poe2db.tw`, `pastebin.com`, `rentry.co`, `maxroll.gg` and
+`planners.maxroll.gg`. The
+list is closed in the code: any other address is refused, and redirects are not followed (the updater checks each hop
+against its list; the build import follows at most three, only within the same site). Item icons and pictures are bundled with the app; nothing is requested for them.
 
 ### Links
 
@@ -66,7 +74,8 @@ craftofexile.com.
 ### On your computer
 
 The app reads the game's `Client.txt` log, which window is in the foreground, and the clipboard — only right after you copy
-something with the game in the foreground, or when you click **Paste** (or press Ctrl+V) in the Craft tab's Planner, with
+something with the game in the foreground, or when you click **Paste** (or press Ctrl+V) in the Craft tab's Planner or
+in the My build tab, with
 the Guia window in the foreground: one read per click or key. In the optional keyboard-reading mode (evdev), it filters keys on the spot,
 reacts only to the shortcuts you configured, only with the game in the foreground, and never writes any key anywhere. It
 does not read game memory, inject code or capture the screen. See [SEGURANCA.md](SEGURANCA.md).
@@ -80,6 +89,12 @@ you type a folder in the **PoB2 folder** field, the same applies to that folder:
 The engine that compares items with your build (the card over the game and the PoB2 tab) runs PoB2's own code in a separate process of
 the app. That code can read only PoB2's program files (its `.lua` and data files), never anything inside `userdata/` nor
 `Settings.xml`, and it cannot write, delete or rename files, run programs or use the network.
+
+**My build** keeps up to five imported builds in the `follow` folder inside the app's data folder (one `.json` each),
+with the level and the skipped stages you chose. A build picked from the PoB2 folder is read again from its `.xml` when
+you open the My build tab or the card, if the file changed; nothing is written in PoB2's folder. When you follow (or
+refresh) a Maxroll build, the app also reads `Data/Gems.lua` from PoB2's program folder, only to name the gems (the
+planner carries just each gem's code).
 
 ## Português
 
@@ -123,16 +138,24 @@ Duas coisas, e as duas podem ser desligadas:
   minutos, só com a aba aberta e a janela à vista (escondido na bandeja, nunca). A subaba **Planejador** não faz pedido
   próprio: usa esses mesmos preços, e o item colado fica neste computador.
 - **Configurações → Preço**: abrir a seção lê a lista de ligas.
+- **Aba Minha build** (e o **Seguir** da aba Builds): seguir uma build **por link** faz um pedido, quando você clica em
+  Seguir, ao site do link (pobb.in, poe.ninja, poe2db, pastebin, rentry ou maxroll), para ler o código do PoB2 que está
+  lá. Um planner do Maxroll é lido em `planners.maxroll.gg` (um pedido); um guia do Maxroll, em dois (a página do guia,
+  para achar o planner dele, e o planner). O **Atualizar**, só na build do Maxroll, repete isso quando você clica. Só vai
+  o endereço que você colou (ou o link da própria build), sem login e sem cookie. Escolher uma build da pasta do PoB2 ou
+  colar o código (ou o XML) não faz pedido nenhum.
 
 O texto do item, o nome da sua conta, o log do jogo e dados pessoais **nunca** são enviados nesses pedidos (o único nome
 de conta que vai é o de um vendedor, no Buscar por <preço>, tirado do anúncio do próprio site).
 
 ### Os únicos endereços com que o app conversa
 
-`www.pathofexile.com` e `br.pathofexile.com` (site de trade), `poe.ninja` (preços) e, só para o atualizador,
-`api.github.com`, `github.com`, `release-assets.githubusercontent.com` e `objects.githubusercontent.com`. A lista é fechada
-no código: qualquer outro endereço é recusado, e redirecionamento não é seguido (o atualizador confere cada salto na lista
-dele). Os ícones e as imagens dos itens vão dentro do app; nada é pedido por eles.
+`www.pathofexile.com` e `br.pathofexile.com` (site de trade), `poe.ninja` (preços), só para o atualizador,
+`api.github.com`, `github.com`, `release-assets.githubusercontent.com` e `objects.githubusercontent.com`, e, só para
+importar uma build por link (Minha build), `pobb.in`, `poe.ninja`, `poe2db.tw`, `pastebin.com`, `rentry.co`, `maxroll.gg` e
+`planners.maxroll.gg`. A
+lista é fechada no código: qualquer outro endereço é recusado, e redirecionamento não é seguido (o atualizador confere
+cada salto na lista dele; a importação de build segue no máximo três, só dentro do mesmo site). Os ícones e as imagens dos itens vão dentro do app; nada é pedido por eles.
 
 ### Links
 
@@ -144,7 +167,8 @@ no endereço (é assim que o site importa o item), então clicar nele envia esse
 ### No seu computador
 
 O app lê o log do jogo (`Client.txt`), qual janela está na frente e a área de transferência — só logo depois de você copiar
-algo com o jogo na frente, ou quando você clica em **Colar** (ou aperta Ctrl+V) no Planejador da aba Craft, com a janela
+algo com o jogo na frente, ou quando você clica em **Colar** (ou aperta Ctrl+V) no Planejador da aba Craft ou na
+aba Minha build, com a janela
 do Guia na frente: uma leitura por clique ou tecla. No modo opcional de leitura do teclado (evdev), ele filtra as teclas na hora, reage só aos
 atalhos configurados, só com o jogo na frente, e nunca grava tecla nenhuma. Não lê a memória do jogo, não injeta código e
 não captura a tela. Ver [SEGURANCA.md](SEGURANCA.md).
@@ -157,3 +181,9 @@ vale o mesmo para ela: o app confere se ali está a `Launch.lua` do PoB2 e lê s
 O motor que compara itens com a sua build (o card por cima do jogo e a aba PoB2) roda o código do próprio PoB2 num processo à parte do app.
 Esse código só lê os arquivos do programa do PoB2 (os `.lua` e os dados dele), nunca o que está em `userdata/` nem o
 `Settings.xml`, e não grava, não apaga, não renomeia arquivo, não roda programa e não usa a rede.
+
+A **Minha build** guarda até cinco builds importadas na pasta `follow`, dentro da pasta de dados do app (um `.json` cada),
+com o nível e as etapas puladas que você escolheu. A build escolhida na pasta do PoB2 é lida de novo do `.xml` dela
+quando você abre a aba Minha build ou o card, se o arquivo mudou; nada é gravado na pasta do PoB2. Ao seguir (ou
+atualizar) uma build do Maxroll, o app lê também o `Data/Gems.lua` da pasta do programa do PoB2, só para dar nome às
+gemas (o planner traz só o código de cada uma).

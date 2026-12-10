@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Última atualização: 09/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.7** (09/12/2026: tag `v0.9.7`,
+Última atualização: 10/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.7** (09/12/2026: tag `v0.9.7`,
 Release pelo `release.yml`; a primeira com o Windows foi a 0.9.0, em 06/12/2026, e a primeira do app em Rust, a 0.7.0, em
 03/12/2026).
 
@@ -12,8 +12,9 @@ próprio, listado em "Onde está cada coisa".
 1. **O app foi reescrito de Angular + Electron para Rust puro** (decisão do autor, 30/11/2026). As abas, os sete overlays, a
    checagem de preço e o atualizador da 0.6.0 foram portados, mais os pacotes Linux. Três funções ficaram fora de propósito:
    a transmissão no OBS, o selo da live e os endereços fixos do autor (Twitch, YouTube, Discord, GitHub, docs; o GitHub
-   atual do projeto pode voltar desde 07/12/2026). **Guias e Builds estão ocultas** desde 02/12/2026, a pedido: fora do
-   cabeçalho, com o código e os dados no lugar (`Tab::HIDDEN`).
+   atual do projeto pode voltar desde 07/12/2026). **Guias está oculta** desde 02/12/2026, a pedido: fora do
+   cabeçalho, com o código e os dados no lugar (`Tab::HIDDEN`). Builds saiu junto e voltou em 10/12/2026, com a aba
+   "Minha build" ao lado.
 2. **Linux e, desde a 0.9.0, Windows em teste.** A camada do Windows entrou em 05/12/2026 e abre num Windows 11 com
    bandeja, foco, atalhos e overlays; com o jogo, só foi usada na tela de login e numa checagem de preço
    ([MIGRACAO_RUST.md](MIGRACAO_RUST.md), Fase 4). A 0.9.0 é a primeira Release com o `-portatil.exe` e o `-instalador.exe`;
@@ -25,7 +26,8 @@ próprio, listado em "Onde está cada coisa".
    warnings` limpo (05/12/2026, no Linux, no ramo `divida-tecnica`). No Windows 11, com a camada nova: 1.468 passando (3
    ignorados; os do Linux não rodam lá) e o clippy limpo (05/12/2026); em 08/12/2026, 1.513 passando (3 ignorados) e o
    clippy limpo; em 09/12/2026, depois da revisão da arquitetura, 1.586 passando (3 ignorados) e o clippy
-   limpo, e na 0.9.7, 1.588 (3 ignorados).
+   limpo, e na 0.9.7, 1.588 (3 ignorados). Em 10/12/2026, com a aba PoB2 em bancada e a "Minha build", 1.665
+   passando (4 ignorados) e o clippy limpo.
    **No GitHub, em 06/12/2026:** os workflows "Linux" e "Windows" passaram no `main` (clippy, testes e os pacotes; a
    primeira vez da camada do Windows compilada e testada num Linux, e a primeira do `windows.yml`), e de novo na tag
    `v0.9.0`.
@@ -47,6 +49,14 @@ próprio, listado em "Onde está cada coisa".
   que recomeça quando o personagem é recriado (a run guarda o dono), e **C1**, a busca nas Configurações (Ctrl+F).
   Tudo isso saiu na 0.9.5. Nada disso foi usado no jogo; o A2 se confere recriando um personagem, mesmo antes da 1.0. O
   resto espera as decisões.
+- **"Minha build"** (B1 a B3 do plano do `upstream`, a pedido, 10/12/2026, ramo `minha-build`, nada commitado): a aba
+  "Minha build" (seguir uma build por etapas de nível, na tela do `upstream` com o design do Guia: blocos das etapas,
+  gemas, boneco do equipamento, notas), a aba Builds de volta ao cabeçalho com o "Seguir", o card do `Alt+B` e o aviso de
+  etapa nova por cima do jogo. Nada usado no jogo ([TESTES_PENDENTES.md](TESTES_PENDENTES.md), seção 10). Decisões
+  tomadas na migração, à espera: importar por link de seis sites de código do PoB2 (pobb.in, poe.ninja, poe2db,
+  pastebin, rentry, maxroll) e do planner do Maxroll (com Atualizar), sem o Mobalytics; a build da pasta seguida ser
+  também a do comparador; e as duas abas no cabeçalho (nove abas). A árvore desenhada ficou para depois, a pedido.
+  Detalhes: [funcionalidades/minha-build.md](funcionalidades/minha-build.md).
 - **Configurações reorganizadas** (canvas "Configurações — reorganização", 09/12/2026): no `main` pelo PR #70 e na
   0.9.5, com as decisões abertas do canvas tomadas pelo padrão dele, à espera do mantenedor: a liga mora em Jogo; o
   PoB2 tem seção própria; os nomes "Popup do item" e "Popup de waystone"; teclas só mudam em Atalhos (nas outras seções

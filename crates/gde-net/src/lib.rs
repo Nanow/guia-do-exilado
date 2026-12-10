@@ -18,12 +18,14 @@
 //! | [`batch`] | o lote da busca de upgrades: uma busca e algumas páginas, esperando o que o site manda, com botão de parar |
 //! | [`gate`] | os limites de uma família de pedidos ([`RateGate`]), pelos cabeçalhos `X-Rate-Limit-*` |
 //! | [`http`] | o transporte (`ureq` 3, rustls), a lista de hosts e o [`NoNetwork`] dos testes |
+//! | [`pob_code`] | o código do PoB2 num site de código, para a "Minha build" (um GET, mesmo host, 5 MB) |
 //! | [`updater`] | a última Release do GitHub e a troca do AppImage no lugar, com tamanho e SHA-256 |
 
 pub mod batch;
 pub mod error;
 pub mod gate;
 pub mod http;
+pub mod pob_code;
 pub mod trade;
 pub mod updater;
 

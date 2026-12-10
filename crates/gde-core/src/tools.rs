@@ -641,6 +641,8 @@ impl Tools {
             WidgetCommand::NoteClose => self.unpin_all(),
             WidgetCommand::NoteUnpin(id) => self.toggle_pin(id),
             WidgetCommand::NoteTask { note, task } => self.toggle_task(note, task, now),
+            // O card da "Minha build" não é das ferramentas: quem o atende é a janela principal.
+            WidgetCommand::Build(_) => {}
         }
         *self != before
     }
@@ -742,6 +744,10 @@ pub fn chime_wav(volume: f64) -> Vec<u8> {
 pub enum WidgetKind {
     Alarm,
     Note,
+    /// O card da "Minha build" (Alt+B).
+    Build,
+    /// O aviso de etapa nova da "Minha build". Não se arrasta: o lugar dele nunca é gravado.
+    Notice,
 }
 
 impl WidgetKind {
@@ -750,6 +756,9 @@ impl WidgetKind {
         match self {
             Self::Alarm => "alarm",
             Self::Note => "note",
+            // Chaves só deste app: o app em Electron não tem estes widgets.
+            Self::Build => "build",
+            Self::Notice => "notice",
         }
     }
 }
@@ -811,6 +820,8 @@ pub enum WidgetCommand {
     NoteClose,
     NoteUnpin(String),
     NoteTask { note: String, task: String },
+    /// Um clique no card ou no aviso da "Minha build".
+    Build(crate::follow::card::CardCommand),
 }
 
 // ───────────────────────────── trocas ─────────────────────────────

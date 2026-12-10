@@ -158,11 +158,21 @@ impl Desk {
         self.sent = None;
     }
 
-    /// O que os widgets mostram agora. `None` = nenhum à vista. `in_game`: o jogo ou o Guia em primeiro plano.
-    pub fn frame(&self, config: &AppConfig, monitor: &str, screen: Screen, in_game: bool, now: f64) -> Option<WidgetsFrame> {
+    /// O que os widgets mostram agora. `None` = nenhum à vista. `in_game`: o jogo ou o Guia em primeiro plano. O card e
+    /// o aviso da "Minha build" (`build`) vêm prontos da janela principal e, como as notas, só aparecem no jogo.
+    pub fn frame(
+        &self,
+        config: &AppConfig,
+        monitor: &str,
+        screen: Screen,
+        in_game: bool,
+        now: f64,
+        build: BuildParts,
+    ) -> Option<WidgetsFrame> {
         let mut snap = self.tools.widgets(now);
         let (alarm, note) = snap.wanted(in_game);
-        if !alarm && !note {
+        let BuildParts { card, notice } = if in_game { build } else { BuildParts::default() };
+        if !alarm && !note && card.is_none() && notice.is_none() {
             return None;
         }
         // O que não aparece não vai: o tempo correndo num widget escondido faria o retrato mudar à toa.
@@ -184,8 +194,18 @@ impl Desk {
             scale: config.hud.scale,
             alarm_at: self.place_of(WidgetKind::Alarm),
             note_at: self.place_of(WidgetKind::Note),
+            build: card,
+            notice,
+            build_at: self.place_of(WidgetKind::Build),
         })
     }
+}
+
+/// O card e o aviso da "Minha build", que atravessam no mesmo retrato dos widgets.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct BuildParts {
+    pub card: Option<gde_core::follow::card::BuildCard>,
+    pub notice: Option<gde_core::follow::card::BuildNotice>,
 }
 
 #[cfg(test)]
@@ -275,18 +295,18 @@ mod tests {
         let mut desk = Desk::open(&mesa.0);
         let config = AppConfig::default();
         let tela = Screen::new(1920, 1080);
-        assert!(desk.frame(&config, "", tela, true, T0).is_none(), "sem alarme e sem nota, nada");
+        assert!(desk.frame(&config, "", tela, true, T0, BuildParts::default()).is_none(), "sem alarme e sem nota, nada");
         let id = desk.id(T0);
         desk.change(|t| t.add_alarm(5_000.0, "chá", T0, id));
         let mut ids = { let mut n = 0; move || { n += 1; tools::uid(n) } };
         let nota = desk.change(|t| t.add_note("map", "Farm", "", &[], T0, &mut ids));
         desk.change(|t| t.toggle_pin(&nota));
-        let frame = desk.frame(&config, "DP-1", tela, true, T0).unwrap();
+        let frame = desk.frame(&config, "DP-1", tela, true, T0, BuildParts::default()).unwrap();
         assert!(frame.alarm && frame.note);
-        assert!(desk.frame(&config, "DP-1", tela, false, T0).is_none(), "fora do jogo, somem");
+        assert!(desk.frame(&config, "DP-1", tela, false, T0, BuildParts::default()).is_none(), "fora do jogo, somem");
         desk.tick(T0 + 5_000.0);
         assert_eq!(desk.tools.alarms[0].state, AlarmState::Ringing);
-        let frame = desk.frame(&config, "DP-1", tela, false, T0 + 5_000.0).unwrap();
+        let frame = desk.frame(&config, "DP-1", tela, false, T0 + 5_000.0, BuildParts::default()).unwrap();
         assert!(frame.alarm && !frame.note, "tocando, o alarme aparece fora do jogo");
         assert!(frame.snap.notes.is_empty(), "o que não aparece não atravessa");
         assert_eq!(Desk::open(&mesa.0).tools.alarms[0].state, AlarmState::Ringing, "tocar vai para o arquivo");

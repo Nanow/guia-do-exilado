@@ -295,3 +295,27 @@ Antes de começar: na aba **PoB2 → Comparar**, escolher a build (o PoB2 do Fla
       aparecem contadas no card: quantas, e quais?
 - [ ] **O motor fecha sozinho:** 5 minutos depois da última comparação ou busca, o processo do PoB2 some
       (`pgrep -af -- '--pob'` não mostra nada).
+
+## 10. Minha build: o card do Alt+B e o aviso de etapa nova (a partir de 10/12/2026)
+
+Nada da "Minha build" foi usado dentro do jogo: a aba, o card e o aviso foram conferidos em captura, nos dois idiomas,
+e a importação por link só com sites de mentira nos testes. Fora do jogo, em 10/12/2026, a build do Maxroll do catálogo
+(Grim Pillars) foi importada do site de verdade: 9 etapas, e o Atualizar com o mesmo planner disse que nada mudou. Como funciona:
+[funcionalidades/minha-build.md](funcionalidades/minha-build.md).
+
+Antes de começar: na aba **Minha build**, seguir uma build da pasta do PoB2 que tenha conjuntos de gemas com o
+nível no título ("Level 1-12", "Ato 2"...). No modo atalho do sistema, registrar o `Alt+B` no desktop
+(`python3 -I scripts/atalhos-cosmic.py followBuild=Alt+B`, no COSMIC).
+
+- [ ] **O card:** `Alt+B` com o jogo na frente abre o card na etapa do nível do personagem; de novo, fecha. Aparece em
+      janela comum? Em tela cheia sem bordas, no Linux, aparece com a tecla (o clique não chega, como no HUD)?
+- [ ] **As setas e o "Voltar ao meu nível":** trocam de etapa por clique, sem nenhuma tecla chegar ao jogo.
+- [ ] **Copiar a gema:** o clique no nome copia; colado na busca do vendedor (Ctrl+F), acha a gema?
+- [ ] **Arrastar:** o card se arrasta pela alça e volta no mesmo lugar depois de fechar o Guia.
+- [ ] **O aviso:** subir de nível e entrar numa etapa nova mostra o aviso no alto por 8 s, uma vez. O primeiro nível lido
+      ao abrir o Guia não avisa. Desligado em Configurações › PoB2, não aparece.
+- [ ] **O arquivo do PoB2 mudou:** salvar a build de novo no PoB2 (uma gema a mais) e abrir o card ou a aba Minha build: a
+      gema nova aparece, e o nível escolhido e as etapas puladas ficam.
+- [ ] **Por link:** importar um link do pobb.in e um do poe.ninja (`/pob/...`). Entra a mesma build que o PoB2 mostra? O
+      `debug.log` registra o site, sem o código?
+- [ ] **Windows:** as mesmas conferências no Windows (o card em janela comum por cima do jogo).

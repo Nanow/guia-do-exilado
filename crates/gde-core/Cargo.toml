@@ -8,6 +8,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+base64.workspace = true
+miniz_oxide.workspace = true
 regex.workspace = true
 roxmltree.workspace = true
 serde.workspace = true

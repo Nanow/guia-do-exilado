@@ -187,7 +187,11 @@ mod tests {
         let since = std::time::Instant::now();
         assert_eq!(area.text(), None, "ninguém atende");
         let spent = since.elapsed();
-        assert!(spent >= READ_PATIENCE && spent < READ_PATIENCE * 4, "{spent:?}");
+        // O teto é folgado de propósito: ele inclui gravar a linha no registro, e com a máquina ocupada (a bateria
+        // inteira e outras compilações ao lado) a conta já deu 1,85 s no Windows (10/12/2026), com o limite em 1 s.
+        // Que ler usa o prazo curto, e não o de escrever, o `escrever_espera_o_compositor_ocupado` confere pela
+        // resposta que chega tarde.
+        assert!(spent >= READ_PATIENCE && spent < Duration::from_secs(10), "{spent:?}");
         assert!(area.worker.is_none(), "a linha presa fica para trás");
         drop(jobs);
     }

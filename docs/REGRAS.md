@@ -109,8 +109,14 @@ cargo test -p gde-platform instance
 cargo clippy -p gde-platform --all-targets -- -D warnings
 ```
 
-A bateria inteira (~1.330 testes, e o clippy de todos os crates) roda **só antes de abrir um PR ou de commitar e enviar ao
-`main`** (decisão do mantenedor, 03/12/2026):
+A bateria inteira (~1.700 testes, e o clippy de todos os crates) roda **só antes de abrir um PR ou de commitar e enviar ao
+`main`** (decisão do mantenedor, 03/12/2026). Medido no Windows em 10/12/2026: já compilada, ~18 s, com ~2,5 min de
+processador e no máximo ~170 MB de memória; a primeira rodada depois de compilar leva uns 15 a 20 s a mais (o antivírus
+examina os executáveis novos); recompilar depois de mexer no `gde-core`, 14 a 28 s, e no `gde-ui`, 8 a 25 s (o que passa
+de 14 e de 8 s é espera, com o processador parado). A compilação chega a ~3 GB de memória (o `gde-ui` sozinho, ~1,8 GB).
+Teste que passa de 1 s é quase sempre simulação do Craft; se um novo passar disso, ver se ele repete trabalho caro (abrir
+os mesmos dados ou imagens a cada volta, sortear de novo com a mesma semente, rodar a conta do Planejador com os limites
+do jogador) antes de aceitar:
 
 ```bash
 cargo test --workspace --tests

@@ -34,8 +34,8 @@ const TOP: f32 = 0.2;
 /// A altura da capa no cartão da biblioteca.
 const CARD_ART: f32 = 150.0;
 /// A altura da imagem inteira na página da build (a maior em que ela aparece; o cabeçalho da "Minha build" a mostra
-/// menor). As imagens têm 1500×1500: abertas no tamanho de uso ([`builds_fit`]), não guardam os pixels que a tela
-/// não mostra.
+/// menor). As imagens têm 1000×1000 (nítidas até o Windows a 200%): abertas no tamanho de uso ([`builds_fit`]), não
+/// guardam os pixels que a tela não mostra.
 const PAGE_ART: f32 = 280.0;
 
 /// As alturas em que as imagens das builds são abertas, na escala do tema.
@@ -771,7 +771,7 @@ mod testes {
     }
 
     /// Toda imagem que o catálogo cita está embutida e abre; e toda embutida tem build que a use (cada uma pesa
-    /// ~170 KB no executável).
+    /// ~60 a 110 KB no executável).
     #[test]
     fn toda_imagem_das_builds_esta_embutida() {
         let catalogo = Catalog::load();
@@ -920,7 +920,7 @@ mod testes {
         assert_eq!(tela.art.len(), 1, "escala menor: as abertas servem");
     }
 
-    /// As imagens de 1500×1500 abrem no tamanho de uso: a inteira e a capa com a altura que a tela chega a mostrar
+    /// As imagens de 1000×1000 abrem no tamanho de uso: a inteira e a capa com a altura que a tela chega a mostrar
     /// ([`builds_fit`]).
     #[test]
     fn as_imagens_abrem_no_tamanho_de_uso() {

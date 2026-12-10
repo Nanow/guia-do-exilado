@@ -629,7 +629,14 @@ Ancestral Tiara</Item><Slot name="Helmet" itemId="7"/></Items></PathOfBuilding2>
         assert_eq!(BuildSummary::parse("<PathOfBuilding2><Tree/></PathOfBuilding2>"), Err(BuildError::NotPob));
         let ok = BuildSummary::parse("<PathOfBuilding><Build className=\"Witch\"/></PathOfBuilding>").unwrap();
         assert_eq!((ok.class.as_str(), ok.level), ("Witch", 0), "a raiz do PoB 1 também serve; nível sem número é 0");
-        let enorme = format!("<PathOfBuilding2>{}</PathOfBuilding2>", " ".repeat(MAX_BUILD_BYTES as usize));
+        // Montado numa cópia só: com o `repeat` dentro de um `format!`, as cópias de 20 MB levavam o teste a 80 MB de
+        // memória (medido no Windows em 10/12/2026).
+        let (abre, fecha) = ("<PathOfBuilding2>", "</PathOfBuilding2>");
+        let mut enorme = vec![b' '; abre.len() + MAX_BUILD_BYTES as usize + fecha.len()];
+        enorme[..abre.len()].copy_from_slice(abre.as_bytes());
+        let fim = enorme.len() - fecha.len();
+        enorme[fim..].copy_from_slice(fecha.as_bytes());
+        let enorme = String::from_utf8(enorme).expect("só ASCII");
         assert_eq!(BuildSummary::parse(&enorme), Err(BuildError::TooBig));
     }
 

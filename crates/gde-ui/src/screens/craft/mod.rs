@@ -1504,6 +1504,8 @@ mod testes {
 
     use std::sync::OnceLock;
 
+    use gde_core::craft::optimizer::OptOpts;
+    use gde_core::craft::plan::SimOpts;
     use gde_core::craft::Rarity;
     use gde_core::{GameData, UiLang};
 
@@ -1547,6 +1549,12 @@ mod testes {
             assert!(!state.counting());
         }
         action
+    }
+
+    /// Roda a conta do Planejador como a raiz, mas curta: o teste da tela só confere que ela volta e desenha.
+    fn conta_curta(job: planner::Job) -> Message {
+        let sim = SimOpts { min_runs: 20, max_runs: 60, screen_runs: 10, ..SimOpts::default() };
+        job.run_with(&sim, &OptOpts { check: sim, ..OptOpts::default() })
     }
 
     fn bancada(state: &State) -> &Bench {
@@ -2081,7 +2089,7 @@ mod testes {
         manda(&mut state, Message::Plan(planner::Message::Add(kind)));
         let Action::Work(job) = manda(&mut state, Message::Plan(planner::Message::Calc)) else { panic!("a primeira conta") };
         // A conta roda (aqui, na mesma thread) e volta como mensagem; depois, Cancelar solta o resto.
-        manda(&mut state, job.run());
+        manda(&mut state, conta_curta(job));
         manda(&mut state, Message::Plan(planner::Message::Cancel));
         for (lang, names) in [(UiLang::PtBr, GameNames::Pt), (UiLang::En, GameNames::En), (UiLang::PtBr, GameNames::En)] {
             for pane in [planner::View::Recipes, planner::View::Best] {
@@ -2095,7 +2103,7 @@ mod testes {
         manda(&mut state, Message::Plan(planner::Message::Open(key.clone())));
         let _ = state.view(cena(UiLang::PtBr, GameNames::Pt));
         let Action::Work(job) = manda(&mut state, Message::Plan(planner::Message::Example(key))) else { panic!("o exemplo") };
-        manda(&mut state, job.run());
+        manda(&mut state, conta_curta(job));
         assert_eq!(state.sub(), Sub::Bench);
         assert_eq!(state.targets.len(), 2, "os alvos da conta viram os alvos das Chances");
     }

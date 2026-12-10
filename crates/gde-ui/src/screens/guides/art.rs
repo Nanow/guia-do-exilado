@@ -76,12 +76,12 @@ pub fn decode(path: &str, fit: Fit) -> Option<Picture> {
 /// cima do texto. Recortada antes e mostrada com `Contain`, ela nunca passa da caixa.
 ///
 /// As duas saem já no tamanho de uso, o do [`Fit`]: a capa com até `fit.cover` de altura, a inteira com até
-/// `fit.full`. As das Builds têm 1500×1500 e eram guardadas assim, 11,5 MB cada (a inteira e o recorte) para um cartão
-/// de 150 de altura e uma página de 280: a aba somava 133 MB (medido no Windows em 10/12/2026, `docs/OTIMIZACAO.md`).
-/// Encolhidas, ~1,5 MB na escala padrão.
+/// `fit.full`. As das Builds tinham 1500×1500 (hoje, 1000×1000) e eram guardadas assim, 11,5 MB cada (a inteira e o
+/// recorte) para um cartão de 150 de altura e uma página de 280: a aba somava 133 MB (medido no Windows em 10/12/2026,
+/// `docs/OTIMIZACAO.md`). Encolhidas, ~1,5 MB na escala padrão.
 pub fn open(bytes: &[u8], top: f32, fit: Fit) -> Option<Picture> {
-    let picture = image::load_from_memory(bytes).ok()?.into_rgba8();
-    let (w, h) = picture.dimensions();
+    let picture = image::DynamicImage::ImageRgba8(image::load_from_memory(bytes).ok()?.into_rgba8());
+    let (w, h) = (picture.width(), picture.height());
     let (fw, fh) = (w as f32, h as f32);
     let (x, y, cw, ch) = if fw / fh > COVER_ASPECT {
         let cut = (fh * COVER_ASPECT) as u32;
@@ -90,7 +90,8 @@ pub fn open(bytes: &[u8], top: f32, fit: Fit) -> Option<Picture> {
         let cut = (fw / COVER_ASPECT) as u32;
         (0, ((h - cut) as f32 * top.clamp(0.0, 1.0)) as u32, w, cut)
     };
-    let cover = fit_height(&*image::imageops::crop_imm(&picture, x, y, cw, ch), fit.cover);
+    // O recorte sai numa cópia (o da capa de uma imagem das Builds, ~1 MB), solta logo depois de encolhido.
+    let cover = fit_height(&picture.crop_imm(x, y, cw, ch), fit.cover);
     let full = fit_height(&picture, fit.full);
     drop(picture);
     Some(Picture {
@@ -100,19 +101,17 @@ pub fn open(bytes: &[u8], top: f32, fit: Fit) -> Option<Picture> {
 }
 
 /// A imagem com no máximo `max_h` de altura, na mesma proporção. Menor que isso, vai como está.
-fn fit_height<I>(source: &I, max_h: u32) -> image::RgbaImage
-where
-    I: image::GenericImageView<Pixel = image::Rgba<u8>>,
-{
-    let (w, h) = source.dimensions();
+///
+/// Pelos métodos do `DynamicImage`, e não pelo `imageops::resize` genérico, que é compilado dentro do `gde-ui`: no
+/// perfil de teste (sem otimização), só encolher as imagens das Builds levava ~5 s. Os do `DynamicImage` vêm prontos do
+/// `image`, que o `Cargo.toml` otimiza também ali. O resultado é o mesmo: por dentro, é o mesmo `imageops::resize`.
+fn fit_height(source: &image::DynamicImage, max_h: u32) -> image::RgbaImage {
+    let (w, h) = (source.width(), source.height());
     if h <= max_h.max(1) {
-        let mut copy = image::RgbaImage::new(w, h);
-        // A cópia de uma imagem do mesmo tamanho não falha.
-        let _ = image::GenericImage::copy_from(&mut copy, source, 0, 0);
-        return copy;
+        return source.to_rgba8();
     }
     let width = ((u64::from(w) * u64::from(max_h)) / u64::from(h)).max(1) as u32;
-    image::imageops::resize(source, width, max_h, image::imageops::FilterType::CatmullRom)
+    source.resize_exact(width, max_h, image::imageops::FilterType::CatmullRom).into_rgba8()
 }
 
 #[cfg(test)]
@@ -138,7 +137,7 @@ mod testes {
             let aspect = cover.0 as f32 / cover.1 as f32;
             assert!((aspect - COVER_ASPECT).abs() < 0.05, "{path}: {aspect}");
         }
-        let small = image::RgbaImage::from_pixel(40, 20, image::Rgba([1, 2, 3, 255]));
+        let small = image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(40, 20, image::Rgba([1, 2, 3, 255])));
         assert_eq!(fit_height(&small, 320).dimensions(), (40, 20));
         assert_eq!(fit_height(&small, 10).dimensions(), (20, 10));
     }

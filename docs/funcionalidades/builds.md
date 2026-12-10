@@ -112,12 +112,18 @@ Atenção: o Grim Pillars é mais difícil de conseguir no evento Forbidden Rite
 
 ## Imagens: arte oficial das ascendências
 
-Cada cartão usa a arte oficial da **ascendência** (`assets/builds/<ascendência>.webp`, 1500×1500, círculo com fundo transparente; créditos
+Cada cartão usa a arte oficial da **ascendência** (`assets/builds/<ascendência>.webp`, 1000×1000, círculo com fundo transparente; créditos
 em `NOTICE.md`). Origem: `https://cdn.poe2db.tw/image/Art/2DArt/BaseClassIllustrations/<nome>.webp`, onde o nome varia (`DeadeyeAscendancy`,
 `GemlingAscendancy`, `TacticianAscendancy`, `MartialArtistIllustration`, `DiscipleoftheDjinnAscendancy`, `LichAscendancy`,
 `LichAbyssalAscendancy`, `OracleAscendancy`): conferir o nome exato no HTML da página da ascendência no PoE2DB (procurar por
-"BaseClassIllustrations"). Baixar para uma pasta isolada, conferir que é WebP, guardar em `assets/builds/` e pôr na lista `PICTURES`
-(ver acima). Podem ser trocadas por arte própria da build (campo `image`). Toda imagem da lista vai dentro do executável, então
+"BaseClassIllustrations"). Baixar para uma pasta isolada, conferir que é WebP, encolher, guardar em `assets/builds/` e pôr na lista
+`PICTURES` (ver acima). O PoE2DB entrega 1500×1500; a página da build usa 435 px de altura com o Windows a 100% e 870 a 200%, então
+a imagem vai com 1000×1000, pelo `cwebp` (libwebp), que grava com perda (o `image` do app só grava sem perda, e o arquivo sairia
+maior; ver [OTIMIZACAO.md](../OTIMIZACAO.md), 10/12/2026):
+
+```bash
+cwebp -q 80 -m 6 -sharp_yuv -alpha_q 100 -metadata none -resize 1000 1000 <baixada>.webp -o assets/builds/<ascendência>.webp
+``` Podem ser trocadas por arte própria da build (campo `image`). Toda imagem da lista vai dentro do executável, então
 só entra na lista a que alguma build usa (o teste `toda_imagem_das_builds_esta_embutida` cobra). A `deadeye.webp` fica na pasta,
 fora da lista, até uma build de Deadeye entrar.
 

@@ -467,12 +467,20 @@ mod testes {
 
     /// Várias classes, mágicas e raras: o que a bancada faz, o leitor reconhece, inclusive a base no meio do nome do
     /// item mágico e os modificadores de duas linhas das armaduras.
+    ///
+    /// Cada leitura abre de novo os dados de todas as variantes da classe (as 7 de armadura de corpo, por exemplo), e
+    /// sem otimização isso leva ~0,1 s por item: com 20 por classe, o teste levava 11 s (medido em 10/12/2026). Com
+    /// `ITENS` por classe, o fim confere que algum passou por um modificador de duas linhas, em vez de contar com a
+    /// sorte dos sorteios.
     #[test]
     fn varias_classes_voltam_iguais() {
+        const ITENS: usize = 6;
         let mut rng = Rng::new(99);
+        let mut duas_linhas = 0;
         for slug in ["Rings", "Body_Armours_str_int", "Gloves_dex", "Wands", "Helmets_str_dex"] {
-            for _ in 0..20 {
-                let mut bench = Bench::open(slug, 80).expect("classe");
+            let dados = craft::class_data(slug).expect("classe");
+            for _ in 0..ITENS {
+                let mut bench = Bench::with(dados.clone(), 80);
                 bench.apply(moeda("transmute"), &[], &mut || rng.next_f64()).expect("transmute");
                 let _ = bench.apply(moeda("augment"), &[], &mut || rng.next_f64());
                 let magico = read(&bench.copy_text(), &sem_nomes()).expect("mágico");
@@ -503,8 +511,10 @@ mod testes {
                     let n = raro.item.mods.iter().filter(|m| m.row.gen == lado).count();
                     assert!(n <= 3, "{slug}: lado estourado: {}", bench.copy_text());
                 }
+                duas_linhas += raro.item.mods.iter().filter(|m| m.row.en.contains('\n')).count();
             }
         }
+        assert!(duas_linhas > 0, "nenhum item passou por um modificador de duas linhas: sorteie mais itens");
     }
 
     #[test]

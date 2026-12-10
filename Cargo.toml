@@ -145,3 +145,14 @@ debug = "line-tables-only"
 # uns 2 GB de memória (03/12/2026). O custo: erro dentro de uma dependência aparece sem arquivo e linha no rastro.
 [profile.dev.package."*"]
 debug = false
+
+# Quem abre as imagens WebP compila otimizado mesmo no perfil de teste. Sem otimização, cada teste que abria as 7 imagens
+# das Builds (então com 1500×1500) levava ~11 s, e o das ilustrações dos atos, 4 s; otimizado, ~0,3 s cada (medido no
+# Windows em 10/12/2026, um teste por vez). O custo: as duas compilam um pouco mais devagar, uma vez só. O encolher genérico
+# (`image::imageops::resize`) compilaria dentro do `gde-ui`, sem otimização: por isso o `fit_height` de
+# `crates/gde-ui/src/screens/guides/art.rs` usa o do `DynamicImage`, que vem pronto daqui.
+[profile.dev.package.image]
+opt-level = 3
+
+[profile.dev.package.image-webp]
+opt-level = 3

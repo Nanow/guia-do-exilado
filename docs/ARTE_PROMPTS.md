@@ -11,7 +11,10 @@ entregar as três **e** mudar `scene()` e `bytes()` em `art.rs` (o teste `os_int
 ## Como entregar
 
 - Pasta: `assets/arte/`
-- Formato: **WebP**, de preferência até ~400 KB (as de hoje têm de 90 a 180 KB; tudo isso vai dentro do executável).
+- Formato: **WebP**, de preferência até ~400 KB (as de hoje têm de 55 a 120 KB; tudo isso vai dentro do executável).
+  As de hoje foram regravadas pelo `cwebp` (libwebp) com qualidade 85, em 10/12/2026:
+  `cwebp -q 85 -m 6 -sharp_yuv -metadata none <entregue>.webp -o assets/arte/<nome>.webp`. As capas dos Guias
+  (`assets/guias/`) também.
 - Tamanho: o das de hoje, **1672 × 941** (16:9). Pode gerar em 1920 × 1080 e reduzir para 1672 × 941 antes de entregar.
 - **O app mostra um recorte fixo**: 1400 × 940 px a partir de x = 200 (`backdrop`, em
   `crates/gde-ui/src/screens/campaign/mod.rs`). Saem os 200 px da esquerda e o que passar de 1600 px à direita; o assunto tem

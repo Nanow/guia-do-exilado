@@ -36,6 +36,8 @@ use crate::motion::{self, Look, Pace};
 use crate::theme::{self as tk, Fs, Theme};
 use crate::widgets::{self, Icon, Touch};
 
+mod guide;
+
 /// A largura da coluna da esquerda (o item colado e o que você quer), em pixels do desenho.
 const LEFT_WIDTH: f32 = 400.0;
 /// As colunas de número da tabela das receitas.
@@ -49,19 +51,31 @@ const NEAR_GAP: f64 = 0.15;
 /// O melhor caminho é "longo" acima destes passos em média: a tela avisa antes de o jogador começar.
 const LONG_PATH: f64 = 200.0;
 
-/// Os dois painéis da coluna da direita.
+/// O que a subaba mostra: o plano guiado (o padrão, para quem chega: três passos e um plano só) ou a tela completa,
+/// com as abas Receitas e Melhor caminho.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum View {
     #[default]
+    Guided,
     Recipes,
     Best,
 }
 
+/// Os três passos do plano guiado, na ordem.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Stage {
+    Paste,
+    Targets,
+    Plan,
+}
+
 impl View {
+    /// As abas da tela completa.
     const ALL: [Self; 2] = [Self::Recipes, Self::Best];
 
     const fn label_key(self) -> &'static str {
         match self {
+            Self::Guided => "plan.tab.guided",
             Self::Recipes => "plan.tab.recipes",
             Self::Best => "plan.tab.best",
         }
@@ -124,6 +138,20 @@ pub enum Message {
     Example(String),
     /// Uma conta feita fora da interface voltou (`None` = a thread não rodou).
     Finished(u64, Option<Outcome>),
+    /// Plano guiado: ir a um dos três passos.
+    Stage(Stage),
+    /// Plano guiado: "Aceito arriscar para terminar" (ou voltar ao plano sem risco).
+    Risk(bool),
+    /// Plano guiado: marca ou desmarca um passo como feito (a posição no roteiro).
+    Done(usize),
+    /// Plano guiado, arriscando: o jogador diz o que saiu (0 = deu certo; depois, os "se" do passo, a partir de 1).
+    Outcome(usize),
+    /// Plano guiado: cola um anel de exemplo, para quem ainda não tem item.
+    PasteExample,
+    /// Plano guiado: um tipo da lista por assunto vira alvo, ou deixa de ser (a chave de `craft::mod_type`).
+    Pick(String),
+    /// Plano guiado: marca um material que destrava um alvo e refaz a conta (o nome em inglês).
+    Unlock(String),
 }
 
 /// O que uma conta fora da interface devolve.
@@ -240,6 +268,14 @@ pub struct Planner {
     note: Option<&'static str>,
     /// Modo captura (`GDE_SECTION=planner-calc`): calcular quando as cotações chegarem e abrir a primeira receita.
     demo: bool,
+    /// Plano guiado: o passo que o jogador pediu para ver (`None` = o que o estado pede; [`Planner::stage`]).
+    stage: Option<Stage>,
+    /// Plano guiado: o jogador aceitou arriscar para terminar.
+    risk: bool,
+    /// Plano guiado: os passos do roteiro marcados como feitos (as posições). Vale até a próxima conta.
+    done: Vec<usize>,
+    /// Plano guiado, arriscando: o que o jogador disse que saiu no passo de agora ([`Message::Outcome`]).
+    outcome: Option<usize>,
 }
 
 /// A chave de uma receita na tela (a ordem muda enquanto as contas chegam).
@@ -277,7 +313,14 @@ impl Planner {
     pub fn update(&mut self, message: Message, view: GameView<'_>, prices: Option<&CraftPrices>) -> Act {
         match message {
             Message::Paste => return Act::Paste,
-            Message::Pasted(text) => self.paste(text, view),
+            Message::Pasted(text) => {
+                // No plano guiado com uma conta feita, colar de novo um item da mesma classe continua o plano dali.
+                let again = self.view == View::Guided && self.plan.is_some();
+                self.paste(text, view);
+                if again && self.can_calc() {
+                    return self.calc(prices);
+                }
+            }
             Message::ToggleStart => self.start_closed = !self.start_closed,
             Message::ToggleMod(index) => self.toggle_mod(index),
             Message::Tier(index, tier) => {
@@ -337,6 +380,40 @@ impl Planner {
             }
             Message::Example(key) => return self.example(&key),
             Message::Finished(gen, out) => return self.finished(gen, out),
+            Message::Stage(stage) => self.stage = Some(stage),
+            Message::Risk(on) => {
+                self.risk = on;
+                self.outcome = None;
+            }
+            Message::Done(step) => match self.done.iter().position(|d| *d == step) {
+                Some(at) => {
+                    self.done.remove(at);
+                }
+                None => self.done.push(step),
+            },
+            Message::Outcome(which) => self.outcome = (self.outcome != Some(which)).then_some(which),
+            Message::PasteExample => self.paste_example(view),
+            Message::Pick(kind) => {
+                match self.targets.iter().position(|t| t.kind == kind) {
+                    Some(at) => {
+                        self.targets.remove(at);
+                    }
+                    None => self.targets.push(Target::new(kind, None)),
+                }
+                self.targets_changed();
+            }
+            Message::Unlock(name) => {
+                if !self.material_on(&name) {
+                    let name = name.to_lowercase();
+                    match self.flipped.iter().position(|n| *n == name) {
+                        Some(at) => {
+                            self.flipped.remove(at);
+                        }
+                        None => self.flipped.push(name),
+                    }
+                }
+                return self.calc(prices);
+            }
         }
         Act::None
     }
@@ -366,17 +443,24 @@ impl Planner {
         }
     }
 
-    /// O item colado vira o ponto de partida: os alvos e as contas de antes saem.
+    /// O item colado vira o ponto de partida: as contas de antes saem. Os alvos também, menos quando o item é da mesma
+    /// classe do anterior: aí ficam os que ele ainda pode ter (é o "cole de novo" depois de um passo do plano).
     fn take(&mut self, pasted: Pasted) {
         if let Some(run) = self.run.take() {
             run.cancel.store(true, Ordering::Relaxed);
         }
+        let same = self.pasted.as_ref().is_some_and(|old| old.item.slug == pasted.item.slug);
+        let kept = if same { std::mem::take(&mut self.targets) } else { Vec::new() };
         self.tiers = craft::tier_map(&pasted.data);
         self.options = craft_plan::target_options(&pasted.data, pasted.item.ilvl);
         self.pasted = Some(pasted);
         self.paste_error = None;
         self.start_closed = false;
-        self.targets.clear();
+        let fits = |target: &Target| {
+            self.options.iter().any(|o| o.kind == target.kind)
+                || self.pasted.as_ref().is_some_and(|p| p.item.mods.iter().any(|m| craft::mod_type(&m.row) == target.kind))
+        };
+        self.targets = kept.into_iter().filter(fits).collect();
         self.refresh_materials();
         self.query.clear();
         self.plan = None;
@@ -386,6 +470,17 @@ impl Planner {
         self.open = None;
         self.stale = false;
         self.note = None;
+        self.stage = None;
+        self.done.clear();
+        self.outcome = None;
+    }
+
+    /// O anel de exemplo do plano guiado: uma base branca, copiada como o jogo copia, para quem ainda não tem item.
+    fn paste_example(&mut self, view: GameView<'_>) {
+        let Some(data) = craft::class_data("Rings") else { return };
+        let mut bench = Bench::with(data, gde_core::craft::bench::DEFAULT_ILVL);
+        bench.pick_base("Ruby Ring");
+        self.paste(Some(bench.copy_text()), view);
     }
 
     /// O nível de risco do melhor caminho mostrado.
@@ -409,11 +504,15 @@ impl Planner {
             self.refresh_materials();
         }
         self.materials_open = true;
-        if best {
-            self.view = View::Best;
-        }
+        self.view = if best { View::Best } else { View::Recipes };
         // A conta espera as cotações do poe.ninja, que a aba pede ao abrir ([`Planner::wants_demo_calc`]).
         self.demo = calc;
+    }
+
+    /// Só para a captura de tela: mostra o plano guiado (com `risk`, o "Aceito arriscar") no lugar da tela completa.
+    pub fn demo_guide(&mut self, risk: bool) {
+        self.view = View::Guided;
+        self.risk = risk;
     }
 
     /// A captura pediu a conta e ela ainda não foi feita: a tela do Craft chama quando as cotações chegam.
@@ -514,6 +613,9 @@ impl Planner {
         self.open = None;
         self.stale = false;
         self.note = None;
+        self.stage = None;
+        self.done.clear();
+        self.outcome = None;
         if plan.already_done() {
             self.plan = None;
             self.note = Some("plan.alreadyDone");
@@ -622,22 +724,41 @@ impl Planner {
         if theme.room() >= 0.97 {
             title = title.push(text(dict.t("plan.intro")).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(tk::MUTED));
         }
-        let head = container(title).padding(Padding {
+        // À direita do título: os três passos (no plano guiado) e a troca entre o plano guiado e a tela completa.
+        let guided = self.view == View::Guided;
+        let switch = widgets::filter_pills(
+            theme,
+            vec![
+                (dict.t("plan.tab.guided"), Up::Plan(Message::View(View::Guided))),
+                (dict.t("plan.tab.all"), Up::Plan(Message::View(View::Recipes))),
+            ],
+            Some(usize::from(!guided)),
+        );
+        let mut tools = Row::new().spacing(theme.px(16.0)).align_y(iced::Alignment::Center);
+        if guided {
+            tools = tools.push(self.stepper(theme, dict));
+        }
+        let top = row![container(title).width(Length::Fill), tools.push(switch)].spacing(theme.px(16.0)).align_y(iced::Alignment::End);
+        let head = container(top).padding(Padding {
             top: theme.px(10.0),
             right: theme.px(super::SIDE),
             bottom: theme.px(12.0),
             left: theme.px(super::LEFT),
         });
-        let left = scrollable(
-            column![self.start_panel(theme, dict, view), self.targets_panel(theme, dict, pace, view, prices, unit)]
-                .spacing(theme.px(16.0))
-                .padding(Padding { right: theme.px(10.0), ..Padding::ZERO }),
-        )
-        .direction(widgets::slim_bar())
-        .style(widgets::slim_rail)
-        .width(Length::Fixed(theme.px(LEFT_WIDTH)))
-        .height(Length::Fill);
-        let body = row![left, self.results_panel(theme, dict, pace, view, prices, unit)].spacing(theme.px(16.0)).height(Length::Fill);
+        let body: Element<'a, Up> = if guided {
+            self.guide(theme, dict, pace, view, prices, unit)
+        } else {
+            let left = scrollable(
+                column![self.start_panel(theme, dict, view), self.targets_panel(theme, dict, pace, view, prices, unit)]
+                    .spacing(theme.px(16.0))
+                    .padding(Padding { right: theme.px(10.0), ..Padding::ZERO }),
+            )
+            .direction(widgets::slim_bar())
+            .style(widgets::slim_rail)
+            .width(Length::Fixed(theme.px(LEFT_WIDTH)))
+            .height(Length::Fill);
+            row![left, self.results_panel(theme, dict, pace, view, prices, unit)].spacing(theme.px(16.0)).height(Length::Fill).into()
+        };
         column![
             head,
             widgets::hairline(tk::with_alpha(tk::LINE, 0.7)),
@@ -891,7 +1012,27 @@ impl Planner {
         }
         parts = parts.push(container(body).padding(Padding { top: theme.px(4.0), right: theme.px(16.0), bottom: theme.px(14.0), left: theme.px(16.0) }));
 
-        // O preço da base (opcional) e o Calcular.
+        let foot = self.calc_foot(theme, dict, pace, view, prices, unit, dict.t("plan.calc"));
+        parts = parts
+            .push(widgets::hairline(tk::LINE))
+            .push(container(foot).padding(Padding::from([theme.px(14.0), theme.px(16.0)])));
+        card(parts)
+    }
+
+    /// O pé do painel dos alvos: os "Materiais na conta", o preço da base (opcional) e o botão que faz a conta (ou o
+    /// andamento dela, com o Cancelar). `label` é o nome do botão: "Calcular" na tela completa, "Montar o plano" no
+    /// plano guiado.
+    #[expect(clippy::too_many_arguments, reason = "os mesmos da vista, mais o nome do botão")]
+    fn calc_foot<'a>(
+        &'a self,
+        theme: Theme,
+        dict: Dictionary,
+        pace: Pace,
+        view: GameView<'_>,
+        prices: Option<&CraftPrices>,
+        unit: Unit,
+        label: String,
+    ) -> Column<'a, Up> {
         let orb = orb_word(view, "Exalted Orb");
         let price = row![
             container(widgets::field(theme, &dict.t("plan.basePlaceholder"), &self.base_text, |v| Up::Plan(Message::BasePrice(v))))
@@ -925,12 +1066,9 @@ impl Planner {
             );
         } else {
             let calc = self.can_calc().then_some(Up::Plan(Message::Calc));
-            foot = foot.push(widgets::forge_btn(theme, pace, dict.t("plan.calc"), Icon::Play, calc));
+            foot = foot.push(widgets::forge_btn(theme, pace, label, Icon::Play, calc));
         }
-        parts = parts
-            .push(widgets::hairline(tk::LINE))
-            .push(container(foot).padding(Padding::from([theme.px(14.0), theme.px(16.0)])));
-        card(parts)
+        foot
     }
 
     /// O texto de um alvo: o do tipo, com `#` no lugar dos números.
@@ -1138,7 +1276,7 @@ impl Planner {
         let selected = View::ALL.iter().position(|pane| *pane == self.view);
         let marker: Element<'a, Up> = motion::marker(pace, Look::Line, selected, tabs).into();
         let side = match self.view {
-            View::Recipes => self.results.iter().map(|r| r.runs).max().map(|n| dict.tp("plan.simulated", &[("n", &n.to_string())])),
+            View::Guided | View::Recipes => self.results.iter().map(|r| r.runs).max().map(|n| dict.tp("plan.simulated", &[("n", &n.to_string())])),
             View::Best => self.best_of(self.level()).and_then(|b| b.as_ref().ok()).and_then(|b| b.measured.as_ref()).map(|m| {
                 dict.tp("plan.best.found", &[("n", &m.runs.to_string())])
             }),
@@ -1148,7 +1286,7 @@ impl Planner {
             .align_y(iced::Alignment::Center)
             .height(Length::Fill);
         let body = match self.view {
-            View::Recipes => self.recipes_view(theme, dict, view, prices, unit),
+            View::Guided | View::Recipes => self.recipes_view(theme, dict, view, prices, unit),
             View::Best => self.best_view(theme, dict, view, prices, unit),
         };
         let body = motion::reveal(pace, motion::key(self.view.label_key()), body).rise(theme.px(10.0)).veil(tk::PANEL);
@@ -1295,6 +1433,12 @@ impl Planner {
             table = table.push(self.recipe_row(theme, dict, view, &money, rank, result)).push(widgets::hairline(tk::LINE));
         }
         page = page.push(table);
+        // Como ler os números, numa frase por coluna.
+        let mut legend = Column::new().spacing(theme.px(3.0)).push(eyebrow(theme, dict.t("plan.legend.title"), tk::MUTED));
+        for key in ["plan.legend.reach", "plan.legend.steps", "plan.legend.p90", "plan.legend.cost"] {
+            legend = legend.push(note(theme, dict.t(key), tk::MUTED));
+        }
+        page = page.push(legend);
         if !self.outs.is_empty() {
             page = page.push(self.outs_view(theme, dict));
         }
@@ -2283,6 +2427,69 @@ mod testes {
         let alchemy = craft::currency("alchemy").expect("alchemy");
         bench.apply(alchemy, &[], &mut || rng.next_f64()).expect("alchemy");
         bench.copy_text()
+    }
+
+    fn anel() -> String {
+        let mut bench = Bench::open("Rings", 82).expect("anel");
+        bench.pick_base("Ruby Ring");
+        bench.copy_text()
+    }
+
+    /// O plano guiado: os três passos seguem o estado, o anel de exemplo entra pelo mesmo leitor do Colar, a lista por
+    /// assunto pede e deixa de pedir um tipo, e colar de novo um item da mesma classe guarda os alvos e continua o plano.
+    #[test]
+    fn o_plano_guiado_segue_os_tres_passos() {
+        com_dados(|view| {
+            let mut planner = Planner::default();
+            assert_eq!((planner.view, planner.stage()), (View::Guided, Stage::Paste), "a subaba abre no plano guiado");
+            let _ = planner.update(Message::PasteExample, view, None);
+            let item = &planner.pasted.as_ref().expect("o anel de exemplo").item;
+            assert_eq!((item.base.name.as_str(), item.rarity), ("Ruby Ring", Rarity::Normal));
+            assert_eq!(planner.stage(), Stage::Targets);
+            // Por assunto: a vida é do primeiro assunto; a resistência, do segundo (e não do dano, apesar da tag elemental).
+            let tipo = |fam: &str| planner.options.iter().find(|o| o.fam == fam).expect("o tipo").clone();
+            let (vida, frio) = (tipo("IncreasedLife"), tipo("ColdResistance"));
+            assert_eq!((guide::subject_of(&vida.best), guide::subject_of(&frio.best)), (Some(0), Some(1)));
+            let _ = planner.update(Message::Pick(vida.kind.clone()), view, None);
+            let _ = planner.update(Message::Pick(frio.kind.clone()), view, None);
+            assert_eq!(planner.targets.len(), 2);
+            let _ = planner.update(Message::Pick(frio.kind.clone()), view, None);
+            assert_eq!(planner.targets.len(), 1, "o segundo clique deixa de pedir");
+            let _ = planner.update(Message::Pick(frio.kind), view, None);
+            // A conta leva ao passo 3; dá para voltar ao 2 e ir de novo ao 3, mas não a um passo que ainda não existe.
+            assert!(matches!(planner.update(Message::Calc, view, None), Act::Work(_)));
+            assert_eq!(planner.stage(), Stage::Plan);
+            let _ = planner.update(Message::Stage(Stage::Targets), view, None);
+            assert_eq!(planner.stage(), Stage::Targets);
+            let _ = planner.update(Message::Stage(Stage::Plan), view, None);
+            assert_eq!(planner.stage(), Stage::Plan);
+            // Marcar um passo, aceitar o risco e dizer o que saiu: cada um liga e desliga.
+            let _ = planner.update(Message::Done(1), view, None);
+            assert_eq!(planner.done, [1]);
+            let _ = planner.update(Message::Done(1), view, None);
+            assert!(planner.done.is_empty());
+            let _ = planner.update(Message::Risk(true), view, None);
+            let _ = planner.update(Message::Outcome(2), view, None);
+            assert_eq!((planner.risk, planner.outcome), (true, Some(2)));
+            let _ = planner.update(Message::Outcome(2), view, None);
+            assert_eq!(planner.outcome, None);
+            // "Tenho: refazer o plano" marca o material que começa desmarcado e pede a conta de novo.
+            let _ = planner.update(Message::Cancel, view, None);
+            assert!(!planner.material_on("Omen of Light"));
+            assert!(matches!(planner.update(Message::Unlock("Omen of Light".to_owned()), view, None), Act::Work(_)));
+            assert!(planner.material_on("Omen of Light"));
+            // Colar de novo um anel guarda os alvos e, com a conta feita, continua o plano dali.
+            assert!(matches!(planner.update(Message::Pasted(Some(anel())), view, None), Act::Work(_)), "colar de novo refaz o plano");
+            assert_eq!((planner.targets.len(), planner.stage()), (2, Stage::Plan));
+            // Outra classe de item: os alvos saem, e o passo volta a ser o 2.
+            let _ = planner.update(Message::Pasted(Some(arco_raro())), view, None);
+            assert!(planner.targets.is_empty());
+            assert_eq!(planner.stage(), Stage::Targets);
+            // Na tela completa, colar não dispara conta nenhuma.
+            let _ = planner.update(Message::View(View::Recipes), view, None);
+            let _ = planner.update(Message::ToggleMod(0), view, None);
+            assert!(matches!(planner.update(Message::Pasted(Some(arco_raro())), view, None), Act::None));
+        });
     }
 
     fn com_dados<T>(f: impl FnOnce(GameView<'_>) -> T) -> T {

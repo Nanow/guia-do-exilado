@@ -466,8 +466,10 @@ fn base_name(view: GameView<'_>, en: &str, pt: &str) -> String {
 }
 
 impl State {
-    /// O estado de partida. `GDE_SECTION` abre o Planejador (`planner`), já com um arco raro colado e dois alvos
-    /// (`planner-item`), com as contas (`planner-calc`) ou com elas e o melhor caminho à vista (`planner-best`). As contas
+    /// O estado de partida. `GDE_SECTION` abre o Planejador (`planner`: o plano guiado, antes de colar), já com um arco
+    /// raro colado e dois alvos (`planner-item`), com as contas (`planner-calc`) ou com elas e o melhor caminho à vista
+    /// (`planner-best`), sempre na tela completa. O plano guiado com o item colado: `planner-targets` (o passo 2),
+    /// `planner-guide` (o plano) e `planner-risk` (o plano que arrisca). As contas
     /// começam quando as cotações do poe.ninja chegam e levam alguns segundos: capturar com um `GDE_SNAPSHOT_FRAME` alto.
     /// Só serve ao modo captura.
     pub fn from_env() -> Self {
@@ -487,7 +489,10 @@ impl State {
             Some(bench.copy_text())
         });
         if let Some(text) = text {
-            state.planner.demo(&text, wanted != "planner-item", wanted == "planner-best");
+            state.planner.demo(&text, wanted != "planner-item" && wanted != "planner-targets", wanted == "planner-best");
+            if matches!(wanted.as_str(), "planner-targets" | "planner-guide" | "planner-risk") {
+                state.planner.demo_guide(wanted == "planner-risk");
+            }
         }
         state
     }
@@ -2092,8 +2097,17 @@ mod testes {
         manda(&mut state, conta_curta(job));
         manda(&mut state, Message::Plan(planner::Message::Cancel));
         for (lang, names) in [(UiLang::PtBr, GameNames::Pt), (UiLang::En, GameNames::En), (UiLang::PtBr, GameNames::En)] {
-            for pane in [planner::View::Recipes, planner::View::Best] {
+            for pane in [planner::View::Guided, planner::View::Recipes, planner::View::Best] {
                 manda(&mut state, Message::Plan(planner::Message::View(pane)));
+                let _ = state.view(cena(lang, names));
+            }
+            // O plano guiado: o plano que arrisca e os passos anteriores, a que o jogador pode voltar.
+            manda(&mut state, Message::Plan(planner::Message::View(planner::View::Guided)));
+            manda(&mut state, Message::Plan(planner::Message::Risk(true)));
+            let _ = state.view(cena(lang, names));
+            manda(&mut state, Message::Plan(planner::Message::Risk(false)));
+            for stage in [planner::Stage::Targets, planner::Stage::Paste, planner::Stage::Plan] {
+                manda(&mut state, Message::Plan(planner::Message::Stage(stage)));
                 let _ = state.view(cena(lang, names));
             }
         }

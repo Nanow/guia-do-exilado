@@ -72,6 +72,12 @@ Exalted. O plano e as medições: [../PLANO_CORRECAO_CRAFT.md](../PLANO_CORRECAO
   83 ela para no meio...") e o que fazer quando ela para. No melhor caminho, cada "se" diz o que fazer, jogar fora um
   item com alvo vem em vermelho e com todas as letras, e o caminho de mais de 200 passos em média ganha um aviso.
   Saíram os plurais errados ("1 usos", "1 passos").
+- **Plano guiado** (11/12/2026): o Planejador passa a abrir num passo a passo para quem chega, com três passos
+  sempre à vista. "Cole o item" explica o Ctrl+C e tem um anel de exemplo. "Diga o que quer" mostra os modificadores
+  por assunto e os lugares de prefixo e de sufixo do item. "Siga o plano" mostra um plano só, com passos que se
+  marcam, a escolha "Sem arriscar o item" ou "Aceito arriscar para terminar" e, quando falta caminho seguro, as três
+  saídas lado a lado. A tela de antes continua inteira em "Todas as receitas", agora com uma legenda dos números.
+  Colar de novo um item da mesma classe guarda os alvos e, no plano guiado, continua o plano de onde o item ficou.
 
 Nada disto foi usado dentro do jogo. Do plano faltam a revelação pelos pesos, o Fracturing na receita e a reimportação
 dos dados da 1.0 (em 11/12/2026, antes de o jogo abrir, o PoE2DB ainda tinha as tabelas antigas). Os presságios de

@@ -90,6 +90,37 @@ função a mais, com o seu próprio item (o colado), sem seletor de tipo, base e
 mantenedor: [../ESTUDO_PLANEJADOR_CRAFT.md](../ESTUDO_PLANEJADOR_CRAFT.md). **Nada disto foi usado dentro do jogo**; na
 tela, só pelos testes e pelo modo captura (abaixo).
 
+**Desde 11/12/2026 a subaba abre no plano guiado**, pensado para quem chega (o canvas "Craft — Planejador para quem é
+novo"; a tela em `crates/gde-ui/src/screens/craft/planner/guide.rs`). No cabeçalho, ao lado do título, a troca **Plano
+guiado / Todas as receitas**: a tela completa, descrita mais abaixo, continua inteira em "Todas as receitas", e a
+escolha vale até fechar o app. O plano guiado não tem conta própria: mostra as mesmas contas de outro jeito.
+
+- **Três passos sempre à vista** (as pílulas "1 · Cole o item", "2 · Diga o que quer", "3 · Siga o plano"): o de
+  agora aceso, os que já passaram com o visto, e um clique volta a um passo que já tem o que mostrar. Sem item, o
+  passo é o 1; com item e sem conta, o 2; com conta feita ou rodando, o 3.
+- **1 · Cole o item:** os três passos em palavras, o Ctrl+C do jogo, o botão Colar e "Veja com um anel de exemplo"
+  (uma Ruby Ring branca, copiada pela bancada como o jogo copia). Embaixo, o que dá para colar, a dica do Ctrl+Alt+C e
+  o que o app lê.
+- **2 · Diga o que quer:** à esquerda, "Seu item" com os **lugares** de prefixo e de sufixo (o que o item tem, com um
+  clique para pedir; o que foi pedido e falta; o que está livre) e a checagem. À direita, os modificadores que o item
+  pode ter **por assunto** (vida e mana, resistências, atributos, defesas, crítico e velocidade, lacaios e gemas,
+  dano), tirados das tags do jogo que os dados já trazem (`SUBJECTS`; até 8 por assunto, o resto pela busca), a busca
+  de sempre, o **tier em palavras** ("Com que força?") e os materiais, o preço da base e o botão "Montar o plano",
+  que é o Calcular.
+- **3 · Siga o plano**, com a escolha "Sem arriscar o item" / "Aceito arriscar para terminar":
+  - *sem arriscar* é o roteiro da receita por vaga: cada passo num cartão, com o material, **Para quê**, **Chance**
+    e **Se não vier**, uma pílula ("dá certo sempre", "repete sem perder nada", "uma tentativa só", "depende de
+    sorte") e um visto para marcar como feito (o passo que dá um alvo só marca o lugar dele em "Seu item"; a marca
+    vale até a próxima conta). O que ficou sem caminho seguro ganha as **três saídas lado a lado**: parar, tentar de
+    novo sem risco (os materiais desmarcados que destravam, com o preço e o botão "Tenho: refazer o plano", que
+    marca o material e refaz a conta) ou arriscar (com os passos e os modificadores perdidos em média);
+  - *arriscando* é o melhor caminho que poupa o item: o **passo de agora** em destaque, com o risco, e as saídas
+    dele como botões com a chance de cada uma. O jogador clica no que saiu e vê o próximo passo; a saída que joga
+    fora um item com alvo vem em vermelho. Embaixo, "o caminho inteiro".
+- **Colar de novo continua o plano:** colar um item da mesma classe guarda os alvos que ele ainda pode ter (antes,
+  todo Colar zerava os alvos) e, no plano guiado com conta feita, refaz a conta na hora. É o "cole de novo" depois
+  de uma aposta.
+
 **Desde 10/12/2026 o Planejador não aposta** ([../PLANO_CORRECAO_CRAFT.md](../PLANO_CORRECAO_CRAFT.md), Fases 0 e 1). Até
 então as receitas, quando o Exalted errava, usavam Annulment ao acaso, que tira um modificador bom tantas vezes quanto o
 ruim: de 40 a 12.000 Annulment por item nos casos medidos. O que mudou:
@@ -263,8 +294,10 @@ ruim: de 40 a 12.000 Annulment por item nos casos medidos. O que mudou:
    craft recomeça numa base nova, a bancada mostra só a última base (o histórico e o gasto recomeçam com ela).
 
 Os textos seguem as duas línguas e os nomes do jogo seguem o idioma do jogo, como a bancada. Para ver sem o jogo:
-`GDE_TAB=craft` com `GDE_SECTION=planner` (vazio), `planner-item` (um arco raro colado e dois alvos), `planner-calc` (com as
-contas) ou `planner-best` (com o melhor caminho à vista), com a lista "Materiais na conta" aberta. As contas começam
+`GDE_TAB=craft` com `GDE_SECTION=planner` (o plano guiado antes de colar), `planner-targets` (o passo 2, com um arco
+raro colado e dois alvos), `planner-guide` (o plano sem risco) e `planner-risk` (o plano que arrisca); na tela
+completa, `planner-item` (o arco colado e dois alvos), `planner-calc` (com as contas) ou `planner-best` (com o melhor
+caminho à vista), com a lista "Materiais na conta" aberta. As contas começam
 quando as cotações do poe.ninja chegam: use
 um `GDE_SNAPSHOT_FRAME` alto (4200, cerca de 70 s, bastou em 08/12/2026).
 
@@ -555,6 +588,7 @@ Texto novo na tela tem de cumprir os testes dos dicionários: a mesma chave nos 
 
 | `crates/gde-core/src/craft/optimizer.rs` | Planejador, Etapa 2: o melhor caminho (a conta em blocos, com o recomeço como um número só) e a conferência pela simulação |
 | `crates/gde-ui/src/screens/craft/planner.rs` | A subaba Planejador; o Colar e as contas fora da interface ficam em `craft_action` (`app/update.rs`) |
+| `crates/gde-ui/src/screens/craft/planner/guide.rs` | O plano guiado (a vista padrão): os três passos, os lugares do item, os assuntos, o plano sem risco com as saídas e o plano que arrisca |
 | `crates/gde-ui/src/screens/craft/` | A tela: `mod.rs` (estado, cabeçalho, rodapé), `materials.rs`, `item_card.rs`, `pool.rs`, `odds.rs`, `history.rs` (a aba Histórico) |
 | `crates/gde-ui/src/app/` | O pedido das cotações (`craft_prices`, em `mod.rs`) e as teclas Esc e Ctrl+Z (`update.rs`) |
 | `crates/gde-ui/examples/craft.rs` | Capturas da bancada em PNG, sem janela e sem rede |

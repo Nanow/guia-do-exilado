@@ -24,7 +24,7 @@ use gde_net::batch::{self, Watch};
 use gde_net::{NetError, NetErrorKind, TradeApi};
 use gde_pob::{Code, Failure};
 
-use crate::comparator::{english_text, Motor, Problem};
+use crate::comparator::{english_text, Motor, Problem, WeightsAsk};
 
 /// O que buscar.
 #[derive(Clone)]
@@ -192,12 +192,12 @@ pub fn run(motor: &Motor, request: Request, shared: &Shared, sleep: &dyn Fn(Dura
     let mut filters = filters;
     let result = (|| {
         shared.step(Step::Weights);
-        let (weights, requirements) = motor
-            .session(&program, &build, main, |client, session| {
-                let weights = client.trade_query(&slot, item.as_deref(), &weights, options)?;
-                Ok((weights, session.summary.and_then(requirements_of)))
-            })
+        // Guardados no motor: buscar de novo o mesmo slot (outro preço, outra página) não refaz a conta.
+        let ask = WeightsAsk { slot, item, weights, options };
+        let (weights, summary) = motor
+            .trade_weights(&program, &build, main, &ask)
             .map_err(|failure| SearchProblem::Motor(Problem::Failed(failure)))?;
+        let requirements = summary.as_ref().and_then(requirements_of);
         if wearable && filters.requirements.is_none() {
             filters.requirements = requirements;
         }
@@ -315,8 +315,9 @@ fn currency(api: &dyn TradeApi, league: &str) -> CurrencyValues {
     }
 }
 
-/// Cada anúncio no slot, um por vez (o motor fica livre entre um e outro). O PoB2 que não lê um item deixa o candidato
-/// sem veredito; o motor que cai encerra a simulação.
+/// Cada anúncio no slot, um por vez (o motor fica livre entre um e outro), e só nele: o PoB2 não calcula os outros slots
+/// onde o item cabe (o outro anel, as outras joias). O PoB2 que não lê um item deixa o candidato sem veredito; o motor que
+/// cai encerra a simulação.
 fn simulate(
     motor: &Motor,
     (program, build, main): (&std::path::Path, &std::path::Path, Option<u32>),
@@ -332,7 +333,7 @@ fn simulate(
             return (out, None, true);
         }
         let Some(listing) = listing_from_fetch(result, Some(category)) else { continue };
-        let verdict = motor.session(program, build, main, |client, _| client.evaluate(&listing.item_text));
+        let verdict = motor.session(program, build, main, |client, _| client.evaluate_in(&listing.item_text, Some(slot)));
         let verdict = match verdict {
             Ok(comparison) => pob_verdict::judge(&comparison).slots.into_iter().find(|v| v.slot == slot),
             Err(failure) if worker_down(failure.code) => {

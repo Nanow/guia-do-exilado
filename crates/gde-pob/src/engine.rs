@@ -172,6 +172,12 @@ impl Engine {
 
     /// Compara um item copiado (em inglês) com a build carregada, em cada slot onde ele cabe.
     pub fn evaluate(&mut self, item: &str) -> Result<Comparison, Failure> {
+        self.evaluate_in(item, None)
+    }
+
+    /// Como [`Engine::evaluate`], mas, com `slot` (`Ring 1`, `Weapon 1 Swap`), só nesse slot: a busca de upgrades compara
+    /// cada anúncio só no slot da busca. Item que não cabe nele volta sem slots, como o que não cabe em nenhum.
+    pub fn evaluate_in(&mut self, item: &str, slot: Option<&str>) -> Result<Comparison, Failure> {
         if self.build.is_none() {
             return Err(Failure::new(Code::NoBuildLoaded, "nenhuma build carregada"));
         }
@@ -180,8 +186,9 @@ impl Engine {
         }
         let text = item.replace("\r\n", "\n");
         let evaluate: Function = self.global("gde_evaluate")?;
+        let only = slot.map(str::trim).filter(|slot| !slot.is_empty());
         let (value, code, message): (Value, Option<String>, Option<String>) =
-            evaluate.call(text).map_err(|err| lua_failure(Code::CalcFailed, &err))?;
+            evaluate.call((text, only)).map_err(|err| lua_failure(Code::CalcFailed, &err))?;
         let Value::Table(table) = value else {
             let code = match code.as_deref() {
                 Some("ITEM_PARSE_FAILED") => Code::ItemParseFailed,
@@ -727,10 +734,20 @@ pub(crate) mod tests {
         assert!(!elmo.before.player.contains_key("Evasion"), "infinito fica de fora");
 
         let anel = "Item Class: Rings\r\nRarity: Magic\r\nAnel Teste\r\nGold Ring\r\n--------\r\n+30 to maximum Life\r\n";
-        let anel = engine.evaluate(anel).unwrap();
+        let texto_anel = anel;
+        let anel = engine.evaluate(texto_anel).unwrap();
         let nomes: Vec<(&str, Option<&str>)> = anel.slots.iter().map(|s| (s.slot.as_str(), s.replacing.as_deref())).collect();
         assert_eq!(nomes, vec![("Ring 1", None), ("Ring 2", None)], "o slot escondido e o da outra arma ficam de fora");
         assert_eq!(anel.delta(&anel.slots[0], "Life", false), Some(30.0));
+
+        // A busca de upgrades pede um slot só.
+        let so_um = engine.evaluate_in(texto_anel, Some(" Ring 2 ")).unwrap();
+        assert_eq!(so_um.slots.iter().map(|s| s.slot.as_str()).collect::<Vec<_>>(), ["Ring 2"]);
+        assert_eq!(so_um.slots[0].after, anel.slots[1].after, "a mesma conta de quando vinha junto com o Ring 1");
+        assert_eq!(so_um.before, anel.before);
+        assert!(engine.evaluate_in(texto_anel, Some("Helmet")).unwrap().slots.is_empty(), "não cabe no slot pedido");
+        assert!(engine.evaluate_in(texto_anel, Some("Ring 3")).unwrap().slots.is_empty(), "o slot escondido continua fora");
+        assert_eq!(engine.evaluate_in(texto_anel, Some("")).unwrap().slots.len(), 2, "slot vazio é como nenhum");
     }
 
     #[test]
@@ -777,6 +794,13 @@ pub(crate) mod tests {
                     +80 to maximum Life\n+30% to Fire Resistance\n";
         let comparacao = engine.evaluate(anel).unwrap();
         assert!(comparacao.slots.iter().any(|s| s.slot.starts_with("Ring")), "{comparacao:?}");
+        // Num slot só (a busca de upgrades), a mesma conta de quando vinha junto com os outros.
+        for slot in &comparacao.slots {
+            let so_um = engine.evaluate_in(anel, Some(&slot.slot)).unwrap();
+            assert_eq!(so_um.slots.len(), 1, "{}", slot.slot);
+            assert_eq!(so_um.slots[0].after, slot.after, "{}", slot.slot);
+            assert_eq!(so_um.before, comparacao.before);
+        }
         println!("{} {} {} · cerca recusou {}", agora.class, agora.ascendancy, agora.level, engine.denied());
     }
 

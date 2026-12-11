@@ -34,12 +34,16 @@ pub enum Call {
     /// `main` é a habilidade principal escolhida no Guia (o grupo de gemas, a partir de 1), posta só na memória antes da
     /// conta; `None`, a que a build trouxe. Vai em todo pedido com a build, para valer também depois de o processo fechar e
     /// abrir de novo.
+    ///
+    /// Com `slot` (`Ring 1`), o item só é comparado nesse slot (a busca de upgrades); sem ele, em todos onde cabe.
     Evaluate {
         item: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         build: Option<PathBuf>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         main: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        slot: Option<String>,
     },
     /// Os pesos da busca de upgrades para um slot da build (`Helmet`, `Ring 1`), pela conta do gerador de busca do PoB2.
     /// Com `item` (o texto do Ctrl+C do jogo, em inglês), o item fica no slot só na memória, durante a conta. `weights`
@@ -223,7 +227,10 @@ mod tests {
 
     #[test]
     fn o_pedido_e_uma_linha_com_id_metodo_e_parametros() {
-        let pedido = Request { id: 7, call: Call::Evaluate { item: "Rarity: Rare".into(), build: Some("/b.xml".into()), main: None } };
+        let pedido = Request {
+            id: 7,
+            call: Call::Evaluate { item: "Rarity: Rare".into(), build: Some("/b.xml".into()), main: None, slot: None },
+        };
         let texto = serde_json::to_string(&pedido).unwrap();
         assert!(!texto.contains('\n'), "uma linha só");
         assert_eq!(
@@ -234,7 +241,14 @@ mod tests {
         let ping = serde_json::from_str::<Request>(r#"{"id":1,"method":"ping"}"#).unwrap();
         assert_eq!(ping.call, Call::Ping, "sem parâmetros");
         let sem_build = serde_json::from_str::<Request>(r#"{"id":2,"method":"evaluate","params":{"item":"x"}}"#).unwrap();
-        assert_eq!(sem_build.call, Call::Evaluate { item: "x".into(), build: None, main: None });
+        assert_eq!(sem_build.call, Call::Evaluate { item: "x".into(), build: None, main: None, slot: None });
+        let num_slot =
+            serde_json::from_str::<Request>(r#"{"id":3,"method":"evaluate","params":{"item":"x","slot":"Ring 1"}}"#).unwrap();
+        assert_eq!(
+            num_slot.call,
+            Call::Evaluate { item: "x".into(), build: None, main: None, slot: Some("Ring 1".into()) },
+            "a busca de upgrades pede um slot só"
+        );
         let busca = Request {
             id: 8,
             call: Call::TradeQuery {

@@ -1,6 +1,6 @@
 # Otimização (memória, processador, placa de vídeo e tamanho)
 
-Última revisão: 10/12/2026, a primeira rodada no Windows (0.9.8) e as melhorias que saíram dela; as anteriores foram só no Linux. Objetivo: o Guia ser leve em PC fraco, sem perder função nem
+Última revisão: 11/12/2026, a rodada do Craft, da Minha build e do PoB2 no Windows (0.9.13) e, no mesmo dia, a comparação do motor do PoB2 sem o Full DPS e os pesos da busca de upgrade guardados; antes, 10/12/2026, a primeira rodada no Windows (0.9.8) e as melhorias que saíram dela; as anteriores foram só no Linux. Objetivo: o Guia ser leve em PC fraco, sem perder função nem
 fluidez. Regra: **antes de criar um relógio, um overlay, uma imagem guardada ou um movimento contínuo, ler "Regras para não
 voltar a pesar"**, no fim deste arquivo. Como o código é organizado: [ARQUITETURA.md](ARQUITETURA.md).
 
@@ -111,6 +111,94 @@ Detalhes que mudam o número:
   `crates/gde-pob/src/protocol.rs`). O PowerShell 5.1 põe um BOM no começo da entrada: o 1º pedido deve ser descartável.
 
 ## Números medidos
+
+### 11/12/2026, no Windows, sem o jogo (0.9.13): Craft, Minha build e PoB2
+
+A mesma máquina e o mesmo Windows da rodada de 10/12/2026, com o executável de release do `main` da 0.9.13 (64,3 MB).
+Três partes: o app de verdade, aba por aba; um programa à parte que chama as contas e as telas com os dados reais
+(o `view` e o layout de cada tela, como o iced faz depois de cada mensagem, com a árvore guardada entre um quadro e
+outro; o desenho fica de fora); e o motor do PoB2 pelo processo `--pob`, com as **duas builds de verdade desta
+máquina** (40 e 28 KB, nível de mapas) no lugar da de exemplo. Os roteiros ficaram fora do repositório, como os de
+10/12/2026. As oportunidades estão em "Anotado em 11/12/2026", mais abaixo.
+
+**Cada tela no app**, num processo novo, com `GDE_TAB`/`GDE_SECTION`, sem animação: a memória 8 s depois de abrir e o
+processador nos 10 s seguintes, parado (privada · Gerenciador · vídeo dedicado · processador).
+
+| Tela | Memória | Processador parado |
+| --- | --- | --- |
+| Campanha · Ferramentas (para comparar) | 244 · 109 · 97 MB · 195 · 84 · 78 | 0,94% · 0,78% |
+| Craft: Bancada · pesquisa "exalted" | 230 · 104 · 86 · 221 · 99 · 86 | 0,97% · 1,10% |
+| Craft: aba **Pool** · aba **Chances** com o Exalted na mão | 222 · 100 · 86 · 230 · 106 · 86 | **1,68% · 1,42%** |
+| Planejador: vazio · plano guiado · receitas · melhor caminho | 208 · 223 · 209 · 212 (94 a 101) | 0,76 a 0,95% |
+| Minha build: vazia · a build de 98 KB (12 etapas) · uma do PoB2 | 202 · 211 · 211 (90 a 96) | 0,64 a 0,76% |
+| Builds · PoB2 (Comparar) · PoB2 (Buscar upgrade) | 224 · 201 · 211 (89 a 105) | 0,67 a 0,73% |
+
+A memória ficou no patamar de 10/12/2026 (Craft 228 → 230, Builds 232 → 224, PoB2 195–200 → 201–211). Abrir a aba PoB2
+não sobe o motor. Só a Pool e as Chances do Craft gastam mais parado (+0,5 a 0,7% de um núcleo), e o `view` com o
+layout delas explica só ~0,2% (0,45 ms por quadro, a 4 quadros por segundo): o resto deve ser o desenho das listas
+longas, o que não foi provado.
+
+**As telas por quadro** (`view` + layout + soltar a árvore de widgets; o primeiro quadro entre parênteses, quando o texto
+é medido pela primeira vez). Craft: Bancada 0,22 ms (6 ms); pesquisa "exalted" 0,36; **pesquisa "a" 1,1 ms (26 ms)**;
+Soquetes de um elmo 0,45 (17); raro com a Pool 0,45; Chances 0,30; **Histórico com 200 passos 1,0 ms (15 ms)**. Cada
+tecla na pesquisa, `update` com o quadro: 0,35 ms. Planejador: vazio 0,02 ms; com o anel colado e 3 alvos 0,38; o plano
+guiado 0,09; as receitas 0,48; o melhor caminho 0,45. Colar um item: 2,5 a 3 ms; marcar um alvo: 0,3 ms. Minha build: a
+aba 0,08 a 0,15 ms por quadro (6 a 17 ms no primeiro). Em inglês e em português, o mesmo.
+
+**As contas do Craft:** `why_not` de todos os materiais da bancada (163 num arco, 187 num elmo), o que a coluna de
+materiais faz duas a três vezes por quadro: 0,12 a 0,16 ms com o item normal, 0,26 a 0,28 mágico, **0,51 a 0,55 raro**.
+`class_data` ~1 ms; colar um raro: 1,4 ms (arco), 1,75 (anel), 6,3 (armadura, que abre seis classes); `plan::check` com 5
+alvos 0,2 ms; `plan_materials` 0,54; o sorteio das Chances (`odds::sample`, já fora da janela) 84 ms. **O Calcular do
+Planejador inteiro** (cada receita com as opções do jogador, até 4.000 crafts, e os dois níveis do melhor caminho, um
+depois do outro, como a tela faz): o anel de 3 alvos 0,5 s com os materiais de fábrica e 0,4 s com o Omen of Light; o arco
+difícil de 4 alvos (tiers mínimos) 2,3 s, o maior pedaço no melhor caminho "poupando o item" (0,59 s).
+
+**A Minha build:** abrir as 5 builds guardadas, 2,8 ms; ler a build de 40 KB do PoB2 (`BuildData::parse`) 0,28 ms e
+virar build seguida 0,29 ms; a de 98 KB, gravar em JSON 0,85 a 0,96 ms e ler 1,0 a 1,1 ms; **o card do Alt+B, remontado a
+cada volta do relógio rápido, 0,018 ms**, e o JSON dele (6 a 12 KB) 0,005 a 0,009 ms. Nada aqui merece mudança.
+
+**O motor do PoB2** (o PoB2 0.24.0 desta máquina; a armadura, as botas, o cinto e a joia raros dos testes do `gde-core`):
+
+| Passo | Build de 40 KB | Build de 28 KB | A de 40 KB com o "Full DPS" em 4 habilidades |
+| --- | --- | --- | --- |
+| Subir o PoB2 · carregar a build | 1,9 a 2,7 s · 0,42 a 0,44 s | 1,8 s · 0,38 a 0,40 s | 1,8 s · 0,50 a 0,53 s |
+| Comparar (cada item, mediana de 5) | 5,8 a 8,8 ms; a joia, que cabe em 3 encaixes, 11 | 5,5 a 8 ms | **20 a 49 ms** |
+| A lista das habilidades (o DPS de cada) | 1,3 s (11 grupos) | 0,6 s (10 grupos) | 1,9 a 2,3 s |
+| Os pesos da busca de upgrade, por slot | 0,24 a 0,52 s | 0,21 a 0,43 s | **1,0 a 2,4 s** |
+| Memória: subido · com a build · depois de comparar | 310 · 365 · 395 MB | 310 · 368 · 390 | 315 · 377 · 410 a 473 |
+| Memória depois dos pesos · 2,5 s parado | 486 a 654 · 423 a 467 MB | 498 a 660 · 456 a 516 | 616 a 783 · 501 a 560 |
+| Fechar | 0,26 a 0,33 s | 0,26 a 0,33 s | 0,29 a 0,35 s |
+
+Com uma build de verdade, a primeira comparação da sessão leva ~2,3 a 3 s (subir e carregar), e o motor fica bem acima
+dos 304 a 326 MB da rodada de 10/12/2026, que usou a build de exemplo de 3 KB. A memória depois dos pesos varia muito de
+uma rodada para outra (é a hora da coleta do Lua).
+
+**O "Full DPS" calculado e jogado fora.** A comparação lê o `CombinedDPS` (a habilidade principal), mas a calculadora do
+PoB2 refaz o Full DPS de todas as habilidades marcadas a cada slot (`GetMiscCalculator`, `Modules/Calcs.lua`: a conta
+extra roda quando o segundo argumento não é `false` ou a vista é a da árvore). Testado num motor com as duas mudanças
+(`calcFunc(..., false)` em `gde_evaluate` e a vista da build trocada para `NOTES` ao carregar; desfeito depois da
+medida): na build com o Full DPS, comparar caiu de 20–49 ms para **7–12 ms**, o mesmo das builds sem ele, com o DPS, o
+EHP e a vida **idênticos** em todos os slots, e as builds sem o Full DPS não mudaram. Os pesos e a lista das habilidades
+continuam iguais com ela: eles usam o Full DPS de propósito (o peso de fábrica é `FullDPS`) ou passam pelo recálculo
+inteiro.
+
+**Feito no mesmo dia** (os itens 1 e 2 de "Anotado em 11/12/2026"), medido com o mesmo PoB2 e as mesmas três builds, o
+motor de antes e o novo um depois do outro, a mediana de 9 vezes:
+
+| Passo | Antes | Depois |
+| --- | --- | --- |
+| Comparar, na build com o Full DPS | 32 a 72 ms | **5,7 a 10,8 ms** (o mesmo das builds sem ele, que não mudaram: 5 a 10 ms) |
+| Um anúncio da busca de upgrade: o anel · a joia de 3 encaixes | 6,2 a 6,7 · 10 ms | **3,2 a 3,6 · 3,7 ms** |
+| O mesmo, na build com o Full DPS | 49 a 71 · 72 a 85 ms | **3,6 · 3,8 ms** |
+| Os pesos de um slot: o primeiro "Buscar" · buscar de novo | 0,2 a 3,1 s · a conta toda de novo | o mesmo (a conta não mudou) · **0,1 a 0,5 ms** |
+
+Os números da comparação (o DPS, o EHP e a vida, antes e em cada slot) saíram **idênticos** nas três builds, e os pesos
+guardados são iguais aos calculados. Numa busca de 5 páginas de anéis (50 anúncios), o motor gasta ~0,18 s em vez de
+0,33 s (2,5 s numa build com o Full DPS); o resto do tempo é o site de trade. Como ficou: a comparação chama
+`calcFunc(..., false)` com a vista da build trocada para a dos itens só durante a conta (`gde_evaluate`); o `evaluate`
+ganhou um `slot` opcional (`Client::evaluate_in`), que a busca usa; e o `Motor` do comparador guarda os pesos dos últimos 8
+pedidos (`Motor::trade_weights`), pela build (o caminho e quando foi salva), o PoB2 (a pasta e a versão), a habilidade
+principal, o slot, o item, os pesos e as opções.
 
 ### 10/12/2026, no Windows, sem o jogo (0.9.8)
 
@@ -580,8 +668,62 @@ reais, e não no app.
     põe em alguns textos em português do Craft abria a Malgun Gothic só para ele: sai ao ler os dados
     (`craft::without_filler`).
 
+Anotado em 11/12/2026 (a rodada do Craft, da Minha build e do PoB2, na 0.9.13), do maior ganho para o menor. **Os
+itens 1 e 2 foram feitos no mesmo dia** (os números em "Feito no mesmo dia", acima); o resto, nada feito ainda. Uma
+leitura do código das três partes apontou os candidatos; os números são da rodada de 11/12/2026, acima. O que a leitura
+apontou e a medida desmentiu está no item 8.
+
+1. **Feito: a comparação não pede mais o Full DPS** (`gde_evaluate`, `crates/gde-pob/src/lua/ponte.lua`):
+   `calcFunc(override, false)`, com a vista da build (`build.viewMode`; a do arquivo vem como foi salva, e a da árvore
+   liga a conta sozinha) trocada para a dos itens só durante a conta. Em quem marca habilidades no Full DPS, cada
+   comparação ficou 4 a 7 vezes mais rápida, com os mesmos números. Vale para o card do jogo, o item colado e cada anúncio
+   da busca de upgrade. Os testes `de_verdade` do `gde-pob` passaram com o PoB2 0.24.0 e as três builds (fora a lista das
+   habilidades da build de 28 KB, que já falhava antes: 10 habilidades para 11 grupos no arquivo). Falta conferir no PoB2
+   0.23.1 (o do Linux); lá, se a calculadora não tiver o segundo argumento, ela só o ignora e a conta fica como antes. A
+   vista só muda na memória do motor; nada é gravado.
+2. **Feito: a busca de upgrade guarda os pesos e compara cada anúncio só no slot dela.** Antes, cada "Buscar" refazia os
+   pesos (0,2 a 3,1 s), mesmo quando só mudou o preço, a página ou a ordem; agora o `Motor` do comparador guarda os dos
+   últimos 8 pedidos (`Motor::trade_weights`, `crates/gde-ui/src/comparator.rs`), pela build (o caminho e quando foi
+   salva), o PoB2 (a pasta e a versão), a habilidade principal, o slot, o item, os pesos e as opções. E o `evaluate`
+   ganhou um `slot` opcional (`Client::evaluate_in`): o anel deixou de ser calculado nos dois anéis, e a joia, em todos os
+   encaixes. O tempo do site de trade (os limites de pedidos) continua pesando mais que o motor numa busca inteira: não
+   medido.
+3. **A memória do motor com uma build de verdade:** ~390 MB depois de comparar, 490 a 780 MB logo depois dos pesos da
+   busca, e 420 a 560 MB parado (a coleta do Lua parado devolve só parte). Testar uma coleta inteira logo depois de cada
+   `trade_query` (quem busca já espera o site de trade) e medir quanto volta; o fechamento com 5 minutos parado continua
+   devolvendo tudo.
+4. **A lista das habilidades leva 0,6 a 2,3 s** a cada abertura do menu (`gde_skills`): por grupo, o PoB2 refaz a build
+   inteira (as passadas MAIN e CALCS, a lista de números, a calculadora de comparação e o desenho da aba), e o Guia lê só
+   a passada principal. Calcular cada grupo só com ela (`calcs.initEnv` e `calcs.perform`) deve cortar a maior parte;
+   depende do código de dentro do PoB2, então precisa de um teste com ele (o
+   `com_o_pob2_de_verdade_lista_as_habilidades`) e de conferir a cada versão nova. Guardar a lista pela build e pela data
+   também evita refazer ao reabrir o menu.
+5. **A coluna de materiais do Craft** (`screens/craft/materials.rs`): o motivo de bloqueio (`craft::why_not`, 0,5 ms por
+   passada com um item raro) é calculado duas a três vezes por material a cada quadro, e com a pesquisa a coluna passa
+   por todos os tipos: 1,1 ms por quadro com "a". Montar a prateleira no `update`, como a Pool (`refresh_pool`), pela
+   escolha, o item, o tipo, a pesquisa e o idioma. Ganho pequeno: ~0,4% de um núcleo com a aba parada.
+6. **O Histórico do Craft** com 200 passos custa 1 ms por quadro (`history.rs`, os textos de cada passo refeitos a cada
+   `view`): guardar o texto quando o passo entra. Ganho pequeno.
+7. **A Pool e as Chances do Craft gastam +0,5 a 0,7% de um núcleo paradas**, e o `view` com o layout explica só ~0,2%:
+   olhar o desenho das listas longas (um `lazy` do iced ou uma lista que só desenha o que está à vista) antes de mexer.
+8. **Medido e deixado de fora:** a Minha build (o card do Alt+B remontado a cada volta do relógio rápido custa 0,018 ms; ler
+   uma build de 40 KB do PoB2, 0,3 ms; a aba, 0,15 ms por quadro). A leitura do código temia a interpretação da build
+   na linha da interface: só pesaria perto do limite de 20 MB do código colado. O Planejador (0,4 a 2,3 s, fora da
+   janela) e o colar de um item na interface (até 6 ms) também não pedem mudança.
+
+Lidos no código e não medidos, menores: com o jogo em português, os dicionários de nomes (`names_reverse`) são copiados
+inteiros a cada comparação e a cada busca (`app/pob_engine.rs`, `app/game.rs`); a pasta de builds do PoB2 é relida a cada
+abertura das abas PoB2 e Minha build e a cada clique no Comparar (`scan_config`); e cada pedido ao motor manda antes um
+`ping` (`Client::open`), 50 a mais numa busca de 5 páginas.
+
 ## O que não foi conferido
 
+- **A rodada de 11/12/2026 também foi sem o jogo:** nem o card do comparador, nem o do Alt+B por cima dele, nem uma busca
+  de upgrade inteira contra o site de trade (só a parte do motor). As duas builds do PoB2 são do mantenedor (nível de
+  mapas), e a com o Full DPS é uma cópia de uma delas com 4 habilidades marcadas à mão.
+- **A comparação sem o Full DPS e os pesos guardados (11/12/2026)** foram medidos só no motor, com o PoB2 0.24.0 do
+  Windows: falta o PoB2 0.23.1 do Linux, o card no jogo e uma busca de upgrade inteira contra o site de trade (repetir o
+  "Buscar" com outro preço deve pular a etapa dos pesos).
 - **A rodada de 02 para 03/12/2026 foi sem o jogo.** A primeira checagem de preço lendo as listas do disco foi medida só pela
   leitura em si (4 ms por lista) e pelos testes com um site de mentira; nenhuma checagem foi feita com um item do jogo. Na
   manhã de 03/12/2026, com o jogo aberto no esconderijo (fora da campanha, então sem HUD): o Guia na bandeja com 30 MB e

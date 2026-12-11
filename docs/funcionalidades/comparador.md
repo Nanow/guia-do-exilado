@@ -87,7 +87,9 @@ card diz quantas foram: o resultado pode mudar.
 **A conta é a do tooltip do PoB2**, a mesma que ele mostra ao passar o mouse num item na aba Items: para cada slot ativo e
 visível onde o item cabe (nas armas, as mãos do conjunto das contas: o da habilidade principal com o PoB2 0.24.0, o
 mostrado na aba Items com a 0.23.1), o PoB2 recalcula a build com o item no lugar do que está equipado. Um anel dá
-duas contas (Ring 1 e Ring 2); um capacete, uma. O código está em `crates/gde-pob/src/lua/ponte.lua` (`gde_evaluate`).
+duas contas (Ring 1 e Ring 2); um capacete, uma. O Full DPS (a soma das habilidades marcadas para ele) fica de fora: o
+card não o mostra, e o PoB2 refaria uma build inteira por habilidade marcada em cada conta. O código está em
+`crates/gde-pob/src/lua/ponte.lua` (`gde_evaluate`).
 
 Os números que o card mostra saem da saída do PoB2, com estes nomes:
 
@@ -141,7 +143,10 @@ caminho tem três etapas, com o progresso na tela e o botão **Parar**, que guar
 
 1. **Os pesos, no PoB2.** O gerador de busca do próprio PoB2 (`Classes/TradeQueryGenerator.lua`, o "Find best" da janela de
    trade dele) roda sem tela e mede quanto cada modificador do site de trade ajuda a build naquele slot. De fábrica ele
-   valoriza o DPS total com peso 1 e o EHP com peso 0,5; **Filtros avançados → O que a busca valoriza** muda isso.
+   valoriza o DPS total com peso 1 e o EHP com peso 0,5; **Filtros avançados → O que a busca valoriza** muda isso. Os
+   pesos ficam guardados enquanto o app está aberto: buscar de novo o mesmo slot, com o mesmo item e os mesmos pesos (só o
+   preço, as páginas ou a liga mudaram), não refaz a conta, que leva de 0,2 a 2,4 s com uma build de verdade. A build
+   salva de novo no PoB2, outra habilidade principal ou outra versão do PoB2 contam de novo.
 2. **A busca no site**, sem login (`crates/gde-core/src/pob/upgrade.rs`). Medido em 05/12/2026: sem login, o site recusa a
    busca com pesos como "complexa demais", até com 6 modificadores. Então vai uma busca de **contagem** com os **12
    modificadores de maior ganho** (o item precisa ter pelo menos 3), mais a categoria do slot, a raridade e o preço máximo.
@@ -152,6 +157,7 @@ caminho tem três etapas, com o progresso na tela e o botão **Parar**, que guar
    checagem de preço (`crates/gde-net/src/batch.rs`). Quando o site pede espera, o lote espera o tempo dito (até 60 s) e a
    tela avisa; um bloqueio (429) encerra o lote com o que chegou. Cada anúncio vira texto de item, como o PoB2 lê um item
    colado (`crates/gde-core/src/pob/trade.rs`), e volta ao PoB2: o resultado é o mesmo veredito do card, no slot buscado.
+   O PoB2 calcula o anúncio só nesse slot (um anel buscado no Ring 1 não é calculado também no Ring 2).
 
 **Os slots** são os dez da build: Weapon 1, Weapon 2, Elmo, Peitoral, Luvas, Botas, Amuleto, Anel 1, Anel 2 e Cinto (com o
 jogo em inglês, os nomes do PoB2: Helmet, Body Armour e os outros). **Armas:** sempre as do conjunto das contas, como na

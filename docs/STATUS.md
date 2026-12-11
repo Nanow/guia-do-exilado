@@ -148,6 +148,13 @@ formato das telas ficou escrito. A CI por PR foi proposta e recusada. Detalhes e
   builds do PoB2 fora da janela, a lista virtual da Economia e encolher as figuras no `gde-importar` (o WebP sem perda sai
   maior). Falta conferir o DirectX 12 numa placa AMD e numa Intel, e tudo com o jogo
   ([releases/v0.9.9.md](releases/v0.9.9.md)).
+- **Desempenho do Craft, da Minha build e do PoB2** (medido em 11/12/2026, na 0.9.13, sem o jogo): a memória das abas
+  não mudou e a Minha build e o Planejador estão leves; o que pesa é o motor do PoB2 com uma build de verdade (o Full DPS
+  calculado e jogado fora a cada comparação, os pesos da busca refeitos a cada "Buscar", a lista das habilidades em até
+  2,3 s e 420 a 780 MB de memória). **Feito no ramo `motor-pob2-mais-rapido`** (ainda sem PR): a comparação sem o Full DPS
+  (4 a 7 vezes mais rápida em quem o usa, os mesmos números) e a busca de upgrade com os pesos guardados e cada anúncio
+  só no slot dela. Falta o PoB2 0.23.1 do Linux e o jogo. Os números e os outros pontos, nada feito ainda, em
+  [OTIMIZACAO.md](OTIMIZACAO.md) ("Anotado em 11/12/2026").
 - Profit Calculator (hoje "em breve" em Ferramentas), o resto do Craft e as próximas fases da checagem de preço.
 
 ## Onde está cada coisa

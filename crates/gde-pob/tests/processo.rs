@@ -151,6 +151,12 @@ fn a_busca_de_upgrades_pelo_processo() {
     let comparacao = cliente.evaluate(ELMO).unwrap();
     assert_eq!(comparacao.slots[0].replacing.as_deref(), Some("Elmo Velho"), "o item copiado não ficou no slot");
     assert_eq!(cliente.trade_query("Weapon 1", None, &[], padrao).unwrap_err().code, Code::SlotEmpty);
+
+    // Cada anúncio só no slot da busca.
+    let anel = "Item Class: Rings\nRarity: Magic\nAnel Teste\nGold Ring\n--------\n+30 to maximum Life\n";
+    assert_eq!(cliente.evaluate(anel).unwrap().slots.len(), 2);
+    let so_um = cliente.evaluate_in(anel, Some("Ring 2")).unwrap();
+    assert_eq!(so_um.slots.iter().map(|s| s.slot.as_str()).collect::<Vec<_>>(), ["Ring 2"]);
 }
 
 /// A habilidade principal escolhida no Guia vai em cada pedido: o processo que abre de novo (depois de fechar parado)

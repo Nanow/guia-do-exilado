@@ -129,11 +129,22 @@ impl Client {
 
     /// Compara um item (o texto do Ctrl+C do jogo, em inglês) com a build carregada.
     pub fn evaluate(&mut self, item: &str) -> Result<Comparison, Failure> {
+        self.evaluate_in(item, None)
+    }
+
+    /// Como [`Client::evaluate`], mas, com `slot` (`Ring 1`), só nesse slot: a busca de upgrades compara cada anúncio só
+    /// no slot da busca (os anéis e as joias deixam de ser calculados duas ou mais vezes).
+    pub fn evaluate_in(&mut self, item: &str, slot: Option<&str>) -> Result<Comparison, Failure> {
         if self.build.is_none() {
             return Err(Failure::new(Code::NoBuildLoaded, "nenhuma build carregada"));
         }
         self.ensure()?;
-        let call = Call::Evaluate { item: item.to_owned(), build: self.build.clone(), main: self.main };
+        let call = Call::Evaluate {
+            item: item.to_owned(),
+            build: self.build.clone(),
+            main: self.main,
+            slot: slot.map(str::to_owned),
+        };
         match self.call(call, self.timeouts.light)? {
             Reply::Comparison(comparison) => Ok(comparison),
             other => Err(unexpected(&other)),

@@ -2103,7 +2103,10 @@ mod testes {
     #[test]
     fn o_planejador_do_colar_a_bancada() {
         let view = jogo(GameNames::En);
-        let mut state = State::default();
+        // A semente fixa: com a do relógio, uns 0,6% dos sorteios davam os dois prefixos "% de dano físico" e "precisão",
+        // que o texto colado lê como o híbrido das duas linhas; o tipo "que falta" escolhido abaixo era esse híbrido, o
+        // Planejador dizia "já está pronto" e a conta não saía (falhou assim no Windows do GitHub, na tag v0.9.14).
+        let mut state = State { rng: Rng::new(1), ..State::default() };
         manda(&mut state, Message::Pick("alchemy".into()));
         manda(&mut state, Message::Apply);
         let texto = bancada(&state).copy_text();

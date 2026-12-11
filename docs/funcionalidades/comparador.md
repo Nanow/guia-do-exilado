@@ -60,11 +60,13 @@ Há três caminhos para a mesma conta:
   uma vez (pela janela do Guia) e já compara o item copiado no jogo, em inglês ou em português; **Ver ou escrever o texto**
   abre o campo do texto, para colar, corrigir ou escrever. Embaixo, os **últimos comparados** (cinco, só da sessão: somem
   quando o Guia fecha), com a figura, o slot recomendado, de onde vieram, a hora e o veredito; um clique volta a um deles
-  sem refazer a conta. No meio, o **Item testado**: o texto do item (ou o nome e a figura, quando veio do jogo), o que **sai**
-  da build no slot mostrado e, no pé, **Onde equipar**, com os slots onde ele cabe. À direita, as abas **Veredito** (o
-  veredito do card, o DPS e o EHP em destaque e o que mais muda) e **Diferenças** (a tabela inteira: antes → depois e a
-  diferença), com o **Buscar upgrade para <slot>** no pé, que leva o slot à outra subaba. A comparação feita no jogo
-  aparece ali também.
+  sem refazer a conta. No meio, o **Item testado**, com os dois itens lado a lado no desenho da dica do jogo: **Entra**
+  (o item, pelo texto colado ou copiado no jogo, no idioma do jogo) e **Sai · <slot>** (o que a build usa hoje no slot
+  mostrado, com as linhas de modificador da build salva: os implícitos, um fio e os explícitos, sem as marcas do PoB2;
+  o único que o PoB2 grava com faixa sai com a faixa). No pé, **Onde equipar**, com os slots onde ele cabe; trocar o slot
+  troca o lado Sai. À direita, as abas **Veredito** (o veredito do card, o DPS e o EHP em destaque e o que mais muda)
+  e **Diferenças** (a tabela inteira: antes → depois e a diferença), com o **Buscar upgrade para <slot>** no pé, que
+  leva o slot à outra subaba. A comparação feita no jogo aparece ali também.
 
 As figuras dos itens vêm dos ícones que o Guia já traz (`assets/data/icons.json`): o único pelo nome, o raro e o normal
 pela base, o mágico pela base achada dentro do nome. Item sem figura conhecida fica sem ela.

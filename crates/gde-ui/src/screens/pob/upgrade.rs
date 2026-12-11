@@ -483,6 +483,10 @@ impl State {
             ]
             .spacing(theme.px(10.0)),
         );
+        if self.advanced && self.running.is_none() {
+            let summary = self.advanced_summary(dict);
+            body = body.push(look::copper_note(theme, dict.tp("pob.trade.adv.open", &[("summary", &summary)])));
+        }
         if let (Some(Err(problem)), None) = (&self.result, &self.running) {
             body = body.push(problem_view(theme, dict, pace, problem));
         }
@@ -500,7 +504,7 @@ impl State {
         let mut foot = Row::new()
             .spacing(theme.px(12.0))
             .align_y(Alignment::Center)
-            .push(widgets::action_btn(theme, Icon::Sliders, Some(dict.t("pob.trade.adv.toggle")), Some(Message::Advanced)));
+            .push(widgets::action_toggle(theme, Icon::Sliders, dict.t("pob.trade.adv.toggle"), self.advanced, Message::Advanced));
         if self.found().is_some() && !busy {
             foot = foot.push(widgets::link(theme, dict.t("pob.trade.res.back"), Message::Results));
         }
@@ -514,7 +518,7 @@ impl State {
         let (theme, dict, pace) = (scene.theme, scene.dict, scene.pace);
         let steps = look::column_title(theme, &dict.t("pob.trade.steps.title"));
         if self.running.is_some() {
-            return look::frame(theme, steps, look::scroll(theme, self.progress_view(theme, dict)), None);
+            return look::lit_frame(theme, steps, look::scroll(theme, self.progress_view(theme, dict)), None);
         }
         if self.advanced {
             let head = row![
@@ -523,9 +527,24 @@ impl State {
                 widgets::link(theme, dict.t("pob.trade.adv.close"), Message::Advanced),
             ]
             .align_y(Alignment::Center);
-            return look::frame(theme, head, look::scroll(theme, self.advanced_view(theme, dict, pace)), None);
+            return look::lit_frame(theme, head, look::scroll(theme, self.advanced_view(theme, dict, pace)), None);
         }
         look::frame(theme, steps, look::scroll(theme, self.steps_view(theme, dict)), None)
+    }
+
+    /// O que os filtros avançados abertos ao lado pedem, numa linha: "DPS 1,00 · EHP 0,50 · só o que a build consegue
+    /// usar".
+    fn advanced_summary(&self, dict: Dictionary) -> String {
+        let lang = dict.lang();
+        let mut parts: Vec<String> = self
+            .weights
+            .iter()
+            .map(|weight| format!("{} {}", weight_label(dict, &weight.stat, true), number(weight.weight, 2, lang)))
+            .collect();
+        if self.wearable {
+            parts.push(dict.t("pob.trade.adv.open.wearable"));
+        }
+        parts.join(" · ")
     }
 
     /// Os filtros avançados: o que a busca valoriza (os pesos) e as opções.
@@ -538,11 +557,7 @@ impl State {
             Some(widgets::link(theme, dict.t("pob.trade.adv.reset"), Message::ResetWeights)),
         ));
         for (index, weight) in self.weights.iter().enumerate() {
-            let label = match weight.stat.as_str() {
-                "FullDPS" => dict.t("pob.trade.weight.fullDps"),
-                "TotalEHP" => dict.t("pob.trade.weight.ehp"),
-                other => other.to_owned(),
-            };
+            let label = weight_label(dict, &weight.stat, false);
             let default = DEFAULT_STAT_WEIGHTS.iter().find(|(stat, _)| *stat == weight.stat).map_or(1.0, |(_, w)| *w);
             let now = weight.weight;
             let to = |value: f64| ((value - now).abs() > 1e-9).then_some(Message::Weight(index, value));
@@ -562,6 +577,8 @@ impl State {
                 .align_y(Alignment::Center),
             );
         }
+        let step = number(WEIGHT_STEP, 2, lang);
+        weights = weights.push(muted(theme, dict.tp("pob.trade.adv.weights.d", &[("step", &step)])));
         let options = column![
             card_head(theme, Icon::Shield, dict.t("pob.trade.adv.optionsTitle"), None),
             widgets::switch_row(
@@ -783,6 +800,17 @@ impl State {
 }
 
 // ───────────────────────── peças ─────────────────────────
+
+/// O nome de uma conta dos pesos: o inteiro na lista dos filtros avançados, o curto no resumo do meio. Conta que o
+/// Guia não conhece fica com o nome do PoB2.
+fn weight_label(dict: Dictionary, stat: &str, short: bool) -> String {
+    let key = match stat {
+        "FullDPS" => "pob.trade.weight.fullDps",
+        "TotalEHP" => "pob.trade.weight.ehp",
+        other => return other.to_owned(),
+    };
+    if short { dict.t(&format!("{key}.short")) } else { dict.t(key) }
+}
 
 fn parse_price(text: &str) -> Option<f64> {
     text.trim().replace(',', ".").parse::<f64>().ok().filter(|price| price.is_finite() && *price > 0.0)
@@ -1303,5 +1331,17 @@ mod tests {
         assert!(ask.wearable);
         state.started(Arc::new(Shared::default()));
         assert_eq!(state.update(Message::Start, &config), Action::None, "uma busca por vez");
+    }
+
+    #[test]
+    fn o_resumo_dos_filtros_avancados_diz_os_pesos_e_a_restricao() {
+        let mut state = State::default();
+        let config = AppConfig::default();
+        let pt = Dictionary::new(UiLang::PtBr);
+        assert_eq!(state.advanced_summary(pt), "DPS 1,00 · EHP 0,50 · só o que a build consegue usar");
+        state.update(Message::Wearable(false), &config);
+        state.update(Message::Weight(1, 0.35), &config);
+        assert_eq!(state.advanced_summary(Dictionary::new(UiLang::En)), "DPS 1.00 · EHP 0.35");
+        assert_eq!(weight_label(pt, "Life", true), "Life", "conta desconhecida fica com o nome do PoB2");
     }
 }

@@ -271,6 +271,38 @@ pub fn action_btn<'a, M: Clone + 'a>(
         .into()
 }
 
+/// O [`action_btn`] de um painel que abre e fecha ("Filtros avançados"): aberto, fica aceso em cobre.
+pub fn action_toggle<'a, M: Clone + 'a>(theme: Theme, icon: Icon, label: String, on: bool, message: M) -> Element<'a, M> {
+    let face = row![
+        glyph(theme, icon, theme.px(16.0), if on { tk::TEXT } else { tk::TEXT_2 }),
+        text(label).font(tk::body_font()).size(theme.fs(Fs::Md))
+    ]
+    .spacing(theme.px(8.0))
+    .height(Length::Fill)
+    .align_y(iced::Alignment::Center);
+    button(face)
+        .height(Length::Fixed(theme.px(48.0)))
+        .padding(Padding::from([0.0, theme.px(22.0)]))
+        .on_press(message)
+        .style(move |_, status| if on { open_skin(Touch::of(status)) } else { surface_skin(Touch::of(status)) })
+        .into()
+}
+
+/// O botão de um painel aberto: fundo de cobre transparente e borda de cobre.
+fn open_skin(touch: Touch) -> button::Style {
+    let (background, border_color) = match touch {
+        Touch::Down => (Background::Color(tk::SINK), tk::COPPER),
+        Touch::Hover => (Background::Color(tk::with_alpha(tk::COPPER, 0.22)), tk::COPPER_2),
+        Touch::Rest | Touch::Off => (Background::Color(tk::with_alpha(tk::COPPER, 0.16)), tk::COPPER),
+    };
+    button::Style {
+        background: Some(background),
+        text_color: tk::TEXT,
+        border: Border { color: border_color, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
+        ..Default::default()
+    }
+}
+
 /// O [`action_btn`] com a pele do botão principal (o degradê quente e o brilho de brasa), da altura dos campos:
 /// a ação que a tela entrega (o "Copiar item" da bancada de Craft). `None` desliga.
 pub fn forge_action_btn<'a, M: Clone + 'a>(theme: Theme, icon: Icon, label: String, message: Option<M>) -> Element<'a, M> {

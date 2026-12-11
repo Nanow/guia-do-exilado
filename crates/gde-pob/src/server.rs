@@ -126,8 +126,8 @@ fn handle(engine: &mut Option<Engine>, call: Call) -> Result<Reply, Failure> {
             engine.ensure_main(main)?;
             engine.summary().map(Reply::Build)
         }
-        Call::Evaluate { item, build, main } => {
-            prepared(engine, build.as_deref(), main)?.evaluate(&item).map(Reply::Comparison)
+        Call::Evaluate { item, build, main, slot } => {
+            prepared(engine, build.as_deref(), main)?.evaluate_in(&item, slot.as_deref()).map(Reply::Comparison)
         }
         Call::TradeQuery { slot, item, build, main, weights, options } => {
             let engine = prepared(engine, build.as_deref(), main)?;
@@ -177,10 +177,10 @@ mod tests {
         let build = falso.build(BUILD);
         let respostas = conversa(&[
             pedido(1, Call::Ping),
-            pedido(2, Call::Evaluate { item: ELMO.into(), build: None, main: None }),
+            pedido(2, Call::Evaluate { item: ELMO.into(), build: None, main: None, slot: None }),
             pedido(3, Call::Open { program: falso.programa() }),
             pedido(4, Call::Open { program: falso.programa() }),
-            pedido(5, Call::Evaluate { item: ELMO.into(), build: Some(build.clone()), main: None }),
+            pedido(5, Call::Evaluate { item: ELMO.into(), build: Some(build.clone()), main: None, slot: None }),
             "{ não é json".into(),
             r#"{"id":7,"method":"apagar_tudo"}"#.into(),
             r#"{"id":8,"method":"load_build","params":{}}"#.into(),

@@ -19,6 +19,7 @@ use gde_core::config::{AppConfig, GameNames};
 use gde_core::item::lang::{self as item_lang, PtDicts};
 use gde_core::overlay::{Point, Rect};
 use gde_core::pob::skills::SkillDps;
+use gde_core::pob::trade::{StatWeight, TradeWeights, WeightOptions};
 use gde_core::pob::{self, BuildSummary, Comparison};
 use gde_core::pob::verdict::{self as pob_verdict, Attr, Band, Reason, Row, StatKey, Verdict, LIMITS};
 use gde_core::price::check::PriceLinger;
@@ -65,6 +66,79 @@ struct Engine {
     program: Option<PathBuf>,
     loaded: Option<PathBuf>,
     summary: Option<BuildSummary>,
+    /// Os pesos da busca de upgrades já calculados (veja [`Motor::trade_weights`]).
+    weights: WeightsCache,
+}
+
+impl Engine {
+    /// Abre o PoB2 e a build, se ainda não estão, com a habilidade principal `main`. Devolve a versão do PoB2.
+    fn ready(&mut self, program: &Path, build: &Path, main: Option<u32>) -> Result<Option<String>, Failure> {
+        if self.program.as_deref() != Some(program) {
+            self.loaded = None;
+            self.program = Some(program.to_path_buf());
+        }
+        let client = self.client.get_or_insert_with(Client::for_app);
+        client.set_main(main);
+        let status = client.open(program)?;
+        if self.loaded.as_deref() != Some(build) {
+            self.loaded = None;
+            self.summary = Some(client.load_build(build)?);
+            self.loaded = Some(build.to_path_buf());
+        }
+        Ok(status.version)
+    }
+}
+
+/// O cliente sumiu depois de [`Engine::ready`] (não acontece: ele o cria).
+fn no_client() -> Failure {
+    Failure::new(Code::NotOpen, "motor sem cliente")
+}
+
+/// O que a busca de upgrades pede ao PoB2 para calcular os pesos de um slot.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WeightsAsk {
+    /// O slot do PoB2 (`Helmet`, `Ring 1`).
+    pub slot: String,
+    /// O item copiado no jogo, já em inglês, que fica no slot durante a conta.
+    pub item: Option<String>,
+    pub weights: Vec<StatWeight>,
+    pub options: WeightOptions,
+}
+
+/// De onde saíram uns pesos: o pedido, a build (e quando foi salva), o PoB2 (e a versão) e a habilidade principal.
+#[derive(Debug, Clone, PartialEq)]
+struct WeightsKey {
+    ask: WeightsAsk,
+    program: PathBuf,
+    build: PathBuf,
+    saved_ms: Option<i64>,
+    version: Option<String>,
+    main: Option<u32>,
+}
+
+/// Os últimos pesos calculados, do mais velho para o mais novo.
+#[derive(Default)]
+struct WeightsCache(Vec<(WeightsKey, TradeWeights)>);
+
+impl WeightsCache {
+    /// Quantos ficam guardados (cada um tem só os modificadores de um slot: poucos KB).
+    const KEEP: usize = 8;
+
+    fn get(&mut self, key: &WeightsKey) -> Option<TradeWeights> {
+        let at = self.0.iter().position(|(k, _)| k == key)?;
+        let entry = self.0.remove(at);
+        let weights = entry.1.clone();
+        self.0.push(entry);
+        Some(weights)
+    }
+
+    fn keep(&mut self, key: WeightsKey, weights: TradeWeights) {
+        self.0.retain(|(k, _)| *k != key);
+        if self.0.len() >= Self::KEEP {
+            self.0.remove(0);
+        }
+        self.0.push((key, weights));
+    }
 }
 
 /// O que comparar: a pasta do PoB2, a build e o item como o jogo copiou.
@@ -146,22 +220,46 @@ impl Motor {
         main: Option<u32>,
         work: impl FnOnce(&mut Client, Session<'_>) -> Result<R, Failure>,
     ) -> Result<R, Failure> {
-        let mut engine = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut engine = self.lock();
         let engine = &mut *engine;
-        if engine.program.as_deref() != Some(program) {
-            engine.loaded = None;
-            engine.program = Some(program.to_path_buf());
+        let version = engine.ready(program, build, main)?;
+        let client = engine.client.as_mut().ok_or_else(no_client)?;
+        work(client, Session { version, summary: engine.summary.as_ref() })
+    }
+
+    /// Os pesos da busca de upgrades de um slot, pela conta do PoB2 (de 0,2 a 2,4 s com uma build de verdade, medido em
+    /// 11/12/2026), e o resumo da build. Ficam guardados: buscar de novo o mesmo slot, com o mesmo item e os mesmos pesos,
+    /// na mesma build salva e no mesmo PoB2 (só o preço, a página ou a liga mudaram), não refaz a conta. A build salva de
+    /// novo, outra habilidade principal ou outro PoB2 contam de novo. **Bloqueante.**
+    pub fn trade_weights(
+        &self,
+        program: &Path,
+        build: &Path,
+        main: Option<u32>,
+        ask: &WeightsAsk,
+    ) -> Result<(TradeWeights, Option<BuildSummary>), Failure> {
+        let mut engine = self.lock();
+        let engine = &mut *engine;
+        let version = engine.ready(program, build, main)?;
+        let client = engine.client.as_mut().ok_or_else(no_client)?;
+        let key = WeightsKey {
+            ask: ask.clone(),
+            program: program.to_path_buf(),
+            build: build.to_path_buf(),
+            saved_ms: saved_ms(build),
+            version,
+            main: client.main(),
+        };
+        if let Some(weights) = engine.weights.get(&key) {
+            return Ok((weights, engine.summary.clone()));
         }
-        let client = engine.client.get_or_insert_with(Client::for_app);
-        client.set_main(main);
-        let status = client.open(program)?;
-        if engine.loaded.as_deref() != Some(build) {
-            engine.loaded = None;
-            engine.summary = Some(client.load_build(build)?);
-            engine.loaded = Some(build.to_path_buf());
-        }
-        let session = Session { version: status.version, summary: engine.summary.as_ref() };
-        work(client, session)
+        let weights = client.trade_query(&ask.slot, ask.item.as_deref(), &ask.weights, ask.options)?;
+        engine.weights.keep(key, weights.clone());
+        Ok((weights, engine.summary.clone()))
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Engine> {
+        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     fn run(&self, program: &Path, build: &Path, main: Option<u32>, text: &str) -> Result<Outcome, Failure> {
@@ -1182,5 +1280,68 @@ mod tests {
     fn o_arquivo_da_build_sai_sem_a_pasta() {
         assert_eq!(file_of("build não encontrada: /home/x/Builds/minions/dark.xml"), "dark.xml");
         assert_eq!(file_of("sem arquivo"), "");
+    }
+
+    fn pesos(slot: &str) -> TradeWeights {
+        TradeWeights {
+            slot: slot.into(),
+            category: "accessory.ring".into(),
+            pob_category: "Ring".into(),
+            item: None,
+            temporary: false,
+            stats: StatWeight::defaults(),
+            min_weight: 0.0,
+            mods: Vec::new(),
+            query: None,
+        }
+    }
+
+    fn chave(slot: &str, saved_ms: Option<i64>) -> WeightsKey {
+        WeightsKey {
+            ask: WeightsAsk { slot: slot.into(), item: None, weights: Vec::new(), options: WeightOptions::default() },
+            program: "/pob".into(),
+            build: "/pob/b.xml".into(),
+            saved_ms,
+            version: Some("0.24.0".into()),
+            main: None,
+        }
+    }
+
+    #[test]
+    fn os_pesos_ficam_guardados_ate_a_build_mudar() {
+        let mut cache = WeightsCache::default();
+        assert_eq!(cache.get(&chave("Ring 1", Some(1))), None, "vazio");
+        cache.keep(chave("Ring 1", Some(1)), pesos("Ring 1"));
+        assert_eq!(cache.get(&chave("Ring 1", Some(1))), Some(pesos("Ring 1")), "a mesma busca de novo");
+        assert_eq!(cache.get(&chave("Ring 1", Some(2))), None, "a build salva de novo conta de novo");
+        assert_eq!(cache.get(&chave("Ring 2", Some(1))), None, "outro slot");
+        let mut outro_item = chave("Ring 1", Some(1));
+        outro_item.ask.item = Some("Rarity: Rare".into());
+        assert_eq!(cache.get(&outro_item), None, "outro item copiado");
+        let mut outra_principal = chave("Ring 1", Some(1));
+        outra_principal.main = Some(3);
+        assert_eq!(cache.get(&outra_principal), None, "outra habilidade principal");
+        let mut outro_pob = chave("Ring 1", Some(1));
+        outro_pob.version = Some("0.25.0".into());
+        assert_eq!(cache.get(&outro_pob), None, "o PoB2 atualizado");
+
+        // Guardar de novo a mesma chave troca, não repete.
+        cache.keep(chave("Ring 1", Some(1)), pesos("Ring 1 novo"));
+        assert_eq!(cache.0.len(), 1);
+        assert_eq!(cache.get(&chave("Ring 1", Some(1))).map(|p| p.slot), Some("Ring 1 novo".to_owned()));
+    }
+
+    #[test]
+    fn guarda_os_ultimos_e_esquece_o_mais_velho() {
+        let mut cache = WeightsCache::default();
+        for n in 0..WeightsCache::KEEP {
+            cache.keep(chave(&format!("Jewel {n}"), None), pesos(&format!("Jewel {n}")));
+        }
+        // Usar o primeiro o deixa como o mais novo: quem sai é o segundo.
+        assert!(cache.get(&chave("Jewel 0", None)).is_some());
+        cache.keep(chave("Helmet", None), pesos("Helmet"));
+        assert_eq!(cache.0.len(), WeightsCache::KEEP);
+        assert!(cache.get(&chave("Jewel 1", None)).is_none(), "o mais velho saiu");
+        assert!(cache.get(&chave("Jewel 0", None)).is_some() && cache.get(&chave("Helmet", None)).is_some());
     }
 }

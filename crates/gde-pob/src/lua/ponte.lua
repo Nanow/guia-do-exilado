@@ -1,8 +1,9 @@
 -- A ponte do Guia do Exilado com o PoB2 já de pé (o `hospede.lua` rodou antes): carregar uma build e comparar um item.
 --
 -- A comparação é a mesma conta do tooltip do PoB2 (`Classes/ItemsTab.lua`, `AddItemTooltip`): os slots ativos onde o item
--- cabe e, em cada um, `calcFunc({ repSlotName = slot, repItem = item })` contra a saída da build como está. Nada é gravado:
--- o item só existe na memória, durante a conta.
+-- cabe e, em cada um, `calcFunc({ repSlotName = slot, repItem = item }, false)` contra a saída da build como está (o
+-- `false` deixa de fora o Full DPS, que a comparação não lê; veja `gde_evaluate`). Nada é gravado: o item só existe na
+-- memória, durante a conta.
 --
 -- Vem do Rust: `GDE_STATS` (as chaves da saída do PoB2 que voltam, do personagem e dos lacaios).
 
@@ -191,8 +192,10 @@ local function unread(item)
 	return n
 end
 
--- Compara um item (o texto do Ctrl+C do jogo, em inglês). Devolve a tabela da comparação ou `nil, código, mensagem`.
-function gde_evaluate(raw)
+-- Compara um item (o texto do Ctrl+C do jogo, em inglês). Devolve a tabela da comparação ou `nil, código, mensagem`. Com
+-- `only` (o nome de um slot, `Ring 1`), só nesse slot: a busca de upgrades quer cada anúncio no slot da busca, e não em
+-- todos onde ele cabe (os dois anéis, as joias da árvore).
+function gde_evaluate(raw, only)
 	local b = currentBuild()
 	local ok, item = pcall(gde_new, "Item", raw)
 	if not ok then
@@ -213,7 +216,7 @@ function gde_evaluate(raw)
 	for slotName, slot in pairs(tab.slots) do
 		-- A mão do conjunto das contas entra mesmo escondida na aba Items (o conjunto da habilidade principal pode não ser o
 		-- mostrado), como no tooltip da 0.24.0; na 0.23.1 as duas regras dão o mesmo.
-		if tab:IsItemValidForSlot(item, slotName) and not slot.inactive
+		if (not only or slotName == only) and tab:IsItemValidForSlot(item, slotName) and not slot.inactive
 			and (not slot.weaponSet or slot.weaponSet == weaponSet) and (slot.weaponSet or slot.shown()) then
 			slots[#slots + 1] = slot
 		end
@@ -227,14 +230,27 @@ function gde_evaluate(raw)
 		before = pick(calcBase),
 		slots = {},
 	}
-	for _, slot in ipairs(slots) do
-		local selItem = tab.items[slot.selItemId]
-		local output = calcFunc({ repSlotName = slot.slotName, repItem = item })
-		out.slots[#out.slots + 1] = {
-			slot = slot.slotName,
-			replacing = selItem and selItem.name or nil,
-			after = pick(output),
-		}
+	-- Sem o Full DPS: o PoB2 o refaz em cada conta (uma build inteira por habilidade marcada para ele) quando não se pede
+	-- `false` ou quando a aba da árvore está à vista (`Modules/Calcs.lua`, `getMiscCalculator`), e a comparação só lê o DPS
+	-- da habilidade principal (`CombinedDPS`). Numa build com 4 habilidades no Full DPS, a conta de cada slot caiu de 20 a
+	-- 49 ms para 7 a 12 ms, com os mesmos números (medido em 11/12/2026, `docs/OTIMIZACAO.md`). A aba volta mesmo se a
+	-- conta der erro: é ela que o próximo quadro desenha.
+	local view = b.viewMode
+	b.viewMode = "ITEMS"
+	local done, err = pcall(function()
+		for _, slot in ipairs(slots) do
+			local selItem = tab.items[slot.selItemId]
+			local output = calcFunc({ repSlotName = slot.slotName, repItem = item }, false)
+			out.slots[#out.slots + 1] = {
+				slot = slot.slotName,
+				replacing = selItem and selItem.name or nil,
+				after = pick(output),
+			}
+		end
+	end)
+	b.viewMode = view
+	if not done then
+		error(err, 0)
 	end
 	local msg = takePrompt()
 	if msg then

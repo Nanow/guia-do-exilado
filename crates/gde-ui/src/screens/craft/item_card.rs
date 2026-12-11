@@ -144,13 +144,19 @@ fn item<'a>(state: &'a State, bench: &Bench, card: &ItemView, theme: Theme, dict
             lines = lines.push(line_text(theme, implicit.clone(), tk::BLUE));
         }
     }
+    // Com um material na mão, os modificadores que ele pode tirar ficam marcados, como o jogo faz antes de gastar a moeda.
+    let at_risk: Vec<u64> = state
+        .selected_material()
+        .map(|mat| craft_bench::at_risk(&bench.item, &bench.data, &mat, &state.omens()))
+        .unwrap_or_default();
     for (head_key, free_key, mods, free) in [
         ("craft.prefixHead", "craft.prefixFree", &card.pre, card.free_pre),
         ("craft.suffixHead", "craft.suffixFree", &card.suf, card.free_suf),
     ] {
         lines = lines.push(widgets::hairline(tk::LINE)).push(side_head(theme, dict, dict.t(head_key), mods.len(), card.max));
         for line in mods {
-            lines = lines.push(mod_line(state, bench, theme, dict, view, line));
+            let risk = at_risk.contains(&line.uid).then_some(at_risk.len());
+            lines = lines.push(mod_line(state, bench, theme, dict, view, line, risk));
             // A revelação abre logo embaixo do profanado que o jogador clicou, e não no fim do cartão, fora da vista.
             if let (Some(revealing), true) = (&state.revealing, line.unrevealed) {
                 lines = lines.push(reveal(state, bench, revealing, theme, dict, view));
@@ -203,7 +209,17 @@ fn free_slot<'a>(theme: Theme, label: String) -> Element<'a, Message> {
         .into()
 }
 
-fn mod_line<'a>(state: &'a State, bench: &Bench, theme: Theme, dict: Dictionary, view: GameView<'_>, line: &ModLine) -> Element<'a, Message> {
+/// Uma linha de modificador do cartão. `risk` é quantos modificadores o material na mão pode tirar, quando este é um
+/// deles (com um só, ele sai com certeza).
+fn mod_line<'a>(
+    state: &'a State,
+    bench: &Bench,
+    theme: Theme,
+    dict: Dictionary,
+    view: GameView<'_>,
+    line: &ModLine,
+    risk: Option<usize>,
+) -> Element<'a, Message> {
     if line.unrevealed {
         // O profanado por revelar: clicar nele abre a revelação.
         let face = Row::new()
@@ -244,6 +260,11 @@ fn mod_line<'a>(state: &'a State, bench: &Bench, theme: Theme, dict: Dictionary,
     }
     if state.fresh.contains(&line.uid) {
         right = right.push(badge(theme, dict.t("craft.new"), tk::COPPER_2));
+    }
+    match risk {
+        Some(1) => right = right.push(badge(theme, dict.t("craft.badge.leaves"), tk::DANGER)),
+        Some(n) => right = right.push(badge(theme, dict.tp("craft.badge.mayLeave", &[("n", &n.to_string())]), tk::DANGER)),
+        None => {}
     }
     let (tier, tint) = if line.fractured { (format!("◆ T{}", line.tier), tk::EDGE) } else { (format!("T{}", line.tier), tk::COPPER_2) };
     let lang = mod_lang(view);
@@ -362,10 +383,10 @@ fn hand<'a>(state: &'a State, bench: &Bench, theme: Theme, dict: Dictionary, vie
     // Os presságios ativos ficam à vista aqui, cada um com o x para tirar, e o atalho para a aba continua no fim, para
     // pôr mais um (Greater + Dextral Exaltation, por exemplo). Com um material na mão, o presságio de outra moeda fica
     // apagado: continua ativo, esperando a moeda dele, como no jogo.
-    let action = state.selected_material().map(|mat| mat.action);
+    let hand = state.selected_material();
     let mut extras = Row::new().spacing(theme.px(8.0)).align_y(iced::Alignment::Center);
     for omen in state.omens() {
-        let waiting = action.is_some_and(|action| !omen.applies_to(action));
+        let waiting = hand.as_ref().is_some_and(|mat| !omen.applies_to_mat(mat));
         let ink = if waiting { tk::TEXT_2 } else { tk::FORGE_TEXT };
         let face = Row::new()
             .spacing(theme.px(6.0))

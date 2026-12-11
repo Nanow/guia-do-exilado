@@ -36,7 +36,11 @@ item, análise) e a faixa do gasto.
    sufixos com as **vagas livres à vista** ("Prefixo livre") e quantas estão ocupadas ("2 de 3"). Cada modificador leva o
    tier (T1, T2...; com o mouse em cima, a faixa de valores daquele tier) e, embaixo do texto, as **tags** dele, nas
    mesmas pílulas da pool (desde 09/12/2026). O que acabou de entrar fica aceso por um instante, com o selo **Novo**; o
-   que só teve o valor rerrolado acende sem o selo.
+   que só teve o valor rerrolado acende sem o selo. Com um material na mão que tira modificador (Annulment, Chaos,
+   Perfect Essence, Alloy), cada modificador que ele **pode tirar** leva o selo "pode sair · 1 em N" (ou "vai sair",
+   quando é o único), já com os presságios ativos: o lado, só o profanado com o Omen of Light, só o de menor nível com o
+   Whittling (desde 10/12/2026; `craft_bench::at_risk`, a mesma regra do sorteio). É o que o jogo acende antes de o
+   jogador gastar a moeda.
 4. Embaixo do item fica a faixa **"Na mão"**: o material escolhido (com o preço), o × para soltar, os **presságios ativos**
    — cada um com o seu x para tirar; com um material na mão, o que é de outra moeda fica apagado, esperando a moeda dele —,
    o botão "+ Presságio", que abre a aba dos presságios para pôr mais um, e a opção **"Manter na mão"**, que deixa o
@@ -86,6 +90,63 @@ função a mais, com o seu próprio item (o colado), sem seletor de tipo, base e
 mantenedor: [../ESTUDO_PLANEJADOR_CRAFT.md](../ESTUDO_PLANEJADOR_CRAFT.md). **Nada disto foi usado dentro do jogo**; na
 tela, só pelos testes e pelo modo captura (abaixo).
 
+**Desde 11/12/2026 a subaba abre no plano guiado**, pensado para quem chega (o canvas "Craft — Planejador para quem é
+novo"; a tela em `crates/gde-ui/src/screens/craft/planner/guide.rs`). No cabeçalho, ao lado do título, a troca **Plano
+guiado / Todas as receitas**: a tela completa, descrita mais abaixo, continua inteira em "Todas as receitas", e a
+escolha vale até fechar o app. O plano guiado não tem conta própria: mostra as mesmas contas de outro jeito.
+
+- **Três passos sempre à vista** (as pílulas "1 · Cole o item", "2 · Diga o que quer", "3 · Siga o plano"): o de
+  agora aceso, os que já passaram com o visto, e um clique volta a um passo que já tem o que mostrar. Sem item, o
+  passo é o 1; com item e sem conta, o 2; com conta feita ou rodando, o 3.
+- **1 · Cole o item:** os três passos em palavras, o Ctrl+C do jogo, o botão Colar e "Veja com um anel de exemplo"
+  (uma Ruby Ring branca, copiada pela bancada como o jogo copia). Embaixo, o que dá para colar, a dica do Ctrl+Alt+C e
+  o que o app lê.
+- **2 · Diga o que quer:** à esquerda, "Seu item" com os **lugares** de prefixo e de sufixo (o que o item tem, com um
+  clique para pedir; o que foi pedido e falta; o que está livre) e a checagem. À direita, os modificadores que o item
+  pode ter **por assunto** (vida e mana, resistências, atributos, defesas, crítico e velocidade, lacaios e gemas,
+  dano), tirados das tags do jogo que os dados já trazem (`SUBJECTS`; até 8 por assunto, o resto pela busca), a busca
+  de sempre, o **tier em palavras** ("Com que força?") e os materiais, o preço da base e o botão "Montar o plano",
+  que é o Calcular.
+- **3 · Siga o plano**, com a escolha "Sem arriscar o item" / "Aceito arriscar para terminar":
+  - *sem arriscar* é o roteiro da receita por vaga: cada passo num cartão, com o material, **Para quê**, **Chance**
+    e **Se não vier**, uma pílula ("dá certo sempre", "repete sem perder nada", "uma tentativa só", "depende de
+    sorte") e um visto para marcar como feito (o passo que dá um alvo só marca o lugar dele em "Seu item"; a marca
+    vale até a próxima conta). O que ficou sem caminho seguro ganha as **três saídas lado a lado**: parar, tentar de
+    novo sem risco (os materiais desmarcados que destravam, com o preço e o botão "Tenho: refazer o plano", que
+    marca o material e refaz a conta) ou arriscar (com os passos e os modificadores perdidos em média);
+  - *arriscando* é o melhor caminho que poupa o item: o **passo de agora** em destaque, com o risco, e as saídas
+    dele como botões com a chance de cada uma. O jogador clica no que saiu e vê o próximo passo; a saída que joga
+    fora um item com alvo vem em vermelho. Embaixo, "o caminho inteiro".
+- **Colar de novo continua o plano:** colar um item da mesma classe guarda os alvos que ele ainda pode ter (antes,
+  todo Colar zerava os alvos) e, no plano guiado com conta feita, refaz a conta na hora. É o "cole de novo" depois
+  de uma aposta.
+
+**Desde 10/12/2026 o Planejador não aposta** ([../PLANO_CORRECAO_CRAFT.md](../PLANO_CORRECAO_CRAFT.md), Fases 0 e 1). Até
+então as receitas, quando o Exalted errava, usavam Annulment ao acaso, que tira um modificador bom tantas vezes quanto o
+ruim: de 40 a 12.000 Annulment por item nos casos medidos. O que mudou:
+
+- **A receita "Alvo por alvo, sem apostar"** (`craft::slots`) vem primeiro quando fecha sempre. Cada alvo tem uma **fonte**: o item
+  mágico (Transmutation até sair; não veio, Annulment), a essência (ou a Perfect Essence ou o Alloy), a profanação
+  (escolhe entre três; não veio, Omen of Light + Annulment) e o lado que ainda não tem alvo (Exalted do lado; errou,
+  desfaz). Ela só usa passo que **não pode tirar um alvo que já está no item** nem **travar a família de um alvo que
+  falta** (o mesmo modificador num tier abaixo do pedido ocupa o lugar dele). Sem passo seguro, ela **para** e diz
+  qual alvo ficou sem fonte e qual material desmarcado daria uma. Com o **Omen of Sinistral ou Dextral
+  Crystallisation** (desde 11/12/2026; marcado de fábrica), a Perfect Essence e o Alloy tiram só do lado do presságio:
+  o item mágico pode trazer antes outro alvo, que não corre risco na troca, e basta um modificador que não serve
+  daquele lado. **Com os materiais de fábrica ela costuma parar com
+  um alvo a menos**, porque o Omen of Light começa desmarcado (é caro; item 4 abaixo): num anel com vida e duas
+  resistências, ela fecha os três alvos em 18% dos crafts e, nos outros, para com dois e aponta o Omen of Light; com
+  ele marcado, fecha sempre, em 19,6 passos em média.
+- **As receitas do catálogo também não apostam mais:** o passo que poderia tirar um alvo, e a base nova que jogaria
+  fora um alvo, viram parada. Elas ficam na lista só para comparar.
+- **A ordem:** primeiro as que chegam sempre e não perdem alvo, por passos; depois as que nem sempre chegam, da que
+  chega mais para a que chega menos.
+- **O melhor caminho tem dois níveis:** *Poupando o item* (na conta, cada alvo perdido pesa como 20 passos a mais,
+  seja num sorteio, seja jogando o item fora) e *Mais rápido* (o de antes, que aposta). O que não arrisca nada é a
+  receita.
+- **O Omen of Homogenising Exaltation só existe no Standard** (não cai desde a 0.4.0): continua desmarcado, leva o
+  aviso "só no Standard", a receita dele não aparece mais em "Fora da conta" e ele nunca é sugerido.
+
 1. **Colar o item.** No jogo, Ctrl+C com o mouse no item (Ctrl+Alt+C traz os tiers); no Guia, o botão **Colar** ou
    **Ctrl+V** com a subaba aberta. Cada clique ou tecla lê a área de transferência **uma vez**, pela própria janela
    (`iced::clipboard::read`), com o Guia em foco ([../POLITICAS_GGG.md](../POLITICAS_GGG.md), item 7). O texto é lido por
@@ -115,37 +176,55 @@ tela, só pelos testes e pelo modo captura (abaixo).
 4. **Materiais na conta** (desde 09/12/2026): uma lista que abre e fecha, com o que a conta pode usar para aquele item e
    aqueles alvos (`craft_plan::plan_materials`), em grupos: as versões Greater e Perfect de cada moeda que o nível do
    item deixa; os presságios de lado do Exalted, do Annulment e do Chaos (Erasure) e o Whittling; o Omen of
-   Homogenising Exaltation, só quando dois alvos dividem etiqueta; as essências, Perfect Essences e Alloys que servem a
+   Homogenising Exaltation, só quando dois alvos dividem etiqueta; os dois Omen of Crystallisation (desde 11/12/2026,
+   marcados), só quando algum alvo tem Perfect Essence ou Alloy; as essências, Perfect Essences e Alloys que servem a
    algum alvo; e, quando a profanação pode dar algum alvo, os ossos, o Necromancy, o presságio do lorde (com alvo de
    lorde) e o Abyssal Echoes. Cada um tem o ícone, o nome no idioma do jogo e o preço ao lado, só de referência (ou "sem
    cotação"). **O desmarcado fica fora das receitas e do melhor caminho** (`Plan::off`): a versão das moedas cai para a
    de baixo, o presságio não vai junto, a revelação não sorteia de novo sem o Echoes, e a receita que dependia dele vai
-   para "Fora da conta" ("você desmarcou o material que ela usa"). As moedas comuns (Transmutation, Augmentation, Regal,
-   Alchemy, Exalted, Chaos, Annulment) entram sempre e não aparecem. **Começam desmarcados** (`DEFAULT_OFF`) o Omen of
-   Homogenising Exaltation (o mantenedor o achou caro demais para entrar na conta; ele nem tinha cotação no poe.ninja) e
-   os presságios que tiram a sorte do Chaos e do Annulment: Sinistral e Dextral Erasure, Sinistral e Dextral Annulment e
-   Whittling. Medido com os preços de 09/12/2026: com eles marcados, o caminho de menos passos de um anel com vida e duas
-   resistências levava 44 passos e uns 1.700 Divine (o Erasure saía a cerca de 144 Divine); sem eles, 117 passos e uns
-   91 Divine. Marcar ou desmarcar avisa que a conta ficou velha; a escolha fica até fechar o app.
+   para "Fora da conta" ("você desmarcou o material que ela usa"; a do Homogenising, não: desmarcada, nem aparece). As
+   moedas comuns (Transmutation, Augmentation, Regal, Alchemy, Exalted, Chaos, Annulment) entram sempre e não aparecem.
+   Desde 10/12/2026 a lista traz também o **Omen of Light** e o **Omen of Greater Exaltation**, e os ossos, o Necromancy
+   e o Abyssal Echoes aparecem sempre que a classe tem osso (a profanação serve a qualquer alvo, não só ao exclusivo
+   dela); o Homogenising leva o aviso **"só no Standard"** (`plan::STANDARD_ONLY`). **Começam desmarcados**
+   (`DEFAULT_OFF`) o Omen of Homogenising Exaltation (o mantenedor o achou caro demais para entrar na conta; ele nem
+   tinha cotação no poe.ninja) e os presságios que tiram a sorte do Chaos e do Annulment: Sinistral e Dextral Erasure,
+   Sinistral e Dextral Annulment, Whittling e, desde 10/12/2026, o **Omen of Light**. Medido com os preços de
+   09/12/2026: com eles marcados, o caminho de menos passos de um anel com vida e duas resistências levava 44 passos e
+   uns 1.700 Divine (o Erasure saía a cerca de 144 Divine); sem eles, 117 passos e uns 91 Divine. O Omen of Light entrou
+   pela mesma regra: no poe.ninja do Standard, em 10/12/2026, estava a cerca de 69 Divine (o Dextral Annulment a 92, o
+   Whittling a 118). **Sem ele a profanação é uma tentativa só**, e a receita por vaga para com um alvo a menos e o
+   aponta como o que destrava (item 7). Marcar ou desmarcar avisa que a conta ficou velha; a escolha fica até fechar o
+   app.
 5. **Preço da base nova**, opcional: vazio, a base não tem valor (entra como 0 e não vira "sem cotação"); com um número,
    cada base nova entra no custo por ele. Não muda o caminho, só o custo mostrado.
 6. **Calcular** roda as contas **fora da interface**, uma de cada vez, com progresso e **Cancelar**; mudar um alvo, um
    preço ou um material marcado depois disso avisa que a conta ficou velha. As contas usam só as cotações que a bancada
    já tem: **nenhuma consulta nova**.
-7. **Receitas** (Etapa 1, `craft::plan`): cada receita do catálogo (Exaltar o que falta, Mágico e Regal, Essência
-   primeiro, Essência que troca no fim, Alchemy e Chaos, **Profanação** e **presságio da mesma tag**; cada uma
-   "continua" ou "recomeça") é simulada pelo motor da bancada, de 200 a 4.000 crafts, até a margem dos passos em média
-   cair a 2% (ou 4 s por receita). Desde 08/12/2026 os crafts se dividem entre os núcleos do
-   processador (os núcleos menos um, até 8 linhas); cada craft tem a sua semente e entra na conta em ordem, então o
-   resultado é o mesmo com qualquer número de núcleos (um teste confere). As moedas que põem modificador entram nas versões normal, Greater e
-   Perfect que o nível do item deixa e que estão marcadas, e fica a de menos passos (uma versão acima só ganha poupando
-   mais de 5% dos passos: a escolha roda poucas rodadas e tem ruído). A tabela mostra os **passos em média**, o "**9 em
-   10 terminam em até**" (passos), o custo médio e o "9 em 10 gastam até" (de referência) e as bases novas, da de menos
-   passos para a de mais (no empate, a que gasta menos base; as incompletas depois; a falta de cotação não rebaixa).
-   Abrir
-   uma receita mostra os passos (material, presságios e usos em média), "metade gasta até
-   ... e termina em até ... passos", a chance de **terminar em até 10, 20 e 50 passos**, as notas (bases, margem, crafts
-   que não chegaram, revelação aproximada) e os materiais **sem cotação**, com um campo para digitar o preço por unidade
+7. **Receitas** (Etapa 1, `craft::plan` e `craft::slots`): a receita **"Alvo por alvo, sem apostar"** e as do catálogo
+   (Exaltar o que falta, Mágico e Regal, Essência primeiro, Essência que troca no fim, Alchemy e Chaos, **Profanação**
+   e **presságio da mesma tag**; cada uma "continua" ou "recomeça") são simuladas pelo motor da bancada, de 200 a 4.000
+   crafts, até a margem dos passos em média cair a 2% (ou 4 s por receita). Aberta, a receita por vaga mostra **de onde
+   vem cada alvo**, o **roteiro** do ramo mais provável (cada passo com a chance por tentativa, o que fazer se errar
+   e, na tentativa sem volta, a chance de travar um alvo), o que ficou **sem fonte segura** e os materiais
+   desmarcados que dariam fonte a mais um alvo, com o preço de referência. Toda receita mostra também os passos de
+   sorte em média, se algum craft perdeu um alvo num sorteio (a pílula "aposta") e em quantos crafts ela parou (a
+   pílula "para em N% dos crafts"). Com os alvos em "qualquer tier", as versões Greater e Perfect das moedas não entram. Desde
+   08/12/2026 os crafts se dividem entre os núcleos do processador (os núcleos menos um, até 8 linhas); cada craft tem
+   a sua semente e entra na conta em ordem, então o resultado é o mesmo com qualquer número de núcleos (um teste
+   confere). As moedas que põem modificador entram nas versões normal, Greater e Perfect que o nível do item deixa e
+   que estão marcadas, e fica a de menos passos (uma versão acima só ganha poupando mais de 5% dos passos: a escolha
+   roda poucas rodadas e tem ruído). A tabela mostra os **passos em média**, o "**9 em 10 terminam em até**" (passos),
+   o custo médio e o "9 em 10 gastam até" (de referência) e as bases novas, da de menos passos para a de mais (no
+   empate, a que gasta menos base; as incompletas depois; a falta de cotação não rebaixa). Abrir
+   uma receita mostra o **passo a passo**: cada passo com o material e os presságios, **para que serve** numa frase
+   (desde 11/12/2026: "Tenta um alvo que falta: põe mais um sufixo, sorteado", "Para pôr: ... Abre um sufixo
+   profanado: saem três opções e você escolhe uma") e os usos por craft (abaixo de um, "1 uso a cada N crafts").
+   Embaixo, as notas vêm na ordem do que o jogador precisa saber: primeiro **o que acontece** (chega sempre sem
+   arriscar; chega em N de cada 100 e para no meio nos outros, com o que fazer então; ou aposta, com quantos
+   modificadores se perdem), depois **quanto custa** ("metade dos crafts termina em até ... e gasta até ..."; quantos
+   terminam em até 10, 20 e 50 passos, só quando a receita chega sempre), e por fim as bases, a revelação aproximada e a
+   margem. Os materiais **sem cotação** vêm com um campo para digitar o preço por unidade
    (vale só no planejador, até fechar o app). Na receita de **Profanação**, o osso vai para o alvo que só sai por
    profanação (ou, sem ele, o alvo mais difícil pelas moedas): Ancient quando todas as linhas do alvo são de nível 40
    para cima, senão o Gnawed (iLvl até 64) e, acima disso, o Preserved (os marcados; o preço não entra; a essência de
@@ -163,9 +242,32 @@ tela, só pelos testes e pelo modo captura (abaixo).
    versões com o presságio, o item raro também **tira o lixo antes do Exalted** (Annulment com o presságio do lado, só
    quando aquele lado tem só lixo) quando a chance com o presságio, sem aquele lixo, poupa mais Exalted do que o
    Annulment gasta. Medido numa simulação de 08/12/2026, com 3 alvos de vida no anel: a Essência primeiro cai de 105 para 9 passos em média
-   (e o custo, de 1.900 para 150 Exalted, com os preços de teste do `craft::plan`). **Fraturar primeiro** fica em "Fora da conta" até o
-   patch 1.0 (11/12/2026), que muda o Fracturing.
-8. **Melhor caminho** (Etapa 2, `craft::optimizer`): o app acha a estratégia sozinho, pela equação de Bellman sobre a
+   (e o custo, de 1.900 para 150 Exalted, com os preços de teste do `craft::plan`). **Fraturar primeiro** continua em
+   "Fora da conta": a regra da 1.0 já vale na bancada (a tabela de regras, abaixo), mas o Fracturing trava um
+   modificador sorteado, e a receita dele não foi escrita.
+8. **Melhor caminho** (Etapa 2, `craft::optimizer`), em dois níveis desde 10/12/2026, escolhidos na própria vista:
+   **Poupando o item** (na conta dos passos, cada alvo que já está no item e sai, num sorteio ou na base nova que joga
+   o item fora, pesa como 20 passos a mais, o `LOSS_WEIGHT`; os passos mostrados são só passos, sem o peso, e a conta
+   diz também quantos alvos o caminho perde em média) e **Mais rápido** (o de menos passos, apostando o que for
+   preciso). As duas contas rodam depois das receitas. Um caminho de mais de 5.000 passos em média vira "não dá"
+   (`MAX_PATH`). A primeira tentativa do nível do meio proibia o passo com mais de 1 chance em 3 de tirar um alvo:
+   medido em 10/12/2026, a perda somada não ficava limitada (13 alvos por craft num arco com quatro alvos) e, onde não
+   havia outro jeito, a conta devolvia um caminho de mais de um milhão de passos; por isso o peso. Entraram as ações
+   do **Omen of Light** (o Annulment só tira o profanado; só com ele marcado, porque começa desmarcado) e do **Omen of
+   Greater Exaltation** (dois modificadores). O **Omen of Whittling** ficou de fora do melhor
+   caminho: a conta não guarda o nível de cada modificador, e a aproximação tentada em 10/12/2026 (a chance de o de
+   menor nível ser um que não serve, pelos níveis da pool) calculava 30 passos onde o medido dava 60; ele vale na
+   receita por vaga, que olha o item de verdade. Jogar fora um item que já tem alvo conta como alvo perdido, no
+   calculado e no medido. O **caminho principal**
+   segue a saída mais provável entre as que avançam, e a chance de cada passo é a de o item avançar (até
+   então mostrava só a melhor saída: num anel, "3,8%" numa Transmutation que avançava em 19% das vezes); o passo que
+   pode tirar um alvo mostra o risco. Desde 11/12/2026 cada passo diz o objetivo ("Para pôr: ..."), a chance por uso e
+   os usos em média (ou "dá certo sempre"); cada "se sair diferente" diz a situação do item e o que fazer ("Faça:
+   ..."); a saída que joga fora um item com alvo vem em vermelho, com todas as letras ("Jogue o item fora e recomece
+   numa base nova... O que já estava nele se perde"); e, acima de 200 passos em média, a tela avisa que o caminho é
+   longo e aponta a aba Receitas. Quando a conta cai numa situação que não previu, segue a receita por vaga. O
+   app acha a estratégia pela equação de Bellman sobre a
+
    situação simplificada do item (raridade, cada alvo ausente, bom ou fraco, quantos modificadores a mais de cada lado,
    a vaga do modificador de criação, o profanado), com Transmutation, Augmentation, Regal, Alchemy, Exalted (com ou sem
    presságio de lado e com ou sem o Homogenising), Annulment e Chaos (com ou sem presságio de lado), as essências e
@@ -192,8 +294,10 @@ tela, só pelos testes e pelo modo captura (abaixo).
    craft recomeça numa base nova, a bancada mostra só a última base (o histórico e o gasto recomeçam com ela).
 
 Os textos seguem as duas línguas e os nomes do jogo seguem o idioma do jogo, como a bancada. Para ver sem o jogo:
-`GDE_TAB=craft` com `GDE_SECTION=planner` (vazio), `planner-item` (um arco raro colado e dois alvos), `planner-calc` (com as
-contas) ou `planner-best` (com o melhor caminho à vista), com a lista "Materiais na conta" aberta. As contas começam
+`GDE_TAB=craft` com `GDE_SECTION=planner` (o plano guiado antes de colar), `planner-targets` (o passo 2, com um arco
+raro colado e dois alvos), `planner-guide` (o plano sem risco) e `planner-risk` (o plano que arrisca); na tela
+completa, `planner-item` (o arco colado e dois alvos), `planner-calc` (com as contas) ou `planner-best` (com o melhor
+caminho à vista), com a lista "Materiais na conta" aberta. As contas começam
 quando as cotações do poe.ninja chegam: use
 um `GDE_SNAPSHOT_FRAME` alto (4200, cerca de 70 s, bastou em 08/12/2026).
 
@@ -220,7 +324,7 @@ um `GDE_SNAPSHOT_FRAME` alto (4200, cerca de 70 s, bastou em 08/12/2026).
 | Exalted | raro com menos de 6 modificadores: +1 |
 | Annulment | mágico ou raro: tira 1 (não fraturado). Mágico que fica sem modificador volta a normal |
 | Divine | rola de novo os valores de todos os modificadores (precisa de pelo menos um) |
-| Fracturing | raro com 4 ou mais modificadores e nenhum fraturado: fratura 1, que não sai mais. Nunca cai no profanado não revelado |
+| Fracturing | raro com 4 ou mais modificadores **que possam ser fraturados** e nenhum fraturado: fratura 1 deles, que não sai mais. O profanado (revelado ou não) não pode ser fraturado e não conta para os 4. É a regra da 1.0 (as notas da 1.0.0 no PoE2DB), na bancada desde 11/12/2026 (`craft::fracturable`); antes bastavam 4 modificadores quaisquer, e só o não revelado ficava de fora. As notas não citam outra exceção |
 | Greater / Perfect | só rolam modificadores a partir de um nível mínimo: Transmutation e Augmentation 44 / 70; Regal, Chaos e Exalted 35 / 50 (valores do PoE2DB). **O mínimo nunca tira um tipo da pool:** o tipo sem nenhum tier que chegue lá fica com o tier mais alto que o item pode ter (PoE2DB, página Minimum Modifier Level). Em item de nível abaixo do mínimo, a moeda é recusada ("o item precisa de nível 70 ou mais"). Até 08/12/2026 o tipo saía da pool inteira (na Perfect Exalted, o arco de nível 82 perdia 3 de 21 famílias, entre elas o Attack Speed; o anel, 7 de 31), e o item de nível baixo dava "pool vazia" |
 | Profanar (ossos) | raro com vaga: põe **1 modificador profanado não revelado**, que ocupa a vaga. Um profanado por item, revelado ou não. O osso depende do grupo da classe: Rings, Amulets e Belts = **Collarbone**; armas = **Jawbone**; o resto (armaduras, Shields, Bucklers, Foci, Quivers) = **Rib**. **Gnawed** só em item de iLvl até 64; **Preserved** sem limite; **Ancient** só dá opções de nível 40 para cima na revelação |
 | Revelar | clicar na linha do profanado no item abre **3 opções**, sem custo, do lado da vaga e de famílias que o item ainda não tem. Saem dos modificadores **comuns** da classe (os mesmos de um Exalted: pelo nível do item e acima do piso do osso) e dos **exclusivos** da profanação (Amanamu, Kurgal, Ulaman; todos de nível 65). O revelado continua profanado (o Omen of Light ainda o tira). Com presságio de lorde, os exclusivos dos outros dois lordes ficam de fora da revelação (poe2wiki, Omen of the Liege) |
@@ -230,7 +334,7 @@ um `GDE_SNAPSHOT_FRAME` alto (4200, cerca de 70 s, bastou em 08/12/2026).
 | Alloys (Temple) | raro: tira 1 e garante o modificador do Alloy para a classe (Adaptive, Celestial, Cyclonic, Expansive, Mystic, Prismatic, Protective, Runic, Sovereign, Swift, Transcendent, The Runebinder's e The Runefather's, conforme a classe) |
 | Flux | mágico ou raro: troca **todas** as resistências das outras famílias pela do flux — Blazing → Fire, Chilling → Cold, Crackling → Lightning, Void → Chaos —, cada uma no mesmo tier e com o valor na mesma posição da faixa, como diz o texto do jogo (PoE2DB: "Transforms all…"). A fraturada fica. O item pode sair com duas da mesma resistência, e já ter a de destino não impede; recusa só sem nada para trocar. Até 02/12/2026 trocava uma só e recusava quando o item já tinha a de destino. **Não conferido no jogo** |
 | Encaixes (runas, núcleos d'alma, ídolos) | o item tem encaixes conforme a **base** (`craft::max_sockets`). Manda o implícito da base: **"Has 3 Sockets"** dá 3 (Runemastered Spiritbone Crown, elmo FOR/INT; Kalguuran Forgehammer e as Runeforged, maças de uma mão). A bijuteria que conta o soquetável como outra peça ("gains bonuses from Socketed Items as though it was…": **Corona Amulet** = elmo, **Grasping Ring** = luvas, **Stalking Belt** = botas) tem **1**, com os soquetáveis e os efeitos dessa peça (os do `Helmets_str`, `Gloves_str` e `Boots_str`, iguais nas seis combinações de atributo). As outras bases seguem a classe: Body Armours, Bows, Crossbows, Quarterstaves, Two Hand Maces, Staves e Talismans, 2; Shields, Helmets, Gloves, Boots, Bucklers, Foci, One Hand Maces, Spears, Wands e Sceptres, 1; Rings, Amulets, Belts e Quivers, nenhum. O item nasce com o máximo, a aba Encaixes só aparece na base que tem, e trocar a base troca os dois. O material ocupa um encaixe vazio e o efeito aparece no cartão; clicar no encaixe cheio (sem material na mão) tira o que está nele. Os efeitos por classe vêm do PoE2DB. Até 08/12/2026 o número era só o da classe (as bases com 3 ficavam com 1; as três bijuterias, sem nenhum). **Não conferidos no jogo:** os encaixes das 30 classes de 02/12/2026, o "1" das três bijuterias (o PoE2DB não diz quantos) e o efeito da runa nelas. A corrupção, que pode dar um encaixe a mais, não existe na bancada |
-| Presságios | **Vários ficam ativos ao mesmo tempo**, como no jogo (desde 02/12/2026; antes, um só, como no app em Electron). Cada moeda usa e gasta (entram no gasto) **só os presságios dela**; os de outra moeda continuam ativos, esperando a moeda deles (o Abyssal Echoes, por exemplo, atravessa a profanação e espera a revelação). Os efeitos se somam: Greater + Sinistral/Dextral Exaltation põe dois prefixos/sufixos; Greater + Homogenising põe dois, cada um com etiqueta que o item já tinha; Greater + Sinistral/Dextral Annulment tira dois do lado; Whittling + Erasure tira o de nível mais baixo daquele lado; Necromancy + lorde profana daquele lado e com aquele lorde. **Combinação inválida recusa a moeda** ("esta combinação de presságios não é válida") e nada é gasto: Sinistral com Dextral da mesma moeda; dois lordes; Putrefaction com Necromancy ou com lorde. **Sinistral / Dextral**: no Alchemy e no Exalted, só prefixo / só sufixo no que entra; no Chaos (Erasure) e no Annulment, no que sai. **Whittling**: o Chaos tira o de menor nível (empate: sorteado entre eles). **Greater**: Exalted +2, Annulment −2 (falha se não couberem os dois). **Light**: o Annulment só tira profanado. **Homogenising**: o Exalted só põe modificador com etiqueta que o item já tinha antes da moeda; item sem etiqueta nenhuma sorteia da pool inteira. **Necromancy** Sinistral / Dextral: a profanação só em prefixo / sufixo. **Blackblooded / Liege / Sovereign** (Kurgal / Amanamu / Ulaman): pelo menos uma das opções da revelação é desse lorde, e os modificadores dos outros dois lordes não saem (sem modificador do lorde possível, só os comuns); só em armas e em Rings, Amulets e Belts. **Abyssal Echoes**: rerrola as opções da revelação uma vez (o botão aparece na revelação com ele entre os ativos; só ele é gasto). Fontes: poe2wiki (página Omen e a de cada presságio) e o simulador do Craft of Exile. **Putrefaction**: troca todos os modificadores por seis não revelados (três de cada lado) e **corrompe** o item; item corrompido recusa qualquer material, mas ainda revela |
+| Presságios | **Vários ficam ativos ao mesmo tempo**, como no jogo (desde 02/12/2026; antes, um só, como no app em Electron). Cada moeda usa e gasta (entram no gasto) **só os presságios dela**; os de outra moeda continuam ativos, esperando a moeda deles (o Abyssal Echoes, por exemplo, atravessa a profanação e espera a revelação). Os efeitos se somam: Greater + Sinistral/Dextral Exaltation põe dois prefixos/sufixos; Greater + Homogenising põe dois, cada um com etiqueta que o item já tinha; Greater + Sinistral/Dextral Annulment tira dois do lado; Whittling + Erasure tira o de nível mais baixo daquele lado; Necromancy + lorde profana daquele lado e com aquele lorde. **Combinação inválida recusa a moeda** ("esta combinação de presságios não é válida") e nada é gasto: Sinistral com Dextral da mesma moeda; dois lordes; Putrefaction com Necromancy ou com lorde. **Sinistral / Dextral**: no Alchemy e no Exalted, só prefixo / só sufixo no que entra; no Chaos (Erasure) e no Annulment, no que sai. **Crystallisation** (Sinistral / Dextral, desde 11/12/2026): a Perfect Essence, a essência corrompida e o Alloy tiram só daquele lado (o texto do jogo fala das essências; as notas da 1.0 dizem que vale também com Alloys); a essência comum não tira nada e não gasta o presságio; sem modificador daquele lado a bancada recusa, e também com o lado do modificador garantido cheio e o presságio do outro lado (não conferido no jogo). **Whittling**: o Chaos tira o de menor nível (empate: sorteado entre eles). **Greater**: Exalted +2, Annulment −2 (falha se não couberem os dois). **Light**: o Annulment só tira profanado. **Homogenising**: o Exalted só põe modificador com etiqueta que o item já tinha antes da moeda; item sem etiqueta nenhuma sorteia da pool inteira. **Necromancy** Sinistral / Dextral: a profanação só em prefixo / sufixo. **Blackblooded / Liege / Sovereign** (Kurgal / Amanamu / Ulaman): pelo menos uma das opções da revelação é desse lorde, e os modificadores dos outros dois lordes não saem (sem modificador do lorde possível, só os comuns); só em armas e em Rings, Amulets e Belts. **Abyssal Echoes**: rerrola as opções da revelação uma vez (o botão aparece na revelação com ele entre os ativos; só ele é gasto). Fontes: poe2wiki (página Omen e a de cada presságio) e o simulador do Craft of Exile. **Putrefaction**: troca todos os modificadores por seis não revelados (três de cada lado) e **corrompe** o item; item corrompido recusa qualquer material, mas ainda revela |
 
 **Não conferido no jogo:** o Alchemy com Sinistral / Dextral dá 3 do lado escolhido e 1 do outro; a regra "1 profanado por
 item" vem da prática do jogo; com um modificador de criação no item, se o jogo recusa a essência ou o Alloy (como a
@@ -452,7 +556,14 @@ formato de arquivo.
 | `os_soquetes_seguem_a_base` · `os_soquetes_trocam_com_a_base` | `gde-core/src/craft/mod.rs` · `craft/bench.rs` | As bases com "Has 3 Sockets" têm 3; Corona Amulet, Grasping Ring e Stalking Belt têm 1, com os soquetáveis do elmo, das luvas e das botas; as outras bases seguem a classe; trocar a base troca os encaixes e a aba |
 | `toda_aba_moeda_e_fluxo_tem_icone` | `gde-core/src/craft/bench.rs` | Toda aba de material da classe tem ícone |
 | `a_pool_e_as_chances_dao_o_mesmo_numero` | `gde-core/src/craft/bench.rs` | No arco, a aba Pool e a aba Chances dão a mesma chance a cada tipo, com o Chaos (raro cheio, Erasure, Whittling) e com o Homogenising |
+| `o_que_o_material_pode_tirar` | `gde-core/src/craft/bench.rs` | O selo "pode sair": o Annulment marca todos; com o presságio de lado, só os daquele lado; o Chaos com o Whittling, só o de menor nível; o Exalted e o material que não serve agora, nenhum |
 | `o_texto_copiado_segue_o_ctrl_c_do_jogo` | `gde-core/src/craft/bench.rs` | Uma linha de nome no normal, nome e base no raro, o implícito com a faixa e o `Corrupted`, e o leitor do app lê de volta |
+| `o_anel_fecha_sem_apostar` · `o_arco_dificil_para_e_diz_o_que_destrava` · `com_tier_minimo_nenhuma_tentativa_trava_o_alvo` · `a_perfect_essence_so_troca_lixo` | `gde-core/src/craft/slots.rs` | A receita por vaga, com os materiais de fábrica mais o Omen of Light: o anel com vida e duas resistências fecha sempre, sem alvo perdido e sem o Homogenising; o arco com quatro alvos difíceis para, e o roteiro aponta o Omen of Dextral Annulment; com tier mínimo nenhuma tentativa trava a família de um alvo; a Perfect Essence só troca lixo |
+| `sem_o_omen_of_light_a_profanacao_nao_e_fonte_segura` · `cinco_alvos_dizem_o_que_sobra` · `o_item_colado_continua_sem_perder_o_que_serve` | `gde-core/src/craft/slots.rs` | Com os materiais de fábrica (o Omen of Light desmarcado), a profanação é uma tentativa só: o anel para sem perder alvo e o roteiro aponta o presságio; cinco alvos passam das fontes seguras, e o roteiro diz quantos sobram; o item colado continua sem perder o que já serve |
+| `nenhuma_receita_aposta` | `gde-core/src/craft/plan.rs` | Com os materiais de fábrica, e também com o Omen of Light marcado, nenhum craft simulado de nenhuma receita perde um alvo; de fábrica a receita por vaga para na maioria dos crafts; com o Omen of Light ela fecha sempre e vem primeiro, e as que não chegam sempre vêm depois, da que chega mais para a que chega menos |
+| `o_crystallisation_escolhe_o_lado_da_troca` · `a_fratura_pede_quatro_que_possam_ser_fraturados` | `gde-core/src/craft/mod.rs` | Com o Crystallisation, a Perfect Essence e o Alloy tiram só do lado do presságio; os dois juntos são combinação inválida, sem modificador daquele lado (ou sem vaga para o garantido) a bancada recusa, e a essência comum não gasta o presságio. O Fracturing pede quatro modificadores que possam ser fraturados e nunca cai no profanado |
+| `o_crystallisation_deixa_a_perfect_essence_segura` · `a_perfect_no_fim_ganha_o_crystallisation` · `o_crystallisation_tira_so_do_lado_dele` | `gde-core/src/craft/slots.rs` · `plan.rs` · `optimizer.rs` | Num anel com mana percentual (só da Perfect Essence) e uma resistência: com o Crystallisation de fábrica, a receita por vaga dá fonte segura aos dois e fecha sempre; sem ele, para e o aponta como o que destrava. A receita "Perfect Essence no fim" ganha o presságio na guarda e passa a chegar. No melhor caminho, a troca com o presságio não tira o alvo do outro lado |
+| `o_nivel_que_poupa_o_item_perde_menos_alvos` · `o_caminho_mostra_a_chance_de_avancar` · `o_omen_of_light_tira_so_o_profanado` | `gde-core/src/craft/optimizer.rs` | O melhor caminho: o nível que poupa o item perde menos alvos que o mais rápido e não leva menos passos, e os passos mostrados não levam o peso; a chance do passo é a de avançar; a ação do Omen of Light (com ele marcado) |
 | `a_revelacao_recusa_familia_que_o_item_ja_tem` · `pegar_material_ou_mudar_o_nivel_fecha_a_revelacao` | `gde-core/src/craft/mod.rs` · `gde-ui/src/screens/craft/mod.rs` | A opção velha não entra, e a tela fecha a revelação ao pegar um material ou mudar o iLvl |
 | `desfazer_o_fracturing_refaz_as_chances` | `gde-ui/src/screens/craft/mod.rs` | Depois do Ctrl+Z num Fracturing, as Chances do Chaos são as do item de agora |
 | `cada_tipo_da_familia_tem_a_propria_linha_na_pool` · `o_tier_e_contado_por_tipo` · `o_tipo_no_item_bloqueia_os_irmaos_da_familia` | `gde-core/src/craft/mod.rs` | Família e tipo (acima), com Wands, Amulets, Belts, Body Armours, Staves e Crossbows |
@@ -472,9 +583,12 @@ Texto novo na tela tem de cumprir os testes dos dicionários: a mesma chave nos 
 | `crates/gde-core/src/craft/odds.rs` | O painel de chances |
 | `crates/gde-core/src/craft/prices.rs` | A conta do gasto com as cotações |
 | `crates/gde-core/src/craft/paste.rs` | Planejador: o leitor do item colado (texto do jogo → item da bancada) |
-| `crates/gde-core/src/craft/plan.rs` | Planejador, Etapa 1: os alvos, a checagem do impossível, as receitas e a simulação |
+| `crates/gde-core/src/craft/plan.rs` | Planejador, Etapa 1: os alvos, a checagem do impossível, as receitas do catálogo e a simulação (com os contadores de alvo perdido, de passo de sorte e de parada) |
+| `crates/gde-core/src/craft/slots.rs` | Planejador: a receita por vaga (a divisão dos alvos pelas fontes, a estratégia que não aposta e o roteiro para a tela) |
+
 | `crates/gde-core/src/craft/optimizer.rs` | Planejador, Etapa 2: o melhor caminho (a conta em blocos, com o recomeço como um número só) e a conferência pela simulação |
 | `crates/gde-ui/src/screens/craft/planner.rs` | A subaba Planejador; o Colar e as contas fora da interface ficam em `craft_action` (`app/update.rs`) |
+| `crates/gde-ui/src/screens/craft/planner/guide.rs` | O plano guiado (a vista padrão): os três passos, os lugares do item, os assuntos, o plano sem risco com as saídas e o plano que arrisca |
 | `crates/gde-ui/src/screens/craft/` | A tela: `mod.rs` (estado, cabeçalho, rodapé), `materials.rs`, `item_card.rs`, `pool.rs`, `odds.rs`, `history.rs` (a aba Histórico) |
 | `crates/gde-ui/src/app/` | O pedido das cotações (`craft_prices`, em `mod.rs`) e as teclas Esc e Ctrl+Z (`update.rs`) |
 | `crates/gde-ui/examples/craft.rs` | Capturas da bancada em PNG, sem janela e sem rede |
@@ -489,11 +603,17 @@ Texto novo na tela tem de cumprir os testes dos dicionários: a mesma chave nos 
 - **Importar o item do jogo na bancada** (o Planejador já cola o item; a bancada, não) e **salvar itens**; as abas
   "Modificadores" e "Meus itens" do desenho do autor; o simulador de fluxo. O painel de chances cobre só a chance por
   uso, sem requisitos E / OU / NÃO.
-- **No Planejador:** alvos "N de M" e "NÃO"; valores rolados (só tiers); a receita de fraturar (depois do patch 1.0);
+- **No Planejador:** alvos "N de M" e "NÃO"; valores rolados (só tiers); a receita de fraturar (a regra da 1.0 já
+  está na bancada; a receita, não);
   os pesos da revelação do profanado (hoje, opções com chances iguais); mais de um alvo que só sai por profanação; a
   escolha do presságio de lado pelo preço (hoje a receita usa sempre o Sinistral ou o Dextral, mesmo quando ele é caro;
   o melhor caminho compara com e sem); um limite de passos ("terminar em até N"). Ver "Planejador",
-  acima.
+  acima. Da correção de 10/12/2026 ([../PLANO_CORRECAO_CRAFT.md](../PLANO_CORRECAO_CRAFT.md)), a **Fase 2** entrou em
+  parte em 11/12/2026 (os presságios de Crystallisation e a regra do Fracturing na bancada). Faltam: a revelação pelos
+  pesos (com uma opção exclusiva garantida), o Fracturing na receita e a reimportação dos dados da 1.0, que o PoE2DB
+  ainda não tinha nesse dia. Os presságios de Coronation ficaram de fora: não se conseguem desde a 0.3.0. Falta também
+  a divisão exata da receita por vaga (hoje ela escolhe por contagem de alvos sem fonte, não pelo número de passos).
+
 - Outras classes: Claws, Daggers, Flails, One Hand Axes, One Hand Swords, Two Hand Axes, Two Hand Swords, Traps, Jewels, Life
   Flasks, Mana Flasks, Charms, Waystones, Tablet e Relics.
 

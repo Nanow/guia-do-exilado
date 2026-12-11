@@ -117,7 +117,7 @@ pub fn odds_for_targets(
         return None;
     }
     // Só os presságios desta moeda contam; os outros ficam na mão, sem efeito aqui.
-    let omens = craft::omens_for_action(omens, mat.action);
+    let omens = craft::omens_for(omens, mat);
     let omens = omens.as_slice();
     let tiers = tier_map(data);
     if is_sampled(mat, omens) {
@@ -143,7 +143,7 @@ pub fn target_chance(
     omens: &[&Omen],
     targets: &HashSet<String>,
 ) -> Option<f64> {
-    let validos = craft::omens_for_action(omens, mat.action);
+    let validos = craft::omens_for(omens, mat);
     if is_sampled(mat, &validos) {
         return odds_for_targets(item, data, mat, omens, targets).map(|(_, hit)| hit);
     }
@@ -156,6 +156,41 @@ pub fn target_chance(
         .map(|(_, chance)| chance)
         .sum();
     Some(soma.min(1.0))
+}
+
+/// A chance de o modificador que `mat` põe ser uma linha que `accepts` aceita, pela conta fechada: é a
+/// [`target_chance`] com o alvo dito linha a linha, para quem quer o **tier mínimo** (o planejador) e não só o tipo.
+/// `None` quando o material não põe um modificador só da pool (Alchemy, essência, profanação, Exalted com o Omen of
+/// Greater Exaltation). Não confere se o material serve agora: sem vaga ou sem pool, a chance sai 0.
+pub fn chance_of(
+    item: &CraftItem,
+    data: &CraftClassData,
+    mat: &Material,
+    omens: &[&Omen],
+    accepts: &dyn Fn(&CraftRow) -> bool,
+) -> Option<f64> {
+    let validos = craft::omens_for(omens, mat);
+    if is_sampled(mat, &validos) {
+        return None;
+    }
+    let soma: f64 =
+        exact_rows(item, data, mat, &validos)?.into_iter().filter(|(linha, _)| accepts(linha)).map(|(_, chance)| chance).sum();
+    Some(soma.min(1.0))
+}
+
+/// A chance de o modificador que `mat` põe **travar** um alvo: ser da família de um alvo que ainda falta sem servir a
+/// ele (um tier abaixo do pedido, ou outro tipo da mesma família). Ele ocupa a família, e o alvo não entra mais
+/// enquanto estiver lá. `families` são as famílias dos alvos que faltam e `accepts` diz se a linha serve a algum
+/// deles. `None` nos mesmos casos da [`chance_of`].
+pub fn lock_chance(
+    item: &CraftItem,
+    data: &CraftClassData,
+    mat: &Material,
+    omens: &[&Omen],
+    families: &[&str],
+    accepts: &dyn Fn(&CraftRow) -> bool,
+) -> Option<f64> {
+    chance_of(item, data, mat, omens, &|linha| families.contains(&linha.fam.as_str()) && !accepts(linha))
 }
 
 /// A chance de cada linha da pool (pelo id) entrar na próxima adição com `mat` e os presságios ativos, pela mesma
@@ -172,7 +207,7 @@ pub fn row_chances<'d>(
     if craft::why_not(item, data, mat, omens).is_some() {
         return None;
     }
-    let omens = craft::omens_for_action(omens, mat.action);
+    let omens = craft::omens_for(omens, mat);
     let mut chances: HashMap<&'d str, f64> = HashMap::new();
     for (linha, chance) in exact_rows(item, data, mat, &omens)? {
         *chances.entry(linha.id.as_str()).or_default() += chance;
@@ -279,18 +314,8 @@ fn chaos<'d>(
     lado: Option<Side>,
     whittling: bool,
 ) -> Vec<(&'d CraftRow, f64)> {
-    let candidatos: Vec<usize> = item
-        .mods
-        .iter()
-        .enumerate()
-        .filter(|(_, modificador)| !modificador.fractured && lado.is_none_or(|lado| modificador.row.gen == lado))
-        .map(|(posicao, _)| posicao)
-        .collect();
     // O Whittling tira sempre o de nível mais baixo (empate: sorteado entre eles), como em `craft::apply`.
-    let candidatos: Vec<usize> = match candidatos.iter().map(|&posicao| item.mods[posicao].row.lvl).min() {
-        Some(menor) if whittling => candidatos.into_iter().filter(|&posicao| item.mods[posicao].row.lvl == menor).collect(),
-        _ => candidatos,
-    };
+    let candidatos = craft::removable(item, lado, whittling, false);
     let cada = 1.0 / candidatos.len().max(1) as f64;
     let mut linhas = Vec::new();
     for posicao in candidatos {
@@ -318,7 +343,7 @@ fn generator(seed: u64) -> impl FnMut() -> f64 {
 /// Exalted com o Omen of Greater Exaltation. A tela usa para mandar o sorteio para fora da interface ([`sample`]).
 pub fn is_sampled(mat: &Material, omens: &[&Omen]) -> bool {
     mat.action == Action::Alchemy
-        || (mat.action == Action::Exalt && craft::has_effect(&craft::omens_for_action(omens, mat.action), Effect::Greater))
+        || (mat.action == Action::Exalt && craft::has_effect(&craft::omens_for(omens, mat), Effect::Greater))
 }
 
 /// Um sorteio repetido guardado: as chances e, de cada tentativa que deu certo, os tipos que saíram. Marcar outro alvo
@@ -362,7 +387,7 @@ pub fn sample(item: &CraftItem, data: &CraftClassData, mat: &Material, omens: &[
     if craft::why_not(item, data, mat, omens).is_some() || !is_sampled(mat, omens) {
         return None;
     }
-    let omens = craft::omens_for_action(omens, mat.action);
+    let omens = craft::omens_for(omens, mat);
     Some(draw(item, data, mat, &omens, &tier_map(data)))
 }
 
@@ -716,7 +741,7 @@ mod testes {
                 familias.iter().step_by(3).map(|familia| familia.key.clone()).collect(),
                 ["nenhum tipo".to_owned()].into(),
             ];
-            let validos = craft::omens_for_action(omens, mat.action);
+            let validos = craft::omens_for(omens, mat);
             // Os tipos novos de cada tentativa que serviu.
             let mut rnd = generator(0x9E37_79B9_7F4A_7C15);
             let tentativas: Vec<Vec<String>> = (0..TRIALS)

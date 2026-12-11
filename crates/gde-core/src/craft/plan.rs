@@ -26,6 +26,7 @@ use std::time::{Duration, Instant};
 use crate::craft::{self, CraftClassData, CraftItem, CraftMod, CraftRow, MatTier, Material, ModSource, Omen, Rarity, Side, TierMap};
 use super::bench::{self, Bench, Rng};
 use super::odds;
+use super::slots::{Outline, SlotPolicy};
 use crate::craft::prices::CraftPrices;
 
 // ─────────────────────────────── alvos ───────────────────────────────
@@ -301,14 +302,24 @@ pub struct PlanMaterial {
 /// entrar na conta (ele nem tinha cotação no poe.ninja), e os presságios que tiram a sorte do Chaos e do Annulment
 /// (Erasure, Annulment de lado e Whittling): com eles marcados, o caminho de menos passos custava milhares de Divine
 /// (um Erasure saía a cerca de 144 Divine). Quem quiser, marca na lista.
-pub const DEFAULT_OFF: [&str; 6] = [
+///
+/// O **Omen of Light** entrou na lista em 10/12/2026 pela mesma regra: ele também tira a sorte do Annulment (só o
+/// profanado sai) e, no poe.ninja do Standard, estava a cerca de 69 Divine nesse dia. Sem ele a profanação é uma
+/// tentativa só, e a receita por vaga ([`crate::craft::slots`]) o aponta como o que destrava o alvo. O mantenedor
+/// confirmou em 11/12/2026: fica desmarcado.
+pub const DEFAULT_OFF: [&str; 7] = [
     "Omen of Homogenising Exaltation",
     "Omen of Sinistral Erasure",
     "Omen of Dextral Erasure",
     "Omen of Sinistral Annulment",
     "Omen of Dextral Annulment",
     "Omen of Whittling",
+    "Omen of Light",
 ];
+
+/// O que só existe no Standard: o Omen of Homogenising Exaltation deixou de cair na 0.4.0 e, desde a 0.5.0, só aparece
+/// na troca de moedas das ligas Standard. A tela avisa, e ele nunca é sugerido como o que destrava um alvo.
+pub const STANDARD_ONLY: [&str; 1] = ["Omen of Homogenising Exaltation"];
 
 /// O que a conta pode usar para este item e estes alvos ([`Plan::materials`]), na ordem da lista.
 pub fn plan_materials(data: &CraftClassData, start: &CraftItem, targets: &[Target]) -> Vec<PlanMaterial> {
@@ -320,6 +331,8 @@ pub fn plan_materials(data: &CraftClassData, start: &CraftItem, targets: &[Targe
 /// As receitas do catálogo. As três últimas ainda ficam fora da conta, com o motivo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RecipeId {
+    /// A receita por vaga ([`super::slots`]): cada alvo com a fonte dele, só com passos que não tiram alvo.
+    Slots,
     /// Exaltar o que falta: o item raro com parte dos alvos.
     Exalt,
     /// Mágico e Regal.
@@ -341,6 +354,7 @@ impl RecipeId {
     /// A chave do nome da receita no dicionário.
     pub const fn key(self) -> &'static str {
         match self {
+            Self::Slots => "plan.recipe.slots",
             Self::Exalt => "plan.recipe.exalt",
             Self::Regal => "plan.recipe.regal",
             Self::Essence => "plan.recipe.essence",
@@ -507,9 +521,26 @@ pub struct RecipeResult {
     pub within: [f64; 3],
     /// Algum passo usa a profanação, cuja revelação é aproximada (os pesos dela não estão nos dados).
     pub reveals: bool,
+    /// Alvos que já estavam no item e se perderam, por craft simulado: **num sorteio** (Annulment ou Chaos com mais de
+    /// um modificador podendo sair) ou **na base nova** que jogou o item fora. Zero numa receita que não aposta.
+    pub lost: f64,
+    /// Passos de sorte (os que sorteiam um modificador ou as opções da revelação) por craft que chegou.
+    pub luck: f64,
+    /// A parte dos crafts que parou por não haver passo seguro ([`Next::Stuck`]).
+    pub stopped: f64,
+    /// O roteiro da receita por vaga: de onde vem cada alvo e o que ficou sem fonte segura.
+    pub outline: Option<Outline>,
 }
 
+/// Até quanto de alvo perdido por craft uma receita ainda conta como "não aposta" (o ruído de uma conta de sorteio).
+pub const LOST_EPS: f64 = 0.005;
+
 impl RecipeResult {
+    /// A receita aposta: nos crafts simulados, algum sorteio (ou a base nova) tirou um alvo que já estava no item.
+    pub fn gambles(&self) -> bool {
+        self.lost > LOST_EPS
+    }
+
     /// A parte dos crafts que chegou ao item.
     pub fn success(&self) -> f64 {
         if self.runs == 0 { 0.0 } else { f64::from(self.finished) / f64::from(self.runs) }
@@ -526,14 +557,18 @@ impl RecipeResult {
     }
 }
 
-/// Põe as receitas na ordem da tela: as que chegam sempre, da de menos passos para a de mais (no empate, a que gasta
-/// menos bases e depois a ordem do catálogo); por fim as que nem sempre chegam. O preço não entra: é só referência.
+/// Põe as receitas na ordem da tela: as que chegam sempre, primeiro as que não apostam ([`RecipeResult::gambles`]) e,
+/// entre elas, da de menos passos para a de mais (no empate, a que gasta menos bases e depois a ordem do catálogo);
+/// por fim as que nem sempre chegam, da que chega mais para a que chega menos. O preço não entra: é só referência.
 pub fn rank(results: &mut [RecipeResult]) {
     results.sort_by(|a, b| {
-        (!a.complete())
-            .cmp(&!b.complete())
-            .then(a.mean_moves().total_cmp(&b.mean_moves()))
-            .then(a.bases.total_cmp(&b.bases))
+        let chegam = (!a.complete()).cmp(&!b.complete());
+        let dentro = if a.complete() && b.complete() {
+            a.gambles().cmp(&b.gambles())
+        } else {
+            b.success().total_cmp(&a.success())
+        };
+        chegam.then(dentro).then(a.mean_moves().total_cmp(&b.mean_moves())).then(a.bases.total_cmp(&b.bases))
     });
 }
 
@@ -696,19 +731,24 @@ impl Plan {
                 }
             }
         }
-        let mut pressagios = vec!["om-sin-exal", "om-dex-exal", "om-sin-ann", "om-dex-ann", "om-sin-eras", "om-dex-eras", "om-whit"];
+        let mut pressagios =
+            vec!["om-sin-exal", "om-dex-exal", "om-gr-exal", "om-sin-ann", "om-dex-ann", "om-sin-eras", "om-dex-eras", "om-whit"];
         let n = self.targets.len();
         if (0..n).any(|i| (0..n).any(|j| i != j && !self.target_tags[i].is_disjoint(&self.target_tags[j]))) {
             pressagios.push("om-homo");
         }
-        // Os ossos e os presságios da profanação, só quando ela pode dar algum alvo.
-        let profana = self.sources.iter().any(|fontes| fontes.desecrated);
+        // O Crystallisation só serve a quem tem Perfect Essence, essência corrompida ou Alloy de algum alvo.
+        if self.sources.iter().any(|fontes| !fontes.perfect.is_empty()) {
+            pressagios.extend(["om-sin-crys", "om-dex-crys"]);
+        }
+        // Os ossos e os presságios da profanação: ela escolhe entre três opções e, com o Omen of Light, se repete sem
+        // risco, então serve a qualquer alvo, não só ao que é exclusivo dela.
         let ossos: Vec<Material> = craft::bone_materials(&self.data)
             .into_iter()
-            .filter(|mat| profana && !mat.altered && mat.max_ilvl.is_none_or(|maximo| ilvl <= maximo))
+            .filter(|mat| !mat.altered && mat.max_ilvl.is_none_or(|maximo| ilvl <= maximo))
             .collect();
         if !ossos.is_empty() {
-            pressagios.extend(["om-sin-necro", "om-dex-necro"]);
+            pressagios.extend(["om-sin-necro", "om-dex-necro", "om-light"]);
         }
         for id in pressagios {
             if let Some(o) = craft::omen(id) {
@@ -783,6 +823,14 @@ impl Plan {
                 })
         };
 
+        // A receita por vaga: do item colado e, quando ele já foi começado, também de uma base nova.
+        for &restart in variantes {
+            if !restart && corrompido {
+                sai(RecipeId::Slots, restart, "plan.out.corrupted");
+            } else {
+                dentro.push(RecipeSpec { id: RecipeId::Slots, restart, essence: None, homo: false });
+            }
+        }
         for id in [
             RecipeId::Exalt,
             RecipeId::Regal,
@@ -800,6 +848,11 @@ impl Plan {
                 _ => vec![None],
             };
             if materiais.is_empty() {
+                // O Omen of Homogenising Exaltation não cai desde a 0.4.0: desmarcado (o padrão), a receita dele nem
+                // aparece, para não sugerir um caminho que a liga não tem.
+                if id == RecipeId::Homogenising && dividem {
+                    continue;
+                }
                 let motivo = match id {
                     RecipeId::Essence if essencias_fora => "plan.out.disabled",
                     RecipeId::Essence => "plan.out.noEssence",
@@ -807,7 +860,6 @@ impl Plan {
                     RecipeId::Perfect => "plan.out.noPerfect",
                     RecipeId::Desecration if ossos_fora => "plan.out.disabled",
                     RecipeId::Desecration => "plan.out.noBone",
-                    _ if dividem => "plan.out.disabled",
                     _ => "plan.out.noSharedTag",
                 };
                 sai(id, false, motivo);
@@ -860,14 +912,24 @@ impl Plan {
                 }
             }
         }
-        // O Fracturing muda no patch 1.0: entra depois dele.
+        // O Fracturing trava um modificador sorteado: a receita dele ainda não entrou. A regra da 1.0 (quatro que possam
+        // ser fraturados, o profanado não) já vale na bancada ([`craft::fracturable`]).
         sai(RecipeId::Fracture, false, "plan.out.fracture");
         (dentro, fora)
+    }
+
+    /// Algum alvo pede um tier mínimo: só então as versões Greater e Perfect das moedas entram na conta.
+    pub fn wants_tier(&self) -> bool {
+        self.targets.iter().any(|alvo| alvo.min_tier.is_some())
     }
 
     /// As versões das moedas que valem a pena testar neste nível de item (com alguma moeda dela marcada).
     fn tiers_to_try(&self) -> Vec<MatTier> {
         let mut lista = vec![MatTier::Normal];
+        // Com todos os alvos em "qualquer tier", a Greater e a Perfect só mudariam a chance em poucos pontos: não entram.
+        if !self.wants_tier() {
+            return lista;
+        }
         for (tier, sufixo) in [(MatTier::Greater, "greater"), (MatTier::Perfect, "perfect")] {
             let alguma = ["transmute", "augment", "regal", "exalt", "chaos"]
                 .iter()
@@ -884,6 +946,15 @@ impl Plan {
     /// o erro ficar abaixo do pedido, até o máximo de rodadas ou até o tempo acabar. `cancel` para no meio (devolve o
     /// que tiver).
     pub fn simulate(&self, spec: &RecipeSpec, opts: &SimOpts, cancel: &AtomicBool) -> RecipeResult {
+        if spec.id == RecipeId::Slots {
+            // A receita por vaga escolhe a versão de cada moeda passo a passo: não há o que testar antes.
+            let policy = SlotPolicy::new(self);
+            let mut result = self.measure(&policy, spec, MatTier::Normal, opts, cancel);
+            let partida = if spec.restart { &self.fresh } else { &self.start };
+            let desmarcados: Vec<String> = self.materials().into_iter().map(|m| m.name).filter(|nome| !self.allows(nome)).collect();
+            result.outline = Some(policy.outline(partida, &desmarcados));
+            return result;
+        }
         let inicio = Instant::now();
         let versoes = self.tiers_to_try();
         let mut melhor = MatTier::Normal;
@@ -957,6 +1028,7 @@ impl Plan {
         let mut tally = Tally::default();
         let mut sem_cotacao: HashSet<String> = HashSet::new();
         let mut revelou = false;
+        let (mut perdidos, mut sorte, mut pararam) = (0u64, 0u64, 0u32);
         let (mut soma, mut soma2) = (0.0, 0.0);
         let mut erro = f64::INFINITY;
         'medida: while rodadas < opts.max_runs {
@@ -975,8 +1047,11 @@ impl Plan {
                 }
                 rodadas += 1;
                 revelou |= craft.reveals;
+                perdidos += u64::from(craft.lost);
+                pararam += u32::from(craft.stopped);
                 sem_cotacao.extend(craft.unpriced);
                 if craft.finished {
+                    sorte += u64::from(craft.luck);
                     custos.push(craft.cost);
                     passos_todos.push(f64::from(craft.moves));
                     for (k, limite) in WITHIN.iter().enumerate() {
@@ -1057,14 +1132,28 @@ impl Plan {
             moves_median: quantil_de(&passos_todos, 0.5),
             moves_p90: quantil_de(&passos_todos, 0.9),
             within: [parte(dentro[0]), parte(dentro[1]), parte(dentro[2])],
+            lost: if rodadas == 0 { 0.0 } else { perdidos as f64 / f64::from(rodadas) },
+            luck: if chegaram == 0 { 0.0 } else { sorte as f64 / f64::from(chegaram) },
+            stopped: parte(pararam),
+            outline: None,
         }
     }
 
     /// Um craft, do item colado (ou de uma base nova) até o fim.
     fn run_once(&self, policy: &dyn Policy, restart: bool, rng: &mut Rng, max_moves: u32, tally: &mut Tally) -> Run {
         let mut item = if restart { self.fresh.clone() } else { self.start.clone() };
-        let mut run =
-            Run { cost: 0.0, bases: 0, finished: false, uses: Vec::new(), moves: 0, reveals: false, unpriced: Vec::new() };
+        let mut run = Run {
+            cost: 0.0,
+            bases: 0,
+            finished: false,
+            uses: Vec::new(),
+            moves: 0,
+            reveals: false,
+            unpriced: Vec::new(),
+            lost: 0,
+            luck: 0,
+            stopped: false,
+        };
         if restart {
             run.cost += self.prices.base_price();
             run.bases += 1;
@@ -1095,6 +1184,7 @@ impl Plan {
                         Reveal::Reroll if eco => {
                             eco = false;
                             run.moves += 1;
+                            run.luck += 1;
                             anota(ECHOES.to_owned(), &|| (Step::Reroll(ECHOES), preco_eco), ordem, &mut run.uses);
                             match preco_eco {
                                 Some(p) => run.cost += p,
@@ -1123,8 +1213,13 @@ impl Plan {
                     run.finished = true;
                     break;
                 }
-                Next::Stuck => break,
+                Next::Stuck => {
+                    run.stopped = true;
+                    break;
+                }
                 Next::NewBase => {
+                    // Jogar fora um item que já tem alvo também é perder o alvo.
+                    run.lost += self.look(&item).done.iter().filter(|&&feito| feito).count() as u32;
                     item = self.fresh.clone();
                     run.cost += self.prices.base_price();
                     run.bases += 1;
@@ -1137,10 +1232,19 @@ impl Plan {
                         // A receita pediu o que a bancada recusa: é defeito da receita, e o craft conta como não chegou.
                         craft::ApplyResult::Err(_) => break,
                     };
+                    // O alvo que sai num sorteio (mais de um modificador podia sair) é a aposta perdida. O que sai
+                    // sozinho (o único modificador do item mágico, por exemplo) foi escolha da receita.
+                    if craft::removal_candidates(&item, mat, &omens).len() > 1 {
+                        let (antes, depois) = (self.look(&item).done, self.look(&novo).done);
+                        run.lost += antes.iter().zip(&depois).filter(|(tinha, tem)| **tinha && !**tem).count() as u32;
+                    }
+                    if draws(mat.action) {
+                        run.luck += 1;
+                    }
                     item = novo;
                     run.moves += 1;
                     eco = mat.action == craft::Action::Desecrate && omens.iter().any(|o| o.id == ECHOES);
-                    let validos = craft::omens_for_action(&omens, mat.action);
+                    let validos = craft::omens_for(&omens, mat);
                     let chave = std::iter::once(mat.id.as_str()).chain(validos.iter().map(|o| o.id)).collect::<Vec<_>>().join("+");
                     let preco = anota(
                         chave,
@@ -1180,14 +1284,22 @@ impl Plan {
     /// algumas sementes e fica com o craft de passos mais perto da mediana. A bancada guarda o caminho desde a última
     /// base nova.
     pub fn example(&self, result: &RecipeResult, max_moves: u32) -> Bench {
-        let policy = RecipePolicy::of_spec(self, &result.spec, result.tier);
+        let por_vaga;
+        let do_catalogo;
+        let policy: &dyn Policy = if result.spec.id == RecipeId::Slots {
+            por_vaga = SlotPolicy::new(self);
+            &por_vaga
+        } else {
+            do_catalogo = RecipePolicy::of_spec(self, &result.spec, result.tier);
+            &do_catalogo
+        };
         // O craft de exemplo é o mais perto da mediana dos passos.
         let alvo = result.moves_median.unwrap_or(0.0);
         let medida = |craft: &Run| f64::from(craft.moves);
         let mut escolhida = (f64::INFINITY, 1u64);
         for semente in 1..=24u64 {
             let mut rng = Rng::new(semente);
-            let craft = self.run_once(&policy, result.spec.restart, &mut rng, max_moves, &mut Tally::default());
+            let craft = self.run_once(policy, result.spec.restart, &mut rng, max_moves, &mut Tally::default());
             if craft.finished && (medida(&craft) - alvo).abs() < escolhida.0 {
                 escolhida = ((medida(&craft) - alvo).abs(), semente);
             }
@@ -1319,6 +1431,18 @@ struct Run {
     reveals: bool,
     /// O que ele usou sem cotação (sem repetir).
     unpriced: Vec<String>,
+    /// Alvos que saíram num sorteio (mais de um modificador podia sair) ou com o item jogado fora.
+    lost: u32,
+    /// Passos que sorteiam um modificador ou as opções da revelação.
+    luck: u32,
+    /// Parou por não haver passo seguro.
+    stopped: bool,
+}
+
+/// O material sorteia um modificador (ou, no osso, as opções da revelação): é um passo de sorte.
+const fn draws(action: craft::Action) -> bool {
+    use craft::Action;
+    matches!(action, Action::Transmute | Action::Augment | Action::Regal | Action::Alchemy | Action::Chaos | Action::Exalt | Action::Desecrate)
 }
 
 impl Run {
@@ -1572,18 +1696,15 @@ impl<'p> RecipePolicy<'p> {
             if !self.homo || item.mods.is_empty() {
                 return None;
             }
-            let tipos: HashSet<String> = faltam
-                .iter()
-                .filter(|&&i| lados.contains(&alvos[i].side()) && self.plan.shares_tag(item, i))
-                .map(|&i| alvos[i].kind.clone())
-                .collect();
-            if tipos.is_empty() {
+            let buscados: Vec<usize> =
+                faltam.iter().copied().filter(|&i| lados.contains(&alvos[i].side()) && self.plan.shares_tag(item, i)).collect();
+            if buscados.is_empty() {
                 return None;
             }
             let homo = omen("om-homo");
-            let chance = |omens: &[&Omen]| {
-                odds::target_chance(item, &self.plan.data, self.coins.exalt, omens, &tipos).unwrap_or(0.0)
-            };
+            // A chance com o tier pedido, e não só a do tipo.
+            let serve = |row: &CraftRow| buscados.iter().any(|&i| alvos[i].accepts(row, &self.plan.tiers));
+            let chance = |omens: &[&Omen]| odds::chance_of(item, &self.plan.data, self.coins.exalt, omens, &serve).unwrap_or(0.0);
             let com: Vec<&Omen> = omens.iter().copied().chain([homo]).collect();
             (chance(&com) > chance(omens)).then_some(homo)
         };
@@ -1635,6 +1756,14 @@ impl<'p> RecipePolicy<'p> {
     /// Tirar um modificador de um lado: Annulment com o presságio do lado, ou Chaos com Erasure (e Whittling, quando o
     /// de nível mais baixo é lixo) na receita do Chaos. Sem nada para tirar do outro lado, a moeda vai sem o presságio.
     fn remove(&self, item: &CraftItem, look: &Look, lado: Side) -> Next<'p> {
+        // O profanado que não serve sai com o Omen of Light: só ele pode sair, e a profanação pode ser repetida.
+        let profanado = item
+            .mods
+            .iter()
+            .any(|m| m.src == ModSource::Desecrated && !m.unrevealed && !m.fractured && m.row.gen == lado && !self.plan.is_good(m));
+        if let Some(luz) = self.omen_ok("om-light").filter(|_| profanado) {
+            return Next::Use(self.coins.annul, vec![luz]);
+        }
         let precisa_lado = look.removable[side_index(lado.other())] > 0;
         if self.id != RecipeId::Chaos {
             let omens = if precisa_lado { self.side_omen_ok(craft::Action::Annul, lado).into_iter().collect() } else { Vec::new() };
@@ -1662,11 +1791,9 @@ impl<'p> RecipePolicy<'p> {
         if !self.homo {
             return None;
         }
-        let tipos: HashSet<String> = faltam.iter().map(|&i| self.plan.targets[i].kind.clone()).collect();
         let homo = [omen("om-homo")];
-        let chance = |it: &CraftItem| {
-            odds::target_chance(it, &self.plan.data, self.coins.exalt, &homo, &tipos).unwrap_or(0.0)
-        };
+        let serve = |row: &CraftRow| faltam.iter().any(|&i| self.plan.targets[i].accepts(row, &self.plan.tiers));
+        let chance = |it: &CraftItem| odds::chance_of(it, &self.plan.data, self.coins.exalt, &homo, &serve).unwrap_or(0.0);
         let agora = chance(item);
         SIDES.iter().copied().find(|&lado| {
             let s = side_index(lado);
@@ -1686,7 +1813,40 @@ impl<'p> RecipePolicy<'p> {
 }
 
 impl Policy for RecipePolicy<'_> {
+    /// O passo da receita, com a guarda: ela **não aposta**. O passo que pode tirar um alvo que já está no item
+    /// ([`craft::removal_candidates`]) e a base nova que jogaria fora um alvo viram parada ([`Next::Stuck`]). A essência
+    /// que troca um modificador (Perfect, corrompida, Alloy) ganha antes o Crystallisation marcado de um lado em que só
+    /// sai o que não serve.
     fn next(&self, item: &CraftItem) -> Next<'_> {
+        match self.step(item) {
+            Next::NewBase if !item.corrupted && item.mods.iter().any(|m| self.plan.is_good(m)) => Next::Stuck,
+            Next::Use(mat, omens) => {
+                let arrisca =
+                    |omens: &[&'static Omen]| craft::removal_candidates(item, mat, omens).iter().any(|&k| self.plan.is_good(&item.mods[k]));
+                if !arrisca(&omens) {
+                    return Next::Use(mat, omens);
+                }
+                for id in ["om-sin-crys", "om-dex-crys"] {
+                    let Some(lado) = self.omen_ok(id).filter(|o| o.applies_to_mat(mat)) else { continue };
+                    let com: Vec<&'static Omen> = omens.iter().copied().chain([lado]).collect();
+                    if craft::why_not(item, &self.plan.data, mat, &com).is_none() && !arrisca(&com) {
+                        return Next::Use(mat, com);
+                    }
+                }
+                Next::Stuck
+            }
+            passo => passo,
+        }
+    }
+
+    fn reveal(&self, item: &CraftItem, options: &[&CraftRow], can_reroll: bool) -> Reveal {
+        self.plan.reveal_choice(item, options, can_reroll)
+    }
+}
+
+impl<'p> RecipePolicy<'p> {
+    /// O que o roteiro da receita manda fazer, antes da guarda do [`Policy::next`].
+    fn step(&self, item: &CraftItem) -> Next<'p> {
         if item.corrupted {
             return self.give_up();
         }
@@ -1769,10 +1929,6 @@ impl Policy for RecipePolicy<'_> {
                 Rarity::Rare => self.finish(item, &look, None).unwrap_or(Next::Done),
             },
         }
-    }
-
-    fn reveal(&self, item: &CraftItem, options: &[&CraftRow], can_reroll: bool) -> Reveal {
-        self.plan.reveal_choice(item, options, can_reroll)
     }
 }
 
@@ -2005,6 +2161,67 @@ mod testes {
         assert!(plan.look(&bench.item).done.iter().all(|&feito| feito), "{:?}", bench.item.mods);
     }
 
+    /// Nenhuma receita aposta: com os materiais de fábrica (os presságios que tiram a sorte desmarcados), e também com
+    /// o Omen of Light marcado, nenhum craft simulado perde um alvo; quem não tem passo seguro para. Com o Omen of
+    /// Light, a receita por vaga fecha sempre e vem primeiro; sem ele, ela para e não fecha sempre.
+    #[test]
+    fn nenhuma_receita_aposta() {
+        let data = craft::class_data("Rings").expect("anel");
+        let alvos: Vec<Target> =
+            ["IncreasedLife", "ColdResistance", "LightningResistance"].iter().map(|fam| Target::new(tipo(&data, fam), None)).collect();
+        let item = bench::fresh(&data, "Ruby Ring", 82);
+        let opts = SimOpts { min_runs: 20, max_runs: 40, ..rapido() };
+        let mede = |off: Vec<&'static str>| {
+            let plan = Plan::new(data.clone(), item.clone(), alvos.clone(), precos()).with_off(off);
+            let (specs, _) = plan.recipes();
+            let resultados: Vec<RecipeResult> = specs.iter().map(|spec| plan.simulate(spec, &opts, &AtomicBool::new(false))).collect();
+            for r in &resultados {
+                assert_eq!(r.lost, 0.0, "{:?} perdeu alvo", r.spec.id);
+                assert!((r.success() + r.stopped - 1.0).abs() < 1e-9, "{:?}: chegou {} + parou {}", r.spec.id, r.success(), r.stopped);
+            }
+            resultados
+        };
+        let de_fabrica = mede(DEFAULT_OFF.to_vec());
+        let por_vaga = de_fabrica.iter().find(|r| r.spec.id == RecipeId::Slots && !r.spec.restart).expect("a receita por vaga");
+        assert!(!por_vaga.complete() && por_vaga.stopped > 0.5, "chegou {}, parou {}", por_vaga.success(), por_vaga.stopped);
+        let mut resultados = mede(DEFAULT_OFF.iter().copied().filter(|n| *n != "Omen of Light").collect());
+        rank(&mut resultados);
+        assert_eq!(resultados[0].spec.id, RecipeId::Slots);
+        assert!(resultados[0].complete() && resultados[0].luck > 0.0);
+        assert!(resultados.iter().any(|r| !r.complete() && r.stopped > 0.0), "alguma receita do catálogo para");
+        // As que não chegam sempre ficam depois, da que chega mais para a que chega menos.
+        let incompletas: Vec<f64> = resultados.iter().filter(|r| !r.complete()).map(RecipeResult::success).collect();
+        assert!(incompletas.windows(2).all(|par| par[0] >= par[1]), "{incompletas:?}");
+    }
+
+    /// A receita "Perfect Essence no fim" com o Crystallisation: a guarda põe o presságio do lado em que só sai o que
+    /// não serve, e a troca deixa de ser aposta.
+    #[test]
+    fn a_perfect_no_fim_ganha_o_crystallisation() {
+        let data = craft::class_data("Rings").expect("anel");
+        let tipo_de = |fam: &str| {
+            craft::mod_type(data.mods.iter().chain(&data.essences).find(|row| row.fam == fam).expect("família")).into_owned()
+        };
+        let alvos = vec![Target::new(tipo_de("MaximumManaIncreasePercent"), None), Target::new(tipo_de("ColdResistance"), None)];
+        let item = bench::fresh(&data, "Ruby Ring", 82);
+        let mede = |off: Vec<&'static str>| {
+            let plan = Plan::new(data.clone(), item.clone(), alvos.clone(), precos()).with_off(off);
+            let (specs, _) = plan.recipes();
+            let spec = specs.iter().find(|s| s.id == RecipeId::Perfect && !s.homo).expect("a Perfect no fim");
+            plan.simulate(spec, &rapido(), &AtomicBool::new(false))
+        };
+        let com = mede(DEFAULT_OFF.to_vec());
+        let sem = mede(DEFAULT_OFF.iter().copied().chain(["Omen of Sinistral Crystallisation", "Omen of Dextral Crystallisation"]).collect());
+        // Com ele (de fábrica) a receita chega; sem ele, para antes da troca. Em nenhum dos dois casos perde alvo.
+        assert_eq!((com.lost, sem.lost), (0.0, 0.0));
+        assert!(com.success() > 0.2 && com.success() > sem.success(), "com {} sem {}", com.success(), sem.success());
+        assert!(sem.stopped > com.stopped, "com {} sem {}", com.stopped, sem.stopped);
+        let com_pressagio = com.steps.iter().any(|passo| {
+            matches!(&passo.step, Step::Use { mat, omens } if mat.tier == MatTier::Perfect && omens.contains(&"om-sin-crys"))
+        });
+        assert!(com_pressagio, "{:?}", com.steps.iter().map(|s| &s.step).collect::<Vec<_>>());
+    }
+
     /// O material sem cotação entra (o custo dele fica 0) e é listado; a ordem não muda por isso: vai pelos passos.
     #[test]
     fn material_sem_cotacao_entra_marcado_e_nao_muda_a_ordem() {
@@ -2152,22 +2369,27 @@ mod testes {
         let plan = Plan::new(data.clone(), base_branca(&data, 82), alvos, precos()).with_off(&fora);
         assert_eq!(plan.tiers_to_try(), vec![MatTier::Normal]);
         let (specs, _) = plan.recipes();
-        let spec = specs.iter().find(|s| s.id == RecipeId::Chaos).expect("chaos");
-        let r = plan.simulate(spec, &rapido(), &AtomicBool::new(false));
-        assert!(r.complete(), "chegou em {}", r.success());
-        for passo in &r.steps {
-            if let Step::Use { mat, omens } = &passo.step {
-                assert!(!fora.contains(&mat.name), "usou {}", mat.name);
-                for id in omens {
-                    let nome = craft::omen(id).expect("presságio").name;
-                    assert!(!fora.iter().any(|n| n == nome), "usou {nome}");
+        assert!(specs.iter().any(|s| s.id == RecipeId::Chaos) && specs.iter().any(|s| s.id == RecipeId::Slots), "{specs:?}");
+        for spec in &specs {
+            let r = plan.simulate(spec, &rapido(), &AtomicBool::new(false));
+            if spec.id == RecipeId::Slots {
+                assert!(r.complete(), "chegou em {}", r.success());
+            }
+            for passo in &r.steps {
+                if let Step::Use { mat, omens } = &passo.step {
+                    assert!(!fora.contains(&mat.name), "{:?} usou {}", spec.id, mat.name);
+                    for id in omens {
+                        let nome = craft::omen(id).expect("presságio").name;
+                        assert!(!fora.iter().any(|n| n == nome), "{:?} usou {nome}", spec.id);
+                    }
                 }
             }
         }
     }
 
-    /// A lista "Materiais na conta": o Homogenising só quando dois alvos dividem etiqueta, o osso e o presságio do lorde
-    /// só com o alvo da profanação, e nunca as moedas normais.
+    /// A lista "Materiais na conta": o Homogenising só quando dois alvos dividem etiqueta, o presságio do lorde só com
+    /// o alvo exclusivo dele, e nunca as moedas normais. Os ossos, o Abyssal Echoes e o Omen of Light entram sempre: a
+    /// profanação serve a qualquer alvo.
     #[test]
     fn a_lista_de_materiais_so_tem_o_que_serve() {
         let data = arco();
@@ -2191,12 +2413,9 @@ mod testes {
         let lorde = lord_omen(plan.lord_of(1).expect("lorde")).expect("presságio do lorde");
         assert!(com_osso.iter().any(|n| n == lorde.name), "{com_osso:?}");
         assert!(!simples.iter().any(|n| n == lorde.name), "{simples:?}");
-        let so_destreza = Plan::new(data.clone(), base_branca(&data, 82), vec![Target::new(tipo(&data, "Dexterity"), None)], precos());
-        assert_eq!(
-            simples.iter().any(|n| n == "Omen of Abyssal Echoes"),
-            so_destreza.sources[0].desecrated,
-            "o Echoes só quando a profanação dá algum alvo"
-        );
+        for nome in ["Omen of Abyssal Echoes", "Omen of Light", "Preserved Jawbone", "Omen of Greater Exaltation"] {
+            assert!(simples.iter().any(|n| n == nome), "{nome} fora da lista: {simples:?}");
+        }
     }
 
     #[test]
@@ -2223,8 +2442,10 @@ mod testes {
         assert_eq!(plan.reveal_order.first(), Some(&1));
         let (specs, fora) = plan.recipes();
         let spec = specs.iter().find(|s| s.id == RecipeId::Desecration).unwrap_or_else(|| panic!("{fora:?}"));
-        // As outras receitas não chegam ao exclusivo: ficam de fora.
-        assert!(specs.iter().all(|s| s.id == RecipeId::Desecration), "{specs:?}");
+        // Só a receita por vaga e a da Profanação chegam ao exclusivo: as outras ficam de fora.
+        assert!(specs.iter().all(|s| matches!(s.id, RecipeId::Desecration | RecipeId::Slots)), "{specs:?}");
+        let por_vaga = plan.simulate(specs.iter().find(|s| s.id == RecipeId::Slots).expect("por vaga"), &rapido(), &AtomicBool::new(false));
+        assert!(por_vaga.complete() && por_vaga.reveals && !por_vaga.gambles(), "chegou em {}", por_vaga.success());
         let r = plan.simulate(spec, &rapido(), &AtomicBool::new(false));
         assert!(r.complete(), "chegou em {}", r.success());
         assert!(r.reveals);
@@ -2273,27 +2494,49 @@ mod testes {
         let (specs, fora) = plan.recipes();
         let spec = specs.iter().find(|s| s.id == RecipeId::Homogenising).unwrap_or_else(|| panic!("{fora:?}"));
         let r = plan.simulate(spec, &rapido(), &AtomicBool::new(false));
-        assert!(r.complete(), "chegou em {}", r.success());
+        // A receita não aposta: quando não há passo seguro, ela para em vez de usar Annulment ao acaso.
+        assert!(r.finished > 0 && !r.gambles(), "chegou em {}, perdeu {}", r.success(), r.lost);
         assert!(r.unpriced.is_empty(), "{:?}", r.unpriced);
-        assert!(
-            r.steps.iter().any(|s| matches!(&s.step, Step::Use { omens, .. } if omens.contains(&"om-homo"))),
-            "{:?}",
-            r.steps.iter().map(|s| &s.step).collect::<Vec<_>>()
-        );
+        // O presságio entra no Exalted quando estreita a pool: com um prefixo de dano elemental no item, o prefixo que
+        // só tem a etiqueta de ataque (a precisão) fica de fora, e a chance do dano físico sobe.
+        let elemental = data
+            .mods
+            .iter()
+            .find(|row| row.fam == "IncreasedWeaponElementalDamagePercent" && row.w > 0.0)
+            .expect("o prefixo de dano elemental");
+        let mut raro = base_branca(&data, 82);
+        raro.rarity = Rarity::Rare;
+        raro.mods.push(CraftMod {
+            uid: craft::new_uid(),
+            row: elemental.clone(),
+            vals: Vec::new(),
+            src: ModSource::Explicit,
+            fractured: false,
+            unrevealed: false,
+            altered: false,
+            lord: None,
+            min_lvl: 0,
+        });
+        let policy = RecipePolicy::of_spec(&plan, spec, MatTier::Normal);
+        let Next::Use(mat, omens) = policy.next(&raro) else { panic!("um Exalted") };
+        assert_eq!(mat.action, craft::Action::Exalt);
+        assert!(omens.iter().any(|o| o.id == "om-homo"), "{:?}", omens.iter().map(|o| o.id).collect::<Vec<_>>());
         // Sem etiqueta em comum, fica de fora.
         let alvos = vec![Target::new(&fisico, None), Target::new(tipo(&data, "Dexterity"), None)];
         let plan = Plan::new(data.clone(), base_branca(&data, 82), alvos, precos_da_profanacao());
         let (specs, fora) = plan.recipes();
         assert!(specs.iter().all(|s| s.id != RecipeId::Homogenising));
         assert!(fora.iter().any(|f| f.id == RecipeId::Homogenising && f.reason == "plan.out.noSharedTag"), "{fora:?}");
-        // Com etiqueta em comum, mas o presságio desmarcado: fora da conta, com o motivo, e sem as versões dele.
+        // Com etiqueta em comum, mas o presságio desmarcado (o padrão: ele só existe no Standard): a receita dele nem
+        // aparece em "Fora da conta", e não há as versões com ele.
         let alvos = vec![Target::new(&fisico, None), Target::new(&parceiro.kind, None)];
         let plan = Plan::new(data.clone(), base_branca(&data, 82), alvos, precos_da_profanacao()).with_off(DEFAULT_OFF);
         let materiais = plan.materials();
         assert!(materiais.iter().any(|m| m.name == "Omen of Homogenising Exaltation"), "{materiais:?}");
         let (specs, fora) = plan.recipes();
         assert!(specs.iter().all(|s| s.id != RecipeId::Homogenising && !s.homo), "{specs:?}");
-        assert!(fora.iter().any(|f| f.id == RecipeId::Homogenising && f.reason == "plan.out.disabled"), "{fora:?}");
+        assert!(fora.iter().all(|f| f.id != RecipeId::Homogenising), "{fora:?}");
+        assert!(STANDARD_ONLY.contains(&"Omen of Homogenising Exaltation"));
     }
 
     /// A receita de Essência ganha a versão com o Omen of Homogenising Exaltation quando a essência põe um modificador
@@ -2319,7 +2562,7 @@ mod testes {
         let spec = specs.iter().find(|s| s.id == RecipeId::Essence && s.homo).unwrap_or_else(|| panic!("{specs:?} {fora:?}"));
         assert!(specs.iter().any(|s| s.id == RecipeId::Essence && !s.homo), "a versão sem o presságio continua");
         let r = plan.simulate(spec, &rapido(), &AtomicBool::new(false));
-        assert!(r.complete(), "chegou em {}", r.success());
+        assert!(r.finished > 0 && !r.gambles(), "chegou em {}, perdeu {}", r.success(), r.lost);
         assert!(
             r.steps.iter().any(|s| matches!(&s.step, Step::Use { omens, .. } if omens.contains(&"om-homo"))),
             "{:?}",

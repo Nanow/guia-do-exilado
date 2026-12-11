@@ -29,7 +29,11 @@ próprio, listado em "Onde está cada coisa".
    limpo, e na 0.9.7, 1.588 (3 ignorados). Na 0.9.8, com a aba PoB2 em bancada e a "Minha build", 1.665
    passando (4 ignorados) e o clippy limpo; na 0.9.9, depois das melhorias de desempenho, 1.682 (4
    ignorados), na 0.9.10, com a Minha build arrumada, 1.684 (4 ignorados), e na 0.9.11, com os overlays
-   arrastados pelo cabeçalho e a Regex nas Ferramentas, 1.703 (4 ignorados) e o clippy limpo.
+   arrastados pelo cabeçalho e a Regex nas Ferramentas, 1.703 (4 ignorados) e o clippy limpo. Ainda em 10/12/2026, sem
+   versão, com o Planejador de Craft sem aposta: 1.715 passando (4 ignorados) e o clippy limpo, no Windows; em
+   11/12/2026, junto com o Entra e Sai do Comparar, 1.717 (4 ignorados) e o clippy limpo; no mesmo dia, com os
+   presságios de Crystallisation e a regra da 1.0 do Fracturing, 1.722 (4 ignorados) e o clippy limpo; e, com o plano
+   guiado do Planejador, 1.723 (4 ignorados) e o clippy limpo.
    **No GitHub, em 06/12/2026:** os workflows "Linux" e "Windows" passaram no `main` (clippy, testes e os pacotes; a
    primeira vez da camada do Windows compilada e testada num Linux, e a primeira do `windows.yml`), e de novo na tag
    `v0.9.0`.
@@ -74,9 +78,26 @@ próprio, listado em "Onde está cada coisa".
   Exalted ou Chaos (o seletor de ícones ao lado das subabas vale também para a bancada)
   ([ESTUDO_PLANEJADOR_CRAFT.md](ESTUDO_PLANEJADOR_CRAFT.md), seção 11). Depois, ainda em 08/12/2026, o começo do motor novo:
   a conta em blocos com o recomeço como um número só, e a simulação dividida entre os núcleos (seções 4 e 7). **Em
-  09/12/2026, o preço deixou de decidir:** tudo vai pelos passos (a escolha "Mais barato / Menos passos" saiu), o custo é
-  só referência, e a lista "Materiais na conta" deixa o jogador desmarcar o que não quer usar (começam desmarcados o
-  Omen of Homogenising Exaltation, o Erasure, o Annulment de lado e o Whittling) (seção 11).
+  09/12/2026, o preço deixou de decidir:** tudo vai pelos passos (a escolha "Mais barato / Menos passos" saiu), o custo
+  é só referência, e a lista "Materiais na conta" deixa o jogador desmarcar o que não quer usar (começam desmarcados o
+  Omen of Homogenising Exaltation, o Erasure, o Annulment de lado, o Whittling e, desde 10/12/2026, o Omen of Light)
+  (seção 11). **Em 10/12/2026, o
+  Planejador deixou de apostar** ([PLANO_CORRECAO_CRAFT.md](PLANO_CORRECAO_CRAFT.md), Fases 0 e 1, no código, sem
+  versão ainda): a receita por vaga (`craft::slots`: cada alvo com a fonte dele, só passos que não tiram alvo nem
+  travam a família de um alvo; sem passo seguro ela para e diz o que destravaria), as receitas do catálogo sem
+  Annulment ao acaso, a ordem por "não perder alvo" antes dos passos e o melhor caminho em dois níveis (poupando o
+  item e mais rápido). Com os materiais de fábrica a receita por vaga costuma parar com um alvo a menos e apontar o
+  Omen of Light, que começa desmarcado por ser caro (cerca de 69 Divine no Standard em 10/12/2026); com ele marcado,
+  o anel e o arco de três alvos fecham sempre. **Em 11/12/2026 entrou parte da Fase 2:** os presságios de
+  Crystallisation (a Perfect Essence e o Alloy tiram só de um lado; marcados de fábrica) e a regra da 1.0 do Fracturing
+  na bancada (seção 11.6 do plano). **Faltam** a revelação pelos pesos, o Fracturing na receita e a reimportação dos
+  dados da 1.0. Os presságios de Coronation ficaram de fora: não se conseguem desde a 0.3.0. Das decisões da seção 8
+  do plano, a do Omen of Light (desmarcado) foi confirmada pelo mantenedor em 11/12/2026; as outras entraram pelo
+  recomendado (seção 11.5). **Ainda em 11/12/2026, a subaba passou a abrir no plano guiado** (o canvas "Craft —
+  Planejador para quem é novo"; `screens/craft/planner/guide.rs`): três passos sempre à vista (colar, dizer o que
+  quer, seguir o plano), um plano só com passos que se marcam, a escolha "Sem arriscar o item" ou "Aceito arriscar
+  para terminar" e as três saídas quando falta caminho seguro. A tela de antes continua inteira em "Todas as
+  receitas". Visto só pelo modo captura; nada no jogo.
 
 **Decididas em 07/12/2026:** o suporte da Ajuda aponta para o GitHub do projeto (feito); "Soquetes" virou o
 nome do jogo, "Encaixes" (`{game:sockets}`); o `Ctrl+D` fica como está; o "Preço máximo" da busca de upgrade fica; o

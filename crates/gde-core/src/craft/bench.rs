@@ -362,7 +362,7 @@ impl Bench {
                 self.item = item;
                 self.spend(&mat.id);
                 let mut spent: Vec<&'static str> = Vec::new();
-                for omen in craft::omens_for_action(omens, mat.action) {
+                for omen in craft::omens_for(omens, mat) {
                     if !spent.contains(&omen.id) {
                         self.spend(omen.id);
                         spent.push(omen.id);
@@ -570,6 +570,16 @@ fn sorted_bases(data: &CraftClassData) -> Vec<&CraftBase> {
     let mut bases: Vec<&CraftBase> = data.bases.iter().collect();
     bases.sort_by_key(|base| std::cmp::Reverse(base.lvl));
     bases
+}
+
+/// Os modificadores (pelo identificador) que o material pode tirar do item agora, com os presságios ativos: é o que o
+/// jogo acende antes de o jogador gastar a moeda. Cada um sai com a mesma chance (com um só, ele sai com certeza).
+/// Vazio quando o material não tira nada, ou não serve agora ([`craft::why_not`]).
+pub fn at_risk(item: &CraftItem, data: &CraftClassData, mat: &Material, omens: &[&Omen]) -> Vec<u64> {
+    if craft::why_not(item, data, mat, omens).is_some() {
+        return Vec::new();
+    }
+    craft::removal_candidates(item, mat, omens).into_iter().map(|k| item.mods[k].uid).collect()
 }
 
 /// O item normal, sem modificadores, de uma base e um nível (a base que não existe cai na primeira da classe). É o
@@ -880,7 +890,7 @@ pub fn lord_name(lord: &str) -> String {
 
 /// Os presságios que servem para um material (ou todos, sem material).
 pub fn omens_for(mat: Option<&Material>) -> Vec<&'static Omen> {
-    OMENS.iter().filter(|omen| mat.is_none_or(|m| omen.actions.contains(&craft::OmenAction::On(m.action)))).collect()
+    OMENS.iter().filter(|omen| mat.is_none_or(|m| omen.applies_to_mat(m))).collect()
 }
 
 /// Os uids que piscam depois de um material: os novos, e todos quando os valores foram rolados de novo.
@@ -1481,5 +1491,29 @@ mod testes {
         let linha = CraftRow { en: "Adds (1—2) to (3—4) Fire Damage".into(), ..CraftRow::default() };
         assert_eq!(row_text(&linha, ModLang::Pt), "Adds 1–2 to 3–4 Fire Damage");
         assert_eq!(ranges("reduzido em (15—25)%"), "reduzido em 15–25%");
+    }
+    /// O que o material pode tirar: o Annulment, qualquer modificador; com o presságio de lado, só os daquele lado; o
+    /// Chaos com o Whittling, só o de menor nível; o Exalted, nada; e o material que não serve agora, nada.
+    #[test]
+    fn o_que_o_material_pode_tirar() {
+        let mut bench = Bench::open("Bows", 82).expect("arco");
+        bench.pick_base("Heavy Bow");
+        let mut rng = Rng::new(9);
+        let moeda = |id: &str| craft::currency(id).expect("moeda");
+        bench.apply(moeda("alchemy"), &[], &mut || rng.next_f64()).expect("alchemy");
+        let item = &bench.item;
+        let todos: Vec<u64> = item.mods.iter().map(|m| m.uid).collect();
+        assert_eq!(at_risk(item, &bench.data, moeda("annul"), &[]), todos);
+        let sinistral = craft::omen("om-sin-ann").expect("presságio");
+        let prefixos: Vec<u64> = item.mods.iter().filter(|m| m.row.gen == Side::Prefix).map(|m| m.uid).collect();
+        assert_eq!(at_risk(item, &bench.data, moeda("annul"), &[sinistral]), prefixos);
+        let menor = item.mods.iter().map(|m| m.row.lvl).min().expect("um modificador");
+        let os_de_menor_nivel: Vec<u64> = item.mods.iter().filter(|m| m.row.lvl == menor).map(|m| m.uid).collect();
+        let whittling = craft::omen("om-whit").expect("presságio");
+        assert_eq!(at_risk(item, &bench.data, moeda("chaos"), &[whittling]), os_de_menor_nivel);
+        assert!(at_risk(item, &bench.data, moeda("exalt"), &[]).is_empty(), "o Exalted não tira nada");
+        // O Omen of Light sem profanado no item: o Annulment não serve, e nada acende.
+        let luz = craft::omen("om-light").expect("presságio");
+        assert!(at_risk(item, &bench.data, moeda("annul"), &[luz]).is_empty());
     }
 }

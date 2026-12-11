@@ -208,6 +208,27 @@ pub(crate) fn frame<'a, M: 'a>(
     body: impl Into<Element<'a, M>>,
     foot: Option<Element<'a, M>>,
 ) -> Element<'a, M> {
+    edged_frame(theme, head, body, foot, false)
+}
+
+/// A [`frame`] com a borda acesa em cobre: a coluna que mudou por um botão de outra (os filtros avançados abertos, a
+/// busca rodando).
+pub(crate) fn lit_frame<'a, M: 'a>(
+    theme: Theme,
+    head: impl Into<Element<'a, M>>,
+    body: impl Into<Element<'a, M>>,
+    foot: Option<Element<'a, M>>,
+) -> Element<'a, M> {
+    edged_frame(theme, head, body, foot, true)
+}
+
+fn edged_frame<'a, M: 'a>(
+    theme: Theme,
+    head: impl Into<Element<'a, M>>,
+    body: impl Into<Element<'a, M>>,
+    foot: Option<Element<'a, M>>,
+    lit: bool,
+) -> Element<'a, M> {
     let head = container(head)
         .height(Length::Fixed(theme.px(HEAD)))
         .width(Length::Fill)
@@ -222,7 +243,30 @@ pub(crate) fn frame<'a, M: 'a>(
             .push(crate::widgets::hairline(tk::LINE))
             .push(container(foot).width(Length::Fill).padding(Padding::from([theme.px(12.0), theme.px(16.0)])));
     }
-    crate::widgets::panel(parts).padding(0).width(Length::Fill).height(Length::Fill).clip(true).into()
+    let panel = crate::widgets::panel(parts).padding(0).width(Length::Fill).height(Length::Fill).clip(true);
+    if !lit {
+        return panel.into();
+    }
+    panel
+        .style(|_| container::Style {
+            background: Some(tk::vertical(tk::PANEL_2, tk::PANEL)),
+            border: Border { color: tk::COPPER_DIM, width: 1.0, radius: Radius::new(tk::RADIUS) },
+            ..Default::default()
+        })
+        .into()
+}
+
+/// O aviso de cobre dentro de uma coluna, sobre o que outra mostra ("Filtros avançados abertos ao lado: …").
+pub(crate) fn copper_note<'a, M: 'a>(theme: Theme, label: String) -> Element<'a, M> {
+    container(say(theme, label, Fs::Sm, tk::TEXT_2))
+        .padding(Padding::from([theme.px(8.0), theme.px(12.0)]))
+        .width(Length::Fill)
+        .style(|_| container::Style {
+            background: Some(Background::Color(tk::with_alpha(tk::COPPER, 0.08))),
+            border: Border { color: tk::COPPER_DIM, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
+            ..Default::default()
+        })
+        .into()
 }
 
 /// O corpo que rola de uma coluna.
@@ -299,26 +343,17 @@ pub(crate) fn column_tabs<'a, M: Clone + 'a>(
     crate::motion::marker(pace, crate::motion::Look::Line, Some(selected), line).into()
 }
 
-/// O item como o texto dele (o colado, o do anúncio): a figura em cima (quando o app a tem), nome e base na cor da
-/// raridade, as propriedades apagadas, os modificadores em azul.
+/// O item como o texto dele (o colado, o copiado no jogo, o do anúncio): a figura em cima (quando o app a tem), nome e
+/// base na cor da raridade, as propriedades apagadas, os modificadores em azul.
 pub(crate) fn item_box<'a, M: 'a>(theme: Theme, item_text: &str, art: Option<image::Handle>) -> Element<'a, M> {
     let head = gde_core::pob::upgrade::ItemHead::read(item_text);
     let color = crate::overlays::price::rarity_color(&head.rarity);
-    let mut out = iced::widget::Column::new().spacing(theme.px(2.0)).align_x(iced::Alignment::Center);
-    if art.is_some() {
-        out = out.push(container(framed(theme, art, 92.0, 76.0)).padding(Padding { bottom: theme.px(8.0), ..Padding::ZERO }));
-    }
-    out = out.push(text(head.name.clone()).font(tk::title_font()).size(theme.fs(Fs::Lg)).color(color));
-    if let Some(base) = head.base.filter(|base| *base != head.name) {
-        out = out.push(text(base).font(tk::body_font()).size(theme.fs(Fs::Md)).color(color));
-    }
+    let base = head.base.filter(|base| *base != head.name);
+    let mut out = tip_head(theme, art, head.name, base, color);
     let body = item_text.replace("\r\n", "\n");
     let mut mods = false;
     for section in body.split("\n--------\n").skip(1) {
-        out = out.push(container(crate::widgets::hairline(tk::LINE_2)).width(Length::FillPortion(1)).padding(Padding::from([
-            theme.px(4.0),
-            theme.px(40.0),
-        ])));
+        out = out.push(tip_rule(theme));
         let lines: Vec<&str> = section.lines().collect();
         if lines.first().is_some_and(|line| line.starts_with("Item Level:") || line.starts_with("Nível do Item:")) {
             mods = true;
@@ -332,10 +367,76 @@ pub(crate) fn item_box<'a, M: 'a>(theme: Theme, item_text: &str, art: Option<ima
             } else {
                 tk::MUTED
             };
-            out = out.push(text(line.to_owned()).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(color));
+            out = out.push(tip_line(theme, line.to_owned(), Fs::Sm, color));
         }
     }
-    container(out)
+    tip_frame(theme, out)
+}
+
+/// Um item pelas partes (o que a build usa hoje, com as linhas da build salva), no desenho do [`item_box`]: a figura, o
+/// nome e a base na cor da raridade, a `note` apagada e as linhas de modificador, com um fio entre os implícitos e os
+/// explícitos. O item sem raridade (só o nome) sai na cor do texto.
+pub(crate) fn equipped_box<'a, M: 'a>(
+    theme: Theme,
+    worn: &gde_core::pob::Equipped,
+    art: Option<image::Handle>,
+    note: Option<String>,
+) -> Element<'a, M> {
+    let color = if worn.rarity.is_empty() {
+        tk::TEXT_2
+    } else {
+        crate::overlays::price::rarity_color(&rarity_word(&worn.rarity))
+    };
+    let base = (!worn.base.is_empty() && worn.base != worn.name).then(|| worn.base.clone());
+    let mut out = tip_head(theme, art, worn.name.clone(), base, color);
+    if let Some(note) = note {
+        out = out.push(tip_line(theme, note, Fs::Sm, tk::MUTED));
+    }
+    let (implicits, explicits) = worn.mods.split_at(worn.implicit_count.min(worn.mods.len()));
+    for group in [implicits, explicits].into_iter().filter(|group| !group.is_empty()) {
+        out = out.push(tip_rule(theme));
+        for line in group {
+            out = out.push(tip_line(theme, line.clone(), Fs::Sm, tk::BLUE));
+        }
+    }
+    tip_frame(theme, out)
+}
+
+/// A cabeça da dica de um item: a figura (quando o app a tem), o nome e a base, na cor da raridade.
+fn tip_head<'a, M: 'a>(
+    theme: Theme,
+    art: Option<image::Handle>,
+    name: String,
+    base: Option<String>,
+    color: Color,
+) -> iced::widget::Column<'a, M> {
+    let mut out = iced::widget::Column::new().spacing(theme.px(2.0)).align_x(iced::Alignment::Center);
+    if art.is_some() {
+        out = out.push(container(framed(theme, art, 92.0, 76.0)).padding(Padding { bottom: theme.px(8.0), ..Padding::ZERO }));
+    }
+    out = out.push(text(name).font(tk::title_font()).size(theme.fs(Fs::Lg)).color(color).align_x(iced::alignment::Horizontal::Center));
+    match base {
+        Some(base) => out.push(tip_line(theme, base, Fs::Md, color)),
+        None => out,
+    }
+}
+
+/// Uma linha da dica de um item, centrada como no jogo (a que não cabe quebra e continua centrada).
+fn tip_line<'a, M: 'a>(theme: Theme, line: String, size: Fs, color: Color) -> Element<'a, M> {
+    text(line).font(tk::body_font()).size(theme.fs(size)).color(color).align_x(iced::alignment::Horizontal::Center).into()
+}
+
+/// O fio entre as partes da dica de um item.
+fn tip_rule<'a, M: 'a>(theme: Theme) -> Element<'a, M> {
+    container(crate::widgets::hairline(tk::LINE_2))
+        .width(Length::FillPortion(1))
+        .padding(Padding::from([theme.px(4.0), theme.px(40.0)]))
+        .into()
+}
+
+/// A moldura da dica de um item: o fundo mais escuro e a borda fina.
+fn tip_frame<'a, M: 'a>(theme: Theme, content: iced::widget::Column<'a, M>) -> Element<'a, M> {
+    container(content)
         .padding(theme.px(12.0))
         .width(Length::Fill)
         .style(|_| container::Style {

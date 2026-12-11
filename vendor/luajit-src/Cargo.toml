@@ -40,7 +40,7 @@ name = "luajit_src"
 path = "src/lib.rs"
 
 [dependencies.cc]
-version = "1.2"
+version = "1.7"
 
 [dependencies.which]
 version = "8.0"

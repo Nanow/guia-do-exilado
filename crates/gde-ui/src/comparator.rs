@@ -94,6 +94,8 @@ pub struct Outcome {
     /// Quando a build foi salva (milissegundos desde a época).
     pub saved_ms: Option<i64>,
     pub build: PathBuf,
+    /// O texto do item como chegou (o copiado no jogo, no idioma dele, ou o colado): o Comparar mostra o item com ele.
+    pub text: String,
 }
 
 /// Por que a comparação não saiu.
@@ -125,11 +127,13 @@ impl Motor {
     /// Compara. **Bloqueante**: roda numa thread.
     pub fn compare(&self, ask: Ask) -> Answer {
         let Ask { program, build, main, text, pt, api, names } = ask;
+        let copied = text.clone();
         let (text, loaded_pt) = match english_text(text, pt, api.as_ref(), &names) {
             Ok(done) => done,
             Err(problem) => return Answer { result: Err(problem), pt: None },
         };
         let result = self.run(&program, &build, main, &text).map_err(Problem::Failed);
+        let result = result.map(|outcome| Outcome { text: copied, ..outcome });
         Answer { result, pt: loaded_pt }
     }
 
@@ -171,6 +175,7 @@ impl Motor {
                 class: session.summary.map(|s| s.class.clone()).unwrap_or_default(),
                 saved_ms: saved_ms(build),
                 build: build.to_path_buf(),
+                text: String::new(),
             })
         })
     }
@@ -1002,6 +1007,7 @@ pub fn candidate_view(
         class: String::new(),
         saved_ms: None,
         build: PathBuf::new(),
+        text: String::new(),
     };
     verdict_view(&outcome, 0, all, true, dict, game, lang)
 }
@@ -1032,6 +1038,7 @@ mod tests {
             class: "Witch".into(),
             saved_ms: Some(0),
             build: PathBuf::from("/b/x.xml"),
+            text: String::new(),
         }
     }
 

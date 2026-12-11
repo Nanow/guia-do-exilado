@@ -64,8 +64,8 @@ pub struct BuildSummary {
     pub skills: skills::SkillList,
 }
 
-/// Um item equipado na build salva, como o PoB2 o grava: o slot e o cabeçalho do item.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Um item equipado na build salva, como o PoB2 o grava: o slot, o cabeçalho do item e as linhas de modificador.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Equipped {
     /// O slot do PoB2 (`Helmet`, `Ring 1`, `Weapon 1`). Com o segundo conjunto de armas em uso, as armas dele aparecem
     /// como `Weapon 1` e `Weapon 2`, que é o que a build usa.
@@ -75,6 +75,13 @@ pub struct Equipped {
     pub base: String,
     /// A raridade como o PoB2 grava (`NORMAL`, `MAGIC`, `RARE`, `UNIQUE`, `RELIC`).
     pub rarity: String,
+    /// As linhas de modificador, como a build as grava: os implícitos primeiro, depois os explícitos, sem as marcas do
+    /// PoB2 (`{crafted}`, `{rune}`).
+    #[serde(default)]
+    pub mods: Vec<String>,
+    /// Quantas das primeiras linhas de `mods` são implícitas (o PoB2 conta aí também os encantamentos e as runas).
+    #[serde(default)]
+    pub implicit_count: usize,
 }
 
 /// O máximo de resistência sem nada que o aumente: o mesmo para as quatro no PoE2.
@@ -227,8 +234,10 @@ fn equipped(items: roxmltree::Node<'_, '_>) -> Vec<Equipped> {
             (None, true) if name.starts_with("Weapon ") => continue,
             (None, _) => name,
         };
-        let Some((item_name, base, rarity)) = texts.get(id.trim()).copied().and_then(item_head) else { continue };
-        out.push(Equipped { slot: name.to_owned(), name: item_name, base, rarity });
+        let Some(text) = texts.get(id.trim()).copied() else { continue };
+        let Some((item_name, base, rarity)) = item_head(text) else { continue };
+        let (mods, implicit_count) = build_data::parse_item(text).map(|item| (item.mods, item.implicit_count)).unwrap_or_default();
+        out.push(Equipped { slot: name.to_owned(), name: item_name, base, rarity, mods, implicit_count });
     }
     out
 }
@@ -542,6 +551,11 @@ Ancestral Tiara</Item></Items>
 Grim Spur
 Braced Sabatons
 Armour: 41
+Implicits: 1
+{enchant}{rune}+12% to Fire Resistance
+{crafted}+30 to maximum Life
+12% increased Movement Speed
+Corrupted
 			<ModRange id="1" range="0.5"/>
 		</Item>
 		<Item id="2">
@@ -581,6 +595,12 @@ Crude Bow</Item>
         let build = BuildSummary::parse(ITENS).unwrap();
         let botas = build.item("Boots").unwrap();
         assert_eq!((botas.name.as_str(), botas.base.as_str(), botas.rarity.as_str()), ("Grim Spur", "Braced Sabatons", "RARE"));
+        assert_eq!(
+            botas.mods,
+            ["+12% to Fire Resistance", "+30 to maximum Life", "12% increased Movement Speed"],
+            "as linhas de modificador, sem as marcas do PoB2, sem a armadura nem o Corrupted"
+        );
+        assert_eq!(botas.implicit_count, 1, "a runa conta como implícito, como o PoB2 grava");
         let anel = build.item("Ring 1").unwrap();
         assert_eq!((anel.name.as_str(), anel.base.as_str()), ("Precise Lazuli Ring of Absorption", ""), "o mágico não tem base à parte");
         assert_eq!(build.item("Ring 2"), None, "itemId 0 é slot vazio");

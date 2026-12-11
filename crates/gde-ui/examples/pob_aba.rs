@@ -54,17 +54,30 @@ const ALTURA: f32 = 820.0;
 /// O anel colado no "Testar um item", como o Ctrl+C do jogo.
 const ANEL: &str = "Item Class: Rings\nRarity: Rare\nBitter Coil\nLazuli Ring\n--------\nRequirements:\nLevel: 60\n--------\nItem Level: 81\n--------\n+10% to maximum Mana (implicit)\n--------\nAdds 4 to 21 Lightning damage to Attacks\n+76 to maximum Mana\n+34% to Lightning Resistance\n+17% to Cold Resistance\n+11 to Intelligence";
 
-/// Os itens da build: um por slot, com nomes inventados e bases do jogo (para as figuras).
-const ITENS: &[(&str, &str, &str, &str)] = &[
-    ("Weapon 1", "RARE", "Storm Song", "Attuned Wand"),
-    ("Helmet", "RARE", "Gale Crown", "Twig Circlet"),
-    ("Body Armour", "RARE", "Dusk Shell", "Grand Regalia"),
-    ("Gloves", "RARE", "Doom Grip", "Stocky Mitts"),
-    ("Boots", "RARE", "Grim Spur", "Braced Sabatons"),
-    ("Amulet", "RARE", "Rune Locket", "Solar Amulet"),
-    ("Ring 1", "MAGIC", "Precise Lazuli Ring of Absorption", ""),
-    ("Ring 2", "RARE", "Woe Coil", "Ruby Ring"),
-    ("Belt", "RARE", "Golem Cord", "Heavy Belt"),
+/// Os itens da build: um por slot, com nomes inventados e bases do jogo (para as figuras). Os anéis, que o Comparar
+/// mostra no lado "Sai", vêm com as linhas como o PoB2 grava (as marcas dele e a contagem dos implícitos).
+const ITENS: &[(&str, &str, &str, &str, &str)] = &[
+    ("Weapon 1", "RARE", "Storm Song", "Attuned Wand", ""),
+    ("Helmet", "RARE", "Gale Crown", "Twig Circlet", ""),
+    ("Body Armour", "RARE", "Dusk Shell", "Grand Regalia", ""),
+    ("Gloves", "RARE", "Doom Grip", "Stocky Mitts", ""),
+    ("Boots", "RARE", "Grim Spur", "Braced Sabatons", ""),
+    ("Amulet", "RARE", "Rune Locket", "Solar Amulet", ""),
+    (
+        "Ring 1",
+        "MAGIC",
+        "Precise Lazuli Ring of Absorption",
+        "",
+        "Item Level: 44\nImplicits: 1\n+10% to maximum Mana\n+81 to Accuracy Rating\nGain 6 Mana per enemy killed",
+    ),
+    (
+        "Ring 2",
+        "RARE",
+        "Woe Coil",
+        "Ruby Ring",
+        "Item Level: 78\nLevelReq: 52\nImplicits: 1\n+22% to Fire Resistance\n+48 to maximum Life\n{crafted}+38% to Cold Resistance\n+14 to Dexterity\n+29% to Lightning Resistance",
+    ),
+    ("Belt", "RARE", "Golem Cord", "Heavy Belt", ""),
 ];
 
 fn main() {
@@ -121,8 +134,9 @@ fn main() {
 
         // Três itens comparados: dois pelo jogo e um colado (com o texto); o último fica no meio.
         let agora = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
-        state.compare.show(Ok(resultado("Vile Loop", "Sapphire Ring", 47_100.0, 75.0)), Some(agora - 3_600_000));
-        state.compare.show(Ok(resultado("Gloom Band", "Ruby Ring", 50_960.0, 60.0)), Some(agora - 600_000));
+        let do_jogo = |nome: &str, base: &str, dps: f64, raio: f64| Outcome { text: copiado(nome, base), ..resultado(nome, base, dps, raio) };
+        state.compare.show(Ok(do_jogo("Vile Loop", "Sapphire Ring", 47_100.0, 75.0)), Some(agora - 3_600_000));
+        state.compare.show(Ok(do_jogo("Gloom Band", "Ruby Ring", 50_960.0, 60.0)), Some(agora - 600_000));
         let _ = state.compare.update(compare::Message::PasteRun, &mut config.pob);
         let _ = state.compare.update(compare::Message::Pasted(Some(ANEL.into())), &mut config.pob);
         state.compare.show(Ok(resultado("Bitter Coil", "Lazuli Ring", 51_720.0, 75.0)), None);
@@ -178,8 +192,8 @@ fn build_xml() -> String {
         xml.push_str(&format!("<PlayerStat stat=\"{stat}\" value=\"{value}\"/>"));
     }
     xml.push_str("</Build><Items activeItemSet=\"1\">");
-    for (index, (_, rarity, name, base)) in ITENS.iter().enumerate() {
-        xml.push_str(&format!("<Item id=\"{}\">Rarity: {rarity}\n{name}\n{base}\n</Item>", index + 1));
+    for (index, (_, rarity, name, base, lines)) in ITENS.iter().enumerate() {
+        xml.push_str(&format!("<Item id=\"{}\">Rarity: {rarity}\n{name}\n{base}\n{lines}</Item>", index + 1));
     }
     xml.push_str("<ItemSet id=\"1\">");
     for (index, (slot, ..)) in ITENS.iter().enumerate() {
@@ -294,7 +308,15 @@ fn resultado(nome: &str, base: &str, dps: f64, raio: f64) -> Outcome {
         class: "Sorceress".into(),
         saved_ms: Some(0),
         build: PathBuf::from("Stormweaver Spark.xml"),
+        text: String::new(),
     }
+}
+
+/// Um anel como o Ctrl+C do jogo o copia (o card manda o texto junto com a comparação).
+fn copiado(nome: &str, base: &str) -> String {
+    format!(
+        "Item Class: Rings\nRarity: Rare\n{nome}\n{base}\n--------\nRequirements:\nLevel: 56\n--------\nItem Level: 80\n--------\n+25% to Fire Resistance (implicit)\n--------\n+71 to maximum Life\n+33% to Lightning Resistance\n+19% to Chaos Resistance\nAdds 3 to 14 Fire damage to Attacks"
+    )
 }
 
 fn save<M: 'static>(dir: &Path, name: &str, content: Element<'_, M>, units: Size, scale: f32) {

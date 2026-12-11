@@ -16,5 +16,5 @@ exclude = ["/luajit2/doc", "/luajit2/etc"]
 members = ["testcrate"]
 
 [dependencies]
-cc = "1.2"
+cc = "1.7"
 which = "8.0"

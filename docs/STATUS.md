@@ -30,7 +30,8 @@ próprio, listado em "Onde está cada coisa".
    passando (4 ignorados) e o clippy limpo; na 0.9.9, depois das melhorias de desempenho, 1.682 (4
    ignorados), na 0.9.10, com a Minha build arrumada, 1.684 (4 ignorados), e na 0.9.11, com os overlays
    arrastados pelo cabeçalho e a Regex nas Ferramentas, 1.703 (4 ignorados) e o clippy limpo. Ainda em 10/12/2026, sem
-   versão, com o Planejador de Craft sem aposta: 1.715 passando (4 ignorados) e o clippy limpo, no Windows.
+   versão, com o Planejador de Craft sem aposta: 1.715 passando (4 ignorados) e o clippy limpo, no Windows; em
+   11/12/2026, junto com o Entra e Sai do Comparar, 1.717 (4 ignorados) e o clippy limpo.
    **No GitHub, em 06/12/2026:** os workflows "Linux" e "Windows" passaram no `main` (clippy, testes e os pacotes; a
    primeira vez da camada do Windows compilada e testada num Linux, e a primeira do `windows.yml`), e de novo na tag
    `v0.9.0`.

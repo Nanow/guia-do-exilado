@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Última atualização: 11/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.13** (11/12/2026: tag `v0.9.13`,
+Última atualização: 11/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.14** (11/12/2026: tag `v0.9.14`,
 Release pelo `release.yml`; a primeira com o Windows foi a 0.9.0, em 06/12/2026, e a primeira do app em Rust, a 0.7.0, em
 03/12/2026).
 
@@ -30,8 +30,8 @@ próprio, listado em "Onde está cada coisa".
    passando (4 ignorados) e o clippy limpo; na 0.9.9, depois das melhorias de desempenho, 1.682 (4
    ignorados), na 0.9.10, com a Minha build arrumada, 1.684 (4 ignorados), na 0.9.11, com os overlays
    arrastados pelo cabeçalho e a Regex nas Ferramentas, 1.703 (4 ignorados), na 0.9.12, com o Planejador de Craft
-   sem aposta e o plano guiado, 1.723 (4 ignorados), e na 0.9.13, com os materiais do Craft com descrição e pesquisa,
-   1.725 (4 ignorados) e o clippy limpo.
+   sem aposta e o plano guiado, 1.723 (4 ignorados), na 0.9.13, com os materiais do Craft com descrição e pesquisa,
+   1.725 (4 ignorados), e na 0.9.14, com Alarmes, Notas e Trocas redesenhados, 1.736 (4 ignorados) e o clippy limpo.
    **No GitHub, em 06/12/2026:** os workflows "Linux" e "Windows" passaram no `main` (clippy, testes e os pacotes; a
    primeira vez da camada do Windows compilada e testada num Linux, e a primeira do `windows.yml`), e de novo na tag
    `v0.9.0`.
@@ -102,6 +102,11 @@ próprio, listado em "Onde está cada coisa".
   tipos; as **frases curtas** e o **presságio dizendo a moeda** entraram pelo padrão do canvas, sem resposta dele.
   Visto só pelo modo captura; nada no jogo. Detalhes: [funcionalidades/craft.md](funcionalidades/craft.md), "O que o
   jogador faz", item 2.
+- **Alarmes, Notas e Trocas redesenhados** (canvas "Alarmes, notas e trocas", 11/12/2026; PR #108, saiu na 0.9.14):
+  o estado do som e do alarme no jogo no alto, os alarmes salvos de um clique e o anel do tempo que falta; objetivos e
+  anotações lado a lado nas Notas, com os modelos dizendo o que trazem; nas Trocas, o veredito com a régua, o saldo de
+  cada moeda em cartões e as trocas por dia. As oito decisões do canvas entraram pelo padrão dele, sem resposta do
+  mantenedor. Visto só pelo modo captura; nada no jogo. Detalhes: [funcionalidades/visao-por-aba.md](funcionalidades/visao-por-aba.md).
 
 **Decididas em 07/12/2026:** o suporte da Ajuda aponta para o GitHub do projeto (feito); "Soquetes" virou o
 nome do jogo, "Encaixes" (`{game:sockets}`); o `Ctrl+D` fica como está; o "Preço máximo" da busca de upgrade fica; o
@@ -151,7 +156,7 @@ formato das telas ficou escrito. A CI por PR foi proposta e recusada. Detalhes e
 - **Desempenho do Craft, da Minha build e do PoB2** (medido em 11/12/2026, na 0.9.13, sem o jogo): a memória das abas
   não mudou e a Minha build e o Planejador estão leves; o que pesa é o motor do PoB2 com uma build de verdade (o Full DPS
   calculado e jogado fora a cada comparação, os pesos da busca refeitos a cada "Buscar", a lista das habilidades em até
-  2,3 s e 420 a 780 MB de memória). **Feito, sem versão:** a comparação sem o Full DPS (4 a 7 vezes mais rápida em quem
+  2,3 s e 420 a 780 MB de memória). **Saiu na 0.9.14:** a comparação sem o Full DPS (4 a 7 vezes mais rápida em quem
   o usa, os mesmos números) e a busca de upgrade com os pesos guardados e cada anúncio só no slot dela (PR 105); e, no
   Windows, a memória do motor, pelo segment heap ligado no manifesto do `.exe` (parado, de 360 a 440 MB para 204 a 248,
   nos mesmos tempos; o app e os overlays iguais). Falta o jogo nos dois, e o PoB2 0.23.1 do Linux na comparação.

@@ -991,6 +991,61 @@ pub fn alarm<'a, M: 'a>(pace: Pace, ringing: bool) -> Element<'a, M> {
     Canvas::new(Drawn(Alarm { pace, ringing })).width(Length::Fill).height(Length::Fill).into()
 }
 
+// ───────────────────────── o anel do tempo que falta ─────────────────────────
+
+/// O anel de um alarme em Ferramentas › Alarmes (desde 11/12/2026): o trilho apagado e, por cima, o arco do tempo que
+/// falta, que encolhe no sentido do relógio a partir do alto. Não anda sozinho: muda quando a tela é desenhada de novo,
+/// a cada segundo do relógio da raiz.
+#[derive(Debug)]
+struct Ring {
+    /// Quanto falta, de 0 a 1.
+    left: f32,
+    color: Color,
+    unit: f32,
+}
+
+#[derive(Debug, Default)]
+struct RingState;
+
+impl Ornament for Ring {
+    type State = RingState;
+
+    fn step(&self, _state: &mut RingState, _event: &Event, _bounds: Rectangle, _cursor: mouse::Cursor) -> Next {
+        Next::Still
+    }
+
+    fn paint(&self, _state: &RingState, frame: &mut Frame, bounds: Rectangle) {
+        let center = middle(bounds);
+        let width = 5.0 * self.unit;
+        let radius = ((bounds.width.min(bounds.height) - width) / 2.0).max(1.0);
+        let track = Stroke::default().with_color(tk::with_alpha(Color::WHITE, 0.06)).with_width(width);
+        frame.stroke(&Path::circle(center, radius), track);
+        let left = self.left.clamp(0.0, 1.0);
+        if left > 0.0 {
+            let top = -PI / 2.0;
+            let arc = Path::new(|path| {
+                path.arc(canvas::path::Arc {
+                    center,
+                    radius,
+                    start_angle: Radians(top),
+                    end_angle: Radians(top + TAU * left),
+                });
+            });
+            let lit = Stroke::default().with_color(self.color).with_width(width).with_line_cap(canvas::LineCap::Round);
+            frame.stroke(&arc, lit);
+        }
+    }
+}
+
+/// O anel de um alarme, de lado `side` (medida do desenho): `left` é quanto falta, de 0 a 1.
+pub fn ring<'a, M: 'a>(theme: Theme, side: f32, left: f32, color: Color) -> Element<'a, M> {
+    let side = theme.px(side);
+    Canvas::new(Drawn(Ring { left, color, unit: theme.px(1.0) }))
+        .width(Length::Fixed(side))
+        .height(Length::Fixed(side))
+        .into()
+}
+
 // ───────────────────────── Campanha: a corrente da rota ─────────────────────────
 
 /// Em que pé está uma etapa da rota. A ordem importa: é por ela que se sabe se foi adiante.

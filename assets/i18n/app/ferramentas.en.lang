@@ -22,6 +22,42 @@ tools.tpl.craft.3 = Second step
 # Unidade do seletor de tempo dos alarmes.
 tools.minShort = min
 
+# ── Alarms, notes and trades redesigned on 12/11/2026 ("Alarmes, notas e trocas" canvas) ──
+tools.soundOn = Sound {pct}%
+tools.soundOff = Sound off
+tools.overlayOn = Over the game
+tools.overlayOff = App only
+tools.unnamed = Unnamed alarm
+tools.saveCurrent = Keep this time in My alarms
+tools.oneClick = One click starts it
+tools.newPreset = New saved alarm
+tools.inProgress = Running
+tools.ringsAt = rings at {time}
+tools.pausedOf = Paused · of {total}
+tools.swRunning = running
+notes.sub = League goals, build upgrades, farming and crafting. Pin a note to see it over the game.
+notes.pinnedGame = Pinned over the game
+notes.pinnedOn = Pinned over the game
+notes.doneOf = {done} of {total} done
+notes.notes = Notes
+notes.add = Add goal
+notes.startSub = Each template comes with goals ready. You can change everything later.
+notes.tplBlank = No title or goals
+notes.back = Back to the note
+trades.sub = Compare an offer with a reference price and log what you bought and sold by hand. It doesn't touch the game or the trade site.
+trades.yours = Your offer
+trades.reference = Reference
+trades.refGive = Give
+trades.refGet = Get
+trades.betterShort = better than the reference
+trades.worseShort = worse than the reference
+trades.compareHint = Fill in your offer and the reference to compare.
+trades.refMark = reference
+trades.balanceIn = Balance in {currency}
+trades.cameIn = in {n}
+trades.wentOut = out {n}
+trades.today = Today
+
 # ── end of the Tools keys; below this line, only the Craft ones ──
 #
 # ── Craft ──

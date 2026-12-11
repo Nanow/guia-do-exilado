@@ -892,6 +892,50 @@ pub fn balance(trades: &[Trade]) -> Vec<(String, f64)> {
     out
 }
 
+/// Quanto entrou e quanto saiu de uma moeda no diário: as vendas trazem, as compras levam.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Flow {
+    pub currency: String,
+    pub came_in: f64,
+    pub went_out: f64,
+}
+
+impl Flow {
+    /// O saldo: o que entrou menos o que saiu, com duas casas (o mesmo número do [`balance`]).
+    pub fn net(&self) -> f64 {
+        ((self.came_in - self.went_out) * 100.0).round() / 100.0
+    }
+}
+
+/// O que entrou e saiu de cada moeda, na ordem em que ela apareceu (a mesma do [`balance`]): os cartões de saldo das
+/// Trocas, desde 11/12/2026.
+pub fn flows(trades: &[Trade]) -> Vec<Flow> {
+    let mut out: Vec<Flow> = Vec::new();
+    for trade in trades {
+        let index = match out.iter().position(|flow| flow.currency == trade.currency) {
+            Some(index) => index,
+            None => {
+                out.push(Flow { currency: trade.currency.clone(), came_in: 0.0, went_out: 0.0 });
+                out.len() - 1
+            }
+        };
+        let flow = &mut out[index];
+        match trade.kind {
+            TradeKind::Sell => flow.came_in += trade.qty,
+            TradeKind::Buy => flow.went_out += trade.qty,
+        }
+    }
+    out
+}
+
+/// Um número já escrito, na escrita do idioma da interface: vírgula em português (`2,5`), ponto em inglês (`2.5`).
+pub fn in_lang(text: String, lang: UiLang) -> String {
+    match lang {
+        UiLang::PtBr => text.replace('.', ","),
+        UiLang::En => text,
+    }
+}
+
 /// Um número do diário sem zeros sobrando (`1`, `2.5`, `0.25`), como o JavaScript mostra.
 pub fn plain(value: f64) -> String {
     let rounded = (value * 100.0).round() / 100.0;
@@ -1194,6 +1238,33 @@ mod testes {
         let lido = trades_from_value(&serde_json::json!([{"id": "a", "kind": "buy", "qty": 2, "currency": "Chaos"}, "x"]));
         assert_eq!(lido.len(), 1);
         assert_eq!(lido[0].kind, TradeKind::Buy);
+    }
+
+    /// Os cartões de saldo dizem quanto entrou e quanto saiu, e o saldo deles é o mesmo do [`balance`].
+    #[test]
+    fn o_que_entrou_e_saiu_de_cada_moeda_bate_com_o_saldo() {
+        let troca = |kind, qty, currency: &str| Trade { kind, qty, currency: currency.into(), ..Default::default() };
+        let diario = [
+            troca(TradeKind::Sell, 120.0, "Divine"),
+            troca(TradeKind::Buy, 85.5, "Divine"),
+            troca(TradeKind::Buy, 300.0, "Exalted"),
+            troca(TradeKind::Sell, 0.1, "Exalted"),
+            troca(TradeKind::Sell, 0.2, "Exalted"),
+        ];
+        let fluxo = flows(&diario);
+        assert_eq!(fluxo[0], Flow { currency: "Divine".into(), came_in: 120.0, went_out: 85.5 });
+        assert_eq!(fluxo[1].went_out, 300.0);
+        let saldo: Vec<(String, f64)> = fluxo.iter().map(|flow| (flow.currency.clone(), flow.net())).collect();
+        assert_eq!(saldo, balance(&diario), "o mesmo saldo, na mesma ordem");
+        assert!(flows(&[]).is_empty());
+    }
+
+    #[test]
+    fn os_numeros_seguem_a_escrita_do_idioma() {
+        assert_eq!(in_lang(plain(85.5), UiLang::PtBr), "85,5");
+        assert_eq!(in_lang(plain(85.5), UiLang::En), "85.5");
+        assert_eq!(in_lang(fixed2(3.4), UiLang::PtBr), "3,40");
+        assert_eq!(in_lang(plain(120.0), UiLang::PtBr), "120", "inteiro não ganha vírgula");
     }
 
     #[test]

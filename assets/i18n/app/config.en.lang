@@ -160,7 +160,6 @@ set.tools.volume = Volume
 set.tools.test = Test the sound
 set.tools.foot = The macro menu commands are created and ordered in Tools › Macros. Notes are pinned over the game on the note itself.
 set.regex.foot = The order in My RegEx sets the menu numbers 1–9.
-tools.settingsMoved = Sound, volume and the alarm over the game are set in Settings.
 pob.folder.elsewhere = Is PoB2 in another folder?
 eco.viewLeague = View league
 eco.yourLeague = {league} · yours

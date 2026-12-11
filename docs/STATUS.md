@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Última atualização: 11/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.12** (11/12/2026: tag `v0.9.12`,
+Última atualização: 11/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.13** (11/12/2026: tag `v0.9.13`,
 Release pelo `release.yml`; a primeira com o Windows foi a 0.9.0, em 06/12/2026, e a primeira do app em Rust, a 0.7.0, em
 03/12/2026).
 
@@ -29,8 +29,9 @@ próprio, listado em "Onde está cada coisa".
    limpo, e na 0.9.7, 1.588 (3 ignorados). Na 0.9.8, com a aba PoB2 em bancada e a "Minha build", 1.665
    passando (4 ignorados) e o clippy limpo; na 0.9.9, depois das melhorias de desempenho, 1.682 (4
    ignorados), na 0.9.10, com a Minha build arrumada, 1.684 (4 ignorados), na 0.9.11, com os overlays
-   arrastados pelo cabeçalho e a Regex nas Ferramentas, 1.703 (4 ignorados), e na 0.9.12, com o Planejador de Craft
-   sem aposta e o plano guiado, 1.723 (4 ignorados) e o clippy limpo.
+   arrastados pelo cabeçalho e a Regex nas Ferramentas, 1.703 (4 ignorados), na 0.9.12, com o Planejador de Craft
+   sem aposta e o plano guiado, 1.723 (4 ignorados), e na 0.9.13, com os materiais do Craft com descrição e pesquisa,
+   1.725 (4 ignorados) e o clippy limpo.
    **No GitHub, em 06/12/2026:** os workflows "Linux" e "Windows" passaram no `main` (clippy, testes e os pacotes; a
    primeira vez da camada do Windows compilada e testada num Linux, e a primeira do `windows.yml`), e de novo na tag
    `v0.9.0`.
@@ -96,7 +97,7 @@ próprio, listado em "Onde está cada coisa".
   para terminar" e as três saídas quando falta caminho seguro. A tela de antes continua inteira em "Todas as
   receitas". Visto só pelo modo captura; nada no jogo. Tudo isso saiu na 0.9.12.
 - **Materiais do Craft com descrição e pesquisa** (canvas "Craft — materiais com descrição e os perfeitos à vista",
-  11/12/2026; ramo `craft-materiais-chips`, PR #103): cada linha já diz o que o material faz, os níveis são
+  11/12/2026; PR #103, saiu na 0.9.13): cada linha já diz o que o material faz, os níveis são
   chips embaixo dela e há uma pesquisa em todos os tipos. O mantenedor escolheu a opção C e a pesquisa em todos os
   tipos; as **frases curtas** e o **presságio dizendo a moeda** entraram pelo padrão do canvas, sem resposta dele.
   Visto só pelo modo captura; nada no jogo. Detalhes: [funcionalidades/craft.md](funcionalidades/craft.md), "O que o

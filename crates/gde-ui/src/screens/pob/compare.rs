@@ -37,7 +37,6 @@ use crate::comparator::{self, Outcome, Setup};
 use crate::motion::{self, Pace};
 use crate::ornaments;
 use crate::overlays::pob_card::{self, PobCommand, SlotLine, VerdictView};
-use crate::overlays::price;
 use crate::theme::{self as tk, Fs, Theme};
 use crate::widgets::{self, Icon, Touch};
 
@@ -178,7 +177,7 @@ struct Tested {
     at: i64,
     /// O número da comparação, que liga o resultado à linha dele no histórico.
     serial: u64,
-    /// O texto do item colado (o do jogo não vem: o card manda só o resultado).
+    /// O texto do item: o colado, ou o copiado no jogo (que vem com a comparação).
     text: Option<String>,
 }
 
@@ -387,7 +386,10 @@ impl State {
     pub fn show(&mut self, result: Result<Outcome, comparator::Problem>, from_game: Option<i64>) {
         self.testing = false;
         self.serial += 1;
-        let text = if from_game.is_none() { self.running_text.take() } else { None };
+        // O colado é o que foi ao PoB2; o do jogo (e o que veio da busca de upgrade) vem com a comparação.
+        let running = if from_game.is_none() { self.running_text.take() } else { None };
+        let copied = result.as_ref().ok().map(|outcome| outcome.text.clone()).filter(|text| !text.trim().is_empty());
+        let text = running.or(copied);
         let at = from_game.unwrap_or_else(crate::progress::now_ms);
         if let Ok(outcome) = &result {
             if !outcome.verdict.slots.is_empty() {
@@ -1243,53 +1245,52 @@ impl State {
         };
         let shown = tested.slot.or(outcome.verdict.best).unwrap_or(0).min(outcome.verdict.slots.len() - 1);
         let current = &outcome.verdict.slots[shown];
+        // Entra: o item testado, pelo texto dele (o colado ou o copiado no jogo); sem o texto, o nome e a figura.
         let item = &outcome.comparison.item;
         let icon = look::item_icon(data, &item.name, &item.base, &item.rarity);
-        let mut body = Column::new().spacing(theme.px(16.0));
-        body = body.push(match tested.text.as_deref() {
+        let incoming = match tested.text.as_deref() {
             Some(text) => look::item_box(theme, text, icon),
             None => {
-                let title = if item.name.is_empty() { item.base.clone() } else { item.name.clone() };
-                let mut info = Column::new().spacing(theme.px(2.0)).width(Length::Fill).push(
-                    text(title)
-                        .font(tk::title_font())
-                        .size(theme.fs(Fs::Xl))
-                        .color(price::rarity_color(&look::rarity_word(&item.rarity))),
-                );
-                if !item.base.is_empty() && item.base != item.name {
-                    info = info.push(look::say(theme, item.base.clone(), Fs::Sm, tk::MUTED));
-                }
-                if tested.from_game.is_some() {
-                    info = info.push(look::say(theme, dict.t("pob.item.fromGame"), Fs::Sm, tk::MUTED));
-                }
-                row![look::framed(theme, icon, 92.0, 76.0), info].spacing(theme.px(16.0)).align_y(Alignment::Center).into()
+                let name = if item.name.is_empty() { item.base.clone() } else { item.name.clone() };
+                let bare = pob::Equipped { name, base: item.base.clone(), rarity: item.rarity.clone(), ..Default::default() };
+                let note = tested.from_game.is_some().then(|| dict.t("pob.item.fromGame"));
+                look::equipped_box(theme, &bare, icon, note)
             }
-        });
+        };
 
-        // O que sai: o item que a build usa hoje no slot mostrado.
+        // Sai: o item que a build usa hoje no slot mostrado, com as linhas da build salva. Se a build mudou desde a
+        // conta (outro item no slot), só o nome que o PoB2 deu.
         let slot = pob::slot_name(&current.slot, game);
-        let mut out = Row::new().spacing(theme.px(12.0)).align_y(Alignment::Center);
-        match current.replacing.as_deref().filter(|name| !name.is_empty()) {
+        let outgoing = match current.replacing.as_deref().filter(|name| !name.is_empty()) {
             Some(name) => {
                 let worn = self
                     .summary()
                     .and_then(|build| build.item(&current.slot).or_else(|| build.item(menu_slot(&current.slot))))
-                    .filter(|worn| worn.name == name);
-                let handle = worn.and_then(|worn| look::item_icon(data, &worn.name, &worn.base, &worn.rarity));
-                let color = worn.map_or(tk::TEXT_2, |worn| price::rarity_color(&look::rarity_word(&worn.rarity)));
-                out = out.push(look::framed(theme, handle, 48.0, 40.0)).push(
-                    column![
-                        look::say(theme, name.to_owned(), Fs::Md, color),
-                        look::say(theme, dict.tp("pob.item.worn", &[("slot", &slot)]), Fs::Sm, tk::MUTED),
-                    ]
-                    .spacing(theme.px(2.0)),
-                );
+                    .filter(|worn| worn.name == name)
+                    .cloned()
+                    .unwrap_or_else(|| pob::Equipped { name: name.to_owned(), ..Default::default() });
+                let art = look::item_icon(data, &worn.name, &worn.base, &worn.rarity);
+                look::equipped_box(theme, &worn, art, Some(dict.t("pob.item.wornNote")))
             }
-            None => out = out.push(look::say(theme, format!("{slot} · {}", dict.t("pob.card.emptySlot")), Fs::Md, tk::MUTED)),
-        }
-        body = body.push(
-            look::inset(theme, column![look::caption(theme, &dict.t("pob.item.out"), tk::MUTED), out].spacing(theme.px(8.0))),
-        );
+            None => look::inset(
+                theme,
+                look::say(theme, dict.t("pob.item.emptyOut"), Fs::Md, tk::MUTED)
+                    .width(Length::Fill)
+                    .align_x(iced::alignment::Horizontal::Center),
+            )
+            .into(),
+        };
+
+        // Lado a lado, para ler valor contra valor sem rolar.
+        let side = |label: String, color: Color, content: Element<'a, Message>| {
+            column![look::caption(theme, &label, color), content].spacing(theme.px(6.0)).width(Length::Fill)
+        };
+        let body = row![
+            side(dict.t("pob.item.in"), tk::COPPER, incoming),
+            side(dict.tp("pob.item.outSlot", &[("slot", &slot)]), tk::MUTED, outgoing),
+        ]
+        .spacing(theme.px(12.0))
+        .align_y(Alignment::Start);
 
         let v = comparator::tab_verdict_view(outcome, shown, false, dict, game, lang);
         let foot = (!v.slots.is_empty()).then(|| {
@@ -1912,6 +1913,7 @@ mod testes {
             class: "Witch".into(),
             saved_ms: Some(0),
             build: PathBuf::from("/b/x.xml"),
+            text: String::new(),
         }
     }
 
@@ -2249,7 +2251,8 @@ mod testes {
             "pob.result.when", "pob.result.pasted", "pob.result.calc", "pob.result.empty", "pob.result.empty.d",
             "pob.result.empty.nokey", "pob.result.beforeAfter",
             "pob.result.diff", "pob.result.stamp", "pob.card.loading", "pob.card.opening", "pob.card.emptySlot",
-            "pob.card.noSlot", "pob.item.title", "pob.item.fromGame", "pob.item.out", "pob.item.worn", "pob.verdict.title",
+            "pob.card.noSlot", "pob.item.title", "pob.item.fromGame", "pob.item.in", "pob.item.outSlot", "pob.item.wornNote", "pob.item.emptyOut",
+            "pob.verdict.title",
             "pob.verdict.changes", "pob.verdict.noChanges", "pob.verdict.empty", "pob.skill.title", "pob.skill.count.1",
             "pob.skill.count.n", "pob.skill.group", "pob.skill.intro", "pob.skill.saved", "pob.skill.note", "pob.skill.calc",
             "pob.skill.failed", "pob.skill.reset", "pob.skill.inUse", "pob.skill.dps", "pob.skill.minionDps",
@@ -2350,6 +2353,26 @@ mod testes {
         // A área de transferência vazia não compara nada.
         state.update(Message::PasteRun, &mut config);
         assert_eq!(state.update(Message::Pasted(Some("  ".into())), &mut config), Action::None);
+    }
+
+    #[test]
+    fn o_item_do_jogo_aparece_com_o_texto_copiado() {
+        let mut config = config::Pob::default();
+        let mut state = State::default();
+        let copiado = "Item Class: Rings\nRarity: Rare\nGloom Band\nRuby Ring\n--------\nItem Level: 81\n--------\n+40 to maximum Life";
+        let do_jogo = Outcome { text: copiado.into(), ..resultado("Gloom Band") };
+        state.show(Ok(do_jogo), Some(1_700_000_000_000));
+        assert_eq!(state.tested.as_ref().and_then(|t| t.text.as_deref()), Some(copiado), "o card manda o texto junto");
+        assert_eq!(state.history[0].text.as_deref(), Some(copiado), "e o histórico o guarda, para voltar a ele");
+        // O colado continua sendo o que foi ao PoB2, mesmo que a resposta traga outro texto.
+        let colado = "Item Class: Rings\nRarity: Rare\nVile Loop\nSapphire Ring";
+        state.update(Message::PasteRun, &mut config);
+        state.update(Message::Pasted(Some(colado.into())), &mut config);
+        state.show(Ok(Outcome { text: "outro".into(), ..resultado("Vile Loop") }), None);
+        assert_eq!(state.tested.as_ref().and_then(|t| t.text.as_deref()), Some(colado));
+        // Sem texto nenhum (um motor antigo), fica o nome e a figura.
+        state.show(Ok(resultado("Sem Texto")), Some(1_700_000_000_000));
+        assert_eq!(state.tested.as_ref().and_then(|t| t.text.as_deref()), None);
     }
 
     #[test]

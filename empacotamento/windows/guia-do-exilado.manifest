@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!--
+  O manifesto gravado no guia-do-exilado.exe pelo .rc (o recurso 1 do tipo 24, RT_MANIFEST). Vale para os três processos,
+  que são o mesmo .exe: o app, o dos overlays e o do motor do PoB2. (Este comentário não pode ter dois hífens seguidos:
+  é XML, e um manifesto inválido impede o .exe de abrir.)
+
+  Só uma coisa: o "segment heap" do Windows 10 2004 em diante (num Windows mais antigo a marca é ignorada). O heap de
+  sempre guarda a memória que o programa solta para usar de novo; o segment heap a devolve ao sistema. Medido em
+  11/12/2026 (docs/OTIMIZACAO.md): o motor do PoB2 parado caiu de 360 a 420 MB para 205 a 235 MB, com os mesmos tempos;
+  o app e os overlays ficaram iguais.
+
+  Sem `supportedOS`, `dpiAware` nem `requestedExecutionLevel`: o resto continua como era sem manifesto (a escala de cada
+  monitor é pedida pelo winit, em código).
+-->
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <heapType xmlns="http://schemas.microsoft.com/SMI/2020/WindowsSettings">SegmentHeap</heapType>
+    </windowsSettings>
+  </application>
+</assembly>

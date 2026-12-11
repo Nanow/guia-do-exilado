@@ -298,7 +298,9 @@ janela comum (`-- janela`). A camada de sistema tem três para conferir com o jo
 `.rpm`, AppImage e `.tar.gz`; com `--sistema windows`, o `.exe` portátil e o instalador (NSIS,
 `empacotamento/windows/instalador.nsi`), no Windows ou daqui do Linux. No Windows com MSVC, o C runtime vai dentro do
 `.exe` (`crt-static`, no `.cargo/config.toml` e repetido no `xtask`, cujo `CARGO_ENCODED_RUSTFLAGS` passa por cima do
-outro), o mesmo jeito do LuaJIT; a versão do `Cargo.toml` vai para as Propriedades do arquivo pelo `build.rs`. Ela compila em release trocando os caminhos da pasta
+outro), o mesmo jeito do LuaJIT; a versão do `Cargo.toml` vai para as Propriedades do arquivo pelo `build.rs`, que grava também o manifesto
+(`empacotamento/windows/guia-do-exilado.manifest`: o segment heap, que devolve ao sistema a memória solta; o motor do PoB2
+parado ocupa uns 150 MB a menos, OTIMIZACAO.md). Ela compila em release trocando os caminhos da pasta
 pessoal por neutros e **recusa** empacotar binário que ainda tenha a pasta pessoal dentro. O formato cuja ferramenta falta
 (`dpkg-deb`, `rpmbuild`, `appimagetool`, `makensis`) é pulado com aviso.
 O que cada pacote faz: [`empacotamento/linux/LEIA.md`](../empacotamento/linux/LEIA.md). A CI

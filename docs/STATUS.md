@@ -151,10 +151,11 @@ formato das telas ficou escrito. A CI por PR foi proposta e recusada. Detalhes e
 - **Desempenho do Craft, da Minha build e do PoB2** (medido em 11/12/2026, na 0.9.13, sem o jogo): a memória das abas
   não mudou e a Minha build e o Planejador estão leves; o que pesa é o motor do PoB2 com uma build de verdade (o Full DPS
   calculado e jogado fora a cada comparação, os pesos da busca refeitos a cada "Buscar", a lista das habilidades em até
-  2,3 s e 420 a 780 MB de memória). **Feito, sem versão (PR 105):** a comparação sem o Full DPS (4 a
-  7 vezes mais rápida em quem o usa, os mesmos números) e a busca de upgrade com os pesos guardados e cada anúncio só no
-  slot dela. Falta o PoB2 0.23.1 do Linux e o jogo. Os números e os outros pontos, nada feito ainda, em
-  [OTIMIZACAO.md](OTIMIZACAO.md) ("Anotado em 11/12/2026").
+  2,3 s e 420 a 780 MB de memória). **Feito, sem versão:** a comparação sem o Full DPS (4 a 7 vezes mais rápida em quem
+  o usa, os mesmos números) e a busca de upgrade com os pesos guardados e cada anúncio só no slot dela (PR 105); e, no
+  Windows, a memória do motor, pelo segment heap ligado no manifesto do `.exe` (parado, de 360 a 440 MB para 204 a 248,
+  nos mesmos tempos; o app e os overlays iguais). Falta o jogo nos dois, e o PoB2 0.23.1 do Linux na comparação.
+  Os números e os outros pontos, nada feito ainda, em [OTIMIZACAO.md](OTIMIZACAO.md) ("Anotado em 11/12/2026").
 - Profit Calculator (hoje "em breve" em Ferramentas), o resto do Craft e as próximas fases da checagem de preço.
 
 ## Onde está cada coisa

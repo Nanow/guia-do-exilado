@@ -386,6 +386,11 @@ instalado. Falta tudo o que só o jogo mostra: passo 8 e [TESTES_PENDENTES.md](T
   (o LuaJIT já saía assim, e os dois runtimes se misturavam) e o `.exe` não pede o `VCRUNTIME140.dll`.
 - **Versão gravada no `.exe`** (`VERSIONINFO`), a do `Cargo.toml`, pelo `build.rs`: as Propriedades do arquivo mostram
   "Guia do Exilado" e a versão.
+- **Manifesto no `.exe`** (11/12/2026, `empacotamento/windows/guia-do-exilado.manifest`, pelo mesmo `.rc`): só o
+  segment heap, que devolve ao sistema a memória solta. O motor do PoB2 parado caiu de 360 a 440 MB para 204 a 248; o
+  app e os overlays ficaram iguais (OTIMIZACAO.md). Sem `supportedOS`, `dpiAware` nem `requestedExecutionLevel`: o
+  resto segue como sem manifesto. O pacote do Windows feito no Linux (`windres`, `x86_64-pc-windows-gnu`) com o
+  manifesto não foi montado.
 - **Bandeja pelo `tray-icon` 0.24** (MIT ou Apache-2.0; a última que compila com o Rust 1.88 do workspace), numa thread
   própria, com o ícone do recurso do `.exe` no tamanho do sistema.
 - **O wgpu sem o OpenGL (06/12/2026):** o Guia 0.8.0 instalado travou de vez (a janela, a bandeja e o "Sair") quando o

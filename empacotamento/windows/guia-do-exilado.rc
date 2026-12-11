@@ -4,6 +4,11 @@
 // de assets/icones/app/ (comando icone-do-app do gde-importar), pasta que o build.rs passa como pasta de inclusão.
 1 ICON "app.ico"
 
+// O manifesto (1 = o do processo, 24 = RT_MANIFEST): liga o segment heap do Windows, que devolve ao sistema a memória que
+// os três processos soltam (o motor do PoB2 parado ocupa uns 150 MB a menos). O porquê, no próprio arquivo. Esta pasta
+// também é pasta de inclusão (build.rs).
+1 24 "guia-do-exilado.manifest"
+
 // A versão: a aba Detalhes das Propriedades do arquivo e o Gerenciador de Tarefas. O versao.h é escrito pelo build.rs com
 // a versão do Cargo.toml. Só o nome do app, a versão e a licença: nenhum nome de pessoa nem caminho de máquina. Os números
 // são os da documentação do VERSIONINFO (0x40004 = Windows NT, 1 = programa), para não depender do winver.h.

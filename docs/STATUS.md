@@ -95,6 +95,12 @@ próprio, listado em "Onde está cada coisa".
   quer, seguir o plano), um plano só com passos que se marcam, a escolha "Sem arriscar o item" ou "Aceito arriscar
   para terminar" e as três saídas quando falta caminho seguro. A tela de antes continua inteira em "Todas as
   receitas". Visto só pelo modo captura; nada no jogo. Tudo isso saiu na 0.9.12.
+- **Materiais do Craft com descrição e pesquisa** (canvas "Craft — materiais com descrição e os perfeitos à vista",
+  11/12/2026; ramo `craft-materiais-chips`, PR #103): cada linha já diz o que o material faz, os níveis são
+  chips embaixo dela e há uma pesquisa em todos os tipos. O mantenedor escolheu a opção C e a pesquisa em todos os
+  tipos; as **frases curtas** e o **presságio dizendo a moeda** entraram pelo padrão do canvas, sem resposta dele.
+  Visto só pelo modo captura; nada no jogo. Detalhes: [funcionalidades/craft.md](funcionalidades/craft.md), "O que o
+  jogador faz", item 2.
 
 **Decididas em 07/12/2026:** o suporte da Ajuda aponta para o GitHub do projeto (feito); "Soquetes" virou o
 nome do jogo, "Encaixes" (`{game:sockets}`); o `Ctrl+D` fica como está; o "Preço máximo" da busca de upgrade fica; o

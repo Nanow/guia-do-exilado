@@ -25,9 +25,16 @@ Duas coisas que o primeiro campo de texto mostrou (01/12/2026):
 `luajit2/src/msvcbuild.bat` roda os dois programas que ele mesmo acabou de compilar, `minilua` e `buildvm`, pelo nome
 puro, contando que o `cmd` procure na pasta atual. Onde a variável `NoDefaultCurrentDirectoryInExePath` está ligada (o
 terminal do Claude Code a liga, como proteção), ele não procura, e a compilação para em "'minilua' não é reconhecido".
-A cópia muda **só isso**: as dez chamadas ganham o `.\` na frente (`.\minilua`, `.\buildvm`), o que vale com ou sem a
-variável. O `.bat` continua em CRLF (o `.gitattributes` tira esta pasta da conversão de fim de linha).
+A cópia muda **só duas coisas**:
+
+- As dez chamadas do `.bat` ganham o `.\` na frente (`.\minilua`, `.\buildvm`), o que vale com ou sem a variável. O
+  `.bat` continua em CRLF (o `.gitattributes` tira esta pasta da conversão de fim de linha).
+- Em `src/lib.rs`, o `cl.env()` virou `cl.get_envs()`, e o `cc` pedido passou de `1.2` para `1.7` (no `Cargo.toml` e no
+  `Cargo.toml.orig`). O `cc` 1.7 marcou o `Tool::env` como obsoleto, e como a cópia entra por caminho, e não pelo
+  crates.io, o aviso aparecia em toda compilação do zero (`use of deprecated method cc::Tool::env`). O `env()` do `cc`
+  só copia o que o `get_envs()` devolve: o `msvcbuild.bat` recebe as mesmas variáveis.
 
 A versão publicada mais nova ainda é esta (10/12/2026), e o `msvcbuild.bat` do próprio LuaJIT, no ramo `v2.1`, chama do
 mesmo jeito. Quando o `mlua` pedir outra versão do `luajit-src`, o `[patch]` deixa de valer (o `cargo` avisa) e a
-compilação volta a falhar só onde a variável está ligada: copiar a versão nova para cá e repetir a troca.
+compilação volta a falhar só onde a variável está ligada: copiar a versão nova para cá e repetir as duas trocas (a do
+`cc`, só se a versão nova ainda chamar o `env()`).

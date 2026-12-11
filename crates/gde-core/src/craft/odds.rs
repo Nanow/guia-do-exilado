@@ -158,6 +158,41 @@ pub fn target_chance(
     Some(soma.min(1.0))
 }
 
+/// A chance de o modificador que `mat` põe ser uma linha que `accepts` aceita, pela conta fechada: é a
+/// [`target_chance`] com o alvo dito linha a linha, para quem quer o **tier mínimo** (o planejador) e não só o tipo.
+/// `None` quando o material não põe um modificador só da pool (Alchemy, essência, profanação, Exalted com o Omen of
+/// Greater Exaltation). Não confere se o material serve agora: sem vaga ou sem pool, a chance sai 0.
+pub fn chance_of(
+    item: &CraftItem,
+    data: &CraftClassData,
+    mat: &Material,
+    omens: &[&Omen],
+    accepts: &dyn Fn(&CraftRow) -> bool,
+) -> Option<f64> {
+    let validos = craft::omens_for_action(omens, mat.action);
+    if is_sampled(mat, &validos) {
+        return None;
+    }
+    let soma: f64 =
+        exact_rows(item, data, mat, &validos)?.into_iter().filter(|(linha, _)| accepts(linha)).map(|(_, chance)| chance).sum();
+    Some(soma.min(1.0))
+}
+
+/// A chance de o modificador que `mat` põe **travar** um alvo: ser da família de um alvo que ainda falta sem servir a
+/// ele (um tier abaixo do pedido, ou outro tipo da mesma família). Ele ocupa a família, e o alvo não entra mais
+/// enquanto estiver lá. `families` são as famílias dos alvos que faltam e `accepts` diz se a linha serve a algum
+/// deles. `None` nos mesmos casos da [`chance_of`].
+pub fn lock_chance(
+    item: &CraftItem,
+    data: &CraftClassData,
+    mat: &Material,
+    omens: &[&Omen],
+    families: &[&str],
+    accepts: &dyn Fn(&CraftRow) -> bool,
+) -> Option<f64> {
+    chance_of(item, data, mat, omens, &|linha| families.contains(&linha.fam.as_str()) && !accepts(linha))
+}
+
 /// A chance de cada linha da pool (pelo id) entrar na próxima adição com `mat` e os presságios ativos, pela mesma
 /// conta fechada das Chances: é o que a aba Pool mostra. O Chaos conta a pool que sobra depois de tirar um (e o lado
 /// do Erasure diz o que sai, não o que entra); o lado do Exalted e o Homogenising valem. Com o Omen of Greater
@@ -279,18 +314,8 @@ fn chaos<'d>(
     lado: Option<Side>,
     whittling: bool,
 ) -> Vec<(&'d CraftRow, f64)> {
-    let candidatos: Vec<usize> = item
-        .mods
-        .iter()
-        .enumerate()
-        .filter(|(_, modificador)| !modificador.fractured && lado.is_none_or(|lado| modificador.row.gen == lado))
-        .map(|(posicao, _)| posicao)
-        .collect();
     // O Whittling tira sempre o de nível mais baixo (empate: sorteado entre eles), como em `craft::apply`.
-    let candidatos: Vec<usize> = match candidatos.iter().map(|&posicao| item.mods[posicao].row.lvl).min() {
-        Some(menor) if whittling => candidatos.into_iter().filter(|&posicao| item.mods[posicao].row.lvl == menor).collect(),
-        _ => candidatos,
-    };
+    let candidatos = craft::removable(item, lado, whittling, false);
     let cada = 1.0 / candidatos.len().max(1) as f64;
     let mut linhas = Vec::new();
     for posicao in candidatos {

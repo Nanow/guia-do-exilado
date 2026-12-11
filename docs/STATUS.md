@@ -29,7 +29,8 @@ próprio, listado em "Onde está cada coisa".
    limpo, e na 0.9.7, 1.588 (3 ignorados). Na 0.9.8, com a aba PoB2 em bancada e a "Minha build", 1.665
    passando (4 ignorados) e o clippy limpo; na 0.9.9, depois das melhorias de desempenho, 1.682 (4
    ignorados), na 0.9.10, com a Minha build arrumada, 1.684 (4 ignorados), e na 0.9.11, com os overlays
-   arrastados pelo cabeçalho e a Regex nas Ferramentas, 1.703 (4 ignorados) e o clippy limpo.
+   arrastados pelo cabeçalho e a Regex nas Ferramentas, 1.703 (4 ignorados) e o clippy limpo. Ainda em 10/12/2026, sem
+   versão, com o Planejador de Craft sem aposta: 1.715 passando (4 ignorados) e o clippy limpo, no Windows.
    **No GitHub, em 06/12/2026:** os workflows "Linux" e "Windows" passaram no `main` (clippy, testes e os pacotes; a
    primeira vez da camada do Windows compilada e testada num Linux, e a primeira do `windows.yml`), e de novo na tag
    `v0.9.0`.
@@ -74,9 +75,19 @@ próprio, listado em "Onde está cada coisa".
   Exalted ou Chaos (o seletor de ícones ao lado das subabas vale também para a bancada)
   ([ESTUDO_PLANEJADOR_CRAFT.md](ESTUDO_PLANEJADOR_CRAFT.md), seção 11). Depois, ainda em 08/12/2026, o começo do motor novo:
   a conta em blocos com o recomeço como um número só, e a simulação dividida entre os núcleos (seções 4 e 7). **Em
-  09/12/2026, o preço deixou de decidir:** tudo vai pelos passos (a escolha "Mais barato / Menos passos" saiu), o custo é
-  só referência, e a lista "Materiais na conta" deixa o jogador desmarcar o que não quer usar (começam desmarcados o
-  Omen of Homogenising Exaltation, o Erasure, o Annulment de lado e o Whittling) (seção 11).
+  09/12/2026, o preço deixou de decidir:** tudo vai pelos passos (a escolha "Mais barato / Menos passos" saiu), o custo
+  é só referência, e a lista "Materiais na conta" deixa o jogador desmarcar o que não quer usar (começam desmarcados o
+  Omen of Homogenising Exaltation, o Erasure, o Annulment de lado, o Whittling e, desde 10/12/2026, o Omen of Light)
+  (seção 11). **Em 10/12/2026, o
+  Planejador deixou de apostar** ([PLANO_CORRECAO_CRAFT.md](PLANO_CORRECAO_CRAFT.md), Fases 0 e 1, no código, sem
+  versão ainda): a receita por vaga (`craft::slots`: cada alvo com a fonte dele, só passos que não tiram alvo nem
+  travam a família de um alvo; sem passo seguro ela para e diz o que destravaria), as receitas do catálogo sem
+  Annulment ao acaso, a ordem por "não perder alvo" antes dos passos e o melhor caminho em dois níveis (poupando o
+  item e mais rápido). Com os materiais de fábrica a receita por vaga costuma parar com um alvo a menos e apontar o
+  Omen of Light, que começa desmarcado por ser caro (cerca de 69 Divine no Standard em 10/12/2026); com ele marcado,
+  o anel e o arco de três alvos fecham sempre. **Falta a Fase 2**, que espera o patch 1.0: a revelação pelos pesos, os
+  presságios de Coronation e de Crystallisation e o Fracturing. Das decisões da seção 8 do plano, a do Omen of Light
+  (desmarcado) foi confirmada pelo mantenedor em 11/12/2026; as outras entraram pelo recomendado (seção 11.5).
 
 **Decididas em 07/12/2026:** o suporte da Ajuda aponta para o GitHub do projeto (feito); "Soquetes" virou o
 nome do jogo, "Encaixes" (`{game:sockets}`); o `Ctrl+D` fica como está; o "Preço máximo" da busca de upgrade fica; o

@@ -17,6 +17,12 @@
 //! exata (iteração de política com eliminação de Gauss), o grande por iteração de valor. São três passadas
 //! ([`solve`]): os passos; entre as ações empatadas, a mais simples ([`Obj::Simple`]); e o custo da estratégia achada.
 //! Base nova só ganha quando sai estritamente melhor: no empate, o item continua.
+//!
+//! Desde 10/12/2026 há dois níveis ([`Level`]): o **mais rápido**, que é a conta acima, e o que **poupa o item**, em
+//! que cada alvo perdido (num sorteio, ou com o item jogado fora) pesa como [`LOSS_WEIGHT`] passos a mais. Os passos e
+//! os alvos perdidos mostrados são os da estratégia achada, sem o peso. O caminho que não arrisca nada não é daqui: é
+//! a receita por vaga ([`crate::craft::slots`]), que também serve de reserva quando a simulação cai numa situação que a
+//! conta não previu.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -24,9 +30,8 @@ use std::time::{Duration, Instant};
 
 use crate::craft::{self, CraftItem, MatTier, Material, ModSource, Omen, PoolOpts, Rarity, Side};
 use crate::craft::CraftRow;
-use crate::craft::plan::{
-    ECHOES, Next, Plan, Policy, RecipeId, RecipePolicy, RecipeResult, RecipeSpec, Reveal, SimOpts, Step, lord_omen,
-};
+use crate::craft::plan::{ECHOES, Next, Plan, Policy, RecipeId, RecipeResult, RecipeSpec, Reveal, SimOpts, Step, lord_omen};
+use crate::craft::slots::SlotPolicy;
 
 /// Quantos alvos o otimizador aceita.
 pub const MAX_TARGETS: usize = 6;
@@ -35,6 +40,10 @@ pub const MAX_TARGETS: usize = 6;
 const MAX_STATES: usize = 40_000;
 /// O menor preço de uma ação, na conta do custo (o material sem cotação entra como 0).
 const MIN_COST: f64 = 1e-6;
+/// Abaixo disto o custo de um caminho é só a soma dos "sem cotação" ([`MIN_COST`]): o acerto do recomeço não tenta ser
+/// mais fino que uma fração disto (com Greater Exaltation sem cotação, dois modificadores saem a 0,000001, e a conta
+/// relativa pediria uma precisão que os números não têm).
+const COST_FLOOR: f64 = 1e-3;
 
 const ABSENT: u8 = 0;
 const GOOD: u8 = 1;
@@ -45,6 +54,46 @@ const CREATION_OTHER: u8 = u8::MAX;
 const DESE_JUNK: u8 = 200;
 /// O profanado é fraturado no item colado: o lugar dele não abre mais.
 const DESE_FIXED: u8 = 250;
+
+/// Quanto o melhor caminho pode arriscar. O caminho que não arrisca nada é a receita por vaga ([`crate::craft::slots`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Level {
+    /// Poupando o que já está no item: na conta, cada alvo perdido pesa como [`LOSS_WEIGHT`] passos a mais, seja num
+    /// sorteio que o tira, seja na base nova que joga o item fora.
+    Limited,
+    /// O de menos passos, apostando o que for preciso (jogar o item fora, Annulment e Chaos ao acaso).
+    #[default]
+    Fastest,
+}
+
+impl Level {
+    pub const ALL: [Self; 2] = [Self::Limited, Self::Fastest];
+
+    /// A chave do nome do nível no dicionário.
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Limited => "plan.best.level.limited",
+            Self::Fastest => "plan.best.level.fastest",
+        }
+    }
+
+    const fn loss_weight(self) -> f64 {
+        match self {
+            Self::Limited => LOSS_WEIGHT,
+            Self::Fastest => 0.0,
+        }
+    }
+}
+
+/// No nível que poupa o item, quantos passos a mais a conta aceita para não perder um alvo que já está nele.
+///
+/// Proibir o passo arriscado não serviu: medido em 10/12/2026 com um limite de 1 chance em 3 por passo, a perda somada
+/// não ficava limitada (13 alvos perdidos por craft num arco com quatro alvos) e, onde não havia outro jeito, a conta
+/// devolvia um caminho de mais de um milhão de passos. Com o peso, a conta troca passos por alvos numa taxa só.
+pub const LOSS_WEIGHT: f64 = 20.0;
+
+/// Acima disto, em média, o caminho não é um caminho: a conta diz que não dá ([`OptError::TooLong`]).
+pub const MAX_PATH: f64 = 5_000.0;
 
 /// A situação simplificada do item.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -66,7 +115,12 @@ struct State {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Obj {
     Cost,
+    /// O que a conta procura: os passos, mais o peso dos alvos perdidos no nível que poupa o item ([`step_weight`]).
     Moves,
+    /// Só os passos da estratégia achada, sem o peso dos alvos perdidos (para mostrar).
+    Steps,
+    /// Os alvos perdidos pela estratégia achada, em média (para mostrar).
+    Loss,
     /// Um por uso, mais um por presságio e pela versão da moeda (Greater 1, Perfect 2): com os mesmos passos, fica o
     /// Exalted comum, e não o Perfect com presságio.
     Simple,
@@ -103,7 +157,11 @@ enum Kind {
     Regal,
     Alchemy,
     Exalt(Option<Side>),
+    /// Exalted com o Omen of Greater Exaltation: dois modificadores (do lado do presságio, quando há um).
+    Exalt2(Option<Side>),
     Annul(Option<Side>),
+    /// Annulment com o Omen of Light: só o profanado pode sair.
+    Light,
     Chaos(Option<Side>),
     Essence(usize),
     Perfect(usize),
@@ -184,18 +242,22 @@ pub struct PathStep {
     pub step: Step,
     /// A situação antes do passo.
     pub before: Facts,
-    /// A situação que o passo busca (a melhor saída).
+    /// A situação que o passo busca: a saída mais provável entre as que avançam (deixam menos passos pela frente).
     pub after: Facts,
-    /// A chance de chegar nela num uso.
+    /// A chance de o item avançar num uso (a soma das saídas que deixam menos passos pela frente).
     pub chance: f64,
-    /// Usos em média até sair da situação de agora (o passo que pode dar em nada se repete).
+    /// Usos em média até o item avançar.
     pub uses: f64,
+    /// A chance de o passo tirar um alvo que já está no item.
+    pub risk: f64,
     pub branches: Vec<Branch>,
 }
 
 /// O resultado do otimizador. A conta procura os passos; o custo é o do caminho achado, só para mostrar.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BestPath {
+    /// Quanto este caminho pode arriscar.
+    pub level: Level,
     /// O custo calculado de continuar o item colado (quando ele continua; `None` = não dá).
     pub continue_cost: Option<f64>,
     /// O custo calculado de recomeçar numa base nova (com o preço dela).
@@ -203,6 +265,9 @@ pub struct BestPath {
     /// Os passos calculados de continuar e de recomeçar (a base nova conta um).
     pub continue_moves: Option<f64>,
     pub restart_moves: Option<f64>,
+    /// Os alvos que o caminho perde em média, calculados, continuando e recomeçando.
+    pub continue_loss: Option<f64>,
+    pub restart_loss: Option<f64>,
     /// O que a estratégia faz a partir do item colado.
     pub steps: Vec<PathStep>,
     /// A estratégia rodada na simulação da Etapa 1.
@@ -231,6 +296,11 @@ impl BestPath {
         if self.continues()? { self.continue_cost } else { self.restart_cost }
     }
 
+    /// Os alvos que o caminho perde em média, calculados, de onde o item está.
+    pub fn calculated_loss(&self) -> Option<f64> {
+        if self.continues()? { self.continue_loss } else { self.restart_loss }
+    }
+
     /// Os passos calculados de onde o item está.
     pub fn calculated_moves(&self) -> Option<f64> {
         if self.continues()? { self.continue_moves } else { self.restart_moves }
@@ -253,6 +323,8 @@ pub enum OptError {
     TooBig,
     /// Nenhuma estratégia chega ao item com os materiais marcados.
     Unreachable,
+    /// A estratégia chega, mas com mais de [`MAX_PATH`] passos em média.
+    TooLong,
     Cancelled,
 }
 
@@ -262,6 +334,7 @@ impl OptError {
             Self::TooManyTargets => "plan.best.tooManyTargets",
             Self::TooBig => "plan.best.tooBig",
             Self::Unreachable => "plan.best.unreachable",
+            Self::TooLong => "plan.best.tooLong",
             Self::Cancelled => "plan.best.cancelled",
         }
     }
@@ -276,11 +349,19 @@ pub struct OptOpts {
     pub budget: Duration,
     /// A conferência na simulação.
     pub check: SimOpts,
+    /// Quanto o caminho pode arriscar.
+    pub level: Level,
 }
 
 impl Default for OptOpts {
     fn default() -> Self {
-        Self { tolerance: 1e-5, max_sweeps: 50_000, budget: Duration::from_secs(8), check: SimOpts::default() }
+        Self {
+            tolerance: 1e-5,
+            max_sweeps: 50_000,
+            budget: Duration::from_secs(8),
+            check: SimOpts::default(),
+            level: Level::default(),
+        }
     }
 }
 
@@ -304,6 +385,8 @@ struct Model<'p> {
     actions: Vec<ActionDef>,
     /// O preço do Omen of Abyssal Echoes (0 sem cotação).
     echoes_price: f64,
+    /// Quantos passos pesa cada alvo perdido ([`Level::loss_weight`]; 0 no mais rápido).
+    loss_weight: f64,
 }
 
 impl<'p> Model<'p> {
@@ -338,6 +421,7 @@ impl<'p> Model<'p> {
             reveal_rows: HashMap::new(),
             actions,
             echoes_price,
+            loss_weight: 0.0,
         };
         let niveis: HashSet<u32> = model.actions.iter().map(ActionDef::min_lvl).collect();
         for &nivel in &niveis {
@@ -653,6 +737,44 @@ impl<'p> Model<'p> {
                 }
                 self.add(*s, lado, a.min_lvl())
             }
+            Kind::Exalt2(lado) if raridade == Rarity::Rare && self.total(s) + 2 <= 6 => {
+                // Com o lado: os dois cabem nele e o outro lado tem vaga (senão é o Greater sem o presságio de lado).
+                if let Some(lado) = lado {
+                    if self.count(s, lado) + 2 > craft::max_per_side(raridade) || !lado_livre(lado.other()) {
+                        return None;
+                    }
+                }
+                let mut tudo = Vec::new();
+                for (t, p) in self.add(*s, lado, a.min_lvl()) {
+                    let segundo = self.add(t, lado, a.min_lvl());
+                    if segundo.is_empty() {
+                        return None;
+                    }
+                    tudo.extend(segundo.into_iter().map(|(e, q)| (e, p * q)));
+                }
+                merge(tudo)
+            }
+            Kind::Light if raridade == Rarity::Rare => {
+                // Só o profanado pode sair: o lixo profanado (o lugar dele abre) ou o profanado de tier fraco.
+                let mut t = *s;
+                if s.dese == DESE_JUNK || s.dese == DESE_JUNK + 1 {
+                    let l = usize::from(s.dese - DESE_JUNK);
+                    if s.junk[l] == 0 {
+                        return None;
+                    }
+                    t.junk[l] -= 1;
+                } else if (1..=self.n as u8).contains(&s.dese) {
+                    let i = usize::from(s.dese - 1);
+                    if s.tgt[i] != WEAK || self.fixed(s, i) {
+                        return None;
+                    }
+                    t.tgt[i] = ABSENT;
+                } else {
+                    return None;
+                }
+                t.dese = 0;
+                vec![(t, 1.0)]
+            }
             Kind::Annul(lado) if raridade != Rarity::Normal => {
                 if let Some(lado) = lado {
                     if self.remove(*s, Some(lado.other())).is_empty() {
@@ -781,7 +903,8 @@ impl<'p> Model<'p> {
         let acao = &self.actions[action];
         match obj {
             Obj::Cost => acao.cost + reroll * self.echoes_price,
-            Obj::Moves => 1.0 + reroll,
+            Obj::Moves | Obj::Steps => 1.0 + reroll,
+            Obj::Loss => 0.0,
             Obj::Simple => {
                 let versao = match acao.mat.as_ref().map(|mat| mat.tier) {
                     Some(MatTier::Greater) => 1.0,
@@ -854,6 +977,10 @@ fn build_actions(plan: &Plan, tiers: &[MatTier]) -> (Vec<ActionDef>, f64) {
             poe(Kind::Exalt(None), mat.clone(), Vec::new());
             poe(Kind::Exalt(Some(Side::Prefix)), mat.clone(), vec![omen("om-sin-exal")]);
             poe(Kind::Exalt(Some(Side::Suffix)), mat.clone(), vec![omen("om-dex-exal")]);
+            // O Greater Exaltation: dois modificadores de uma vez.
+            poe(Kind::Exalt2(None), mat.clone(), vec![omen("om-gr-exal")]);
+            poe(Kind::Exalt2(Some(Side::Prefix)), mat.clone(), vec![omen("om-sin-exal"), omen("om-gr-exal")]);
+            poe(Kind::Exalt2(Some(Side::Suffix)), mat.clone(), vec![omen("om-dex-exal"), omen("om-gr-exal")]);
             // O Homogenising, só quando algum alvo divide etiqueta com outro.
             let dividem = (0..plan.targets.len()).any(|i| {
                 (0..plan.targets.len()).any(|j| i != j && !plan.target_tags[i].is_disjoint(&plan.target_tags[j]))
@@ -877,6 +1004,7 @@ fn build_actions(plan: &Plan, tiers: &[MatTier]) -> (Vec<ActionDef>, f64) {
         poe(Kind::Annul(None), mat.clone(), Vec::new());
         poe(Kind::Annul(Some(Side::Prefix)), mat.clone(), vec![omen("om-sin-ann")]);
         poe(Kind::Annul(Some(Side::Suffix)), mat.clone(), vec![omen("om-dex-ann")]);
+        poe(Kind::Light, mat.clone(), vec![omen("om-light")]);
     }
     // A essência de cada alvo: a marcada mais fraca que dá o tier ([`Plan::pick_essence`]).
     for (i, fontes) in plan.sources.iter().enumerate() {
@@ -1000,7 +1128,11 @@ fn explore(model: &Model<'_>, starts: &[State], cancel: &AtomicBool) -> Result<G
 /// da estratégia achada e a melhor ação.
 struct Solved {
     cost: Vec<f64>,
+    /// O que a conta procurou: os passos, com o peso dos alvos perdidos no nível que poupa o item.
     moves: Vec<f64>,
+    /// Só os passos da estratégia achada, e os alvos que ela perde em média.
+    steps: Vec<f64>,
+    loss: Vec<f64>,
     simple: Vec<f64>,
     policy: Vec<Option<u16>>,
     sweeps: u32,
@@ -1054,6 +1186,38 @@ fn reach(model: &Model<'_>, grafo: &Graph) -> Reach {
     Reach { alive: vivas, order: ordem, reaches: chega }
 }
 
+/// A chance de a ação `k` da situação `s` tirar um alvo que já está no item (com o tier pedido): a soma das saídas em
+/// que algum alvo bom deixa de estar. A base nova de um item com alvo perde tudo: risco 1.
+fn risk_of(model: &Model<'_>, grafo: &Graph, s: usize, k: usize) -> f64 {
+    let antes = &grafo.states[s];
+    grafo.acts[s][k]
+        .1
+        .iter()
+        .filter(|&&(t, _)| (0..model.n).any(|i| antes.tgt[i] == GOOD && grafo.states[t as usize].tgt[i] != GOOD))
+        .map(|&(_, p)| p)
+        .sum()
+}
+
+/// Quantos alvos que já estão no item a ação `k` da situação `s` tira, em média (a base nova de um item com alvos tira
+/// todos).
+fn loss_of(model: &Model<'_>, grafo: &Graph, s: usize, k: usize) -> f64 {
+    let antes = &grafo.states[s];
+    let perdidos = |t: u32| (0..model.n).filter(|&i| antes.tgt[i] == GOOD && grafo.states[t as usize].tgt[i] != GOOD).count() as f64;
+    grafo.acts[s][k].1.iter().map(|&(t, p)| p * perdidos(t)).sum()
+}
+
+/// O que a ação `k` da situação `s` soma no que a conta pede: o preço, os passos (com o peso dos alvos perdidos, no
+/// nível que poupa o item), só os passos, ou só os alvos perdidos.
+fn step_weight(model: &Model<'_>, grafo: &Graph, obj: Obj, s: usize, k: usize) -> f64 {
+    let (acao, _, de_novo) = &grafo.acts[s][k];
+    let base = model.weight(obj, *acao as usize, *de_novo);
+    match obj {
+        Obj::Moves | Obj::Simple if model.loss_weight > 0.0 => base + model.loss_weight * loss_of(model, grafo, s, k),
+        Obj::Loss => loss_of(model, grafo, s, k),
+        _ => base,
+    }
+}
+
 /// Quantas vezes a conta acerta o valor do recomeço antes de desistir (costuma bastar de 3 a 6).
 const MAX_RESTART_ROUNDS: u32 = 60;
 /// Até este tamanho, um bloco se resolve de forma exata (iteração de política com o sistema linear do bloco); acima, por
@@ -1070,8 +1234,7 @@ fn is_restart(model: &Model<'_>, grafo: &Graph, s: usize, k: usize) -> bool {
 /// O [`q_value`] com o recomeço valendo `r` (o preço da base nova mais `r`), em vez do valor da base nova no grafo.
 fn q_at(model: &Model<'_>, grafo: &Graph, obj: Obj, valor: &[f64], s: usize, k: usize, r: f64) -> f64 {
     if is_restart(model, grafo, s, k) {
-        let (acao, _, de_novo) = &grafo.acts[s][k];
-        model.weight(obj, *acao as usize, *de_novo) + r
+        step_weight(model, grafo, obj, s, k) + r
     } else {
         q_value(model, grafo, obj, valor, s, k)
     }
@@ -1306,8 +1469,8 @@ fn policy_block(
         for (i, &s) in bloco.iter().enumerate() {
             a[i * m + i] = 1.0;
             let Some(k) = politica[i] else { return Ok(None) };
-            let (acao, arestas, de_novo) = &grafo.acts[s][k];
-            b[i] = model.weight(obj, *acao as usize, *de_novo);
+            let (_, arestas, _) = &grafo.acts[s][k];
+            b[i] = step_weight(model, grafo, obj, s, k);
             if is_restart(model, grafo, s, k) {
                 b[i] += r;
                 continue;
@@ -1403,7 +1566,7 @@ fn iterate(
                     r0 *= 8.0;
                 }
             }
-            let mut acertou = f0.is_finite() && (f0 - r0).abs() <= opts.tolerance * f0.max(1e-9);
+            let mut acertou = f0.is_finite() && (f0 - r0).abs() <= opts.tolerance * f0.max(COST_FLOOR);
             let (mut baixo, mut alto) = (0.0, r0);
             let mut r1 = f0;
             let mut rodada = 0;
@@ -1411,7 +1574,7 @@ fn iterate(
                 rodada += 1;
                 let f1 = avalia(r1, &mut valor)?;
                 let g1 = f1 - r1;
-                if g1.abs() <= opts.tolerance * f1.max(1e-9) {
+                if g1.abs() <= opts.tolerance * f1.max(COST_FLOOR) {
                     acertou = true;
                     break;
                 }
@@ -1444,9 +1607,10 @@ fn tie(v: f64) -> f64 {
     1e-4 * v.abs().max(1e-3)
 }
 
-/// Resolve em três passadas: primeiro os passos; entre as ações empatadas nisso, a mais simples ([`Obj::Simple`]); por
-/// fim, o custo da estratégia achada (só para mostrar). Base nova só ganha quando sai estritamente melhor: no empate, o
-/// item continua.
+/// Resolve em três passadas: primeiro os passos (com o peso dos alvos perdidos, no nível que poupa o item); entre as
+/// ações empatadas nisso, a mais simples ([`Obj::Simple`]); por fim, o custo da estratégia achada (só para mostrar) e,
+/// para mostrar também, os passos sem o peso e os alvos que ela perde. Base nova só ganha quando sai estritamente
+/// melhor: no empate, o item continua.
 fn solve(model: &Model<'_>, grafo: &Graph, opts: &OptOpts, cancel: &AtomicBool) -> Result<Solved, OptError> {
     let alcance = reach(model, grafo);
     let (passos, voltas1, conv1) = iterate(model, grafo, Obj::Moves, &alcance.alive, &alcance, opts, cancel)?;
@@ -1485,21 +1649,37 @@ fn solve(model: &Model<'_>, grafo: &Graph, opts: &OptOpts, cancel: &AtomicBool) 
     }
     // O custo da estratégia achada: a mesma conta, com uma ação só em cada situação.
     let (custo, voltas3, conv3) = iterate(model, grafo, Obj::Cost, &fixa, &alcance, opts, cancel)?;
+    // Os passos e os alvos perdidos da estratégia achada, para mostrar. Sem o peso, os passos são os que a conta achou.
+    let (so_passos, voltas4, conv4) = if model.loss_weight > 0.0 {
+        iterate(model, grafo, Obj::Steps, &fixa, &alcance, opts, cancel)?
+    } else {
+        (passos.clone(), 0, true)
+    };
+    // Os alvos perdidos: com o peso, saem da própria conta (o que ela somou é passos + peso × perdidos); sem ele, de
+    // uma passada própria, que pode não fechar num grafo grande (aí o número fica de fora, e a tela mostra o medido).
+    let (perdidos, voltas5, conv5) = if model.loss_weight > 0.0 {
+        let da_conta = passos.iter().zip(&so_passos).map(|(com_peso, so)| ((com_peso - so) / model.loss_weight).max(0.0)).collect();
+        (da_conta, 0, true)
+    } else {
+        iterate(model, grafo, Obj::Loss, &fixa, &alcance, opts, cancel)?
+    };
     Ok(Solved {
         cost: custo,
         moves: passos,
+        steps: so_passos,
+        loss: perdidos,
         simple: simples,
         policy: politica,
-        sweeps: voltas1 + voltas2 + voltas3,
-        converged: conv1 && conv2 && conv3,
+        sweeps: voltas1 + voltas2 + voltas3 + voltas4 + voltas5,
+        converged: conv1 && conv2 && conv3 && conv4 && conv5,
     })
 }
 
 /// O que somar ao fazer a ação `k` na situação `s` (o custo ou os passos), com o laço de volta à mesma situação em
 /// conta fechada.
 fn q_value(model: &Model<'_>, grafo: &Graph, obj: Obj, valor: &[f64], s: usize, k: usize) -> f64 {
-    let (acao, arestas, de_novo) = &grafo.acts[s][k];
-    let mut soma = model.weight(obj, *acao as usize, *de_novo);
+    let (_, arestas, _) = &grafo.acts[s][k];
+    let mut soma = step_weight(model, grafo, obj, s, k);
     let mut fica = 0.0;
     for &(t, p) in arestas {
         if t as usize == s {
@@ -1516,7 +1696,8 @@ struct OptPolicy<'m, 'p> {
     model: &'m Model<'p>,
     graph: &'m Graph,
     solved: &'m Solved,
-    fallback: RecipePolicy<'p>,
+    /// Para a situação que a conta não previu: a receita por vaga (que não aposta; pode parar).
+    fallback: SlotPolicy<'p>,
     misses: AtomicU32,
 }
 
@@ -1554,9 +1735,12 @@ pub fn best_path(plan: &Plan, opts: &OptOpts, cancel: &AtomicBool) -> Result<Bes
     if plan.targets.is_empty() || plan.targets.len() > MAX_TARGETS {
         return Err(OptError::TooManyTargets);
     }
-    let completas = [MatTier::Normal, MatTier::Greater, MatTier::Perfect];
+    // Com todos os alvos em "qualquer tier", as versões Greater e Perfect só mudariam a chance em poucos pontos.
+    let completas: &[MatTier] =
+        if plan.wants_tier() { &[MatTier::Normal, MatTier::Greater, MatTier::Perfect] } else { &[MatTier::Normal] };
     let tentativa = |tiers: &[MatTier]| -> Result<(Model<'_>, Graph), OptError> {
-        let model = Model::new(plan, tiers);
+        let mut model = Model::new(plan, tiers);
+        model.loss_weight = opts.level.loss_weight();
         let fresco = model.fresh_state();
         let mut inicios = vec![fresco];
         if !plan.start.corrupted {
@@ -1567,7 +1751,7 @@ pub fn best_path(plan: &Plan, opts: &OptOpts, cancel: &AtomicBool) -> Result<Bes
         let grafo = explore(&model, &inicios, cancel)?;
         Ok((model, grafo))
     };
-    let (model, grafo) = match tentativa(&completas) {
+    let (model, grafo) = match tentativa(completas) {
         Err(OptError::TooBig) => tentativa(&[MatTier::Normal])?,
         outro => outro?,
     };
@@ -1576,28 +1760,42 @@ pub fn best_path(plan: &Plan, opts: &OptOpts, cancel: &AtomicBool) -> Result<Bes
     let inicio = if plan.start.corrupted { None } else { model.state_of(&plan.start).and_then(|s| grafo.index.get(&s).copied()) };
     let finito = |v: f64| v.is_finite().then_some(v);
     let restart_cost = finito(solved.cost[fresco]).map(|v| v + plan.prices.base_price());
-    let restart_moves = finito(solved.moves[fresco]).map(|v| v + 1.0);
+    let restart_moves = finito(solved.steps[fresco]).map(|v| v + 1.0);
+    let restart_loss = finito(solved.loss[fresco]);
     // O item colado já é a base nova (normal, sem fraturado): continuar e recomeçar são a mesma coisa sem a base.
-    let (continue_cost, continue_moves) = match inicio {
-        Some(s) if model.is_goal(&grafo.states[s as usize]) => (Some(0.0), Some(0.0)),
+    let (continue_cost, continue_moves, continue_loss) = match inicio {
+        Some(s) if model.is_goal(&grafo.states[s as usize]) => (Some(0.0), Some(0.0), Some(0.0)),
         Some(s) => continue_values(&model, &grafo, &solved, s as usize),
-        None => (None, None),
+        None => (None, None, None),
     };
     if continue_moves.is_none() && restart_moves.is_none() {
         return Err(OptError::Unreachable);
     }
+    // Milhares de passos em média não são um caminho: melhor dizer que não dá.
+    let menor = continue_moves.into_iter().chain(restart_moves).fold(f64::INFINITY, f64::min);
+    if menor > MAX_PATH {
+        return Err(OptError::TooLong);
+    }
     let steps = main_path(&model, &grafo, &solved, inicio.unwrap_or(fresco as u32) as usize);
 
     // A conferência: a estratégia roda no motor completo.
-    let fallback = RecipePolicy::new(plan, RecipeId::Exalt, None, MatTier::Normal);
-    let politica = OptPolicy { model: &model, graph: &grafo, solved: &solved, fallback, misses: AtomicU32::new(0) };
+    let politica = OptPolicy {
+        model: &model,
+        graph: &grafo,
+        solved: &solved,
+        fallback: SlotPolicy::new(plan),
+        misses: AtomicU32::new(0),
+    };
     let spec = RecipeSpec { id: RecipeId::Best, restart: false, essence: None, homo: false };
     let measured = (!cancel.load(Ordering::Relaxed)).then(|| plan.measure(&politica, &spec, MatTier::Normal, &opts.check, cancel));
     Ok(BestPath {
+        level: opts.level,
         continue_cost,
         restart_cost,
         continue_moves,
         restart_moves,
+        continue_loss,
+        restart_loss,
         steps,
         measured,
         misses: politica.misses.load(Ordering::Relaxed),
@@ -1609,7 +1807,7 @@ pub fn best_path(plan: &Plan, opts: &OptOpts, cancel: &AtomicBool) -> Result<Bes
 
 /// O custo e os passos de continuar o item na situação `s`: a ação da estratégia, quando ela não é base nova; senão, a
 /// de menos passos que não seja base nova (no empate, a mais simples). O custo é o dela seguida da estratégia.
-fn continue_values(model: &Model<'_>, grafo: &Graph, solved: &Solved, s: usize) -> (Option<f64>, Option<f64>) {
+fn continue_values(model: &Model<'_>, grafo: &Graph, solved: &Solved, s: usize) -> (Option<f64>, Option<f64>, Option<f64>) {
     let mut melhor: Option<(f64, f64, usize)> = None;
     for (k, (a, _, _)) in grafo.acts[s].iter().enumerate() {
         if model.actions[*a as usize].kind == Kind::NewBase {
@@ -1632,11 +1830,12 @@ fn continue_values(model: &Model<'_>, grafo: &Graph, solved: &Solved, s: usize) 
             melhor = Some((passos, simples, k));
         }
     }
-    let Some((_, _, k)) = melhor else { return (None, None) };
+    let Some((_, _, k)) = melhor else { return (None, None, None) };
     let finito = |v: f64| v.is_finite().then_some(v);
     (
         finito(q_value(model, grafo, Obj::Cost, &solved.cost, s, k)),
-        finito(q_value(model, grafo, Obj::Moves, &solved.moves, s, k)),
+        finito(q_value(model, grafo, Obj::Steps, &solved.steps, s, k)),
+        finito(q_value(model, grafo, Obj::Loss, &solved.loss, s, k)),
     )
 }
 
@@ -1658,14 +1857,18 @@ fn main_path(model: &Model<'_>, grafo: &Graph, solved: &Solved, inicio: usize) -
     while passos.len() < 16 && vistos.insert(s) && !model.is_goal(&grafo.states[s]) {
         let Some(acao) = solved.policy[s] else { break };
         let Some((_, arestas, _)) = grafo.acts[s].iter().find(|(a, _, _)| *a == acao) else { break };
-        let fica: f64 = arestas.iter().filter(|(t, _)| *t as usize == s).map(|(_, p)| p).sum();
-        let Some(&(melhor, chance)) = arestas
+        // As saídas que avançam (deixam menos passos pela frente) e, entre elas, a mais provável: é o que o jogador vai
+        // ver acontecer na maior parte das vezes em que o passo dá certo. Sem nenhuma, a de menos passos.
+        let avanca = |t: u32| t as usize != s && solved.moves[t as usize] < solved.moves[s] - 1e-9;
+        let avanco: f64 = arestas.iter().filter(|(t, _)| avanca(*t)).map(|(_, p)| p).sum();
+        let provavel = arestas.iter().filter(|(t, _)| avanca(*t)).max_by(|a, b| a.1.total_cmp(&b.1));
+        let de_menos_passos = arestas
             .iter()
             .filter(|(t, _)| *t as usize != s)
-            .min_by(|a, b| solved.moves[a.0 as usize].total_cmp(&solved.moves[b.0 as usize]))
-        else {
-            break;
-        };
+            .min_by(|a, b| solved.moves[a.0 as usize].total_cmp(&solved.moves[b.0 as usize]));
+        let Some(&(melhor, sozinha)) = provavel.or(de_menos_passos) else { break };
+        let chance = if avanco > 0.0 { avanco } else { sozinha };
+        let k = grafo.acts[s].iter().position(|(a, _, _)| *a == acao).unwrap_or(0);
         let mut outros: Vec<(u32, f64)> =
             arestas.iter().copied().filter(|&(t, _)| t != melhor && t as usize != s).collect();
         outros.sort_by(|a, b| b.1.total_cmp(&a.1));
@@ -1682,8 +1885,9 @@ fn main_path(model: &Model<'_>, grafo: &Graph, solved: &Solved, inicio: usize) -
             step: model.actions[acao as usize].step(),
             before: facts(model, &grafo.states[s]),
             after: facts(model, &grafo.states[melhor as usize]),
-            chance: chance / (1.0 - fica).max(1e-12),
-            uses: 1.0 / (1.0 - fica).max(1e-12),
+            chance,
+            uses: 1.0 / chance.max(1e-12),
+            risk: risk_of(model, grafo, s, k),
             branches,
         });
         s = melhor as usize;
@@ -2075,5 +2279,82 @@ mod testes {
         assert!(medido.complete(), "chegou em {}", medido.success());
         assert!(medido.reveals);
         assert!(melhor.gap().expect("os dois") < 0.3, "calculado {:?}, medido {:?}", melhor.calculated_moves(), medido.moves);
+    }
+    fn anel(off: &[&str]) -> Plan {
+        let data = craft::class_data("Rings").expect("anel");
+        let alvos = ["IncreasedLife", "ColdResistance", "LightningResistance"].iter().map(|f| Target::new(tipo(&data, f), None)).collect();
+        let item = bench::fresh(&data, "Ruby Ring", 82);
+        Plan::new(data, item, alvos, precos(None)).with_off(off.iter().copied())
+    }
+
+    /// O caminho que poupa o item: cada alvo perdido pesa na conta, então ele perde menos alvos que o mais rápido (que
+    /// aposta à vontade) e não leva menos passos que ele. E os passos mostrados são só passos, sem o peso.
+    #[test]
+    fn o_nivel_que_poupa_o_item_perde_menos_alvos() {
+        let plan = anel(&crate::craft::plan::DEFAULT_OFF);
+        let cancel = AtomicBool::new(false);
+        let poupando = best_path(&plan, &OptOpts { level: Level::Limited, ..rapido() }, &cancel).expect("caminho");
+        let mais_rapido = best_path(&plan, &OptOpts { level: Level::Fastest, ..rapido() }, &cancel).expect("caminho");
+        assert_eq!((poupando.level, mais_rapido.level), (Level::Limited, Level::Fastest));
+        let (perde_a, perde_b) = (poupando.calculated_loss().expect("perda"), mais_rapido.calculated_loss().expect("perda"));
+        assert!(perde_a <= perde_b + 1e-6, "poupando perde {perde_a}, o mais rápido {perde_b}");
+        let (passos_a, passos_b) = (poupando.calculated_moves().expect("passos"), mais_rapido.calculated_moves().expect("passos"));
+        assert!(passos_b <= passos_a + 1e-6, "o mais rápido ({passos_b}) não pode levar mais passos que o que poupa ({passos_a})");
+        let medido = poupando.measured.as_ref().expect("conferido");
+        assert!(medido.complete(), "chegou em {}", medido.success());
+        // Os passos calculados são os da estratégia, sem o peso: ficam perto dos medidos.
+        assert!(poupando.gap().expect("os dois") < 0.3, "calculado {passos_a}, medido {:?}", medido.moves);
+        // No modelo, o peso entra na conta dos passos: a base nova com um alvo no item custa o peso a mais.
+        let mut model = Model::new(&plan, &[MatTier::Normal]);
+        model.loss_weight = Level::Limited.loss_weight();
+        let grafo = explore(&model, &[model.fresh_state()], &cancel).expect("grafo");
+        let s = grafo.states.iter().position(|e| e.tgt[..model.n].iter().filter(|&&t| t == GOOD).count() == 1).expect("situação com um alvo");
+        let k = grafo.acts[s].iter().position(|(a, _, _)| model.actions[*a as usize].kind == Kind::NewBase).expect("a base nova");
+        assert!((loss_of(&model, &grafo, s, k) - 1.0).abs() < 1e-12);
+        assert!((step_weight(&model, &grafo, Obj::Moves, s, k) - (1.0 + LOSS_WEIGHT)).abs() < 1e-9);
+        assert!((step_weight(&model, &grafo, Obj::Steps, s, k) - 1.0).abs() < 1e-12);
+        assert!((risk_of(&model, &grafo, s, k) - 1.0).abs() < 1e-12);
+    }
+
+    /// O caminho mostrado segue a saída mais provável entre as que avançam, e a chance do passo é a de o item avançar
+    /// (a soma delas): na Transmutation do anel, a de sair qualquer um dos três alvos, e não a de um só.
+    #[test]
+    fn o_caminho_mostra_a_chance_de_avancar() {
+        let plan = anel(&crate::craft::plan::DEFAULT_OFF);
+        let melhor = best_path(&plan, &rapido(), &AtomicBool::new(false)).expect("caminho");
+        let primeiro = melhor.steps.first().expect("o primeiro passo");
+        assert!(matches!(&primeiro.step, Step::Use { mat, .. } if mat.action == craft::Action::Transmute), "{:?}", primeiro.step);
+        assert!(primeiro.chance > 0.12, "a chance de avançar: {}", primeiro.chance);
+        assert!((primeiro.uses - 1.0 / primeiro.chance).abs() < 1e-6);
+        // Com os alvos em "qualquer tier", as versões Greater e Perfect das moedas não entram.
+        let medido = melhor.measured.as_ref().expect("conferido");
+        for passo in &medido.steps {
+            if let Step::Use { mat, .. } = &passo.step {
+                let forte = mat.action != craft::Action::Essence && matches!(mat.tier, MatTier::Greater | MatTier::Perfect);
+                assert!(!forte || mat.action == craft::Action::Desecrate, "usou {} com os alvos em qualquer tier", mat.name);
+            }
+        }
+    }
+
+    /// O profanado que não serviu sai com o Omen of Light (só ele pode sair), quando o presságio está marcado.
+    #[test]
+    fn o_omen_of_light_tira_so_o_profanado() {
+        // O presságio começa desmarcado: aqui ele entra na conta.
+        let off: Vec<&str> = crate::craft::plan::DEFAULT_OFF.iter().copied().filter(|n| *n != "Omen of Light").collect();
+        let plan = anel(&off);
+        let model = Model::new(&plan, &[MatTier::Normal]);
+        let luz = model.actions.iter().find(|a| a.kind == Kind::Light).expect("a ação do Omen of Light");
+        let mut com_lixo = model.fresh_state();
+        com_lixo.rarity = rarity_code(Rarity::Rare);
+        com_lixo.tgt[0] = GOOD;
+        com_lixo.junk = [1, 2];
+        com_lixo.dese = DESE_JUNK + 1;
+        let (saidas, _) = model.outcomes(&com_lixo, luz).expect("o profanado sai");
+        assert_eq!(saidas.len(), 1, "{saidas:?}");
+        let depois = saidas[0].0;
+        assert_eq!((depois.junk, depois.dese, depois.tgt[0]), ([1, 1], 0, GOOD), "{depois:?}");
+        // Sem profanado que não serve, o presságio não tem o que tirar.
+        com_lixo.dese = 0;
+        assert!(model.outcomes(&com_lixo, luz).is_none());
     }
 }

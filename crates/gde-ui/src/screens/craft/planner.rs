@@ -18,12 +18,13 @@ use iced::{Background, Border, Color, Element, Length, Padding};
 
 use gde_core::craft::{self, CraftMod, CraftRow, Rarity, Side, TierMap};
 use gde_core::craft::bench::Bench;
-use gde_core::craft::optimizer::{self as craft_optimizer, BestPath, Facts, OptError, OptOpts, PathStep};
+use gde_core::craft::optimizer::{self as craft_optimizer, BestPath, Facts, Level, OptError, OptOpts, PathStep};
 use gde_core::craft::paste::{self as craft_paste, PasteError, Pasted};
 use gde_core::craft::plan::{
     self as craft_plan, MaterialGroup, OutOfScope, Plan, PlanMaterial, PriceBook, RecipeId, RecipeResult, RecipeSpec, SimOpts, Step, Target, TargetOption,
-    DEFAULT_OFF, WITHIN,
+    DEFAULT_OFF, STANDARD_ONLY, WITHIN,
 };
+use gde_core::craft::slots::{Outline, Source, StepKind};
 use gde_core::craft::prices::CraftPrices;
 use gde_core::data::NameKind;
 use gde_core::{Dictionary, GameView};
@@ -96,6 +97,8 @@ pub enum Message {
     /// Marca ou desmarca um material da lista (o nome em inglês).
     Material(String),
     View(View),
+    /// Quanto o melhor caminho mostrado pode arriscar.
+    Level(Level),
     /// Abre ou fecha os passos de uma receita (pela chave dela).
     Open(String),
     /// "Abrir na bancada": um craft de exemplo da receita, com o histórico.
@@ -108,7 +111,7 @@ pub enum Message {
 #[derive(Debug, Clone)]
 pub enum Outcome {
     Recipe(Box<RecipeResult>),
-    Best(Result<Box<BestPath>, OptError>),
+    Best(Level, Result<Box<BestPath>, OptError>),
     Example(Box<Bench>),
 }
 
@@ -116,7 +119,8 @@ pub enum Outcome {
 #[derive(Debug, Clone)]
 enum Work {
     Recipe(Box<RecipeSpec>),
-    Best,
+    /// O melhor caminho de um nível de risco.
+    Best(Level),
     Example(Box<RecipeResult>),
 }
 
@@ -141,7 +145,10 @@ impl Job {
     pub(crate) fn run_with(self, sim: &SimOpts, opt: &OptOpts) -> Up {
         let out = match self.work {
             Work::Recipe(spec) => Outcome::Recipe(Box::new(self.plan.simulate(&spec, sim, &self.cancel))),
-            Work::Best => Outcome::Best(craft_optimizer::best_path(&self.plan, opt, &self.cancel).map(Box::new)),
+            Work::Best(level) => {
+                let opt = OptOpts { level, ..*opt };
+                Outcome::Best(level, craft_optimizer::best_path(&self.plan, &opt, &self.cancel).map(Box::new))
+            }
             Work::Example(result) => Outcome::Example(Box::new(self.plan.example(&result, sim.max_moves))),
         };
         Up::Plan(Message::Finished(self.gen, Some(out)))
@@ -204,7 +211,10 @@ pub struct Planner {
     plan: Option<Arc<Plan>>,
     results: Vec<RecipeResult>,
     outs: Vec<OutOfScope>,
-    best: Option<Result<BestPath, OptError>>,
+    /// O melhor caminho de cada nível de risco, na ordem em que as contas chegam.
+    best: Vec<(Level, Result<BestPath, OptError>)>,
+    /// O nível mostrado é o "mais rápido" (o que aposta); o padrão é o de risco limitado.
+    fastest: bool,
     /// Os alvos ou os preços mudaram depois da última conta.
     stale: bool,
     /// Um aviso da última conta (cancelada, item já pronto).
@@ -302,6 +312,7 @@ impl Planner {
                 self.touched();
             }
             Message::View(pane) => self.view = pane,
+            Message::Level(level) => self.fastest = level == Level::Fastest,
             Message::Open(key) => {
                 self.open = if self.open.as_deref() == Some(key.as_str()) { None } else { Some(key) };
             }
@@ -352,10 +363,20 @@ impl Planner {
         self.plan = None;
         self.results.clear();
         self.outs.clear();
-        self.best = None;
+        self.best.clear();
         self.open = None;
         self.stale = false;
         self.note = None;
+    }
+
+    /// O nível de risco do melhor caminho mostrado.
+    fn level(&self) -> Level {
+        if self.fastest { Level::Fastest } else { Level::Limited }
+    }
+
+    /// O melhor caminho de um nível, quando a conta dele já chegou.
+    fn best_of(&self, level: Level) -> Option<&Result<BestPath, OptError>> {
+        self.best.iter().find(|(l, _)| *l == level).map(|(_, best)| best)
     }
 
     /// Só para a captura de tela (`GDE_SECTION`, ver `State::from_env` do Craft): cola o texto, pede o primeiro
@@ -408,7 +429,7 @@ impl Planner {
 
     /// Os alvos, os preços ou os materiais marcados mudaram: a conta que está na tela é de antes.
     fn touched(&mut self) {
-        self.stale = !self.results.is_empty() || self.best.is_some();
+        self.stale = !self.results.is_empty() || !self.best.is_empty();
     }
 
     /// Os alvos mudaram: a lista dos materiais segue, e a conta fica velha.
@@ -470,7 +491,7 @@ impl Planner {
         let plan = Plan::new(pasted.data.clone(), pasted.item.clone(), self.targets.clone(), book).with_off(self.off());
         self.results.clear();
         self.outs.clear();
-        self.best = None;
+        self.best.clear();
         self.open = None;
         self.stale = false;
         self.note = None;
@@ -482,7 +503,7 @@ impl Planner {
         let (specs, outs) = plan.recipes();
         self.outs = outs;
         let mut queue: VecDeque<Work> = specs.into_iter().map(|spec| Work::Recipe(Box::new(spec))).collect();
-        queue.push_back(Work::Best);
+        queue.extend(Level::ALL.map(Work::Best));
         let plan = Arc::new(plan);
         self.plan = Some(Arc::clone(&plan));
         self.start(plan, queue)
@@ -532,7 +553,10 @@ impl Planner {
                     self.open = self.results.first().map(|r| recipe_key(&r.spec));
                 }
             }
-            Some(Outcome::Best(best)) => self.best = Some(best.map(|b| *b)),
+            Some(Outcome::Best(level, best)) => {
+                self.best.retain(|(l, _)| *l != level);
+                self.best.push((level, best.map(|b| *b)));
+            }
             Some(Outcome::Example(bench)) => {
                 self.run = None;
                 let kinds = self.plan.as_ref().map(|plan| plan.targets.iter().map(|t| t.kind.clone()).collect::<Vec<_>>()).unwrap_or_default();
@@ -546,7 +570,7 @@ impl Planner {
     /// Os materiais sem cotação da última conta, pelo nome em inglês, sem repetir.
     fn unpriced(&self) -> Vec<String> {
         let mut names: Vec<String> = Vec::new();
-        let best = self.best.as_ref().and_then(|b| b.as_ref().ok()).and_then(|b| b.measured.as_ref());
+        let best = self.best.iter().filter_map(|(_, b)| b.as_ref().ok()).filter_map(|b| b.measured.as_ref());
         let lists = self.results.iter().map(|r| &r.unpriced).chain(best.map(|m| &m.unpriced));
         for name in lists.flatten() {
             if !names.iter().any(|n| n.eq_ignore_ascii_case(name)) {
@@ -1055,7 +1079,7 @@ impl Planner {
                 let name = recipe_name(dict, view, spec);
                 dict.tp("plan.running", &[("name", &name), ("i", &done), ("n", &run.total.to_string())])
             }
-            Some(Work::Best) => dict.t("plan.runningBest"),
+            Some(Work::Best(level)) => dict.tp("plan.runningBest", &[("level", &dict.t(level.key()))]),
             Some(Work::Example(_)) => dict.t("plan.runningExample"),
             None => String::new(),
         }
@@ -1096,7 +1120,7 @@ impl Planner {
         let marker: Element<'a, Up> = motion::marker(pace, Look::Line, selected, tabs).into();
         let side = match self.view {
             View::Recipes => self.results.iter().map(|r| r.runs).max().map(|n| dict.tp("plan.simulated", &[("n", &n.to_string())])),
-            View::Best => self.best.as_ref().and_then(|b| b.as_ref().ok()).and_then(|b| b.measured.as_ref()).map(|m| {
+            View::Best => self.best_of(self.level()).and_then(|b| b.as_ref().ok()).and_then(|b| b.measured.as_ref()).map(|m| {
                 dict.tp("plan.best.found", &[("n", &m.runs.to_string())])
             }),
         };
@@ -1168,7 +1192,16 @@ impl Planner {
                 let figure = named_icon(view, &mat.name, theme.px(20.0));
                 let ink = if on { tk::TEXT_2 } else { tk::MUTED };
                 let check = widgets::check_with(theme, figure, shown(view, &mat.name), on, false, ink, Up::Plan(Message::Material(mat.name.clone())));
-                list = list.push(row![container(check).width(Length::Fill), price].spacing(theme.px(8.0)).align_y(iced::Alignment::Center));
+                let mut face = Row::new().spacing(theme.px(8.0)).align_y(iced::Alignment::Center).push(container(check).width(Length::Fill));
+                if STANDARD_ONLY.iter().any(|n| n.eq_ignore_ascii_case(&mat.name)) {
+                    face = face.push(widgets::hint(
+                        theme,
+                        widgets::state_pill(theme, dict.t("plan.materials.standardOnly"), Fs::Xs, tk::MUTED),
+                        dict.t("plan.materials.standardOnlyTip"),
+                        iced::widget::tooltip::Position::Top,
+                    ));
+                }
+                list = list.push(face.push(price));
             }
         }
         list.into()
@@ -1206,7 +1239,7 @@ impl Planner {
         let money = Money::new(unit, view, prices);
         // A de menos passos: a primeira da ordem, que já põe as incompletas no fim. O custo vai ao lado, de referência
         // (com material sem cotação, é um "pelo menos").
-        if let Some(best) = self.results.first().filter(|r| r.complete()) {
+        if let Some(best) = self.results.first().filter(|r| r.complete() && !r.gambles()) {
             let mean = best.mean.unwrap_or(0.0);
             let moves = best.moves.unwrap_or(0.0);
             let cost = if best.unpriced.is_empty() { money.exact(dict, mean) } else { format!("≥ {}", money.exact(dict, mean)) };
@@ -1311,9 +1344,13 @@ impl Planner {
         if partial {
             badges = badges.push(widgets::state_pill(theme, dict.t("craft.noPrice"), Fs::Xs, tk::WARN));
         }
+        if result.gambles() {
+            badges = badges.push(widgets::state_pill(theme, dict.t("plan.gamble"), Fs::Xs, tk::DANGER));
+        }
         if !result.complete() {
-            let pct = format!("{:.0}", result.success() * 100.0);
-            badges = badges.push(widgets::state_pill(theme, dict.tp("plan.reaches", &[("n", &pct)]), Fs::Xs, tk::WARN));
+            // A receita que não aposta para quando não há passo seguro; a outra só não chegou no limite de passos.
+            let (key, part) = if result.stopped > 0.0 { ("plan.stops", result.stopped) } else { ("plan.reaches", result.success()) };
+            badges = badges.push(widgets::state_pill(theme, dict.tp(key, &[("n", &format!("{:.0}", part * 100.0))]), Fs::Xs, tk::WARN));
         }
         let icons = step_icons(theme, view, &result.steps, theme.px(22.0));
         let name = column![badges.wrap(), icons].spacing(theme.px(4.0));
@@ -1369,6 +1406,12 @@ impl Planner {
         let mut steps: Vec<&craft_plan::StepStat> = result.steps.iter().filter(|s| s.per_run > 0.0).collect();
         steps.sort_by(|a, b| a.first.total_cmp(&b.first));
         let mut list = Column::new().spacing(theme.px(8.0));
+        if let Some(outline) = &result.outline {
+            list = list.push(self.outline_view(theme, dict, view, money, outline));
+            if !steps.is_empty() {
+                list = list.push(container(eyebrow(theme, dict.t("plan.slot.measured"), tk::COPPER)).padding(Padding { top: theme.px(6.0), ..Padding::ZERO }));
+            }
+        }
         for (n, stat) in steps.iter().enumerate() {
             let uses = dict.tp("plan.uses", &[("n", &amount(dict, stat.per_run))]);
             let each = match (&stat.step, stat.price) {
@@ -1396,6 +1439,18 @@ impl Planner {
         }
         if result.runs > 0 {
             notes = notes.push(note(theme, within_text(dict, &result.within), tk::TEXT_2));
+            if result.luck > 0.0 {
+                notes = notes.push(note(theme, dict.tp("plan.note.luck", &[("n", &amount(dict, result.luck))]), tk::TEXT_2));
+            }
+            notes = notes.push(if result.gambles() {
+                note(theme, dict.tp("plan.note.lost", &[("n", &amount(dict, result.lost))]), tk::DANGER)
+            } else {
+                note(theme, dict.t("plan.note.noLoss"), tk::OK)
+            });
+            if result.stopped > 0.0 {
+                let pct = format!("{:.0}", result.stopped * 100.0);
+                notes = notes.push(note(theme, dict.tp("plan.note.stopped", &[("n", &pct)]), tk::WARN));
+            }
         }
         if result.bases > 0.0 {
             let n = amount(dict, result.bases);
@@ -1433,6 +1488,90 @@ impl Planner {
         container(column![list, notes, buttons].spacing(theme.px(10.0)))
             .padding(Padding { top: theme.px(4.0), right: 0.0, bottom: theme.px(14.0), left: theme.px(RANK_COL + 12.0) })
             .into()
+    }
+
+    /// O roteiro da receita por vaga: de onde vem cada alvo, os passos do ramo mais provável (com a chance e o que
+    /// desfaz o erro), o que ficou sem fonte segura e os materiais desmarcados que destravariam um alvo.
+    fn outline_view<'a>(&'a self, theme: Theme, dict: Dictionary, view: GameView<'_>, money: &Money, outline: &'a Outline) -> Element<'a, Up> {
+        let lang = mod_lang(view);
+        let targets = self.plan.as_ref().map_or(&self.targets, |plan| &plan.targets);
+        let name = |i: usize| targets.get(i).map(|t| self.target_text(lang, t)).unwrap_or_default();
+        let names = |list: &[usize]| list.iter().map(|&i| name(i)).collect::<Vec<_>>().join("; ");
+
+        let mut sources = Column::new().spacing(theme.px(3.0)).push(eyebrow(theme, dict.t("plan.slot.sources"), tk::COPPER));
+        for (i, source) in outline.sources.iter().enumerate() {
+            let ink = match source {
+                Source::None => tk::DANGER,
+                Source::Luck => tk::WARN,
+                Source::Have => tk::MUTED,
+                _ => tk::OK,
+            };
+            sources = sources.push(
+                row![
+                    container(line(theme, name(i), tk::TEXT)).width(Length::FillPortion(3)),
+                    container(note(theme, dict.t(source.key()), ink)).width(Length::FillPortion(2)),
+                ]
+                .spacing(theme.px(10.0))
+                .align_y(iced::Alignment::Center),
+            );
+        }
+
+        let mut script = Column::new().spacing(theme.px(8.0)).push(
+            row![eyebrow(theme, dict.t("plan.slot.script"), tk::COPPER), note(theme, dict.t("plan.slot.scriptSub"), tk::MUTED)]
+                .spacing(theme.px(12.0))
+                .align_y(iced::Alignment::Center)
+                .wrap(),
+        );
+        for (n, step) in outline.steps.iter().enumerate() {
+            let undo = step.undo.as_ref().map(|u| self.step_text(dict, view, u)).unwrap_or_default();
+            let once = step.kind == StepKind::Desecrate && step.undo.is_none();
+            let key = if once { "plan.slot.step.desecrateOnce" } else { step.kind.key() };
+            let about = dict.tp(
+                key,
+                &[
+                    ("targets", &names(&step.targets)),
+                    ("pct", &chance_text(step.chance)),
+                    ("undo", &undo),
+                    ("n", &step.tries.unwrap_or(1).to_string()),
+                ],
+            );
+            let mut words = Column::new()
+                .spacing(theme.px(1.0))
+                .width(Length::Fill)
+                .push(line(theme, self.step_text(dict, view, &step.step), tk::TEXT))
+                .push(note(theme, about, tk::TEXT_2));
+            if step.lock > 0.0 {
+                words = words.push(note(theme, dict.tp("plan.slot.lock", &[("pct", &chance_text(step.lock))]), tk::WARN));
+            }
+            let icons = Row::new().spacing(theme.px(2.0)).extend(step_icon_list(theme, view, &step.step, theme.px(26.0)));
+            script = script.push(
+                row![container(note(theme, (n + 1).to_string(), tk::MUTED)).width(Length::Fixed(theme.px(18.0))), icons, words]
+                    .spacing(theme.px(10.0))
+                    .align_y(iced::Alignment::Center),
+            );
+        }
+
+        let mut foot = Column::new().spacing(theme.px(4.0));
+        if outline.uncovered.is_empty() {
+            foot = foot.push(note(theme, dict.t("plan.slot.allSafe"), tk::OK));
+        } else {
+            foot = foot
+                .push(line(theme, dict.tp("plan.slot.uncovered", &[("targets", &names(&outline.uncovered))]), tk::WARN))
+                .push(note(theme, dict.t("plan.slot.uncoveredSub"), tk::MUTED));
+            if !outline.unlocks.is_empty() {
+                foot = foot.push(note(theme, dict.t("plan.slot.unlocks"), tk::TEXT_2));
+                for material in &outline.unlocks {
+                    let price = match self.plan.as_ref().and_then(|plan| plan.prices.of(material)) {
+                        Some(ex) => note(theme, money.exact(dict, ex), tk::MUTED),
+                        None => note(theme, dict.t("craft.noPrice"), tk::WARN),
+                    };
+                    let mut face = Row::new().spacing(theme.px(8.0)).align_y(iced::Alignment::Center);
+                    face = face.extend(named_icon(view, material, theme.px(20.0)));
+                    foot = foot.push(face.push(line(theme, shown(view, material), tk::TEXT)).push(price));
+                }
+            }
+        }
+        column![sources, script, foot].spacing(theme.px(12.0)).into()
     }
 
     /// "Fora da conta": as receitas que não entraram, com o motivo.
@@ -1482,7 +1621,20 @@ impl Planner {
             return self.empty_state(theme, dict);
         }
         let mut page = Column::new().spacing(theme.px(12.0)).push(self.status_lines(theme, dict, view));
-        let best = match &self.best {
+        // Quanto o caminho pode arriscar: o de risco limitado ou o mais rápido. O que não arrisca nada é a receita.
+        let level = self.level();
+        let pills = Level::ALL.iter().map(|l| (dict.t(l.key()), Up::Plan(Message::Level(*l)))).collect();
+        let about = match level {
+            Level::Limited => {
+                let weight = format!("{:.0}", craft_optimizer::LOSS_WEIGHT);
+                dict.tp("plan.best.level.limitedSub", &[("n", &weight), ("name", &dict.t(RecipeId::Slots.key()))])
+            }
+            Level::Fastest => dict.t("plan.best.level.fastestSub"),
+        };
+        page = page
+            .push(widgets::filter_pills(theme, pills, Level::ALL.iter().position(|l| *l == level)))
+            .push(note(theme, about, tk::MUTED));
+        let best = match self.best_of(level) {
             None => {
                 let key = if self.run.is_some() { "plan.best.waiting" } else { "plan.best.notYet" };
                 return page.push(line(theme, dict.t(key), tk::TEXT_2)).into();
@@ -1614,6 +1766,11 @@ impl Planner {
                         .spacing(theme.px(10.0)),
                 );
             }
+            page = page.push(if measured.gambles() {
+                note(theme, dict.tp("plan.best.lost", &[("n", &amount(dict, measured.lost))]), tk::WARN)
+            } else {
+                note(theme, dict.t("plan.best.noLoss"), tk::OK)
+            });
             if !measured.complete() {
                 let pct = format!("{:.0}", measured.success() * 100.0);
                 page = page.push(note(theme, dict.tp("plan.note.success", &[("n", &pct)]), tk::WARN));
@@ -1689,13 +1846,16 @@ impl Planner {
             });
             words = words.push(container(card).padding(Padding { top: theme.px(4.0), ..Padding::ZERO }));
         }
+        if step.risk > craft_plan::LOST_EPS {
+            words = words.push(note(theme, dict.tp("plan.best.risk", &[("n", &chance_text(step.risk))]), tk::WARN));
+        }
         let numbers = column![
             text(dict.tp("plan.uses", &[("n", &amount(dict, step.uses))])).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::TEXT),
-            note(theme, dict.tp("plan.best.chance", &[("n", &format!("{:.0}", step.chance * 100.0))]), tk::MUTED),
+            note(theme, dict.tp("plan.best.chance", &[("n", &chance_text(step.chance))]), tk::MUTED),
         ]
         .spacing(theme.px(2.0))
         .align_x(iced::Alignment::End)
-        .width(Length::Fixed(theme.px(100.0)));
+        .width(Length::Fixed(theme.px(120.0)));
         container(
             row![circle(theme, n.to_string(), tk::COPPER_2), icons, words, numbers]
                 .spacing(theme.px(12.0))
@@ -1811,6 +1971,12 @@ fn recipe_name(dict: Dictionary, view: GameView<'_>, spec: &RecipeSpec) -> Strin
     } else {
         name
     }
+}
+
+/// Uma chance em por cento, sem o "%": inteira, ou com uma casa quando é menor que 10% (1 em 59 não vira "2").
+fn chance_text(chance: f64) -> String {
+    let pct = chance * 100.0;
+    if pct > 0.0 && pct < 9.95 { format!("{pct:.1}") } else { format!("{pct:.0}") }
 }
 
 /// A raridade pelo nome do jogo.
@@ -2080,6 +2246,7 @@ mod testes {
             assert!(planner.materials.iter().any(|m| m.name == "Perfect Exalted Orb"), "{:?}", planner.materials);
             assert!(!planner.material_on("Omen of Homogenising Exaltation"), "começa desmarcado");
             assert!(!planner.material_on("Omen of Dextral Erasure"), "começa desmarcado");
+            assert!(!planner.material_on("Omen of Light"), "começa desmarcado");
             assert!(planner.material_on("Omen of Sinistral Exaltation"));
             let mut ordenado: Vec<String> = DEFAULT_OFF.iter().map(|n| n.to_lowercase()).collect();
             ordenado.sort();
@@ -2120,6 +2287,10 @@ mod testes {
             moves_p90: Some(moves),
             within: [0.0; 3],
             reveals: false,
+            lost: 0.0,
+            luck: 0.0,
+            stopped: 0.0,
+            outline: None,
         }
     }
 

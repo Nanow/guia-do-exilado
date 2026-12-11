@@ -16,6 +16,14 @@
 > [funcionalidades/craft.md](funcionalidades/craft.md). O estudo que deu origem à bancada: [ESTUDO_CRAFT.md](ESTUDO_CRAFT.md)
 > (as fases 2 e 3 de lá, "Calculadora" e "Simulador", são o que este estudo detalha de outro jeito). Há um desenho da
 > tela num canvas de design de 08/12/2026 (o link fica fora do repositório, como os da aba PoB2).
+>
+> **Desde 10/12/2026 o Planejador não aposta** ([PLANO_CORRECAO_CRAFT.md](PLANO_CORRECAO_CRAFT.md)): a receita por vaga
+> ("Alvo por alvo, sem apostar") vem primeiro, as receitas do catálogo da seção 4 param em vez de usar Annulment ou Chaos
+> ao acaso, a ordem põe "não perder alvo" antes dos passos, e o melhor caminho tem dois níveis (poupando o item e mais
+> rápido). O Omen of Homogenising Exaltation, que o catálogo trata como uma receita, não cai desde a 0.4.0 e só existe
+> no Standard. Onde o texto abaixo descreve as receitas repetindo Annulment "com o presságio do lado", vale hoje: só
+> quando nenhum alvo pode sair.
+
 
 ## 1. O que o jogador quer
 

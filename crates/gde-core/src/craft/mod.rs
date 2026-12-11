@@ -13,6 +13,7 @@ pub mod optimizer;
 pub mod paste;
 pub mod plan;
 pub mod prices;
+pub mod slots;
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -1321,14 +1322,14 @@ fn add_random(
     Some(modificador)
 }
 
-/// Tira um modificador removível (não fraturado). `None` quando não há nenhum.
-fn remove_one(
-    item: &mut CraftItem,
-    rnd: &mut dyn FnMut() -> f64,
-    side: Option<Side>,
-    lowest: bool,
-    only_desecrated: bool,
-) -> Option<CraftMod> {
+/// Os modificadores (as posições em `item.mods`) que podem sair agora, cada um com a mesma chance: os não fraturados,
+/// só do lado `side` quando há um, só os profanados com `only_desecrated` (Omen of Light) e, com `lowest` (Omen of
+/// Whittling), só os de nível mais baixo entre eles. É a regra do sorteio de [`apply`]; o planejador e as chances a
+/// usam para saber o que um passo põe em risco.
+///
+/// Whittling: com o Erasure, o mais baixo daquele lado. Empate é sorteado entre eles, como no Craft of Exile; o
+/// poe2wiki não fala de empate.
+pub fn removable(item: &CraftItem, side: Option<Side>, lowest: bool, only_desecrated: bool) -> Vec<usize> {
     let candidatos: Vec<usize> = item
         .mods
         .iter()
@@ -1340,24 +1341,53 @@ fn remove_one(
         })
         .map(|(posicao, _)| posicao)
         .collect();
+    if !lowest {
+        return candidatos;
+    }
+    match candidatos.iter().map(|&posicao| item.mods[posicao].row.lvl).min() {
+        Some(menor) => candidatos.into_iter().filter(|&posicao| item.mods[posicao].row.lvl == menor).collect(),
+        None => candidatos,
+    }
+}
+
+/// O que `mat` pode tirar do item com os presságios ativos (as posições em `item.mods`), cada um com a mesma chance:
+/// o Chaos (com o lado do Erasure e o Whittling), o Annulment (com o lado e o Omen of Light) e a essência que troca
+/// (Perfect, corrompida ou Alloy: do lado do modificador garantido quando ele está cheio). Vazio para o material que
+/// não tira nada. Não diz se o material serve agora: isso é do [`why_not`].
+pub fn removal_candidates(item: &CraftItem, mat: &Material, omens: &[&Omen]) -> Vec<usize> {
+    let omens = omens_for_action(omens, mat.action);
+    let side = side_of(&omens);
+    match mat.action {
+        Action::Chaos => removable(item, side, has_effect(&omens, Effect::Whittling), false),
+        Action::Annul => removable(item, side, false, has_effect(&omens, Effect::Light)),
+        Action::Essence => match &mat.row {
+            Some(row) if swaps(mat, row) => {
+                let de = (!slot_open(item, row.gen, item.rarity)).then_some(row.gen);
+                removable(item, de, false, false)
+            }
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    }
+}
+
+/// A essência tira um modificador em vez de subir a raridade: Perfect, corrompida ou Alloy.
+fn swaps(mat: &Material, row: &CraftRow) -> bool {
+    matches!(mat.tier, MatTier::Perfect | MatTier::Corrupted | MatTier::Alloy) || row.removes
+}
+
+/// Tira um modificador removível (não fraturado). `None` quando não há nenhum.
+fn remove_one(
+    item: &mut CraftItem,
+    rnd: &mut dyn FnMut() -> f64,
+    side: Option<Side>,
+    lowest: bool,
+    only_desecrated: bool,
+) -> Option<CraftMod> {
+    let candidatos = removable(item, side, lowest, only_desecrated);
     if candidatos.is_empty() {
         return None;
     }
-    // Whittling: só o de nível mais baixo (com o Erasure, o mais baixo daquele lado). Empate é sorteado entre eles,
-    // como no Craft of Exile; o poe2wiki não fala de empate.
-    let candidatos: Vec<usize> = if lowest {
-        let menor = candidatos
-            .iter()
-            .map(|&posicao| item.mods[posicao].row.lvl)
-            .min()
-            .expect("a lista não está vazia");
-        candidatos
-            .into_iter()
-            .filter(|&posicao| item.mods[posicao].row.lvl == menor)
-            .collect()
-    } else {
-        candidatos
-    };
     let escolhido = candidatos[(rnd() * candidatos.len() as f64).floor() as usize];
     Some(item.mods.remove(escolhido))
 }
@@ -1767,10 +1797,7 @@ pub fn apply(
                 return fail("craft.err.noPool");
             };
             // Perfect, corrompida e alloy tiram um modificador em vez de subir a raridade.
-            let perfect = matches!(
-                mat.tier,
-                MatTier::Perfect | MatTier::Corrupted | MatTier::Alloy
-            ) || row.removes;
+            let perfect = swaps(mat, row);
             if perfect {
                 if src.rarity != Rarity::Rare {
                     return fail("craft.err.needRare");
@@ -1848,6 +1875,56 @@ pub fn first_unrevealed(item: &CraftItem) -> Option<&CraftMod> {
     item.mods.iter().find(|modificador| modificador.unrevealed)
 }
 
+/// As linhas que a revelação de um profanado do lado `side` pode oferecer neste item (sem o não revelado): as comuns
+/// da classe, pelo nível do item e acima do piso do osso (`min_lvl`), e os exclusivos da profanação, de famílias que o
+/// item ainda não tem. Com presságio de lorde (`lord`), os exclusivos dos outros dois ficam de fora; com `altered` (o
+/// Altered Collarbone), entram os Otherworldly. É a pool de [`reveal_options`]; o planejador a usa para a chance.
+///
+/// O piso do osso (Ancient = 40) corta a linha abaixo dele, sem a exceção do nível mínimo das moedas
+/// ([`eligible_rows`]): o PoE2DB não diz se ela vale para a revelação.
+pub fn reveal_pool<'d>(
+    item: &CraftItem,
+    data: &'d CraftClassData,
+    side: Side,
+    min_lvl: u32,
+    lord: Option<&str>,
+    altered: bool,
+) -> Vec<&'d CraftRow> {
+    let mut comuns = eligible_rows(item, data, PoolOpts { min_lvl: 0, side: Some(side), rarity: None });
+    comuns.retain(|linha| linha.lvl >= min_lvl);
+    let familias: HashSet<&str> = item.mods.iter().map(|modificador| modificador.row.fam.as_str()).collect();
+    let outros: Vec<&CraftRow> = if altered {
+        data.sources.iter().filter(|fonte| fonte.id == "otherworldly").flat_map(|fonte| fonte.rows.iter()).collect()
+    } else {
+        Vec::new()
+    };
+    let exclusivos = data.desecrated.iter().chain(outros).filter(|linha| {
+        linha.gen == side && linha.lvl <= item.ilvl && linha.lvl >= min_lvl && !familias.contains(linha.fam.as_str())
+    });
+    // Com presságio de lorde, os exclusivos dos outros dois lordes ficam de fora.
+    comuns
+        .into_iter()
+        .chain(exclusivos)
+        .filter(|linha| {
+            let dele = linha.lord.as_deref().filter(|dele| !dele.is_empty());
+            lord.is_none() || dele.is_none() || dele == lord
+        })
+        .collect()
+}
+
+/// A chance de a revelação oferecer, entre as três opções, pelo menos uma linha que `accepts` aceita; com `again`, a
+/// de isso acontecer em duas rodadas (a segunda é a do Omen of Abyssal Echoes). **Aproximação**, como a própria
+/// revelação da bancada: cada opção sai com a mesma chance entre as linhas da `pool` ([`reveal_pool`]), e as três são
+/// contadas como sorteios independentes.
+pub fn reveal_chance(pool: &[&CraftRow], accepts: &dyn Fn(&CraftRow) -> bool, again: bool) -> f64 {
+    if pool.is_empty() {
+        return 0.0;
+    }
+    let boas = pool.iter().filter(|linha| accepts(linha)).count() as f64;
+    let uma = 1.0 - (1.0 - boas / pool.len() as f64).powi(3);
+    if again { 1.0 - (1.0 - uma).powi(2) } else { uma }
+}
+
 /// As até 3 opções da revelação, do lado do não revelado e de famílias que o item ainda não tem.
 ///
 /// Como no jogo, saem dos modificadores **comuns** da classe (os mesmos de um Exalted, pelo nível do item
@@ -1871,49 +1948,8 @@ pub fn reveal_options<'d>(
     // Sem o não revelado, a vaga dele fica livre para as opções comuns.
     let mut resto = item.clone();
     let nao_revelado = resto.mods.remove(posicao);
-    let lado = nao_revelado.row.gen;
-    // O piso do osso (Ancient = 40) corta a linha abaixo dele, sem a exceção do nível mínimo das moedas
-    // ([`eligible_rows`]): o PoE2DB não diz se ela vale para a revelação.
-    let mut comuns = eligible_rows(
-        &resto,
-        data,
-        PoolOpts {
-            min_lvl: 0,
-            side: Some(lado),
-            rarity: None,
-        },
-    );
-    comuns.retain(|linha| linha.lvl >= nao_revelado.min_lvl);
-    let familias: HashSet<&str> = resto
-        .mods
-        .iter()
-        .map(|modificador| modificador.row.fam.as_str())
-        .collect();
-    let outros: Vec<&CraftRow> = if nao_revelado.altered {
-        data.sources
-            .iter()
-            .filter(|fonte| fonte.id == "otherworldly")
-            .flat_map(|fonte| fonte.rows.iter())
-            .collect()
-    } else {
-        Vec::new()
-    };
-    let exclusivos = data.desecrated.iter().chain(outros).filter(|linha| {
-        linha.gen == lado
-            && linha.lvl <= item.ilvl
-            && linha.lvl >= nao_revelado.min_lvl
-            && !familias.contains(linha.fam.as_str())
-    });
-    // Com presságio de lorde, os exclusivos dos outros dois lordes ficam de fora.
     let lorde = nao_revelado.lord.as_deref().filter(|lorde| !lorde.is_empty());
-    let pool: Vec<&CraftRow> = comuns
-        .into_iter()
-        .chain(exclusivos)
-        .filter(|linha| {
-            let dele = linha.lord.as_deref().filter(|dele| !dele.is_empty());
-            lorde.is_none() || dele.is_none() || dele == lorde
-        })
-        .collect();
+    let pool = reveal_pool(&resto, data, nao_revelado.row.gen, nao_revelado.min_lvl, lorde, nao_revelado.altered);
 
     let mut out: Vec<&CraftRow> = Vec::new();
     let mut pegar = |de: &[&'d CraftRow], out: &mut Vec<&'d CraftRow>| {

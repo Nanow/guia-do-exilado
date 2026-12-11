@@ -16,7 +16,7 @@ use iced::border::Radius;
 use iced::widget::{button, column, container, row, scrollable, text, Column, Row, Space};
 use iced::{Background, Border, Color, Element, Length, Padding};
 
-use gde_core::craft::{self, CraftMod, CraftRow, Rarity, Side, TierMap};
+use gde_core::craft::{self, Action, CraftMod, CraftRow, Effect, MatTier, Material, Rarity, Side, TierMap};
 use gde_core::craft::bench::Bench;
 use gde_core::craft::optimizer::{self as craft_optimizer, BestPath, Facts, Level, OptError, OptOpts, PathStep};
 use gde_core::craft::paste::{self as craft_paste, PasteError, Pasted};
@@ -46,6 +46,8 @@ const RANK_COL: f32 = 24.0;
 const SEARCH_MAX: usize = 8;
 /// O medido e o calculado do melhor caminho estão "perto" até esta diferença (0,15 = 15%).
 const NEAR_GAP: f64 = 0.15;
+/// O melhor caminho é "longo" acima destes passos em média: a tela avisa antes de o jogador começar.
+const LONG_PATH: f64 = 200.0;
 
 /// Os dois painéis da coluna da direita.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -66,9 +68,26 @@ impl View {
     }
 }
 
-/// "≈ 34 passos".
+/// "≈ 34 passos" (e "≈ 1 passo").
 fn moves_text(dict: Dictionary, moves: f64) -> String {
-    dict.tp("plan.movesN", &[("n", &amount(dict, moves))])
+    let n = amount(dict, moves);
+    if n == "1" { dict.t("plan.movesOne") } else { dict.tp("plan.movesN", &[("n", &n)]) }
+}
+
+/// "34 passos" (e "1 passo"), para dentro de uma frase.
+fn steps_text(dict: Dictionary, moves: f64) -> String {
+    let n = amount(dict, moves);
+    if n == "1" { dict.t("plan.stepsOne") } else { dict.tp("plan.stepsN", &[("n", &n)]) }
+}
+
+/// Quanto um passo é usado por craft: "≈ 3,2 usos por craft"; abaixo de um, "1 uso a cada 2 crafts".
+fn uses_text(dict: Dictionary, per_run: f64) -> String {
+    if per_run > 0.0 && per_run < 0.95 {
+        let cada = (1.0 / per_run).round().max(2.0);
+        return dict.tp("plan.usesRare", &[("n", &format!("{cada:.0}"))]);
+    }
+    let n = amount(dict, per_run);
+    if n == "1" { dict.t("plan.usesOne") } else { dict.tp("plan.uses", &[("n", &n)]) }
 }
 
 #[derive(Debug, Clone)]
@@ -1412,44 +1431,77 @@ impl Planner {
                 list = list.push(container(eyebrow(theme, dict.t("plan.slot.measured"), tk::COPPER)).padding(Padding { top: theme.px(6.0), ..Padding::ZERO }));
             }
         }
+        // Na receita por vaga o roteiro acima já diz para que serve cada passo; nas outras, cada passo ganha a frase.
+        let explain = result.outline.is_none();
+        let aim = result.spec.essence.as_ref().map(|(mat, target)| (mat, *target));
+        if explain && !steps.is_empty() {
+            list = list.push(
+                row![eyebrow(theme, dict.t("plan.stepsTitle"), tk::COPPER), note(theme, dict.t("plan.stepsSub"), tk::MUTED)]
+                    .spacing(theme.px(12.0))
+                    .align_y(iced::Alignment::Center)
+                    .wrap(),
+            );
+        }
         for (n, stat) in steps.iter().enumerate() {
-            let uses = dict.tp("plan.uses", &[("n", &amount(dict, stat.per_run))]);
+            let uses = uses_text(dict, stat.per_run);
             let each = match (&stat.step, stat.price) {
                 (Step::NewBase, _) if self.plan.as_ref().is_none_or(|p| p.prices.base.is_none()) => dict.t("plan.baseFree"),
                 (_, Some(price)) => dict.tp("plan.each", &[("price", &money.exact(dict, price))]),
                 (_, None) => dict.t("craft.noPrice"),
             };
             let icons = Row::new().spacing(theme.px(2.0)).extend(step_icon_list(theme, view, &stat.step, theme.px(26.0)));
+            let mut words =
+                Column::new().spacing(theme.px(1.0)).width(Length::Fill).push(line(theme, self.step_text(dict, view, &stat.step), tk::TEXT));
+            let why = if explain { self.step_why(dict, view, &stat.step, aim) } else { String::new() };
+            if !why.is_empty() {
+                words = words.push(note(theme, why, tk::TEXT_2));
+            }
             list = list.push(
                 row![
                     container(note(theme, (n + 1).to_string(), tk::MUTED)).width(Length::Fixed(theme.px(18.0))),
                     icons,
-                    column![line(theme, self.step_text(dict, view, &stat.step), tk::TEXT), note(theme, format!("{uses} · {each}"), tk::MUTED)]
-                        .spacing(theme.px(1.0))
-                        .width(Length::Fill),
+                    words.push(note(theme, format!("{uses} · {each}"), tk::MUTED)),
                 ]
                 .spacing(theme.px(10.0))
                 .align_y(iced::Alignment::Center),
             );
         }
         let mut notes = Column::new().spacing(theme.px(6.0));
+        if result.runs > 0 {
+            let per_cent = |part: f64| format!("{:.0}", part * 100.0);
+            // Primeiro, o que acontece: aposta, chega sempre, para no meio ou passa do limite de passos.
+            if result.gambles() {
+                notes = notes.push(line(theme, dict.tp("plan.note.lost", &[("n", &amount(dict, result.lost))]), tk::DANGER));
+            } else if result.complete() {
+                notes = notes.push(line(theme, dict.t("plan.sum.always"), tk::OK));
+            }
+            if !result.complete() && result.stopped > 0.0 {
+                let stops = dict.tp("plan.sum.stops", &[("ok", &per_cent(result.success())), ("n", &per_cent(result.stopped))]);
+                // O que fazer quando ela para: o material que destrava (a receita por vaga o aponta) ou o melhor caminho.
+                let unlocks = result.outline.as_ref().is_some_and(|outline| !outline.unlocks.is_empty());
+                let next = match (unlocks, result.spec.id) {
+                    (true, _) => dict.t("plan.sum.stopsDoHere"),
+                    (false, RecipeId::Slots) => dict.t("plan.sum.stopsDoBest"),
+                    (false, _) => dict.tp("plan.sum.stopsDo", &[("name", &dict.t(RecipeId::Slots.key()))]),
+                };
+                notes = notes.push(line(theme, stops, tk::WARN)).push(note(theme, next, tk::TEXT_2));
+            } else if !result.complete() {
+                notes = notes.push(line(theme, dict.tp("plan.sum.partial", &[("n", &per_cent(result.success()))]), tk::WARN));
+            }
+        }
+        // Depois, quanto custa.
         if let (Some(cost), Some(moves)) = (result.median, result.moves_median) {
-            let half = dict.tp("plan.note.half", &[("cost", &money.exact(dict, cost)), ("moves", &amount(dict, moves))]);
+            let key = if result.complete() { "plan.note.half" } else { "plan.note.halfOk" };
+            let half = dict.tp(key, &[("cost", &money.exact(dict, cost)), ("moves", &steps_text(dict, moves))]);
             notes = notes.push(note(theme, half, tk::TEXT_2));
         }
         if result.runs > 0 {
-            notes = notes.push(note(theme, within_text(dict, &result.within), tk::TEXT_2));
+            // "Quantos terminam rápido" só diz algo quando a receita chega sempre e nem todos terminam logo.
+            if result.complete() && result.within[0] < 0.995 {
+                notes = notes.push(note(theme, within_text(dict, &result.within), tk::TEXT_2));
+            }
             if result.luck > 0.0 {
                 notes = notes.push(note(theme, dict.tp("plan.note.luck", &[("n", &amount(dict, result.luck))]), tk::TEXT_2));
-            }
-            notes = notes.push(if result.gambles() {
-                note(theme, dict.tp("plan.note.lost", &[("n", &amount(dict, result.lost))]), tk::DANGER)
-            } else {
-                note(theme, dict.t("plan.note.noLoss"), tk::OK)
-            });
-            if result.stopped > 0.0 {
-                let pct = format!("{:.0}", result.stopped * 100.0);
-                notes = notes.push(note(theme, dict.tp("plan.note.stopped", &[("n", &pct)]), tk::WARN));
             }
         }
         if result.bases > 0.0 {
@@ -1466,10 +1518,6 @@ impl Planner {
         if !result.unpriced.is_empty() {
             let names: Vec<String> = result.unpriced.iter().map(|n| shown(view, n)).collect();
             notes = notes.push(note(theme, dict.tp("plan.note.unpriced", &[("names", &names.join(", "))]), tk::WARN));
-        }
-        if !result.complete() {
-            let pct = format!("{:.0}", result.success() * 100.0);
-            notes = notes.push(note(theme, dict.tp("plan.note.success", &[("n", &pct)]), tk::WARN));
         }
         if result.rel_error.is_finite() && result.rel_error > 0.0 {
             let pct = format!("{:.0}", (result.rel_error * 100.0).max(1.0));
@@ -1496,7 +1544,8 @@ impl Planner {
         let lang = mod_lang(view);
         let targets = self.plan.as_ref().map_or(&self.targets, |plan| &plan.targets);
         let name = |i: usize| targets.get(i).map(|t| self.target_text(lang, t)).unwrap_or_default();
-        let names = |list: &[usize]| list.iter().map(|&i| name(i)).collect::<Vec<_>>().join("; ");
+        // Dentro de uma frase, o modificador de duas linhas (o híbrido) vai numa só.
+        let names = |list: &[usize]| list.iter().map(|&i| name(i).replace('\n', " / ")).collect::<Vec<_>>().join("; ");
 
         let mut sources = Column::new().spacing(theme.px(3.0)).push(eyebrow(theme, dict.t("plan.slot.sources"), tk::COPPER));
         for (i, source) in outline.sources.iter().enumerate() {
@@ -1698,6 +1747,11 @@ impl Planner {
             decide = decide.push(line(theme, format!("{verdict} {}", dict.t("plan.spentNote")), tk::TEXT));
         }
         page = page.push(highlight(theme, decide.into(), tk::COPPER_DIM));
+        // O caminho longo demais: o aviso vem antes dos números, com o que fazer no lugar.
+        let shortest = best.continue_moves.into_iter().chain(best.restart_moves).fold(f64::INFINITY, f64::min);
+        if shortest.is_finite() && shortest > LONG_PATH {
+            page = page.push(line(theme, dict.tp("plan.best.long", &[("n", &format!("{LONG_PATH:.0}"))]), tk::WARN));
+        }
         if let Some(missing) = money.missing(dict, view) {
             page = page.push(note(theme, missing, tk::WARN));
         }
@@ -1745,7 +1799,7 @@ impl Planner {
                     widgets::accent_link(theme, format!("{} →", recipe_name(dict, view, &r.spec)), Up::Plan(Message::View(View::Recipes))),
                     false,
                 ),
-                None => stat(dict.t("plan.best.bestRecipe"), "—".to_owned(), note(theme, String::new(), tk::MUTED), false),
+                None => stat(dict.t("plan.best.bestRecipe"), "—".to_owned(), note(theme, dict.t("plan.best.noRecipe"), tk::MUTED), false),
             };
             page = page.push(
                 row![
@@ -1755,7 +1809,9 @@ impl Planner {
                 ]
                 .spacing(theme.px(10.0)),
             );
-            page = page.push(note(theme, within_text(dict, &measured.within), tk::TEXT_2));
+            if measured.within[0] < 0.995 {
+                page = page.push(note(theme, within_text(dict, &measured.within), tk::TEXT_2));
+            }
             if let Some(gap) = best.gap() {
                 let pct = format!("{:.0}", gap * 100.0);
                 let near = gap <= NEAR_GAP;
@@ -1821,18 +1877,23 @@ impl Planner {
             .push(line(theme, self.step_text(dict, view, &step.step), tk::TEXT))
             .push(note(theme, self.goal_text(dict, view, step), tk::TEXT_2));
         for branch in &step.branches {
-            let then = match &branch.then {
-                Some(next) => self.step_text(dict, view, next),
-                None => dict.t("plan.best.done"),
+            let pct = format!("{:.0}", branch.chance * 100.0);
+            // Jogar fora um item que já tem alvo é a saída cara: vem dita com todas as letras, em vermelho.
+            let keeps = !branch.facts.new_base && branch.facts.targets.contains(&1);
+            let (when, then, ink) = if keeps && branch.then == Some(Step::NewBase) {
+                let (base, ilvl) = self.new_base_words(view);
+                (dict.tp("plan.best.ifToss", &[("pct", &pct)]), dict.tp("plan.best.toss", &[("base", &base), ("ilvl", &ilvl)]), tk::DANGER)
+            } else {
+                let then = match &branch.then {
+                    Some(next) => dict.tp("plan.best.then", &[("step", &self.step_text(dict, view, next))]),
+                    None => dict.t("plan.best.done"),
+                };
+                (dict.tp("plan.best.if", &[("facts", &self.facts_text(dict, &branch.facts)), ("pct", &pct)]), then, tk::TEXT)
             };
-            let when = dict.tp(
-                "plan.best.if",
-                &[("facts", &self.facts_text(dict, &branch.facts)), ("pct", &format!("{:.0}", branch.chance * 100.0))],
-            );
             let card = container(
                 row![
                     widgets::glyph(theme, Icon::ArrowRight, theme.px(13.0), tk::COPPER),
-                    column![note(theme, when, tk::MUTED), note(theme, then, tk::TEXT)].spacing(theme.px(1.0)),
+                    column![note(theme, when, tk::MUTED), note(theme, then, ink)].spacing(theme.px(1.0)),
                 ]
                 .spacing(theme.px(8.0))
                 .align_y(iced::Alignment::Center),
@@ -1849,13 +1910,18 @@ impl Planner {
         if step.risk > craft_plan::LOST_EPS {
             words = words.push(note(theme, dict.tp("plan.best.risk", &[("n", &chance_text(step.risk))]), tk::WARN));
         }
-        let numbers = column![
-            text(dict.tp("plan.uses", &[("n", &amount(dict, step.uses))])).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::TEXT),
-            note(theme, dict.tp("plan.best.chance", &[("n", &chance_text(step.chance))]), tk::MUTED),
-        ]
+        // O passo certo diz só isso; o de sorte, a chance por uso e os usos em média até dar certo.
+        let numbers = if step.chance >= 0.995 {
+            column![note(theme, dict.t("plan.best.sure"), tk::OK)]
+        } else {
+            column![
+                text(dict.tp("plan.best.chance", &[("n", &chance_text(step.chance))])).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::TEXT),
+                note(theme, dict.tp("plan.best.tries", &[("n", &amount(dict, step.uses))]), tk::MUTED),
+            ]
+        }
         .spacing(theme.px(2.0))
         .align_x(iced::Alignment::End)
-        .width(Length::Fixed(theme.px(120.0)));
+        .width(Length::Fixed(theme.px(150.0)));
         container(
             row![circle(theme, n.to_string(), tk::COPPER_2), icons, words, numbers]
                 .spacing(theme.px(12.0))
@@ -1865,11 +1931,11 @@ impl Planner {
         .into()
     }
 
-    /// O nome de um alvo, curto, para as listas do melhor caminho.
+    /// O nome de um alvo, curto, para as listas do melhor caminho. O modificador de duas linhas (o híbrido) vai numa só.
     fn target_names(&self, view: GameView<'_>, wanted: impl Iterator<Item = usize>) -> String {
         let lang = mod_lang(view);
         let targets = self.plan.as_ref().map_or(&self.targets, |plan| &plan.targets);
-        wanted.filter_map(|i| targets.get(i)).map(|t| self.target_text(lang, t)).collect::<Vec<_>>().join("; ")
+        wanted.filter_map(|i| targets.get(i)).map(|t| self.target_text(lang, t).replace('\n', " / ")).collect::<Vec<_>>().join("; ")
     }
 
     /// A situação do item em palavras: a raridade, quantos alvos e o que sobra.
@@ -1882,8 +1948,14 @@ impl Planner {
         }
         parts.push(rarity_word(dict, facts.rarity));
         parts.push(dict.tp("plan.facts.targets", &[("n", &have.to_string()), ("m", &total.to_string())]));
-        if facts.junk != [0, 0] {
-            parts.push(dict.tp("plan.facts.junk", &[("p", &facts.junk[0].to_string()), ("s", &facts.junk[1].to_string())]));
+        // Só os lados que têm modificador que não serve: "1 de sufixo".
+        let junk: Vec<String> = [(facts.junk[0], "plan.prefix"), (facts.junk[1], "plan.suffix")]
+            .into_iter()
+            .filter(|(n, _)| *n > 0)
+            .map(|(n, side)| dict.tp("plan.facts.junkSide", &[("n", &n.to_string()), ("side", &dict.t(side))]))
+            .collect();
+        if !junk.is_empty() {
+            parts.push(dict.tp("plan.facts.junk", &[("list", &junk.join(", "))]));
         }
         parts.join(" · ")
     }
@@ -1911,6 +1983,60 @@ impl Planner {
         parts.join(" · ")
     }
 
+    /// A base nova de um recomeço: o nome da base do item colado e o nível de item dele.
+    fn new_base_words(&self, view: GameView<'_>) -> (String, String) {
+        match &self.pasted {
+            Some(p) => (base_name(view, &p.item.base.name, &p.item.base.pt), p.item.ilvl.to_string()),
+            None => (String::new(), String::new()),
+        }
+    }
+
+    /// Para que serve um passo, numa frase: o que o material faz no item e o que se quer com ele. `aim` é o material
+    /// da receita (o osso) e o alvo que ela busca com ele. Vazio para o material que nenhuma receita usa.
+    fn step_why(&self, dict: Dictionary, view: GameView<'_>, step: &Step, aim: Option<(&Material, usize)>) -> String {
+        let (mat, ids) = match step {
+            Step::NewBase => return dict.t("plan.why.newBase"),
+            Step::Reroll(_) => return dict.t("plan.why.reroll"),
+            Step::Use { mat, omens } => (mat, omens),
+        };
+        let omens = craft::omens_for(&craft::omens_of(ids), mat);
+        let has = |effect: Effect| craft::has_effect(&omens, effect);
+        // Com o presságio de lado, a frase diz o lado (a chave com "Side" no fim).
+        let side = craft::side_of(&omens).map(|side| dict.t(if side == Side::Prefix { "plan.prefix" } else { "plan.suffix" }));
+        let say = |key: &str, guaranteed: &str| match &side {
+            Some(side) => dict.tp(&format!("{key}Side"), &[("side", side), ("mod", guaranteed)]),
+            None => dict.tp(key, &[("mod", guaranteed)]),
+        };
+        match mat.action {
+            Action::Transmute => dict.t("plan.why.transmute"),
+            Action::Augment => dict.t("plan.why.augment"),
+            Action::Regal => dict.t("plan.why.regal"),
+            Action::Alchemy => dict.t("plan.why.alchemy"),
+            Action::Exalt if has(Effect::Greater) => say("plan.why.exaltTwo", ""),
+            Action::Exalt => say("plan.why.exalt", ""),
+            Action::Chaos if has(Effect::Whittling) => dict.t("plan.why.chaosLowest"),
+            Action::Chaos => say("plan.why.chaos", ""),
+            Action::Annul if has(Effect::Light) => dict.t("plan.why.annulLight"),
+            Action::Annul => say("plan.why.annul", ""),
+            Action::Essence => {
+                let guaranteed = mat.row.as_ref().map(|row| craft::generic_text(row, mod_lang(view))).unwrap_or_default();
+                // A Perfect Essence, a corrompida e o Alloy tiram um modificador em troca; a essência comum, não.
+                let swaps = matches!(mat.tier, MatTier::Perfect | MatTier::Corrupted | MatTier::Alloy) || mat.row.as_ref().is_some_and(|row| row.removes);
+                if swaps { say("plan.why.swap", &guaranteed) } else { dict.tp("plan.why.essence", &[("mod", &guaranteed)]) }
+            }
+            Action::Desecrate => {
+                let opens = say("plan.why.bone", "");
+                match aim.filter(|(bone, _)| bone.id == mat.id) {
+                    Some((_, target)) => {
+                        format!("{} {opens}", dict.tp("plan.why.for", &[("mod", &self.target_names(view, std::iter::once(target)))]))
+                    }
+                    None => opens,
+                }
+            }
+            Action::Divine | Action::Fracture | Action::Flux | Action::Socket => String::new(),
+        }
+    }
+
     /// O passo em palavras: o material com os presságios, ou a base nova.
     fn step_text(&self, dict: Dictionary, view: GameView<'_>, step: &Step) -> String {
         match step {
@@ -1920,10 +2046,7 @@ impl Planner {
                 if omens.is_empty() { name } else { dict.tp("plan.step.with", &[("mat", &name), ("extra", &omens.join(" + "))]) }
             }
             Step::NewBase => {
-                let (base, ilvl) = match &self.pasted {
-                    Some(p) => (base_name(view, &p.item.base.name, &p.item.base.pt), p.item.ilvl.to_string()),
-                    None => (String::new(), String::new()),
-                };
+                let (base, ilvl) = self.new_base_words(view);
                 dict.tp("plan.step.newBase", &[("base", &base), ("ilvl", &ilvl)])
             }
             Step::Reroll(id) => {

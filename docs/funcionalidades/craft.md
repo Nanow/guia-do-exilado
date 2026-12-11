@@ -178,7 +178,7 @@ ruim: de 40 a 12.000 Annulment por item nos casos medidos. O que mudou:
    e, na tentativa sem volta, a chance de travar um alvo), o que ficou **sem fonte segura** e os materiais
    desmarcados que dariam fonte a mais um alvo, com o preço de referência. Toda receita mostra também os passos de
    sorte em média, se algum craft perdeu um alvo num sorteio (a pílula "aposta") e em quantos crafts ela parou (a
-   pílula "para em N%"). Com os alvos em "qualquer tier", as versões Greater e Perfect das moedas não entram. Desde
+   pílula "para em N% dos crafts"). Com os alvos em "qualquer tier", as versões Greater e Perfect das moedas não entram. Desde
    08/12/2026 os crafts se dividem entre os núcleos do processador (os núcleos menos um, até 8 linhas); cada craft tem
    a sua semente e entra na conta em ordem, então o resultado é o mesmo com qualquer número de núcleos (um teste
    confere). As moedas que põem modificador entram nas versões normal, Greater e Perfect que o nível do item deixa e
@@ -186,9 +186,14 @@ ruim: de 40 a 12.000 Annulment por item nos casos medidos. O que mudou:
    roda poucas rodadas e tem ruído). A tabela mostra os **passos em média**, o "**9 em 10 terminam em até**" (passos),
    o custo médio e o "9 em 10 gastam até" (de referência) e as bases novas, da de menos passos para a de mais (no
    empate, a que gasta menos base; as incompletas depois; a falta de cotação não rebaixa). Abrir
-   uma receita mostra os passos (material, presságios e usos em média), "metade gasta até
-   ... e termina em até ... passos", a chance de **terminar em até 10, 20 e 50 passos**, as notas (bases, margem, crafts
-   que não chegaram, revelação aproximada) e os materiais **sem cotação**, com um campo para digitar o preço por unidade
+   uma receita mostra o **passo a passo**: cada passo com o material e os presságios, **para que serve** numa frase
+   (desde 11/12/2026: "Tenta um alvo que falta: põe mais um sufixo, sorteado", "Para pôr: ... Abre um sufixo
+   profanado: saem três opções e você escolhe uma") e os usos por craft (abaixo de um, "1 uso a cada N crafts").
+   Embaixo, as notas vêm na ordem do que o jogador precisa saber: primeiro **o que acontece** (chega sempre sem
+   arriscar; chega em N de cada 100 e para no meio nos outros, com o que fazer então; ou aposta, com quantos
+   modificadores se perdem), depois **quanto custa** ("metade dos crafts termina em até ... e gasta até ..."; quantos
+   terminam em até 10, 20 e 50 passos, só quando a receita chega sempre), e por fim as bases, a revelação aproximada e a
+   margem. Os materiais **sem cotação** vêm com um campo para digitar o preço por unidade
    (vale só no planejador, até fechar o app). Na receita de **Profanação**, o osso vai para o alvo que só sai por
    profanação (ou, sem ele, o alvo mais difícil pelas moedas): Ancient quando todas as linhas do alvo são de nível 40
    para cima, senão o Gnawed (iLvl até 64) e, acima disso, o Preserved (os marcados; o preço não entra; a essência de
@@ -225,7 +230,11 @@ ruim: de 40 a 12.000 Annulment por item nos casos medidos. O que mudou:
    calculado e no medido. O **caminho principal**
    segue a saída mais provável entre as que avançam, e a chance de cada passo é a de o item avançar (até
    então mostrava só a melhor saída: num anel, "3,8%" numa Transmutation que avançava em 19% das vezes); o passo que
-   pode tirar um alvo mostra o risco. Quando a conta cai numa situação que não previu, segue a receita por vaga. O
+   pode tirar um alvo mostra o risco. Desde 11/12/2026 cada passo diz o objetivo ("Para pôr: ..."), a chance por uso e
+   os usos em média (ou "dá certo sempre"); cada "se sair diferente" diz a situação do item e o que fazer ("Faça:
+   ..."); a saída que joga fora um item com alvo vem em vermelho, com todas as letras ("Jogue o item fora e recomece
+   numa base nova... O que já estava nele se perde"); e, acima de 200 passos em média, a tela avisa que o caminho é
+   longo e aponta a aba Receitas. Quando a conta cai numa situação que não previu, segue a receita por vaga. O
    app acha a estratégia pela equação de Bellman sobre a
 
    situação simplificada do item (raridade, cada alvo ausente, bom ou fraco, quantos modificadores a mais de cada lado,

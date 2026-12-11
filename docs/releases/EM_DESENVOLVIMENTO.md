@@ -66,6 +66,12 @@ Exalted. O plano e as medições: [../PLANO_CORRECAO_CRAFT.md](../PLANO_CORRECAO
   fecha em 32% dos crafts e para nos outros.
 - **Fracturing Orb com a regra da 1.0** (11/12/2026): na bancada, ele pede 4 modificadores que possam ser fraturados,
   e o profanado não pode. Antes bastavam 4 modificadores quaisquer.
+- **Textos do Planejador reescritos** (11/12/2026), a pedido do mantenedor: estavam confusos sobre o que fazer e para
+  que servia cada passo. Na receita aberta, cada passo ganhou uma frase com o objetivo ("Para pôr: ...", "Tenta um
+  alvo que falta: ..."), e o resumo diz primeiro o que acontece ("Chega ao item em 17 de cada 100 crafts. Nos outros
+  83 ela para no meio...") e o que fazer quando ela para. No melhor caminho, cada "se" diz o que fazer, jogar fora um
+  item com alvo vem em vermelho e com todas as letras, e o caminho de mais de 200 passos em média ganha um aviso.
+  Saíram os plurais errados ("1 usos", "1 passos").
 
 Nada disto foi usado dentro do jogo. Do plano faltam a revelação pelos pesos, o Fracturing na receita e a reimportação
 dos dados da 1.0 (em 11/12/2026, antes de o jogo abrir, o PoE2DB ainda tinha as tabelas antigas). Os presságios de

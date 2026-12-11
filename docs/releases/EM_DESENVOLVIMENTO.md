@@ -59,8 +59,17 @@ Exalted. O plano e as medições: [../PLANO_CORRECAO_CRAFT.md](../PLANO_CORRECAO
 - **Na bancada**, com um material na mão que tira modificador, cada modificador que pode sair leva o selo "pode sair ·
   1 em N" (ou "vai sair"), já com os presságios ativos, como o jogo mostra antes de gastar a moeda.
 
-Nada disto foi usado dentro do jogo. Falta a Fase 2 do plano, que espera o patch 1.0 (a revelação pelos pesos, os
-presságios de Coronation e de Crystallisation, o Fracturing).
+- **Omen of Sinistral e Dextral Crystallisation** (11/12/2026): a Perfect Essence, a essência corrompida e o Alloy
+  tiram só do lado do presságio. Eles entram na bancada, nas Chances e no Planejador, marcados de fábrica (cerca de 1
+  Divine no poe.ninja do Standard). Na receita por vaga, a troca deixa de arriscar o alvo que já está do outro lado:
+  num anel com mana percentual (só da Perfect Essence) e uma resistência, ela passa a fechar sempre; sem o presságio,
+  fecha em 32% dos crafts e para nos outros.
+- **Fracturing Orb com a regra da 1.0** (11/12/2026): na bancada, ele pede 4 modificadores que possam ser fraturados,
+  e o profanado não pode. Antes bastavam 4 modificadores quaisquer.
+
+Nada disto foi usado dentro do jogo. Do plano faltam a revelação pelos pesos, o Fracturing na receita e a reimportação
+dos dados da 1.0 (em 11/12/2026, antes de o jogo abrir, o PoE2DB ainda tinha as tabelas antigas). Os presságios de
+Coronation, que o plano previa, não entram: não se conseguem desde a 0.3.0.
 
 ## Por dentro (para quem contribui): a compilação sem aviso do LuaJIT
 

@@ -31,7 +31,8 @@ próprio, listado em "Onde está cada coisa".
    ignorados), na 0.9.10, com a Minha build arrumada, 1.684 (4 ignorados), e na 0.9.11, com os overlays
    arrastados pelo cabeçalho e a Regex nas Ferramentas, 1.703 (4 ignorados) e o clippy limpo. Ainda em 10/12/2026, sem
    versão, com o Planejador de Craft sem aposta: 1.715 passando (4 ignorados) e o clippy limpo, no Windows; em
-   11/12/2026, junto com o Entra e Sai do Comparar, 1.717 (4 ignorados) e o clippy limpo.
+   11/12/2026, junto com o Entra e Sai do Comparar, 1.717 (4 ignorados) e o clippy limpo; no mesmo dia, com os
+   presságios de Crystallisation e a regra da 1.0 do Fracturing, 1.722 (4 ignorados) e o clippy limpo.
    **No GitHub, em 06/12/2026:** os workflows "Linux" e "Windows" passaram no `main` (clippy, testes e os pacotes; a
    primeira vez da camada do Windows compilada e testada num Linux, e a primeira do `windows.yml`), e de novo na tag
    `v0.9.0`.
@@ -86,9 +87,12 @@ próprio, listado em "Onde está cada coisa".
   Annulment ao acaso, a ordem por "não perder alvo" antes dos passos e o melhor caminho em dois níveis (poupando o
   item e mais rápido). Com os materiais de fábrica a receita por vaga costuma parar com um alvo a menos e apontar o
   Omen of Light, que começa desmarcado por ser caro (cerca de 69 Divine no Standard em 10/12/2026); com ele marcado,
-  o anel e o arco de três alvos fecham sempre. **Falta a Fase 2**, que espera o patch 1.0: a revelação pelos pesos, os
-  presságios de Coronation e de Crystallisation e o Fracturing. Das decisões da seção 8 do plano, a do Omen of Light
-  (desmarcado) foi confirmada pelo mantenedor em 11/12/2026; as outras entraram pelo recomendado (seção 11.5).
+  o anel e o arco de três alvos fecham sempre. **Em 11/12/2026 entrou parte da Fase 2:** os presságios de
+  Crystallisation (a Perfect Essence e o Alloy tiram só de um lado; marcados de fábrica) e a regra da 1.0 do Fracturing
+  na bancada (seção 11.6 do plano). **Faltam** a revelação pelos pesos, o Fracturing na receita e a reimportação dos
+  dados da 1.0. Os presságios de Coronation ficaram de fora: não se conseguem desde a 0.3.0. Das decisões da seção 8
+  do plano, a do Omen of Light (desmarcado) foi confirmada pelo mantenedor em 11/12/2026; as outras entraram pelo
+  recomendado (seção 11.5).
 
 **Decididas em 07/12/2026:** o suporte da Ajuda aponta para o GitHub do projeto (feito); "Soquetes" virou o
 nome do jogo, "Encaixes" (`{game:sockets}`); o `Ctrl+D` fica como está; o "Preço máximo" da busca de upgrade fica; o

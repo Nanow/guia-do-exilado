@@ -383,10 +383,10 @@ fn hand<'a>(state: &'a State, bench: &Bench, theme: Theme, dict: Dictionary, vie
     // Os presságios ativos ficam à vista aqui, cada um com o x para tirar, e o atalho para a aba continua no fim, para
     // pôr mais um (Greater + Dextral Exaltation, por exemplo). Com um material na mão, o presságio de outra moeda fica
     // apagado: continua ativo, esperando a moeda dele, como no jogo.
-    let action = state.selected_material().map(|mat| mat.action);
+    let hand = state.selected_material();
     let mut extras = Row::new().spacing(theme.px(8.0)).align_y(iced::Alignment::Center);
     for omen in state.omens() {
-        let waiting = action.is_some_and(|action| !omen.applies_to(action));
+        let waiting = hand.as_ref().is_some_and(|mat| !omen.applies_to_mat(mat));
         let ink = if waiting { tk::TEXT_2 } else { tk::FORGE_TEXT };
         let face = Row::new()
             .spacing(theme.px(6.0))

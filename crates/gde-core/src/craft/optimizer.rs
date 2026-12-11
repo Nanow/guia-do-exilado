@@ -164,7 +164,9 @@ enum Kind {
     Light,
     Chaos(Option<Side>),
     Essence(usize),
-    Perfect(usize),
+    /// A Perfect Essence ou o Alloy do alvo; com o lado, o Omen of Sinistral ou Dextral Crystallisation: a troca tira só
+    /// dali.
+    Perfect(usize, Option<Side>),
     /// Exalted com o Omen of Homogenising Exaltation (e o presságio do lado, quando há um).
     ExaltHomo(Option<Side>),
     /// O osso, com a revelação logo depois: o lado (Necromancy), o piso do osso, o presságio do lorde e o Omen of Abyssal
@@ -814,9 +816,15 @@ impl<'p> Model<'p> {
                 t.creation = 1 + e as u8;
                 vec![(t, 1.0)]
             }
-            Kind::Perfect(p) if raridade == Rarity::Rare && s.creation == 0 && s.tgt[p] == ABSENT => {
+            Kind::Perfect(p, pressagio) if raridade == Rarity::Rare && s.creation == 0 && s.tgt[p] == ABSENT => {
                 let lado = self.sides[p];
-                let de = (!lado_livre(lado)).then_some(lado);
+                let de = match pressagio {
+                    // Com o lado do alvo cheio: o presságio desse lado é a troca sem presságio, e o do outro lado tira
+                    // de lá sem abrir vaga para o modificador garantido.
+                    Some(_) if !lado_livre(lado) => return None,
+                    Some(de) => Some(de),
+                    None => (!lado_livre(lado)).then_some(lado),
+                };
                 let tiradas = self.remove(*s, de);
                 if tiradas.is_empty() {
                     return None;
@@ -1012,7 +1020,9 @@ fn build_actions(plan: &Plan, tiers: &[MatTier]) -> (Vec<ActionDef>, f64) {
             poe(Kind::Essence(i), mat, Vec::new());
         }
         if let Some(mat) = plan.pick_essence(&fontes.perfect) {
-            poe(Kind::Perfect(i), mat, Vec::new());
+            poe(Kind::Perfect(i, None), mat.clone(), Vec::new());
+            poe(Kind::Perfect(i, Some(Side::Prefix)), mat.clone(), vec![omen("om-sin-crys")]);
+            poe(Kind::Perfect(i, Some(Side::Suffix)), mat, vec![omen("om-dex-crys")]);
         }
     }
     // Os ossos marcados: um sem piso (o Gnawed até o iLvl 64, senão o Preserved) e o Ancient (piso 40), com ou sem o
@@ -1933,7 +1943,8 @@ mod testes {
     }
 
     fn tipo(data: &craft::CraftClassData, fam: &str) -> String {
-        craft::mod_type(data.mods.iter().find(|row| row.fam == fam && row.w > 0.0).expect("família")).into_owned()
+        let linhas = data.mods.iter().filter(|row| row.w > 0.0).chain(&data.essences);
+        craft::mod_type(linhas.into_iter().find(|row| row.fam == fam).expect("família")).into_owned()
     }
 
     fn rapido() -> OptOpts {
@@ -2281,8 +2292,12 @@ mod testes {
         assert!(melhor.gap().expect("os dois") < 0.3, "calculado {:?}, medido {:?}", melhor.calculated_moves(), medido.moves);
     }
     fn anel(off: &[&str]) -> Plan {
+        anel_de(&["IncreasedLife", "ColdResistance", "LightningResistance"], off)
+    }
+
+    fn anel_de(familias: &[&str], off: &[&str]) -> Plan {
         let data = craft::class_data("Rings").expect("anel");
-        let alvos = ["IncreasedLife", "ColdResistance", "LightningResistance"].iter().map(|f| Target::new(tipo(&data, f), None)).collect();
+        let alvos = familias.iter().map(|f| Target::new(tipo(&data, f), None)).collect();
         let item = bench::fresh(&data, "Ruby Ring", 82);
         Plan::new(data, item, alvos, precos(None)).with_off(off.iter().copied())
     }
@@ -2356,5 +2371,31 @@ mod testes {
         // Sem profanado que não serve, o presságio não tem o que tirar.
         com_lixo.dese = 0;
         assert!(model.outcomes(&com_lixo, luz).is_none());
+    }
+    /// A Perfect Essence com o Omen of Sinistral ou Dextral Crystallisation tira só do lado do presságio: o alvo que
+    /// está do outro lado não corre risco. Sem o presságio, ele pode sair.
+    #[test]
+    fn o_crystallisation_tira_so_do_lado_dele() {
+        // O mana percentual do anel só vem da Perfect Essence; a resistência, das moedas.
+        let plan = anel_de(&["MaximumManaIncreasePercent", "ColdResistance"], &crate::craft::plan::DEFAULT_OFF);
+        let model = Model::new(&plan, &[MatTier::Normal]);
+        let com = model.actions.iter().find(|a| matches!(a.kind, Kind::Perfect(_, Some(_)))).expect("a troca com o presságio");
+        let Kind::Perfect(p, Some(de)) = com.kind else { unreachable!("filtrado acima") };
+        assert!(com.omens.iter().any(|o| o.id == "om-sin-crys" || o.id == "om-dex-crys"), "{:?}", com.omens);
+        let sem = model.actions.iter().find(|a| a.kind == Kind::Perfect(p, None)).expect("a troca sem presságio");
+        let guardado = (0..model.n).find(|&i| i != p && model.sides[i] != de).expect("um alvo do outro lado");
+        let mut s = model.fresh_state();
+        s.rarity = rarity_code(Rarity::Rare);
+        s.tgt[guardado] = GOOD;
+        s.junk = [1, 1];
+        let (saidas, _) = model.outcomes(&s, com).expect("a troca serve");
+        assert_eq!(saidas.len(), 1, "{saidas:?}");
+        let depois = saidas[0].0;
+        assert_eq!((depois.tgt[guardado], depois.tgt[p], depois.junk[side_index(de)]), (GOOD, GOOD, 0), "{depois:?}");
+        let (saidas, _) = model.outcomes(&s, sem).expect("a troca serve");
+        assert!(saidas.iter().any(|(t, _)| t.tgt[guardado] == ABSENT), "sem o presságio o alvo pode sair: {saidas:?}");
+        // Sem lixo do lado do presságio (e sem alvo solto ali), ele não tem o que tirar.
+        s.junk[side_index(de)] = 0;
+        assert!(model.outcomes(&s, com).is_none());
     }
 }

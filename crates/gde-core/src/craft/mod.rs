@@ -347,11 +347,13 @@ impl Effect {
     }
 }
 
-/// Em que ação o presságio pode ser usado. `Reveal` é ao revelar profanados.
+/// Em que ação o presságio pode ser usado. `Reveal` é ao revelar profanados; `Swap`, na essência que troca um
+/// modificador (Perfect, corrompida ou Alloy), e não na essência comum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OmenAction {
     On(Action),
     Reveal,
+    Swap,
 }
 
 /// Um presságio.
@@ -367,6 +369,16 @@ impl Omen {
     /// O presságio age quando se usa um material desta ação.
     pub fn applies_to(&self, action: Action) -> bool {
         self.actions.contains(&OmenAction::On(action))
+    }
+
+    /// O presságio age quando se usa este material: os da ação dele e, na essência que troca um modificador (Perfect,
+    /// corrompida ou Alloy), os de Crystallisation. Na essência comum eles continuam na mão, sem ser gastos.
+    pub fn applies_to_mat(&self, mat: &Material) -> bool {
+        self.actions.iter().any(|acao| match acao {
+            OmenAction::On(action) => *action == mat.action,
+            OmenAction::Swap => mat.action == Action::Essence && mat.row.as_ref().is_some_and(|row| swaps(mat, row)),
+            OmenAction::Reveal => false,
+        })
     }
 
     /// Os dois, ativos para a mesma moeda, formam uma combinação inválida: o jogo não deixa usar a moeda.
@@ -413,6 +425,12 @@ pub fn toggle_omen(active: &mut Vec<&'static str>, id: &str) {
 /// Os presságios ativos que valem para esta ação: só eles agem e são gastos; os outros continuam na mão.
 pub fn omens_for_action<'o>(omens: &[&'o Omen], action: Action) -> Vec<&'o Omen> {
     omens.iter().copied().filter(|pressagio| pressagio.applies_to(action)).collect()
+}
+
+/// Os presságios ativos que valem para este material ([`Omen::applies_to_mat`]): é o que [`apply`] usa e o que a
+/// bancada gasta.
+pub fn omens_for<'o>(omens: &[&'o Omen], mat: &Material) -> Vec<&'o Omen> {
+    omens.iter().copied().filter(|pressagio| pressagio.applies_to_mat(mat)).collect()
 }
 
 /// Os presságios ativos, pelos ids (os que não existem ficam de fora).
@@ -539,6 +557,8 @@ pub const OMENS: &[Omen] = &[
     Omen { id: "om-gr-ann", name: "Omen of Greater Annulment", effect: Effect::Greater, actions: &[OmenAction::On(Action::Annul)] },
     Omen { id: "om-light", name: "Omen of Light", effect: Effect::Light, actions: &[OmenAction::On(Action::Annul)] },
     Omen { id: "om-homo", name: "Omen of Homogenising Exaltation", effect: Effect::Homogenising, actions: &[OmenAction::On(Action::Exalt)] },
+    Omen { id: "om-sin-crys", name: "Omen of Sinistral Crystallisation", effect: Effect::Sinistral, actions: &[OmenAction::Swap] },
+    Omen { id: "om-dex-crys", name: "Omen of Dextral Crystallisation", effect: Effect::Dextral, actions: &[OmenAction::Swap] },
     Omen { id: "om-sin-necro", name: "Omen of Sinistral Necromancy", effect: Effect::Sinistral, actions: &[OmenAction::On(Action::Desecrate)] },
     Omen { id: "om-dex-necro", name: "Omen of Dextral Necromancy", effect: Effect::Dextral, actions: &[OmenAction::On(Action::Desecrate)] },
     Omen { id: "om-putre", name: "Omen of Putrefaction", effect: Effect::Putrefaction, actions: &[OmenAction::On(Action::Desecrate)] },
@@ -1352,17 +1372,17 @@ pub fn removable(item: &CraftItem, side: Option<Side>, lowest: bool, only_desecr
 
 /// O que `mat` pode tirar do item com os presságios ativos (as posições em `item.mods`), cada um com a mesma chance:
 /// o Chaos (com o lado do Erasure e o Whittling), o Annulment (com o lado e o Omen of Light) e a essência que troca
-/// (Perfect, corrompida ou Alloy: do lado do modificador garantido quando ele está cheio). Vazio para o material que
-/// não tira nada. Não diz se o material serve agora: isso é do [`why_not`].
+/// (Perfect, corrompida ou Alloy: do lado do Crystallisation ativo; sem ele, do lado do modificador garantido quando
+/// ele está cheio). Vazio para o material que não tira nada. Não diz se o material serve agora: isso é do [`why_not`].
 pub fn removal_candidates(item: &CraftItem, mat: &Material, omens: &[&Omen]) -> Vec<usize> {
-    let omens = omens_for_action(omens, mat.action);
+    let omens = omens_for(omens, mat);
     let side = side_of(&omens);
     match mat.action {
         Action::Chaos => removable(item, side, has_effect(&omens, Effect::Whittling), false),
         Action::Annul => removable(item, side, false, has_effect(&omens, Effect::Light)),
         Action::Essence => match &mat.row {
             Some(row) if swaps(mat, row) => {
-                let de = (!slot_open(item, row.gen, item.rarity)).then_some(row.gen);
+                let de = side.or_else(|| (!slot_open(item, row.gen, item.rarity)).then_some(row.gen));
                 removable(item, de, false, false)
             }
             _ => Vec::new(),
@@ -1390,6 +1410,19 @@ fn remove_one(
     }
     let escolhido = candidatos[(rnd() * candidatos.len() as f64).floor() as usize];
     Some(item.mods.remove(escolhido))
+}
+
+/// Os modificadores (as posições em `item.mods`) que o Fracturing Orb pode travar, cada um com a mesma chance: todos
+/// menos os profanados, revelados ou não. É a regra do patch 1.0 (as notas da 1.0.0 no PoE2DB): o item precisa de
+/// quatro modificadores que possam ser fraturados (antes, quatro modificadores quaisquer), e o profanado passa a dizer
+/// que não pode ser fraturado. As notas não citam outra exceção.
+pub fn fracturable(item: &CraftItem) -> Vec<usize> {
+    item.mods
+        .iter()
+        .enumerate()
+        .filter(|(_, modificador)| modificador.src != ModSource::Desecrated)
+        .map(|(posicao, _)| posicao)
+        .collect()
 }
 
 /// O lado que os presságios pedem (Sinistral = prefixo, Dextral = sufixo), se algum pede.
@@ -1445,7 +1478,7 @@ pub fn why_not(
 
 /// Usa o material no item, com os presságios ativos. Devolve uma cópia nova; o original não muda.
 ///
-/// Valem só os presságios desta moeda ([`omens_for_action`]); os de outra moeda são ignorados (no jogo, ficam
+/// Valem só os presságios deste material ([`omens_for`]); os de outra moeda são ignorados (no jogo, ficam
 /// ativos esperando a moeda deles). Os efeitos se somam (Greater + Dextral Exaltation = dois sufixos), e uma
 /// combinação inválida ([`Omen::conflicts_with`]) recusa o uso.
 pub fn apply(
@@ -1455,7 +1488,7 @@ pub fn apply(
     omens: &[&Omen],
     rnd: &mut dyn FnMut() -> f64,
 ) -> ApplyResult {
-    let omens = omens_for_action(omens, mat.action);
+    let omens = omens_for(omens, mat);
     let omens = omens.as_slice();
     let invalida = omens
         .iter()
@@ -1622,21 +1655,12 @@ pub fn apply(
             };
         }
         Action::Fracture => {
-            if src.rarity != Rarity::Rare || src.mods.len() < 4 {
+            let candidatos = fracturable(src);
+            if src.rarity != Rarity::Rare || candidatos.len() < 4 {
                 return fail("craft.err.fractureNeed4");
             }
             if src.mods.iter().any(|modificador| modificador.fractured) {
                 return fail("craft.err.alreadyFractured");
-            }
-            let candidatos: Vec<usize> = item
-                .mods
-                .iter()
-                .enumerate()
-                .filter(|(_, modificador)| !modificador.unrevealed)
-                .map(|(posicao, _)| posicao)
-                .collect();
-            if candidatos.is_empty() {
-                return fail("craft.err.noRemovable");
             }
             let escolhido = candidatos[(rnd() * candidatos.len() as f64).floor() as usize];
             item.mods[escolhido].fractured = true;
@@ -1826,14 +1850,13 @@ pub fn apply(
                 return fail_n("craft.err.ilvlLow", row.lvl);
             }
             if perfect {
-                // Se o lado do modificador garantido está cheio, a remoção sai desse lado.
-                let de = if slot_open(&item, row.gen, item.rarity) {
-                    None
-                } else {
-                    Some(row.gen)
-                };
+                // Com o Omen of Sinistral ou Dextral Crystallisation, a remoção sai só do lado dele (o texto do jogo no
+                // PoE2DB; as notas da 1.0 dizem que vale também com Alloys). Sem presságio, se o lado do modificador
+                // garantido está cheio, a remoção sai desse lado. Com o presságio do outro lado e o lado do garantido
+                // cheio, a essência não cabe: a bancada recusa (não conferido no jogo).
+                let de = side.or_else(|| (!slot_open(&item, row.gen, item.rarity)).then_some(row.gen));
                 let Some(saiu) = remove_one(&mut item, rnd, de, false, false) else {
-                    return fail("craft.err.noRemovable");
+                    return fail(if side.is_some() { "craft.err.noSideMods" } else { "craft.err.noRemovable" });
                 };
                 removed.push(saiu);
             } else {
@@ -3528,6 +3551,91 @@ mod testes {
                 assert!(!travado.unrevealed, "não dá para fraturar o que não foi revelado");
             }
         }
+    }
+
+    /// A regra da 1.0: o Fracturing Orb pede quatro modificadores que possam ser fraturados, e o profanado não pode.
+    #[test]
+    fn a_fratura_pede_quatro_que_possam_ser_fraturados() {
+        let data = arco();
+        let mut rnd = lcg();
+        let raro = usar(&novo_item(&data), &data, moeda("alchemy"), &[], &mut rnd);
+        assert_eq!(raro.mods.len(), 4);
+        // Um dos quatro é profanado: sobram três que podem ser fraturados, e a moeda não serve.
+        let mut com_profanado = raro.clone();
+        com_profanado.mods[0].src = ModSource::Desecrated;
+        assert_eq!(fracturable(&com_profanado), [1, 2, 3]);
+        assert_eq!(apply(&com_profanado, &data, moeda("fracture"), &[], &mut rnd).key(), Some("craft.err.fractureNeed4"));
+        // Com mais um modificador comum são quatro, e a fratura nunca cai no profanado.
+        let cinco = usar(&com_profanado, &data, moeda("exalt"), &[], &mut rnd);
+        let profanado = cinco.mods[0].uid;
+        for _ in 0..30 {
+            let item = usar(&cinco, &data, moeda("fracture"), &[], &mut rnd);
+            let travado = item.mods.iter().find(|modificador| modificador.fractured).expect("fraturou algo");
+            assert_ne!(travado.uid, profanado, "o profanado não pode ser fraturado");
+        }
+    }
+
+    /// O Omen of Sinistral ou Dextral Crystallisation: a Perfect Essence e o Alloy tiram só do lado dele. Os dois juntos
+    /// são combinação inválida, sem modificador daquele lado a bancada recusa, e na essência comum o presságio não age
+    /// (continua na mão).
+    #[test]
+    fn o_crystallisation_escolhe_o_lado_da_troca() {
+        let data = arco();
+        let mut rnd = lcg();
+        let (sinistral, dextral) = (omen("om-sin-crys").expect("o presságio existe"), omen("om-dex-crys").expect("o presságio existe"));
+        assert!(sinistral.conflicts_with(dextral));
+        // Um raro com dois de cada lado: qualquer essência cabe, de onde quer que saia o modificador.
+        let raro = (0..200)
+            .map(|_| usar(&novo_item(&data), &data, moeda("alchemy"), &[], &mut rnd))
+            .find(|item| do_lado(item, Side::Prefix) == 2)
+            .expect("um raro com dois prefixos e dois sufixos");
+        let livre = |item: &CraftItem, material: &Material| {
+            material.row.as_ref().is_some_and(|linha| linha.lvl <= item.ilvl && !item.mods.iter().any(|m| m.row.fam == linha.fam))
+        };
+        let perfeita = essence_materials(&data)
+            .into_iter()
+            .find(|material| material.tier == MatTier::Perfect && livre(&raro, material))
+            .expect("o arco tem Perfect que serve");
+        let alloy = alloy_materials(&data).into_iter().find(|material| livre(&raro, material)).expect("o arco tem alloy que serve");
+        for material in [&perfeita, &alloy] {
+            for (pressagio, lado) in [(sinistral, Side::Prefix), (dextral, Side::Suffix)] {
+                assert!(pressagio.applies_to_mat(material), "{}", material.name);
+                let saem = removal_candidates(&raro, material, &[pressagio]);
+                assert_eq!(saem.len(), 2, "{}", material.name);
+                assert!(saem.iter().all(|&k| raro.mods[k].row.gen == lado), "{}", material.name);
+                for _ in 0..10 {
+                    match apply(&raro, &data, material, &[pressagio], &mut rnd) {
+                        ApplyResult::Ok { removed, .. } => assert_eq!(removed.iter().map(|m| m.row.gen).collect::<Vec<_>>(), [lado]),
+                        ApplyResult::Err(erro) => panic!("{} falhou: {}", material.name, erro.key),
+                    }
+                }
+            }
+            assert_eq!(apply(&raro, &data, material, &[sinistral, dextral], &mut rnd).key(), Some("craft.err.omenCombo"));
+            // Sem sufixo no item, o Dextral não tem o que tirar.
+            let mut so_prefixos = raro.clone();
+            so_prefixos.mods.retain(|m| m.row.gen == Side::Prefix);
+            assert_eq!(apply(&so_prefixos, &data, material, &[dextral], &mut rnd).key(), Some("craft.err.noSideMods"));
+        }
+        // Com o lado do modificador garantido cheio e o presságio do outro lado, a essência não cabe.
+        let cheio = usar(&novo_item(&data), &data, moeda("alchemy"), &[omen("om-sin-alch").expect("existe")], &mut rnd);
+        assert_eq!(do_lado(&cheio, Side::Prefix), 3);
+        let de_prefixo = essence_materials(&data)
+            .into_iter()
+            .find(|m| m.tier == MatTier::Perfect && livre(&cheio, m) && m.row.as_ref().is_some_and(|linha| linha.gen == Side::Prefix))
+            .expect("uma Perfect de prefixo");
+        assert_eq!(apply(&cheio, &data, &de_prefixo, &[dextral], &mut rnd).key(), Some("craft.err.noPrefix"));
+        match apply(&cheio, &data, &de_prefixo, &[], &mut rnd) {
+            ApplyResult::Ok { removed, .. } => assert_eq!(removed[0].row.gen, Side::Prefix, "sem presságio, sai do lado cheio"),
+            ApplyResult::Err(erro) => panic!("sem presságio falhou: {}", erro.key),
+        }
+        // A essência comum sobe a raridade e não tira nada: o presságio fica na mão.
+        let comum = essence_materials(&data)
+            .into_iter()
+            .find(|m| !matches!(m.tier, MatTier::Perfect | MatTier::Corrupted) && m.row.as_ref().is_some_and(|linha| !linha.removes))
+            .expect("uma essência comum");
+        assert!(!sinistral.applies_to_mat(&comum));
+        assert!(omens_for(&[sinistral, dextral], &comum).is_empty());
+        assert_eq!(ids(&omens_for(&[sinistral, omen("om-whit").expect("existe")], &perfeita)), ["om-sin-crys"]);
     }
 
     // ── contas e textos ──

@@ -2,7 +2,7 @@
 //!
 //! Cada alvo precisa de uma **fonte**: o passo que o põe no item. As fontes seguras são poucas, e cada uma serve a um
 //! alvo só: uma do item mágico (Transmutation até sair; não saiu, Annulment), uma da vaga de criação (essência, Perfect
-//! Essence ou Alloy), uma da profanação (osso, escolhe entre três; não veio, Omen of Light + Annulment) e uma de cada
+//! Essence ou Alloy; com o Omen of Sinistral ou Dextral Crystallisation, a troca tira só do lado dele), uma da profanação (osso, escolhe entre três; não veio, Omen of Light + Annulment) e uma de cada
 //! lado que ainda não tem alvo (Exalted do lado; errou, desfaz sem arriscar). O resto é tentativa.
 //!
 //! A receita decide de onde vem cada alvo ([`SlotPolicy::split`]), segue a ordem que as regras do jogo impõem e, em
@@ -27,6 +27,14 @@ const fn ix(side: Side) -> usize {
     match side {
         Side::Prefix => 0,
         Side::Suffix => 1,
+    }
+}
+
+/// O Crystallisation de um lado: a Perfect Essence ou o Alloy só tira modificador dali.
+const fn crys_id(side: Side) -> &'static str {
+    match side {
+        Side::Prefix => "om-sin-crys",
+        Side::Suffix => "om-dex-crys",
     }
 }
 
@@ -172,6 +180,8 @@ struct Kit {
     exalt_side: [bool; 2],
     erasure: [bool; 2],
     necro: [bool; 2],
+    /// O Crystallisation de cada lado: a Perfect Essence ou o Alloy só tira modificador dali.
+    crys: [bool; 2],
     whittling: bool,
     light: bool,
     echoes: bool,
@@ -198,6 +208,7 @@ impl Kit {
             exalt_side: [omen_ok("om-sin-exal"), omen_ok("om-dex-exal")],
             erasure: [omen_ok("om-sin-eras"), omen_ok("om-dex-eras")],
             necro: [omen_ok("om-sin-necro"), omen_ok("om-dex-necro")],
+            crys: [omen_ok("om-sin-crys"), omen_ok("om-dex-crys")],
             whittling: omen_ok("om-whit"),
             light: omen_ok("om-light"),
             echoes: omen_ok(ECHOES),
@@ -390,7 +401,9 @@ impl<'p> SlotPolicy<'p> {
                 let s = ix(self.side(i));
                 if rarity != Rarity::Rare && self.kit.essence[i].is_some() {
                     opcoes.push(Some((i, false)));
-                } else if self.kit.perfect[i].is_some() && (rarity != Rarity::Rare || look.kept_loose == 0 || look.kept_side[s] == 0) {
+                } else if self.kit.perfect[i].is_some()
+                    && (rarity != Rarity::Rare || look.kept_loose == 0 || look.kept_side[s] == 0 || self.crys_from_other(look, self.side(i)))
+                {
                     opcoes.push(Some((i, true)));
                 }
             }
@@ -432,16 +445,20 @@ impl<'p> SlotPolicy<'p> {
     }
 
     /// O que o item mágico aceita: os alvos de moeda cuja chegada **diminui** o que fica sem fonte segura. Vazio quando
-    /// tudo já tem fonte, ou quando a vaga de criação é de uma Perfect Essence ou de um Alloy (que só são seguros com o
-    /// item sem alvo nenhum).
+    /// tudo já tem fonte. Com a vaga de criação numa Perfect Essence ou num Alloy, que tiram um modificador, só entra o
+    /// alvo que deixa sem alvo um lado com o Crystallisation marcado: a troca tira dali, sem arriscar o que veio. Sem o
+    /// presságio, nenhum.
     fn fishing(&self) -> Vec<usize> {
         let vazio = Look::empty(self.n());
         let base = self.split(&vazio, Rarity::Normal);
-        if base.uncovered <= 0 || base.creation.is_some_and(|(_, troca)| troca) {
+        let troca = base.creation.filter(|&(_, troca)| troca).map(|(i, _)| i);
+        if base.uncovered <= 0 || (troca.is_some() && !self.kit.crys.contains(&true)) {
             return Vec::new();
         }
+        let lado_livre = |f: usize| SIDES.iter().any(|&de| self.kit.crys[ix(de)] && de != self.side(f));
         (0..self.n())
             .filter(|&f| self.plan.sources[f].currency)
+            .filter(|&f| troca.is_none_or(|i| f != i && lado_livre(f)))
             .filter(|&f| {
                 let mut com = vazio.clone();
                 let s = ix(self.side(f));
@@ -528,6 +545,46 @@ impl<'p> SlotPolicy<'p> {
         }
         // Só lixo no item todo: pode sair o do outro lado, o que não tira nada de ninguém.
         (so_lixo(&todos) && look.junk[ix(side)] > 0).then(Vec::new)
+    }
+
+    /// O Crystallisation do outro lado serve à troca de um alvo do lado `side`: está marcado, o outro lado não tem alvo
+    /// (só lixo pode sair dali) e o lado do alvo tem vaga para o modificador garantido.
+    fn crys_from_other(&self, look: &Look, side: Side) -> bool {
+        let outro = side.other();
+        self.kit.crys[ix(outro)] && look.kept_side[ix(outro)] == 0 && Self::free(look)[ix(side)] > 0
+    }
+
+    /// Os presságios com que a Perfect Essence ou o Alloy do alvo troca só lixo: nenhum, quando tudo o que pode sair não
+    /// serve; senão, o Crystallisation marcado de um lado em que só lixo pode sair, com vaga para o modificador
+    /// garantido. `None` quando não há como sem arriscar alvo.
+    fn safe_perfect(&self, item: &CraftItem, look: &Look, target: usize) -> Option<Vec<&'static Omen>> {
+        let mat = self.kit.perfect[target].as_ref()?;
+        let so_lixo = |omens: &[&'static Omen]| {
+            let saem = craft::removal_candidates(item, mat, omens);
+            !saem.is_empty() && saem.iter().all(|&k| !look.kept_mod[k])
+        };
+        if so_lixo(&[]) {
+            return Some(Vec::new());
+        }
+        let lado = self.side(target);
+        // O lado do alvo primeiro: a troca abre ali mesmo a vaga dele.
+        [lado, lado.other()].into_iter().find_map(|de| {
+            let omen = craft::omen(crys_id(de)).filter(|_| self.kit.crys[ix(de)])?;
+            ((de == lado || Self::free(look)[ix(lado)] > 0) && so_lixo(&[omen])).then(|| vec![omen])
+        })
+    }
+
+    /// O lado a encher de lixo para a troca garantida tirar dali: com o Crystallisation marcado, um lado sem alvo e sem
+    /// lixo (um só basta: o presságio tira dele); sem o presságio, o lado do alvo, até encher.
+    fn fill_side(&self, look: &Look, target: usize) -> Option<Side> {
+        let free = Self::free(look);
+        let lado = self.side(target);
+        let pode = |de: Side| look.kept_side[ix(de)] == 0 && free[ix(de)] > 0 && self.can_aim(look, de);
+        let com_pressagio = |de: &Side| {
+            let de = *de;
+            self.kit.crys[ix(de)] && look.junk[ix(de)] == 0 && pode(de) && (de == lado || free[ix(lado)] > 0)
+        };
+        [lado, lado.other()].into_iter().find(com_pressagio).or_else(|| pode(lado).then_some(lado))
     }
 
     /// Os presságios do Chaos que troca um lixo do lado sem arriscar alvo: sozinho, com o Erasure do lado, com o
@@ -659,15 +716,14 @@ impl<'p> SlotPolicy<'p> {
         if look.dese == Dese::Junk && self.kit.light {
             return Move::Light;
         }
-        // A Perfect Essence ou o Alloy: quando tudo o que pode sair é lixo; senão, enche o lado dele de lixo antes.
+        // A Perfect Essence ou o Alloy: quando tudo o que pode sair é lixo (com o Crystallisation, o que pode sair do
+        // lado dele); senão, põe lixo no lado de onde a troca vai tirar.
         if let Some((i, true)) = self.split(look, Rarity::Rare).creation {
-            if let Some(mat) = &self.kit.perfect[i] {
-                let lado = self.side(i);
-                let saem = craft::removal_candidates(item, mat, &[]);
-                if !saem.is_empty() && saem.iter().all(|&k| !look.kept_mod[k]) {
+            if self.kit.perfect[i].is_some() {
+                if self.safe_perfect(item, look, i).is_some() {
                     return Move::Perfect(i);
                 }
-                if look.kept_side[ix(lado)] == 0 && free[ix(lado)] > 0 && self.can_aim(look, lado) {
+                if let Some(lado) = self.fill_side(look, i) {
                     return Move::Fill(lado);
                 }
             }
@@ -748,7 +804,10 @@ impl<'p> SlotPolicy<'p> {
             Move::Essence(i) => self.kit.essence[*i].as_ref().map_or(Next::Stuck, |mat| Next::Use(mat, Vec::new())),
             Move::Regal => Next::Use(self.version("regal", item, &[], &todos), Vec::new()),
             Move::Light => Next::Use(moeda("annul"), craft::omen("om-light").into_iter().collect()),
-            Move::Perfect(i) => self.kit.perfect[*i].as_ref().map_or(Next::Stuck, |mat| Next::Use(mat, Vec::new())),
+            Move::Perfect(i) => match (&self.kit.perfect[*i], self.safe_perfect(item, look, *i)) {
+                (Some(mat), Some(omens)) => Next::Use(mat, omens),
+                _ => Next::Stuck,
+            },
             Move::Fill(lado) | Move::LoopTry(lado) | Move::Spare(lado) | Move::Last(lado) => {
                 let omens = self.exalt_omens(look, *lado);
                 let mat = self.version("exalt", item, &omens, &self.alive(look, *lado));
@@ -872,7 +931,7 @@ impl<'p> SlotPolicy<'p> {
                 }
                 Move::Perfect(i) => {
                     steps.push(novo(StepKind::Perfect, vec![i], 1.0));
-                    if let Some(&sai) = craft::removal_candidates(&item, mat, &[]).first() {
+                    if let Some(&sai) = craft::removal_candidates(&item, mat, &omens).first() {
                         item.mods.remove(sai);
                     }
                     self.push_target(&mut item, i, ModSource::Essence);
@@ -1221,5 +1280,36 @@ mod testes {
         assert!(r.steps.iter().any(|s| matches!(&s.step, Step::Use { mat, .. } if mat.tier == MatTier::Perfect)), "{:?}", r.steps);
         assert!(r.success() > 0.9, "chegou em {}", r.success());
         assert_eq!(r.outline.expect("o roteiro").sources[0], Source::Perfect);
+    }
+    /// Com o Crystallisation (marcado de fábrica), a Perfect Essence tira só do lado dele: o item mágico pode trazer
+    /// antes o outro alvo, que não corre risco na troca. Os dois alvos ganham fonte segura e a receita fecha sempre,
+    /// só com os materiais de fábrica. Sem os dois presságios, o roteiro aponta um deles como o que destrava.
+    #[test]
+    fn o_crystallisation_deixa_a_perfect_essence_segura() {
+        let alvos = [("MaximumManaIncreasePercent", None), ("ColdResistance", None)];
+        assert!(!DEFAULT_OFF.iter().any(|n| n.contains("Crystallisation")));
+        let plan = plano("Rings", "Ruby Ring", &alvos, &DEFAULT_OFF);
+        assert!(plan.materials().iter().any(|m| m.name == "Omen of Sinistral Crystallisation"));
+        let roteiro = SlotPolicy::new(&plan).outline(&plan.start, &[]);
+        assert!(roteiro.uncovered.is_empty() && roteiro.unlocks.is_empty(), "{roteiro:?}");
+        assert_eq!(roteiro.sources, [Source::Perfect, Source::Magic]);
+        // O mana é prefixo e a resistência, sufixo: a troca vem com o presságio dos prefixos.
+        let troca = roteiro.steps.iter().find(|s| s.kind == StepKind::Perfect).expect("a troca");
+        assert!(matches!(&troca.step, Step::Use { omens, .. } if omens == &["om-sin-crys"]), "{troca:?}");
+        let r = mede(&plan);
+        assert!(r.complete(), "chegou em {}", r.success());
+        assert_eq!((r.lost, r.stopped), (0.0, 0.0));
+        assert!(r.steps.iter().any(|s| matches!(&s.step, Step::Use { omens, .. } if omens.contains(&"om-sin-crys"))), "{:?}", r.steps);
+
+        let cristais = ["Omen of Sinistral Crystallisation", "Omen of Dextral Crystallisation"];
+        let off: Vec<&str> = DEFAULT_OFF.iter().copied().chain(cristais).collect();
+        let plan = plano("Rings", "Ruby Ring", &alvos, &off);
+        let roteiro = SlotPolicy::new(&plan).outline(&plan.start, &cristais.map(str::to_owned));
+        assert_eq!(roteiro.sources, [Source::Perfect, Source::None]);
+        assert_eq!(roteiro.uncovered, [1]);
+        assert_eq!(roteiro.unlocks, ["Omen of Sinistral Crystallisation"]);
+        let r = mede(&plan);
+        assert!(!r.complete() && r.stopped > 0.3, "chegou em {}, parou em {}", r.success(), r.stopped);
+        assert_eq!(r.lost, 0.0, "parar não é apostar");
     }
 }

@@ -362,7 +362,7 @@ impl Bench {
                 self.item = item;
                 self.spend(&mat.id);
                 let mut spent: Vec<&'static str> = Vec::new();
-                for omen in craft::omens_for_action(omens, mat.action) {
+                for omen in craft::omens_for(omens, mat) {
                     if !spent.contains(&omen.id) {
                         self.spend(omen.id);
                         spent.push(omen.id);
@@ -890,7 +890,7 @@ pub fn lord_name(lord: &str) -> String {
 
 /// Os presságios que servem para um material (ou todos, sem material).
 pub fn omens_for(mat: Option<&Material>) -> Vec<&'static Omen> {
-    OMENS.iter().filter(|omen| mat.is_none_or(|m| omen.actions.contains(&craft::OmenAction::On(m.action)))).collect()
+    OMENS.iter().filter(|omen| mat.is_none_or(|m| omen.applies_to_mat(m))).collect()
 }
 
 /// Os uids que piscam depois de um material: os novos, e todos quando os valores foram rolados de novo.

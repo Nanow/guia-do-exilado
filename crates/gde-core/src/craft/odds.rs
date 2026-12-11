@@ -117,7 +117,7 @@ pub fn odds_for_targets(
         return None;
     }
     // Só os presságios desta moeda contam; os outros ficam na mão, sem efeito aqui.
-    let omens = craft::omens_for_action(omens, mat.action);
+    let omens = craft::omens_for(omens, mat);
     let omens = omens.as_slice();
     let tiers = tier_map(data);
     if is_sampled(mat, omens) {
@@ -143,7 +143,7 @@ pub fn target_chance(
     omens: &[&Omen],
     targets: &HashSet<String>,
 ) -> Option<f64> {
-    let validos = craft::omens_for_action(omens, mat.action);
+    let validos = craft::omens_for(omens, mat);
     if is_sampled(mat, &validos) {
         return odds_for_targets(item, data, mat, omens, targets).map(|(_, hit)| hit);
     }
@@ -169,7 +169,7 @@ pub fn chance_of(
     omens: &[&Omen],
     accepts: &dyn Fn(&CraftRow) -> bool,
 ) -> Option<f64> {
-    let validos = craft::omens_for_action(omens, mat.action);
+    let validos = craft::omens_for(omens, mat);
     if is_sampled(mat, &validos) {
         return None;
     }
@@ -207,7 +207,7 @@ pub fn row_chances<'d>(
     if craft::why_not(item, data, mat, omens).is_some() {
         return None;
     }
-    let omens = craft::omens_for_action(omens, mat.action);
+    let omens = craft::omens_for(omens, mat);
     let mut chances: HashMap<&'d str, f64> = HashMap::new();
     for (linha, chance) in exact_rows(item, data, mat, &omens)? {
         *chances.entry(linha.id.as_str()).or_default() += chance;
@@ -343,7 +343,7 @@ fn generator(seed: u64) -> impl FnMut() -> f64 {
 /// Exalted com o Omen of Greater Exaltation. A tela usa para mandar o sorteio para fora da interface ([`sample`]).
 pub fn is_sampled(mat: &Material, omens: &[&Omen]) -> bool {
     mat.action == Action::Alchemy
-        || (mat.action == Action::Exalt && craft::has_effect(&craft::omens_for_action(omens, mat.action), Effect::Greater))
+        || (mat.action == Action::Exalt && craft::has_effect(&craft::omens_for(omens, mat), Effect::Greater))
 }
 
 /// Um sorteio repetido guardado: as chances e, de cada tentativa que deu certo, os tipos que saíram. Marcar outro alvo
@@ -387,7 +387,7 @@ pub fn sample(item: &CraftItem, data: &CraftClassData, mat: &Material, omens: &[
     if craft::why_not(item, data, mat, omens).is_some() || !is_sampled(mat, omens) {
         return None;
     }
-    let omens = craft::omens_for_action(omens, mat.action);
+    let omens = craft::omens_for(omens, mat);
     Some(draw(item, data, mat, &omens, &tier_map(data)))
 }
 
@@ -741,7 +741,7 @@ mod testes {
                 familias.iter().step_by(3).map(|familia| familia.key.clone()).collect(),
                 ["nenhum tipo".to_owned()].into(),
             ];
-            let validos = craft::omens_for_action(omens, mat.action);
+            let validos = craft::omens_for(omens, mat);
             // Os tipos novos de cada tentativa que serviu.
             let mut rnd = generator(0x9E37_79B9_7F4A_7C15);
             let tentativas: Vec<Vec<String>> = (0..TRIALS)

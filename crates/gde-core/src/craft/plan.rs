@@ -737,6 +737,10 @@ impl Plan {
         if (0..n).any(|i| (0..n).any(|j| i != j && !self.target_tags[i].is_disjoint(&self.target_tags[j]))) {
             pressagios.push("om-homo");
         }
+        // O Crystallisation só serve a quem tem Perfect Essence, essência corrompida ou Alloy de algum alvo.
+        if self.sources.iter().any(|fontes| !fontes.perfect.is_empty()) {
+            pressagios.extend(["om-sin-crys", "om-dex-crys"]);
+        }
         // Os ossos e os presságios da profanação: ela escolhe entre três opções e, com o Omen of Light, se repete sem
         // risco, então serve a qualquer alvo, não só ao que é exclusivo dela.
         let ossos: Vec<Material> = craft::bone_materials(&self.data)
@@ -908,7 +912,8 @@ impl Plan {
                 }
             }
         }
-        // O Fracturing muda no patch 1.0: entra depois dele.
+        // O Fracturing trava um modificador sorteado: a receita dele ainda não entrou. A regra da 1.0 (quatro que possam
+        // ser fraturados, o profanado não) já vale na bancada ([`craft::fracturable`]).
         sai(RecipeId::Fracture, false, "plan.out.fracture");
         (dentro, fora)
     }
@@ -1239,7 +1244,7 @@ impl Plan {
                     item = novo;
                     run.moves += 1;
                     eco = mat.action == craft::Action::Desecrate && omens.iter().any(|o| o.id == ECHOES);
-                    let validos = craft::omens_for_action(&omens, mat.action);
+                    let validos = craft::omens_for(&omens, mat);
                     let chave = std::iter::once(mat.id.as_str()).chain(validos.iter().map(|o| o.id)).collect::<Vec<_>>().join("+");
                     let preco = anota(
                         chave,
@@ -1809,13 +1814,26 @@ impl<'p> RecipePolicy<'p> {
 
 impl Policy for RecipePolicy<'_> {
     /// O passo da receita, com a guarda: ela **não aposta**. O passo que pode tirar um alvo que já está no item
-    /// ([`craft::removal_candidates`]) e a base nova que jogaria fora um alvo viram parada ([`Next::Stuck`]).
+    /// ([`craft::removal_candidates`]) e a base nova que jogaria fora um alvo viram parada ([`Next::Stuck`]). A essência
+    /// que troca um modificador (Perfect, corrompida, Alloy) ganha antes o Crystallisation marcado de um lado em que só
+    /// sai o que não serve.
     fn next(&self, item: &CraftItem) -> Next<'_> {
         match self.step(item) {
             Next::NewBase if !item.corrupted && item.mods.iter().any(|m| self.plan.is_good(m)) => Next::Stuck,
             Next::Use(mat, omens) => {
-                let arrisca = craft::removal_candidates(item, mat, &omens).iter().any(|&k| self.plan.is_good(&item.mods[k]));
-                if arrisca { Next::Stuck } else { Next::Use(mat, omens) }
+                let arrisca =
+                    |omens: &[&'static Omen]| craft::removal_candidates(item, mat, omens).iter().any(|&k| self.plan.is_good(&item.mods[k]));
+                if !arrisca(&omens) {
+                    return Next::Use(mat, omens);
+                }
+                for id in ["om-sin-crys", "om-dex-crys"] {
+                    let Some(lado) = self.omen_ok(id).filter(|o| o.applies_to_mat(mat)) else { continue };
+                    let com: Vec<&'static Omen> = omens.iter().copied().chain([lado]).collect();
+                    if craft::why_not(item, &self.plan.data, mat, &com).is_none() && !arrisca(&com) {
+                        return Next::Use(mat, com);
+                    }
+                }
+                Next::Stuck
             }
             passo => passo,
         }
@@ -2174,6 +2192,34 @@ mod testes {
         // As que não chegam sempre ficam depois, da que chega mais para a que chega menos.
         let incompletas: Vec<f64> = resultados.iter().filter(|r| !r.complete()).map(RecipeResult::success).collect();
         assert!(incompletas.windows(2).all(|par| par[0] >= par[1]), "{incompletas:?}");
+    }
+
+    /// A receita "Perfect Essence no fim" com o Crystallisation: a guarda põe o presságio do lado em que só sai o que
+    /// não serve, e a troca deixa de ser aposta.
+    #[test]
+    fn a_perfect_no_fim_ganha_o_crystallisation() {
+        let data = craft::class_data("Rings").expect("anel");
+        let tipo_de = |fam: &str| {
+            craft::mod_type(data.mods.iter().chain(&data.essences).find(|row| row.fam == fam).expect("família")).into_owned()
+        };
+        let alvos = vec![Target::new(tipo_de("MaximumManaIncreasePercent"), None), Target::new(tipo_de("ColdResistance"), None)];
+        let item = bench::fresh(&data, "Ruby Ring", 82);
+        let mede = |off: Vec<&'static str>| {
+            let plan = Plan::new(data.clone(), item.clone(), alvos.clone(), precos()).with_off(off);
+            let (specs, _) = plan.recipes();
+            let spec = specs.iter().find(|s| s.id == RecipeId::Perfect && !s.homo).expect("a Perfect no fim");
+            plan.simulate(spec, &rapido(), &AtomicBool::new(false))
+        };
+        let com = mede(DEFAULT_OFF.to_vec());
+        let sem = mede(DEFAULT_OFF.iter().copied().chain(["Omen of Sinistral Crystallisation", "Omen of Dextral Crystallisation"]).collect());
+        // Com ele (de fábrica) a receita chega; sem ele, para antes da troca. Em nenhum dos dois casos perde alvo.
+        assert_eq!((com.lost, sem.lost), (0.0, 0.0));
+        assert!(com.success() > 0.2 && com.success() > sem.success(), "com {} sem {}", com.success(), sem.success());
+        assert!(sem.stopped > com.stopped, "com {} sem {}", com.stopped, sem.stopped);
+        let com_pressagio = com.steps.iter().any(|passo| {
+            matches!(&passo.step, Step::Use { mat, omens } if mat.tier == MatTier::Perfect && omens.contains(&"om-sin-crys"))
+        });
+        assert!(com_pressagio, "{:?}", com.steps.iter().map(|s| &s.step).collect::<Vec<_>>());
     }
 
     /// O material sem cotação entra (o custo dele fica 0) e é listado; a ordem não muda por isso: vai pelos passos.

@@ -1,7 +1,8 @@
 # Plano: por que o Planejador de Craft falha e como corrigir
 
-> **Estado (10/12/2026): as Fases 0 e 1 estão implementadas**, no ramo de trabalho, sem versão. A Fase 2 espera o patch
-> 1.0. O que entrou, o que saiu diferente do plano e os números do código final estão na **seção 11**. As seções 1 a 5
+> **Estado (10/12/2026): as Fases 0 e 1 estão implementadas**, no ramo de trabalho, sem versão. Da Fase 2, a parte
+> que não depende dos dados novos entrou em 11/12/2026 (seção 11.6); o resto espera os dados da 1.0. O que entrou, o
+> que saiu diferente do plano e os números do código final estão na **seção 11**. As seções 1 a 5
 > descrevem o código de **antes** da correção (a 0.9.11): os números da seção 2 foram medidos nele, com um teste
 > temporário, apagado depois. **Nada foi conferido dentro do jogo.**
 > O que cada parte do Craft faz hoje: [funcionalidades/craft.md](funcionalidades/craft.md). O estudo
@@ -139,7 +140,7 @@ o contrário: menos repetição ao acaso.
 | Omen of Greater Exaltation | dois modificadores por Exalted | sim | **não** | **não** |
 | Fracturing Orb | trava um modificador | sim | fora até a 1.0 | **não** |
 | Omen of Sinistral / Dextral Necromancy, Abyssal Echoes, lordes | o lado e as opções da profanação | sim | sim | sim |
-| Omen of Sinistral / Dextral Coronation | o lado do Regal | **não existe** | — | — |
+| Omen of Sinistral / Dextral Coronation (**não se conseguem desde a 0.3.0**; seção 11.6) | o lado do Regal | **não existe** | — | — |
 | Omen of Sinistral / Dextral Crystallisation | o lado do que a Perfect Essence tira (na 1.0, também o Alloy) | **não existe** | — | — |
 | Hinekora's Lock | ver o resultado antes de gastar | **não existe** | — | — |
 | Catalysts + Omen of Catalysing Exaltation | subir a chance de um tipo de modificador (bijuteria) | **não existe** | — | — |
@@ -387,7 +388,8 @@ A 1.0 abre em 11/12/2026 e a decisão de 07/12/2026 é não mexer em regra antes
 2. **Presságios que faltam na bancada:** os dois de Coronation com lado (o Regal só põe prefixo ou só sufixo) e os
    dois de Crystallisation (a Perfect Essence e, na 1.0, o Alloy só tiram de um lado). Com eles, o Regal e a Perfect
    Essence viram passos seguros. Hinekora's Lock e os Catalysts com o Omen of Catalysing Exaltation ficam para
-   depois; a recombinação não entra (desligada na 0.5.0).
+   depois; a recombinação não entra (desligada na 0.5.0). **Corrigido em 11/12/2026:** os dois de Coronation não se
+   conseguem desde a 0.3.0 e não entram (seção 11.6); os de Crystallisation entraram.
 3. **Fracturing** com a regra da 1.0 (4 modificadores que possam ser fraturados; o profanado não pode), na receita
    por vaga ("travar o alvo caro antes de arriscar").
 4. **Conferir contra a 1.0:** a vaga única de criação; o Omen of Greater Annulment (uma fonte diz que saiu do jogo,
@@ -764,8 +766,8 @@ desmarcados o Homogenising, os Erasure, os Annulment de lado, o Whittling e o Om
 
 ### 11.4 O que falta
 
-- **A Fase 2** (seção 6), depois do patch 1.0: a revelação pelos pesos, os presságios de Coronation e de
-  Crystallisation, o Fracturing.
+- **O resto da Fase 2** (a seção 11.6 diz o que já entrou): a revelação pelos pesos, o Fracturing na receita por vaga
+  e a reimportação dos dados da 1.0.
 - **A divisão exata** da receita por vaga (seção 7.10): hoje ela escolhe por contagem de alvos sem fonte.
 - **O Whittling no melhor caminho**, com o nível do lixo guardado na situação.
 - **Ver a tela dentro do jogo** e usar uma receita num item de verdade.
@@ -780,3 +782,60 @@ mantenedor confirmou em 11/12/2026; (5) a
 revelação pelos pesos fica para a Fase 2; (6) as Fases 0 e 1 já; (7) o Homogenising com o aviso "só no Standard", sem
 tirar o código; (8) Annulment no item mágico; (9) o nível seguro é a receita por vaga; (10) sem passo seguro, a
 receita para.
+
+### 11.6 A parte da Fase 2 que não depende dos dados novos (11/12/2026)
+
+O mantenedor perguntou se, com o que o PoE2DB já tinha, dava para adicionar as coisas novas. Conferido em 11/12/2026,
+de madrugada, antes de a 1.0 abrir:
+
+- **As regras novas já estavam nas notas da 1.0.0.** O Fracturing Orb passa a pedir 4 modificadores que possam ser
+  fraturados, e o profanado diz que não pode. Os Omen of Sinistral e Dextral Crystallisation "também valem com
+  Alloys", e a nota diz que é só mudança de texto (já vale hoje).
+- **As tabelas de modificadores ainda eram as da 0.5.** Bows e Wands tinham as mesmas 140 e 185 linhas que o app
+  importou em 02/12/2026, e o "nível de todos os feitiços" da varinha ainda era sufixo até +4 (na 1.0 vira prefixo até
+  +3). As próprias notas dizem que os valores de cajado, varinha e foco não são finais.
+- **Para reimportar depois:** o PoE2DB passou a mandar o `hover` de cada modificador comprimido (`?s=LZ4...`), e o
+  `id_de` do `scripts/importar-craft-poe2db.py` precisa de ajuste antes. O material novo dos castelos (troca
+  modificador que não serve por um fraturado) ainda não tinha nome nem página.
+
+**O que entrou:**
+
+1. **Os presságios de Crystallisation**, na bancada e no Planejador. A Perfect Essence, a essência corrompida e o
+   Alloy tiram só do lado do presságio (`craft::apply`, `craft::removal_candidates`); a essência comum não o gasta
+   (`Omen::applies_to_mat`, `craft::omens_for`). Na receita por vaga (`SlotPolicy::safe_perfect`, `fill_side`,
+   `fishing`), a troca usa o presságio do lado em que só sai o que não serve, basta **um** modificador que não serve
+   daquele lado (sem o presságio era preciso encher o lado), e o item mágico pode trazer antes um alvo do outro lado.
+   A receita "Perfect Essence no fim" ganha o presságio na guarda, e o melhor caminho ganha a ação
+   (`Kind::Perfect(alvo, lado)`). Em "Materiais na conta" eles aparecem quando algum alvo tem Perfect Essence ou
+   Alloy, **marcados**: no poe.ninja do Standard, em 11/12/2026, custavam 1,08 e 0,86 Divine (o Omen of Light, 66).
+2. **A regra da 1.0 do Fracturing, na bancada** (`craft::fracturable`): 4 modificadores que possam ser fraturados, e
+   o profanado, revelado ou não, não pode. As notas não citam outra exceção.
+
+**Medido** (num anel com mana percentual, que só vem da Perfect Essence, e uma resistência; materiais de fábrica):
+
+| Receita | Com o Crystallisation | Sem os dois |
+| --- | --- | --- |
+| Alvo por alvo | fecha sempre; 0 perdido; cerca de 49 passos (quase tudo é a Transmutation até sair a resistência) | fecha em 32%; nos outros, para e aponta o Sinistral Crystallisation |
+| Perfect Essence no fim | fecha em 45%; 0 perdido | para sempre antes da troca |
+
+**O que ficou de fora, e por quê:**
+
+- **Os presságios de Coronation.** O item 2 da Fase 2 estava errado: as notas da **0.3.0** dizem que não se
+  conseguem mais os Omen of Sinistral e Dextral Coronation, os dois de Alchemy e o Greater Annulment, e o poe.ninja
+  do Standard não lista nenhum deles. É o mesmo engano do Homogenising (seção 3.4). A bancada já tinha os dois de
+  Alchemy e o Greater Annulment, de antes: ficaram como estavam, e o Planejador não usa nenhum dos três.
+- **O Fracturing na receita por vaga.** Ele trava um modificador **sorteado** entre os que podem ser fraturados:
+  só é passo seguro quando todos são alvos. Custa cerca de 22 Divine no Standard e, desde a 0.5.0, só cai com passiva
+  do Atlas. A receita "Fraturar primeiro" continua em "Fora da conta".
+- **A revelação pelos pesos.** Não depende do patch, mas continua estimativa: o PoE2DB dá peso 1 a todo profanado e
+  avisa que não consegue esse peso dos arquivos do jogo.
+
+**As duas dúvidas do item 4 da Fase 2:** o Omen of Greater Annulment não se consegue desde a 0.3.0; o Omen of
+Catalysing Exaltation se consegue (0,46 Divine no Standard). Os Catalysts continuam fora da bancada.
+
+**Os números da seção 11.3 não mudam:** nenhum alvo daqueles quatro casos tem Perfect Essence nem Alloy, então o
+Crystallisation nem aparece em "Materiais na conta" deles.
+
+Testes: 1.722 passando (4 ignorados), no Windows; o `clippy` com `-D warnings` limpo. Cinco testes novos (a tabela
+de [funcionalidades/craft.md](funcionalidades/craft.md)). **Nada foi conferido dentro do jogo**, e a tela não foi
+aberta depois desta parte: os dois presságios novos entram na aba de presságios da bancada pela mesma lista dos outros.

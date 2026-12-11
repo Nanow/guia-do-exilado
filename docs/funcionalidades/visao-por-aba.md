@@ -82,8 +82,12 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
 - **Ferramentas** (`screens/tools/`, menu lateral): *Macros* (comandos de chat: criar, editar, ordenar, trocar o ícone e apagar,
   com a prévia do menu; padrão F3 para o menu e F5 para `/hideout`), *Regex* (`screens/tools/regex/`; aba própria do
   cabeçalho até 10/12/2026), *Profit
-  Calculator* ("em breve"), *Alarmes* (contagem de 1 a 30 min, cronômetro e alarmes salvos), *Notas* (modelos, objetivos
-  com barra de progresso, fixar por cima do jogo), *Trocas* (calculadora de razão e diário de compras e vendas com saldo). Alarmes, notas e trocas ficam em `ferramentas.json`.
+  Calculator* ("em breve"), *Alarmes* (no alto, o estado do som e do alarme por cima do jogo; o alarme que tocou numa faixa com Repetir e
+  Dispensar; o tempo grande, digitado ou na roda do mouse; os salvos começam com um clique; os que correm com o anel do
+  tempo que falta e "toca às"; o cronômetro), *Notas* (objetivos com barra de progresso e anotações lado a lado, fixar
+  por cima do jogo; o "Nova nota" mostra os modelos, cada um dizendo o que traz), *Trocas* (calculadora de razão com o
+  veredito e a régua de −30% a +30%; diário de compras e vendas com o saldo de cada moeda em cartões e as trocas por
+  dia). Desenho do canvas "Alarmes, notas e trocas" (11/12/2026). Alarmes, notas e trocas ficam em `ferramentas.json`.
   No fim do menu, **Ajustes** abre Configurações → Ferramentas (o som, o volume e o widget dos alarmes, e as teclas), ou
   Configurações → Regex com a Regex aberta.
   - **Regex:** três vistas no alto do conteúdo, ao lado do menu: *Criar Regex* (tudo à vista em três colunas:

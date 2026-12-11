@@ -1,6 +1,6 @@
 # Otimização (memória, processador, placa de vídeo e tamanho)
 
-Última revisão: 11/12/2026, a rodada do Craft, da Minha build e do PoB2 no Windows (0.9.13) e, no mesmo dia, a comparação do motor do PoB2 sem o Full DPS e os pesos da busca de upgrade guardados; antes, 10/12/2026, a primeira rodada no Windows (0.9.8) e as melhorias que saíram dela; as anteriores foram só no Linux. Objetivo: o Guia ser leve em PC fraco, sem perder função nem
+Última revisão: 11/12/2026, a rodada do Craft, da Minha build e do PoB2 no Windows (0.9.13) e, no mesmo dia, a comparação do motor do PoB2 sem o Full DPS, os pesos da busca de upgrade guardados e a memória do motor no Windows (o segment heap); antes, 10/12/2026, a primeira rodada no Windows (0.9.8) e as melhorias que saíram dela; as anteriores foram só no Linux. Objetivo: o Guia ser leve em PC fraco, sem perder função nem
 fluidez. Regra: **antes de criar um relógio, um overlay, uma imagem guardada ou um movimento contínuo, ler "Regras para não
 voltar a pesar"**, no fim deste arquivo. Como o código é organizado: [ARQUITETURA.md](ARQUITETURA.md).
 
@@ -199,6 +199,36 @@ guardados são iguais aos calculados. Numa busca de 5 páginas de anéis (50 an�
 ganhou um `slot` opcional (`Client::evaluate_in`), que a busca usa; e o `Motor` do comparador guarda os pesos dos últimos 8
 pedidos (`Motor::trade_weights`), pela build (o caminho e quando foi salva), o PoB2 (a pasta e a versão), a habilidade
 principal, o slot, o item, os pesos e as opções.
+
+**A memória do motor, à parte (mesmo dia, à tarde, com o motor da 0.9.13, antes das duas mudanças acima).** Um motor de teste contou a memória do Lua (`used_memory`, a do
+alocador do `mlua`) a cada pedido, numa busca de upgrade inteira como a do app (subir, carregar a build de 40 KB, 10
+comparações, três buscas com os pesos e 40 anúncios cada, a lista das habilidades) e com 2 a 2,5 s parado entre elas.
+Depois de cada coleta, o Lua guarda só **126 a 140 MB vivos**, mas o processo fica em **360 a 420 MB**: o resto é
+memória que o Lua já soltou e o heap do Windows guarda para usar de novo, sem devolver ao sistema. O que foi testado
+(memória privada do processo parado, o pico entre parênteses):
+
+| Teste | Build de 40 KB | A de 40 KB com o Full DPS em 4 habilidades |
+| --- | --- | --- |
+| Como na 0.9.13 | 362 a 419 MB (503) | 366 a 438 MB (679) |
+| Coleta inteira logo depois dos pesos de cada busca | 370 a 379 MB (500); os pesos 0,4 s mais lentos | não medido |
+| O coletor do Lua começando antes (pausa 150 em vez de 200) | 326 a 344 MB (487) | não medido |
+| **O segment heap do Windows** (manifesto no `.exe`) | **204 a 234 MB (382)** | **210 a 248 MB (551)** |
+| O segment heap com a pausa 150 ou com a coleta depois dos pesos | 208 a 226 MB, o mesmo | não medido |
+
+- **A coleta logo depois da busca não resolve:** o Lua volta aos ~130 MB, mas o heap não devolve a memória, e o processo
+  parado fica igual; o pico cai uns 20 MB, e os pesos passam a demorar 0,3 a 0,45 s a mais. No app, a coleta com a
+  conversa parada (`Engine::tidy`) já roda entre os pesos e os anúncios sempre que o site de trade leva mais de 1 s.
+- **O segment heap resolve:** é o heap mais novo do Windows (10 2004 em diante), que devolve ao sistema o que o programa
+  solta. Ligado por uma marca no manifesto do `.exe`, sem código. O motor parado cai uns **150 MB** (40%) e o pico 120 a
+  130 MB, com os **mesmos tempos** (quatro rodadas alternadas: subir 1,9 s, carregar 0,44 a 0,51 s, 10 comparações 126 a
+  142 ms, os pesos 0,31 a 0,48 s, a lista das habilidades 1,07 a 1,18 s, nos dois). Como o app, os overlays e o motor são
+  o mesmo `.exe`, os três foram medidos: o app (Campanha, Craft, Pool, Minha build, PoB2) de 0 a 10 MB a menos e o
+  processador parado no mesmo ruído (0,87 a 1,32% → 0,87 a 1,23%); os overlays (o exemplo `overlays`, com o card) 273 a
+  293 → 274 a 296 MB e 0,40 a 0,45% → 0,44 a 0,45%. Conferido também com o `.exe` de release montado com o manifesto: o
+  motor pelo `guia-do-exilado.exe --pob` dá os números da tabela, e o app abre e mede o mesmo de antes.
+- **Os dados do PoB2 são do PoB2:** soltar as listas de itens únicos e raros que ele monta ao subir (só a aba de itens
+  dele as mostra) devolveu 0,5 MB. Os 126 MB vivos são a árvore, os modificadores, as gemas e a build calculada, que o
+  PoB2 usa nas contas; cortar ali seria mudar o PoB2 por dentro, e não vale a diferença.
 
 ### 10/12/2026, no Windows, sem o jogo (0.9.8)
 
@@ -512,6 +542,11 @@ glibc. O `.rpm` e o AppImage não foram gerados (faltam as ferramentas nesta má
   não há coleta a cada comparação. Sem isso o LuaJIT só coleta quando o Lua dobra de tamanho, e o motor ficava em 367 a
   381 MB em vez de 304 a 310. Os pedidos chegam por uma thread à parte, só para o laço saber quando a conversa parou; o Lua
   fica numa só.
+- **No Windows, o segment heap** (desde 11/12/2026): o manifesto do `.exe` (`empacotamento/windows/guia-do-exilado.manifest`)
+  troca o heap do processo pelo que devolve ao sistema a memória solta. Sem ele, o heap guardava o que o Lua soltava, e o
+  motor parado ficava em 360 a 440 MB com só 126 a 140 MB vivos no Lua; com ele, 204 a 248 MB, nos mesmos tempos. Vale
+  para os três processos, e o app e os overlays não mudaram. O manifesto é XML: um comentário com dois hífens seguidos o
+  invalida, e o Windows não abre o `.exe`.
 
 ### A checagem de preço (desde 03/12/2026)
 
@@ -669,9 +704,9 @@ reais, e não no app.
     (`craft::without_filler`).
 
 Anotado em 11/12/2026 (a rodada do Craft, da Minha build e do PoB2, na 0.9.13), do maior ganho para o menor. **Os
-itens 1 e 2 foram feitos no mesmo dia** (os números em "Feito no mesmo dia", acima); o resto, nada feito ainda. Uma
-leitura do código das três partes apontou os candidatos; os números são da rodada de 11/12/2026, acima. O que a leitura
-apontou e a medida desmentiu está no item 8.
+itens 1, 2 e 3 foram feitos no mesmo dia** (os números em "Feito no mesmo dia" e em "A memória do motor, à parte",
+acima); o resto, nada feito ainda. Uma leitura do código das três partes apontou os candidatos; os números são da rodada
+de 11/12/2026, acima. O que a leitura apontou e a medida desmentiu está no item 8.
 
 1. **Feito: a comparação não pede mais o Full DPS** (`gde_evaluate`, `crates/gde-pob/src/lua/ponte.lua`):
    `calcFunc(override, false)`, com a vista da build (`build.viewMode`; a do arquivo vem como foi salva, e a da árvore
@@ -688,10 +723,12 @@ apontou e a medida desmentiu está no item 8.
    ganhou um `slot` opcional (`Client::evaluate_in`): o anel deixou de ser calculado nos dois anéis, e a joia, em todos os
    encaixes. O tempo do site de trade (os limites de pedidos) continua pesando mais que o motor numa busca inteira: não
    medido.
-3. **A memória do motor com uma build de verdade:** ~390 MB depois de comparar, 490 a 780 MB logo depois dos pesos da
-   busca, e 420 a 560 MB parado (a coleta do Lua parado devolve só parte). Testar uma coleta inteira logo depois de cada
-   `trade_query` (quem busca já espera o site de trade) e medir quanto volta; o fechamento com 5 minutos parado continua
-   devolvendo tudo.
+3. **Feito: no Windows, o motor do PoB2 devolve a memória solta.** Com uma build de verdade, ele ficava em ~390 MB
+   depois de comparar, 490 a 780 MB logo depois dos pesos da busca e 420 a 560 MB parado. A coleta logo depois dos pesos
+   não resolveu: o que sobrava não era do Lua, era o heap do Windows guardando a memória solta. O manifesto do `.exe`
+   (`empacotamento/windows/guia-do-exilado.manifest`, gravado pelo `.rc`) liga o segment heap, e o motor parado fica em
+   204 a 248 MB, nos mesmos tempos. Os números em "A memória do motor, à parte", acima. Só no Windows: no Linux o motor
+   usa o malloc da glibc, não medido nesta rodada.
 4. **A lista das habilidades leva 0,6 a 2,3 s** a cada abertura do menu (`gde_skills`): por grupo, o PoB2 refaz a build
    inteira (as passadas MAIN e CALCS, a lista de números, a calculadora de comparação e o desenho da aba), e o Guia lê só
    a passada principal. Calcular cada grupo só com ela (`calcs.initEnv` e `calcs.perform`) deve cortar a maior parte;
@@ -724,6 +761,9 @@ abertura das abas PoB2 e Minha build e a cada clique no Comparar (`scan_config`)
 - **A comparação sem o Full DPS e os pesos guardados (11/12/2026)** foram medidos só no motor, com o PoB2 0.24.0 do
   Windows: falta o PoB2 0.23.1 do Linux, o card no jogo e uma busca de upgrade inteira contra o site de trade (repetir o
   "Buscar" com outro preço deve pular a etapa dos pesos).
+- **O segment heap (11/12/2026)** foi medido só no Windows 11 desta máquina e sem o jogo: o motor, o app e os overlays
+  (pelo exemplo `overlays`). O pacote do Windows feito no Linux (`windres`) com o manifesto não foi montado, e no Linux
+  nada muda (lá a memória do motor não foi medida nesta rodada).
 - **A rodada de 02 para 03/12/2026 foi sem o jogo.** A primeira checagem de preço lendo as listas do disco foi medida só pela
   leitura em si (4 ms por lista) e pelos testes com um site de mentira; nenhuma checagem foi feita com um item do jogo. Na
   manhã de 03/12/2026, com o jogo aberto no esconderijo (fora da campanha, então sem HUD): o Guia na bandeja com 30 MB e

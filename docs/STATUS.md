@@ -153,7 +153,9 @@ formato das telas ficou escrito. A CI por PR foi proposta e recusada. Detalhes e
   calculado e jogado fora a cada comparação, os pesos da busca refeitos a cada "Buscar", a lista das habilidades em até
   2,3 s e 420 a 780 MB de memória). **Feito no ramo `motor-pob2-mais-rapido`** (ainda sem PR): a comparação sem o Full DPS
   (4 a 7 vezes mais rápida em quem o usa, os mesmos números) e a busca de upgrade com os pesos guardados e cada anúncio
-  só no slot dela. Falta o PoB2 0.23.1 do Linux e o jogo. Os números e os outros pontos, nada feito ainda, em
+  só no slot dela. Falta o PoB2 0.23.1 do Linux e o jogo. **Feito também, sem versão:** a memória do motor no Windows,
+  pelo segment heap ligado no manifesto do `.exe` (parado, de 360 a 440 MB para 204 a 248, nos mesmos tempos; o app e os
+  overlays iguais; não usado com o jogo). Os números e os outros pontos, nada feito ainda, em
   [OTIMIZACAO.md](OTIMIZACAO.md) ("Anotado em 11/12/2026").
 - Profit Calculator (hoje "em breve" em Ferramentas), o resto do Craft e as próximas fases da checagem de preço.
 

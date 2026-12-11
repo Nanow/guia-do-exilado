@@ -1,8 +1,8 @@
 # Plano: por que o Planejador de Craft falha e como corrigir
 
-> **Estado (10/12/2026): as Fases 0 e 1 estão implementadas**, no ramo de trabalho, sem versão. Da Fase 2, a parte
-> que não depende dos dados novos entrou em 11/12/2026 (seção 11.6); o resto espera os dados da 1.0. O que entrou, o
-> que saiu diferente do plano e os números do código final estão na **seção 11**. As seções 1 a 5
+> **Estado (11/12/2026): as Fases 0 e 1 estão implementadas** e saíram na 0.9.12. Da Fase 2, a parte
+> que não depende dos dados novos entrou em 11/12/2026 (seção 11.6), também na 0.9.12; o resto espera os dados da
+> 1.0. O que entrou, o que saiu diferente do plano e os números do código final estão na **seção 11**. As seções 1 a 5
 > descrevem o código de **antes** da correção (a 0.9.11): os números da seção 2 foram medidos nele, com um teste
 > temporário, apagado depois. **Nada foi conferido dentro do jogo.**
 > O que cada parte do Craft faz hoje: [funcionalidades/craft.md](funcionalidades/craft.md). O estudo

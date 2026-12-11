@@ -22,6 +22,45 @@ tools.tpl.craft.3 = Segundo passo
 # Unidade do seletor de tempo dos alarmes.
 tools.minShort = min
 
+# ── Alarmes, notas e trocas redesenhados em 11/12/2026 (canvas "Alarmes, notas e trocas") ──
+# Alarmes: o estado do som e do alarme no jogo no alto, os salvos de um clique, o anel e o "toca às".
+tools.soundOn = Som {pct}%
+tools.soundOff = Sem som
+tools.overlayOn = Por cima do jogo
+tools.overlayOff = Só no app
+tools.unnamed = Alarme sem nome
+tools.saveCurrent = Guardar este tempo em Meus alarmes
+tools.oneClick = Um clique começa
+tools.newPreset = Novo alarme salvo
+tools.inProgress = Em andamento
+tools.ringsAt = toca às {time}
+tools.pausedOf = Pausado · de {total}
+tools.swRunning = correndo
+# Notas: objetivos e anotações lado a lado; os modelos dizem o que trazem.
+notes.sub = Objetivos da liga, upgrades da build, farm e craft. Fixe uma nota para vê-la por cima do jogo.
+notes.pinnedGame = Fixadas no jogo
+notes.pinnedOn = Fixada no jogo
+notes.doneOf = {done} de {total} feitos
+notes.notes = Anotações
+notes.add = Adicionar objetivo
+notes.startSub = Cada modelo já vem com objetivos prontos. Tudo dá para mudar depois.
+notes.tplBlank = Sem título nem objetivos
+notes.back = Voltar para a nota
+# Trocas: a oferta e a referência lado a lado, o veredito com a régua e o saldo de cada moeda em cartões.
+trades.sub = Compare uma oferta com o preço de referência e anote à mão o que comprou e vendeu. Não mexe no jogo nem no site de trade.
+trades.yours = Sua oferta
+trades.reference = Referência
+trades.refGive = Dou
+trades.refGet = Recebo
+trades.betterShort = melhor que a referência
+trades.worseShort = pior que a referência
+trades.compareHint = Preencha a sua oferta e a referência para comparar.
+trades.refMark = referência
+trades.balanceIn = Saldo em {currency}
+trades.cameIn = entrou {n}
+trades.wentOut = saiu {n}
+trades.today = Hoje
+
 # ── fim das chaves das Ferramentas; daqui para baixo, só as do Craft ──
 #
 # ── Craft ──

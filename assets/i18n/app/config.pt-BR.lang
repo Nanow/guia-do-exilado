@@ -160,7 +160,6 @@ set.tools.volume = Volume
 set.tools.test = Testar o som
 set.tools.foot = Os comandos do menu de macros se criam e se ordenam em Ferramentas › Macros. As notas se fixam por cima do jogo na própria nota.
 set.regex.foot = A ordem em Meus RegEx define os números 1–9 do menu.
-tools.settingsMoved = Som, volume e o alarme por cima do jogo se ajustam nas Configurações.
 pob.folder.elsewhere = O PoB2 está em outra pasta?
 eco.viewLeague = Ver liga
 eco.yourLeague = {league} · a sua

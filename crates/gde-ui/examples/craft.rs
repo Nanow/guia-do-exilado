@@ -106,7 +106,7 @@ fn main() {
             "essencias",
             vec![
                 craft::Message::Tab(MatTab::Essences),
-                craft::Message::PickGroup("Essence of Abrasion".into()),
+                craft::Message::Pick("essence:Essence of Abrasion".into()),
                 craft::Message::Origin(craft::Origin::Essence),
             ],
         ),

@@ -1422,16 +1422,50 @@ pub fn search_field_with_id<'a, M: Clone + 'a>(
     with_lens(theme, field(theme, placeholder, value, on_input).id(id))
 }
 
+/// O campo de busca com o × de limpar à direita, que só aparece com texto no campo (`clear` é a mensagem dele).
+/// As três camadas existem sempre, com ou sem texto: o campo não perde o cursor quando o × aparece.
+pub fn search_field_clearable<'a, M: Clone + 'a>(
+    theme: Theme,
+    placeholder: &str,
+    value: &str,
+    on_input: impl Fn(String) -> M + 'a,
+    clear: M,
+) -> Element<'a, M> {
+    let left = theme.px(40.0);
+    let side = theme.px(28.0);
+    let gap = theme.px(5.0);
+    let filled = !value.is_empty();
+    let right = if filled { side + gap * 2.0 } else { theme.px(14.0) };
+    let input = field(theme, placeholder, value, on_input).padding(Padding { left, right, ..Padding::from([theme.px(9.0), theme.px(14.0)]) });
+    let button: Element<'a, M> = if filled {
+        ghost_btn(theme, Icon::Hide, theme.px(12.0), iced::Size::new(side, side), tk::TEXT_2, Some(clear))
+    } else {
+        Space::new().into()
+    };
+    let button = container(button)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .padding(Padding { right: gap, ..Padding::ZERO })
+        .align_x(iced::alignment::Horizontal::Right)
+        .align_y(iced::alignment::Vertical::Center);
+    stack![input, lens(theme, left), button].into()
+}
+
 /// O campo com a lupa na frente. A lupa é desenho por cima: o clique nela chega ao campo.
 fn with_lens<'a, M: Clone + 'a>(theme: Theme, input: text_input::TextInput<'a, M>) -> Element<'a, M> {
     let left = theme.px(40.0);
     let input = input.padding(Padding { left, ..Padding::from([theme.px(9.0), theme.px(14.0)]) });
-    let mark = container(glyph(theme, Icon::Search, theme.px(16.0), tk::MUTED))
-        .width(Length::Fixed(left))
+    stack![input, lens(theme, left)].into()
+}
+
+/// A lupa do campo de busca, no canto esquerdo.
+fn lens<'a, M: 'a>(theme: Theme, width: f32) -> Element<'a, M> {
+    container(glyph(theme, Icon::Search, theme.px(16.0), tk::MUTED))
+        .width(Length::Fixed(width))
         .height(Length::Fill)
         .align_x(iced::alignment::Horizontal::Center)
-        .align_y(iced::alignment::Vertical::Center);
-    stack![input, mark].into()
+        .align_y(iced::alignment::Vertical::Center)
+        .into()
 }
 
 /// Campo de várias linhas, em letra de largura fixa: é onde se escrevem buscas e se colam coleções.

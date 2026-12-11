@@ -324,6 +324,10 @@ pub(super) fn update(app: &mut App, message: Message) -> Task<Message> {
         {
             update(app, Message::Settings(settings::Message::Search(String::new())))
         }
+        // No Craft, o Esc dado num campo limpa a pesquisa de materiais; o Esc solto continua soltando o material.
+        Message::FieldEscape if app.tab == Tab::Craft && app.craft.searching_materials() => {
+            update(app, Message::Craft(craft::Message::Search(String::new())))
+        }
         Message::FieldEscape => Task::none(),
         Message::Find => {
             if app.tab == Tab::Settings {

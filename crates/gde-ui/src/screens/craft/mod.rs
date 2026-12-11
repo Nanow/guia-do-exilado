@@ -68,8 +68,8 @@ const LEFT: f32 = 100.0;
 /// A margem dos lados da bancada (as colunas começam abaixo do estandarte).
 const SIDE: f32 = 32.0;
 /// A largura da coluna dos materiais e a da coluna da direita, em pixels do desenho. O item fica com o resto.
-const MATERIALS_WIDTH: f32 = 340.0;
-const ANALYSIS_WIDTH: f32 = 400.0;
+const MATERIALS_WIDTH: f32 = 400.0;
+const ANALYSIS_WIDTH: f32 = 352.0;
 /// A altura da cabeça das três colunas: as três linhas de cima se alinham.
 const HEAD: f32 = 48.0;
 
@@ -230,8 +230,8 @@ pub enum Message {
     Tab(MatTab),
     /// Escolhe (ou solta) este material.
     Pick(String),
-    /// Escolhe o material de uma linha da lista (o nível normal) ou o solta.
-    PickGroup(String),
+    /// O texto da pesquisa de materiais (vazio = sem pesquisa). Ela olha todos os tipos e níveis de uma vez.
+    Search(String),
     /// Liga ou desliga um presságio. Vários ficam ativos, como no jogo; cada moeda usa só os dela.
     Omen(&'static str),
     /// Tira este presságio da mão.
@@ -337,6 +337,8 @@ pub struct State {
     slug: String,
     bench: Option<Bench>,
     tab: MatTab,
+    /// O que está escrito na pesquisa de materiais.
+    mat_query: String,
     pane: Pane,
     selected: Option<String>,
     /// Os presságios ativos, na ordem em que foram escolhidos.
@@ -398,6 +400,7 @@ impl Default for State {
             slug: DEFAULT_SLUG.to_owned(),
             bench: Bench::open(DEFAULT_SLUG, DEFAULT_ILVL),
             tab: MatTab::Currencies,
+            mat_query: String::new(),
             pane: Pane::Chances,
             selected: None,
             omens: Vec::new(),
@@ -471,11 +474,33 @@ impl State {
     /// (`planner-best`), sempre na tela completa. O plano guiado com o item colado: `planner-targets` (o passo 2),
     /// `planner-guide` (o plano) e `planner-risk` (o plano que arrisca). As contas
     /// começam quando as cotações do poe.ninja chegam e levam alguns segundos: capturar com um `GDE_SNAPSHOT_FRAME` alto.
-    /// Só serve ao modo captura.
+    /// Na Bancada, `bench-search` abre com "exalted" na pesquisa de materiais e `bench-essences`, nas Essências com
+    /// uma Perfect na mão; `bench-pool`, na aba Pool; `bench-chances`, com um arco raro e o Exalted na mão. Só serve ao
+    /// modo captura.
     pub fn from_env() -> Self {
         let wanted = std::env::var("GDE_SECTION").unwrap_or_default();
         let mut state = Self::default();
         if !wanted.starts_with("planner") {
+            match wanted.as_str() {
+                "bench-search" => state.mat_query = "exalted".to_owned(),
+                "bench-essences" => {
+                    state.tab = MatTab::Essences;
+                    let perfect = state.bench.as_ref().and_then(|bench| {
+                        bench.materials.essences.iter().find(|m| m.tier == craft::MatTier::Perfect).map(|m| m.id.clone())
+                    });
+                    state.selected = perfect;
+                }
+                "bench-pool" => state.pane = Pane::Pool,
+                "bench-chances" => {
+                    let rng = &mut state.rng;
+                    if let (Some(bench), Some(alchemy)) = (state.bench.as_mut(), craft::currency("alchemy")) {
+                        let _ = bench.apply(alchemy, &[], &mut || rng.next_f64());
+                    }
+                    state.selected = Some("exalt".to_owned());
+                    state.refresh_odds();
+                }
+                _ => {}
+            }
             return state;
         }
         state.sub = Sub::Planner;
@@ -500,6 +525,11 @@ impl State {
     fn say(&mut self, text: String, ok: bool, now: Instant) {
         let until = now + if ok { TOAST_OK } else { TOAST_ERR };
         self.toast = Some(Toast { text, ok, until });
+    }
+
+    /// Há texto na pesquisa de materiais, com a Bancada à vista: o Esc dado num campo limpa a pesquisa.
+    pub fn searching_materials(&self) -> bool {
+        self.sub == Sub::Bench && !self.mat_query.is_empty()
     }
 
     fn selected_material(&self) -> Option<Material> {
@@ -815,18 +845,15 @@ impl State {
                 }
                 self.forget();
             }
-            Message::Tab(tab) => self.tab = tab,
+            // Abrir um tipo sai da pesquisa: ou se pesquisa em todos, ou se anda por um.
+            Message::Tab(tab) => {
+                self.tab = tab;
+                self.mat_query.clear();
+            }
+            Message::Search(query) => self.mat_query = query,
             Message::Pick(id) => {
                 self.selected = if self.selected.as_deref() == Some(id.as_str()) { None } else { Some(id) };
                 self.close_reveal_if_holding();
-            }
-            Message::PickGroup(key) => {
-                let group = self.bench.as_ref().and_then(|b| b.materials.groups(self.tab).into_iter().find(|g| g.key == key));
-                if let Some(group) = group {
-                    let holding = self.selected.as_deref().is_some_and(|id| group.list.iter().any(|m| m.id == id));
-                    self.selected = if holding { None } else { group.main().map(|m| m.id.clone()) };
-                    self.close_reveal_if_holding();
-                }
             }
             Message::Omen(id) => craft::toggle_omen(&mut self.omens, id),
             Message::ClearOmen(id) => self.omens.retain(|omen| *omen != id),
@@ -1373,22 +1400,34 @@ fn icon_chip_btn<'a>(
     button(face)
         .padding(Padding::from([theme.px(5.0), theme.px(12.0)]))
         .on_press_maybe(message)
-        .style(move |_, status| {
-            let lit = Touch::of(status).lit();
-            let (background, edge, ink) = if on {
-                (tk::vertical(tk::FORGE_TOP, tk::FORGE_BOTTOM), tk::COPPER, tk::FORGE_TEXT)
-            } else {
-                let ink = if lit { tk::EMBER } else if dim { tk::faded(tk::TEXT_2) } else { tk::TEXT_2 };
-                (tk::vertical(tk::BTN_TOP, tk::BTN_BOTTOM), if lit { tk::COPPER_DIM } else { tk::LINE_2 }, ink)
-            };
-            button::Style {
-                background: Some(background),
-                text_color: ink,
-                border: Border { color: edge, width: 1.0, radius: Radius::new(999.0) },
-                ..Default::default()
-            }
-        })
+        .style(move |_, status| chip_skin(on, dim, status))
         .into()
+}
+
+/// O chip miúdo dos níveis de um material (Normal, Greater, Perfect), embaixo da linha dele: só o nome do nível.
+fn tier_chip<'a>(theme: Theme, label: String, on: bool, dim: bool, message: Message) -> Element<'a, Message> {
+    button(text(label).font(tk::body_font()).size(theme.fs(Fs::Xs)))
+        .padding(Padding::from([theme.px(2.0), theme.px(12.0)]))
+        .on_press(message)
+        .style(move |_, status| chip_skin(on, dim, status))
+        .into()
+}
+
+/// A pele dos chips de escolha: aceso em cobre quando escolhido, apagado quando não serve agora.
+fn chip_skin(on: bool, dim: bool, status: button::Status) -> button::Style {
+    let lit = Touch::of(status).lit();
+    let (background, edge, ink) = if on {
+        (tk::vertical(tk::FORGE_TOP, tk::FORGE_BOTTOM), tk::COPPER, tk::FORGE_TEXT)
+    } else {
+        let ink = if lit { tk::EMBER } else if dim { tk::faded(tk::TEXT_2) } else { tk::TEXT_2 };
+        (tk::vertical(tk::BTN_TOP, tk::BTN_BOTTOM), if lit { tk::COPPER_DIM } else { tk::LINE_2 }, ink)
+    };
+    button::Style {
+        background: Some(background),
+        text_color: ink,
+        border: Border { color: edge, width: 1.0, radius: Radius::new(999.0) },
+        ..Default::default()
+    }
 }
 
 /// Uma pílula do gasto: o ícone do material e o texto.
@@ -1714,7 +1753,7 @@ mod testes {
         let mut state = State::default();
         manda(&mut state, Message::Apply);
         assert!(state.toast.is_none(), "sem material na mão, o clique no item não faz nada");
-        manda(&mut state, Message::PickGroup("Transmute".into()));
+        manda(&mut state, Message::Pick("transmute".into()));
         assert_eq!(state.selected.as_deref(), Some("transmute"), "a linha escolhe o nível normal");
         manda(&mut state, Message::Apply);
         assert_eq!(bancada(&state).item.rarity, Rarity::Magic);
@@ -1734,7 +1773,7 @@ mod testes {
         assert_eq!(bancada(&state).history.len(), 2);
         manda(&mut state, Message::Undo);
         assert_eq!(bancada(&state).history.len(), 1);
-        manda(&mut state, Message::PickGroup("Augment".into()));
+        manda(&mut state, Message::Pick("augment".into()));
         assert!(state.selected.is_none(), "clicar de novo na linha solta");
     }
 
@@ -1871,8 +1910,8 @@ mod testes {
         manda(&mut state, Message::Cancel);
 
         manda(&mut state, Message::OpenReveal);
-        manda(&mut state, Message::PickGroup("Exalt".into()));
-        assert!(state.revealing.is_none(), "pela linha do material também");
+        manda(&mut state, Message::Pick("exalt:greater".into()));
+        assert!(state.revealing.is_none(), "pelo chip do nível também");
         manda(&mut state, Message::Cancel);
 
         manda(&mut state, Message::OpenReveal);
@@ -2154,6 +2193,97 @@ mod testes {
             state.update(Message::OpenReveal, view, Instant::now());
             assert!(state.revealing.is_some());
             let _ = state.view(cena(lang, names));
+            // A pesquisa de materiais: com achados em vários tipos, num tipo só e sem nada.
+            for busca in ["exalted", "perfect", "zzz"] {
+                state.update(Message::Search(busca.into()), view, Instant::now());
+                let _ = state.view(cena(lang, names));
+            }
         }
+    }
+
+    /// A pesquisa de materiais (11/12/2026) olha todos os tipos e níveis de uma vez: "exalted" acha a moeda (uma linha
+    /// só, no nível normal) e os presságios dela, que só a dizem no efeito; com duas palavras, as duas precisam
+    /// aparecer, e a linha mostra o nível achado; maiúscula, acento e espaço sobrando não contam. Pegar um achado não
+    /// troca o tipo aberto, e clicar num tipo sai da pesquisa.
+    #[test]
+    fn a_pesquisa_de_materiais_olha_todos_os_tipos() {
+        let mut state = State::default();
+        let Scene { dict, view, .. } = cena(UiLang::PtBr, GameNames::En);
+        let acha = |state: &State, texto: &str| materials::search(bancada(state), dict, view, &materials::words(texto));
+
+        let achados = acha(&state, "exalted");
+        let tipos: Vec<MatTab> = achados.iter().map(|achado| achado.tab).collect();
+        assert_eq!(tipos, [MatTab::Currencies, MatTab::Omens]);
+        let (grupo, mostrado) = &achados[0].groups[0];
+        assert_eq!((achados[0].groups.len(), grupo.list.len()), (1, 3), "os três níveis do Exalted são uma linha só");
+        assert_eq!(mostrado.id, "exalt", "a linha mostra o nível normal");
+        let pressagios: Vec<&str> = achados[1].omens.iter().map(|omen| omen.id).collect();
+        assert_eq!(pressagios, ["om-sin-exal", "om-dex-exal", "om-gr-exal", "om-homo"], "o presságio só diz a moeda no efeito");
+
+        let achados = acha(&state, "  PERFECT   haste ");
+        assert_eq!(achados.len(), 1);
+        assert_eq!(achados[0].tab, MatTab::Essences);
+        assert_eq!(achados[0].groups[0].1.name, "Perfect Essence of Haste", "a linha mostra o nível achado");
+
+        let achados = acha(&state, "essencias");
+        assert_eq!((achados.len(), achados[0].tab), (1, MatTab::Essences), "o nome do tipo conta, sem o acento");
+        assert_eq!(achados[0].groups.len(), bancada(&state).materials.groups(MatTab::Essences).len());
+        // O nome do tipo é o que a trilha mostra: com o jogo em inglês, "Omens" e não "Presságios".
+        let achados = acha(&state, "omens");
+        assert_eq!((achados.len(), achados[0].tab), (1, MatTab::Omens));
+        assert_eq!(achados[0].omens.len(), craft::OMENS.len());
+        assert!(acha(&state, "pressagios").is_empty());
+        assert!(acha(&state, "zzz").is_empty());
+        assert!(materials::words("   ").is_empty(), "só espaços não é pesquisa");
+
+        manda(&mut state, Message::Tab(MatTab::Essences));
+        manda(&mut state, Message::Search("exalted".into()));
+        assert!(state.searching_materials());
+        manda(&mut state, Message::Pick("exalt:perfect".into()));
+        assert_eq!(state.selected.as_deref(), Some("exalt:perfect"));
+        assert_eq!(state.tab, MatTab::Essences, "pegar um achado de outro tipo não troca o tipo aberto");
+        let achados = acha(&state, "exalted");
+        assert_eq!(achados[0].groups[0].1.id, "exalt", "o que a linha mostra na mão é com a tela; a pesquisa não muda");
+        manda(&mut state, Message::Tab(MatTab::Omens));
+        assert!(!state.searching_materials(), "clicar num tipo sai da pesquisa");
+        assert_eq!(state.tab, MatTab::Omens);
+        assert_eq!(state.selected.as_deref(), Some("exalt:perfect"), "e o material continua na mão");
+
+        manda(&mut state, Message::Search("fogo".into()));
+        manda(&mut state, Message::Sub(Sub::Planner));
+        assert!(!state.searching_materials(), "no Planejador a pesquisa não está à vista");
+    }
+
+    /// A linha do material diz o que ele faz sem clique (11/12/2026): a frase curta, o nível mínimo no Greater e no
+    /// Perfect, o modificador da essência à parte, e o presságio com a moeda em que age.
+    #[test]
+    fn as_linhas_dizem_o_que_o_material_faz() {
+        let Scene { dict, view, .. } = cena(UiLang::PtBr, GameNames::En);
+        let moeda = |id: &str| materials::desc(dict, view, craft::currency(id).unwrap());
+        assert_eq!(moeda("exalt"), ("Põe mais 1 modificador num raro (até 6).".to_owned(), None));
+        let (frase, fixo) = moeda("exalt:greater");
+        assert_eq!(frase, "Põe mais 1 modificador num raro (até 6). Só rola modificadores de nível 35 ou mais.");
+        assert!(fixo.is_none());
+
+        let state = State::default();
+        let essencias = &bancada(&state).materials.essences;
+        let perfeita = essencias.iter().find(|m| m.tier == craft::MatTier::Perfect).unwrap();
+        let comum = essencias.iter().find(|m| m.tier == craft::MatTier::Normal).unwrap();
+        for (essencia, frase) in [(comum, "Mágico vira raro, com este modificador:"), (perfeita, "Num raro, troca 1 modificador ao acaso por este:")] {
+            let (dita, fixo) = materials::desc(dict, view, essencia);
+            assert_eq!(dita, frase, "{}", essencia.name);
+            assert!(fixo.is_some_and(|texto| !texto.is_empty()), "o modificador vai à parte: {}", essencia.name);
+        }
+
+        let efeito = |id: &str| materials::omen_effect(dict, view, craft::omen(id).unwrap());
+        assert_eq!(efeito("om-sin-exal"), "Exalted Orb: só prefixos");
+        assert_eq!(efeito("om-whit"), "Chaos Orb: remove o modificador de menor nível");
+        assert_eq!(efeito("om-dex-necro"), "Profanar: só sufixos");
+        assert_eq!(efeito("om-sin-crys"), "Essência que troca um modificador: só prefixos");
+        assert_eq!(efeito("om-echoes"), "rerrola as opções da próxima revelação", "o da revelação já diz onde age");
+        // Com o jogo em português, a moeda vem com o nome oficial.
+        let pt = cena(UiLang::PtBr, GameNames::Pt);
+        let em_pt = materials::omen_effect(pt.dict, pt.view, craft::omen("om-sin-exal").unwrap());
+        assert!(em_pt.ends_with(": só prefixos") && em_pt != efeito("om-sin-exal"), "{em_pt}");
     }
 }

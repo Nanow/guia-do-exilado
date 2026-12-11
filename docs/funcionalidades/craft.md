@@ -27,10 +27,26 @@ item, análise) e a faixa do gasto.
    não perder altura.
 2. Na coluna da esquerda, escolhe o **tipo de material** na trilha de ícones (Moedas — o nome segue o idioma do jogo —,
    Essências, Profanar, Ligas, Fluxes, Encaixes e Presságios; Ligas e Encaixes só nas classes que têm) e o **material** na
-   lista ao lado: um por linha, com o ícone e, embaixo do nome, o preço por unidade. Os níveis do mesmo material (Inferior,
-   Normal, Maior, Perfeito, com os nomes do jogo) ficam numa linha só; ao escolher, a linha se abre com o que o material faz,
-   os níveis para trocar, o nível mínimo dos modificadores e o motivo, se o nível escolhido não serve. Os ossos são uma linha
-   cada. O canto da coluna conta quantos servem para o item agora ("4 de 9 servem").
+   lista ao lado: um por linha, **já aberta** (desde 11/12/2026, a opção C do canvas "Craft — materiais com descrição e
+   os perfeitos à vista"). A linha traz o ícone, o nome com o preço por unidade ao lado, **o que o material faz** numa
+   frase curta e, na essência, na liga e no que se encaixa, o modificador garantido, em azul. Os níveis do mesmo material
+   (Inferior, Normal, Maior, Perfeito, com os nomes do jogo) ficam numa linha só, com **um chip por nível** embaixo dela:
+   a linha mostra o nível normal até o jogador clicar num chip, que pega aquele nível e troca o nome, o preço e a frase
+   (o Greater e o Perfect dizem o nível mínimo dos modificadores; com ele na mão, a linha explica também o que acontece
+   com o tipo que não chega a esse nível). Clicar na linha pega o nível à vista, e clicar de novo solta. O motivo de o
+   material não servir vai escrito na linha (em vermelho quando ele está na mão); quando nenhuma linha serve, e pelo
+   mesmo motivo, ele vai uma vez só, em cima da lista. Os ossos são uma linha cada. O presságio diz a moeda em que age
+   ("Exalted Orb: só prefixos"; os de Necromancy e os dos lordes, "Profanar"; os de Crystallisation, "Essência que troca
+   um modificador"). O canto da coluna conta quantos servem para o item agora ("4 de 9 servem").
+   Em cima da lista fica a **pesquisa** ("Pesquisar material ou efeito…"): procura no nome do tipo, no nome do material
+   (o do jogo e o em inglês) e no que ele faz, em **todos os tipos e níveis de uma vez** (decisão do mantenedor,
+   11/12/2026), sem ligar para maiúscula ou acento; com duas palavras, as duas precisam aparecer ("perfect haste"). O
+   resultado vem com um título por tipo, e a linha mostra o nível achado (o normal, se ele foi achado). O ×, o Esc dado
+   num campo de texto e o clique num tipo da trilha saem da pesquisa; o Esc fora de um campo continua soltando o
+   material. Até 11/12/2026 a frase, os níveis e o nível mínimo só apareciam depois de escolher a linha, e as frases
+   eram mais longas. A coluna passou de 340 para 400 px do desenho, com a lista mais justa por dentro (cada linha já
+   tem a folga dela), tirados das outras duas: a da análise ficou com 352 (eram 400) e a do item, com 472 (eram 484), o
+   bastante para a frase do rodapé dele continuar numa linha só. No canvas a coluna tinha 412.
 3. **Clica no item** (coluna do meio). Com material na mão, o cartão inteiro é o botão de aplicar, com a borda em cobre e o
    selo "Clique para aplicar". O cartão mostra a figura da base ao lado das propriedades, os encaixes, e os prefixos e
    sufixos com as **vagas livres à vista** ("Prefixo livre") e quantas estão ocupadas ("2 de 3"). Cada modificador leva o
@@ -299,7 +315,9 @@ raro colado e dois alvos), `planner-guide` (o plano sem risco) e `planner-risk` 
 completa, `planner-item` (o arco colado e dois alvos), `planner-calc` (com as contas) ou `planner-best` (com o melhor
 caminho à vista), com a lista "Materiais na conta" aberta. As contas começam
 quando as cotações do poe.ninja chegam: use
-um `GDE_SNAPSHOT_FRAME` alto (4200, cerca de 70 s, bastou em 08/12/2026).
+um `GDE_SNAPSHOT_FRAME` alto (4200, cerca de 70 s, bastou em 08/12/2026). Na Bancada, `GDE_SECTION=bench-search` abre
+com "exalted" na pesquisa de materiais; `bench-essences`, nas Essências com uma Perfect na mão; `bench-pool`, na aba
+Pool; e `bench-chances`, com um arco raro e o Exalted na mão.
 
 ### O que o app em Electron fazia e o app em Rust não faz
 
@@ -568,6 +586,7 @@ formato de arquivo.
 | `desfazer_o_fracturing_refaz_as_chances` | `gde-ui/src/screens/craft/mod.rs` | Depois do Ctrl+Z num Fracturing, as Chances do Chaos são as do item de agora |
 | `cada_tipo_da_familia_tem_a_propria_linha_na_pool` · `o_tier_e_contado_por_tipo` · `o_tipo_no_item_bloqueia_os_irmaos_da_familia` | `gde-core/src/craft/mod.rs` | Família e tipo (acima), com Wands, Amulets, Belts, Body Armours, Staves e Crossbows |
 | `toda_base_do_craft_tem_a_figura` · `todo_nome_do_mapa_tem_o_arquivo_e_todo_arquivo_tem_nome` | `gde-ui/src/game_icons.rs` | Toda base tem a figura em `assets/icons/bases/`, e nenhum arquivo de `assets/icons/` sobra |
+| `a_pesquisa_de_materiais_olha_todos_os_tipos` · `as_linhas_dizem_o_que_o_material_faz` | `gde-ui/src/screens/craft/mod.rs` | A pesquisa acha o Exalted Orb (uma linha, no nível normal) e os presságios dele, que só o dizem no efeito; duas palavras precisam aparecer as duas; maiúscula, acento e espaço sobrando não contam; pegar um achado não troca o tipo aberto, e clicar num tipo sai da pesquisa. A linha diz a frase do material, o nível mínimo do Greater, o modificador da essência à parte e a moeda do presságio |
 
 Texto novo na tela tem de cumprir os testes dos dicionários: a mesma chave nos dois idiomas
 (`os_dois_dicionarios_tem_as_mesmas_chaves`, `gde-core/src/i18n.rs`), termo do jogo marcado com `{game:...}`

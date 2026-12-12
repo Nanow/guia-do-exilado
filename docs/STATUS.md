@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Última atualização: 11/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.14** (11/12/2026: tag `v0.9.14`,
+Última atualização: 12/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.15** (12/12/2026: tag `v0.9.15`,
 Release pelo `release.yml`; a primeira com o Windows foi a 0.9.0, em 06/12/2026, e a primeira do app em Rust, a 0.7.0, em
 03/12/2026).
 
@@ -31,9 +31,8 @@ próprio, listado em "Onde está cada coisa".
    ignorados), na 0.9.10, com a Minha build arrumada, 1.684 (4 ignorados), na 0.9.11, com os overlays
    arrastados pelo cabeçalho e a Regex nas Ferramentas, 1.703 (4 ignorados), na 0.9.12, com o Planejador de Craft
    sem aposta e o plano guiado, 1.723 (4 ignorados), na 0.9.13, com os materiais do Craft com descrição e pesquisa,
-   1.725 (4 ignorados), e na 0.9.14, com Alarmes, Notas e Trocas redesenhados, 1.736 (4 ignorados) e o clippy limpo.
-   Em 12/12/2026, no ramo `poe2-1-0`, com as mudanças da 1.0 do jogo por cima da 0.9.14 (sem versão), 1.766 (4
-   ignorados) e o clippy limpo, no Windows.
+   1.725 (4 ignorados), na 0.9.14, com Alarmes, Notas e Trocas redesenhados, 1.736 (4 ignorados), e na 0.9.15, com as
+   mudanças da 1.0 do jogo, 1.766 (4 ignorados) e o clippy limpo, no Windows.
    **No GitHub, em 06/12/2026:** os workflows "Linux" e "Windows" passaram no `main` (clippy, testes e os pacotes; a
    primeira vez da camada do Windows compilada e testada num Linux, e a primeira do `windows.yml`), e de novo na tag
    `v0.9.0`.
@@ -42,10 +41,10 @@ próprio, listado em "Onde está cada coisa".
 
 ## PoE2 1.0 (11/12/2026)
 
-A 1.0 do jogo (liga Conquerors of Wraeclast) abriu em 11/12/2026, e o app foi adaptado no mesmo dia, a pedido, no ramo
-local `poe2-1-0`, **sem commit e sem versão**; fora os testes, só foi vista pelo modo captura (a Campanha no Ato 5 e a
-Bancada do Craft). O que mudou para o jogador está em
-[releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md); o que ainda vem da 0.5 ou não foi conferido, em
+A 1.0 do jogo (liga Conquerors of Wraeclast) abriu em 11/12/2026, e o app foi adaptado no mesmo dia, a pedido (PR #111,
+**saiu na 0.9.15**, em 12/12/2026); fora os testes, só foi vista pelo modo captura (a Campanha no Ato 5 e a Bancada do
+Craft). O que mudou para o jogador está em [releases/v0.9.15.md](releases/v0.9.15.md); o que ainda vem da 0.5 ou não
+foi conferido, em
 [LIMITACOES.md](LIMITACOES.md), "Jogo e dados". Em resumo:
 
 - **Feito:** os Atos 5 e 6 no lugar dos Interlúdios (guia, áreas, bônus, cronômetro de seis atos); as classes de item

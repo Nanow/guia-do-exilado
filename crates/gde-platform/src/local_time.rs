@@ -50,6 +50,27 @@ impl Moment {
         }
     }
 
+    /// Só a hora e o minuto: `18:11` ou `6:11 PM`. É o "toca às" dos alarmes.
+    pub fn time(&self, lang: UiLang) -> String {
+        let Self { hour, minute, .. } = *self;
+        match lang {
+            UiLang::PtBr => format!("{hour:02}:{minute:02}"),
+            UiLang::En => {
+                let half = if hour < 12 { "AM" } else { "PM" };
+                let hour = match hour % 12 {
+                    0 => 12,
+                    hour => hour,
+                };
+                format!("{hour}:{minute:02} {half}")
+            }
+        }
+    }
+
+    /// O mesmo dia do calendário (para o "Hoje" do diário de trocas).
+    pub fn same_day(&self, other: &Self) -> bool {
+        (self.year, self.month, self.day) == (other.year, other.month, other.day)
+    }
+
     /// Só o dia e o mês: `01/12` ou `12/01`.
     pub fn short(&self, lang: UiLang) -> String {
         match lang {
@@ -144,6 +165,13 @@ mod tests {
         let meia_noite = Moment { hour: 0, ..tarde };
         assert_eq!(meia_noite.full(UiLang::En), "12/1/2026, 12:11:43 AM");
         assert_eq!(Moment { hour: 12, ..tarde }.full(UiLang::En), "12/1/2026, 12:11:43 PM");
+        assert_eq!(tarde.time(UiLang::PtBr), "18:11");
+        assert_eq!(tarde.time(UiLang::En), "6:11 PM");
+        assert_eq!(meia_noite.time(UiLang::PtBr), "00:11");
+        assert_eq!(meia_noite.time(UiLang::En), "12:11 AM");
+        assert!(tarde.same_day(&meia_noite));
+        assert!(!tarde.same_day(&Moment { day: 2, ..tarde }));
+        assert!(!tarde.same_day(&Moment { year: 2025, ..tarde }), "o mesmo dia de outro ano não é hoje");
     }
 
     /// Os mesmos instantes que a leitura à mão do TZif cobria: o horário de verão dos dois hemisférios e o fuso de meia

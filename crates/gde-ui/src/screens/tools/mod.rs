@@ -19,7 +19,7 @@ pub mod trades;
 use std::time::Instant;
 
 use iced::border::Radius;
-use iced::widget::{column, container, row, scrollable, text, Column, Row, Space};
+use iced::widget::{button, column, container, row, scrollable, text, Column, Row, Space};
 use iced::{Background, Border, Color, Element, Length, Padding};
 
 use gde_core::config::AppConfig;
@@ -29,7 +29,7 @@ use crate::motion::{self, Pace};
 use crate::screens::coming_soon;
 use crate::theme::{self as tk, Fs, Theme};
 use crate::tools_desk::Desk;
-use crate::widgets::{self, Icon};
+use crate::widgets::{self, Icon, Touch};
 
 /// Os itens do menu lateral, na ordem do app em Electron, com a Regex (que lá era aba do cabeçalho) logo depois das
 /// Macros: as duas mandam texto para o jogo, e cada uma tem o seu menu rápido.
@@ -290,8 +290,8 @@ impl State {
                 return frame(side, soon, self.tab, theme, pace, Fit::Still);
             }
             Tab::Alarm => self.alarms.view(theme, dict, config.ui.lang, desk, now).map(Message::Alarms),
-            Tab::Notes => self.notes.view(theme, dict, desk).map(Message::Notes),
-            Tab::Trades => self.trades.view(theme, dict, view, config.ui.lang, desk).map(Message::Trades),
+            Tab::Notes => self.notes.view(theme, dict, view, desk).map(Message::Notes),
+            Tab::Trades => self.trades.view(theme, dict, view, config.ui.lang, desk, now).map(Message::Trades),
         };
         frame(side, body, self.tab, theme, pace, Fit::Scroll)
     }
@@ -349,12 +349,7 @@ fn vertical_line<'a>() -> Element<'a, Message> {
 
 // ── pedaços comuns às subtelas ──
 
-/// O cartão de uma parte da subtela (`.card` do app em Electron).
-pub(crate) fn card<'a, M: 'a>(theme: Theme, content: impl Into<Element<'a, M>>) -> Element<'a, M> {
-    widgets::panel(content).padding(Padding::from([theme.px(14.0), theme.px(18.0)])).width(Length::Fill).into()
-}
-
-/// A cabeça de um cartão: ícone, título e, à direita, o que ela tiver.
+/// A cabeça de um cartão: ícone, título e, à direita, o que ela tiver (a busca de upgrade da aba PoB2 usa).
 pub(crate) fn card_head<'a, M: 'a>(
     theme: Theme,
     icon: Icon,
@@ -370,6 +365,155 @@ pub(crate) fn card_head<'a, M: 'a>(
         line = line.push(right);
     }
     line.into()
+}
+
+/// O cartão de uma parte da subtela (`.card` do app em Electron), com o respiro do redesenho de 11/12/2026 (Alarmes,
+/// Notas e Trocas, canvas "Alarmes, notas e trocas").
+pub(crate) fn sheet<'a, M: 'a>(theme: Theme, content: impl Into<Element<'a, M>>) -> Element<'a, M> {
+    widgets::panel(content).padding(Padding::from([theme.px(20.0), theme.px(22.0)])).width(Length::Fill).into()
+}
+
+/// O alto de uma subtela: o nome dela em título, a frase do que ela faz e, à direita, o que ela tiver (o estado do som
+/// e do alarme no jogo, o "salvo sozinho"). Toma o lugar do cartão de rodapé que só dizia onde moravam os ajustes.
+pub(crate) fn page_head<'a, M: 'a>(
+    theme: Theme,
+    title: String,
+    about: String,
+    right: Option<Element<'a, M>>,
+) -> Element<'a, M> {
+    let words = column![
+        text(title).font(tk::title_font()).size(theme.fs(Fs::X2l)).color(tk::TITLE),
+        text(about).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::MUTED),
+    ]
+    .spacing(theme.px(4.0));
+    let mut line = Row::new()
+        .spacing(theme.px(16.0))
+        .align_y(iced::Alignment::End)
+        .push(container(words).width(Length::Fill));
+    if let Some(right) = right {
+        line = line.push(right);
+    }
+    line.into()
+}
+
+/// O rótulo de um cartão: versal espaçada em cobre (o "rótulo" do design system), sem ícone.
+pub(crate) fn card_label<'a, M: 'a>(theme: Theme, label: &str) -> Element<'a, M> {
+    text(tk::spaced(&label.to_uppercase())).font(tk::title_font()).size(theme.fs(Fs::Xs)).color(tk::COPPER).into()
+}
+
+/// A bolinha de um estado: verde ligado, apagada desligado.
+pub(crate) fn dot<'a, M: 'a>(theme: Theme, color: Color) -> Element<'a, M> {
+    let side = theme.px(8.0);
+    container(Space::new().width(side).height(side))
+        .style(move |_| container::Style {
+            background: Some(Background::Color(color)),
+            border: Border { radius: Radius::new(tk::RADIUS_PILL), ..Default::default() },
+            ..Default::default()
+        })
+        .into()
+}
+
+/// Um estado em pílula, só para ler (o som, o alarme por cima do jogo): a bolinha e o nome.
+pub(crate) fn status_pill<'a, M: 'a>(theme: Theme, on: bool, label: String) -> Element<'a, M> {
+    container(
+        row![
+            dot(theme, if on { tk::OK } else { tk::MUTED }),
+            text(label).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::TEXT_2),
+        ]
+        .spacing(theme.px(8.0))
+        .align_y(iced::Alignment::Center),
+    )
+    .padding(Padding::from([theme.px(4.0), theme.px(12.0)]))
+    .style(|_| container::Style {
+        border: Border { color: tk::LINE_2, width: 1.0, radius: Radius::new(tk::RADIUS_PILL) },
+        ..Default::default()
+    })
+    .into()
+}
+
+/// Um link com ícone na frente, em cobre claro (o "Guardar este tempo em Meus alarmes"). `None` apaga.
+pub(crate) fn icon_link<'a, M: Clone + 'a>(theme: Theme, icon: Icon, label: String, message: Option<M>) -> Element<'a, M> {
+    let on = message.is_some();
+    let tint = if on { tk::COPPER_2 } else { tk::faded(tk::MUTED) };
+    button(
+        row![widgets::glyph(theme, icon, theme.px(15.0), tint), text(label).font(tk::body_font()).size(theme.fs(Fs::Sm))]
+            .spacing(theme.px(8.0))
+            .align_y(iced::Alignment::Center),
+    )
+    .padding(Padding::from([theme.px(4.0), 0.0]))
+    .on_press_maybe(message)
+    .style(move |_, status| button::Style {
+        background: None,
+        text_color: if !on {
+            tk::faded(tk::MUTED)
+        } else if Touch::of(status).lit() {
+            tk::EMBER
+        } else {
+            tk::COPPER_2
+        },
+        ..Default::default()
+    })
+    .into()
+}
+
+/// Uma grade de `columns` colunas iguais, linha a linha; a última completa com vazio para não esticar o que sobrou.
+pub(crate) fn grid<'a, M: 'a>(theme: Theme, columns: usize, items: Vec<Element<'a, M>>) -> Element<'a, M> {
+    let gap = theme.px(10.0);
+    let columns = columns.max(1);
+    let mut out = Column::new().spacing(gap);
+    let mut line = Row::new().spacing(gap);
+    let mut filled = 0;
+    for item in items {
+        line = line.push(container(item).width(Length::FillPortion(1)));
+        filled += 1;
+        if filled == columns {
+            out = out.push(line);
+            line = Row::new().spacing(gap);
+            filled = 0;
+        }
+    }
+    if filled > 0 {
+        for _ in filled..columns {
+            line = line.push(Space::new().width(Length::FillPortion(1)));
+        }
+        out = out.push(line);
+    }
+    out.into()
+}
+
+/// Um botão de ícone num quadrado de painel (o ícone da nota, que abre a escolha de outro).
+pub(crate) fn badge<'a, M: 'a>(theme: Theme, icon: Icon, side: f32, drawn: f32) -> Element<'a, M> {
+    container(widgets::glyph(theme, icon, theme.px(drawn), tk::COPPER_2))
+        .width(Length::Fixed(theme.px(side)))
+        .height(Length::Fixed(theme.px(side)))
+        .align_x(iced::alignment::Horizontal::Center)
+        .align_y(iced::alignment::Vertical::Center)
+        .style(|_| container::Style {
+            background: Some(Background::Color(tk::PANEL_2)),
+            border: Border { color: tk::LINE_2, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
+            ..Default::default()
+        })
+        .into()
+}
+
+/// O fundo de uma peça que acende com o mouse em cima (um alarme salvo, um modelo de nota).
+pub(crate) fn lit_tile(lit: bool) -> container::Style {
+    container::Style {
+        background: Some(Background::Color(tk::with_alpha(Color::WHITE, 0.02))),
+        border: Border { color: if lit { tk::COPPER_DIM } else { tk::LINE }, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
+        ..Default::default()
+    }
+}
+
+/// O botão sem moldura que cobre uma peça inteira: o véu do mouse e o texto que acende em brasa.
+pub(crate) fn bare_skin(status: button::Status) -> button::Style {
+    let touch = Touch::of(status);
+    button::Style {
+        background: Some(Background::Color(widgets::veil(touch, 0.03))),
+        text_color: if touch.lit() { tk::EMBER } else { tk::TEXT },
+        border: Border { radius: Radius::new(tk::RADIUS_SM), ..Default::default() },
+        ..Default::default()
+    }
 }
 
 /// Uma barra de progresso de 0 a 100.

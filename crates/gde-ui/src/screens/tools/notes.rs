@@ -1,25 +1,27 @@
-//! Ferramentas → Notas — porte de `notes.component` (o "Diário do Exilado").
+//! Ferramentas → Notas — porte de `notes.component` (o "Diário do Exilado"), redesenhado em 11/12/2026 (canvas
+//! "Alarmes, notas e trocas").
 //!
-//! Objetivos da liga, upgrades da build, estratégia de farm e etapas de craft: cada nota tem um texto e uma
-//! lista de objetivos com progresso, e pode ser fixada num widget por cima do jogo. As regras são do
-//! `gde_core::tools`; quem guarda é o [`Desk`].
+//! Objetivos da liga, upgrades da build, estratégia de farm e etapas de craft: cada nota tem uma lista de objetivos com
+//! progresso e as anotações, lado a lado, e pode ser fixada num widget por cima do jogo. À esquerda, as notas (as fixadas
+//! primeiro, com o progresso de cada uma); o "Nova nota" troca a nota aberta pelos modelos, que dizem o que trazem. As
+//! regras são do `gde_core::tools`; quem guarda é o [`Desk`].
 
 use iced::border::Radius;
-use iced::widget::{button, column, container, row, text, text_editor, Column, Row, Space};
-use iced::{Background, Border, Element, Length, Padding};
+use iced::widget::{button, column, container, mouse_area, rich_text, row, span, text, text_editor, text_input, Column, Row, Space};
+use iced::{Background, Border, Color, Element, Length, Padding};
 
-use gde_core::tools::{Note, NoteTemplate, Tools, NOTE_ICONS, NOTE_TEMPLATES};
-use gde_core::Dictionary;
 use gde_core::data::NameKind;
+use gde_core::tools::{Note, NoteTemplate, Tools, NOTE_ICONS, NOTE_TEMPLATES};
+use gde_core::{Dictionary, GameView};
 
-use super::{bar, card, tool_icon, Ctx};
+use super::{badge, bar, card_label, grid, icon_link, page_head, sheet, tool_icon, Ctx};
 use crate::theme::{self as tk, Fs, Theme};
 use crate::tools_desk::Desk;
 use crate::widgets::{self, Icon, Touch};
 
 #[derive(Debug, Clone)]
 pub enum Message {
-    /// Abre ou fecha a lista de modelos.
+    /// Mostra ou esconde os modelos no lugar da nota aberta.
     Menu,
     /// Cria a nota com o modelo desta posição em [`NOTE_TEMPLATES`].
     Create(usize),
@@ -35,6 +37,10 @@ pub enum Message {
     AddTask,
     ToggleTask(String),
     RemoveTask(String),
+    /// O mouse entrou num objetivo: aparece a lixeira dele.
+    HoverTask(String),
+    /// O mouse saiu dele.
+    LeaveTask(String),
 }
 
 #[derive(Debug, Default)]
@@ -44,6 +50,8 @@ pub struct State {
     menu: bool,
     icon_menu: bool,
     new_task: String,
+    /// O objetivo com o mouse em cima.
+    hover_task: Option<String>,
     /// O texto da nota aberta, no editor de várias linhas, e de qual nota ele é.
     content: text_editor::Content,
     content_of: Option<String>,
@@ -95,6 +103,7 @@ impl State {
             Message::Select(id) => {
                 self.selected = Some(id);
                 self.icon_menu = false;
+                self.menu = false;
             }
             Message::Title(value) => {
                 if let Some(id) = open {
@@ -144,45 +153,63 @@ impl State {
                 if let Some(id) = open {
                     desk.change(|tools| tools.remove_task(&id, &task, now));
                 }
+                if self.hover_task.as_deref() == Some(task.as_str()) {
+                    self.hover_task = None;
+                }
+            }
+            Message::HoverTask(task) => self.hover_task = Some(task),
+            // Só apaga se ainda for ele: de um objetivo para o vizinho, o "entrou" do outro pode chegar antes.
+            Message::LeaveTask(task) => {
+                if self.hover_task.as_deref() == Some(task.as_str()) {
+                    self.hover_task = None;
+                }
             }
         }
         self.sync(&desk.tools);
     }
 
-    pub fn view<'a>(&'a self, theme: Theme, dict: Dictionary, desk: &'a Desk) -> Element<'a, Message> {
+    pub fn view<'a>(&'a self, theme: Theme, dict: Dictionary, view: GameView<'_>, desk: &'a Desk) -> Element<'a, Message> {
         let tools = &desk.tools;
+        let saved = row![
+            widgets::glyph(theme, Icon::Check, theme.px(15.0), tk::OK),
+            text(dict.t("notes.local")).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::MUTED),
+        ]
+        .spacing(theme.px(6.0))
+        .align_y(iced::Alignment::Center);
+        let head = page_head(theme, dict.t("tools.tab.notes"), dict.t("notes.sub"), Some(saved.into()));
         let side = self.side(theme, dict, tools);
-        // O editor só vale para a nota de quem ele é: antes da primeira mensagem, ele ainda não acompanhou.
         let note = current(tools, self.selected.as_deref());
-        let editor = match note {
-            Some(note) => self.editor(theme, dict, note),
-            None => empty(theme, dict),
+        // Sem nota nenhuma, os modelos são a tela; com nota, eles aparecem pelo "Nova nota", com o caminho de volta.
+        let main = match note {
+            Some(note) if !self.menu => self.sheet_of(theme, dict, note),
+            Some(_) => templates(theme, dict, view, true),
+            None => templates(theme, dict, view, false),
         };
-        if theme.room() < 0.8 {
-            column![side, editor].spacing(theme.px(14.0)).into()
+        let body: Element<'a, Message> = if theme.room() < 0.8 {
+            column![side, main].spacing(theme.px(20.0)).into()
         } else {
-            row![container(side).width(Length::Fixed(theme.px(270.0))), container(editor).width(Length::Fill)]
-                .spacing(theme.px(14.0))
+            row![container(side).width(Length::Fixed(theme.px(290.0))), container(main).width(Length::Fill)]
+                .spacing(theme.px(20.0))
                 .into()
-        }
+        };
+        column![head, body].spacing(theme.px(20.0)).into()
     }
 
     fn side<'a>(&'a self, theme: Theme, dict: Dictionary, tools: &'a Tools) -> Element<'a, Message> {
         let mut side = Column::new()
             .spacing(theme.px(8.0))
-            .push(widgets::wide_btn(theme, Icon::Plus, dict.t("tools.newNote"), Some(Message::Menu), true));
-        if self.menu {
-            side = side.push(templates(theme, dict, true));
-        }
-        side = side.push(widgets::search_field(theme, &dict.t("notes.search"), &self.search, Message::Search));
-        let open = current(tools, self.selected.as_deref()).map(|note| note.id.as_str());
+            .push(widgets::wide_btn(theme, Icon::Plus, dict.t("tools.newNote"), Some(Message::Menu), true))
+            .push(widgets::search_field(theme, &dict.t("notes.search"), &self.search, Message::Search));
+        let open = if self.menu { None } else { current(tools, self.selected.as_deref()).map(|note| note.id.as_str()) };
         let found: Vec<&Note> = tools.search_notes(&self.search).collect();
-        for (pinned, label) in [(true, "notes.pinned"), (false, "notes.mine")] {
+        for (pinned, label) in [(true, "notes.pinnedGame"), (false, "notes.mine")] {
             let group: Vec<&&Note> = found.iter().filter(|note| note.pinned == pinned).collect();
             if group.is_empty() {
                 continue;
             }
-            side = side.push(widgets::eyebrow(theme, &dict.t(label)));
+            side = side.push(
+                container(widgets::eyebrow(theme, &dict.t(label))).padding(Padding { top: theme.px(10.0), ..Padding::ZERO }),
+            );
             for note in group {
                 side = side.push(note_row(theme, dict, note, open == Some(note.id.as_str())));
             }
@@ -190,83 +217,140 @@ impl State {
         if tools.notes.is_empty() {
             side = side.push(text(dict.t("tools.noNotes")).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::MUTED));
         }
-        card(theme, side)
+        sheet(theme, side)
     }
 
-    fn editor<'a>(&'a self, theme: Theme, dict: Dictionary, note: &'a Note) -> Element<'a, Message> {
-        let pin_key = if note.pinned { "tools.unpin" } else { "tools.pin" };
-        let pin_tint = if note.pinned { tk::EMBER } else { tk::TEXT_2 };
+    /// A nota aberta: o ícone, o título como cabeçalho, fixar e apagar; embaixo, os objetivos e as anotações.
+    fn sheet_of<'a>(&'a self, theme: Theme, dict: Dictionary, note: &'a Note) -> Element<'a, Message> {
+        let icon = widgets::hint(
+            theme,
+            button(badge(theme, tool_icon(note.icon_of()), 52.0, 24.0))
+                .padding(0)
+                .on_press(Message::IconMenu)
+                .style(|_, _| button::Style::default()),
+            dict.t("notes.icon"),
+            iced::widget::tooltip::Position::Bottom,
+        );
+        let pin_label = dict.t(if note.pinned { "notes.pinnedOn" } else { "tools.pin" });
         let top = row![
-            widgets::tool(theme, tool_icon(note.icon_of()), tk::COPPER_2, dict.t("notes.icon"), Some(Message::IconMenu)),
-            Space::new().width(Length::Fill),
-            widgets::tool(theme, Icon::Pin, pin_tint, dict.t(pin_key), Some(Message::TogglePin)),
+            icon,
+            container(title_field(theme, dict, &note.title)).width(Length::Fill),
+            widgets::action_toggle(theme, Icon::Pin, pin_label, note.pinned, Message::TogglePin),
             widgets::tool(theme, Icon::Trash, tk::TEXT_2, dict.t("tools.remove"), Some(Message::Remove)),
         ]
+        .spacing(theme.px(14.0))
         .align_y(iced::Alignment::Center);
-        let mut body = Column::new().spacing(theme.px(10.0)).push(top);
+        let mut body = Column::new().spacing(theme.px(18.0)).push(top);
         if self.icon_menu {
             let icons = NOTE_ICONS.iter().fold(Row::new().spacing(theme.px(4.0)), |line, name| {
                 let tint = if note.icon_of() == *name { tk::EMBER } else { tk::TEXT_2 };
-                line.push(widgets::ghost_btn(theme, tool_icon(name), theme.px(18.0), iced::Size::new(theme.px(36.0), theme.px(36.0)), tint, Some(Message::PickIcon(name))))
+                line.push(widgets::ghost_btn(
+                    theme,
+                    tool_icon(name),
+                    theme.px(18.0),
+                    iced::Size::new(theme.px(36.0), theme.px(36.0)),
+                    tint,
+                    Some(Message::PickIcon(name)),
+                ))
             });
             body = body.push(icons.wrap());
         }
-        if note.pinned {
-            body = body.push(text(dict.t("tools.pinHint")).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::MUTED));
+        body = body.push(widgets::hairline(tk::LINE));
+        let goals = self.goals(theme, dict, note);
+        let notes = column![
+            card_label(theme, &dict.t("notes.notes")),
+            text_editor(&self.content)
+                .placeholder(dict.t("tools.textPh"))
+                .on_action(Message::Text)
+                .font(tk::body_font())
+                .size(theme.fs(Fs::Md))
+                .height(Length::Fixed(theme.px(260.0)))
+                .padding(Padding::from([theme.px(12.0), theme.px(14.0)]))
+                .style(|_, status| {
+                    let focused = matches!(status, text_editor::Status::Focused { .. });
+                    text_editor::Style {
+                        background: Background::Color(tk::with_alpha(Color::WHITE, 0.03)),
+                        border: Border {
+                            color: if focused { tk::COPPER } else { tk::LINE_2 },
+                            width: 1.0,
+                            radius: Radius::new(tk::RADIUS_SM),
+                        },
+                        placeholder: tk::MUTED,
+                        value: tk::TEXT,
+                        selection: tk::with_alpha(tk::COPPER, 0.45),
+                    }
+                }),
+        ]
+        .spacing(theme.px(12.0));
+        let columns: Element<'a, Message> = if theme.room() < 0.9 {
+            column![goals, notes].spacing(theme.px(20.0)).into()
+        } else {
+            row![container(goals).width(Length::FillPortion(1)), container(notes).width(Length::FillPortion(1))]
+                .spacing(theme.px(24.0))
+                .into()
+        };
+        sheet(theme, body.push(columns))
+    }
+
+    /// Os objetivos: quantos estão feitos, a barra, a lista e o campo do próximo.
+    fn goals<'a>(&'a self, theme: Theme, dict: Dictionary, note: &'a Note) -> Element<'a, Message> {
+        let total = note.tasks.len();
+        let mut goals = Column::new().spacing(theme.px(10.0));
+        let mut head = Row::new().align_y(iced::Alignment::Center).push(container(card_label(theme, &dict.t("notes.goals"))).width(Length::Fill));
+        if total > 0 {
+            let done = dict.tp("notes.doneOf", &[("done", &note.done().to_string()), ("total", &total.to_string())]);
+            head = head.push(text(done).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::MUTED));
         }
-        body = body
-            .push(widgets::field(theme, &dict.t("tools.titlePh"), &note.title, Message::Title).size(theme.fs(Fs::Lg)))
-            .push(
-                text_editor(&self.content)
-                    .placeholder(dict.t("tools.textPh"))
-                    .on_action(Message::Text)
-                    .font(tk::body_font())
-                    .size(theme.fs(Fs::Md))
-                    .height(Length::Fixed(theme.px(110.0)))
-                    .padding(Padding::from([theme.px(9.0), theme.px(14.0)]))
-                    .style(|_, status| {
-                        let focused = matches!(status, text_editor::Status::Focused { .. });
-                        text_editor::Style {
-                            background: Background::Color(tk::with_alpha(iced::Color::WHITE, 0.03)),
-                            border: Border { color: if focused { tk::COPPER } else { tk::LINE_2 }, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
-                            placeholder: tk::MUTED,
-                            value: tk::TEXT,
-                            selection: tk::with_alpha(tk::COPPER, 0.45),
-                        }
-                    }),
-            );
-        let done = note.done();
-        body = body
-            .push(
-                row![
-                    container(text(dict.t("notes.goals")).font(tk::title_font()).size(theme.fs(Fs::Md)).color(tk::TITLE)).width(Length::Fill),
-                    text(format!("{done}/{}", note.tasks.len())).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::MUTED),
-                ]
-                .align_y(iced::Alignment::Center),
-            )
-            .push(bar(theme, note.pct(), tk::OK));
+        goals = goals.push(head);
+        if total > 0 {
+            goals = goals.push(bar(theme, note.pct(), tk::OK));
+        }
+        let mut list = Column::new().spacing(theme.px(2.0));
         for task in &note.tasks {
-            body = body.push(task_row(theme, dict, &task.id, &task.text, task.done));
+            let lit = self.hover_task.as_deref() == Some(task.id.as_str());
+            list = list.push(task_row(theme, dict, &task.id, &task.text, task.done, lit));
         }
-        body = body
+        goals = goals.push(list);
+        goals
             .push(
                 row![
                     widgets::field(theme, &dict.t("notes.addTask"), &self.new_task, Message::NewTask).on_submit(Message::AddTask),
-                    widgets::icon_btn(theme, Icon::Plus, Message::AddTask),
-                ]
-                .spacing(theme.px(8.0))
-                .align_y(iced::Alignment::Center),
-            )
-            .push(
-                row![
-                    widgets::glyph(theme, Icon::Check, theme.px(15.0), tk::OK),
-                    text(dict.t("notes.local")).font(tk::body_font()).size(theme.fs(Fs::Sm)).color(tk::MUTED),
+                    widgets::tool(theme, Icon::Plus, tk::COPPER_2, dict.t("notes.add"), Some(Message::AddTask)),
                 ]
                 .spacing(theme.px(6.0))
                 .align_y(iced::Alignment::Center),
-            );
-        card(theme, body)
+            )
+            .into()
     }
+}
+
+/// O título da nota como cabeçalho: grande, sem moldura; a moldura aparece só ao escrever.
+fn title_field<'a>(theme: Theme, dict: Dictionary, value: &str) -> Element<'a, Message> {
+    text_input(&dict.t("tools.titlePh"), value)
+        .on_input(Message::Title)
+        .font(tk::title_font())
+        .size(theme.fs(Fs::Xl))
+        .padding(Padding::from([theme.px(4.0), theme.px(8.0)]))
+        .style(|_, status| {
+            let (lit, focused) = match status {
+                text_input::Status::Focused { .. } => (true, true),
+                text_input::Status::Hovered => (true, false),
+                text_input::Status::Active | text_input::Status::Disabled => (false, false),
+            };
+            text_input::Style {
+                background: Background::Color(if focused { tk::with_alpha(Color::WHITE, 0.03) } else { Color::TRANSPARENT }),
+                border: Border {
+                    color: if focused { tk::COPPER } else if lit { tk::LINE_2 } else { Color::TRANSPARENT },
+                    width: 1.0,
+                    radius: Radius::new(tk::RADIUS_SM),
+                },
+                icon: tk::MUTED,
+                placeholder: tk::MUTED,
+                value: tk::TITLE,
+                selection: tk::with_alpha(tk::COPPER, 0.45),
+            }
+        })
+        .into()
 }
 
 /// Os textos de um modelo, no idioma da interface. A moeda do objetivo da liga sai no idioma do jogo.
@@ -275,85 +359,104 @@ fn filled(dict: Dictionary, template: &NoteTemplate, divine: &str) -> (String, S
     (say(template.title), say(template.text), template.tasks.iter().map(|key| say(key)).collect())
 }
 
-/// Os modelos, como lista (o menu do "Nova nota") ou como grade (a tela vazia).
-fn templates<'a>(theme: Theme, dict: Dictionary, list: bool) -> Element<'a, Message> {
-    let tile = |index: usize, template: &NoteTemplate| -> Element<'a, Message> {
-        let label = if template.title.is_empty() { dict.t("notes.blank") } else { dict.t(template.title) };
-        button(
-            row![
-                widgets::glyph(theme, tool_icon(template.icon), theme.px(20.0), tk::COPPER_2),
-                text(label).font(tk::body_font()).size(theme.fs(Fs::Md)),
-            ]
-            .spacing(theme.px(10.0))
-            .align_y(iced::Alignment::Center),
-        )
-        .width(if list { Length::Fill } else { Length::Fixed(theme.px(230.0)) })
-        .padding(Padding::from([theme.px(8.0), theme.px(12.0)]))
-        .on_press(Message::Create(index))
-        .style(|_, status| {
-            let lit = Touch::of(status).lit();
-            button::Style {
-                background: Some(Background::Color(widgets::veil(Touch::of(status), 0.03))),
-                text_color: if lit { tk::EMBER } else { tk::TEXT },
-                border: Border { color: if lit { tk::COPPER_DIM } else { tk::LINE }, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
-                ..Default::default()
-            }
-        })
-        .into()
-    };
-    if list {
-        NOTE_TEMPLATES.iter().enumerate().fold(Column::new().spacing(theme.px(4.0)), |menu, (i, t)| menu.push(tile(i, t))).into()
+/// O nome de um modelo e o que ele traz: os objetivos, o texto de partida ou nada (a nota em branco).
+fn described(dict: Dictionary, template: &NoteTemplate, divine: &str) -> (String, String) {
+    let (title, body, tasks) = filled(dict, template, divine);
+    let name = if title.is_empty() { dict.t("notes.blank") } else { title };
+    let brings = if !tasks.is_empty() {
+        tasks.join(" · ")
+    } else if !body.is_empty() {
+        body
     } else {
-        NOTE_TEMPLATES
-            .iter()
-            .enumerate()
-            .fold(Row::new().spacing(theme.px(10.0)), |grid, (i, t)| grid.push(tile(i, t)))
-            .wrap()
-            .vertical_spacing(theme.px(10.0))
+        dict.t("notes.tplBlank")
+    };
+    (name, brings)
+}
+
+/// Os modelos, numa grade de três. `back` põe o caminho de volta para a nota aberta.
+fn templates<'a>(theme: Theme, dict: Dictionary, view: GameView<'_>, back: bool) -> Element<'a, Message> {
+    let divine = view.game_name("Divine Orb", Some(NameKind::Items));
+    let tiles: Vec<Element<'a, Message>> = NOTE_TEMPLATES
+        .iter()
+        .enumerate()
+        .map(|(index, template)| {
+            let (name, brings) = described(dict, template, &divine);
+            button(
+                column![
+                    badge(theme, tool_icon(template.icon), 40.0, 20.0),
+                    text(name).font(tk::body_font()).size(theme.fs(Fs::Md)),
+                    text(brings).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(tk::MUTED),
+                ]
+                .spacing(theme.px(8.0)),
+            )
+            .width(Length::Fill)
+            .padding(theme.px(14.0))
+            .on_press(Message::Create(index))
+            .style(|_, status| {
+                let touch = Touch::of(status);
+                button::Style {
+                    background: Some(Background::Color(widgets::veil(touch, 0.03))),
+                    text_color: if touch.lit() { tk::EMBER } else { tk::TEXT },
+                    border: Border {
+                        color: if touch.lit() { tk::COPPER_DIM } else { tk::LINE },
+                        width: 1.0,
+                        radius: Radius::new(tk::RADIUS_SM),
+                    },
+                    ..Default::default()
+                }
+            })
             .into()
+        })
+        .collect();
+    let columns = if theme.room() < 0.8 { 2 } else { 3 };
+    let mut body = Column::new().spacing(theme.px(14.0));
+    if back {
+        body = body.push(icon_link(theme, Icon::ChevronLeft, dict.t("notes.back"), Some(Message::Menu)));
     }
+    body = body
+        .push(text(dict.t("notes.start")).font(tk::title_font()).size(theme.fs(Fs::Xl)).color(tk::TITLE))
+        .push(text(dict.t("notes.startSub")).font(tk::body_font()).size(theme.fs(Fs::Md)).color(tk::MUTED))
+        .push(Space::new().height(theme.px(4.0)))
+        .push(grid(theme, columns, tiles));
+    sheet(theme, body)
 }
 
-fn empty<'a>(theme: Theme, dict: Dictionary) -> Element<'a, Message> {
-    card(
-        theme,
-        column![
-            text(dict.t("notes.start")).font(tk::title_font()).size(theme.fs(Fs::Xl)).color(tk::TITLE),
-            text(dict.t("tools.pickNote")).font(tk::body_font()).size(theme.fs(Fs::Md)).color(tk::MUTED),
-            templates(theme, dict, false),
-        ]
-        .spacing(theme.px(12.0)),
-    )
-}
-
+/// Uma nota da lista: o ícone, o título e, quando ela tem objetivos, quantos estão feitos.
 fn note_row<'a>(theme: Theme, dict: Dictionary, note: &Note, on: bool) -> Element<'a, Message> {
     let title = note.title_of();
-    let title = if title.is_empty() { dict.t("tools.untitled") } else { widgets::ellipsis(&title, 30) };
-    button(
-        row![
-            widgets::glyph(theme, tool_icon(note.icon_of()), theme.px(18.0), if on { tk::EMBER } else { tk::COPPER_2 }),
-            text(title).font(tk::body_font()).size(theme.fs(Fs::Md)),
-        ]
+    let title = if title.is_empty() { dict.t("tools.untitled") } else { widgets::ellipsis(&title, 26) };
+    let mut line = Row::new()
         .spacing(theme.px(10.0))
-        .align_y(iced::Alignment::Center),
-    )
-    .width(Length::Fill)
-    .padding(Padding::from([theme.px(7.0), theme.px(10.0)]))
-    .on_press(Message::Select(note.id.clone()))
-    .style(move |_, status| button::Style {
-        background: if on { Some(tk::here()) } else { Some(Background::Color(widgets::veil(Touch::of(status), 0.03))) },
-        text_color: if on { tk::NAV_ACTIVE } else if Touch::of(status).lit() { tk::EMBER } else { tk::TEXT_2 },
-        border: Border { radius: Radius::new(tk::RADIUS_SM), ..Default::default() },
-        ..Default::default()
-    })
-    .into()
+        .align_y(iced::Alignment::Center)
+        .push(widgets::glyph(theme, tool_icon(note.icon_of()), theme.px(18.0), if on { tk::EMBER } else { tk::COPPER_2 }))
+        .push(container(text(title).font(tk::body_font()).size(theme.fs(Fs::Md))).width(Length::Fill));
+    if !note.tasks.is_empty() {
+        line = line.push(
+            text(format!("{}/{}", note.done(), note.tasks.len()))
+                .font(tk::body_font())
+                .size(theme.fs(Fs::Xs))
+                .color(if on { tk::TEXT_2 } else { tk::MUTED }),
+        );
+    }
+    button(line)
+        .width(Length::Fill)
+        .padding(Padding::from([theme.px(7.0), theme.px(10.0)]))
+        .on_press(Message::Select(note.id.clone()))
+        .style(move |_, status| button::Style {
+            background: if on { Some(tk::here()) } else { Some(Background::Color(widgets::veil(Touch::of(status), 0.03))) },
+            text_color: if on { tk::NAV_ACTIVE } else if Touch::of(status).lit() { tk::EMBER } else { tk::TEXT_2 },
+            border: Border { radius: Radius::new(tk::RADIUS_SM), ..Default::default() },
+            ..Default::default()
+        })
+        .into()
 }
 
-fn task_row<'a>(theme: Theme, dict: Dictionary, id: &str, label: &'a str, done: bool) -> Element<'a, Message> {
-    let side = theme.px(22.0);
+/// Um objetivo: a caixa de marcar e o texto (feito, apagado e riscado); com o mouse em cima, a lixeira.
+fn task_row<'a>(theme: Theme, dict: Dictionary, id: &str, label: &'a str, done: bool, lit: bool) -> Element<'a, Message> {
+    let side = theme.px(20.0);
     let mark: Element<'a, Message> =
-        if done { widgets::glyph(theme, Icon::Check, theme.px(14.0), tk::BG) } else { Space::new().into() };
-    let circle = button(container(mark).center_x(Length::Fill).center_y(Length::Fill))
+        if done { widgets::glyph(theme, Icon::Check, theme.px(13.0), tk::BG) } else { Space::new().into() };
+    let check = button(container(mark).center_x(Length::Fill).center_y(Length::Fill))
         .width(Length::Fixed(side))
         .height(Length::Fixed(side))
         .padding(0)
@@ -363,18 +466,30 @@ fn task_row<'a>(theme: Theme, dict: Dictionary, id: &str, label: &'a str, done: 
             border: Border {
                 color: if Touch::of(status).lit() { tk::EMBER } else if done { tk::OK } else { tk::LINE_2 },
                 width: 1.0,
-                radius: Radius::new(side / 2.0),
+                radius: Radius::new(theme.px(5.0)),
             },
             ..Default::default()
         });
-    row![
-        circle,
-        text(label).font(tk::body_font()).size(theme.fs(Fs::Md)).color(if done { tk::MUTED } else { tk::TEXT }).width(Length::Fill),
-        widgets::tool(theme, Icon::Trash, tk::MUTED, dict.t("tools.remove"), Some(Message::RemoveTask(id.to_owned()))),
-    ]
-    .spacing(theme.px(10.0))
-    .align_y(iced::Alignment::Center)
-    .padding(Padding::from([theme.px(2.0), 0.0]))
+    let words = rich_text([span::<(), _>(label)
+        .font(tk::body_font())
+        .size(theme.fs(Fs::Md))
+        .color(if done { tk::MUTED } else { tk::TEXT })
+        .strikethrough(done)])
+    .width(Length::Fill);
+    let mut line = Row::new().spacing(theme.px(12.0)).align_y(iced::Alignment::Center).push(check).push(words);
+    // A lixeira só com o mouse em cima; parada, um espaço do mesmo tamanho, para a linha não pular.
+    line = if lit {
+        line.push(widgets::tool(theme, Icon::Trash, tk::MUTED, dict.t("tools.remove"), Some(Message::RemoveTask(id.to_owned()))))
+    } else {
+        line.push(Space::new().width(theme.px(36.0)).height(theme.px(36.0)))
+    };
+    mouse_area(container(line).padding(Padding::from([0.0, theme.px(4.0)])).style(move |_| container::Style {
+        background: lit.then_some(Background::Color(tk::with_alpha(Color::WHITE, 0.02))),
+        border: Border { radius: Radius::new(tk::RADIUS_SM), ..Default::default() },
+        ..Default::default()
+    }))
+    .on_enter(Message::HoverTask(id.to_owned()))
+    .on_exit(Message::LeaveTask(id.to_owned()))
     .into()
 }
 
@@ -454,5 +569,41 @@ mod testes {
         let note = &desk.tools.notes[0];
         assert!(note.title.is_empty() && note.text.is_empty() && note.tasks.is_empty());
         assert_eq!(note.icon_of(), "edit");
+    }
+
+    /// Os modelos dizem o que trazem: os objetivos, o texto de partida ou que a nota vem vazia.
+    #[test]
+    fn cada_modelo_diz_o_que_traz() {
+        let dict = Dictionary::new(gde_core::UiLang::PtBr);
+        let por = |id: &str| NOTE_TEMPLATES.iter().find(|template| template.id == id).unwrap();
+        let (nome, traz) = described(dict, por("league"), "Divine Orb");
+        assert_eq!(nome, "Objetivos da liga");
+        assert!(traz.starts_with("Completar a campanha · ") && traz.ends_with("Juntar 50 × Divine Orb"), "{traz}");
+        assert_eq!(described(dict, por("farm"), "x").1, "Mapa, mecânica e o que vale guardar.");
+        let (branco, vazio) = described(dict, por("blank"), "x");
+        assert_eq!(branco, "Nota em branco");
+        assert_eq!(vazio, dict.t("notes.tplBlank"));
+    }
+
+    /// O "Nova nota" mostra os modelos no lugar da nota aberta; escolher uma nota da lista volta para ela.
+    #[test]
+    fn nova_nota_troca_a_nota_pelos_modelos_e_volta() {
+        let (mut config, mut desk, _mesa) = bancada("modelos");
+        let mut state = State::default();
+        state.update(Message::Create(1), ctx(&mut config, &mut desk, T0));
+        let id = desk.tools.notes[0].id.clone();
+        state.update(Message::Menu, ctx(&mut config, &mut desk, T0));
+        assert!(state.menu);
+        state.update(Message::Select(id), ctx(&mut config, &mut desk, T0));
+        assert!(!state.menu, "abrir uma nota fecha os modelos");
+
+        let tarefa = desk.tools.notes[0].tasks[0].id.clone();
+        let outra = desk.tools.notes[0].tasks[1].id.clone();
+        state.update(Message::HoverTask(outra.clone()), ctx(&mut config, &mut desk, T0));
+        state.update(Message::LeaveTask(tarefa.clone()), ctx(&mut config, &mut desk, T0));
+        assert_eq!(state.hover_task.as_deref(), Some(outra.as_str()), "o sair do vizinho chegou depois");
+        state.update(Message::RemoveTask(outra), ctx(&mut config, &mut desk, T0));
+        assert!(state.hover_task.is_none(), "o objetivo apagado não deixa a lixeira acesa");
+        assert_eq!(desk.tools.notes[0].tasks.len(), 2);
     }
 }

@@ -5,7 +5,7 @@ Windows vem por último. Mantido por Nanow desde 02/12/2026.
 
 **Onde está (11/12/2026):** a migração do Linux está feita e publicada. A **0.7.0**, a primeira versão em Rust, saiu em
 03/12/2026 (tag `v0.7.0`, pelo `release.yml`); a 0.8.0, em 04/12/2026; a **0.9.0**, a primeira com o Windows (em teste), em
-06/12/2026, a 0.9.1 no mesmo dia, a 0.9.2 em 07/12/2026, a 0.9.3 em 08/12/2026, a 0.9.4, a 0.9.5, a 0.9.6 e a 0.9.7 em 09/12/2026, a 0.9.8, a 0.9.9, a 0.9.10 e a 0.9.11 em 10/12/2026 e a 0.9.12 e a 0.9.13 em 11/12/2026. Quem preferir
+06/12/2026, a 0.9.1 no mesmo dia, a 0.9.2 em 07/12/2026, a 0.9.3 em 08/12/2026, a 0.9.4, a 0.9.5, a 0.9.6 e a 0.9.7 em 09/12/2026, a 0.9.8, a 0.9.9, a 0.9.10 e a 0.9.11 em 10/12/2026 e a 0.9.12, a 0.9.13 e a 0.9.14 em 11/12/2026. Quem preferir
 continua no Windows com a 0.6.0 em Electron, que só existe no git (commit `5968c5e`). Pouco foi usado dentro do jogo:
 conferir isso é a Fase 2.
 

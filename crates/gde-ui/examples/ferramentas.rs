@@ -104,6 +104,25 @@ fn main() {
             save(&dir, &format!("{}-{}", tab.label_key().replace("tools.tab.", ""), lang.tag()), state.view(scene), units, scale);
         }
 
+        // As Notas com os modelos à mostra, pelo "Nova nota" (desde 11/12/2026 eles tomam o lugar da nota aberta).
+        send(&mut state, tools::Message::Open(tools::Tab::Notes), &mut config, &mut desk);
+        send(&mut state, tools::Message::Notes(tools::notes::Message::Menu), &mut config, &mut desk);
+        {
+            let scale = config.app_scale() as f32;
+            let units = Size::new(1320.0 / scale, 1400.0 / scale);
+            let theme = Theme::for_width(units.width).at(scale);
+            let scene = tools::Scene {
+                theme,
+                dict: Dictionary::new(lang).with_game(names),
+                pace: Pace::POSED,
+                config: &config,
+                view,
+                desk: &desk,
+                now: T0,
+            };
+            save(&dir, &format!("notes-models-{}", lang.tag()), state.view(scene), units, scale);
+        }
+
         // Os widgets, como o processo dos overlays os desenha, num 1440p.
         let screen = Screen::new(2560, 1440);
         // O card e o aviso da "Minha build", com a build de exemplo das capturas, no nível 20 (a etapa do Ato 2).

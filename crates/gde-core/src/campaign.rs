@@ -5,7 +5,7 @@
 use crate::data::{BonusCat, CampaignBonus, FlatStep, GameView};
 use crate::guide_engine::Pages;
 use crate::state::TimerRun;
-use crate::timer::{format_seconds, Timer, TIMER_ACTS};
+use crate::timer::{format_seconds, is_legacy, Timer, TIMER_ACTS};
 
 // ───────────────────────── recompensas permanentes ─────────────────────────
 
@@ -163,10 +163,13 @@ fn total(run: &TimerRun) -> f64 {
 }
 
 /// A melhor campanha concluída: a de menor tempo. No empate fica a mais recente, que vem antes na lista.
+///
+/// Só entram as campanhas de agora. A de antes da 1.0 do jogo tinha os Interlúdios no lugar dos Atos 5 e 6: o tempo
+/// dela não se compara com o de uma campanha de seis atos, e o recorde recomeça.
 pub fn best(history: &[TimerRun]) -> Option<&TimerRun> {
     history
         .iter()
-        .filter(|run| run.finished)
+        .filter(|run| run.finished && !is_legacy(run))
         .reduce(|best, run| if total(best) <= total(run) { best } else { run })
 }
 
@@ -290,7 +293,12 @@ mod testes {
         assert_eq!(best(&[a.clone(), abandonada.clone(), b.clone()]).unwrap().id, "b");
         assert!(best(&[abandonada]).is_none(), "a que não terminou não é recorde");
         let empate = run("d", true, [90.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
-        assert_eq!(best(&[empate, b]).unwrap().id, "d", "no empate, a primeira da lista");
+        assert_eq!(best(&[empate, b.clone()]).unwrap().id, "d", "no empate, a primeira da lista");
+        // A campanha de antes da 1.0 do jogo (com tempo no Interlúdio 3, a sétima posição) não é recorde: eram outros
+        // atos. O recorde recomeça.
+        let antiga = run("e", true, [10.0, 10.0, 10.0, 10.0, 5.0, 5.0, 5.0]);
+        assert_eq!(best(&[antiga.clone(), b]).unwrap().id, "b");
+        assert!(best(&[antiga]).is_none());
     }
 
     #[test]
@@ -303,7 +311,7 @@ mod testes {
             run: Some(run("agora", false, [50.0, 80.0, 0.0, 0.0, 0.0, 0.0, 0.0])),
             current_act: 2,
             manual_pause: false,
-            history: vec![run("recorde", true, [60.0, 70.0, 90.0, 10.0, 10.0, 10.0, 10.0])],
+            history: vec![run("recorde", true, [60.0, 70.0, 90.0, 10.0, 10.0, 20.0, 0.0])],
             ..Timer::default()
         };
         let perf = performance(&pages, &timer);

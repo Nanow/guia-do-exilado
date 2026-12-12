@@ -1037,6 +1037,21 @@ pub(crate) mod tests {
         assert_eq!(maos(&mut engine), vec!["Weapon 1 Swap"], "a habilidade principal no segundo conjunto, mesmo escondido");
         let pesos = engine.trade_query("Weapon 1", Some(maca), &[], WeightOptions::default()).unwrap();
         assert_eq!(pesos.slot, "Weapon 1 Swap", "a busca vai à mesma mão");
+
+        // O terceiro conjunto de armas, da 0.25.0 do PoB2: a mão dele é a `Weapon 1 Set 3`.
+        engine
+            .lua
+            .load("local s = build.itemsTab.slots
+                s['Weapon 1 Set 3'] = setmetatable({ slotName = 'Weapon 1 Set 3', selItemId = 0, weaponSet = 3, shown = function() return false end }, getmetatable(s['Weapon 1']))
+                build.calcsTab.mainEnv = { weaponSet = 3 }")
+            .exec()
+            .unwrap();
+        assert_eq!(maos(&mut engine), vec!["Weapon 1 Set 3"], "a habilidade principal no terceiro conjunto");
+        let pesos = engine.trade_query("Weapon 1", Some(maca), &[], WeightOptions::default()).unwrap();
+        assert_eq!(pesos.slot, "Weapon 1 Set 3", "a busca vai à mesma mão");
+        // Sem o conjunto das contas, vale o número que a 0.25.0 guarda no conjunto de itens.
+        engine.lua.load("build.calcsTab.mainEnv = nil; build.itemsTab.activeItemSet.weaponSet = 3").exec().unwrap();
+        assert_eq!(maos(&mut engine), vec!["Weapon 1 Set 3"]);
     }
 
     /// Até a 0.23.1, o `new` do PoB2 chamava o construtor com os argumentos (`new("Item", raw)`) e o gerador de busca

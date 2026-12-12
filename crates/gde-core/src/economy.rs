@@ -316,12 +316,9 @@ pub fn parse_amount(text: &str) -> f64 {
 
 // ─────────────────────────────── poe.ninja ───────────────────────────────
 
-/// A página do item no poe.ninja: `https://poe.ninja/poe2/economy/<liga>/<categoria>/<item>`.
-///
-/// A liga vira só letras e números, em minúsculas, e a hardcore ganha `hc` no fim ("HC Runes of Aldur" →
-/// `runesofaldurhc`, o mesmo `url` que o próprio poe.ninja dá à liga).
-pub fn ninja_url(league: &str, kind: &str, details_id: &str) -> String {
-    let slug = KINDS.iter().find(|known| known.id == kind).map_or("currency", |known| known.slug);
+/// A liga como o poe.ninja a escreve no endereço: só letras e números, em minúsculas, e a hardcore com `hc` no fim
+/// ("HC Conquerors of Wraeclast" → `conquerorsofwraeclasthc`, o mesmo `url` que o próprio poe.ninja dá à liga).
+pub fn ninja_league(league: &str) -> String {
     let lower = league.to_lowercase();
     let (rest, hc) = match lower.strip_prefix("hc ") {
         Some(rest) => (rest, true),
@@ -331,6 +328,14 @@ pub fn ninja_url(league: &str, kind: &str, details_id: &str) -> String {
     if hc {
         path.push_str("hc");
     }
+    path
+}
+
+/// A página do item no poe.ninja: `https://poe.ninja/poe2/economy/<liga>/<categoria>/<item>`, com a liga de
+/// [`ninja_league`].
+pub fn ninja_url(league: &str, kind: &str, details_id: &str) -> String {
+    let slug = KINDS.iter().find(|known| known.id == kind).map_or("currency", |known| known.slug);
+    let path = ninja_league(league);
     let item: String = details_id.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').collect();
     format!("https://poe.ninja/poe2/economy/{path}/{slug}/{item}")
 }
@@ -643,6 +648,10 @@ mod tests {
         assert_eq!(ninja_url("Runes of Aldur", "Currency", "divine-orb"), "https://poe.ninja/poe2/economy/runesofaldur/currency/divine-orb");
         assert_eq!(ninja_url("HC Runes of Aldur", "SoulCores", "x"), "https://poe.ninja/poe2/economy/runesofaldurhc/soul-cores/x");
         assert_eq!(ninja_url("Standard", "Inventada", "a b\"c"), "https://poe.ninja/poe2/economy/standard/currency/abc");
+        // As ligas da 1.0 do jogo, como o poe.ninja as lista (11/12/2026).
+        assert_eq!(ninja_league("Conquerors of Wraeclast"), "conquerorsofwraeclast");
+        assert_eq!(ninja_league("HC Conquerors of Wraeclast"), "conquerorsofwraeclasthc");
+        assert_eq!(ninja_league("HC Early Access"), "earlyaccesshc");
     }
 
     #[test]

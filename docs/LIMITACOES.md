@@ -74,12 +74,38 @@ não vale no menu: só o mouse.
   atualizados. E um modificador que **deixa de rolar** só sai da regex e da busca no site quando a lista do código é
   atualizada: o poe2db pode continuar listando o que não rola mais (na 0.5, três deles; conferido em 06/12/2026).
 - **Profit Calculator** continua "em breve" dentro de Ferramentas.
+- **PoE2 1.0 (desde 11/12/2026), o que ainda vem da 0.5 ou não foi conferido:**
+  - **Os Atos 5 e 6 do guia são rascunho:** a rota saiu das páginas do PoE2DB no dia do lançamento (áreas, ligações e
+    passos das missões) e ninguém a jogou. Os dois Books of Specialisation do Ato 6 foram vistos só nos dados do jogo.
+    Os Seven Pillars e o único grátis do Elder Madox, que ficavam nos Interlúdios, não foram achados e saíram da lista
+    de bônus.
+  - **O peso de 799 dos 6.922 tiers do Craft é estimado:** o PoE2DB ainda lista os modificadores novos da 1.0 (e as
+    classes novas inteiras: espadas, adagas, armadilhas) só com o "pode sair", sem o peso. O importador herda o peso do
+    modificador que foi trocado ou do mesmo modificador em outra classe, e a chance que a Bancada e o Planejador mostram
+    para eles é aproximada; a tela ainda não avisa quais são ([funcionalidades/craft.md](funcionalidades/craft.md),
+    "O peso provisório").
+  - **Os três escudos do Craft** (Tower Shields, Crest Shields e Targes) usam os modificadores e as bases da 0.5: o
+    PoE2DB ainda não publicou a calculadora deles (`cargo run -p gde-importar -- craft Tower_Shields Targes
+    Crest_Shields` quando publicar).
+  - **A lista de modificadores da regex de vendedor** (`assets/data/modificadores.tsv`) ainda é a da 0.5. Da 1.0
+    entraram só os três escudos, o crítico das armas (que virou "increased" e chegou às luvas) e o "more Spell
+    Damage" da varinha, do cajado e do foco. Os outros modificadores novos (os sufixos novos de arma, os das adagas e
+    das armadilhas) não têm opção no gerador, e alguns que saíram do jogo continuam nele.
+  - **As builds do catálogo** são as da 0.5.5, e a árvore de passivas da 1.0 é outra.
+  - **As gemas** das duas classes novas (Duelist e Shadow) não estão nos dados (`gems.json` vem do Exile-UI, que ainda
+    não as lista), e as **runas** (`augments.json`) são as da 0.5.
+  - **A missão da liga** (o Varric e as batalhas) não está no guia.
+  - **Os preços da liga nova** dependem de o poe.ninja os listar. No começo da liga ele cota em Exalted: o app converte
+    para Divine pelo câmbio que vem junto, mas essa conta não foi conferida com uma resposta de verdade.
+  - **O Flux** (uma resistência ao acaso, sem repetir) segue o texto do PoE2DB e as notas da 1.0.0, sem conferência no
+    jogo.
 
 ## Comparador e busca de upgrades (PoB2)
 
 Como funciona: [funcionalidades/comparador.md](funcionalidades/comparador.md).
 
-- **Nunca foi usado dentro do jogo**, e foi testado só com o PoB2 **0.23.1** e **0.24.0** (com outra versão, o card avisa e
+- **Nunca foi usado dentro do jogo**, e foi testado só com o PoB2 **0.23.1**, **0.24.0** e **0.25.0** (a 0.25.0, a da 1.0
+  do jogo, pelo código-fonte dela e com uma build salva na 0.24.0; com outra versão, o card avisa e
   pede para conferir o número no PoB2). Cada versão nova do PoB2 pode mudar o que o Guia usa por dentro: a 0.24.0 quebrou
   a comparação e a busca da 0.9.6.
 - **A grade de slots da busca mostra a arma do conjunto aberto na aba Items do PoB2.** Com o PoB2 0.24.0, as contas usam o

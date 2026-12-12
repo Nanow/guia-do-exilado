@@ -14,10 +14,22 @@ use crate::data::{GameData, ENDGAME_ACT};
 use crate::i18n::Dictionary;
 use crate::state::{PersistedState, TimerRun, TimerState};
 
-/// Atos cronometrados: Atos 1–4 e Interlúdios 1–3.
+/// Posições de tempo que cada campanha guarda no `state.json`. São sete porque o app em Electron grava sete (até a 0.5,
+/// os Atos 1–4 e os Interlúdios 1–3), e o arquivo continua igual para os dois apps lerem.
 pub const TIMER_ACTS: usize = 7;
+/// Os atos da campanha desde a 1.0 do jogo: Atos 1 a 6. A sétima posição só tem tempo em campanha de antes dela.
+pub const CAMPAIGN_ACTS: usize = 6;
+/// A posição do Interlúdio 1 numa campanha de antes da 1.0: os quatro atos vêm antes.
+const INTERLUDE_SLOT: usize = 4;
 /// Área onde a campanha começa (a praia do Ato 1).
 const FIRST_AREA: &str = "g1_1";
+
+/// A campanha é de antes da 1.0 do jogo (Atos 1–4 e Interlúdios 1–3)? Vale o que o arquivo diz: só ela tem tempo na
+/// sétima posição, a do Interlúdio 3. A campanha antiga que parou antes dele passa por campanha de agora (os tempos dos
+/// Interlúdios 1 e 2 aparecem como Atos 5 e 6): ela não terminou, então não vira recorde.
+pub fn is_legacy(run: &TimerRun) -> bool {
+    run.acts.get(CAMPAIGN_ACTS).is_some_and(|segundos| *segundos > 0.0)
+}
 
 /// `mm:ss`, ou `h:mm:ss` quando passa de uma hora.
 pub fn format_seconds(total: f64) -> String {
@@ -367,7 +379,7 @@ impl Timer {
     pub fn act_seconds(&self) -> f64 {
         let Some(run) = &self.run else { return 0.0 };
         let posicao = if run.finished {
-            TIMER_ACTS - 1
+            if is_legacy(run) { TIMER_ACTS - 1 } else { CAMPAIGN_ACTS - 1 }
         } else {
             (self.current_act as usize).saturating_sub(1)
         };
@@ -412,7 +424,7 @@ impl Timer {
         let ato = data
             .act_of(&env.area_id)
             .unwrap_or(1)
-            .clamp(1, TIMER_ACTS as u32);
+            .clamp(1, CAMPAIGN_ACTS as u32);
         self.run = Some(TimerRun {
             id: novo.id,
             started_at: novo.started_at,
@@ -478,7 +490,7 @@ impl Timer {
         if ato >= ENDGAME_ACT {
             // Só termina quem chegou ao último ato. A cidade do endgame com outro personagem encerrava a campanha
             // no meio e a guardava como concluída, e ela virava recorde.
-            if self.current_act < TIMER_ACTS as u32 {
+            if self.current_act < CAMPAIGN_ACTS as u32 {
                 return TimerEvent::Nothing;
             }
             self.finish();
@@ -496,29 +508,41 @@ impl Timer {
     /// A data de cada linha é formatada por quem chama: `toLocaleString` depende do sistema, e
     /// `gde-core` não olha para o sistema.
     pub fn csv(&self, dict: &Dictionary, format_date: impl Fn(&str) -> String) -> String {
-        let mut cabecalho = vec![dict.t("timer.csv.date")];
-        for ato in 1..=TIMER_ACTS {
-            cabecalho.push(dict.act_label(ato as u8, false));
-        }
-        cabecalho.push(dict.t("timer.total"));
-        cabecalho.push(dict.t("timer.csv.done"));
-
         let mut campanhas = self.history.clone();
         if let Some(atual) = &self.run {
             if !campanhas.iter().any(|antiga| antiga.id == atual.id) {
                 campanhas.insert(0, atual.clone());
             }
         }
+        // As colunas dos Interlúdios só existem quando há campanha de antes da 1.0: nela os Atos 5 e 6 ficam vazios,
+        // e na de agora, os Interlúdios.
+        let antigas = campanhas.iter().any(is_legacy);
+        let interludios = if antigas { TIMER_ACTS - INTERLUDE_SLOT } else { 0 };
 
+        let mut cabecalho = vec![dict.t("timer.csv.date")];
+        for ato in 1..=CAMPAIGN_ACTS {
+            cabecalho.push(dict.act_label(ato as u8));
+        }
+        for n in 1..=interludios {
+            cabecalho.push(dict.tp("act.interlude", &[("n", &n.to_string())]));
+        }
+        cabecalho.push(dict.t("timer.total"));
+        cabecalho.push(dict.t("timer.csv.done"));
+
+        let celula = |segundos: Option<&f64>| match segundos {
+            Some(segundos) if *segundos > 0.0 => format_seconds(*segundos),
+            _ => String::new(),
+        };
         let mut linhas = vec![cabecalho];
         for campanha in &campanhas {
             let mut linha = vec![format_date(&campanha.started_at)];
-            for segundos in &campanha.acts {
-                linha.push(if *segundos > 0.0 {
-                    format_seconds(*segundos)
-                } else {
-                    String::new()
-                });
+            let antiga = is_legacy(campanha);
+            for posicao in 0..CAMPAIGN_ACTS {
+                let dela = !antiga || posicao < INTERLUDE_SLOT;
+                linha.push(celula(campanha.acts.get(posicao).filter(|_| dela)));
+            }
+            for n in 0..interludios {
+                linha.push(celula(campanha.acts.get(INTERLUDE_SLOT + n).filter(|_| antiga)));
             }
             linha.push(format_seconds(campanha.acts.iter().sum()));
             linha.push(dict.t(if campanha.finished {
@@ -735,14 +759,18 @@ mod testes {
         assert_eq!(outro.current_act, 1);
     }
 
-    /// O endgame (ato 8) não pode virar um ato do cronômetro, que só tem 7 posições.
+    /// O endgame (ato 8) não pode virar um ato do cronômetro: a campanha tem seis atos.
     #[test]
     fn comecar_no_endgame_cai_no_ultimo_ato() {
         let dados = dados();
         let mut timer = Timer::default();
-        // `g4_` existe; o que passa de 7 é o endgame, que o app limita a 7.
-        timer.start(&em("p3_1"), &dados, novo("a"));
-        assert_eq!(timer.current_act, 7);
+        timer.start(&em("g6_1"), &dados, novo("a"));
+        assert_eq!(timer.current_act, 6);
+        let mut no_endgame = Timer::default();
+        no_endgame.start(&em("G_Endgame_Town"), &dados, novo("b"));
+        assert_eq!(no_endgame.current_act, CAMPAIGN_ACTS as u32, "o que passa de 6 é o endgame, que o app limita a 6");
+        // O arquivo continua com as sete posições do app em Electron.
+        assert_eq!(no_endgame.run.as_ref().unwrap().acts.len(), TIMER_ACTS);
     }
 
     #[test]
@@ -936,7 +964,7 @@ mod testes {
         let mut timer = Timer::default();
         timer.start(&em("g1_1"), &dados, novo("a"));
         timer.tick(12.0, &cfg, &em("g1_1"), &dados);
-        assert_eq!(timer.on_area("p3_1", &cfg, &dados, novo("x")), TimerEvent::ActAdvanced(7));
+        assert_eq!(timer.on_area("g6_1", &cfg, &dados, novo("x")), TimerEvent::ActAdvanced(6));
 
         // Uma área de ato 8 na lista de áreas.
         let endgame = dados
@@ -965,7 +993,7 @@ mod testes {
     fn o_endgame_de_outro_personagem_nao_mexe_na_campanha() {
         let dados = dados();
         let cfg = config::Timer::default();
-        for ato in ["g1_1", "g2_1", "g3_1", "g4_1", "p1_1", "p2_1"] {
+        for ato in ["g1_1", "g2_1", "g3_1", "g4_1", "g5_1"] {
             let mut timer = Timer::default();
             timer.start(&em(ato), &dados, novo("a"));
             timer.tick(12.0, &cfg, &em(ato), &dados);
@@ -1049,8 +1077,9 @@ mod testes {
         let csv = timer.csv(&dict, |iso| format!("[{iso}]"));
         let linhas: Vec<&str> = csv.split("\r\n").collect();
         assert_eq!(linhas.len(), 2, "cabeçalho + a campanha atual");
-        // Data + 7 atos + total + concluída.
-        assert_eq!(linhas[0].split(';').count(), 10);
+        // Data + 6 atos + total + concluída.
+        assert_eq!(linhas[0].split(';').count(), 9);
+        assert!(linhas[0].contains("\"Ato 6\";\"Total\""), "{}", linhas[0]);
         assert!(linhas[0].starts_with("\"Data\""), "{}", linhas[0]);
         assert!(
             linhas[1].starts_with("\"[2026-11-30T12:00:00.000Z]\""),
@@ -1082,6 +1111,44 @@ mod testes {
         };
         let csv = com_campanha.csv(&dict, |_| String::from("a\"b"));
         assert!(csv.contains("\"a\"\"b\""), "{csv}");
+    }
+
+    /// A campanha de antes da 1.0 do jogo tem tempo na sétima posição (o Interlúdio 3). No CSV ela ganha as colunas dos
+    /// Interlúdios, com os Atos 5 e 6 vazios; a de agora fica com os seis atos e os Interlúdios vazios.
+    #[test]
+    fn a_campanha_de_antes_da_1_0_tem_as_colunas_dos_interludios() {
+        let dict = Dictionary::new(crate::i18n::UiLang::PtBr);
+        let campanha = |id: &str, acts: [f64; TIMER_ACTS]| TimerRun {
+            id: id.into(),
+            started_at: id.into(),
+            acts: acts.to_vec(),
+            finished: true,
+            character: None,
+        };
+        let antiga = campanha("antiga", [60.0, 61.0, 62.0, 63.0, 64.0, 65.0, 66.0]);
+        let nova = campanha("nova", [60.0, 61.0, 62.0, 63.0, 124.0, 125.0, 0.0]);
+        assert!(is_legacy(&antiga) && !is_legacy(&nova));
+        assert!(!is_legacy(&TimerRun::default()), "sem a lista de tempos não é antiga");
+
+        let timer = Timer { history: vec![nova.clone(), antiga], ..Timer::default() };
+        let csv = timer.csv(&dict, str::to_owned);
+        let linhas: Vec<Vec<&str>> = csv.split("\r\n").map(|linha| linha.split(';').collect()).collect();
+        // Data + 6 atos + 3 interlúdios + total + concluída.
+        assert_eq!(linhas[0].len(), 12, "{csv}");
+        assert_eq!(linhas[0][5..10], ["\"Ato 5\"", "\"Ato 6\"", "\"Interlúdio 1\"", "\"Interlúdio 2\"", "\"Interlúdio 3\""]);
+        assert_eq!(linhas[1][0], "\"nova\"");
+        assert_eq!(linhas[1][5..10], ["\"02:04\"", "\"02:05\"", "\"\"", "\"\"", "\"\""]);
+        assert_eq!(linhas[2][0], "\"antiga\"");
+        assert_eq!(linhas[2][4..10], ["\"01:03\"", "\"\"", "\"\"", "\"01:04\"", "\"01:05\"", "\"01:06\""]);
+        assert_eq!(linhas[2][10], "\"07:21\"", "o total soma tudo");
+        // Sem campanha antiga, as colunas dos Interlúdios não aparecem.
+        let so_nova = Timer { history: vec![nova], ..Timer::default() };
+        assert_eq!(so_nova.csv(&dict, str::to_owned).split("\r\n").next().unwrap().split(';').count(), 9);
+
+        // Terminada, o "tempo do ato" é o do último ato de cada uma.
+        let fim = |acts: [f64; TIMER_ACTS]| Timer { run: Some(campanha("x", acts)), ..Timer::default() }.act_seconds();
+        assert_eq!(fim([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 0.0]), 6.0);
+        assert_eq!(fim([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]), 7.0);
     }
 
     #[test]

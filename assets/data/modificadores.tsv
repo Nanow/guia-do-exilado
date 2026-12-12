@@ -1,18 +1,21 @@
 Todos os modificadores que nascem nos itens do Path of Exile 2 (prefixos e sufixos), como o jogo os escreve,
 com # no lugar dos números. Colunas, separadas por tabulação: o texto em inglês, o texto em português, os
 equipamentos em que ele existe e as opções do gerador de busca que o acham. Linha sem tabulação é comentário.
-Fonte: PoE2DB (poe2db.tw), as 52 páginas de equipamento em inglês e em português, lidas em 01/12/2026.
+Fonte: PoE2DB (poe2db.tw), as 52 páginas de equipamento em inglês e em português, lidas em 01/12/2026. Da 1.0 do jogo
+(11/12/2026) só entraram os três escudos no lugar de "shields", o crítico das armas (que virou "increased" e chegou às
+luvas) e o "more Spell Damage" da varinha, do cajado e do foco: os outros modificadores novos e os que saíram ainda
+não foram conferidos linha a linha.
 Conferido por crates/gde-core/tests/modificadores.rs. Modificador novo no jogo: a linha entra aqui e o teste cobra.
 # Life Regeneration per second	# de regeneração de vida por segundo	amulets,belts,body,boots,helmets,rings	recovery:lifereg
-# to # Physical Thorns damage	# a # de dano de espinhos físico	belts,body,bucklers,shields	defs:thorns
-#% additional Physical Damage Reduction	#% de redução de dano físico adicional	shields	defs:physred
+# to # Physical Thorns damage	# a # de dano de espinhos físico	belts,body,bucklers,crests,targes,towers	defs:thorns
+#% additional Physical Damage Reduction	#% de redução de dano físico adicional	towers	defs:physred
 #% chance to Pierce an Enemy	#% de chance de perfurar um inimigo	quivers	proj:pierce
-#% increased Armour	Armadura aumentada em #%	amulets,body,boots,gloves,helmets,shields	defs:incar
-#% increased Armour and Energy Shield	Armadura e escudo de energia aumentados em #%	body,boots,gloves,helmets,shields	defs:incar,defs:inces
-#% increased Armour and Evasion	Armadura e evasão aumentadas em #%	body,boots,gloves,helmets,shields	defs:incar,defs:incev
+#% increased Armour	Armadura aumentada em #%	amulets,body,boots,gloves,helmets,towers	defs:incar
+#% increased Armour and Energy Shield	Armadura e escudo de energia aumentados em #%	body,boots,crests,gloves,helmets	defs:incar,defs:inces
+#% increased Armour and Evasion	Armadura e evasão aumentadas em #%	body,boots,gloves,helmets,targes	defs:incar,defs:incev
 #% increased Armour, Evasion and Energy Shield	Armadura, evasão e escudo de energia aumentados em #%	body	defs:incar,defs:incev,defs:inces
 #% increased Attack Speed	Velocidade de ataque aumentada em #%	axes1,axes2,bows,claws,crossbows,daggers,flails,gloves,maces1,maces2,qstaves,quivers,spears,swords1,swords2,talismans	speed:aspd
-#% increased Block chance	Chance de bloqueio aumentada em #%	bucklers,shields	defs:block
+#% increased Block chance	Chance de bloqueio aumentada em #%	bucklers,crests,targes,towers	defs:block
 #% increased Cast Speed	Velocidade de conjuração aumentada em #%	amulets,foci,rings,staves,wands	speed:cspd
 #% increased Chaos Damage	Dano de caos aumentado em #%	foci,rings,staves,traps,wands	damage:incchaos
 #% increased Charm Charges gained	Cargas de patuá recebidas aumentadas em #%	belts	flask:cgain
@@ -20,7 +23,7 @@ Conferido por crates/gde-core/tests/modificadores.rs. Modificador novo no jogo: 
 #% increased Cold Damage	Dano de frio aumentado em #%	foci,rings,staves,traps,wands	damage:inccold
 #% increased Critical Damage Bonus	Bônus de dano crítico aumentado em #%	amulets,gloves	speed:critdmg
 #% increased Critical Damage Bonus for Attack Damage	Bônus de dano crítico de dano de ataque aumentado em #%	quivers	speed:critdmg
-#% increased Critical Hit Chance	Chance de golpe crítico aumentada em #%	amulets,helmets	speed:crit
+#% increased Critical Hit Chance	Chance de golpe crítico aumentada em #%	amulets,axes1,axes2,bows,claws,crossbows,daggers,flails,gloves,helmets,maces1,maces2,qstaves,spears,swords1,swords2,talismans	speed:crit
 #% increased Critical Hit Chance for Attacks	Chance de golpe crítico com ataques aumentada em #%	quivers	speed:crit
 #% increased Critical Hit Chance for Spells	Chance de golpe crítico de magias aumentada em #%	foci,staves,wands	speed:crit
 #% increased Critical Hit Chance with Traps	Chance de golpe crítico com armadilhas aumentada em #%	traps	speed:crit
@@ -28,7 +31,7 @@ Conferido por crates/gde-core/tests/modificadores.rs. Modificador novo no jogo: 
 #% increased Damage with Bow Skills	Dano com habilidades de arco aumentado em #%	quivers	damage:bowdmg
 #% increased Elemental Damage with Attacks	Dano elemental com ataques aumentado em #%	axes1,axes2,bows,claws,crossbows,daggers,flails,maces1,maces2,qstaves,spears,swords1,swords2,talismans	damage:eleatk
 #% increased Energy Shield	Escudo de energia aumentado em #%	body,boots,foci,gloves,helmets	defs:inces
-#% increased Energy Shield Recharge Rate	Velocidade de recarga do escudo de energia aumentada em #%	body,boots,foci,gloves,helmets,shields	defs:esrec
+#% increased Energy Shield Recharge Rate	Velocidade de recarga do escudo de energia aumentada em #%	body,boots,crests,foci,gloves,helmets	defs:esrec
 #% increased Evasion Rating	Evasão aumentada em #%	amulets,body,boots,bucklers,gloves,helmets	defs:incev
 #% increased Evasion and Energy Shield	Evasão e escudo de energia aumentados em #%	body,boots,gloves,helmets	defs:incev,defs:inces
 #% increased Fire Damage	Dano de fogo aumentado em #%	foci,rings,staves,traps,wands	damage:incfire
@@ -45,7 +48,7 @@ Conferido por crates/gde-core/tests/modificadores.rs. Modificador novo no jogo: 
 #% increased Presence Area of Effect	Área de efeito de presença aumentada em #%	sceptres	allies:aoe
 #% increased Projectile Speed	Velocidade de projétil aumentada em #%	quivers	proj:pspd
 #% increased Rarity of Items found	Raridade de itens encontrados aumentada em #%	amulets,boots,gloves,helmets,rings	other:rarity
-#% increased Spell Damage	Dano mágico aumentado em #%	amulets,foci,staves,wands	damage:spelldmg
+#% increased Spell Damage	Dano mágico aumentado em #%	amulets	damage:spelldmg
 #% increased Spell Physical Damage	Dano físico mágico aumentado em #%	foci,staves,traps,wands	damage:spellphys
 #% increased Spirit	Espírito aumentado em #%	sceptres	defmods:incspirit
 #% increased Stun Duration	Duração do atordoamento aumentada em #%	axes1,axes2,claws,daggers,flails,maces1,maces2,qstaves,spears,swords1,swords2,talismans	inflict:stundur
@@ -54,9 +57,10 @@ Conferido por crates/gde-core/tests/modificadores.rs. Modificador novo no jogo: 
 #% increased maximum Energy Shield	Escudo de energia máximo aumentado em #%	amulets	defmods:esmod
 #% increased maximum Life	Vida máxima aumentada em #%	amulets	defmods:life
 #% increased maximum Mana	Mana máximo aumentado em #%	amulets	defmods:mana
+#% more Spell Damage	+#% de dano mágico	foci,staves,wands	damage:spelldmg
 #% of Damage taken Recouped as Life	#% do dano sofrido é recuperado como vida	amulets	recovery:liferecoup
 #% of Damage taken Recouped as Mana	#% do dano sofrido é recuperado como mana	amulets	recovery:manarecoup
-#% reduced Attribute Requirements	Requisitos de atributo reduzidos em #%	axes1,axes2,body,boots,bows,bucklers,claws,crossbows,daggers,flails,foci,gloves,helmets,maces1,maces2,qstaves,sceptres,shields,spears,staves,swords1,swords2,talismans,wands	other:attrreq
+#% reduced Attribute Requirements	Requisitos de atributo reduzidos em #%	axes1,axes2,body,boots,bows,bucklers,claws,crests,crossbows,daggers,flails,foci,gloves,helmets,maces1,maces2,qstaves,sceptres,spears,staves,swords1,swords2,talismans,targes,towers,wands	other:attrreq
 #% reduced Charm Charges used	Uso de cargas de patuá reduzido em #%	belts	flask:cused
 #% reduced Chill Duration on you	Duração dos esfriamentos em você reduzida em #%	boots	onyou:chill
 #% reduced Duration of Bleeding on You	Duração de sangramento em você reduzida em #%	body	onyou:bleed
@@ -66,10 +70,10 @@ Conferido por crates/gde-core/tests/modificadores.rs. Modificador novo no jogo: 
 #% reduced Poison Duration on you	Duração dos envenenamentos em você reduzida em #%	body	onyou:poison
 #% reduced Shock duration on you	Duração das eletrificações em você reduzida em #%	boots	onyou:shock
 +# to Accuracy Rating	+# de precisão	amulets,axes1,axes2,bows,claws,crossbows,daggers,flails,gloves,helmets,maces1,maces2,qstaves,quivers,rings,spears,swords1,swords2,talismans	damage:accuracy
-+# to Armour	+# de armadura	belts,body,boots,gloves,helmets,shields	defs:flatar
-+# to Dexterity	+# à Destreza	amulets,body,boots,bows,bucklers,claws,crossbows,daggers,gloves,helmets,qstaves,quivers,rings,shields,spears,swords1,swords2,traps	attr:dex
-+# to Evasion Rating	+# de evasão	body,boots,bucklers,gloves,helmets,rings,shields	defs:flatev
-+# to Intelligence	+# à Inteligência	amulets,body,boots,daggers,flails,foci,gloves,helmets,qstaves,rings,sceptres,shields,staves,talismans,traps,wands	attr:int
++# to Armour	+# de armadura	belts,body,boots,crests,gloves,helmets,targes,towers	defs:flatar
++# to Dexterity	+# à Destreza	amulets,body,boots,bows,bucklers,claws,crossbows,daggers,gloves,helmets,qstaves,quivers,rings,spears,swords1,swords2,targes,traps	attr:dex
++# to Evasion Rating	+# de evasão	body,boots,bucklers,gloves,helmets,rings,targes	defs:flatev
++# to Intelligence	+# à Inteligência	amulets,body,boots,crests,daggers,flails,foci,gloves,helmets,qstaves,rings,sceptres,staves,talismans,traps,wands	attr:int
 +# to Level of all Chaos Spell Skills	+# ao nível de todas as habilidades de magia de caos	staves,wands	skills:anyskill,skills:chaos
 +# to Level of all Cold Spell Skills	+# ao nível de todas as habilidades de magia de frio	staves,wands	skills:anyskill,skills:cold
 +# to Level of all Fire Spell Skills	+# ao nível de todas as habilidades de magia de fogo	staves,wands	skills:anyskill,skills:fire
@@ -81,27 +85,26 @@ Conferido por crates/gde-core/tests/modificadores.rs. Modificador novo no jogo: 
 +# to Level of all Spell Skills	+# ao nível de todas as habilidades de magia	amulets,foci,staves,wands	skills:anyskill,skills:spell
 +# to Level of all Trap Skill Gems	+# ao nível de todas as gemas de habilidade de armadilha	traps	skills:trap
 +# to Spirit	+# de espírito	amulets,body	defmods:spirit
-+# to Strength	+# à Força	amulets,axes1,axes2,belts,body,boots,crossbows,flails,gloves,helmets,maces1,maces2,rings,sceptres,shields,spears,swords1,swords2,talismans	attr:str
-+# to Stun Threshold	+# à resistência-limite a atordoamento	belts,body,boots,bucklers,shields	defs:stunthr
++# to Strength	+# à Força	amulets,axes1,axes2,belts,body,boots,crests,crossbows,flails,gloves,helmets,maces1,maces2,rings,sceptres,spears,swords1,swords2,talismans,targes,towers	attr:str
++# to Stun Threshold	+# à resistência-limite a atordoamento	belts,body,boots,bucklers,crests,targes,towers	defs:stunthr
 +# to all Attributes	+# a todos os atributos	amulets,rings	attr:str,attr:dex,attr:int,attr:all
-+# to maximum Energy Shield	+# de escudo de energia máximo	amulets,body,boots,foci,gloves,helmets,shields	defmods:esmod
-+# to maximum Life	+# de vida máxima	amulets,belts,body,boots,bucklers,gloves,helmets,rings,shields	defmods:life
++# to maximum Energy Shield	+# de escudo de energia máximo	amulets,body,boots,crests,foci,gloves,helmets	defmods:esmod
++# to maximum Life	+# de vida máxima	amulets,belts,body,boots,bucklers,crests,gloves,helmets,rings,targes,towers	defmods:life
 +# to maximum Mana	+# de mana máximo	amulets,belts,boots,foci,gloves,helmets,rings,sceptres,staves,traps,wands	defmods:mana
 +#% Surpassing chance to fire an additional Arrow	+#% de chance superior de disparar uma flecha adicional	bows,quivers	proj:arrow
-+#% of Armour also applies to Elemental Damage	+#% da armadura também se aplica ao dano elemental	body,boots,gloves,helmets,shields	defs:arele
-+#% to Chaos Resistance	+#% à resistência a dano de caos	amulets,belts,body,boots,bucklers,foci,gloves,helmets,rings,shields	res:chaos
-+#% to Cold Resistance	+#% à resistência a dano de frio	amulets,belts,body,boots,bucklers,foci,gloves,helmets,rings,shields	res:cold
++#% of Armour also applies to Elemental Damage	+#% da armadura também se aplica ao dano elemental	body,boots,crests,gloves,helmets,targes,towers	defs:arele
++#% to Chaos Resistance	+#% à resistência a dano de caos	amulets,belts,body,boots,bucklers,crests,foci,gloves,helmets,rings,targes,towers	res:chaos
++#% to Cold Resistance	+#% à resistência a dano de frio	amulets,belts,body,boots,bucklers,crests,foci,gloves,helmets,rings,targes,towers	res:cold
 +#% to Critical Damage Bonus	+#% ao bônus de dano crítico	axes1,axes2,bows,claws,crossbows,daggers,flails,maces1,maces2,qstaves,spears,swords1,swords2,talismans	speed:critdmg
 +#% to Critical Damage Bonus with Traps	+#% ao bônus de dano crítico com armadilhas	traps	speed:critdmg
-+#% to Critical Hit Chance	+#% à chance de golpe crítico	axes1,axes2,bows,claws,crossbows,daggers,flails,maces1,maces2,qstaves,spears,swords1,swords2,talismans	speed:crit
-+#% to Fire Resistance	+#% à resistência a dano de fogo	amulets,belts,body,boots,bucklers,foci,gloves,helmets,rings,shields	res:fire
-+#% to Lightning Resistance	+#% à resistência a dano elétrico	amulets,belts,body,boots,bucklers,foci,gloves,helmets,rings,shields	res:light
-+#% to Maximum Chaos Resistance	+#% à resistência a dano de caos máxima	bucklers,shields	res:chaos,maxres:chaos
-+#% to Maximum Cold Resistance	+#% à resistência a dano de frio máxima	bucklers,shields	res:cold,maxres:cold
-+#% to Maximum Fire Resistance	+#% à resistência a dano de fogo máxima	bucklers,shields	res:fire,maxres:fire
-+#% to Maximum Lightning Resistance	+#% à resistência a dano elétrico máxima	bucklers,shields	res:light,maxres:light
-+#% to all Elemental Resistances	+#% a todas as resistências elementais	amulets,rings,shields	res:allres
-+#% to all Maximum Elemental Resistances	+#% a todas as resistências elementais máximas	bucklers,shields	maxres:all
++#% to Fire Resistance	+#% à resistência a dano de fogo	amulets,belts,body,boots,bucklers,crests,foci,gloves,helmets,rings,targes,towers	res:fire
++#% to Lightning Resistance	+#% à resistência a dano elétrico	amulets,belts,body,boots,bucklers,crests,foci,gloves,helmets,rings,targes,towers	res:light
++#% to Maximum Chaos Resistance	+#% à resistência a dano de caos máxima	bucklers,crests,targes,towers	res:chaos,maxres:chaos
++#% to Maximum Cold Resistance	+#% à resistência a dano de frio máxima	bucklers,crests,targes,towers	res:cold,maxres:cold
++#% to Maximum Fire Resistance	+#% à resistência a dano de fogo máxima	bucklers,crests,targes,towers	res:fire,maxres:fire
++#% to Maximum Lightning Resistance	+#% à resistência a dano elétrico máxima	bucklers,crests,targes,towers	res:light,maxres:light
++#% to all Elemental Resistances	+#% a todas as resistências elementais	amulets,crests,rings	res:allres
++#% to all Maximum Elemental Resistances	+#% a todas as resistências elementais máximas	bucklers,crests,targes,towers	maxres:all
 Adds # to # Cold Damage	Adiciona de # a # de dano de frio	axes1,axes2,bows,claws,crossbows,daggers,flails,maces1,maces2,qstaves,spears,swords1,swords2,talismans	damage:flatele,damage:flatcold
 Adds # to # Cold damage to Attacks	Adiciona de # a # de dano de frio aos ataques	gloves,quivers,rings	damage:flatele,damage:flatcold
 Adds # to # Fire Damage	Adiciona de # a # de dano de fogo	axes1,axes2,bows,claws,crossbows,daggers,flails,maces1,maces2,qstaves,spears,swords1,swords2,talismans	damage:flatele,damage:flatfire
@@ -128,9 +131,9 @@ Gain # Mana per enemy killed	Ganha # de mana por inimigo morto	axes1,axes2,bows,
 Gain #% of Damage as Extra Cold Damage	Ganha #% do dano como dano de frio adicional	staves,wands	damage:excold
 Gain #% of Damage as Extra Fire Damage	Ganha #% do dano como dano de fogo adicional	staves,wands	damage:exfire
 Gain #% of Damage as Extra Lightning Damage	Ganha #% do dano como dano elétrico adicional	staves,wands	damage:exlight
-Gain Deflection Rating equal to #% of Evasion Rating	Ganha deflexão equivalente a #% da evasão	body,boots,bucklers,gloves,helmets,shields	defs:deflect
+Gain Deflection Rating equal to #% of Evasion Rating	Ganha deflexão equivalente a #% da evasão	body,boots,bucklers,gloves,helmets,targes	defs:deflect
 Grants # Life per Enemy Hit	Concede # de vida por inimigo atingido	axes1,axes2,bows,claws,crossbows,daggers,flails,maces1,maces2,qstaves,spears,swords1,swords2,talismans	recovery:lifehit
-Hits against you have #% reduced Critical Damage Bonus	Ataques contra você têm o bônus de dano crítico reduzido em #%	shields	defs:critred
+Hits against you have #% reduced Critical Damage Bonus	Ataques contra você têm o bônus de dano crítico reduzido em #%	targes	defs:critred
 Leech #% of Physical Attack Damage as Life	#% do dano de ataques físicos é roubado como vida	gloves,rings	recovery:lifeleech
 Leech #% of Physical Attack Damage as Mana	#% do dano de ataques físicos é roubado como mana	gloves,rings	recovery:manaleech
 Leeches #% of Physical Damage as Life	#% do dano de ataques físicos é roubado como vida	axes1,axes2,bows,claws,crossbows,daggers,flails,maces1,maces2,qstaves,spears,swords1,swords2,talismans	recovery:lifeleech

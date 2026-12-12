@@ -192,10 +192,10 @@ local function runQuery(gen, slot, weights, opts)
 end
 
 -- As mãos do conjunto de armas das contas, como a comparação (`gde_evaluate`) as escolhe (`gde_weapon_set`): no segundo
--- conjunto, `Weapon 1` vira `Weapon 1 Swap`. O resto passa igual.
+-- conjunto, `Weapon 1` vira `Weapon 1 Swap`, e no terceiro (0.25.0 do PoB2), `Weapon 1 Set 3`. O resto passa igual.
 local function inUse(b, slotName)
-	if (slotName == "Weapon 1" or slotName == "Weapon 2") and gde_weapon_set(b) == 2 then
-		return slotName .. " Swap"
+	if slotName == "Weapon 1" or slotName == "Weapon 2" then
+		return slotName .. (gde_weapon_set_suffix[gde_weapon_set(b)] or "")
 	end
 	return slotName
 end

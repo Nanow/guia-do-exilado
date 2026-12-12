@@ -108,36 +108,29 @@
   ]
  },
  {
-  "title": "+2 passive points",
-  "how": "Defeat Oswin, the Dread Warden and use the Warden's Ledger."
- },
- {
-  "title": "+2 passive points",
-  "how": "Defeat Akthi, the Final Sting and Anundr, the Sandworm in the Clearing the Way quest. Talk to Risu and use the Book of Specialisation."
- },
- {
   "title": "{mod:5% increased Maximum Life}",
-  "how": "From The Khari Crossing, enter Skullmaw Stairway. Interact with the Molten Shrine and use the Molten One's Gift."
+  "how": "Restoring the Supply quest: find what blocks the waterwheel, return to Elwynian in The Hideaway, take the Mysterious Vial and drink it."
  },
  {
-  "title": "Bonus of your choice (Seven Pillars)",
-  "how": "At The Seven Pillars, choose an effect. You can swap it later by going back to the place.",
-  "warn": "Alima lowers elemental resistances and attributes by 5%, movement speed by 3%, Armour, Evasion and Energy Shield by 15%, Presence area by 20% and Cooldown Recovery Rate by 12%."
+  "title": "+2 passive points",
+  "how": "Dear Veronica quest: defeat Thrax, Cyclops of Trarthus, pick up Veronica, talk to Cedrus and Elwynian in The Hideaway and use the Book of Specialisation."
  },
  {
   "title": "{mod:+40 to Maximum Spirit}",
-  "how": "Defeat Lythara, the Wayward Spear and use the Gemcrust Skull. She also drops a level 14 Uncut Spirit Gem. With the Act 1 and 3 bonuses, you reach 100 campaign {game:Spirit}."
+  "how": "The Blighted quest: destroy the Heart of the Blight and use the Gemcrust Skull. Elwynian also gives a level 14 Uncut Skill Gem. With the Act 1 and 3 bonuses, you reach 100 campaign {game:Spirit}."
  },
  {
   "title": "+2 passive points",
-  "how": "Defeat The Abominable Yeti, take the Icy Tusks and hand them to Hilda in The Glade. Then use the Book of Specialisation."
- },
- {
-  "title": "1 free {game:unique}",
-  "how": "Talk to Elder Madox and choose one of the items offered. It is one choice per character."
+  "how": "Pleasure and Pain quest: defeat Armando, the Showman and use the Book of Specialisation."
  },
  {
   "title": "+2 passive points",
-  "how": "After finishing the three Interludes, talk to The Hooded One in the Siege of Oriath quest and use the Book of Specialisation."
+  "how": "Defeat Oriana, the Fractured and use the Book of Specialisation.",
+  "warn": "Seen only in the game data (PoE2DB): not yet checked in play."
+ },
+ {
+  "title": "+2 passive points",
+  "how": "Defeat The Beast and use the Book of Specialisation.",
+  "warn": "Seen only in the game data (PoE2DB): not yet checked in play."
  }
 ]

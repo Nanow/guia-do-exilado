@@ -27,7 +27,12 @@ pub(crate) const CLASS_TO_CATEGORY: &[(&str, &str)] = &[
     ("Body Armours", "armour.chest"),
     ("Gloves", "armour.gloves"),
     ("Boots", "armour.boots"),
+    // Até a 0.5 havia uma classe só, `Shields`; a 1.0 a dividiu em três, e o site de trade continua com uma
+    // categoria para todas. `Shields` fica na frente: é o nome que [`class_of_category`] devolve para ela.
     ("Shields", "armour.shield"),
+    ("Tower Shields", "armour.shield"),
+    ("Crest Shields", "armour.shield"),
+    ("Targes", "armour.shield"),
     ("Bucklers", "armour.buckler"),
     ("Foci", "armour.focus"),
     ("Quivers", "armour.quiver"),
@@ -51,6 +56,7 @@ pub(crate) const CLASS_TO_CATEGORY: &[(&str, &str)] = &[
     ("One Hand Axes", "weapon.oneaxe"),
     ("Two Hand Axes", "weapon.twoaxe"),
     ("Talismans", "weapon.talisman"),
+    ("Traps", "weapon.trap"),
     ("Jewels", "jewel"),
     ("Life Flasks", "flask.life"),
     ("Mana Flasks", "flask.mana"),
@@ -72,6 +78,10 @@ const AUG_CATEGORY: &[(&str, &str)] = &[
     ("Quarterstaves", "Warstaff"),
     ("Foci", "Focus"),
     ("Body Armours", "Body Armour"),
+    // Os três escudos da 1.0 dividem as runas do "Shield".
+    ("Tower Shields", "Shield"),
+    ("Crest Shields", "Shield"),
+    ("Targes", "Shield"),
 ];
 
 /// Classes que aceitam runa.
@@ -81,6 +91,9 @@ const AUG_CLASSES: &[&str] = &[
     "Gloves",
     "Boots",
     "Shields",
+    "Tower Shields",
+    "Crest Shields",
+    "Targes",
     "Bucklers",
     "Foci",
     "Wands",
@@ -100,6 +113,7 @@ const AUG_CLASSES: &[&str] = &[
     "One Hand Axes",
     "Two Hand Axes",
     "Talismans",
+    "Traps",
 ];
 
 /// Categoria do site de trade (`armour.helmet`) → classe do item, como o jogo escreve na linha `Item Class:`
@@ -2071,6 +2085,10 @@ mod testes {
         assert_eq!(aug_category_of("Body Armours").as_deref(), Some("Body Armour"));
         assert_eq!(aug_category_of("Quarterstaves").as_deref(), Some("Warstaff"));
         assert_eq!(aug_category_of("Helmets").as_deref(), Some("Helmet"));
+        // Os três escudos da 1.0 usam as runas do "Shield".
+        for escudo in ["Shields", "Tower Shields", "Crest Shields", "Targes"] {
+            assert_eq!(aug_category_of(escudo).as_deref(), Some("Shield"), "{escudo}");
+        }
     }
 
     #[test]

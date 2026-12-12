@@ -247,7 +247,8 @@ fn virar_o_ato_grava_a_planilha() {
     assert!(!planilha.exists());
     app.apply_log(vec![entrou("g2_1", "3")]);
     let texto = std::fs::read_to_string(&planilha).expect("a planilha do ato 1");
-    assert!(texto.contains("\"Interlúdio 1\""), "{texto}");
+    // Os seis atos da 1.0 do jogo; as colunas dos Interlúdios só existem com campanha de antes dela.
+    assert!(texto.contains("\"Ato 6\"") && !texto.contains("Interlúdio"), "{texto}");
     assert_eq!(texto.trim_end().lines().count(), 2, "o cabeçalho e a campanha de agora");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -420,7 +421,7 @@ fn o_mapa_de_outro_personagem_nao_conta_na_campanha() {
 #[test]
 fn zerar_o_cronometro_guarda_as_campanhas_concluidas() {
     let (mut app, dir) = app_de_teste("zerar");
-    app.apply_log(vec![entrou("g1_1", "1"), entrou("p3_1", "2"), entrou("G_Endgame_Town", "3")]);
+    app.apply_log(vec![entrou("g1_1", "1"), entrou("g6_1", "2"), entrou("G_Endgame_Town", "3")]);
     assert_eq!(app.progress.timer().history.len(), 1, "a campanha terminou no endgame");
     let _ = update(&mut app, Message::Campaign(campaign::Message::TimerReset));
     assert!(app.progress.timer().run.is_none());

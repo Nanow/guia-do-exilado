@@ -1,5 +1,5 @@
 {
- "_source": "Missões e recompensas de poe2db.tw (/us/Quest). Nomes em português: poe2db.tw (/pt/Quest), pareados pelo endereço de cada missão (01/12/2026).",
+ "_source": "Missões e recompensas de poe2db.tw (/us/Quest). Nomes em português: poe2db.tw (/pt/Quest), pareados pelo endereço de cada missão (11/12/2026).",
  "quests": [
   {
    "name": "Reaching Clearfell",
@@ -89,6 +89,13 @@
    "reward": "Lesser Desert Rune"
   },
   {
+   "name": "Blank Runes",
+   "namePt": "Runas em Branco",
+   "act": "Act 1",
+   "optional": true,
+   "reward": "Lesser Desert Rune"
+  },
+  {
    "name": "Cracks in the Earth",
    "namePt": "Rachaduras no Chão",
    "act": "Act 1",
@@ -119,6 +126,33 @@
    "namePt": "Notícias Funestas",
    "act": "Act 1",
    "optional": true
+  },
+  {
+   "name": "A Call to Arms",
+   "namePt": "Um Chamado às Armas",
+   "act": "Act 1",
+   "optional": false,
+   "reward": "Crimson Copper"
+  },
+  {
+   "name": "The Restless Dead",
+   "namePt": "Os Mortos Inquietos",
+   "act": "Act 1",
+   "optional": false
+  },
+  {
+   "name": "Forged in Blood",
+   "namePt": "Forjado no Sangue",
+   "act": "Act 1",
+   "optional": false,
+   "reward": "Crimson Copper, Bone Wand"
+  },
+  {
+   "name": "Prospero's Offer",
+   "namePt": "Proposta de Prospero",
+   "act": "Act 1",
+   "optional": false,
+   "reward": "Prospero's Coin"
   },
   {
    "name": "Earning Passage",
@@ -211,6 +245,24 @@
    "optional": true
   },
   {
+   "name": "A Call to Arms",
+   "namePt": "Um Chamado às Armas",
+   "act": "Act 2",
+   "optional": false
+  },
+  {
+   "name": "Taming the Serpents",
+   "namePt": "Domando as Serpentes",
+   "act": "Act 2",
+   "optional": false
+  },
+  {
+   "name": "What Lies Sealed",
+   "namePt": "O que Permanece Selado",
+   "act": "Act 2",
+   "optional": false
+  },
+  {
    "name": "Legacy of the Vaal",
    "namePt": "Legado dos Vaal",
    "act": "Act 3",
@@ -261,6 +313,24 @@
    "namePt": "Oferendas Sanguíneas",
    "act": "Act 3",
    "optional": true
+  },
+  {
+   "name": "A Call to Arms",
+   "namePt": "Um Chamado às Armas",
+   "act": "Act 3",
+   "optional": false
+  },
+  {
+   "name": "Leading the Lost",
+   "namePt": "Guiando os Perdidos",
+   "act": "Act 3",
+   "optional": false
+  },
+  {
+   "name": "Blood Among the Filth",
+   "namePt": "Sangue entre a Escória",
+   "act": "Act 3",
+   "optional": false
   },
   {
    "name": "The Search",
@@ -379,13 +449,6 @@
    "reward": "Pearlescent Amulet"
   },
   {
-   "name": "Siege of Oriath",
-   "namePt": "Cerco de Oriath",
-   "act": "Act 4",
-   "optional": false,
-   "reward": "Book of Specialisation"
-  },
-  {
    "name": "Hostile Takeover",
    "namePt": "Tomada Violenta",
    "act": "Act 4",
@@ -405,106 +468,146 @@
   },
   {
    "name": "Tidal Omens",
+   "namePt": "Presságios das Mares",
    "act": "Act 4",
-   "optional": true,
-   "namePt": "Presságios das Mares"
+   "optional": true
+  },
+  {
+   "name": "A Call to Arms",
+   "namePt": "Um Chamado às Armas",
+   "act": "Act 4",
+   "optional": false
+  },
+  {
+   "name": "March of the Kinfolk",
+   "namePt": "Marcha da Família",
+   "act": "Act 4",
+   "optional": false
+  },
+  {
+   "name": "The Way of War",
+   "namePt": "O Modo da Guerra",
+   "act": "Act 4",
+   "optional": false
+  },
+  {
+   "name": "Blood Behind Bars",
+   "namePt": "Sangue Atrás das Grades",
+   "act": "Act 4",
+   "optional": false
   },
   {
    "name": "The Siege of Oriath",
+   "namePt": "O Cerco de Oriath",
    "act": "Act 5",
-   "optional": false,
-   "namePt": "O Cerco de Oriath"
+   "optional": false
   },
   {
    "name": "Infiltrating Oriath",
+   "namePt": "Infiltrando-se em Oriath",
    "act": "Act 5",
-   "optional": false,
-   "namePt": "Infiltrando-se em Oriath"
+   "optional": false
   },
   {
-   "name": "Plumbing the Depths",
+   "name": "Restoring the Supply",
+   "namePt": "Restaurando o Abastecimento",
    "act": "Act 5",
    "optional": true,
-   "reward": "Scroll of Wisdom",
-   "namePt": "Encarando as Profundezas"
+   "reward": "Mysterious Vial"
   },
   {
-   "name": "Trarthan Gladiator",
+   "name": "Dear Veronica",
+   "namePt": "Prezada Veronica",
    "act": "Act 5",
    "optional": true,
-   "reward": "Detailed Mitts",
-   "namePt": "Gladiador Trarthano"
+   "reward": "Book of Specialisation"
   },
   {
    "name": "Pinned Down",
+   "namePt": "Aprisionado",
    "act": "Act 5",
    "optional": false,
-   "reward": "Reefsteel Greaves",
-   "namePt": "Aprisionado"
+   "reward": "Reefsteel Greaves"
   },
   {
    "name": "Pleasure and Pain",
+   "namePt": "Prazer e Pesar",
    "act": "Act 5",
-   "optional": false,
-   "reward": "Rogue's Marker x5",
-   "namePt": "Prazer e Pesar"
+   "optional": true,
+   "reward": "Rogue's Marker x5"
   },
   {
-   "name": "No Rest for the Blighted",
+   "name": "The Blighted",
+   "namePt": "O Flagelado",
    "act": "Act 5",
-   "optional": false,
-   "reward": "[DNT-UNUSED] Blighted Core Bomb",
-   "namePt": "Infestados e sem Descanso"
-  },
-  {
-   "name": "Recruit the Ezomytes",
-   "act": "Act 6",
-   "optional": false,
-   "namePt": "Recrute os ezomytas"
-  },
-  {
-   "name": "Recruit the Maraketh",
-   "act": "Act 6",
-   "optional": false,
-   "namePt": "Recrute os maraketh"
-  },
-  {
-   "name": "Recruit the Vaal",
-   "act": "Act 6",
-   "optional": false,
-   "namePt": "Recrute os vaal"
-  },
-  {
-   "name": "Clearing the Way",
-   "act": "Act 6",
    "optional": true,
-   "reward": "Book of Specialisation",
-   "namePt": "Liberando o Caminho"
+   "reward": "Uncut Skill Gem Level 14"
   },
   {
-   "name": "Howling Winds",
+   "name": "A Call to Arms",
+   "namePt": "Um Chamado às Armas",
+   "act": "Act 5",
+   "optional": false
+  },
+  {
+   "name": "Eternal Servants",
+   "namePt": "Servos Eternos",
+   "act": "Act 5",
+   "optional": false
+  },
+  {
+   "name": "Blood Beneath the Tombs",
+   "namePt": "Sangue sob os Túmulos",
+   "act": "Act 5",
+   "optional": false
+  },
+  {
+   "name": "The Rat Eater",
+   "namePt": "O Devorador de Ratos",
+   "act": "Act 5",
+   "optional": true
+  },
+  {
+   "name": "Saving the Sekhema",
+   "namePt": "Salvando a Sekhema",
    "act": "Act 6",
-   "optional": true,
-   "reward": "Book of Specialisation",
-   "namePt": "Ventos Uivantes"
+   "optional": false
+  },
+  {
+   "name": "Saving the Thaumaturge",
+   "namePt": "Salvando o Taumaturgo",
+   "act": "Act 6",
+   "optional": false
+  },
+  {
+   "name": "Saving the Chieftain",
+   "namePt": "Salvando o Caudilho",
+   "act": "Act 6",
+   "optional": false
+  },
+  {
+   "name": "The Edge of Oblivion",
+   "namePt": "À Beira do Esquecimento",
+   "act": "Act 6",
+   "optional": false
   },
   {
    "name": "Shadow Over Ogham",
-   "act": "Act 6",
-   "optional": true,
-   "namePt": "Sombras Sobre Ogham"
+   "namePt": "Sombras Sobre Ogham",
+   "act": "Act 7",
+   "optional": true
   },
   {
    "name": "Sands of Ruin",
-   "act": "Act 6",
-   "optional": true,
-   "namePt": "Areias de Ruína"
+   "namePt": "Areias de Ruína",
+   "act": "Act 7",
+   "optional": true
   },
   {
    "name": "Death in the Ranges",
-   "act": "Act 6",
-   "optional": true,
-   "namePt": "Morte nas Cordilheiras"
+   "namePt": "Morte nas Cordilheiras",
+   "act": "Act 7",
+   "optional": true
   }
  ]
 }

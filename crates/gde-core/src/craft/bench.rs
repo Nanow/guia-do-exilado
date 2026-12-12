@@ -915,7 +915,9 @@ mod testes {
     fn a_busca_e_as_listas_de_origem_separam_os_tipos() {
         let bench = Bench::open("Wands", 82).expect("Wands.json abre");
         let (grupos, _) = bench.pool(None, &[]);
-        for (busca, esperado) in [("cold damage", "Cold"), ("chaos damage", "Chaos"), ("spell physical", "Spell Physical")] {
+        // A família é a do nível de feitiço da varinha, com um tipo por elemento (até a 0.5 do jogo o exemplo era o dano
+        // por tipo, que a 1.0 tirou da varinha).
+        for (busca, esperado) in [("cold spell", "Cold"), ("chaos spell", "Chaos"), ("physical spell", "Physical")] {
             let achados = pool_shown(&grupos, SideFilter::Prefix, busca, ModLang::En);
             assert!(
                 achados.iter().any(|grupo| craft::generic_text(&grupo.rows[0].0, ModLang::En).contains(esperado)),

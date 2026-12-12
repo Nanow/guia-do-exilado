@@ -100,7 +100,7 @@ pub const SLOTS: [&str; 10] =
 pub const DEFAULT_SLOT: &str = "Helmet";
 
 /// O slot do PoB2 onde entra um item desta classe (a linha `Item Class:` do jogo, em inglês). Anel vai para o `Ring 1`;
-/// arma, para a `Weapon 1`; escudo, broquel, foco e aljava, para a `Weapon 2`. O motor ainda troca de mão a arma que só
+/// arma (a armadilha inclusive, que é de duas mãos), para a `Weapon 1`; escudo, broquel, foco e aljava, para a `Weapon 2`. O motor ainda troca de mão a arma que só
 /// cabe na outra, ou que cabe nas duas e tem um item do mesmo tipo na outra (o cetro na mão do cetro).
 pub fn slot_of_class(class: &str) -> Option<&'static str> {
     Some(match class {
@@ -113,16 +113,18 @@ pub fn slot_of_class(class: &str) -> Option<&'static str> {
         "Belts" => "Belt",
         "Wands" | "Sceptres" | "Staves" | "Bows" | "Crossbows" | "One Hand Maces" | "Two Hand Maces" | "Quarterstaves"
         | "Spears" | "Flails" | "Daggers" | "Claws" | "One Hand Swords" | "Two Hand Swords" | "One Hand Axes"
-        | "Two Hand Axes" | "Talismans" => "Weapon 1",
-        "Shields" | "Bucklers" | "Foci" | "Quivers" => "Weapon 2",
+        | "Two Hand Axes" | "Talismans" | "Traps" => "Weapon 1",
+        // `Shields` era a classe única até a 0.5; a 1.0 a dividiu em três.
+        "Shields" | "Tower Shields" | "Crest Shields" | "Targes" | "Bucklers" | "Foci" | "Quivers" => "Weapon 2",
         _ => return None,
     })
 }
 
-/// O slot como a busca o mostra: o do segundo conjunto de armas vira o do primeiro (`Weapon 1 Swap` → `Weapon 1`), porque
+/// O slot como a busca o mostra: o do segundo ou do terceiro conjunto de armas vira o do primeiro (`Weapon 1 Swap` e
+/// `Weapon 1 Set 3` → `Weapon 1`), porque
 /// o motor escolhe o conjunto em uso sozinho.
 pub fn menu_slot(slot: &str) -> &str {
-    slot.strip_suffix(" Swap").unwrap_or(slot)
+    super::weapon_set_of(slot).0
 }
 
 /// Como ordenar os candidatos.
@@ -916,6 +918,11 @@ mod tests {
         assert_eq!(slot_of_class("Two Hand Maces"), Some("Weapon 1"));
         assert_eq!(slot_of_class("Foci"), Some("Weapon 2"));
         assert_eq!(slot_of_class("Quivers"), Some("Weapon 2"));
+        // As classes da 1.0: os três escudos e a armadilha (de duas mãos).
+        for escudo in ["Tower Shields", "Crest Shields", "Targes"] {
+            assert_eq!(slot_of_class(escudo), Some("Weapon 2"), "{escudo}");
+        }
+        assert_eq!(slot_of_class("Traps"), Some("Weapon 1"));
         assert_eq!(slot_of_class("Jewels"), None, "joia fica para depois");
         assert_eq!(slot_of_class("Life Flasks"), None, "frasco também");
         // Toda classe de equipamento da checagem de preço que não é joia, frasco nem patuá tem slot.
@@ -933,6 +940,7 @@ mod tests {
     fn o_menu_mostra_a_arma_do_primeiro_conjunto() {
         assert_eq!(menu_slot("Weapon 1 Swap"), "Weapon 1");
         assert_eq!(menu_slot("Weapon 2 Swap"), "Weapon 2");
+        assert_eq!(menu_slot("Weapon 1 Set 3"), "Weapon 1", "o terceiro conjunto, da 0.25.0 do PoB2");
         assert_eq!(menu_slot("Ring 2"), "Ring 2");
         assert_eq!(menu_slot("Jewel 26725"), "Jewel 26725");
     }

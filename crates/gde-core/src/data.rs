@@ -651,10 +651,11 @@ impl GameData {
         self.gems.iter().find(|gema| gema.name == name)
     }
 
-    /// Ato (1..7) de uma área do log; 8 = endgame. `None` quando o id não diz nada.
+    /// Ato (1..6) de uma área do log; 8 = endgame. `None` quando o id não diz nada.
     ///
     /// O id do log nem sempre está na lista de áreas (mapas, hideout), então o palpite vem do nome:
-    /// `g3_…` é o Ato 3 e `p2_…` é o Interlúdio 2, que conta como ato 6.
+    /// `g3_…` é o Ato 3 e `g6_…`, o Ato 6. Até a 0.5 havia os Interlúdios (`p2_…`), que contavam como atos 5 a 7; a
+    /// 1.0 os tirou e pôs os Atos 5 e 6 no lugar, e o jogo não escreve mais esses ids.
     pub fn act_of(&self, id: &str) -> Option<u32> {
         if id.is_empty() {
             return None;
@@ -662,9 +663,7 @@ impl GameData {
         if let Some(area) = self.area(id) {
             return Some(area.act);
         }
-        let digito = act_digit(id)?;
-        // `p` são os interlúdios, que vêm depois dos quatro atos.
-        Some(if id.starts_with('p') { 4 + digito } else { digito })
+        act_digit(id)
     }
 
     /// Cidade ou hideout: onde não há o que matar.
@@ -748,11 +747,11 @@ impl GameData {
     }
 }
 
-/// Primeiro dígito do ato no id da área: `g3_2`, `c_g1_1`, `cg2_4`, `p2_1`.
+/// Primeiro dígito do ato no id da área: `g3_2`, `c_g1_1`, `cg2_4`.
 fn act_digit(id: &str) -> Option<u32> {
     let resto = id.strip_prefix('c').unwrap_or(id);
     let resto = resto.strip_prefix('_').unwrap_or(resto);
-    let resto = resto.strip_prefix('g').or_else(|| id.strip_prefix('p'))?;
+    let resto = resto.strip_prefix('g')?;
     let mut chars = resto.chars();
     let digito = chars.next()?.to_digit(10)?;
     // O `_` depois do dígito faz parte do padrão: `g12x` não é ato nenhum.
@@ -1092,22 +1091,25 @@ mod testes {
     #[test]
     fn os_dados_embutidos_abrem() {
         let dados = dados();
-        assert_eq!(dados.areas.len(), 97);
+        assert_eq!(dados.areas.len(), 101);
         assert_eq!(dados.gems.len(), 898);
-        assert_eq!(dados.quests.len(), 77);
+        // As da 1.0 do jogo (11/12/2026): entraram as dos Atos 5 e 6 e as da liga, e saíram as dos Interlúdios.
+        assert_eq!(dados.quests.len(), 94);
         assert_eq!(dados.atlas_maps.len(), 97);
-        // Os 579 do poe.ninja e as 3 ligas, as 1.506 bases do Craft e os 1.581 do PoE2DB (comando `figuras`, 04/12/2026).
-        assert_eq!(dados.icons.len(), 3666);
+        // Os 579 do poe.ninja e as 3 ligas, as 1.506 bases do Craft e os 1.581 do PoE2DB (comando `figuras`, 04/12/2026),
+        // e os 304 da 1.0 do jogo (as bases novas do Craft e os itens novos do site de trade, 11/12/2026).
+        assert_eq!(dados.icons.len(), 3970);
         // 66 do arquivo + as 6 propriedades do waystone.
         assert_eq!(dados.map_mods.len(), 72);
-        assert_eq!(dados.bonuses_pt.len(), 32);
-        assert_eq!(dados.names.bases.len(), 2108);
+        assert_eq!(dados.bonuses_pt.len(), 30);
+        assert_eq!(dados.names.bases.len(), 2302);
         // O script antigo guardava 253 bases com o link inteiro (`/pt/Herald of Blood`), e o app nunca as achava.
         assert!(dados.names.bases.keys().all(|nome| !nome.starts_with('/')));
         assert_eq!(dados.names.bases.get("Herald of Blood").map(String::as_str), Some("Arauto Sangrento"));
-        assert_eq!(dados.guide_pt.acts.len(), 7);
+        // Os seis atos da 1.0 do jogo (até a 0.5 eram quatro atos e três interlúdios).
+        assert_eq!(dados.guide_pt.acts.len(), 6);
         let view = dados.view(UiLang::PtBr, GameNames::Pt);
-        assert_eq!(view.all_steps().len(), 105);
+        assert_eq!(view.all_steps().len(), 108);
     }
 
     /// O tipo do passo é lido com folga (desconhecido vira `travel`), então a conferência de que o
@@ -1134,16 +1136,20 @@ mod testes {
         // Da lista de áreas.
         assert_eq!(dados.act_of("g1_1"), Some(1));
         assert_eq!(dados.act_of("g3_town"), Some(3));
-        assert_eq!(dados.act_of("p1_town"), Some(5));
+        assert_eq!(dados.act_of("g5_town"), Some(5));
+        assert_eq!(dados.act_of("G6_6_2"), Some(6), "o log escreve com maiúscula");
         // Do nome, quando a área não está na lista.
         assert_eq!(dados.act_of("g2_zzz"), Some(2));
         assert_eq!(dados.act_of("c_g4_zzz"), Some(4));
-        assert_eq!(dados.act_of("p3_zzz"), Some(7));
+        assert_eq!(dados.act_of("g6_zzz"), Some(6));
         // Nada a dizer.
         assert_eq!(dados.act_of(""), None);
         assert_eq!(dados.act_of("hideout_luxurious"), None);
         assert_eq!(dados.act_of("g2zzz"), None);
         assert_eq!(dados.act_of("c_p2_1"), None);
+        // Os Interlúdios saíram na 1.0: o id deles não é mais ato nenhum.
+        assert_eq!(dados.act_of("p1_town"), None);
+        assert_eq!(dados.act_of("p3_zzz"), None);
     }
 
     /// As áreas são as do `Client.txt` do autor, com o nível que o jogo escreveu nele.
@@ -1171,8 +1177,9 @@ mod testes {
             ("HideoutCanal", 65),
             ("g1_1", 1),
             ("G4_town", 60),
-            // Interlúdio é campanha, mesmo que o nível dele passe do primeiro mapa.
-            ("p3_1", 66),
+            // O fim do Ato 6 é campanha, mesmo com o nível encostado no do primeiro mapa.
+            ("G6_6_2", 64),
+            ("G6_town", 64),
             // Encontros e provas do meio da campanha: sem ato, mas de nível baixo.
             ("Abyss_Hub", 22),
             ("Sanctum_1_Foyer", 22),
@@ -1318,11 +1325,12 @@ mod testes {
                 }
             }
         }
-        // O Pilar de Alima tira mais do que dá: as sete linhas aparecem, não só a experiência.
+        // Opção com várias frases marcadas: todas aparecem, na ordem.
         let view = dados.view(UiLang::PtBr, GameNames::Pt);
-        let alima = view.bonuses().iter().flat_map(|b| &b.options).find(|o| o.starts_with("Alima")).expect("Alima");
-        assert!(view.localize(alima).starts_with("Pilar de Alima: Ganho de experiência aumentado em 5%, Velocidade"));
-        assert_eq!(alima.matches(MOD_OPEN).count(), 7);
+        let rakiata = view.bonuses().iter().flat_map(|b| &b.options).find(|o| o.starts_with("Rakiata")).expect("Rakiata");
+        assert_eq!(rakiata.matches(MOD_OPEN).count(), 3);
+        let pronto = view.localize(rakiata);
+        assert!(!pronto.contains(MOD_OPEN) && pronto.matches(" e ").count() >= 1, "{pronto}");
     }
 
     /// O texto lembrado é o mesmo da conta, um por idioma do jogo, e o mapa recomeça quando enche.

@@ -352,7 +352,9 @@ mod testes {
         assert_eq!(text("lib-chaosres"), "\"os res\"");
         assert_eq!(text("lib-life"), "\"to maximum life\"");
         assert_eq!(text("lib-bow"), "\"s: bow\" \"adds.*phy|adds.*(fi|co|li)|d phy|ck sp|^\\+.*ills$\"");
-        assert_eq!(text("lib-wand"), "\"s: wa\" \"d spell d|st sp|^\\+.*ills$\"");
+        // Desde a 1.0 do jogo o dano mágico da varinha é "more Spell Damage": o padrão acha os dois (o app em Electron
+        // escreve só o "d spell d", do "increased").
+        assert_eq!(text("lib-wand"), "\"s: wa\" \"(d|e) spell d|st sp|^\\+.*ills$\"");
         assert_eq!(text("lib-sceptre"), "\"s: sc\" \"o spi|^\\+.*ills$|^\\+.*ion sk.*ls$\"");
         assert_eq!(library_entry("nao-existe"), None);
     }

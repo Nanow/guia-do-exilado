@@ -1,4 +1,6 @@
-//! Simulador de craft: as regras do PoE 2 (patch 0.5.x) sobre os dados do poe2db.
+//! Simulador de craft: as regras do PoE 2 sobre os dados do poe2db. As regras são as do patch 0.5.x com o que a 1.0
+//! mudou e já se conhece (11/12/2026): o Fracturing Orb pede quatro modificadores que possam ser fraturados, e o Flux
+//! troca uma resistência só.
 //!
 //! Porte de `craft-types.ts`, `craft-engine.ts` e das consultas de `craft-data.service.ts`. Tudo
 //! aqui é função pura: o sorteio entra como parâmetro (`rnd`), então o teste manda a sequência que
@@ -756,8 +758,10 @@ pub fn max_sockets(data: &CraftClassData, base: &CraftBase) -> u32 {
         return 1;
     }
     let por_tipo = match data.kind.as_str() {
-        "body" | "bow" | "crossbow" | "quarterstaff" | "twomace" | "staff" | "talisman" => 2,
-        "shield" | "helmet" | "gloves" | "boots" | "buckler" | "focus" | "onemace" | "spear" | "wand" | "sceptre" => 1,
+        // As armas de duas mãos têm dois; a armadilha (a `trap`, da 1.0 do jogo) é de duas mãos nos dados do jogo.
+        "body" | "bow" | "crossbow" | "quarterstaff" | "twomace" | "twosword" | "trap" | "staff" | "talisman" => 2,
+        "shield" | "helmet" | "gloves" | "boots" | "buckler" | "focus" | "onemace" | "onesword" | "dagger" | "spear"
+        | "wand" | "sceptre" => 1,
         _ => 0,
     };
     // As três classes do app em Electron mantêm o número de lá mesmo sem a lista (o arquivo delas é anterior).
@@ -1760,43 +1764,46 @@ pub fn apply(
             if alvos.is_empty() || destinos.is_empty() {
                 return fail("craft.err.noResist");
             }
-            // Troca **todas**, como diz o texto do jogo (PoE2DB: "Transforms all Cold and Lightning Resistance
-            // modifiers on an item to equivalent Fire Resistance modifiers"): o item pode sair com duas da mesma
-            // resistência, e já ter a de destino não impede. Não conferido dentro do jogo.
-            for posicao in alvos {
-                let antigo = item.mods[posicao].clone();
-                // Mesmo tier da família de origem; o valor mantém a posição dentro da faixa.
-                let origem = rows_of_family(data, &antigo.row.fam);
-                let indice = origem
-                    .iter()
-                    .position(|linha| linha.id == antigo.row.id)
-                    .unwrap_or(0);
-                let destino = destinos[indice.min(destinos.len() - 1)];
-                let fracao = match ranges_of(&antigo.row.en).first() {
-                    Some((baixo, alto)) if *alto > *baixo => {
-                        (antigo.vals.first().copied().unwrap_or(*baixo) - baixo) / (alto - baixo)
-                    }
-                    _ => 0.5,
-                };
-                let vals = match ranges_of(&destino.en).first() {
-                    Some((baixo, alto)) => vec![js_round(baixo + fracao * (alto - baixo))],
-                    None => Vec::new(),
-                };
-                let novo = CraftMod {
-                    uid: new_uid(),
-                    row: destino.clone(),
-                    vals,
-                    src: antigo.src,
-                    fractured: false,
-                    unrevealed: false,
-                    altered: false,
-                    lord: None,
-                    min_lvl: 0,
-                };
-                item.mods[posicao] = novo.clone();
-                removed.push(antigo);
-                added.push(novo);
+            // Desde a 1.0 do jogo troca **uma**, ao acaso (PoE2DB: "Transforms a random Cold or Lightning Resistance
+            // modifier on an item to an equivalent Fire Resistance modifier"), e as notas da 1.0.0 dizem que o flux não
+            // cria mais dois modificadores do mesmo tipo: com a resistência de destino já no item, ele não serve. Até
+            // a 0.5 trocava todas, e o item podia sair com duas iguais. Não conferido dentro do jogo.
+            if item.mods.iter().any(|modificador| modificador.row.fam == fluxo.to) {
+                return fail("craft.err.fluxHasTarget");
             }
+            let posicao = alvos[((rnd() * alvos.len() as f64).floor() as usize).min(alvos.len() - 1)];
+            let antigo = item.mods[posicao].clone();
+            // Mesmo tier da família de origem; o valor mantém a posição dentro da faixa.
+            let origem = rows_of_family(data, &antigo.row.fam);
+            let indice = origem
+                .iter()
+                .position(|linha| linha.id == antigo.row.id)
+                .unwrap_or(0);
+            let destino = destinos[indice.min(destinos.len() - 1)];
+            let fracao = match ranges_of(&antigo.row.en).first() {
+                Some((baixo, alto)) if *alto > *baixo => {
+                    (antigo.vals.first().copied().unwrap_or(*baixo) - baixo) / (alto - baixo)
+                }
+                _ => 0.5,
+            };
+            let vals = match ranges_of(&destino.en).first() {
+                Some((baixo, alto)) => vec![js_round(baixo + fracao * (alto - baixo))],
+                None => Vec::new(),
+            };
+            let novo = CraftMod {
+                uid: new_uid(),
+                row: destino.clone(),
+                vals,
+                src: antigo.src,
+                fractured: false,
+                unrevealed: false,
+                altered: false,
+                lord: None,
+                min_lvl: 0,
+            };
+            item.mods[posicao] = novo.clone();
+            removed.push(antigo);
+            added.push(novo);
         }
         Action::Socket => {
             if src.sockets == 0 {
@@ -2191,7 +2198,9 @@ const CLASSES: &[(&str, &str)] = &[
     ("Boots_str_int", include_str!("../../../../assets/data/craft/Boots_str_int.json")),
     ("Bows", include_str!("../../../../assets/data/craft/Bows.json")),
     ("Bucklers", include_str!("../../../../assets/data/craft/Bucklers.json")),
+    ("Crest_Shields", include_str!("../../../../assets/data/craft/Crest_Shields.json")),
     ("Crossbows", include_str!("../../../../assets/data/craft/Crossbows.json")),
+    ("Daggers", include_str!("../../../../assets/data/craft/Daggers.json")),
     ("Foci", include_str!("../../../../assets/data/craft/Foci.json")),
     ("Gloves_dex", include_str!("../../../../assets/data/craft/Gloves_dex.json")),
     ("Gloves_dex_int", include_str!("../../../../assets/data/craft/Gloves_dex_int.json")),
@@ -2206,17 +2215,19 @@ const CLASSES: &[(&str, &str)] = &[
     ("Helmets_str_dex", include_str!("../../../../assets/data/craft/Helmets_str_dex.json")),
     ("Helmets_str_int", include_str!("../../../../assets/data/craft/Helmets_str_int.json")),
     ("One_Hand_Maces", include_str!("../../../../assets/data/craft/One_Hand_Maces.json")),
+    ("One_Hand_Swords", include_str!("../../../../assets/data/craft/One_Hand_Swords.json")),
     ("Quarterstaves", include_str!("../../../../assets/data/craft/Quarterstaves.json")),
     ("Quivers", include_str!("../../../../assets/data/craft/Quivers.json")),
     ("Rings", include_str!("../../../../assets/data/craft/Rings.json")),
     ("Sceptres", include_str!("../../../../assets/data/craft/Sceptres.json")),
-    ("Shields_str", include_str!("../../../../assets/data/craft/Shields_str.json")),
-    ("Shields_str_dex", include_str!("../../../../assets/data/craft/Shields_str_dex.json")),
-    ("Shields_str_int", include_str!("../../../../assets/data/craft/Shields_str_int.json")),
     ("Spears", include_str!("../../../../assets/data/craft/Spears.json")),
     ("Staves", include_str!("../../../../assets/data/craft/Staves.json")),
     ("Talismans", include_str!("../../../../assets/data/craft/Talismans.json")),
+    ("Targes", include_str!("../../../../assets/data/craft/Targes.json")),
+    ("Tower_Shields", include_str!("../../../../assets/data/craft/Tower_Shields.json")),
+    ("Traps", include_str!("../../../../assets/data/craft/Traps.json")),
     ("Two_Hand_Maces", include_str!("../../../../assets/data/craft/Two_Hand_Maces.json")),
+    ("Two_Hand_Swords", include_str!("../../../../assets/data/craft/Two_Hand_Swords.json")),
     ("Wands", include_str!("../../../../assets/data/craft/Wands.json")),
 ];
 
@@ -2227,7 +2238,7 @@ pub fn index() -> CraftIndex {
 
 /// Os dados de uma classe. `None` quando a classe não existe (ou o arquivo está quebrado).
 ///
-/// O JSON é lido na hora: são 4,7 MB no total (43 classes desde a expansão de 02/12/2026), e a tela de craft usa
+/// O JSON é lido na hora: são 4,7 MB no total (47 classes: 43 desde a expansão de 02/12/2026 e as 4 da 1.0 do jogo), e a tela de craft usa
 /// uma classe por vez. Quem chama guarda o resultado.
 pub fn class_data(slug: &str) -> Option<CraftClassData> {
     let (_, texto) = CLASSES.iter().find(|(nome, _)| *nome == slug)?;
@@ -2376,8 +2387,8 @@ mod testes {
     fn os_arquivos_de_craft_abrem() {
         let indice = index();
         // 13 do app em Electron e 30 da expansão de 02/12/2026 (luvas, botas, elmos, broquéis, focos, aljavas e armas).
-        assert_eq!(indice.classes.len(), 43);
-        assert_eq!(class_slugs().len(), 43);
+        assert_eq!(indice.classes.len(), 47);
+        assert_eq!(class_slugs().len(), 47);
         for classe in &indice.classes {
             let dados = class_data(&classe.slug)
                 .unwrap_or_else(|| panic!("{} tem de abrir", classe.slug));
@@ -3385,9 +3396,9 @@ mod testes {
         assert_eq!(runas[0].socket.as_ref(), elmo.sockets.first(), "o efeito é o do elmo");
     }
 
-    /// Anel com duas resistências: o fluxo converte as duas, como diz o texto do jogo.
+    /// Anel com duas resistências: desde a 1.0 do jogo o fluxo converte uma só, ao acaso, e não cria uma repetida.
     #[test]
-    fn fluxos_convertem_todas_as_resistencias() {
+    fn o_fluxo_converte_uma_resistencia_ao_acaso() {
         let data = anel();
         let mut rnd = lcg();
 
@@ -3426,14 +3437,24 @@ mod testes {
         };
 
         let fogo = flux("flux:fire").expect("o fluxo existe");
-        let convertido = usar(&item, &data, fogo, &[], &mut rnd);
-        assert_eq!(convertido.mods.len(), 2);
         let de_fogo = |item: &CraftItem| item.mods.iter().filter(|modificador| modificador.row.fam == "FireResistance").count();
-        assert_eq!(de_fogo(&convertido), 2, "o frio e o elétrico viram fogo");
-        // No mesmo tier: as duas linhas eram as de nível mais alto da família, e continuam sendo.
-        assert!(convertido.mods.iter().all(|modificador| modificador.row.id == linha_de("FireResistance", 0).id));
+        let da_familia = |item: &CraftItem, fam: &str| item.mods.iter().filter(|modificador| modificador.row.fam == fam).count();
+        let (mut virou_frio, mut virou_eletrico) = (0, 0);
+        for _ in 0..40 {
+            let convertido = usar(&item, &data, fogo, &[], &mut rnd);
+            assert_eq!(convertido.mods.len(), 2);
+            assert_eq!(de_fogo(&convertido), 1, "só uma vira fogo");
+            // No mesmo tier: a linha era a de nível mais alto da família, e continua sendo.
+            let nova = convertido.mods.iter().find(|modificador| modificador.row.fam == "FireResistance").expect("a de fogo");
+            assert_eq!(nova.row.id, linha_de("FireResistance", 0).id);
+            virou_frio += 1 - da_familia(&convertido, "ColdResistance");
+            virou_eletrico += 1 - da_familia(&convertido, "LightningResistance");
+            // De novo no mesmo item não serve: a de fogo já está lá.
+            assert_eq!(apply(&convertido, &data, fogo, &[], &mut rnd).key(), Some("craft.err.fluxHasTarget"));
+        }
+        assert!(virou_frio > 0 && virou_eletrico > 0, "qualquer uma das duas pode sair: {virou_frio} e {virou_eletrico}");
 
-        // Já ter a resistência de destino não impede: a de frio vira fogo também.
+        // Já ter a resistência de destino impede: o item sairia com duas de fogo.
         let com_fogo = CraftItem {
             mods: vec![
                 montar(linha_de("FireResistance", 1), 30.0),
@@ -3441,7 +3462,7 @@ mod testes {
             ],
             ..item.clone()
         };
-        assert_eq!(de_fogo(&usar(&com_fogo, &data, fogo, &[], &mut rnd)), 2);
+        assert_eq!(apply(&com_fogo, &data, fogo, &[], &mut rnd).key(), Some("craft.err.fluxHasTarget"));
 
         // A fraturada fica como está.
         let fraturada = CraftItem {
@@ -3829,8 +3850,10 @@ mod testes {
         class_data(slug).unwrap_or_else(|| panic!("{slug}.json tem de abrir"))
     }
 
-    fn linha<'d>(data: &'d CraftClassData, id: &str) -> &'d CraftRow {
-        data.mods.iter().find(|linha| linha.id == id).unwrap_or_else(|| panic!("{id} em {}", data.slug))
+    /// A linha pelo texto em inglês. Até a importação de 11/12/2026 os testes a achavam pelo id do jogo
+    /// (`FireDamagePrefixOnWeapon3`), que o PoE2DB deixou de mostrar: o id de agora é montado pelo importador.
+    fn linha<'d>(data: &'d CraftClassData, en: &str) -> &'d CraftRow {
+        data.mods.iter().find(|linha| linha.en == en).unwrap_or_else(|| panic!("{en} em {}", data.slug))
     }
 
     /// Os tipos da pool com aquela família, pelo texto do tier mais alto.
@@ -3844,32 +3867,36 @@ mod testes {
         textos
     }
 
-    /// Na varinha, o Fire, o Cold, o Lightning, o Chaos e o Spell Physical Damage dividem a família
-    /// `WeaponDamageTypePrefix`. Até 02/12/2026 a pool os juntava numa linha só, com o texto de um deles.
+    /// Na varinha, o nível de todos os feitiços e o dos feitiços de Fogo, Frio, Raio, Caos e Físico dividem a família
+    /// `IncreaseSocketedGemLevel` (prefixos desde a 1.0 do jogo). Até 02/12/2026 a pool juntava os tipos de uma família
+    /// numa linha só, com o texto de um deles. (Até a 0.5 o exemplo era a `WeaponDamageTypePrefix`, o dano por tipo da
+    /// varinha, que a 1.0 tirou.)
     #[test]
     fn cada_tipo_da_familia_tem_a_propria_linha_na_pool() {
+        const FAMILIA: &str = "IncreaseSocketedGemLevel";
         let data = classe("Wands");
         let item = CraftItem { mods: Vec::new(), ..novo_item(&data) };
         let (grupos, total) = pool_groups(&item, &data, PoolOpts { rarity: Some(Rarity::Magic), ..PoolOpts::default() });
         assert_eq!(
-            tipos_da_familia(&grupos, "WeaponDamageTypePrefix"),
+            tipos_da_familia(&grupos, FAMILIA),
             [
-                "#% increased Chaos Damage",
-                "#% increased Cold Damage",
-                "#% increased Fire Damage",
-                "#% increased Lightning Damage",
-                "#% increased Spell Physical Damage",
+                "+# to Level of all Chaos Spell Skills",
+                "+# to Level of all Cold Spell Skills",
+                "+# to Level of all Fire Spell Skills",
+                "+# to Level of all Lightning Spell Skills",
+                "+# to Level of all Physical Spell Skills",
+                "+# to Level of all Spell Skills",
             ]
         );
-        for grupo in grupos.iter().filter(|grupo| grupo.fam == "WeaponDamageTypePrefix") {
-            assert_eq!(grupo.rows.len(), 8, "oito tiers de {}", grupo.key);
+        for grupo in grupos.iter().filter(|grupo| grupo.fam == FAMILIA) {
             let texto = generic_text(&grupo.rows[0].0, ModLang::En);
+            let tiers = if texto == "+# to Level of all Spell Skills" { 3 } else { 4 };
+            assert_eq!(grupo.rows.len(), tiers, "os tiers de {}", grupo.key);
             assert!(grupo.rows.iter().all(|(linha, _)| generic_text(linha, ModLang::En) == texto), "um texto por linha");
         }
         // A soma dos tipos é a chance que a família inteira tinha.
-        let da_familia: f64 =
-            data.mods.iter().filter(|l| l.fam == "WeaponDamageTypePrefix" && l.lvl <= 82).map(|l| l.w).sum::<f64>() / total;
-        let somada: f64 = grupos.iter().filter(|g| g.fam == "WeaponDamageTypePrefix").map(|g| g.chance).sum();
+        let da_familia: f64 = data.mods.iter().filter(|l| l.fam == FAMILIA && l.lvl <= 82).map(|l| l.w).sum::<f64>() / total;
+        let somada: f64 = grupos.iter().filter(|g| g.fam == FAMILIA).map(|g| g.chance).sum();
         assert!((somada - da_familia).abs() < 1e-12, "{somada} ≠ {da_familia}");
 
         // As outras famílias com mais de um tipo, uma classe de cada.
@@ -3878,7 +3905,7 @@ mod testes {
             let item = CraftItem { mods: Vec::new(), ..novo_item(&data) };
             tipos_da_familia(&pool_groups(&item, &data, PoolOpts::default()).0, fam).len()
         };
-        assert_eq!(tipos("Amulets", "IncreaseSocketedGemLevel"), 4, "Spell, Minion, Melee e Projectile");
+        assert_eq!(tipos("Amulets", "IncreaseSocketedGemLevel"), 5, "Spell, Minion, Melee, Projectile e, desde a 1.0, Trap");
         assert_eq!(tipos("Belts", "BeltFlaskRecoveryRate"), 2, "Life e Mana");
         assert_eq!(tipos("Body_Armours_str", "ReducedAilmentDuration"), 3, "Bleeding, Poison e Ignite");
         assert_eq!(tipos("Staves", "IncreaseSocketedGemLevel"), 6);
@@ -3886,18 +3913,18 @@ mod testes {
         assert_eq!(tipos("Crossbows", "AdditionalAmmo"), 1, "Loads an additional bolt / Loads 2 additional bolts");
     }
 
-    /// O jogo não deixa dois modificadores da mesma família: com o Fire Damage no item, os outros tipos da família
-    /// ficam com chance 0, e só o Fire diz "no item".
+    /// O jogo não deixa dois modificadores da mesma família: com o nível dos feitiços de Fogo no item, os outros tipos
+    /// da família ficam com chance 0, e só o de Fogo diz "no item".
     #[test]
     fn o_tipo_no_item_bloqueia_os_irmaos_da_familia() {
         let data = classe("Wands");
-        let fogo = linha(&data, "FireDamagePrefixOnWeapon1").clone();
+        let fogo = linha(&data, "+1 to Level of all Fire Spell Skills").clone();
         let mut item = novo_item(&data);
         // Raro: ainda há vaga de prefixo, então o que zera os irmãos é a família, não a falta de vaga.
         item.rarity = Rarity::Rare;
         item.mods.push(CraftMod {
             uid: new_uid(),
-            vals: vec![25.0],
+            vals: Vec::new(),
             row: fogo.clone(),
             src: ModSource::Explicit,
             fractured: false,
@@ -3907,7 +3934,9 @@ mod testes {
             min_lvl: 0,
         });
         let (grupos, _) = pool_groups(&item, &data, PoolOpts::default());
-        for grupo in grupos.iter().filter(|grupo| grupo.fam == "WeaponDamageTypePrefix") {
+        let da_familia: Vec<&PoolGroup> = grupos.iter().filter(|grupo| grupo.fam == "IncreaseSocketedGemLevel").collect();
+        assert_eq!(da_familia.len(), 6);
+        for grupo in da_familia {
             assert_eq!(grupo.chance, 0.0, "{} não pode sair", grupo.key);
             assert_eq!(grupo.on_item, grupo.key == mod_type(&fogo), "{}", grupo.key);
         }
@@ -3920,46 +3949,49 @@ mod testes {
     /// O tier é contado dentro do tipo, como no PoE2DB.
     #[test]
     fn o_tier_e_contado_por_tipo() {
-        let tier = |slug: &str, id: &str| {
+        let tier = |slug: &str, en: &str| {
             let data = classe(slug);
-            tier_of(&tier_map(&data), linha(&data, id))
+            tier_of(&tier_map(&data), linha(&data, en))
         };
         // Cinto: o Mana vai até o nível 63 e o Life até o 75. Pela família, o Mana T1 saía T3.
-        assert_eq!(tier("Belts", "BeltFlaskManaRecoveryRate6"), 1);
-        assert_eq!(tier("Belts", "BeltFlaskManaRecoveryRate1_"), 6);
-        assert_eq!(tier("Belts", "BeltFlaskLifeRecoveryRate6"), 1);
+        assert_eq!(tier("Belts", "(35—40)% increased Flask Mana Recovery rate"), 1);
+        assert_eq!(tier("Belts", "(5—10)% increased Flask Mana Recovery rate"), 6);
+        assert_eq!(tier("Belts", "(35—40)% increased Flask Life Recovery rate"), 1);
         // Amuleto: o +1 Minion (nível 5) é T3, como o +1 Spell (nível 10). Pela família, saía T4.
-        assert_eq!(tier("Amulets", "GlobalMinionSpellSkillGemLevel1"), 3);
-        assert_eq!(tier("Amulets", "GlobalSpellGemsLevel1"), 3);
-        assert_eq!(tier("Amulets", "GlobalSpellGemsLevel3"), 1);
-        // Cajado: Spell tem 4 tiers e Fire Spell, 5.
-        assert_eq!(tier("Staves", "GlobalSpellGemsLevelTwoHandWeapon4"), 1);
-        assert_eq!(tier("Staves", "GlobalSpellGemsLevelTwoHandWeapon1"), 4);
-        assert_eq!(tier("Staves", "GlobalFireSpellGemsLevelTwoHandWeapon5"), 1);
-        assert_eq!(tier("Staves", "GlobalFireSpellGemsLevelTwoHandWeapon1"), 5);
-        // A essência (+5 Spell, nível 72) fica entre o T1 (78) e o T2 (55) sem empurrar os tiers da moeda.
+        assert_eq!(tier("Amulets", "+1 to Level of all Minion Skills"), 3);
+        assert_eq!(tier("Amulets", "+1 to Level of all Spell Skills"), 3);
+        assert_eq!(tier("Amulets", "+3 to Level of all Spell Skills"), 1);
+        // Cajado (os números da 1.0 do jogo): Spell tem 4 tiers e Fire Spell, 5.
+        assert_eq!(tier("Staves", "+4 to Level of all Spell Skills"), 1);
+        assert_eq!(tier("Staves", "+1 to Level of all Spell Skills"), 4);
+        assert_eq!(tier("Staves", "+5 to Level of all Fire Spell Skills"), 1);
+        assert_eq!(tier("Staves", "+1 to Level of all Fire Spell Skills"), 5);
+        // A essência (+3 Spell, nível 72) fica entre o T1 (78) e o T2 (55) sem empurrar os tiers da moeda.
         let cajado = classe("Staves");
         let essencia = cajado
             .essences
             .iter()
-            .find(|linha| linha.id == "EssenceSpellSkillLevel2H1")
+            .find(|linha| linha.en == "+3 to Level of all Spell Skills")
             .expect("a essência do cajado está nos dados");
+        assert_eq!(essencia.lvl, 72);
         assert_eq!(tier_of(&tier_map(&cajado), essencia), 2);
         // Besta: "Loads 2 additional bolts" é o T1 de "Loads an additional bolt".
-        assert_eq!(tier("Crossbows", "AdditionalAmmo2"), 1);
-        assert_eq!(tier("Crossbows", "AdditionalAmmo1"), 2);
+        assert_eq!(tier("Crossbows", "Loads 2 additional bolts"), 1);
+        assert_eq!(tier("Crossbows", "Loads an additional bolt"), 2);
     }
 
     /// O tipo calculado na abertura é o mesmo que sai de uma linha montada à mão.
     #[test]
     fn o_tipo_vem_pronto_e_e_o_mesmo_da_conta() {
         let data = classe("Wands");
-        let fogo = linha(&data, "FireDamagePrefixOnWeapon3");
+        let fogo = linha(&data, "+2 to Level of all Fire Spell Skills");
         assert!(!fogo.kind.is_empty(), "class_data preenche o tipo");
         let sem = CraftRow { kind: String::new(), ..fogo.clone() };
         assert_eq!(mod_type(&sem), mod_type(fogo));
-        assert_eq!(mod_type(fogo), mod_type(linha(&data, "FireDamagePrefixOnWeapon8_")), "outro tier, mesmo tipo");
-        assert_ne!(mod_type(fogo), mod_type(linha(&data, "ColdDamagePrefixOnWeapon3_")), "mesma família, outro tipo");
+        assert_eq!(mod_type(fogo), mod_type(linha(&data, "+4 to Level of all Fire Spell Skills")), "outro tier, mesmo tipo");
+        let frio = linha(&data, "+2 to Level of all Cold Spell Skills");
+        assert_eq!(fogo.fam, frio.fam);
+        assert_ne!(mod_type(fogo), mod_type(frio), "mesma família, outro tipo");
         let todas_preenchidas = data
             .essences
             .iter()
@@ -3986,8 +4018,8 @@ mod testes {
             assert_eq!(generic_text(linha, ModLang::En), "+# to Level of all Spell Skills");
             assert_eq!(generic_text(linha, ModLang::Pt), "+# ao nível de todas as habilidades de magia");
         }
-        // A essência do mesmo tipo também.
-        let essencia = data.essences.iter().find(|linha| linha.en == "+3 to Level of all Spell Skills").expect("essência");
+        // A essência do mesmo tipo também (na 1.0 do jogo, +2 na varinha).
+        let essencia = data.essences.iter().find(|linha| linha.en == "+2 to Level of all Spell Skills").expect("essência");
         assert_eq!(generic_text(essencia, ModLang::En), "+# to Level of all Spell Skills");
         // E a busca do Planejador, que mostra o texto do melhor tier do tipo.
         let opcoes = plan::target_options(&data, 82);

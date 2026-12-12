@@ -21,7 +21,7 @@ const ARQUIVO: &str = "data/names-pt.json";
 const POE2DB_PT: &str = "https://poe2db.tw/pt/";
 
 /// As páginas de categoria do poe2db cujo título é o nome da classe e cujos links são os itens.
-const CATEGORIAS: [&str; 41] = [
+const CATEGORIAS: [&str; 44] = [
     "Claws",
     "Daggers",
     "Wands",
@@ -42,6 +42,10 @@ const CATEGORIAS: [&str; 41] = [
     "Talismans",
     "Quivers",
     "Shields",
+    // A 1.0 dividiu os escudos em três classes; a página `Shields` continua lá, com as três juntas.
+    "Tower_Shields",
+    "Crest_Shields",
+    "Targes",
     "Bucklers",
     "Foci",
     "Gloves",
@@ -66,7 +70,7 @@ const CATEGORIAS: [&str; 41] = [
 ];
 
 /// Os chefes que o guia cita.
-const CHEFES: [&str; 36] = [
+const CHEFES: [&str; 55] = [
     "The Bloated Miller",
     "Beira of the Rotten Pack",
     "The Devourer",
@@ -103,6 +107,26 @@ const CHEFES: [&str; 36] = [
     "Doryani's Triumph",
     "Mektul, the Forgemaster",
     "Rootdredge",
+    // Os Atos 5 e 6, da 1.0 do jogo.
+    "Odyg, the Watch Sergeant",
+    "Ursea, Matron of the Slumborn",
+    "The Vermin Lord",
+    "The Profane Colossus",
+    "Thrax, Cyclops of Trarthus",
+    "Phanos, Last Disciple of Auria",
+    "Caelus, Blighted Knight",
+    "Heart of the Blight",
+    "Armando, the Showman",
+    "Siro, the Tortured Beast",
+    "Paulius, Protector of the Nine",
+    "Nero, Pontifex of Utopia",
+    "Magnus, Gavel of the Saviour",
+    "Lumerius, the Saviour",
+    "Asala, the Divine Sekhema",
+    "Doryani, the Prodigium",
+    "Tavakai, the Ngakuramakoi",
+    "Oriana, the Fractured",
+    "The Beast",
 ];
 
 /// O arquivo aberto, com o que mudou contado para o resumo.

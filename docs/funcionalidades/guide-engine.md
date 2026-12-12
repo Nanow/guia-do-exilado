@@ -38,9 +38,22 @@ Quem lê o log é o `gde-platform` (`log_watcher`, `log_state`); quem avisa o gu
 
 ## Dados
 
-Atos 1 a 4 e Interlúdios 1 a 3 (no guia, atos 5 a 7): rota conferida com o poe2db, **sem teste em jogo**. Os Interlúdios
-ganharam os chefes de cada área; o poe2db não lista as missões deles. O "Act 5" (Oriath) do poe2db não tem lista de
-áreas/IDs e fica de fora. O ato 8 existe só nos dados (`areas.json`), para a cidade do endgame.
+Atos 1 a 6, os da 1.0 do jogo (11/12/2026): rota conferida com o poe2db, **sem teste em jogo**. Até a 0.5 eram os Atos 1
+a 4 e os Interlúdios 1 a 3 (no guia, atos 5 a 7); a 1.0 tirou os Interlúdios e pôs os Atos 5 (Oriath) e 6 no lugar. Os
+dois atos novos saíram das páginas do poe2db no dia do lançamento (as áreas com o id, o nível e as ligações, e os passos
+das missões `The Siege of Oriath`, `The Edge of Oblivion` e das opcionais) e estão marcados como **rascunho** no
+`guide.json` (`"draft": true`): a tela da Campanha escreve "Rascunho" ao lado do lugar no ato. No Ato 1, a Una passou a
+esperar em The Grim Tangle (o passo `a1-10`, a volta à cidade, saiu). O ato 8 existe só nos dados (`areas.json`), para
+a cidade do endgame.
+
+Os bônus permanentes que ficavam nos Interlúdios foram para o Ato 5 (o +5% de vida do Mysterious Vial, o +40 de Spirit
+do Gemcrust Skull e dois Books of Specialisation) e o Ato 6 (dois Books of Specialisation, vistos só nos dados do jogo e
+marcados com esse aviso). Os Seven Pillars, o único grátis do Elder Madox e o Warden's Ledger não foram achados na 1.0 e
+saíram da lista.
+
+O cronômetro conta os seis atos, e o `state.json` continua com as sete posições de tempo do app em Electron. A campanha
+de antes da 1.0 (a que tem tempo na sétima posição, a do Interlúdio 3) não vira recorde, e na planilha ganha as colunas
+dos Interlúdios.
 
 **Falta testar no jogo:** a campanha inteira, a morte e a troca de personagem. Num teste curto do autor, em 01/12/2026, o log
 avançou o guia duas vezes com o jogo aberto; fora isso, o guia foi conferido pelos testes (também os de
@@ -49,5 +62,5 @@ avançou o guia duas vezes com o jogo aberto; fora isso, o guia foi conferido pe
 
 ## Imagens do painel da Campanha
 
-O painel usa `assets/arte/ato-1.webp` a `ato-4.webp` e uma só, `interludio.webp`, para os três interlúdios e para a cidade
-do endgame (`crates/gde-ui/src/art.rs`). Guia para gerar as imagens em [../ARTE_PROMPTS.md](../ARTE_PROMPTS.md).
+O painel usa `assets/arte/ato-1.webp` a `ato-4.webp` e uma só, `interludio.webp` (a que era dos três interlúdios), para
+os Atos 5 e 6 e para a cidade do endgame (`crates/gde-ui/src/art.rs`). Os Atos 5 e 6 ainda não têm ilustração própria. Guia para gerar as imagens em [../ARTE_PROMPTS.md](../ARTE_PROMPTS.md).

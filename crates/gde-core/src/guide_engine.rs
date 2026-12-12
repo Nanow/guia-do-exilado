@@ -17,8 +17,8 @@ const MANUAL_GRACE_MS: i64 = 2_000;
 const SYNC_LOOKAHEAD: usize = 8;
 /// Janela em que a próxima área ainda é considerada renascimento depois de uma morte.
 const RESPAWN_WINDOW_MS: i64 = 5 * 60 * 1000;
-/// Último ato do guia (os interlúdios 1–3 contam como 5–7).
-const LAST_ACT: u32 = 7;
+/// Último ato do guia. Até a 0.5 eram sete (os interlúdios 1–3 contavam como 5–7); a 1.0 tem os Atos 1 a 6.
+const LAST_ACT: u32 = 6;
 
 /// As páginas do guia como estão agora. É só referências; monta-se à vontade.
 #[derive(Debug, Clone)]
@@ -420,7 +420,7 @@ mod testes {
         assert!(pages.has_next());
         assert!(!pages.is_last());
         assert_eq!(pages.current_act(), 1);
-        assert_eq!(pages.acts(), vec![1, 2, 3, 4, 5, 6, 7]);
+        assert_eq!(pages.acts(), vec![1, 2, 3, 4, 5, 6]);
     }
 
     // ── Regra 1: avança só ao entrar na área de destino ──
@@ -565,7 +565,8 @@ mod testes {
         let mut engine = engine_no_comeco();
         let pages = cenario.pages(&engine);
         // Jogador no meio do Ato 1, na cidade.
-        engine.go_to(&pages, "a1-10", AGORA);
+        engine.go_to(&pages, "a1-08", AGORA);
+        assert_eq!(cenario.atual(&engine), "a1-08");
         engine.on_login();
         // O personagem novo está em g1_2, bem atrás: o guia acompanha.
         assert!(cenario.entrou(&mut engine, "g1_2", AGORA + 10_000));
@@ -589,8 +590,8 @@ mod testes {
         let cenario = Cenario::novo();
         let mut engine = engine_no_comeco();
         cenario.entrou(&mut engine, "g1_town", AGORA);
-        // g1_9 é a área de a1-13, mais de oito passos à frente: fica onde estava.
-        assert!(!cenario.entrou(&mut engine, "g1_9", AGORA + 10_000));
+        // g1_8 é a área de a1-15, mais de oito passos à frente: fica onde estava.
+        assert!(!cenario.entrou(&mut engine, "g1_8", AGORA + 10_000));
         assert_eq!(cenario.atual(&engine), "a1-02");
     }
 

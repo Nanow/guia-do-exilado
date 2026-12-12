@@ -155,7 +155,7 @@ fn line<'a>(theme: Theme, dict: Dictionary, game: GameView<'_>, reward: &Reward<
         .push(mark)
         .push(words)
         .push(
-            say(theme, dict.act_label(bonus.act as u8, true), Fs::Sm, tk::MUTED)
+            say(theme, dict.act_label(bonus.act as u8), Fs::Sm, tk::MUTED)
                 .width(Length::Fixed(theme.px(74.0)))
                 .align_x(iced::alignment::Horizontal::Right),
         )

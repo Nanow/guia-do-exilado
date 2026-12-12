@@ -72,15 +72,24 @@ function gde_new(className, ...)
 	return object[className](object, ...)
 end
 
--- O conjunto de armas das contas (1 ou 2). Da 0.24.0 em diante, o PoB2 calcula com o conjunto da habilidade principal
--- (`mainEnv.weaponSet`), e o tooltip compara nas mãos desse conjunto; até a 0.23.1, com o conjunto mostrado na aba Items.
+-- O conjunto de armas das contas (1 ou 2; da 0.25.0 em diante, também o 3). Da 0.24.0 em diante, o PoB2 calcula com o
+-- conjunto da habilidade principal (`mainEnv.weaponSet`), e o tooltip compara nas mãos desse conjunto; até a 0.23.1, com
+-- o conjunto mostrado na aba Items (`useSecondWeaponSet`; na 0.25.0 o conjunto de itens guarda o número, `weaponSet`).
 function gde_weapon_set(b)
 	local env = b.calcsTab and b.calcsTab.mainEnv
 	if env and env.weaponSet then
 		return env.weaponSet
 	end
-	return (b.itemsTab.activeItemSet and b.itemsTab.activeItemSet.useSecondWeaponSet) and 2 or 1
+	local set = b.itemsTab.activeItemSet
+	if set and tonumber(set.weaponSet) then
+		return tonumber(set.weaponSet)
+	end
+	return (set and set.useSecondWeaponSet) and 2 or 1
 end
+
+-- O sufixo do nome das mãos de cada conjunto de armas, como o PoB2 os chama (`Weapon 1`, `Weapon 1 Swap` e, da 0.25.0
+-- em diante, `Weapon 1 Set 3`).
+gde_weapon_set_suffix = { "", " Swap", " Set 3" }
 
 -- O grupo de gemas principal que a build trouxe (o `mainSocketGroup` gravado), para voltar a ele.
 local savedMain

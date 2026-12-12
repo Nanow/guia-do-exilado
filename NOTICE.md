@@ -182,7 +182,7 @@ https://creativecommons.org/licenses/publicdomain
 - **[poedb / poe2db](https://poe2db.tw/)**: dados de áreas e níveis usados pelo Exile-UI.
 - Faixas de nível recomendadas por área: Exile-UI.
 - **Simulador de Craft** (`assets/data/craft/`): modificadores, pesos, essências e bases de cada classe de item,
-  gerados das páginas do [poe2db](https://poe2db.tw/) por `scripts/importar-craft-poe2db.py`.
+  gerados das páginas do [poe2db](https://poe2db.tw/) por `cargo run -p gde-importar -- craft`.
 - **Preços** (checagem de preço, Economia e o gasto do Craft): o câmbio e os preços de referência vêm do
   [poe.ninja](https://poe.ninja/poe2), pedidos na hora, e os anúncios, do site de trade oficial da GGG (ver
   [docs/PRIVACIDADE.md](docs/PRIVACIDADE.md)).
@@ -208,12 +208,13 @@ núcleos d'alma, fragmentos...) e as três ligas em `assets/icons/misc/` também
 do `gde-importar`), e vão embutidos no
 programa para as abas Economia e Guias aparecerem sem pedir imagem à internet.
 
-As figuras das bases de equipamento em `assets/icons/bases/` (435 imagens, as das 43 classes da bancada de Craft)
+As figuras das bases de equipamento em `assets/icons/bases/` (551 imagens, as das 47 classes da bancada de Craft)
 também são arte do **Path of Exile 2 © Grinding Gear Games**, baixadas do CDN do [PoE2DB](https://poe2db.tw/) — 172
-pelo `import-poe2db-craft.mjs` do app em Electron (30/11/2026) e 263 em 02/12/2026, para as classes novas — e vão
+pelo `import-poe2db-craft.mjs` do app em Electron (30/11/2026), 263 em 02/12/2026, para as classes novas, e 116 em
+11/12/2026, para as bases e as classes da 1.0 do jogo — e vão
 embutidas no programa para o cartão do item da bancada.
 
-As figuras dos itens em `assets/icons/poe2db/` (1.346 imagens: únicos, gemas, frascos, charms, jewels, waystones, tablets,
+As figuras dos itens em `assets/icons/poe2db/` (1.411 imagens, 65 delas da 1.0 do jogo, de 11/12/2026: únicos, gemas, frascos, charms, jewels, waystones, tablets,
 relíquias, as armas fora da bancada de Craft e as moedas que o poe.ninja não lista) também são arte do
 **Path of Exile 2 © Grinding Gear Games**, baixadas do CDN do [PoE2DB](https://poe2db.tw/) em 04/12/2026 pelo comando
 `figuras` do `gde-importar`, que usa a lista de itens do site de trade para saber o que buscar. Vão embutidas no programa

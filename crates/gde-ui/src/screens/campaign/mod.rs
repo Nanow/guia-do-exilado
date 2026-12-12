@@ -502,8 +502,8 @@ impl State {
             let size = iced::Size::new(side, theme.px(40.0));
             widgets::ghost_btn(theme, icon, theme.px(18.0), size, tk::TEXT_2, message)
         };
-        // "Interlúdio 1" não cabe no tamanho de "Ato 1".
-        let label = dict.act_label(act as u8, false);
+        // Um nome comprido (era o "Interlúdio 1", até a 0.5 do jogo) não cabe no tamanho de "Ato 1".
+        let label = dict.act_label(act as u8);
         let size = if label.chars().count() > 7 { Fs::Xl } else { Fs::X2l };
 
         let first = pages.visible.iter().position(|step| step.act == act).unwrap_or(0);
@@ -516,6 +516,9 @@ impl State {
             let done = current.saturating_sub(first).min(count).to_string();
             dict.tp("acts.steps", &[("done", &done), ("total", &total)])
         };
+        // Ato de rota ainda não conferida no jogo (os Atos 5 e 6, que chegaram na 1.0): o aviso vai junto do lugar.
+        let draft = pages.visible.iter().any(|step| step.act == act && step.draft);
+        let sub = if draft { format!("{sub} · {}", dict.t("act.draft")) } else { sub };
         let info = iced::Size::new(theme.px(28.0), theme.px(28.0));
         let info_tint = if self.legend { tk::COPPER_2 } else { tk::MUTED };
         let head = column![
@@ -734,14 +737,12 @@ fn upright<'a>(color: Color) -> Element<'a, Message> {
         .into()
 }
 
-/// Nome curto do ato na faixa: I, II, III, IV, Int. I, Int. II, Int. III.
+/// Nome curto do ato na faixa: I, II, III, IV, V, VI.
 fn short_act(dict: Dictionary, act: u32) -> String {
-    const ROMAN: [&str; 4] = ["I", "II", "III", "IV"];
-    let roman = |n: u32| ROMAN.get((n as usize).wrapping_sub(1)).copied().unwrap_or("?");
-    match act {
-        1..=4 => roman(act).to_owned(),
-        5..=7 => dict.tp("act.interludeShort", &[("n", roman(act - 4))]),
-        _ => dict.act_label(act as u8, true),
+    const ROMAN: [&str; 6] = ["I", "II", "III", "IV", "V", "VI"];
+    match ROMAN.get((act as usize).wrapping_sub(1)) {
+        Some(roman) => (*roman).to_owned(),
+        None => dict.act_label(act as u8),
     }
 }
 
@@ -1273,7 +1274,8 @@ mod tests {
         let ultima = mesa.progress.pages(&mesa.config).steps_of_act(1).last().unwrap().step.id.clone();
         mesa.vai(&ultima);
         let alvo = mesa.segue(&mut tela).scroll.unwrap();
-        assert!((alvo - linha * 11.0).abs() < 0.5, "21 etapas, 10 à vista: {alvo}");
+        // O Ato 1 tem 20 etapas desde a 1.0 do jogo (a volta à cidade para falar com a Una saiu).
+        assert!((alvo - linha * 10.0).abs() < 0.5, "20 etapas, 10 à vista: {alvo}");
     }
 
     #[test]
@@ -1353,14 +1355,14 @@ mod tests {
     fn os_atos_tem_nome_curto_e_o_progresso_bate() {
         let mesa = Mesa::nova("atos");
         let dict = Dictionary::new(UiLang::PtBr);
-        let nomes: Vec<_> = (1..=7).map(|act| short_act(dict, act)).collect();
-        assert_eq!(nomes, ["I", "II", "III", "IV", "Int. I", "Int. II", "Int. III"]);
+        let nomes: Vec<_> = (1..=6).map(|act| short_act(dict, act)).collect();
+        assert_eq!(nomes, ["I", "II", "III", "IV", "V", "VI"]);
         let mut mesa = mesa;
         assert_eq!(act_done(&mesa.progress.pages(&mesa.config), 1), 0.0);
         let ids = ids(&mesa);
         mesa.vai(&ids[7]);
         let feito = act_done(&mesa.progress.pages(&mesa.config), 1);
-        assert!((feito - 7.0 / 21.0).abs() < 1e-6, "{feito}");
+        assert!((feito - 7.0 / 20.0).abs() < 1e-6, "{feito}");
         assert_eq!(act_done(&mesa.progress.pages(&mesa.config), 2), 0.0);
         let ato2 = mesa.progress.pages(&mesa.config).steps_of_act(2)[0].step.id.clone();
         mesa.vai(&ato2);
@@ -1435,7 +1437,7 @@ mod tests {
                 "camp.openWith", "camp.stepInAct", "acts.steps", "camp.resetYes", "tools.cancel",
                 "campaign.resetConfirm", "campaign.back", "campaign.next", "campaign.end",
                 "campaign.nextDestination", "campaign.youAreHere", "camp.actShort", "camp.stepsWord",
-                "level.none", "level.char", "act.interludeShort", "camp.leg.boss", "camp.leg.optional",
+                "level.none", "level.char", "act.draft", "camp.leg.boss", "camp.leg.optional",
                 "camp.leg.reward", "camp.leg.town", "camp.leg.waypoint", "camp.leg.npc", "camp.leg.done",
             ]) {
                 assert!(dict.has(chave), "falta {chave} em {}", lang.tag());

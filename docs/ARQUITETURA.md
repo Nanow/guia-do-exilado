@@ -231,8 +231,8 @@ Com o jogo fechado há 30 s e nada à vista, o processo dos overlays é dispensa
 Os nomes do jogo vêm do PoE2DB: `data/names-pt.json` (classes, bases, únicos, áreas, itens), `data/modificadores.tsv`,
 `data/map-mods-nomes.tsv` e `data/textos-do-jogo.tsv`.
 
-**De onde os dados vêm e como se refazem.** Os do Craft, com `scripts/importar-craft-poe2db.py` (pede ao PoE2DB). O resto,
-com o `gde-importar` (`cargo run -p gde-importar -- --help`), porte dos scripts em Node do app antigo:
+**De onde os dados vêm e como se refazem.** Todos com o `gde-importar` (`cargo run -p gde-importar -- --help`), porte dos
+scripts em Node do app antigo; os do Craft entraram nele em 11/12/2026 (antes era o `scripts/importar-craft-poe2db.py`):
 
 | Comando | Fonte | Grava |
 | --- | --- | --- |
@@ -240,6 +240,7 @@ com o `gde-importar` (`cargo run -p gde-importar -- --help`), porte dos scripts 
 | `augments <pasta>` | Uma cópia do Exiled Exchange 2 | `data/augments.json` |
 | `missoes` | poe2db (`/us/Quest` e `/pt/Quest`) | `data/quests.json` |
 | `nomes` · `chefes` · `itens-de-recompensa` | poe2db (`/pt/`) | `data/names-pt.json` |
+| `craft [classes]` | poe2db (`/us/<Classe>` e `/pt/<Classe>`, e as figuras das bases no CDN dele) | `data/craft/<Classe>.json`, `data/craft/index.json`, `icons/bases/` (ver [funcionalidades/craft.md](funcionalidades/craft.md), "Refazer os dados") |
 | `nomes-extra` | `crates/gde-importar/names-pt-extra.txt` | `data/names-pt.json` |
 | `recompensas-no-guia` | `data/quests.json` | `data/guide.json` |
 | `icones` | poe.ninja | `icons/ninja/`, `icons/misc/`, `data/icons.json` |

@@ -350,12 +350,15 @@ pub struct Waystone {
 }
 
 /// As classes de equipamento, como o jogo as escreve em inglês (a linha `Item Class:`).
-const EQUIPMENT: [&str; 30] = [
+const EQUIPMENT: [&str; 33] = [
     "Body Armours",
     "Helmets",
     "Gloves",
     "Boots",
     "Shields",
+    "Tower Shields",
+    "Crest Shields",
+    "Targes",
     "Bucklers",
     "Foci",
     "Quivers",

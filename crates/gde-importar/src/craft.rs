@@ -1,0 +1,1551 @@
+//! Os dados do simulador de Craft, do PoE2DB para `assets/data/craft/` (um arquivo por classe de item e o
+//! `index.json`), em inglês e em português. Porte (11/12/2026) do `scripts/importar-craft-poe2db.py`, que já era o
+//! porte do `scripts/import-poe2db-craft.mjs` do app em Electron (`git show 5968c5e:scripts/import-poe2db-craft.mjs`):
+//! o mesmo formato de arquivo, campo a campo e na mesma ordem, e as mesmas regras de leitura, para o motor
+//! (`gde-core/src/craft/`) ler as classes sem mudar nada.
+//!
+//! ```text
+//! cargo run -p gde-importar -- craft                    # todas as classes da lista
+//! cargo run -p gde-importar -- craft Gloves_str Bows    # só algumas (o índice é refeito do mesmo jeito)
+//! cargo run -p gde-importar -- craft --so-indice        # só refaz o index.json com os arquivos que já existem
+//! cargo run -p gde-importar -- craft --sem-imagens      # sem baixar as figuras das bases
+//! cargo run -p gde-importar -- craft --cache <pasta>    # onde guardar as páginas baixadas
+//! ```
+//!
+//! Cada página de classe do PoE2DB (ex.: `/us/Bows`) traz um objeto JSON `new ModsView({...})` com os modificadores
+//! (tier a tier: nível, peso, família, texto com faixas), as essências, os profanados, os soquetáveis e as outras
+//! fontes, e a lista de bases em HTML. A página em português (`/pt/Bows`) dá os textos traduzidos: as linhas são
+//! pareadas pela posição e conferidas pelo nível e pela família, e a que não confere fica sem português. As páginas
+//! ficam guardadas na pasta de `--cache` (sem ela, numa pasta temporária do sistema; nunca dentro do projeto) e há
+//! uma pausa de 1,5 s antes de cada pedido à rede. Fonte creditada no app e no NOTICE.md: PoE2DB (poe2db.tw). Os pesos
+//! são os do arquivo do jogo que o site publica.
+//!
+//! **As figuras das bases** vão para `assets/icons/bases/` (o cartão do item da bancada as mostra, embutidas no
+//! executável): só a que ainda não existe é baixada, só do `cdn.poe2db.tw`, com a mesma pausa, e só fica se for um
+//! WebP de verdade. Falha vira aviso. O `img` de cada base guarda o caminho local (`icons/bases/...webp`); sem rede, o
+//! caminho fica assim mesmo e o teste `toda_base_do_craft_tem_a_figura` (gde-ui) aponta o arquivo que falta.
+//!
+//! **Uma classe que falha não para as outras** (página que não existe, página sem bases, página sem modificadores): o
+//! arquivo que já existia fica como estava, o erro aparece como `ERRO <slug>: ...`, o índice é refeito com as classes
+//! que têm arquivo e o comando sai com erro no fim.
+//!
+//! # O id de cada modificador
+//!
+//! É a única regra que mudou no porte. Até a importação de 02/12/2026 o id saía do `hover` da linha, que trazia o
+//! endereço do modificador nos dados do jogo (o fim dele era o id: `Dexterity1`). Com a 1.0 o PoE2DB passou a mandar o
+//! `hover` ofuscado (`"hover":"?s=LZ4ujEwczH6dppHQ43lqeKNgyyzg%2BynDaE%3D"`): o id sairia ilegível e trocaria a cada
+//! mudança do site. Este importador **não tenta decodificar o `hover`**; o id sai do que a própria linha diz:
+//!
+//! - a linha que traz `Code` não vazio usa o `Code`: `Strength2`. Hoje são as das essências e das ligas e as de
+//!   algumas fontes (as do Thrud's Might, `destruction`);
+//! - as outras ganham um id montado, `<lista>:<família>:<gen>:<nível>`. A `<lista>` não aparece (nem os dois-pontos
+//!   dela) nos modificadores normais, e é `Essence`, `Desecrated` ou o id da fonte (`soul`, `corrupted`,
+//!   `sacrifice`...) nas outras listas; a `<família>` é a primeira de `ModFamilyList` (`x` se não houver); o `<gen>` é
+//!   o `ModGenerationTypeID` (1 prefixo, 2 sufixo); o `<nível>` é o `Level`. Ex.: `Intelligence:2:1`,
+//!   `Essence:SpellSkillLevel:1:72`, `corrupted:IncreasedMana:5:1`;
+//! - o id é **único no arquivo inteiro da classe**, todas as listas juntas: o motor acha a linha pelo id e soma as
+//!   chances por ele, e duas linhas com o mesmo id virariam uma só. Quando repete, a segunda ganha `#2`, a terceira
+//!   `#3`, na ordem da página, que é a do arquivo: os `mods`, as essências (`essence` e depois `perfect_essence`), os
+//!   `desecrated` e as `sources`. A linha que o filtro dos `mods` deixa de fora não conta para a numeração.
+//!
+//! # O peso provisório
+//!
+//! O modificador que chega num patch vem do PoE2DB com `"DropChance":1` em número ("pode sair"), sem o peso de
+//! verdade. Nos modificadores normais, a linha assim que não é da classe fica de fora, e a que é ganha um peso estimado
+//! pelos dados de antes e a marca `"est":true`: as regras e o porquê estão em [`crate::pesos`]. Os dados de antes são
+//! os arquivos de `assets/data/craft/` como estão na hora (ou os da pasta de `--pesos-de`).
+
+use std::collections::{BTreeMap, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+
+use regex::{Captures, Regex};
+use serde::Serialize;
+use serde_json::Value;
+
+use crate::base::{self, hoje, ler_json, pausa, Http, Pastas, Resultado};
+use crate::pesos::{self, Pesos};
+use crate::figuras::e_webp;
+use crate::icones::{gravar, ja_existe};
+
+const POE2DB: &str = "https://poe2db.tw/";
+/// O começo de toda figura aceita.
+const CDN: &str = "https://cdn.poe2db.tw/";
+const PASTA: &str = "data/craft";
+const PASTA_DAS_FIGURAS: &str = "icons/bases";
+/// Antes de cada pedido à rede (página ou figura), como no script antigo.
+const PAUSA_MS: u64 = 1500;
+/// A pasta das páginas quando não vem `--cache`, dentro da pasta temporária do sistema.
+const CACHE_PADRAO: &str = "gde-importar-cache-poe2db";
+/// As figuras das bases têm dezenas de KB; maior que isto não é figura de base.
+const MAIOR_FIGURA: usize = 5_000_000;
+/// Quanto da página vale como lista de bases quando ela não tem a calculadora (`id="ModifiersCalc"`) para marcar o fim.
+const MAIOR_BLOCO_DE_BASES: usize = 400_000;
+
+// ─────────────────────────────── as classes ───────────────────────────────
+
+/// Uma classe de item: o slug da página do PoE2DB, o grupo (decide os ossos), o tipo (decide os soquetes) e o atributo,
+/// quando a página é por atributo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Classe {
+    slug: &'static str,
+    group: &'static str,
+    kind: &'static str,
+    attr: &'static str,
+}
+
+const fn classe(slug: &'static str, group: &'static str, kind: &'static str, attr: &'static str) -> Classe {
+    Classe { slug, group, kind, attr }
+}
+
+/// As 13 primeiras são as do app em Electron; as outras são a expansão de 02/12/2026 e, no fim, as quatro classes que
+/// chegaram com a 1.0 do jogo (11/12/2026). A ordem é a do `index.json`.
+///
+/// Os três escudos eram `Shields_str`, `Shields_str_dex` e `Shields_str_int` (uma classe só, com a página dividida
+/// pelo atributo) até a 1.0, que os fez três classes: Tower Shields, Targes e Crest Shields. Em 11/12/2026 as páginas
+/// novas do PoE2DB ainda não tinham a calculadora de modificadores: os arquivos são os de antes, com o nome novo, e
+/// a importação deles dá erro até o site publicar.
+const CLASSES: [Classe; 47] = [
+    classe("Bows", "weapon", "bow", ""),
+    classe("Rings", "jewellery", "ring", ""),
+    classe("Amulets", "jewellery", "amulet", ""),
+    classe("Belts", "jewellery", "belt", ""),
+    classe("Body_Armours_str", "armour", "body", "str"),
+    classe("Body_Armours_dex", "armour", "body", "dex"),
+    classe("Body_Armours_int", "armour", "body", "int"),
+    classe("Body_Armours_str_dex", "armour", "body", "str_dex"),
+    classe("Body_Armours_str_int", "armour", "body", "str_int"),
+    classe("Body_Armours_dex_int", "armour", "body", "dex_int"),
+    classe("Tower_Shields", "offhand", "shield", ""),
+    classe("Targes", "offhand", "shield", ""),
+    classe("Crest_Shields", "offhand", "shield", ""),
+    classe("Helmets_str", "armour", "helmet", "str"),
+    classe("Helmets_dex", "armour", "helmet", "dex"),
+    classe("Helmets_int", "armour", "helmet", "int"),
+    classe("Helmets_str_dex", "armour", "helmet", "str_dex"),
+    classe("Helmets_str_int", "armour", "helmet", "str_int"),
+    classe("Helmets_dex_int", "armour", "helmet", "dex_int"),
+    classe("Gloves_str", "armour", "gloves", "str"),
+    classe("Gloves_dex", "armour", "gloves", "dex"),
+    classe("Gloves_int", "armour", "gloves", "int"),
+    classe("Gloves_str_dex", "armour", "gloves", "str_dex"),
+    classe("Gloves_str_int", "armour", "gloves", "str_int"),
+    classe("Gloves_dex_int", "armour", "gloves", "dex_int"),
+    classe("Boots_str", "armour", "boots", "str"),
+    classe("Boots_dex", "armour", "boots", "dex"),
+    classe("Boots_int", "armour", "boots", "int"),
+    classe("Boots_str_dex", "armour", "boots", "str_dex"),
+    classe("Boots_str_int", "armour", "boots", "str_int"),
+    classe("Boots_dex_int", "armour", "boots", "dex_int"),
+    classe("Bucklers", "offhand", "buckler", "dex"),
+    classe("Foci", "offhand", "focus", "int"),
+    classe("Quivers", "offhand", "quiver", ""),
+    classe("Wands", "weapon", "wand", ""),
+    classe("Staves", "weapon", "staff", ""),
+    classe("Sceptres", "weapon", "sceptre", ""),
+    classe("One_Hand_Maces", "weapon", "onemace", ""),
+    classe("Two_Hand_Maces", "weapon", "twomace", ""),
+    classe("Quarterstaves", "weapon", "quarterstaff", ""),
+    classe("Crossbows", "weapon", "crossbow", ""),
+    classe("Spears", "weapon", "spear", ""),
+    classe("Talismans", "weapon", "talisman", ""),
+    classe("One_Hand_Swords", "weapon", "onesword", ""),
+    classe("Two_Hand_Swords", "weapon", "twosword", ""),
+    classe("Daggers", "weapon", "dagger", ""),
+    classe("Traps", "weapon", "trap", ""),
+];
+
+/// As outras fontes de modificador: a lista do `ModsView` e o id que ela ganha no arquivo.
+const FONTES: [(&str, &str); 11] = [
+    ("soul", "soul"),
+    ("destruction", "destruction"),
+    ("chronomancy", "chronomancy"),
+    ("marksman", "marksman"),
+    ("decay", "decay"),
+    ("berserking", "berserking"),
+    ("breach_otherworldly", "otherworldly"),
+    ("breach_minion", "genesis_minion"),
+    ("breach_caster", "genesis_caster"),
+    ("corrupted", "corrupted"),
+    ("corruption_upgrade", "sacrifice"),
+];
+
+/// As listas do `ModsView` que viram `mods`, `essences`/`alloys`, `desecrated` e `sockets` (as das fontes estão em
+/// [`FONTES`]). Lista com linhas fora destas aparece no resumo da classe, para quem mantém o app saber que existe.
+const LISTAS_LIDAS: [&str; 5] = ["normal", "essence", "perfect_essence", "desecrated", "socketable"];
+
+// ─────────────────────────────── o formato do arquivo ───────────────────────────────
+
+// A ordem dos campos é a do arquivo: não mudar sem mudar o motor (`gde-core/src/craft/mod.rs`).
+
+#[derive(Debug, Serialize)]
+struct DadosDaClasse {
+    slug: &'static str,
+    group: &'static str,
+    kind: &'static str,
+    attr: &'static str,
+    code: String,
+    title: Bilingue,
+    bases: Vec<Base>,
+    mods: Vec<Linha>,
+    essences: Vec<Linha>,
+    alloys: Vec<Linha>,
+    desecrated: Vec<Linha>,
+    sockets: Vec<Soquetavel>,
+    sources: Vec<Fonte>,
+}
+
+#[derive(Debug, Serialize)]
+struct Bilingue {
+    en: String,
+    pt: String,
+}
+
+#[derive(Debug, Serialize)]
+struct Base {
+    name: String,
+    img: String,
+    props: Vec<String>,
+    req: String,
+    lvl: u32,
+    implicit: Vec<String>,
+    pt: String,
+    #[serde(rename = "ptProps")]
+    pt_props: Vec<String>,
+    #[serde(rename = "ptImplicit")]
+    pt_implicit: Vec<String>,
+}
+
+/// Um tier de uma família. `name` só nos normais, nos profanados e nas fontes; `lord` só nos profanados; os campos da
+/// essência só nas essências.
+#[derive(Debug, Serialize)]
+struct Linha {
+    id: String,
+    fam: String,
+    #[serde(rename = "gen")]
+    lado: Value,
+    lvl: Value,
+    w: Value,
+    tags: Vec<String>,
+    en: String,
+    pt: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<NomeDaLinha>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lord: Option<String>,
+    #[serde(flatten)]
+    essencia: Option<DaEssencia>,
+    /// O peso é estimado ([`crate::pesos`]): a página só dizia que o modificador pode sair.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    est: bool,
+}
+
+/// O `Name` da linha como a página o manda (nos normais, o afixo: "of the Mongoose").
+#[derive(Debug, Serialize)]
+struct NomeDaLinha {
+    en: Value,
+    pt: Value,
+}
+
+#[derive(Debug, Serialize)]
+struct DaEssencia {
+    essence: Bilingue,
+    perfect: bool,
+    alloy: bool,
+    removes: bool,
+    req: Value,
+    items: Vec<Value>,
+}
+
+#[derive(Debug, Serialize)]
+struct Soquetavel {
+    name: Bilingue,
+    fam: String,
+    en: String,
+    pt: String,
+}
+
+#[derive(Debug, Serialize)]
+struct Fonte {
+    id: &'static str,
+    title: Bilingue,
+    rows: Vec<Linha>,
+}
+
+#[derive(Debug, Serialize)]
+struct Indice {
+    source: &'static str,
+    generated: String,
+    classes: Vec<ClasseDoIndice>,
+    tags: BTreeMap<String, NomeNoIndice>,
+}
+
+#[derive(Debug, Serialize)]
+struct ClasseDoIndice {
+    slug: &'static str,
+    group: &'static str,
+    kind: &'static str,
+    attr: &'static str,
+    title: Value,
+    bases: usize,
+}
+
+/// O nome de uma etiqueta no índice: o que já estava no arquivo volta como estava; o desta importação, nos dois
+/// idiomas.
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+enum NomeNoIndice {
+    Antigo(Value),
+    Novo(Bilingue),
+}
+
+// ─────────────────────────────── o comando ───────────────────────────────
+
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Opcoes {
+    cache: Option<PathBuf>,
+    /// A pasta com os arquivos de classe de antes, de onde sai o peso estimado; sem ela, a de `assets/`.
+    pesos_de: Option<PathBuf>,
+    sem_imagens: bool,
+    so_indice: bool,
+    slugs: Vec<String>,
+}
+
+fn opcoes(parametros: &[String]) -> Resultado<Opcoes> {
+    let mut opcoes = Opcoes::default();
+    let mut lista = parametros.iter();
+    while let Some(parametro) = lista.next() {
+        match parametro.as_str() {
+            "--cache" => opcoes.cache = Some(PathBuf::from(lista.next().ok_or("--cache precisa de uma pasta")?)),
+            "--pesos-de" => {
+                opcoes.pesos_de = Some(PathBuf::from(lista.next().ok_or("--pesos-de precisa de uma pasta")?));
+            }
+            "--sem-imagens" => opcoes.sem_imagens = true,
+            "--so-indice" => opcoes.so_indice = true,
+            outra if outra.starts_with("--") => {
+                return Err(format!("craft não tem a opção {outra} (veja --help)").into());
+            }
+            slug if CLASSES.iter().any(|classe| classe.slug == slug) => opcoes.slugs.push(slug.to_owned()),
+            slug => return Err(format!("craft não tem a classe {slug} (a lista está em CLASSES, no craft.rs)").into()),
+        }
+    }
+    Ok(opcoes)
+}
+
+pub fn importar(pastas: &Pastas, http: &Http, parametros: &[String]) -> Resultado<()> {
+    let opcoes = opcoes(parametros)?;
+    let mut nomes = NomesDasEtiquetas::default();
+    if opcoes.so_indice {
+        return indice(pastas, &nomes);
+    }
+    let cache = opcoes.cache.unwrap_or_else(|| std::env::temp_dir().join(CACHE_PADRAO));
+    println!("páginas guardadas em {} (a que já está lá não é pedida de novo)", cache.display());
+    // Os pesos de antes são lidos agora, antes de qualquer arquivo ser trocado.
+    let de_antes = opcoes.pesos_de.clone().unwrap_or_else(|| {
+        pastas.ler(&format!("{PASTA}/index.json")).parent().map(Path::to_path_buf).unwrap_or_default()
+    });
+    let pesos = Pesos::ler(&de_antes);
+    // Sempre na ordem da lista, como o índice.
+    let pedida = |classe: &&Classe| opcoes.slugs.is_empty() || opcoes.slugs.iter().any(|slug| slug == classe.slug);
+    let mut erros = 0;
+    for classe in CLASSES.iter().filter(pedida) {
+        match importar_classe(classe, pastas, http, &cache, !opcoes.sem_imagens, &mut nomes, &pesos) {
+            Ok(resumo) => println!("{resumo}"),
+            Err(erro) => {
+                erros += 1;
+                println!("ERRO {}: {erro}", classe.slug);
+            }
+        }
+    }
+    indice(pastas, &nomes)?;
+    match erros {
+        0 => Ok(()),
+        1 => Err("1 classe com erro (o arquivo dela, se existia, ficou como estava)".into()),
+        n => Err(format!("{n} classes com erro (os arquivos delas, se existiam, ficaram como estavam)").into()),
+    }
+}
+
+/// Uma página de classe: a do cache, ou a do site, que fica guardada para a próxima vez.
+fn pagina(cache: &Path, http: &Http, idioma: &str, slug: &str) -> Resultado<String> {
+    let arquivo = cache.join(format!("{idioma}_{slug}.html"));
+    if arquivo.exists() {
+        return Ok(fs::read_to_string(&arquivo).map_err(|e| format!("{}: {e}", arquivo.display()))?);
+    }
+    pausa(PAUSA_MS);
+    let url = format!("{POE2DB}{idioma}/{slug}");
+    let corpo = http.texto(&url)?.ok_or_else(|| format!("{url}: o site respondeu com erro (a página não existe?)"))?;
+    // Página sem a calculadora (um aviso do site, uma classe que mudou de nome) não fica guardada: na próxima vez o
+    // pedido é feito de novo.
+    if corpo.contains(MODS_VIEW) {
+        fs::create_dir_all(cache).map_err(|e| format!("{}: {e}", cache.display()))?;
+        fs::write(&arquivo, &corpo).map_err(|e| format!("{}: {e}", arquivo.display()))?;
+    }
+    Ok(corpo)
+}
+
+fn importar_classe(
+    classe: &Classe,
+    pastas: &Pastas,
+    http: &Http,
+    cache: &Path,
+    com_figuras: bool,
+    nomes: &mut NomesDasEtiquetas,
+    pesos: &Pesos,
+) -> Resultado<String> {
+    let us = pagina(cache, http, "us", classe.slug)?;
+    let pt = pagina(cache, http, "pt", classe.slug)?;
+    let montada = montar(classe, &us, &pt, nomes, pesos)?;
+    let mut baixadas = 0;
+    if com_figuras {
+        for figura in &montada.figuras {
+            baixadas += usize::from(baixar_figura(pastas, http, figura));
+        }
+    }
+    gravar_compacto(&pastas.gravar(&format!("{PASTA}/{}.json", classe.slug)), &montada.dados)?;
+    Ok(montada.resumo(baixadas))
+}
+
+/// O JSON numa linha só, sem espaços e sem quebra no fim, com os acentos como são: o formato dos arquivos do Craft.
+fn gravar_compacto<T: Serialize>(caminho: &Path, valor: &T) -> Resultado<()> {
+    if let Some(pasta) = caminho.parent() {
+        fs::create_dir_all(pasta)?;
+    }
+    fs::write(caminho, serde_json::to_vec(valor)?).map_err(|e| format!("{}: {e}", caminho.display()))?;
+    Ok(())
+}
+
+// ─────────────────────────────── a classe ───────────────────────────────
+
+/// Uma classe lida das duas páginas, pronta para gravar.
+#[derive(Debug)]
+struct Montada {
+    dados: DadosDaClasse,
+    /// O endereço da figura de cada base, como a página o dá.
+    figuras: Vec<String>,
+    ids: Ids,
+    /// As listas do `ModsView` com linhas que o importador não lê, e quantas linhas cada uma tem.
+    fora: Vec<(String, usize)>,
+    /// Os modificadores de peso provisório que a página listava e não são da classe ([`crate::pesos`]).
+    de_outra_classe: usize,
+    /// Os pesos estimados, por origem: pela classe, por outra classe, pelo nível mais perto, pelo típico do nível.
+    estimados: [usize; 4],
+}
+
+impl Montada {
+    fn resumo(&self, figuras_baixadas: usize) -> String {
+        let dados = &self.dados;
+        let mut texto = format!(
+            "{}: {} bases, {} tiers, {} essências, {} ligas, {} profanados, {} soquetáveis, {} outras fontes; \
+             ids: {} pelo Code, {} montados, {} repetidos (com #2, #3...)",
+            dados.slug,
+            dados.bases.len(),
+            dados.mods.len(),
+            dados.essences.len(),
+            dados.alloys.len(),
+            dados.desecrated.len(),
+            dados.sockets.len(),
+            dados.sources.len(),
+            self.ids.pelo_code,
+            self.ids.montados,
+            self.ids.repetidos,
+        );
+        if figuras_baixadas > 0 {
+            texto.push_str(&format!("; {figuras_baixadas} figuras baixadas"));
+        }
+        if self.de_outra_classe > 0 {
+            texto.push_str(&format!("\n  de peso provisório e de outra classe, fora: {}", self.de_outra_classe));
+        }
+        let [classe, outra, perto, tipico] = self.estimados;
+        if classe + outra + perto + tipico > 0 {
+            texto.push_str(&format!(
+                "\n  pesos estimados: {} (pela classe {classe}, por outra classe {outra}, pelo nível mais perto {perto}, \
+                 pelo típico do nível {tipico})",
+                classe + outra + perto + tipico
+            ));
+        }
+        if !self.fora.is_empty() {
+            let listas: Vec<String> = self.fora.iter().map(|(chave, linhas)| format!("{chave} ({linhas})")).collect();
+            texto.push_str(&format!("\n  listas da página que o importador não lê: {}", listas.join(", ")));
+        }
+        texto
+    }
+}
+
+/// Os modificadores normais que rolam no item: têm peso e são prefixo ou sufixo.
+fn rola_no_item(linha: &Value) -> bool {
+    let lado = match linha.get("ModGenerationTypeID") {
+        Some(Value::String(lado)) => lado == "1" || lado == "2",
+        Some(Value::Number(lado)) => matches!(lado.as_i64(), Some(1 | 2)),
+        _ => false,
+    };
+    lado && valor_numerico(linha.get("DropChance")) > 0.0
+}
+
+fn montar(classe: &Classe, us: &str, pt: &str, nomes: &mut NomesDasEtiquetas, pesos: &Pesos) -> Resultado<Montada> {
+    let en = mods_view(us)?;
+    let br = mods_view(pt)?;
+    let bases_en = bases(us, classe.slug)?;
+    let bases_pt = bases_em_portugues(pt, classe.slug, bases_en.len())?;
+    if bases_en.is_empty() {
+        return Err("página sem bases".into());
+    }
+    let figuras = bases_en.iter().map(|base| base.img.clone()).collect();
+    let lista_de_bases = bases_en
+        .into_iter()
+        .enumerate()
+        .map(|(i, base)| {
+            let traduzida = bases_pt.get(i);
+            Base {
+                img: caminho_da_imagem(&base.img),
+                pt: traduzida.map_or_else(|| base.name.clone(), |p| p.name.clone()),
+                pt_props: traduzida.map_or_else(|| base.props.clone(), |p| p.props.clone()),
+                pt_implicit: traduzida.map_or_else(|| base.implicit.clone(), |p| p.implicit.clone()),
+                name: base.name,
+                props: base.props,
+                req: base.req,
+                lvl: base.lvl,
+                implicit: base.implicit,
+            }
+        })
+        .collect();
+
+    // A ordem das chamadas é a da numeração dos ids repetidos (ver o comentário do módulo).
+    let mut ids = Ids::default();
+    let normais = lista(&en, "normal");
+    let de_fora = |linha: &Value| pesos::de_outra_classe(classe.kind, classe.attr, linha);
+    let fica = |linha: &Value| rola_no_item(linha) && !de_fora(linha);
+    let mut mods = juntar(normais, lista(&br, "normal"), Origem::Normal, Some(&fica), &mut ids, nomes);
+    let de_outra_classe = normais.iter().filter(|linha| rola_no_item(linha) && de_fora(linha)).count();
+    // O peso provisório vira estimado, na mesma ordem das linhas que ficaram.
+    let mut estimados = [0; 4];
+    let provisorias = normais.iter().filter(|linha| fica(linha)).map(pesos::provisorio);
+    for (linha, provisoria) in mods.iter_mut().zip(provisorias) {
+        if !provisoria {
+            continue;
+        }
+        let (peso, origem) = pesos.estimar(classe.slug, &linha.fam, &linha.en, linha.lvl.as_i64().unwrap_or(0));
+        linha.w = base::numero(peso);
+        linha.est = true;
+        estimados[match origem {
+            pesos::Origem::DaClasse => 0,
+            pesos::Origem::DeOutraClasse => 1,
+            pesos::Origem::NivelPerto => 2,
+            pesos::Origem::Tipico => 3,
+        }] += 1;
+    }
+    // As essências comuns e as perfeitas (com as ligas) numa lista só, como no script antigo.
+    let das_essencias = |view: &Value| [lista(view, "essence"), lista(view, "perfect_essence")].concat();
+    let essencias = juntar(&das_essencias(&en), &das_essencias(&br), Origem::Essencia, None, &mut ids, nomes);
+    let profanados = (lista(&en, "desecrated"), lista(&br, "desecrated"));
+    let desecrated = juntar(profanados.0, profanados.1, Origem::Profanado, None, &mut ids, nomes);
+    let sources = fontes(&en, &br, &mut ids, nomes);
+    let code = en.get("opt").and_then(|opt| opt.get("ItemClassesCode")).and_then(Value::as_str).unwrap_or_default();
+    let (alloys, essences): (Vec<Linha>, Vec<Linha>) =
+        essencias.into_iter().partition(|linha| linha.essencia.as_ref().is_some_and(|essencia| essencia.alloy));
+    if mods.is_empty() {
+        return Err("página sem modificadores".into());
+    }
+    let dados = DadosDaClasse {
+        slug: classe.slug,
+        group: classe.group,
+        kind: classe.kind,
+        attr: classe.attr,
+        code: code.to_owned(),
+        // O título do script em Node sai sempre igual ao slug (o padrão dele procura "s+" em vez de espaço): fica
+        // igual.
+        title: Bilingue { en: classe.slug.to_owned(), pt: classe.slug.to_owned() },
+        bases: lista_de_bases,
+        mods,
+        essences,
+        alloys,
+        desecrated,
+        sockets: soquetaveis(lista(&en, "socketable"), lista(&br, "socketable")),
+        sources,
+    };
+    Ok(Montada { dados, figuras, ids, fora: listas_fora(&en), de_outra_classe, estimados })
+}
+
+// ─────────────────────────────── o texto e os números ───────────────────────────────
+
+/// O `text()` do script em Node: `<br>` vira quebra de linha, as marcas somem e só seis entidades são trocadas (numa
+/// passada só: o que a troca escreve não é trocado de novo).
+fn texto(html: &str) -> String {
+    static QUEBRA: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)<br\s*/?>").expect("padrão fixo"));
+    static MARCA: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<[^>]+>").expect("padrão fixo"));
+    static ENTIDADE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"&(amp|lt|gt|quot|#39|nbsp);").expect("padrão fixo"));
+    static ESPACOS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[ \t]+").expect("padrão fixo"));
+    let saida = QUEBRA.replace_all(html, "\n");
+    let saida = MARCA.replace_all(&saida, "");
+    let saida = ENTIDADE.replace_all(&saida, |achado: &Captures| match &achado[1] {
+        "amp" => "&",
+        "lt" => "<",
+        "gt" => ">",
+        "quot" => "\"",
+        "#39" => "'",
+        _ => " ",
+    });
+    ESPACOS.replace_all(&saida, " ").trim().to_owned()
+}
+
+/// O texto de um valor do `ModsView`: o que não veio é texto vazio.
+fn texto_de(valor: Option<&Value>) -> String {
+    match valor {
+        None | Some(Value::Null) => String::new(),
+        Some(Value::String(html)) => texto(html),
+        Some(outro) => texto(&outro.to_string()),
+    }
+}
+
+/// O nome dentro de um link (`<a ...><img ... />Lesser Essence of the Infinite</a>`); sem link, o texto inteiro.
+fn nome_do_link(valor: Option<&Value>) -> String {
+    static LINK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r">([^<]+)</a>").expect("padrão fixo"));
+    match valor.and_then(Value::as_str).and_then(|html| LINK.captures(html)) {
+        Some(achado) => texto(&achado[1]),
+        None => texto_de(valor),
+    }
+}
+
+/// O `Number()` do JavaScript: o número, o texto que é um número, ou zero.
+fn valor_numerico(valor: Option<&Value>) -> f64 {
+    let lido = match valor {
+        Some(Value::Number(numero)) => numero.as_f64(),
+        Some(Value::String(texto)) => texto.trim().parse().ok(),
+        Some(Value::Bool(sim)) => Some(f64::from(u8::from(*sim))),
+        _ => None,
+    };
+    lido.filter(|numero| numero.is_finite()).unwrap_or(0.0)
+}
+
+/// O número como vai para o arquivo: inteiro como inteiro (`"1000"` → `1000`), fração como fração (`"2.5"` → `2.5`).
+fn numero(valor: Option<&Value>) -> Value {
+    base::numero(valor_numerico(valor))
+}
+
+/// O `!!` do JavaScript (o texto `"0"` é verdadeiro lá, e continua sendo aqui).
+fn verdade(valor: Option<&Value>) -> bool {
+    match valor {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(sim)) => *sim,
+        Some(Value::Number(numero)) => numero.as_f64().is_some_and(|numero| numero != 0.0),
+        Some(Value::String(texto)) => !texto.is_empty(),
+        Some(_) => true,
+    }
+}
+
+// ─────────────────────────────── o ModsView ───────────────────────────────
+
+const MODS_VIEW: &str = "new ModsView(";
+
+/// O objeto do `new ModsView({...})`, achado contando as chaves e os colchetes e respeitando os textos entre aspas.
+fn mods_view(html: &str) -> Resultado<Value> {
+    let inicio = html.find(MODS_VIEW).ok_or("ModsView não encontrado")? + MODS_VIEW.len();
+    let corpo = &html[inicio..];
+    let (mut fundo, mut em_texto, mut escape) = (0_i32, false, false);
+    // Byte a byte: tudo o que conta aqui é ASCII, e nenhum byte de uma letra acentuada se confunde com eles.
+    for (i, byte) in corpo.bytes().enumerate() {
+        if em_texto {
+            if escape {
+                escape = false;
+            } else if byte == b'\\' {
+                escape = true;
+            } else if byte == b'"' {
+                em_texto = false;
+            }
+            continue;
+        }
+        match byte {
+            b'"' => em_texto = true,
+            b'{' | b'[' => fundo += 1,
+            b'}' | b']' => {
+                fundo -= 1;
+                if fundo == 0 {
+                    return Ok(serde_json::from_str(&corpo[..=i]).map_err(|e| format!("ModsView ilegível: {e}"))?);
+                }
+            }
+            _ => {}
+        }
+    }
+    Err("ModsView sem fim".into())
+}
+
+/// Uma lista do `ModsView` (`normal`, `essence`...); a que não veio é vazia.
+fn lista<'a>(view: &'a Value, chave: &str) -> &'a [Value] {
+    view.get(chave).and_then(Value::as_array).map_or(&[], Vec::as_slice)
+}
+
+fn listas_fora(view: &Value) -> Vec<(String, usize)> {
+    let lida = |chave: &str| LISTAS_LIDAS.contains(&chave) || FONTES.iter().any(|(da_fonte, _)| *da_fonte == chave);
+    view.as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(chave, valor)| {
+            let linhas = valor.as_array()?.len();
+            (linhas > 0 && !lida(chave)).then(|| (chave.clone(), linhas))
+        })
+        .collect()
+}
+
+// ─────────────────────────────── os ids ───────────────────────────────
+
+/// De que lista do `ModsView` a linha veio: decide o começo do id montado e os campos que a linha leva.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Origem {
+    Normal,
+    Essencia,
+    Profanado,
+    /// Uma das [`FONTES`], com o id dela.
+    Fonte(&'static str),
+}
+
+/// O id de uma linha antes de conferir a repetição, e se ele veio do `Code` (ver o comentário do módulo).
+fn id_de(linha: &Value, origem: Origem) -> (String, bool) {
+    if let Some(code) = linha.get("Code").and_then(Value::as_str).filter(|code| !code.is_empty()) {
+        return (code.to_owned(), true);
+    }
+    let familia = Some(familia(linha)).filter(|familia| !familia.is_empty()).unwrap_or("x");
+    let lado = numero(linha.get("ModGenerationTypeID"));
+    let nivel = numero(linha.get("Level"));
+    let montado = format!("{familia}:{lado}:{nivel}");
+    let id = match origem {
+        Origem::Normal => montado,
+        Origem::Essencia => format!("Essence:{montado}"),
+        Origem::Profanado => format!("Desecrated:{montado}"),
+        Origem::Fonte(fonte) => format!("{fonte}:{montado}"),
+    };
+    (id, false)
+}
+
+/// Os ids já usados no arquivo de uma classe, com a conta para o resumo.
+#[derive(Debug, Default)]
+struct Ids {
+    usados: HashSet<String>,
+    pelo_code: usize,
+    montados: usize,
+    repetidos: usize,
+}
+
+impl Ids {
+    fn novo(&mut self, linha: &Value, origem: Origem) -> String {
+        let (id, do_code) = id_de(linha, origem);
+        if do_code {
+            self.pelo_code += 1;
+        } else {
+            self.montados += 1;
+        }
+        self.unico(id)
+    }
+
+    /// O id como está, se ainda não foi usado; senão com `#2`, `#3`... (o primeiro número livre).
+    fn unico(&mut self, id: String) -> String {
+        if self.usados.insert(id.clone()) {
+            return id;
+        }
+        self.repetidos += 1;
+        let mut vez = 2_u32;
+        loop {
+            let candidato = format!("{id}#{vez}");
+            if self.usados.insert(candidato.clone()) {
+                return candidato;
+            }
+            vez += 1;
+        }
+    }
+}
+
+// ─────────────────────────────── as linhas ───────────────────────────────
+
+/// A primeira família da linha; sem família, texto vazio.
+fn familia(linha: &Value) -> &str {
+    lista(linha, "ModFamilyList").first().and_then(Value::as_str).unwrap_or_default()
+}
+
+/// As etiquetas da linha (`<span ... data-tag="lightning">Lightning</span>` → `lightning`), na ordem da página.
+fn etiquetas(linha: &Value) -> Vec<String> {
+    static ETIQUETA: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"data-tag="([^"]+)""#).expect("padrão fixo"));
+    lista(linha, "mod_no")
+        .iter()
+        .filter_map(|marca| ETIQUETA.captures(marca.as_str()?).map(|achado| achado[1].to_owned()))
+        .collect()
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Idioma {
+    En,
+    Pt,
+}
+
+#[derive(Debug, Default)]
+struct NomeDaEtiqueta {
+    en: Option<String>,
+    pt: Option<String>,
+}
+
+/// Os nomes das etiquetas como a página mostra (`<span data-tag="lightning">Lightning</span>`, "Eletricidade" na página
+/// em português), de todas as classes desta importação: vão para o `tags` do `index.json`, que a tela do Craft usa.
+#[derive(Debug, Default)]
+struct NomesDasEtiquetas(BTreeMap<String, NomeDaEtiqueta>);
+
+impl NomesDasEtiquetas {
+    fn guardar(&mut self, linha: &Value, idioma: Idioma) {
+        static NOME: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r#"data-tag="([^"]+)">([^<]*)<"#).expect("padrão fixo"));
+        for marca in lista(linha, "mod_no") {
+            let Some(achado) = marca.as_str().and_then(|marca| NOME.captures(marca)) else { continue };
+            let nome = texto(&achado[2]);
+            if achado[1].ends_with("_mod") || nome.is_empty() {
+                continue;
+            }
+            let entrada = self.0.entry(achado[1].to_owned()).or_default();
+            match idioma {
+                Idioma::En => entrada.en = Some(nome),
+                Idioma::Pt => entrada.pt = Some(nome),
+            }
+        }
+    }
+}
+
+fn linha_mod(linha: &Value, pt: Option<&Value>, origem: Origem, ids: &mut Ids, nomes: &mut NomesDasEtiquetas) -> Linha {
+    nomes.guardar(linha, Idioma::En);
+    if let Some(pt) = pt {
+        nomes.guardar(pt, Idioma::Pt);
+    }
+    let etiquetas = etiquetas(linha);
+    let name = (origem != Origem::Essencia).then(|| {
+        let en = linha.get("Name").cloned().unwrap_or(Value::Null);
+        let pt = pt.and_then(|pt| pt.get("Name")).filter(|nome| !nome.is_null()).cloned().unwrap_or_else(|| en.clone());
+        NomeDaLinha { en, pt }
+    });
+    // O lorde do Abismo vem como etiqueta (`amanamu_mod`), fora das `tags`.
+    let lord = (origem == Origem::Profanado)
+        .then(|| etiquetas.iter().find_map(|etiqueta| etiqueta.strip_suffix("_mod")).unwrap_or_default().to_owned());
+    let essencia = (origem == Origem::Essencia).then(|| DaEssencia {
+        essence: Bilingue {
+            en: nome_do_link(linha.get("Name")),
+            pt: nome_do_link(pt.unwrap_or(linha).get("Name")),
+        },
+        perfect: match linha.get("IsPerfect") {
+            Some(Value::String(perfeita)) => perfeita == "1",
+            Some(Value::Number(perfeita)) => perfeita.as_f64() == Some(1.0),
+            Some(Value::Bool(perfeita)) => *perfeita,
+            _ => false,
+        },
+        alloy: verdade(linha.get("IsAlloy")),
+        removes: verdade(linha.get("Removes")),
+        req: numero(linha.get("reqlvl")),
+        items: lista(linha, "spawn_no").to_vec(),
+    });
+    Linha {
+        id: ids.novo(linha, origem),
+        fam: familia(linha).to_owned(),
+        lado: numero(linha.get("ModGenerationTypeID")),
+        lvl: numero(linha.get("Level")),
+        w: numero(linha.get("DropChance")),
+        tags: etiquetas.into_iter().filter(|etiqueta| !etiqueta.ends_with("_mod")).collect(),
+        en: texto_de(linha.get("str")),
+        pt: pt.map_or_else(String::new, |pt| texto_de(pt.get("str"))),
+        name,
+        lord,
+        essencia,
+        est: false,
+    }
+}
+
+/// Une as listas em inglês e em português: mesma ordem, e a linha em português só vale se o nível e a família forem os
+/// mesmos. O filtro olha a linha em inglês e vem depois do pareamento (a posição é a da página).
+fn juntar(
+    en: &[Value],
+    pt: &[Value],
+    origem: Origem,
+    filtro: Option<&dyn Fn(&Value) -> bool>,
+    ids: &mut Ids,
+    nomes: &mut NomesDasEtiquetas,
+) -> Vec<Linha> {
+    let mut linhas = Vec::new();
+    for (i, linha) in en.iter().enumerate() {
+        if filtro.is_some_and(|filtro| !filtro(linha)) {
+            continue;
+        }
+        let traduzida = pt.get(i).filter(|traduzida| {
+            traduzida.get("Level") == linha.get("Level") && traduzida.get("ModFamilyList") == linha.get("ModFamilyList")
+        });
+        linhas.push(linha_mod(linha, traduzida, origem, ids, nomes));
+    }
+    linhas
+}
+
+/// Runas, núcleos d'alma e ídolos: o nome, a família e o texto.
+fn soquetaveis(en: &[Value], pt: &[Value]) -> Vec<Soquetavel> {
+    en.iter()
+        .enumerate()
+        .map(|(i, linha)| {
+            let traduzida = pt.get(i);
+            Soquetavel {
+                name: Bilingue {
+                    en: nome_do_link(linha.get("Name")),
+                    pt: nome_do_link(traduzida.unwrap_or(linha).get("Name")),
+                },
+                fam: familia(linha).to_owned(),
+                en: texto_de(linha.get("str")),
+                pt: traduzida.map_or_else(String::new, |traduzida| texto_de(traduzida.get("str"))),
+            }
+        })
+        .collect()
+}
+
+/// O título de uma fonte no `config` da página (um link, um ícone e o nome); sem título, o id dela.
+fn titulo_da_fonte(view: &Value, chave: &str, id: &str) -> String {
+    static ESPACOS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+").expect("padrão fixo"));
+    let titulo = view.get("config").and_then(|config| config.get(chave)).and_then(|fonte| fonte.get("title"));
+    let titulo = match titulo.filter(|titulo| verdade(Some(titulo))) {
+        Some(titulo) => texto_de(Some(titulo)),
+        None => id.to_owned(),
+    };
+    ESPACOS.replace_all(&titulo, " ").into_owned()
+}
+
+/// As outras fontes que a página tiver, na ordem de [`FONTES`]. Aqui a linha em português só confere o nível.
+fn fontes(en: &Value, pt: &Value, ids: &mut Ids, nomes: &mut NomesDasEtiquetas) -> Vec<Fonte> {
+    let mut saida = Vec::new();
+    for (chave, id) in FONTES {
+        let linhas = lista(en, chave);
+        if linhas.is_empty() {
+            continue;
+        }
+        let traduzidas = lista(pt, chave);
+        let mut rows = Vec::with_capacity(linhas.len());
+        for (i, linha) in linhas.iter().enumerate() {
+            let traduzida = traduzidas.get(i).filter(|traduzida| traduzida.get("Level") == linha.get("Level"));
+            rows.push(linha_mod(linha, traduzida, Origem::Fonte(id), ids, nomes));
+        }
+        let title = Bilingue { en: titulo_da_fonte(en, chave, id), pt: titulo_da_fonte(pt, chave, id) };
+        saida.push(Fonte { id, title, rows });
+    }
+    saida
+}
+
+// ─────────────────────────────── as bases ───────────────────────────────
+
+/// Uma base como a página a mostra (o `img` ainda é o endereço no CDN).
+#[derive(Debug, PartialEq, Eq)]
+struct BaseLida {
+    name: String,
+    img: String,
+    props: Vec<String>,
+    req: String,
+    lvl: u32,
+    implicit: Vec<String>,
+}
+
+/// As bases da classe: os cartões entre a aba dos itens (`id="BowsItem"`) e a calculadora de modificadores. As maças
+/// vêm como `OneHandMacesItem` (o slug sem os sublinhados). Cartão sem o nome de item comum (um único) fica de fora.
+fn bases(html: &str, slug: &str) -> Resultado<Vec<BaseLida>> {
+    let sem_sublinhado = slug.replace('_', "");
+    let aba = format!(r#"id="({}Item|{}Item|[A-Za-z]+BaseItem)""#, regex::escape(slug), regex::escape(&sem_sublinhado));
+    let Some(inicio) = Regex::new(&aba)?.find(html).map(|achado| achado.start()) else {
+        return Ok(Vec::new());
+    };
+    Ok(bases_da_aba(html, inicio))
+}
+
+/// As bases da página em português. Nas armas e nas joias o id da aba vem traduzido (`ArcosItem`, `AljavasItem`,
+/// `EspadasdeUmaMãoItem`), e a procura pelo slug não acha nada: aí vale a única aba `...Item` da página, desde que ela
+/// tenha tantas bases quantas a página em inglês (senão é outra coisa, e as bases ficam sem português).
+fn bases_em_portugues(html: &str, slug: &str, quantas: usize) -> Resultado<Vec<BaseLida>> {
+    static ABA: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"id="[^" ]+Item""#).expect("padrão fixo"));
+    let pelo_slug = bases(html, slug)?;
+    if !pelo_slug.is_empty() {
+        return Ok(pelo_slug);
+    }
+    let mut abas = ABA.find_iter(html);
+    let (Some(unica), None) = (abas.next(), abas.next()) else {
+        return Ok(Vec::new());
+    };
+    let lidas = bases_da_aba(html, unica.start());
+    Ok(if lidas.len() == quantas { lidas } else { Vec::new() })
+}
+
+/// Os cartões de base a partir do começo da aba, até a calculadora de modificadores.
+fn bases_da_aba(html: &str, inicio: usize) -> Vec<BaseLida> {
+    static NOME: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r#"<a class="whiteitem[^"]*"[^>]*>([^<]+)</a>"#).expect("padrão fixo"));
+    static FIGURA: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"<img[^>]*src="([^"]+)""#).expect("padrão fixo"));
+    static PROPRIEDADE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r#"<div class="property">(.*?)</div>"#).expect("padrão fixo"));
+    static REQUISITOS: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r#"<div class="requirements">(.*?)</div>"#).expect("padrão fixo"));
+    static IMPLICITO: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r#"<div class="implicitMod">(.*?)</div>"#).expect("padrão fixo"));
+    static NIVEL_EN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"Level (\d+)").expect("padrão fixo"));
+    static NIVEL_PT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"Nível (\d+)").expect("padrão fixo"));
+
+    let resto = &html[inicio..];
+    let fim = resto
+        .find(r#"id="ModifiersCalc""#)
+        .or_else(|| resto.char_indices().nth(MAIOR_BLOCO_DE_BASES).map(|(i, _)| i))
+        .unwrap_or(resto.len());
+    let mut saida = Vec::new();
+    for cartao in resto[..fim].split(r#"<div class="flex-shrink-0">"#).skip(1) {
+        let Some(nome) = NOME.captures(cartao) else { continue };
+        let req = REQUISITOS.captures(cartao).map_or_else(String::new, |achado| texto(&achado[1]));
+        let nivel = NIVEL_EN.captures(&req).or_else(|| NIVEL_PT.captures(&req));
+        let lvl = nivel.and_then(|achado| achado[1].parse().ok()).unwrap_or(0);
+        let mut implicit = Vec::new();
+        for achado in IMPLICITO.captures_iter(cartao) {
+            implicit.extend(texto(&achado[1]).split('\n').filter(|linha| !linha.is_empty()).map(str::to_owned));
+        }
+        saida.push(BaseLida {
+            name: texto(&nome[1]),
+            img: FIGURA.captures(cartao).map_or_else(String::new, |achado| achado[1].to_owned()),
+            props: PROPRIEDADE.captures_iter(cartao).map(|achado| texto(&achado[1])).collect(),
+            req,
+            lvl,
+            implicit,
+        });
+    }
+    saida
+}
+
+/// O caminho local da figura de uma base: o nome do arquivo no CDN, só com letras, números, ponto, traço e sublinhado.
+fn caminho_da_imagem(url: &str) -> String {
+    if url.is_empty() {
+        return String::new();
+    }
+    let arquivo: String = url
+        .rsplit('/')
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || "._-".contains(c) { c } else { '_' })
+        .collect();
+    format!("{PASTA_DAS_FIGURAS}/{arquivo}")
+}
+
+/// Baixa a figura da base, se ainda não estiver na pasta. Falha vira aviso, não erro: sem a figura a classe ainda
+/// serve. Devolve se baixou.
+fn baixar_figura(pastas: &Pastas, http: &Http, url: &str) -> bool {
+    if url.is_empty() {
+        return false;
+    }
+    let relativo = caminho_da_imagem(url);
+    if ja_existe(pastas, &relativo) {
+        return false;
+    }
+    if !(url.starts_with(CDN) && url.ends_with(".webp")) {
+        println!("aviso: figura fora do cdn.poe2db.tw, não baixada: {url}");
+        return false;
+    }
+    pausa(PAUSA_MS);
+    let baixada = http.bytes(url).and_then(|bytes| {
+        if bytes.len() <= MAIOR_FIGURA && e_webp(&bytes) {
+            gravar(pastas, &relativo, &bytes)
+        } else {
+            Err(format!("não é WebP ({} bytes)", bytes.len()).into())
+        }
+    });
+    match baixada {
+        Ok(()) => true,
+        Err(erro) => {
+            println!("aviso: figura não baixada ({relativo}): {erro}");
+            false
+        }
+    }
+}
+
+// ─────────────────────────────── o índice ───────────────────────────────
+
+/// O `index.json`, na ordem da lista, com as classes que têm arquivo (na `--saida` ou em `assets/`).
+fn indice(pastas: &Pastas, nomes: &NomesDasEtiquetas) -> Resultado<()> {
+    let mut classes = Vec::new();
+    for classe in &CLASSES {
+        let arquivo = pastas.ler(&format!("{PASTA}/{}.json", classe.slug));
+        if !arquivo.exists() {
+            continue;
+        }
+        let dados = ler_json(&arquivo)?;
+        classes.push(ClasseDoIndice {
+            slug: classe.slug,
+            group: classe.group,
+            kind: classe.kind,
+            attr: classe.attr,
+            title: dados.get("title").cloned().unwrap_or(Value::Null),
+            bases: dados.get("bases").and_then(Value::as_array).map_or(0, Vec::len),
+        });
+    }
+    // Os nomes das etiquetas: os desta importação por cima dos que já estavam (importar só uma classe, ou só o índice,
+    // não apaga os nomes das outras).
+    let antigo = pastas.ler(&format!("{PASTA}/index.json"));
+    let antigos = if antigo.exists() { ler_json(&antigo)? } else { Value::Null };
+    let mut tags: BTreeMap<String, NomeNoIndice> = antigos
+        .get("tags")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .map(|(etiqueta, nome)| (etiqueta.clone(), NomeNoIndice::Antigo(nome.clone())))
+        .collect();
+    for (etiqueta, nome) in &nomes.0 {
+        let velho = |idioma: &str| match tags.get(etiqueta) {
+            Some(NomeNoIndice::Antigo(velho)) => {
+                velho.get(idioma).and_then(Value::as_str).filter(|texto| !texto.is_empty()).map(str::to_owned)
+            }
+            _ => None,
+        };
+        let en = nome.en.clone().or_else(|| velho("en")).unwrap_or_else(|| etiqueta.clone());
+        let pt = nome.pt.clone().or_else(|| velho("pt")).unwrap_or_else(|| en.clone());
+        tags.insert(etiqueta.clone(), NomeNoIndice::Novo(Bilingue { en, pt }));
+    }
+    let indice = Indice { source: "poe2db.tw", generated: hoje(), classes, tags };
+    gravar_compacto(&pastas.gravar(&format!("{PASTA}/index.json")), &indice)?;
+    println!("index.json: {} classes, {} etiquetas", indice.classes.len(), indice.tags.len());
+    Ok(())
+}
+
+#[cfg(test)]
+mod testes {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn texto_tira_as_marcas_e_troca_so_as_seis_entidades() {
+        let faixa = r#"<span class='mod-value'>+(5<span class="ndash">—</span>8)</span> to  <span class="KeywordPopups">Dexterity</span> "#;
+        assert_eq!(texto(faixa), "+(5—8) to Dexterity");
+        assert_eq!(texto("a<br>b<BR />c<br/>d"), "a\nb\nc\nd");
+        assert_eq!(texto("Tom &amp; Jerry &lt;x&gt; &quot;y&quot; &#39;z&#39;&nbsp;w"), "Tom & Jerry <x> \"y\" 'z' w");
+        // Uma passada só: o que a troca escreve não é trocado de novo, e entidade fora das seis fica como veio.
+        assert_eq!(texto("&amp;lt; &apos; &#x41;"), "&lt; &apos; &#x41;");
+        assert_eq!(texto(" \t a \t\t b \n"), "a b");
+        assert_eq!(texto_de(None), "");
+        assert_eq!(texto_de(Some(&Value::Null)), "");
+        assert_eq!(texto_de(Some(&json!("<i>x</i>"))), "x");
+    }
+
+    #[test]
+    fn o_nome_sai_de_dentro_do_link() {
+        let essencia = json!(r#"<a class="item_currency" data-hover="?s=LZ4" href="Lesser_Essence_of_the_Infinite"><img src="x.webp" height="16" />Lesser Essence of the Infinite</a>"#);
+        assert_eq!(nome_do_link(Some(&essencia)), "Lesser Essence of the Infinite");
+        assert_eq!(nome_do_link(Some(&json!("Sem link &amp; sem marca"))), "Sem link & sem marca");
+        assert_eq!(nome_do_link(None), "");
+    }
+
+    #[test]
+    fn o_mods_view_sai_do_html_contando_as_chaves() {
+        let html = r#"<script>$(function(){ new ModsView({"opt":{"ItemClassesCode":"Quiver"},"normal":[{"str":"chave } e colchete ] no texto, \"aspas\" e barra \\"}],"config":{}});
+});</script><p>{"depois": "não entra"}</p>"#;
+        let view = mods_view(html).unwrap();
+        assert_eq!(view["opt"]["ItemClassesCode"], "Quiver");
+        assert_eq!(view["normal"][0]["str"], "chave } e colchete ] no texto, \"aspas\" e barra \\");
+        assert_eq!(view["config"], json!({}));
+        assert_eq!(view.as_object().unwrap().len(), 3);
+        assert_eq!(lista(&view, "normal").len(), 1);
+        assert!(lista(&view, "essence").is_empty());
+        assert!(lista(&view, "opt").is_empty(), "o que não é lista é lista vazia");
+    }
+
+    #[test]
+    fn mods_view_que_falta_ou_nao_fecha_e_erro() {
+        assert_eq!(mods_view("<html>sem nada</html>").unwrap_err().to_string(), "ModsView não encontrado");
+        assert_eq!(mods_view(r#"new ModsView({"normal":[{"str":"}"}]"#).unwrap_err().to_string(), "ModsView sem fim");
+        assert!(mods_view("new ModsView({nada});").unwrap_err().to_string().starts_with("ModsView ilegível"));
+    }
+
+    #[test]
+    fn numero_guarda_inteiro_como_inteiro_e_fracao_como_fracao() {
+        let escrito = |valor: Value| numero(Some(&valor)).to_string();
+        assert_eq!(escrito(json!("1000")), "1000");
+        assert_eq!(escrito(json!(1)), "1");
+        assert_eq!(escrito(json!(1.0)), "1");
+        assert_eq!(escrito(json!("2.50")), "2.5");
+        assert_eq!(escrito(json!(0.25)), "0.25");
+        assert_eq!(escrito(json!(" 7 ")), "7");
+        assert_eq!(escrito(json!(true)), "1");
+        assert_eq!(escrito(json!("abc")), "0");
+        assert_eq!(escrito(json!("")), "0");
+        assert_eq!(escrito(json!(null)), "0");
+        assert_eq!(escrito(json!([1])), "0");
+        assert_eq!(numero(None).to_string(), "0");
+    }
+
+    #[test]
+    fn verdade_e_a_do_javascript() {
+        for falso in [json!(null), json!(false), json!(0), json!(0.0), json!("")] {
+            assert!(!verdade(Some(&falso)), "{falso}");
+        }
+        for verdadeiro in [json!(true), json!(1), json!("0"), json!("1"), json!([]), json!({})] {
+            assert!(verdade(Some(&verdadeiro)), "{verdadeiro}");
+        }
+        assert!(!verdade(None));
+    }
+
+    #[test]
+    fn o_id_e_o_code_ou_e_montado_com_a_lista_a_familia_o_lado_e_o_nivel() {
+        let id = |linha: Value, origem: Origem| id_de(&linha, origem);
+        // O `hover` ofuscado não entra no id.
+        let normal = json!({"ModFamilyList": ["Intelligence"], "ModGenerationTypeID": "2", "Level": "1",
+            "hover": "?s=LZ4ujEwczH6dppHQ43lqeKNgyyzg%2BynDaE%3D"});
+        assert_eq!(id(normal.clone(), Origem::Normal), ("Intelligence:2:1".to_owned(), false));
+        assert_eq!(id(normal.clone(), Origem::Profanado), ("Desecrated:Intelligence:2:1".to_owned(), false));
+        assert_eq!(id(normal.clone(), Origem::Fonte("corrupted")), ("corrupted:Intelligence:2:1".to_owned(), false));
+        assert_eq!(id(normal, Origem::Fonte("sacrifice")), ("sacrifice:Intelligence:2:1".to_owned(), false));
+
+        let essencia = json!({"ModFamilyList": ["SpellSkillLevel", "Outra"], "ModGenerationTypeID": 1, "Level": 72});
+        assert_eq!(id(essencia, Origem::Essencia), ("Essence:SpellSkillLevel:1:72".to_owned(), false));
+        let com_code = json!({"Code": "Strength2", "ModFamilyList": ["Strength"], "ModGenerationTypeID": "2", "Level": "11"});
+        assert_eq!(id(com_code.clone(), Origem::Essencia), ("Strength2".to_owned(), true));
+        assert_eq!(id(com_code, Origem::Normal), ("Strength2".to_owned(), true), "o Code vale em qualquer lista");
+
+        let code_vazio = json!({"Code": "", "ModFamilyList": [], "ModGenerationTypeID": "1", "Level": "10"});
+        assert_eq!(id(code_vazio, Origem::Normal), ("x:1:10".to_owned(), false), "sem família");
+        assert_eq!(id(json!({}), Origem::Essencia), ("Essence:x:0:0".to_owned(), false));
+    }
+
+    #[test]
+    fn id_repetido_ganha_numero_na_ordem_da_pagina() {
+        let mut ids = Ids::default();
+        let vida = json!({"ModFamilyList": ["IncreasedLife"], "ModGenerationTypeID": "1", "Level": "5"});
+        let essencia = json!({"Code": "IncreasedLife3", "ModFamilyList": ["IncreasedLife"], "ModGenerationTypeID": "1", "Level": "5"});
+        assert_eq!(ids.novo(&vida, Origem::Normal), "IncreasedLife:1:5");
+        assert_eq!(ids.novo(&vida, Origem::Normal), "IncreasedLife:1:5#2");
+        assert_eq!(ids.novo(&vida, Origem::Normal), "IncreasedLife:1:5#3");
+        // Outra lista é outro id; o mesmo Code duas vezes repete como qualquer outro.
+        assert_eq!(ids.novo(&vida, Origem::Profanado), "Desecrated:IncreasedLife:1:5");
+        assert_eq!(ids.novo(&essencia, Origem::Essencia), "IncreasedLife3");
+        assert_eq!(ids.novo(&essencia, Origem::Essencia), "IncreasedLife3#2");
+        assert_eq!((ids.pelo_code, ids.montados, ids.repetidos), (2, 4, 3));
+        // Um id que já termina como a repetição de outro não é dado duas vezes.
+        let mut ids = Ids::default();
+        assert_eq!(ids.unico("A#2".to_owned()), "A#2");
+        assert_eq!(ids.unico("A".to_owned()), "A");
+        assert_eq!(ids.unico("A".to_owned()), "A#3");
+    }
+
+    /// Os três casos em que a figura não é pedida ao site (o teste não usa a rede).
+    #[test]
+    fn figura_que_ja_existe_ou_de_fora_do_cdn_nao_e_pedida() {
+        let raiz = std::env::temp_dir().join(format!("gde-importar-craft-figuras-{}", std::process::id()));
+        let (assets, saida) = (raiz.join("assets"), raiz.join("saida"));
+        fs::create_dir_all(assets.join(PASTA_DAS_FIGURAS)).unwrap();
+        fs::write(assets.join(PASTA_DAS_FIGURAS).join("Bow01.webp"), [0_u8; 200]).unwrap();
+        let pastas = Pastas::em(assets, saida.clone());
+        let http = Http::new();
+        assert!(!baixar_figura(&pastas, &http, ""));
+        assert!(!baixar_figura(&pastas, &http, "https://cdn.poe2db.tw/image/Art/2DItems/Weapons/Bow01.webp"), "já está em assets/");
+        assert!(!baixar_figura(&pastas, &http, "https://outro.site/image/Bow02.webp"), "fora do CDN");
+        assert!(!baixar_figura(&pastas, &http, "https://cdn.poe2db.tw/image/Art/2DItems/Weapons/Bow02.png"), "não é .webp");
+        assert!(!saida.exists(), "nada foi gravado");
+        fs::remove_dir_all(raiz).unwrap();
+    }
+
+    #[test]
+    fn caminho_da_imagem_e_o_nome_do_arquivo_no_cdn() {
+        assert_eq!(
+            caminho_da_imagem("https://cdn.poe2db.tw/image/Art/2DItems/Quivers/Basetypes/QuiverBroadhead.webp"),
+            "icons/bases/QuiverBroadhead.webp"
+        );
+        assert_eq!(
+            caminho_da_imagem("https://cdn.poe2db.tw/image/Art/2DItems/Armours/Doryani's Boots.webp?v=2"),
+            "icons/bases/Doryani_s_Boots.webp_v_2"
+        );
+        assert_eq!(caminho_da_imagem("Solta-1_b.webp"), "icons/bases/Solta-1_b.webp");
+        assert_eq!(caminho_da_imagem(""), "");
+    }
+
+    /// Um cartão de base como o da página de hoje: a figura num link, o nome em outro.
+    fn cartao(nome: &str, arquivo: &str, corpo: &str) -> String {
+        format!(
+            r#"<div class="col"><div class="d-flex border-top rounded"><div class="flex-shrink-0"><a class="whiteitem Quiver" data-hover="https://cdn.poe2db.tw/cache2/us/x" href="x"><img loading="lazy" decoding="async" src="https://cdn.poe2db.tw/image/Art/2DItems/Quivers/Basetypes/{arquivo}.webp" alt="{arquivo}" class="w2" /></a></div><div class="flex-grow-1 ms-2"><a class="whiteitem Quiver" data-hover="https://cdn.poe2db.tw/cache2/us/x" href="x">{nome}</a><div>{corpo}</div></div></div></div>"#
+        )
+    }
+
+    const UNICO: &str = r#"<div class="col"><div class="d-flex border-top rounded"><div class="flex-shrink-0"><a class="UniqueItems UniqueItem" href="Blackgleam"><img loading="lazy" src="https://cdn.poe2db.tw/image/Art/2DItems/Quivers/Uniques/Blackgleam.webp" alt="Blackgleam" class="w2" /></a></div><div class="flex-grow-1 ms-2"><div><a class="UniqueItem" href="/us/Blackgleam"><span class="uniqueName">Blackgleam</span> <span class="uniqueTypeLine">Fire Quiver</span></a></div><div class="implicitMod">de um único</div></div></div></div>"#;
+
+    /// Uma página de classe pequena: a aba dos itens, a calculadora e o `ModsView`.
+    fn pagina_de_teste(aba: &str, cartoes: &str, view: &Value) -> String {
+        format!(
+            r#"<html><div id="{aba}" class="tab-pane fade"><h5 class="card-header">Item /2 </h5>{cartoes}</div><div id="ModifiersCalc" class="tab-pane"><script>$(function(){{ new ModsView({view});
+}});</script>{depois}</div></html>"#,
+            depois = cartao("Depois da calculadora", "Fora", "")
+        )
+    }
+
+    #[test]
+    fn as_bases_saem_dos_cartoes_da_aba_dos_itens() {
+        let fogo = cartao(
+            "Fire Quiver",
+            "QuiverFire",
+            r#"<div class="property">Block chance: <span class="colourDefault">25%</span></div><div class="property">Armour: 10</div><div class="requirements">Requires:  <span class="colourDefault">Level 8</span>, 11 Dex</div><div class="implicitMod">Adds <span class='mod-value'>3</span> to <span class='mod-value'>5</span> Fire damage<br>Segunda linha</div><div class="implicitMod">Outro &amp; mais</div>"#,
+        );
+        let simples = cartao("Broadhead Quiver", "QuiverBroadhead", "");
+        let html = pagina_de_teste("QuiversItem", &format!("{fogo}{UNICO}{simples}"), &json!({}));
+        assert_eq!(
+            bases(&html, "Quivers").unwrap(),
+            [
+                BaseLida {
+                    name: "Fire Quiver".to_owned(),
+                    img: "https://cdn.poe2db.tw/image/Art/2DItems/Quivers/Basetypes/QuiverFire.webp".to_owned(),
+                    props: vec!["Block chance: 25%".to_owned(), "Armour: 10".to_owned()],
+                    req: "Requires: Level 8, 11 Dex".to_owned(),
+                    lvl: 8,
+                    implicit: vec!["Adds 3 to 5 Fire damage".to_owned(), "Segunda linha".to_owned(), "Outro & mais".to_owned()],
+                },
+                BaseLida {
+                    name: "Broadhead Quiver".to_owned(),
+                    img: "https://cdn.poe2db.tw/image/Art/2DItems/Quivers/Basetypes/QuiverBroadhead.webp".to_owned(),
+                    props: vec![],
+                    req: String::new(),
+                    lvl: 0,
+                    implicit: vec![],
+                },
+            ]
+        );
+        assert!(bases(&html, "Bows").unwrap().is_empty(), "a aba é a da classe pedida");
+    }
+
+    #[test]
+    fn as_bases_em_portugues_e_as_das_macas() {
+        let aljava = cartao(
+            "Aljava de Fogo",
+            "QuiverFire",
+            r#"<div class="requirements">Requer:  <span class="colourDefault">Nível 16</span></div>"#,
+        );
+        // As maças vêm com o slug sem os sublinhados; outras classes, com `...BaseItem`.
+        let das_macas = pagina_de_teste("OneHandMacesItem", &aljava, &json!({}));
+        let lidas = bases(&das_macas, "One_Hand_Maces").unwrap();
+        assert_eq!((lidas.len(), lidas[0].name.as_str(), lidas[0].req.as_str(), lidas[0].lvl), (1, "Aljava de Fogo", "Requer: Nível 16", 16));
+        let generica = pagina_de_teste("ArmourBaseItem", &aljava, &json!({}));
+        assert_eq!(bases(&generica, "Body_Armours_str").unwrap().len(), 1);
+        // Nas armas e nas joias, a página em português traduz o id da aba: vale a única aba `...Item`, se a conta de
+        // bases bater com a da página em inglês.
+        let traduzida = pagina_de_teste("EspadasdeUmaMãoItem", &aljava, &json!({}));
+        assert!(bases(&traduzida, "One_Hand_Swords").unwrap().is_empty(), "pelo slug não acha");
+        let lidas = bases_em_portugues(&traduzida, "One_Hand_Swords", 1).unwrap();
+        assert_eq!(lidas.iter().map(|base| base.name.as_str()).collect::<Vec<_>>(), ["Aljava de Fogo"]);
+        assert!(bases_em_portugues(&traduzida, "One_Hand_Swords", 2).unwrap().is_empty(), "outra conta: outra coisa");
+        assert_eq!(bases_em_portugues(&das_macas, "One_Hand_Maces", 9).unwrap().len(), 1, "achou pelo slug: vale");
+        // O U+3164 (o "espaço" invisível que a página em português põe em alguns textos) fica como veio: quem o tira é
+        // o motor, ao abrir o arquivo (`without_filler`, no `gde-core`).
+        assert_eq!(texto("\u{3164}(20—23)% mais dano mágico"), "\u{3164}(20—23)% mais dano mágico");
+    }
+
+    fn etiqueta(id: &str, nome: &str) -> String {
+        format!(r#"<span class="badge bg-primary crafting{id}" data-tag="{id}">{nome}</span>"#)
+    }
+
+    fn view_de_teste(pt: bool) -> Value {
+        let escolhe = |en: &str, br: &str| if pt { br.to_owned() } else { en.to_owned() };
+        let link = |nome: &str| format!(r#"<a class="item_currency" data-hover="?s=LZ4ujEwc" href="x"><img src="x.webp" height="16" />{nome}</a>"#);
+        json!({
+            "opt": {"ItemClassesCode": "Quiver"},
+            "config": {"corrupted": {"class": "x", "title": escolhe("<span class=\"corrupted\">Corrupted</span>", "<span class=\"corrupted\">Corrompido</span>")}},
+            "normal": [
+                {"Name": escolhe("of the Mongoose", "do Mangusto"), "Level": "1", "ModGenerationTypeID": "2",
+                 "ModFamilyList": ["Dexterity"], "DropChance": "1000", "hover": "?s=LZ4ujEwczH6dppHQ4DupfOEnSygn7M%3D",
+                 "mod_no": [etiqueta("attribute", &escolhe("Attribute", "Atributo"))],
+                 "str": escolhe("<span class='mod-value'>+(5<span class=\"ndash\">—</span>8)</span> to Dexterity",
+                                "<span class='mod-value'>+(5<span class=\"ndash\">—</span>8)</span> à Destreza")},
+                {"Name": "sem peso", "Level": "5", "ModGenerationTypeID": "2", "ModFamilyList": ["Dexterity"],
+                 "DropChance": "0", "mod_no": [etiqueta("fora", "Fora")], "str": "fora"},
+                {"Name": "implícito", "Level": "5", "ModGenerationTypeID": "3", "ModFamilyList": ["Dexterity"],
+                 "DropChance": "10", "mod_no": [], "str": "fora"},
+                // Mesma família, lado e nível da primeira: o id repete. Em português o nível não confere.
+                {"Name": "of the Twin", "Level": if pt { "2" } else { "1" }, "ModGenerationTypeID": "2",
+                 "ModFamilyList": ["Dexterity"], "DropChance": 0.5, "mod_no": [], "str": escolhe("gêmeo", "outro")},
+            ],
+            "essence": [
+                {"Code": "Strength2", "Name": link(&escolhe("Lesser Essence of the Infinite", "Essência de Infinitude Inferior")),
+                 "Level": "11", "ModGenerationTypeID": "2", "ModFamilyList": ["Strength"], "DropChance": 0,
+                 "IsAlloy": false, "IsPerfect": "0", "Removes": false, "reqlvl": 8,
+                 "mod_no": [etiqueta("attribute", &escolhe("Attribute", "Atributo"))], "spawn_no": ["quiver", "default"],
+                 "str": escolhe("+(9—12) to Strength", "+(9—12) à Força")},
+            ],
+            "perfect_essence": [
+                {"Code": "AlloyChanceToChain1", "Name": link(&escolhe("Mystic Alloy", "Liga Mística")), "Level": "45",
+                 "ModGenerationTypeID": "2", "ModFamilyList": ["Chain"], "DropChance": 0, "IsAlloy": true,
+                 "IsPerfect": "1", "Removes": true, "reqlvl": "36", "mod_no": [], "spawn_no": ["default"],
+                 "str": escolhe("Chain", "Propaga")},
+                {"Name": link("Sem Code"), "Level": "72", "ModGenerationTypeID": "1", "ModFamilyList": ["SpellSkillLevel"],
+                 "DropChance": 0, "IsAlloy": false, "IsPerfect": 1, "Removes": true, "mod_no": [], "str": "x"},
+            ],
+            "desecrated": [
+                {"Name": escolhe("Amanamu's", "(Amanamu)"), "Level": "65", "ModGenerationTypeID": "1",
+                 "ModFamilyList": ["ProjectileDamage"], "DropChance": 1, "type": "Desecrated",
+                 "mod_no": [r#"<span class="badge bg-primary craftingamanamu_mod" data-tag="amanamu_mod"><i>amanamu</i></span>"#,
+                            etiqueta("damage", &escolhe("Damage", "Dano"))],
+                 "str": escolhe("<span class=\"KeywordPopups\" data-hover=\"?s=LZ4\">Projectiles</span> deal more", "Projéteis causam mais")},
+            ],
+            "socketable": [
+                {"Name": link(&escolhe("Desert Rune", "Runa do Deserto")), "ModFamilyList": ["FireResistance"],
+                 "str": escolhe("+12% to Fire Resistance", "+12% de Resistência a Fogo")},
+            ],
+            "soul": [],
+            "corrupted": [
+                {"Name": "CorruptionIncreasedMana1", "Level": "1", "ModGenerationTypeID": "5", "ModFamilyList": ["IncreasedMana"],
+                 "DropChance": 1, "mod_no": [etiqueta("mana", "Mana")], "str": escolhe("+(20—25) to maximum Mana", "+(20—25) de mana máximo")},
+            ],
+            "corruption_upgrade": [
+                {"Level": "1", "ModGenerationTypeID": "3", "ModFamilyList": [], "DropChance": 1, "mod_no": [], "str": "y"},
+            ],
+            "bonded": [{"str": "a"}, {"str": "b"}],
+            "rotmother": [],
+        })
+    }
+
+    fn classe_de_teste() -> Montada {
+        let quivers = CLASSES.iter().find(|classe| classe.slug == "Quivers").unwrap();
+        let us = pagina_de_teste(
+            "QuiversItem",
+            &cartao("Fire Quiver", "QuiverFire", r#"<div class="requirements">Requires: Level 8</div><div class="implicitMod">Adds 3 to 5 Fire damage</div>"#),
+            &view_de_teste(false),
+        );
+        let pt = pagina_de_teste(
+            "QuiversItem",
+            &cartao("Aljava de Fogo", "QuiverFire", r#"<div class="requirements">Requer: Nível 8</div><div class="implicitMod">Adiciona de 3 a 5 de dano de fogo</div>"#),
+            &view_de_teste(true),
+        );
+        let mut nomes = NomesDasEtiquetas::default();
+        let montada = montar(quivers, &us, &pt, &mut nomes, &Pesos::default()).unwrap();
+        let guardados: Vec<_> = nomes.0.iter().map(|(etiqueta, nome)| (etiqueta.as_str(), nome.en.as_deref(), nome.pt.as_deref())).collect();
+        assert_eq!(
+            guardados,
+            [
+                ("attribute", Some("Attribute"), Some("Atributo")),
+                ("damage", Some("Damage"), Some("Dano")),
+                ("mana", Some("Mana"), Some("Mana")),
+            ],
+            "só as etiquetas das linhas que ficam, sem as de lorde"
+        );
+        montada
+    }
+
+    /// O arquivo de uma classe, campo a campo e na ordem do script antigo. Só o `id` mudou.
+    #[test]
+    fn o_arquivo_da_classe_sai_no_formato_do_script_antigo() {
+        let montada = classe_de_teste();
+        let esperado = concat!(
+            r#"{"slug":"Quivers","group":"offhand","kind":"quiver","attr":"","code":"Quiver","title":{"en":"Quivers","pt":"Quivers"},"#,
+            r#""bases":[{"name":"Fire Quiver","img":"icons/bases/QuiverFire.webp","props":[],"req":"Requires: Level 8","lvl":8,"#,
+            r#""implicit":["Adds 3 to 5 Fire damage"],"pt":"Aljava de Fogo","ptProps":[],"ptImplicit":["Adiciona de 3 a 5 de dano de fogo"]}],"#,
+            r#""mods":[{"id":"Dexterity:2:1","fam":"Dexterity","gen":2,"lvl":1,"w":1000,"tags":["attribute"],"en":"+(5—8) to Dexterity","#,
+            r#""pt":"+(5—8) à Destreza","name":{"en":"of the Mongoose","pt":"do Mangusto"}},"#,
+            r#"{"id":"Dexterity:2:1#2","fam":"Dexterity","gen":2,"lvl":1,"w":0.5,"tags":[],"en":"gêmeo","pt":"","#,
+            r#""name":{"en":"of the Twin","pt":"of the Twin"}}],"#,
+            r#""essences":[{"id":"Strength2","fam":"Strength","gen":2,"lvl":11,"w":0,"tags":["attribute"],"en":"+(9—12) to Strength","#,
+            r#""pt":"+(9—12) à Força","essence":{"en":"Lesser Essence of the Infinite","pt":"Essência de Infinitude Inferior"},"#,
+            r#""perfect":false,"alloy":false,"removes":false,"req":8,"items":["quiver","default"]},"#,
+            r#"{"id":"Essence:SpellSkillLevel:1:72","fam":"SpellSkillLevel","gen":1,"lvl":72,"w":0,"tags":[],"en":"x","pt":"x","#,
+            r#""essence":{"en":"Sem Code","pt":"Sem Code"},"perfect":true,"alloy":false,"removes":true,"req":0,"items":[]}],"#,
+            r#""alloys":[{"id":"AlloyChanceToChain1","fam":"Chain","gen":2,"lvl":45,"w":0,"tags":[],"en":"Chain","pt":"Propaga","#,
+            r#""essence":{"en":"Mystic Alloy","pt":"Liga Mística"},"perfect":true,"alloy":true,"removes":true,"req":36,"items":["default"]}],"#,
+            r#""desecrated":[{"id":"Desecrated:ProjectileDamage:1:65","fam":"ProjectileDamage","gen":1,"lvl":65,"w":1,"tags":["damage"],"#,
+            r#""en":"Projectiles deal more","pt":"Projéteis causam mais","name":{"en":"Amanamu's","pt":"(Amanamu)"},"lord":"amanamu"}],"#,
+            r#""sockets":[{"name":{"en":"Desert Rune","pt":"Runa do Deserto"},"fam":"FireResistance","en":"+12% to Fire Resistance","#,
+            r#""pt":"+12% de Resistência a Fogo"}],"#,
+            r#""sources":[{"id":"corrupted","title":{"en":"Corrupted","pt":"Corrompido"},"rows":[{"id":"corrupted:IncreasedMana:5:1","#,
+            r#""fam":"IncreasedMana","gen":5,"lvl":1,"w":1,"tags":["mana"],"en":"+(20—25) to maximum Mana","pt":"+(20—25) de mana máximo","#,
+            r#""name":{"en":"CorruptionIncreasedMana1","pt":"CorruptionIncreasedMana1"}}]},"#,
+            r#"{"id":"sacrifice","title":{"en":"sacrifice","pt":"sacrifice"},"rows":[{"id":"sacrifice:x:3:1","fam":"","gen":3,"lvl":1,"w":1,"#,
+            r#""tags":[],"en":"y","pt":"y","name":{"en":null,"pt":null}}]}]}"#,
+        );
+        assert_eq!(serde_json::to_string(&montada.dados).unwrap(), esperado);
+        assert_eq!(montada.figuras, ["https://cdn.poe2db.tw/image/Art/2DItems/Quivers/Basetypes/QuiverFire.webp"]);
+        assert_eq!((montada.ids.pelo_code, montada.ids.montados, montada.ids.repetidos), (2, 6, 1));
+        assert_eq!(montada.fora, [("bonded".to_owned(), 2)], "a lista que o importador não lê aparece no resumo");
+        assert!(montada.resumo(0).starts_with("Quivers: 1 bases, 2 tiers, 2 essências, 1 ligas, 1 profanados, 1 soquetáveis, 2 outras fontes; ids: 2 pelo Code, 6 montados, 1 repetidos"));
+        assert!(montada.resumo(0).ends_with("listas da página que o importador não lê: bonded (2)"));
+    }
+
+    #[test]
+    fn pagina_sem_bases_ou_sem_modificadores_e_erro() {
+        let quivers = CLASSES.iter().find(|classe| classe.slug == "Quivers").unwrap();
+        let mut nomes = NomesDasEtiquetas::default();
+        let base = cartao("Fire Quiver", "QuiverFire", "");
+        let sem_bases = pagina_de_teste("QuiversItem", UNICO, &view_de_teste(false));
+        assert_eq!(montar(quivers, &sem_bases, &sem_bases, &mut nomes, &Pesos::default()).unwrap_err().to_string(), "página sem bases");
+        let mut view = view_de_teste(false);
+        view["normal"] = json!([{"Level": "1", "ModGenerationTypeID": "2", "ModFamilyList": ["Dexterity"], "DropChance": "0"}]);
+        let sem_mods = pagina_de_teste("QuiversItem", &base, &view);
+        assert_eq!(montar(quivers, &sem_mods, &sem_mods, &mut nomes, &Pesos::default()).unwrap_err().to_string(), "página sem modificadores");
+        let sem_view = "<html><div id=\"QuiversItem\"></div></html>";
+        assert_eq!(montar(quivers, sem_view, sem_view, &mut nomes, &Pesos::default()).unwrap_err().to_string(), "ModsView não encontrado");
+    }
+
+    #[test]
+    fn so_rola_no_item_o_que_tem_peso_e_e_prefixo_ou_sufixo() {
+        assert!(rola_no_item(&json!({"DropChance": "1000", "ModGenerationTypeID": "1"})));
+        assert!(rola_no_item(&json!({"DropChance": 1, "ModGenerationTypeID": 2})));
+        assert!(!rola_no_item(&json!({"DropChance": "0", "ModGenerationTypeID": "1"})));
+        assert!(!rola_no_item(&json!({"DropChance": "1000", "ModGenerationTypeID": "3"})));
+        assert!(!rola_no_item(&json!({"DropChance": "1000"})));
+        assert!(!rola_no_item(&json!({"ModGenerationTypeID": "1"})));
+    }
+
+    #[test]
+    fn as_classes_sao_as_43_do_script_antigo_e_as_4_da_1_0() {
+        assert_eq!(CLASSES.len(), 47);
+        let slugs: HashSet<&str> = CLASSES.iter().map(|classe| classe.slug).collect();
+        assert_eq!(slugs.len(), 47, "slug repetido");
+        assert_eq!(CLASSES[0], classe("Bows", "weapon", "bow", ""));
+        assert_eq!(CLASSES[13], classe("Helmets_str", "armour", "helmet", "str"));
+        assert_eq!(CLASSES[30], classe("Boots_dex_int", "armour", "boots", "dex_int"));
+        assert_eq!(CLASSES[42], classe("Talismans", "weapon", "talisman", ""));
+        // Os escudos, que a 1.0 do jogo dividiu em três classes, ficam onde estavam.
+        assert_eq!(CLASSES[10..13].iter().map(|classe| classe.slug).collect::<Vec<_>>(), ["Tower_Shields", "Targes", "Crest_Shields"]);
+        assert_eq!(CLASSES[43..].iter().map(|classe| classe.kind).collect::<Vec<_>>(), ["onesword", "twosword", "dagger", "trap"]);
+        for classe in CLASSES.iter().filter(|classe| classe.group == "armour") {
+            assert!(classe.slug.ends_with(&format!("_{}", classe.attr)), "{}", classe.slug);
+        }
+    }
+
+    #[test]
+    fn as_opcoes_do_comando() {
+        let lidas = |parametros: &[&str]| opcoes(&parametros.iter().map(|p| (*p).to_owned()).collect::<Vec<_>>());
+        assert_eq!(lidas(&[]).unwrap(), Opcoes::default());
+        assert_eq!(
+            lidas(&["--cache", "pasta", "--sem-imagens", "Quivers", "Bows"]).unwrap(),
+            Opcoes { cache: Some(PathBuf::from("pasta")), pesos_de: None, sem_imagens: true, so_indice: false, slugs: vec!["Quivers".to_owned(), "Bows".to_owned()] }
+        );
+        assert!(lidas(&["--so-indice"]).unwrap().so_indice);
+        assert_eq!(lidas(&["--cache"]).unwrap_err().to_string(), "--cache precisa de uma pasta");
+        assert!(lidas(&["--nada"]).unwrap_err().to_string().contains("--nada"));
+        assert!(lidas(&["Quiver"]).unwrap_err().to_string().contains("classe Quiver"));
+    }
+
+    #[test]
+    fn o_indice_lista_o_que_tem_arquivo_e_guarda_os_nomes_das_etiquetas() {
+        let raiz = std::env::temp_dir().join(format!("gde-importar-craft-{}", std::process::id()));
+        let (assets, saida) = (raiz.join("assets"), raiz.join("saida"));
+        fs::create_dir_all(assets.join(PASTA)).unwrap();
+        // Uma classe só em `assets/`, outra já gravada na saída (com outra conta de bases), e o índice antigo.
+        fs::write(assets.join(PASTA).join("Bows.json"), r#"{"title":{"en":"Bows","pt":"Bows"},"bases":[{},{},{}]}"#).unwrap();
+        fs::write(assets.join(PASTA).join("Quivers.json"), r#"{"title":{"en":"Velho","pt":"Velho"},"bases":[{},{},{},{},{}]}"#).unwrap();
+        fs::write(
+            assets.join(PASTA).join("index.json"),
+            r#"{"source":"poe2db.tw","generated":"2026-12-02","classes":[],"tags":{"speed":{"en":"Speed","pt":"Velocidade"},"mana":{"en":"Mana velho","pt":"Mana velha"},"attribute":{"en":"Attribute","pt":"Atributo"}}}"#,
+        )
+        .unwrap();
+        let pastas = Pastas::em(assets, saida.clone());
+        let montada = classe_de_teste();
+        gravar_compacto(&pastas.gravar("data/craft/Quivers.json"), &montada.dados).unwrap();
+
+        let mut nomes = NomesDasEtiquetas::default();
+        nomes.0.insert("mana".to_owned(), NomeDaEtiqueta { en: Some("Mana".to_owned()), pt: None });
+        nomes.0.insert("zeta".to_owned(), NomeDaEtiqueta { en: None, pt: None });
+        nomes.0.insert("damage".to_owned(), NomeDaEtiqueta { en: Some("Damage".to_owned()), pt: Some("Dano".to_owned()) });
+        indice(&pastas, &nomes).unwrap();
+
+        let gravado = fs::read_to_string(saida.join(PASTA).join("index.json")).unwrap();
+        let esperado = format!(
+            concat!(
+                r#"{{"source":"poe2db.tw","generated":"{}","classes":["#,
+                r#"{{"slug":"Bows","group":"weapon","kind":"bow","attr":"","title":{{"en":"Bows","pt":"Bows"}},"bases":3}},"#,
+                r#"{{"slug":"Quivers","group":"offhand","kind":"quiver","attr":"","title":{{"en":"Quivers","pt":"Quivers"}},"bases":1}}],"#,
+                r#""tags":{{"attribute":{{"en":"Attribute","pt":"Atributo"}},"damage":{{"en":"Damage","pt":"Dano"}},"#,
+                r#""mana":{{"en":"Mana","pt":"Mana velha"}},"speed":{{"en":"Speed","pt":"Velocidade"}},"zeta":{{"en":"zeta","pt":"zeta"}}}}}}"#,
+            ),
+            hoje()
+        );
+        assert_eq!(gravado, esperado);
+        fs::remove_dir_all(raiz).unwrap();
+    }
+}

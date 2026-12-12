@@ -9,7 +9,7 @@
 //! **De onde:** primeiro as páginas de lista do PoE2DB (uma por classe, com o nome e a figura de cada item), depois, para
 //! o que sobrar, a página do próprio item (a figura do `og:image`, só se o título da página for o nome procurado). Só
 //! figura do `cdn.poe2db.tw`, de `Art/2DItems/`, e só se for WebP de verdade: os bytes ficam como o site entrega, como
-//! as das bases do Craft (`scripts/importar-craft-poe2db.py`). Item novo da liga, que o PoE2DB ainda não tem, fica sem
+//! as das bases do Craft (o comando `craft`, em `craft.rs`). Item novo da liga, que o PoE2DB ainda não tem, fica sem
 //! figura e aparece no resumo.
 //!
 //! As bases do Craft já têm figura em `icons/bases/`: entram no mapa sem download, para a janela de preço achar a figura
@@ -35,7 +35,7 @@ const PASTA: &str = "icons/poe2db";
 
 /// As páginas de lista do PoE2DB: cada cartão traz o nome e a figura de um item. As classes do Craft ficam de fora (as
 /// bases delas já têm figura), menos as de armadura e escudo, que também listam os únicos daquela peça.
-const PAGINAS: [&str; 25] = [
+const PAGINAS: [&str; 26] = [
     "Unique_item",
     "Flasks",
     "Life_Flasks",
@@ -56,6 +56,7 @@ const PAGINAS: [&str; 25] = [
     "One_Hand_Swords",
     "Two_Hand_Swords",
     "Flails",
+    "Traps",
     "Body_Armours",
     "Helmets",
     "Gloves",
@@ -280,7 +281,7 @@ fn endereco_do_item(nome: &str) -> String {
     codificar_url(&nome.replace(['\'', '’'], "").replace(' ', "_"))
 }
 
-fn e_webp(bytes: &[u8]) -> bool {
+pub(crate) fn e_webp(bytes: &[u8]) -> bool {
     bytes.len() >= 100 && bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP".as_slice())
 }
 

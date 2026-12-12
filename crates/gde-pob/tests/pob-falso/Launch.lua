@@ -98,6 +98,8 @@ local CATEGORIAS = {
 	-- Arma: no PoB2 a categoria sai do item da mão; aqui, toda arma de mentira é maça de uma mão.
 	["Weapon 1"] = { "weapon.onemace", "1HMace" },
 	["Weapon 1 Swap"] = { "weapon.onemace", "1HMace" },
+	-- O terceiro conjunto de armas, da 0.25.0 do PoB2.
+	["Weapon 1 Set 3"] = { "weapon.onemace", "1HMace" },
 	["Weapon 2"] = { "armour.focus", "Focus" },
 }
 

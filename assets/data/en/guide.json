@@ -39,17 +39,11 @@
  "a1-09": {
   "title": "Break the 3 rune seals on the ancient tree",
   "notes": [
-   "Return by portal and talk to Una."
-  ]
- },
- "a1-10": {
-  "title": "Talk to Una",
-  "notes": [
-   "Waypoint to The Grim Tangle."
+   "Head straight to The Grim Tangle: no need to return to town anymore."
   ]
  },
  "a1-11": {
-  "title": "Cross The Grim Tangle"
+  "title": "Talk to Una and cross The Grim Tangle"
  },
  "a1-12": {
   "title": "Activate the waypoint and enter the Tomb of the Consort"
@@ -308,118 +302,122 @@
  "a4-22": {
   "title": "Complete Heart of the Tribe",
   "notes": [
-   "End of Act 4: Interlude 1 starts in The Refuge."
+   "End of Act 4: Act 5 starts in Oriath Harbour."
   ]
  },
- "i1-01": {
-  "title": "Talk to the NPCs in The Refuge"
- },
- "i1-02": {
-  "title": "Cross Scorched Farmlands",
+ "a5-01": {
+  "title": "Cross Oriath Harbour and defeat Odyg, the Watch Sergeant",
   "notes": [
-   "Area boss: Isolde and Heldra."
+   "Free the stranded man on the way: he is Cedrus, who leads you to The Hideaway."
   ]
  },
- "i1-03": {
-  "title": "Cross Stones of Serle",
+ "a5-02": {
+  "title": "Talk to Cedrus and The Hooded One",
   "notes": [
-   "Area boss: Siora, Blade of the Mists."
+   "New town: check what the vendors have."
   ]
  },
- "i1-04": {
-  "title": "Cross The Blackwood to Holten"
- },
- "i1-05": {
-  "title": "Cross Holten to Wolvenhold",
+ "a5-03": {
+  "title": "Cross Slums of Theopolis to The Cisterns",
   "notes": [
-   "Area boss: Sigbert and Godwin."
+   "Area boss: Ursea, Matron of the Slumborn."
   ]
  },
- "i1-06": {
-  "title": "Head to Holten Estate",
+ "a5-04": {
+  "title": "Defeat The Vermin Lord and head to Plaza of Patrons"
+ },
+ "a5-05": {
+  "title": "Cross Plaza of Patrons to Eternal Pantheon",
   "notes": [
-   "Area boss: Oswin, the Dread Warden."
+   "Area boss: The Profane Colossus."
   ]
  },
- "i1-07": {
-  "title": "Complete Holten Estate",
+ "a5-06": {
+  "title": "Find the temple, summon Cedrus and The Hooded One and talk to Innocence",
   "notes": [
-   "Area boss: Thane Wulfric and Lady Elswyth.",
-   "End of Interlude 1."
+   "Area boss: Phanos, Last Disciple of Auria."
   ]
  },
- "i2-01": {
-  "title": "Talk to the NPCs in The Khari Bazaar"
- },
- "i2-02": {
-  "title": "Cross The Khari Crossing",
+ "a5-07": {
+  "title": "Cross The Hallowed Tombs to Gardens of Cecilia",
   "notes": [
-   "Area boss: Akthi and Anundr."
+   "Area boss: Caelus, Blighted Knight."
   ]
  },
- "i2-03": {
-  "title": "Cross Pools of Khatal"
+ "a5-08": {
+  "title": "Cross Gardens of Cecilia to Fallen Estates"
  },
- "i2-04": {
-  "title": "Cross Sel Khari Sanctuary",
+ "a5-09": {
+  "title": "Reach the gate, summon Cedrus and Elwynian and enter Estate of the High Templar"
+ },
+ "a5-10": {
+  "title": "Find the 4 busts, place them on the plinths and defeat Siro, the Tortured Beast",
   "notes": [
-   "Area boss: Elzarah, the Cobra Lord."
+   "Elwynian waits in the dining room: the plinths are there."
   ]
  },
- "i2-05": {
-  "title": "Cross The Galai Gates to Qimah",
+ "a5-11": {
+  "title": "Cross The Undercroft to Cradle of the Nine",
   "notes": [
-   "Area boss: Vornas, the Fell Flame."
+   "The deranged man here gives leads on the Blighted Crypt, the Den of Pleasure and a treasure in The Cisterns."
   ]
  },
- "i2-06": {
-  "title": "Head to Qimah Reservoir"
- },
- "i2-07": {
-  "title": "Complete Qimah Reservoir",
+ "a5-12": {
+  "title": "Witness the ceremony and defeat Paulius, Protector of the Nine",
   "notes": [
-   "Area boss: Azmadi, the Faridun Prince.",
-   "End of Interlude 2."
+   "Then talk to Innocence at the sarcophagus."
   ]
  },
- "i3-01": {
-  "title": "Talk to the NPCs in The Glade"
+ "a5-13": {
+  "title": "Defeat Nero, Pontifex of Utopia"
  },
- "i3-02": {
-  "title": "Cross Ashen Forest"
+ "a5-14": {
+  "title": "Defeat Magnus, Gavel of the Saviour and open the sea gate"
  },
- "i3-03": {
-  "title": "Cross Kriar Village",
+ "a5-15": {
+  "title": "Defeat Lumerius, the Saviour",
   "notes": [
-   "Area boss: Lythara, the Wayward Spear."
+   "End of Act 5."
   ]
  },
- "i3-04": {
-  "title": "Cross Glacial Tarn to Howling Caves",
+ "a6-01": {
+  "title": "Talk to The Hooded One and enter Corrupted Expanse"
+ },
+ "a6-02": {
+  "title": "Explore Corrupted Expanse and enter Asala's Dream",
   "notes": [
-   "Area boss: Rakkar, the Frozen Talon."
+   "The entrances to the three dreams are in this area."
   ]
  },
- "i3-05": {
-  "title": "Head to Kriar Peaks",
-  "notes": [
-   "Area boss: The Abominable Yeti."
-  ]
+ "a6-03": {
+  "title": "Defeat Asala, the Divine Sekhema and open the cocoon"
  },
- "i3-06": {
-  "title": "Cross Kriar Peaks to Etched Ravine"
+ "a6-04": {
+  "title": "Enter Doryani's Dream"
  },
- "i3-07": {
-  "title": "Head to The Cuachic Vault",
-  "notes": [
-   "Area boss: Stormgore, the Guardian."
-  ]
+ "a6-05": {
+  "title": "Defeat Doryani, the Prodigium and open the cocoon"
  },
- "i3-08": {
-  "title": "Complete The Cuachic Vault",
+ "a6-06": {
+  "title": "Enter Tavakai's Dream"
+ },
+ "a6-07": {
+  "title": "Defeat Tavakai, the Ngakuramakoi and open the cocoon"
+ },
+ "a6-08": {
+  "title": "Return to The Hooded One and enter Oriana's Dream"
+ },
+ "a6-09": {
+  "title": "Defeat Oriana, the Fractured"
+ },
+ "a6-10": {
+  "title": "Cross Domain of the Beast to Nexus of Nightmare"
+ },
+ "a6-11": {
+  "title": "Defeat The Beast",
   "notes": [
-   "Area boss: Zolin and Zelina.",
-   "End of Interlude 3."
+   "Talk to Doryani and head to The Ziggurat Refuge.",
+   "End of the campaign."
   ]
  }
 }

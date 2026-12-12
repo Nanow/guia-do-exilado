@@ -305,7 +305,7 @@ const HELMETS: u32 = 1;
 const BODY: u32 = 1 << 1;
 const GLOVES: u32 = 1 << 2;
 const BOOTS: u32 = 1 << 3;
-const SHIELDS: u32 = 1 << 4;
+const TOWERS: u32 = 1 << 4;
 const BUCKLERS: u32 = 1 << 5;
 const FOCI: u32 = 1 << 6;
 const QUIVERS: u32 = 1 << 7;
@@ -330,6 +330,12 @@ const TRAPS: u32 = 1 << 25;
 const AMULETS: u32 = 1 << 26;
 const RINGS: u32 = 1 << 27;
 const BELTS: u32 = 1 << 28;
+const CRESTS: u32 = 1 << 29;
+const TARGES: u32 = 1 << 30;
+
+/// Os três escudos. Até a 0.5 eram uma classe só (`Shields`); a 1.0 a dividiu em Tower Shields (armadura), Crest
+/// Shields (armadura e escudo de energia) e Targes (armadura e evasão).
+const SHIELDS: u32 = TOWERS | CRESTS | TARGES;
 
 /// Armas de ataque corpo a corpo.
 const MELEE: u32 = CLAWS
@@ -372,7 +378,9 @@ pub const VENDOR_CLASSES: &[VendorGroup] = &[
         en: "Off-hand",
         pt: "Mão secundária",
         options: &[
-            o("shields", "Shields", "Escudos", "s: sh").on(SHIELDS),
+            o("towers", "Tower Shields", "Escudos Torreões", "s: to").on(TOWERS),
+            o("crests", "Crest Shields", "Escudos-brasão", "s: cre").on(CRESTS),
+            o("targes", "Targes", "Tarjas", "s: tar").on(TARGES),
             o("bucklers", "Bucklers", "Broquéis", "s: bu").on(BUCKLERS),
             o("foci", "Foci", "Focos", "s: fo").on(FOCI),
             o("quivers", "Quivers", "Aljavas", "s: qui").on(QUIVERS),
@@ -400,13 +408,13 @@ pub const VENDOR_CLASSES: &[VendorGroup] = &[
         pt: "Armas de duas mãos",
         options: &[
             o("bows", "Bows", "Arcos", "s: bow").on(BOWS),
-            o("crossbows", "Crossbows", "Bestas", "s: cr").on(CROSSBOWS),
+            o("crossbows", "Crossbows", "Bestas", "s: cro").on(CROSSBOWS),
             o("staves", "Staves", "Cajados", "s: st").on(STAVES),
             o("qstaves", "Quarterstaves", "Bastões", "s: qua").on(QSTAVES),
             o("swords2", "Two Hand Swords", "Espadas de Duas Mãos", "s: two hand sw").on(SWORDS2),
             o("axes2", "Two Hand Axes", "Machados de Duas Mãos", "s: two hand ax").on(AXES2),
             o("maces2", "Two Hand Maces", "Maças de Duas Mãos", "s: two hand m").on(MACES2),
-            o("talismans", "Talismans", "Talismãs", "s: ta").on(TALISMANS),
+            o("talismans", "Talismans", "Talismãs", "s: tal").on(TALISMANS),
             o("traps", "Traps", "Armadilhas", "s: tra").on(TRAPS),
         ],
     },
@@ -444,8 +452,8 @@ pub const VENDOR_GROUPS: &[VendorGroup] = &[
         pt: "Defesa da base",
         options: &[
             o("ar", "Armour", "Armadura", "^armo").on(WORN | SHIELDS),
-            o("ev", "Evasion Rating", "Evasão", "^eva").on(WORN | SHIELDS | BUCKLERS),
-            o("es", "Energy Shield", "Escudo de energia", "^ene").on(WORN | SHIELDS | FOCI),
+            o("ev", "Evasion Rating", "Evasão", "^eva").on(WORN | TARGES | BUCKLERS),
+            o("es", "Energy Shield", "Escudo de energia", "^ene").on(WORN | CRESTS | FOCI),
             o("ward", "Runic Ward", "Salvaguarda Rúnica", "^runic"),
         ],
     },
@@ -468,7 +476,7 @@ pub const VENDOR_GROUPS: &[VendorGroup] = &[
             o("light", "Lightning Resistance", "Resist. a dano elétrico", "ng res").on(RESIST),
             o("chaos", "Chaos Resistance", "Resist. a dano de caos", "os res").on(RESIST),
             o("allres", "All Elemental Resistances", "Todas as resist. elementais", "l ele")
-                .on(AMULETS | RINGS | SHIELDS),
+                .on(AMULETS | RINGS | CRESTS),
         ],
     },
     VendorGroup {
@@ -480,7 +488,7 @@ pub const VENDOR_GROUPS: &[VendorGroup] = &[
             o("mana", "Maximum Mana", "Mana máximo", "m mana")
                 .on(HELMETS | GLOVES | BOOTS | FOCI | JEWELLERY | CASTER | SCEPTRES),
             o("esmod", "Maximum Energy Shield", "Escudo de energia máximo", "m ene")
-                .on(WORN | SHIELDS | FOCI | AMULETS),
+                .on(WORN | CRESTS | FOCI | AMULETS),
             o("spirit", "+# to Spirit", "+# de espírito", "o spi").on(BODY | AMULETS),
             o("incspirit", "Increased Spirit", "Espírito aumentado", "d spi").on(SCEPTRES),
         ],
@@ -515,8 +523,9 @@ pub const VENDOR_GROUPS: &[VendorGroup] = &[
                 .on(MARTIAL | GLOVES | QUIVERS | RINGS),
             o("incphys", "Increased Physical Damage", "Dano físico aumentado", "d phy").on(MARTIAL),
             o("eleatk", "Elemental Damage with Attacks", "Dano elemental com ataques", "d ele").on(MARTIAL),
-            // "ell da" também achava o bônus de dano mágico crítico.
-            o("spelldmg", "Spell Damage", "Dano mágico", "d spell d").on(WANDS | STAVES | FOCI | AMULETS),
+            // "ell da" também achava o bônus de dano mágico crítico. Desde a 1.0 do jogo o da varinha, do cajado e do foco é
+            // "more Spell Damage"; o "increased" ficou no amuleto.
+            o("spelldmg", "Spell Damage", "Dano mágico", "(d|e) spell d").on(WANDS | STAVES | FOCI | AMULETS),
             o("incfire", "Increased Fire Damage", "Dano de fogo aumentado", "d fire").on(CASTER | FOCI | RINGS),
             o("inccold", "Increased Cold Damage", "Dano de frio aumentado", "d cold").on(CASTER | FOCI | RINGS),
             o("inclight", "Increased Lightning Damage", "Dano elétrico aumentado", "d lightn")
@@ -542,8 +551,9 @@ pub const VENDOR_GROUPS: &[VendorGroup] = &[
             o("cspd", "Cast Speed", "Velocidade de conjuração", "st sp")
                 .on(WANDS | STAVES | FOCI | AMULETS | RINGS),
             // Sem o "to"/"increased" na frente, acharia a linha "Critical Hit Chance: 5.00%", que toda arma tem.
+            // Desde a 1.0 do jogo o crítico das armas é "increased" (era "+#% to"), e as luvas passaram a tê-lo.
             o("crit", "Critical Hit Chance", "Chance de golpe crítico", "(sed|o) critical h")
-                .on(MARTIAL | CASTER | FOCI | QUIVERS | HELMETS | AMULETS),
+                .on(MARTIAL | CASTER | FOCI | QUIVERS | HELMETS | GLOVES | AMULETS),
             o("critdmg", "Critical Damage Bonus", "Bônus de dano crítico", "(sed|o) crit.*bon")
                 .on(MARTIAL | CASTER | FOCI | QUIVERS | GLOVES | AMULETS),
         ],
@@ -593,7 +603,7 @@ pub const VENDOR_GROUPS: &[VendorGroup] = &[
                 | CROSSBOWS
                 | TALISMANS),
             o("dex", "Dexterity", "Destreza", "o (all a|dex)").on(WORN
-                | SHIELDS
+                | TARGES
                 | BUCKLERS
                 | QUIVERS
                 | AMULETS
@@ -608,7 +618,7 @@ pub const VENDOR_GROUPS: &[VendorGroup] = &[
                 | CROSSBOWS
                 | TRAPS),
             o("int", "Intelligence", "Inteligência", "o (all a|int)").on(WORN
-                | SHIELDS
+                | CRESTS
                 | FOCI
                 | AMULETS
                 | RINGS
@@ -627,18 +637,18 @@ pub const VENDOR_GROUPS: &[VendorGroup] = &[
         pt: "Defesas",
         options: &[
             o("incar", "Increased Armour", "Armadura aumentada", "d armo").on(WORN | SHIELDS | AMULETS),
-            o("incev", "Increased Evasion", "Evasão aumentada", "[d,] eva").on(WORN | SHIELDS | BUCKLERS | AMULETS),
+            o("incev", "Increased Evasion", "Evasão aumentada", "[d,] eva").on(WORN | TARGES | BUCKLERS | AMULETS),
             o("inces", "Increased Energy Shield", "Escudo de energia aumentado", "d energy shield$")
-                .on(WORN | SHIELDS | FOCI),
+                .on(WORN | CRESTS | FOCI),
             o("flatar", "+# to Armour", "+# de armadura", "o armo").on(WORN | SHIELDS | BELTS),
-            o("flatev", "+# to Evasion Rating", "+# de evasão", "o eva").on(WORN | SHIELDS | BUCKLERS | RINGS),
+            o("flatev", "+# to Evasion Rating", "+# de evasão", "o eva").on(WORN | TARGES | BUCKLERS | RINGS),
             o("esrec", "Energy Shield Recharge Rate", "Recarga do escudo de energia", "ld rec")
-                .on(WORN | SHIELDS | FOCI),
-            o("deflect", "Deflection Rating", "Deflexão", "deflec").on(WORN | SHIELDS | BUCKLERS),
+                .on(WORN | CRESTS | FOCI),
+            o("deflect", "Deflection Rating", "Deflexão", "deflec").on(WORN | TARGES | BUCKLERS),
             o("arele", "Armour applies to Elemental", "Armadura se aplica ao dano elemental", "o appl").on(WORN | SHIELDS),
             o("block", "Increased Block chance", "Chance de bloqueio", "d block").on(SHIELDS | BUCKLERS),
-            o("physred", "Physical Damage Reduction", "Redução de dano físico", "ge red").on(SHIELDS),
-            o("critred", "Hits against you: reduced Critical Damage", "Ataques contra você: dano crítico reduzido", "hits ag").on(SHIELDS),
+            o("physred", "Physical Damage Reduction", "Redução de dano físico", "ge red").on(TOWERS),
+            o("critred", "Hits against you: reduced Critical Damage", "Ataques contra você: dano crítico reduzido", "hits ag").on(TARGES),
             o("stunthr", "Stun Threshold", "Resist.-limite a atordoamento", "n thr")
                 .on(BODY | BOOTS | SHIELDS | BUCKLERS | BELTS),
             o("thorns", "Physical Thorns damage", "Dano de espinhos físico", "thorns").on(BODY | SHIELDS | BUCKLERS | BELTS),
@@ -1418,6 +1428,20 @@ mod testes {
                     opcao.id,
                     opcao.pattern
                 );
+            }
+        }
+    }
+
+    /// O padrão de uma classe acha a linha `Item Class:` dela e de nenhuma outra. Com as classes da 1.0, o `s: cr` das
+    /// Bestas acharia os Crest Shields, e o `s: ta` dos Talismãs, os Targes.
+    #[test]
+    fn o_padrao_de_uma_classe_so_acha_a_classe_dela() {
+        let opcoes: Vec<&VendorOption> = VENDOR_CLASSES.iter().flat_map(|grupo| grupo.options).collect();
+        for opcao in &opcoes {
+            let padrao = regex::RegexBuilder::new(opcao.pattern).case_insensitive(true).build().expect("padrão válido");
+            for outra in &opcoes {
+                let linha = format!("Item Class: {}", outra.en);
+                assert_eq!(padrao.is_match(&linha), opcao.id == outra.id, "{} ({}) em {linha}", opcao.id, opcao.pattern);
             }
         }
     }

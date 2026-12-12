@@ -107,12 +107,11 @@ pub enum HudCommand {
     Close,
 }
 
-/// Esta área é da campanha? Porte do `isCampaignArea()` do `main.cjs` (`/^(g[1-4]|p[1-3])_/`): os quatro
-/// atos e os três interlúdios. Fora dela (atlas, hideout) a rota não tem o que dizer.
+/// Esta área é da campanha? Porte do `isCampaignArea()` do `main.cjs`, que era `/^(g[1-4]|p[1-3])_/` (os quatro atos e
+/// os três interlúdios da 0.5); desde a 1.0 são os seis atos. Fora dela (atlas, hideout) a rota não tem o que dizer.
 pub fn is_campaign_area(id: &str) -> bool {
     match id.as_bytes() {
-        [b'g', act, b'_', ..] => (b'1'..=b'4').contains(act),
-        [b'p', part, b'_', ..] => (b'1'..=b'3').contains(part),
+        [b'g', act, b'_', ..] => (b'1'..=b'6').contains(act),
         _ => false,
     }
 }
@@ -188,7 +187,7 @@ pub fn snapshot(input: HudInput<'_>) -> HudSnapshot {
     let area_do_log = aqui.and_then(|id| data.area(id));
 
     HudSnapshot {
-        act_label: passo.map_or_else(String::new, |p| dict.act_label(p.act as u8, false)),
+        act_label: passo.map_or_else(String::new, |p| dict.act_label(p.act as u8)),
         area_name: match (foco.is_some(), aqui, passo) {
             (true, Some(id), _) => view.area_name(id),
             (_, _, Some(p)) => view.area_name(&p.step.area),
@@ -317,10 +316,11 @@ mod testes {
 
     #[test]
     fn as_areas_da_campanha_sao_as_do_app_atual() {
-        for id in ["g1_1", "g4_town", "p1_1", "p3_2"] {
+        for id in ["g1_1", "g4_town", "g5_1", "g6_town", "g6_6_2"] {
             assert!(is_campaign_area(id), "{id}");
         }
-        for id in ["", "g", "g1", "g0_1", "g5_1", "p4_1", "G1_1", "hideoutg1_1", "MapSwamp", "é"] {
+        // Os interlúdios (`p1_…`) saíram na 1.0.
+        for id in ["", "g", "g1", "g0_1", "g7_1", "p1_1", "p4_1", "G1_1", "hideoutg1_1", "MapSwamp", "é"] {
             assert!(!is_campaign_area(id), "{id}");
         }
         // Todas as áreas por onde o guia passa contam como campanha: senão o HUD sumiria no meio dele.
@@ -500,7 +500,7 @@ mod testes {
         assert!(tem_variantes, "a config padrão tem busca com variantes");
 
         // Vai para um passo de cidade. No guia embutido nenhum passo usa `kind: "town"`: a
-        // cidade é reconhecida pelo id da área (`g1_town`, `p2_town`…), que é exatamente o
+        // cidade é reconhecida pelo id da área (`g1_town`, `g5_town`…), que é exatamente o
         // segundo lado do `ou` da regra de produção.
         let id_cidade = {
             let view = mesa.view();

@@ -84,9 +84,10 @@ static SEM_ESCALA: LazyLock<Regex> =
 static LINHA_DE_MOD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\d|\(implicit\)|\(rune\)|\(enchant\)").expect("padrão fixo"));
 
-/// Classes cuja página de modificadores no poe2db é dividida pelo atributo da defesa.
+/// Classes cuja página de modificadores no poe2db é dividida pelo atributo da defesa. Os escudos saíram daqui com a
+/// 1.0 do jogo: viraram três classes (Tower Shields, Crest Shields e Targes), cada uma com a página dela.
 static CLASSES_DE_DEFESA: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^(Body Armours|Helmets|Gloves|Boots|Shields)$").expect("padrão fixo")
+    Regex::new(r"^(Body Armours|Helmets|Gloves|Boots)$").expect("padrão fixo")
 });
 static TEM_ARMADURA: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)^Armour").expect("padrão fixo"));
@@ -1076,10 +1077,17 @@ Note: ~price 1 exalted";
         assert_eq!(modifiers_page(&arco), "Bows");
 
         let hibrido = parse_item(
-            "Item Class: Shields\nRarity: Rare\nEscudo\nBase\n--------\nArmour: 100\nEnergy Shield: 50\n--------\nItem Level: 50",
+            "Item Class: Gloves\nRarity: Rare\nLuva\nBase\n--------\nArmour: 100\nEnergy Shield: 50\n--------\nItem Level: 50",
         )
         .expect("é um item");
-        assert_eq!(modifiers_page(&hibrido), "Shields_str_int");
+        assert_eq!(modifiers_page(&hibrido), "Gloves_str_int");
+
+        // Os escudos da 1.0 do jogo são três classes, cada uma com a página dela, sem o atributo.
+        let escudo = parse_item(
+            "Item Class: Crest Shields\nRarity: Rare\nEscudo\nBase\n--------\nArmour: 100\nEnergy Shield: 50\n--------\nItem Level: 50",
+        )
+        .expect("é um item");
+        assert_eq!(modifiers_page(&escudo), "Crest Shields");
 
         let sem_defesa = parse_item(
             "Item Class: Helmets\nRarity: Normal\nElmo\n--------\nItem Level: 50",

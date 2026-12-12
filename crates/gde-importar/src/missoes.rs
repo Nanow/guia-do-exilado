@@ -166,7 +166,7 @@ struct Opcional {
     de: Option<&'static str>,
 }
 
-const OPCIONAIS: [Opcional; 6] = [
+const OPCIONAIS: [Opcional; 8] = [
     Opcional {
         passo: "a1-05",
         lugar: Lugar::Procura("Devourer"),
@@ -200,6 +200,16 @@ const OPCIONAIS: [Opcional; 6] = [
         missao: "Abandoned Prison",
         de: None,
     },
+    // O Ato 5, da 1.0 do jogo. As outras duas opcionais dele (The Blighted e Pleasure and Pain) ficam escritas à mão no
+    // guia: o que importa nelas (o Gemcrust Skull e o Book of Specialisation) se pega no chão, não vem na recompensa.
+    Opcional {
+        passo: "a5-04",
+        lugar: Lugar::Procura("Roda d'água"),
+        ato: "Act 5",
+        missao: "Restoring the Supply",
+        de: Some("Elwynian"),
+    },
+    Opcional { passo: "a5-05", lugar: Lugar::Procura("Thrax"), ato: "Act 5", missao: "Dear Veronica", de: Some("Cedrus") },
 ];
 
 /// `guide.json`: põe em cada passo as recompensas oficiais das missões (`quests.json`). Sem rede.
@@ -374,7 +384,8 @@ mod testes {
         let missoes: Value = serde_json::from_str(&assets("quests.json")).unwrap();
         let mut guia: Value = serde_json::from_str(&original).unwrap();
         let n = aplicar(&mut guia, missoes["quests"].as_array().unwrap()).unwrap();
-        assert_eq!(n, 22);
+        // As 22 de antes e as duas opcionais do Ato 5 (a 1.0 do jogo).
+        assert_eq!(n, 24);
         let texto = String::from_utf8(crate::base::json_em_texto(&guia, Recuo::Dois).unwrap()).unwrap();
         assert!(texto == original, "o guide.json mudaria");
         // E de novo, por cima do resultado: nada muda.

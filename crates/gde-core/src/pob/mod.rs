@@ -216,8 +216,7 @@ fn equipped(items: roxmltree::Node<'_, '_>) -> Vec<Equipped> {
     let sets: Vec<roxmltree::Node<'_, '_>> = items.children().filter(|node| node.has_tag_name("ItemSet")).collect();
     let set = sets.iter().find(|set| set.attribute("id") == Some(active)).or_else(|| sets.first()).copied();
     let slots = set.unwrap_or(items);
-    let second = set.and_then(|set| set.attribute("useSecondWeaponSet")).or_else(|| items.attribute("useSecondWeaponSet"))
-        == Some("true");
+    let weapon_set = active_weapon_set(set, items);
     let texts: std::collections::HashMap<&str, &str> = items
         .children()
         .filter(|node| node.has_tag_name("Item"))
@@ -228,11 +227,12 @@ fn equipped(items: roxmltree::Node<'_, '_>) -> Vec<Equipped> {
         let (Some(name), Some(id)) = (slot.attribute("name"), slot.attribute("itemId")) else { continue };
         let name = name.trim();
         // A arma do conjunto que não está em uso fica de fora; a do que está vira `Weapon 1`/`Weapon 2`.
-        let name = match (name.strip_suffix(" Swap"), second) {
-            (Some(main), true) if main.starts_with("Weapon ") => main,
-            (Some(_), _) => continue,
-            (None, true) if name.starts_with("Weapon ") => continue,
-            (None, _) => name,
+        let (main, slot_set) = weapon_set_of(name);
+        let name = match (main.starts_with("Weapon "), slot_set == weapon_set) {
+            (true, true) => main,
+            (true, false) => continue,
+            (false, _) if slot_set != 1 => continue,
+            (false, _) => name,
         };
         let Some(text) = texts.get(id.trim()).copied() else { continue };
         let Some((item_name, base, rarity)) = item_head(text) else { continue };
@@ -240,6 +240,29 @@ fn equipped(items: roxmltree::Node<'_, '_>) -> Vec<Equipped> {
         out.push(Equipped { slot: name.to_owned(), name: item_name, base, rarity, mods, implicit_count });
     }
     out
+}
+
+/// O conjunto de armas em uso (1, 2 ou 3). A 0.25.0 do PoB2 grava `weaponSet`, no `<ItemSet>` e no `<Items>`, e ganhou
+/// o terceiro conjunto; até a 0.24.0 era `useSecondWeaponSet="true"` para o segundo.
+fn active_weapon_set(set: Option<roxmltree::Node<'_, '_>>, items: roxmltree::Node<'_, '_>) -> u32 {
+    let attr = |name: &str| set.and_then(|set| set.attribute(name)).or_else(|| items.attribute(name));
+    match attr("weaponSet").and_then(|value| value.trim().parse::<u32>().ok()) {
+        Some(number @ 1..=3) => number,
+        _ if attr("useSecondWeaponSet") == Some("true") => 2,
+        _ => 1,
+    }
+}
+
+/// O nome do slot sem o sufixo do conjunto de armas, e o conjunto: `Weapon 1 Swap` é a `Weapon 1` do segundo, e
+/// `Weapon 1 Set 3`, a do terceiro (0.25.0 do PoB2). Sem sufixo, o primeiro.
+pub fn weapon_set_of(slot: &str) -> (&str, u32) {
+    if let Some(main) = slot.strip_suffix(" Swap") {
+        (main, 2)
+    } else if let Some(main) = slot.strip_suffix(" Set 3") {
+        (main, 3)
+    } else {
+        (slot, 1)
+    }
 }
 
 /// O nome, a base e a raridade no começo do texto de um item do PoB2.
@@ -608,6 +631,20 @@ Crude Bow</Item>
         assert_eq!(build.item("Belt").unwrap().base, "Rope Belt", "o Superior do item comum sai da base");
         assert_eq!(build.item("Weapon 1").unwrap().name, "Spare Branch", "o segundo conjunto de armas está em uso");
         assert_eq!(build.item("Weapon 1 Swap"), None);
+        // A 0.25.0 do PoB2 grava o número do conjunto (`weaponSet`) e tem o terceiro, com a mão `Weapon 1 Set 3`.
+        let mao = |atributo: &str| {
+            let xml = ITENS
+                .replace("useSecondWeaponSet=\"true\"", atributo)
+                .replace("<Slot itemPbURL=\"\" name=\"Amulet\" itemId=\"99\"/>", "<Slot name=\"Weapon 1 Set 3\" itemId=\"3\"/>");
+            BuildSummary::parse(&xml).unwrap().item("Weapon 1").map(|item| item.name.clone())
+        };
+        assert_eq!(mao("weaponSet=\"1\"").as_deref(), Some("Woe Branch"));
+        assert_eq!(mao("weaponSet=\"2\"").as_deref(), Some("Spare Branch"));
+        assert_eq!(mao("weaponSet=\"3\"").as_deref(), Some("Prism of Belief"), "o item que está na mão do terceiro conjunto");
+        assert_eq!(mao("weaponSet=\"9\" useSecondWeaponSet=\"true\"").as_deref(), Some("Spare Branch"), "número estranho: vale o jeito antigo");
+        assert_eq!(mao("").as_deref(), Some("Woe Branch"), "sem nada, o primeiro");
+        assert_eq!(weapon_set_of("Weapon 2 Set 3"), ("Weapon 2", 3));
+        assert_eq!(weapon_set_of("Ring 1"), ("Ring 1", 1));
         let lacaios = BuildSummary::parse(LACAIOS).unwrap();
         assert_eq!(lacaios.item("Helmet"), None, "sem ItemSet nem Slot, nenhum equipado");
         let antigo = r#"<PathOfBuilding2><Build/><Items activeItemSet="1"><Item id="7">Rarity: UNIQUE

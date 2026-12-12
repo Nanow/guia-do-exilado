@@ -19,6 +19,9 @@ const FONTE: &str = "Derivado do Exile-UI (MIT, (c) 2022 Lailloken) — dados or
 /// desfaria a correção dos nomes de área feita no porte (01/12/2026: 20 áreas e 2 mapas passaram ao nome oficial).
 const NOMES_OFICIAIS: &[(&str, &str)] = &[
     ("g1_1", "The Riverbank"),
+    // Abreviados na 1.67.0 do Exile-UI ("clearfell encamp.", "ziggurat encamp."), para caber no overlay dele.
+    ("g1_town", "Clearfell Encampment"),
+    ("g3_town", "Ziggurat Encampment"),
     ("g1_4", "The Grelwood"),
     ("g1_5", "The Red Vale"),
     ("g1_6", "The Grim Tangle"),
@@ -45,12 +48,44 @@ const NOMES_OFICIAIS: &[(&str, &str)] = &[
     ("g3_17", "The Black Chambers"),
     ("g4_8b", "Arastas"),
     ("g4_11_1b", "Ngakanu"),
-    ("p2_town", "The Khari Bazaar"),
-    ("p2_1", "The Khari Crossing"),
-    ("p2_5", "The Galai Gates"),
-    ("p3_7", "The Cuachic Vault"),
     ("g_endgame_town", "The Ziggurat Refuge"),
 ];
+
+/// Os Atos 5 e 6, que chegaram na 1.0 do jogo no lugar dos três Interlúdios e que o Exile-UI ainda não lista
+/// (11/12/2026): id, ato, nome oficial e nível da área, do poe2db (`/us/Act_5`, `/us/Act_6` e a página de cada área),
+/// na ordem da rota. O nível da área vai como o nível recomendado; cidade não tem. Área que o Exile-UI passar a
+/// trazer vale a dele.
+const ATOS_5_E_6: &[(&str, u32, &str, Option<u32>)] = &[
+    ("g5_1", 5, "Oriath Harbour", Some(54)),
+    ("g5_town", 5, "The Hideaway", None),
+    ("g5_2", 5, "Slums of Theopolis", Some(54)),
+    ("g5_3_1", 5, "The Cisterns", Some(55)),
+    ("g5_5", 5, "Plaza of Patrons", Some(55)),
+    ("g5_6", 5, "The Grand Arena", Some(56)),
+    ("g5_7", 5, "Eternal Pantheon", Some(56)),
+    ("g5_8_1", 5, "The Hallowed Tombs", Some(56)),
+    ("g5_8_2", 5, "Blighted Crypt", Some(58)),
+    ("g5_9", 5, "Gardens of Cecilia", Some(57)),
+    ("g5_10", 5, "Fallen Estates", Some(57)),
+    ("g5_4", 5, "Den of Pleasure", Some(59)),
+    ("g5_11", 5, "Estate of the High Templar", Some(58)),
+    ("g5_12", 5, "The Undercroft", Some(58)),
+    ("g5_13", 5, "Cradle of the Nine", Some(59)),
+    ("g5_14", 5, "The Procession Hall", Some(59)),
+    ("g5_15", 5, "Noble Terraces", Some(60)),
+    ("g5_16", 5, "Square of the Saviour", Some(60)),
+    ("g6_town", 6, "All That Remains", None),
+    ("g6_1", 6, "Corrupted Expanse", Some(61)),
+    ("g6_2", 6, "Asala's Dream", Some(61)),
+    ("g6_3", 6, "Doryani's Dream", Some(61)),
+    ("g6_4", 6, "Tavakai's Dream", Some(61)),
+    ("g6_5", 6, "Oriana's Dream", Some(63)),
+    ("g6_6_1", 6, "Domain of the Beast", Some(64)),
+    ("g6_6_2", 6, "Nexus of Nightmare", Some(64)),
+];
+
+/// O "ato" da cidade do endgame na lista de áreas (o `ENDGAME_ACT` do `gde-core`).
+const ATO_DO_ENDGAME: u64 = 8;
 
 /// `areas.json` e `gems.json`.
 pub fn areas_e_gemas(pastas: &Pastas, exileui: &Path) -> Resultado<()> {
@@ -70,7 +105,8 @@ fn areas(fonte: &Value) -> Resultado<Vec<Value>> {
     for (i, lista) in atos.iter().enumerate() {
         for area in lista.as_array().into_iter().flatten() {
             let id = area["id"].as_str().unwrap_or_default().to_lowercase();
-            if id.starts_with("expeditionsubarea") {
+            // Os Interlúdios (`p1_…` a `p3_…`) saíram do jogo na 1.0; o Exile-UI ainda os lista.
+            if id.starts_with("expeditionsubarea") || de_interludio(&id) {
                 continue;
             }
             let bruto = area["name"].as_str().unwrap_or_default();
@@ -85,19 +121,68 @@ fn areas(fonte: &Value) -> Resultado<Vec<Value>> {
             if i < 8 {
                 registro.insert("act".into(), Value::from(i + 1));
             }
+            // A cidade do endgame é sempre o ato 8, esteja a lista dela onde estiver.
+            if id == "g_endgame_town" {
+                registro.insert("act".into(), Value::from(ATO_DO_ENDGAME));
+            }
             registro.insert("name".into(), Value::from(nome));
             if id.ends_with("_town") {
                 registro.insert("town".into(), Value::Bool(true));
             }
             if let Some(recomendado) = area["recommendation"].as_str().filter(|r| !r.is_empty()) {
-                let mut niveis = recomendado.split('|').map(parse_float);
+                let mut niveis = recomendado.split('|').map(nivel_recomendado);
                 registro.insert("levelMin".into(), niveis.next().map_or(Value::Null, numero));
                 registro.insert("levelMax".into(), niveis.next().map_or(Value::Null, numero));
             }
             saida.push(Value::Object(registro));
         }
     }
-    Ok(saida)
+    Ok(com_os_atos_5_e_6(saida))
+}
+
+/// Um lado do nível recomendado: `16`, `16.5` ou, desde a 1.67.0 do Exile-UI, `13+` ("13 e um pouco"), que aqui vira
+/// o meio nível de antes (`13.5`).
+fn nivel_recomendado(texto: &str) -> f64 {
+    let nivel = parse_float(texto);
+    if texto.trim_end().ends_with('+') {
+        nivel + 0.5
+    } else {
+        nivel
+    }
+}
+
+/// Área de Interlúdio: `p1_town`, `p3_7`.
+fn de_interludio(id: &str) -> bool {
+    matches!(id.as_bytes(), [b'p', b'1'..=b'3', b'_', ..])
+}
+
+/// Põe as áreas de [`ATOS_5_E_6`] que faltam depois do Ato 4 (antes da cidade do endgame).
+fn com_os_atos_5_e_6(mut areas: Vec<Value>) -> Vec<Value> {
+    let tem = |areas: &[Value], id: &str| areas.iter().any(|area| area["id"].as_str() == Some(id));
+    let novas: Vec<Value> = ATOS_5_E_6
+        .iter()
+        .filter(|(id, ..)| !tem(&areas, id))
+        .map(|(id, ato, nome, nivel)| {
+            let mut registro = Map::new();
+            registro.insert("id".into(), Value::from(*id));
+            registro.insert("act".into(), Value::from(*ato));
+            registro.insert("name".into(), Value::from(*nome));
+            if id.ends_with("_town") {
+                registro.insert("town".into(), Value::Bool(true));
+            }
+            if let Some(nivel) = nivel {
+                registro.insert("levelMin".into(), Value::from(*nivel));
+                registro.insert("levelMax".into(), Value::from(*nivel));
+            }
+            Value::Object(registro)
+        })
+        .collect();
+    let lugar = areas
+        .iter()
+        .position(|area| area["act"].as_u64().is_some_and(|ato| ato >= ATO_DO_ENDGAME))
+        .unwrap_or(areas.len());
+    areas.splice(lugar..lugar, novas);
+    areas
 }
 
 /// "the grelwood" → "The Grelwood", com "of", "the", "and", "to" e "in" em minúscula no meio do nome.
@@ -248,7 +333,47 @@ mod testes {
         assert_eq!(areas[0], json!({"id": "g1_town", "act": 1, "name": "Clearfell Encampment", "town": true}));
         assert_eq!(areas[1], json!({"id": "g2_4_2", "act": 1, "name": "The Lost City", "levelMin": 22, "levelMax": 23.5}));
         assert_eq!(areas[2], json!({"id": "x_9", "name": "Nine"}), "o nono ato fica sem número, como no script antigo");
-        assert_eq!(areas.len(), 3);
+        assert_eq!(areas.len(), 3 + ATOS_5_E_6.len(), "os Atos 5 e 6 entram no fim quando não há cidade do endgame");
+    }
+
+    #[test]
+    fn o_nivel_recomendado_com_espaco_e_com_mais() {
+        let fonte = json!([[{"id": "G1_15", "name": "ogham manor", "recommendation": "12 | 13+"}]]);
+        let areas = areas(&fonte).unwrap();
+        assert_eq!(areas[0], json!({"id": "g1_15", "act": 1, "name": "Ogham Manor", "levelMin": 12, "levelMax": 13.5}));
+        assert_eq!(nivel_recomendado("29+ "), 29.5);
+        assert_eq!(nivel_recomendado(" 16.5"), 16.5);
+        assert!(nivel_recomendado("").is_nan());
+    }
+
+    /// A 1.0 do jogo: os Interlúdios que o Exile-UI ainda lista saem, e os Atos 5 e 6 entram entre o Ato 4 e a cidade
+    /// do endgame, com o nível da área como o recomendado.
+    #[test]
+    fn os_interludios_saem_e_os_atos_5_e_6_entram() {
+        let fonte = json!([
+            [{"id": "G1_1", "name": "the riverbank"}],
+            [], [],
+            [{"id": "G4_town", "name": "kingsmarch"}],
+            [{"id": "P1_town", "name": "the refuge"}, {"id": "P1_1", "name": "scorched farmlands"}],
+            [{"id": "P2_5", "name": "galai gates"}],
+            [{"id": "P3_7", "name": "cuachic vault"}],
+            [{"id": "G_Endgame_Town", "name": "the ziggurat refuge"}]
+        ]);
+        let areas = super::areas(&fonte).unwrap();
+        let ids: Vec<&str> = areas.iter().map(|a| a["id"].as_str().unwrap()).collect();
+        assert!(ids.iter().all(|id| !id.starts_with('p')), "{ids:?}");
+        assert_eq!(ids.len(), 3 + ATOS_5_E_6.len());
+        assert_eq!(ids[..3], ["g1_1", "g4_town", "g5_1"]);
+        assert_eq!(ids.last(), Some(&"g_endgame_town"));
+        assert_eq!(areas.last().unwrap()["act"], 8);
+        let de = |id: &str| areas.iter().find(|a| a["id"] == id).unwrap().clone();
+        assert_eq!(de("g5_town"), json!({"id": "g5_town", "act": 5, "name": "The Hideaway", "town": true}));
+        assert_eq!(de("g6_6_2"), json!({"id": "g6_6_2", "act": 6, "name": "Nexus of Nightmare", "levelMin": 64, "levelMax": 64}));
+        // Área que o Exile-UI passar a trazer vale a dele, sem repetir.
+        let fonte = json!([[], [], [], [], [{"id": "G5_1", "name": "oriath harbour", "recommendation": "52|53"}]]);
+        let com_a_dele = super::areas(&fonte).unwrap();
+        assert_eq!(com_a_dele.len(), ATOS_5_E_6.len());
+        assert_eq!(com_a_dele[0], json!({"id": "g5_1", "act": 5, "name": "Oriath Harbour", "levelMin": 52, "levelMax": 53}));
     }
 
     /// Todo nome oficial da tabela é o que o `areas.json` de hoje usa para aquele código: a tabela não desfaz nada.

@@ -31,12 +31,39 @@ próprio, listado em "Onde está cada coisa".
    ignorados), na 0.9.10, com a Minha build arrumada, 1.684 (4 ignorados), na 0.9.11, com os overlays
    arrastados pelo cabeçalho e a Regex nas Ferramentas, 1.703 (4 ignorados), na 0.9.12, com o Planejador de Craft
    sem aposta e o plano guiado, 1.723 (4 ignorados), e na 0.9.13, com os materiais do Craft com descrição e pesquisa,
-   1.725 (4 ignorados) e o clippy limpo.
+   1.725 (4 ignorados) e o clippy limpo. Em 11/12/2026, no ramo `poe2-1-0`, com as mudanças da 1.0 do jogo (sem
+   versão), 1.757 (4 ignorados) e o clippy limpo, no Windows.
    **No GitHub, em 06/12/2026:** os workflows "Linux" e "Windows" passaram no `main` (clippy, testes e os pacotes; a
    primeira vez da camada do Windows compilada e testada num Linux, e a primeira do `windows.yml`), e de novo na tag
    `v0.9.0`.
 5. **Mantido por Nanow desde 02/12/2026**, em `github.com/Nanow/guia-do-exilado`. O atualizador lê as Releases daqui, e não
    as do app 0.6.0 em Electron: publicar aqui não afeta quem usa aquele app no Windows. Subir só quando o mantenedor mandar.
+
+## PoE2 1.0 (11/12/2026)
+
+A 1.0 do jogo (liga Conquerors of Wraeclast) abriu em 11/12/2026, e o app foi adaptado no mesmo dia, a pedido, no ramo
+local `poe2-1-0`, **sem commit e sem versão**; fora os testes, só foi vista pelo modo captura (a Campanha no Ato 5 e a
+Bancada do Craft). O que mudou para o jogador está em
+[releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md); o que ainda vem da 0.5 ou não foi conferido, em
+[LIMITACOES.md](LIMITACOES.md), "Jogo e dados". Em resumo:
+
+- **Feito:** os Atos 5 e 6 no lugar dos Interlúdios (guia, áreas, bônus, cronômetro de seis atos); as classes de item
+  novas (três escudos, espadas, adagas, armadilhas) na checagem de preço, no comparador e na regex de vendedor; o Flux
+  da 1.0; os dados do Craft reimportados do PoE2DB, com quatro classes novas; o PoB2 0.25.0 conferido, com o terceiro
+  conjunto de armas; os preços do poe.ninja em Exalted convertidos para Divine; o importador do Craft em Rust
+  (`cargo run -p gde-importar -- craft`, no lugar do script em Python, que não rodava no Windows).
+- **Decisões tomadas pelo recomendado, à espera do mantenedor:** os Atos 5 e 6 entram como rascunho, escritos das
+  páginas do PoE2DB; o recorde da campanha recomeça na 1.0 (a campanha de antes continua guardada e, na planilha, ganha
+  as colunas dos Interlúdios); os escudos são três opções na regex; o id de cada modificador do Craft é montado pelo
+  importador (o PoE2DB passou a mandar ofuscado o `hover` de onde ele saía, e o importador não o decodifica); os três
+  escudos do Craft ficam com os dados da 0.5 e o nome novo até o PoE2DB publicar a calculadora deles; o peso dos
+  modificadores que o PoE2DB ainda lista sem peso (799 de 6.922 tiers, as classes novas inteiras) é estimado pelo
+  importador, pelos dados de antes, e o modificador que a página lista sem ser da classe fica de fora
+  ([funcionalidades/craft.md](funcionalidades/craft.md), "O peso provisório").
+- **Falta:** usar tudo isso no jogo; a ilustração dos Atos 5 e 6; as builds do catálogo para a 1.0; as gemas de Duelist
+  e Shadow e as runas da 1.0 (quando o Exile-UI e o Exiled Exchange 2 as trouxerem); a missão da liga no guia; os
+  ícones (`icones`) quando o poe.ninja listar os itens da liga; conferir a conversão do poe.ninja com a liga já com
+  preços; reimportar os escudos do Craft.
 
 ## Decisões que esperam o mantenedor
 
@@ -88,8 +115,9 @@ próprio, listado em "Onde está cada coisa".
   Omen of Light, que começa desmarcado por ser caro (cerca de 69 Divine no Standard em 10/12/2026); com ele marcado,
   o anel e o arco de três alvos fecham sempre. **Em 11/12/2026 entrou parte da Fase 2:** os presságios de
   Crystallisation (a Perfect Essence e o Alloy tiram só de um lado; marcados de fábrica) e a regra da 1.0 do Fracturing
-  na bancada (seção 11.6 do plano). **Faltam** a revelação pelos pesos, o Fracturing na receita e a reimportação dos
-  dados da 1.0. Os presságios de Coronation ficaram de fora: não se conseguem desde a 0.3.0. Das decisões da seção 8
+  na bancada (seção 11.6 do plano). **Faltam** a revelação pelos pesos e o Fracturing na receita (os dados da 1.0
+  foram reimportados em 11/12/2026, ver "PoE2 1.0"). Os presságios de Coronation ficaram de fora: não se conseguem
+  desde a 0.3.0. Das decisões da seção 8
   do plano, a do Omen of Light (desmarcado) foi confirmada pelo mantenedor em 11/12/2026; as outras entraram pelo
   recomendado (seção 11.5). **Ainda em 11/12/2026, a subaba passou a abrir no plano guiado** (o canvas "Craft —
   Planejador para quem é novo"; `screens/craft/planner/guide.rs`): três passos sempre à vista (colar, dizer o que

@@ -102,7 +102,8 @@ pub struct ExchangeResult {
     pub result: Vec<Value>,
 }
 
-/// Uma linha de preço do poe.ninja, em unidades da moeda primária (Divine).
+/// Uma linha de preço do poe.ninja, em unidades da moeda primária (Divine; a leitura converte quando o poe.ninja manda
+/// em outra, ver `in_divine`).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct NinjaLine {
     pub name: String,
@@ -770,23 +771,60 @@ pub fn parse_ninja(json: &Value) -> NinjaPrices {
         );
     }
     // A moeda primária (Divine) pode não ter linha própria: entra com valor 1 para o conversor e os cartões.
-    let primary = json["core"]["primary"].as_str().filter(|p| !p.is_empty()).unwrap_or("divine").to_owned();
-    if let Some(item) = items.get(primary.as_str()) {
-        lines.entry(primary.clone()).or_insert_with(|| NinjaLine {
-            name: text(&item["name"]),
-            value: 1.0,
-            change: None,
-            volume: None,
-            details_id: text(&item["detailsId"]),
-            image: text(&item["image"]),
-            spark: Vec::new(),
-        });
-    }
+    let own_line = |lines: &mut BTreeMap<String, NinjaLine>, id: &str| {
+        if let Some(item) = items.get(id) {
+            lines.entry(id.to_owned()).or_insert_with(|| NinjaLine {
+                name: text(&item["name"]),
+                value: 1.0,
+                change: None,
+                volume: None,
+                details_id: text(&item["detailsId"]),
+                image: text(&item["image"]),
+                spark: Vec::new(),
+            });
+        }
+    };
+    let primary = json["core"]["primary"].as_str().filter(|p| !p.is_empty()).unwrap_or(DIVINE).to_owned();
+    own_line(&mut lines, &primary);
     let rates = json["core"]["rates"]
         .as_object()
         .map(|rates| rates.iter().filter_map(|(id, rate)| Some((id.clone(), rate.as_f64()?))).collect())
         .unwrap_or_default();
-    NinjaPrices { rates, primary, lines, fetched_at: 0 }
+    let mut prices = NinjaPrices { rates, primary, lines, fetched_at: 0 };
+    if in_divine(&mut prices) {
+        own_line(&mut prices.lines, DIVINE);
+    }
+    prices
+}
+
+/// A moeda em que o app inteiro conta.
+const DIVINE: &str = "divine";
+
+/// Deixa os preços em Divine quando o poe.ninja os manda em outra moeda, e diz se mexeu. No começo de uma liga ele cota
+/// tudo em Exalted (`"primary":"exalted"`, visto na Conquerors of Wraeclast em 11/12/2026, no dia em que ela abriu), e
+/// o app mostraria esses números como Divine. A conta sai do câmbio que vem junto: `rates` diz quantas de cada moeda
+/// vale uma da primária, então `rates.divine` converte tudo, e a que era a primária vira um câmbio como os outros. Sem
+/// esse câmbio, fica como veio. **Não conferido com uma resposta de verdade**: a liga ainda não tinha preços.
+fn in_divine(prices: &mut NinjaPrices) -> bool {
+    if prices.primary == DIVINE {
+        return false;
+    }
+    let Some(rate) = prices.rates.get(DIVINE).copied().filter(|rate| rate.is_finite() && *rate > 0.0) else {
+        return false;
+    };
+    for line in prices.lines.values_mut() {
+        line.value *= rate;
+        line.volume = line.volume.map(|volume| volume * rate);
+    }
+    if let Some(divine) = prices.lines.get_mut(DIVINE) {
+        divine.value = 1.0;
+    }
+    let old = std::mem::replace(&mut prices.primary, DIVINE.to_owned());
+    let mut rates: BTreeMap<String, f64> =
+        prices.rates.iter().filter(|(id, _)| id.as_str() != DIVINE).map(|(id, other)| (id.clone(), other / rate)).collect();
+    rates.insert(old, 1.0 / rate);
+    prices.rates = rates;
+    true
 }
 
 /// O `result` de uma resposta do site, tirado dela sem cópia.
@@ -964,6 +1002,42 @@ mod tests {
         let div = &prices.lines["divine"];
         assert_eq!((div.value, div.name.as_str(), div.change), (1.0, "Divine Orb", None));
         assert_eq!(prices.lines["semnome"].name, "semnome", "sem item, o id");
+    }
+
+    /// No começo da liga o poe.ninja cota em Exalted: o app recebe tudo em Divine, como sempre.
+    #[test]
+    fn a_primaria_exalted_do_comeco_da_liga_vira_divine() {
+        let json = json!({"core":{"rates":{"divine":0.002,"chaos":0.02},"primary":"exalted","secondary":"divine"},
+            "lines":[
+              {"id":"divine","primaryValue":500.0,"volumePrimaryValue":1000.0},
+              {"id":"chaos","primaryValue":50.0}],
+            "items":[
+              {"id":"exalted","name":"Exalted Orb","detailsId":"exalted-orb"},
+              {"id":"divine","name":"Divine Orb","detailsId":"divine-orb"},
+              {"id":"chaos","name":"Chaos Orb","detailsId":"chaos-orb"}]});
+        let prices = parse_ninja(&json);
+        assert_eq!(prices.primary, "divine");
+        assert_eq!(prices.lines["divine"].value, 1.0);
+        assert_eq!(prices.lines["divine"].volume, Some(2.0));
+        assert!((prices.lines["exalted"].value - 0.002).abs() < 1e-12, "a que era a primária vale o câmbio dela");
+        assert!((prices.lines["chaos"].value - 0.1).abs() < 1e-12);
+        assert!((prices.rates["exalted"] - 500.0).abs() < 1e-9, "1 Divine = 500 Exalted");
+        assert!((prices.rates["chaos"] - 10.0).abs() < 1e-9);
+        assert!(!prices.rates.contains_key("divine"));
+
+        // Sem a linha da Divine, ela entra valendo 1.
+        let sem_linha = json!({"core":{"rates":{"divine":0.002},"primary":"exalted"},"lines":[],
+            "items":[{"id":"exalted","name":"Exalted Orb"},{"id":"divine","name":"Divine Orb"}]});
+        let prices = parse_ninja(&sem_linha);
+        assert_eq!((prices.lines["divine"].value, prices.lines["divine"].name.as_str()), (1.0, "Divine Orb"));
+        assert!((prices.lines["exalted"].value - 0.002).abs() < 1e-12);
+
+        // Sem o câmbio da Divine (a liga no primeiro dia, ainda sem preços), fica como veio.
+        let sem_cambio = json!({"core":{"rates":{},"primary":"exalted","secondary":"divine"},"lines":[],
+            "items":[{"id":"exalted","name":"Exalted Orb"}]});
+        let prices = parse_ninja(&sem_cambio);
+        assert_eq!((prices.primary.as_str(), prices.lines["exalted"].value), ("exalted", 1.0));
+        assert!(prices.rates.is_empty());
     }
 
     #[test]

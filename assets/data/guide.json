@@ -1,7 +1,7 @@
 {
   "meta": {
     "name": "Guia do Exilado — Campanha PoE2",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "license": "MIT",
     "authors": [
       "Guia do Exilado"
@@ -135,26 +135,16 @@
           "area": "g1_4",
           "kind": "quest",
           "title": "Quebre os 3 selos rúnicos na árvore antiga",
-          "target": "g1_town",
-          "notes": [
-            "Volte por portal e fale com Una."
-          ]
-        },
-        {
-          "id": "a1-10",
-          "area": "g1_town",
-          "kind": "quest",
-          "title": "Fale com Una",
           "target": "g1_6",
           "notes": [
-            "Waypoint para The Grim Tangle."
+            "Siga direto para The Grim Tangle: não precisa mais voltar à cidade."
           ]
         },
         {
           "id": "a1-11",
           "area": "g1_6",
           "kind": "travel",
-          "title": "Atravesse The Grim Tangle",
+          "title": "Fale com Una e atravesse The Grim Tangle",
           "target": "g1_7",
           "optionals": [
             {
@@ -971,9 +961,9 @@
           "area": "g4_11_2",
           "kind": "boss",
           "title": "Conclua Heart of the Tribe",
-          "target": "p1_town",
+          "target": "g5_1",
           "notes": [
-            "Fim do Ato 4: o Interlúdio 1 começa em The Refuge."
+            "Fim do Ato 4: o Ato 5 começa em Oriath Harbour."
           ],
           "rewards": [
             {
@@ -991,214 +981,277 @@
     },
     {
       "act": 5,
+      "draft": true,
       "steps": [
         {
-          "id": "i1-01",
-          "area": "p1_town",
-          "kind": "quest",
-          "title": "Fale com os NPCs de The Refuge",
-          "target": "p1_1"
-        },
-        {
-          "id": "i1-02",
-          "area": "p1_1",
-          "kind": "travel",
-          "title": "Atravesse Scorched Farmlands",
-          "target": "p1_2",
-          "notes": [
-            "Chefe da área: Isolde and Heldra."
-          ]
-        },
-        {
-          "id": "i1-03",
-          "area": "p1_2",
-          "kind": "travel",
-          "title": "Atravesse Stones of Serle",
-          "target": "p1_3",
-          "notes": [
-            "Chefe da área: Siora, Blade of the Mists."
-          ]
-        },
-        {
-          "id": "i1-04",
-          "area": "p1_3",
-          "kind": "travel",
-          "title": "Atravesse The Blackwood até Holten",
-          "target": "p1_4"
-        },
-        {
-          "id": "i1-05",
-          "area": "p1_4",
-          "kind": "travel",
-          "title": "Atravesse Holten até Wolvenhold",
-          "target": "p1_5",
-          "notes": [
-            "Chefe da área: Sigbert and Godwin."
-          ]
-        },
-        {
-          "id": "i1-06",
-          "area": "p1_5",
-          "kind": "travel",
-          "title": "Siga para Holten Estate",
-          "target": "p1_6",
-          "notes": [
-            "Chefe da área: Oswin, the Dread Warden."
-          ]
-        },
-        {
-          "id": "i1-07",
-          "area": "p1_6",
+          "id": "a5-01",
+          "area": "g5_1",
           "kind": "boss",
-          "title": "Conclua Holten Estate",
-          "target": "p2_town",
+          "title": "Atravesse Oriath Harbour e derrote Odyg, the Watch Sergeant",
+          "target": "g5_town",
           "notes": [
-            "Chefe da área: Thane Wulfric and Lady Elswyth.",
-            "Fim do Interlúdio 1."
+            "Solte o homem preso no caminho: é Cedrus, que leva você até The Hideaway."
+          ]
+        },
+        {
+          "id": "a5-02",
+          "area": "g5_town",
+          "kind": "quest",
+          "title": "Fale com Cedrus e com The Hooded One",
+          "target": "g5_2",
+          "notes": [
+            "Cidade nova: veja o que há no(s) vendedor(es)."
+          ]
+        },
+        {
+          "id": "a5-03",
+          "area": "g5_2",
+          "kind": "travel",
+          "title": "Atravesse Slums of Theopolis até The Cisterns",
+          "target": "g5_3_1",
+          "notes": [
+            "Chefe da área: Ursea, Matron of the Slumborn."
+          ]
+        },
+        {
+          "id": "a5-04",
+          "area": "g5_3_1",
+          "kind": "boss",
+          "title": "Derrote The Vermin Lord e siga para Plaza of Patrons",
+          "target": "g5_5",
+          "optionals": [
+            {
+              "text": "Roda d'água parada: ache o que a trava e volte a Elwynian",
+              "reward": {
+                "quest": "Restoring the Supply",
+                "items": "Mysterious Vial",
+                "from": "Elwynian"
+              },
+              "en": "Stopped waterwheel: find what blocks it and return to Elwynian"
+            }
+          ]
+        },
+        {
+          "id": "a5-05",
+          "area": "g5_5",
+          "kind": "travel",
+          "title": "Atravesse Plaza of Patrons até Eternal Pantheon",
+          "target": "g5_7",
+          "notes": [
+            "Chefe da área: The Profane Colossus."
+          ],
+          "optionals": [
+            {
+              "text": "Thrax, Cyclops of Trarthus (The Grand Arena)",
+              "reward": {
+                "quest": "Dear Veronica",
+                "items": "Book of Specialisation",
+                "from": "Cedrus"
+              },
+              "en": "Thrax, Cyclops of Trarthus (The Grand Arena)",
+              "area": "g5_6"
+            }
+          ]
+        },
+        {
+          "id": "a5-06",
+          "area": "g5_7",
+          "kind": "quest",
+          "title": "Ache o templo, chame Cedrus e The Hooded One e fale com Innocence",
+          "target": "g5_8_1",
+          "notes": [
+            "Chefe da área: Phanos, Last Disciple of Auria."
+          ]
+        },
+        {
+          "id": "a5-07",
+          "area": "g5_8_1",
+          "kind": "travel",
+          "title": "Atravesse The Hallowed Tombs até Gardens of Cecilia",
+          "target": "g5_9",
+          "notes": [
+            "Chefe da área: Caelus, Blighted Knight."
+          ],
+          "optionals": [
+            {
+              "text": "Heart of the Blight (Blighted Crypt)",
+              "reward": {
+                "quest": "The Blighted",
+                "items": "Gemcrust Skull, Uncut Skill Gem (Level 14)",
+                "from": "Elwynian"
+              },
+              "en": "Heart of the Blight (Blighted Crypt)",
+              "area": "g5_8_2"
+            }
+          ]
+        },
+        {
+          "id": "a5-08",
+          "area": "g5_9",
+          "kind": "travel",
+          "title": "Atravesse Gardens of Cecilia até Fallen Estates",
+          "target": "g5_10"
+        },
+        {
+          "id": "a5-09",
+          "area": "g5_10",
+          "kind": "quest",
+          "title": "Chegue ao portão, chame Cedrus e Elwynian e entre em Estate of the High Templar",
+          "target": "g5_11",
+          "optionals": [
+            {
+              "text": "Armando, the Showman (Den of Pleasure)",
+              "reward": {
+                "quest": "Pleasure and Pain",
+                "items": "Book of Specialisation, Rogue's Marker"
+              },
+              "en": "Armando, the Showman (Den of Pleasure)",
+              "area": "g5_4"
+            }
+          ]
+        },
+        {
+          "id": "a5-10",
+          "area": "g5_11",
+          "kind": "boss",
+          "title": "Ache os 4 bustos, ponha-os nos pedestais e derrote Siro, the Tortured Beast",
+          "target": "g5_12",
+          "notes": [
+            "Elwynian espera na sala de jantar: os pedestais ficam lá."
+          ]
+        },
+        {
+          "id": "a5-11",
+          "area": "g5_12",
+          "kind": "travel",
+          "title": "Atravesse The Undercroft até Cradle of the Nine",
+          "target": "g5_13",
+          "notes": [
+            "O homem perturbado daqui dá pistas do Blighted Crypt, do Den of Pleasure e de um tesouro em The Cisterns."
+          ]
+        },
+        {
+          "id": "a5-12",
+          "area": "g5_13",
+          "kind": "boss",
+          "title": "Assista à cerimônia e derrote Paulius, Protector of the Nine",
+          "target": "g5_14",
+          "notes": [
+            "Depois fale com Innocence no sarcófago."
+          ]
+        },
+        {
+          "id": "a5-13",
+          "area": "g5_14",
+          "kind": "boss",
+          "title": "Derrote Nero, Pontifex of Utopia",
+          "target": "g5_15"
+        },
+        {
+          "id": "a5-14",
+          "area": "g5_15",
+          "kind": "boss",
+          "title": "Derrote Magnus, Gavel of the Saviour e abra o portão do mar",
+          "target": "g5_16"
+        },
+        {
+          "id": "a5-15",
+          "area": "g5_16",
+          "kind": "boss",
+          "title": "Derrote Lumerius, the Saviour",
+          "target": "g6_town",
+          "notes": [
+            "Fim do Ato 5."
           ]
         }
       ]
     },
     {
       "act": 6,
+      "draft": true,
       "steps": [
         {
-          "id": "i2-01",
-          "area": "p2_town",
+          "id": "a6-01",
+          "area": "g6_town",
           "kind": "quest",
-          "title": "Fale com os NPCs de The Khari Bazaar",
-          "target": "p2_1"
+          "title": "Fale com The Hooded One e entre em Corrupted Expanse",
+          "target": "g6_1"
         },
         {
-          "id": "i2-02",
-          "area": "p2_1",
+          "id": "a6-02",
+          "area": "g6_1",
           "kind": "travel",
-          "title": "Atravesse The Khari Crossing",
-          "target": "p2_2",
+          "title": "Explore Corrupted Expanse e entre em Asala's Dream",
+          "target": "g6_2",
           "notes": [
-            "Chefe da área: Akthi and Anundr."
+            "As entradas dos três sonhos ficam nesta área."
           ]
         },
         {
-          "id": "i2-03",
-          "area": "p2_2",
-          "kind": "travel",
-          "title": "Atravesse Pools of Khatal",
-          "target": "p2_3"
-        },
-        {
-          "id": "i2-04",
-          "area": "p2_3",
-          "kind": "travel",
-          "title": "Atravesse Sel Khari Sanctuary",
-          "target": "p2_5",
-          "notes": [
-            "Chefe da área: Elzarah, the Cobra Lord."
-          ]
-        },
-        {
-          "id": "i2-05",
-          "area": "p2_5",
-          "kind": "travel",
-          "title": "Atravesse The Galai Gates até Qimah",
-          "target": "p2_6",
-          "notes": [
-            "Chefe da área: Vornas, the Fell Flame."
-          ]
-        },
-        {
-          "id": "i2-06",
-          "area": "p2_6",
-          "kind": "travel",
-          "title": "Siga para Qimah Reservoir",
-          "target": "p2_7"
-        },
-        {
-          "id": "i2-07",
-          "area": "p2_7",
+          "id": "a6-03",
+          "area": "g6_2",
           "kind": "boss",
-          "title": "Conclua Qimah Reservoir",
-          "target": "p3_town",
-          "notes": [
-            "Chefe da área: Azmadi, the Faridun Prince.",
-            "Fim do Interlúdio 2."
-          ]
-        }
-      ]
-    },
-    {
-      "act": 7,
-      "steps": [
+          "title": "Derrote Asala, the Divine Sekhema e abra o casulo",
+          "target": "g6_1"
+        },
         {
-          "id": "i3-01",
-          "area": "p3_town",
+          "id": "a6-04",
+          "area": "g6_1",
+          "kind": "travel",
+          "title": "Entre em Doryani's Dream",
+          "target": "g6_3"
+        },
+        {
+          "id": "a6-05",
+          "area": "g6_3",
+          "kind": "boss",
+          "title": "Derrote Doryani, the Prodigium e abra o casulo",
+          "target": "g6_1"
+        },
+        {
+          "id": "a6-06",
+          "area": "g6_1",
+          "kind": "travel",
+          "title": "Entre em Tavakai's Dream",
+          "target": "g6_4"
+        },
+        {
+          "id": "a6-07",
+          "area": "g6_4",
+          "kind": "boss",
+          "title": "Derrote Tavakai, the Ngakuramakoi e abra o casulo",
+          "target": "g6_1"
+        },
+        {
+          "id": "a6-08",
+          "area": "g6_1",
           "kind": "quest",
-          "title": "Fale com os NPCs de The Glade",
-          "target": "p3_1"
+          "title": "Volte a The Hooded One e entre em Oriana's Dream",
+          "target": "g6_5"
         },
         {
-          "id": "i3-02",
-          "area": "p3_1",
-          "kind": "travel",
-          "title": "Atravesse Ashen Forest",
-          "target": "p3_2"
-        },
-        {
-          "id": "i3-03",
-          "area": "p3_2",
-          "kind": "travel",
-          "title": "Atravesse Kriar Village",
-          "target": "p3_3",
-          "notes": [
-            "Chefe da área: Lythara, the Wayward Spear."
-          ]
-        },
-        {
-          "id": "i3-04",
-          "area": "p3_3",
-          "kind": "travel",
-          "title": "Atravesse Glacial Tarn até Howling Caves",
-          "target": "p3_4",
-          "notes": [
-            "Chefe da área: Rakkar, the Frozen Talon."
-          ]
-        },
-        {
-          "id": "i3-05",
-          "area": "p3_4",
-          "kind": "travel",
-          "title": "Siga para Kriar Peaks",
-          "target": "p3_5",
-          "notes": [
-            "Chefe da área: The Abominable Yeti."
-          ]
-        },
-        {
-          "id": "i3-06",
-          "area": "p3_5",
-          "kind": "travel",
-          "title": "Atravesse Kriar Peaks até Etched Ravine",
-          "target": "p3_6"
-        },
-        {
-          "id": "i3-07",
-          "area": "p3_6",
-          "kind": "travel",
-          "title": "Siga para The Cuachic Vault",
-          "target": "p3_7",
-          "notes": [
-            "Chefe da área: Stormgore, the Guardian."
-          ]
-        },
-        {
-          "id": "i3-08",
-          "area": "p3_7",
+          "id": "a6-09",
+          "area": "g6_5",
           "kind": "boss",
-          "title": "Conclua The Cuachic Vault",
+          "title": "Derrote Oriana, the Fractured",
+          "target": "g6_6_1"
+        },
+        {
+          "id": "a6-10",
+          "area": "g6_6_1",
+          "kind": "travel",
+          "title": "Atravesse Domain of the Beast até Nexus of Nightmare",
+          "target": "g6_6_2"
+        },
+        {
+          "id": "a6-11",
+          "area": "g6_6_2",
+          "kind": "boss",
+          "title": "Derrote The Beast",
           "target": "g_endgame_town",
           "notes": [
-            "Chefe da área: Zolin and Zelina.",
-            "Fim do Interlúdio 3."
+            "Fale com Doryani e siga para The Ziggurat Refuge.",
+            "Fim da campanha."
           ]
         }
       ]

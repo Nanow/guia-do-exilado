@@ -426,7 +426,8 @@ pub fn ninja_url(league: &str, group: &str, details_id: &str) -> String {
     if group != "Currency" || details_id.is_empty() {
         return String::new();
     }
-    let liga: String = league.to_lowercase().split_whitespace().collect();
+    // A mesma regra da Economia: a hardcore tem o `hc` no fim ("HC Runes of Aldur" é `runesofaldurhc`).
+    let liga = crate::economy::ninja_league(league);
     format!("{NINJA_BASE}/{liga}/currency/{details_id}")
 }
 

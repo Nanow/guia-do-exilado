@@ -797,6 +797,9 @@ de madrugada, antes de a 1.0 abrir:
 - **Para reimportar depois:** o PoE2DB passou a mandar o `hover` de cada modificador comprimido (`?s=LZ4...`), e o
   `id_de` do `scripts/importar-craft-poe2db.py` precisa de ajuste antes. O material novo dos castelos (troca
   modificador que não serve por um fraturado) ainda não tinha nome nem página.
+  **Feito em 11/12/2026**, com a 1.0 no ar: o importador virou o comando `craft` do `gde-importar`, o id passou a ser
+  montado sem o `hover`, e os dados foram reimportados ([funcionalidades/craft.md](funcionalidades/craft.md), "Refazer
+  os dados"). O Flux também passou à regra da 1.0 (uma resistência ao acaso, sem repetir).
 
 **O que entrou:**
 

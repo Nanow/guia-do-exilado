@@ -88,7 +88,8 @@ pub struct ItemSet {
     pub id: u32,
     pub title: String,
     pub active: bool,
-    /// Na ordem do arquivo. Os slots de troca de arma (`Weapon 1 Swap`) ficam de fora.
+    /// Na ordem do arquivo. Os slots de troca de arma (`Weapon 1 Swap` e, da 0.25.0 do PoB2, `Weapon 1 Set 3`) ficam de
+    /// fora.
     pub slots: Vec<(String, u32)>,
 }
 
@@ -244,7 +245,8 @@ fn items_data(items: roxmltree::Node<'_, '_>) -> ItemsData {
                 .filter_map(|slot| {
                     let name = slot.attribute("name")?.trim();
                     let item: u32 = number(slot, "itemId").filter(|id| *id > 0)?;
-                    (!name.is_empty() && !name.to_ascii_lowercase().contains("swap")).then(|| (name.to_owned(), item))
+                    let swap = name.to_ascii_lowercase().contains("swap") || super::weapon_set_of(name).1 != 1;
+                    (!name.is_empty() && !swap).then(|| (name.to_owned(), item))
                 })
                 .collect();
             ItemSet { id, title: set.attribute("title").unwrap_or("").to_owned(), active: id == active, slots }

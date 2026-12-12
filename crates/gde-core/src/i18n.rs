@@ -339,13 +339,8 @@ impl Dictionary {
         text
     }
 
-    /// Nome do ato: 1–4 e 8+ são atos; 5, 6 e 7 são os interlúdios (Interlúdio 1, 2 e 3).
-    pub fn act_label(&self, act: u8, short: bool) -> String {
-        if (5..=7).contains(&act) {
-            let n = (act - 4).to_string();
-            let key = if short { "act.interludeShort" } else { "act.interlude" };
-            return self.tp(key, &[("n", &n)]);
-        }
+    /// Nome do ato: `Ato 3`. Até a 0.5 do jogo, 5, 6 e 7 eram os Interlúdios 1, 2 e 3; a 1.0 os trocou pelos Atos 5 e 6.
+    pub fn act_label(&self, act: u8) -> String {
         self.tp("act.short", &[("n", &act.to_string())])
     }
 
@@ -470,10 +465,11 @@ mod tests {
     }
 
     #[test]
-    fn interludios_sao_5_6_e_7() {
+    fn os_atos_5_e_6_sao_atos() {
         let pt = Dictionary::new(UiLang::PtBr);
-        assert_eq!(pt.act_label(3, false), pt.tp("act.short", &[("n", "3")]));
-        assert_eq!(pt.act_label(6, false), pt.tp("act.interlude", &[("n", "2")]));
+        assert_eq!(pt.act_label(3), pt.tp("act.short", &[("n", "3")]));
+        // Até a 0.5 do jogo, o 6 era o Interlúdio 2.
+        assert_eq!(pt.act_label(6), pt.tp("act.short", &[("n", "6")]));
     }
 
     #[test]

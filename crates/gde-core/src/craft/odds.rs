@@ -647,19 +647,20 @@ mod testes {
         assert!(junta >= maior - 0.02 && junta <= somadas + 0.02, "{maior} ≤ {junta} ≤ {somadas}");
     }
 
-    /// Marcar o Fire Damage da varinha conta só o Fire, não os outros quatro tipos da família.
+    /// Marcar o nível dos feitiços de Fogo da varinha conta só o de Fogo, não os outros cinco tipos da família (o nível
+    /// de todos os feitiços e o de cada outro elemento).
     #[test]
     fn o_alvo_e_o_tipo_e_nao_a_familia() {
         let data = class_data("Wands").expect("Wands.json tem de abrir");
         let item = novo(&data, 82);
         let todas = odds(&item, &data, moeda("transmute"), &[]).expect("serve");
         let da_familia: Vec<&FamilyOdds> =
-            todas.families.iter().filter(|tipo| tipo.fam == "WeaponDamageTypePrefix").collect();
-        assert_eq!(da_familia.len(), 5, "uma linha por tipo");
+            todas.families.iter().filter(|tipo| tipo.fam == "IncreaseSocketedGemLevel").collect();
+        assert_eq!(da_familia.len(), 6, "uma linha por tipo");
         let fogo = da_familia
             .iter()
             .find(|tipo| craft::generic_text(&tipo.best, craft::ModLang::En).contains("Fire"))
-            .expect("o Fire Damage está nas chances");
+            .expect("o nível dos feitiços de Fogo está nas chances");
         let alvo: HashSet<String> = [fogo.key.clone()].into();
         let (_, so_fogo) = odds_for_targets(&item, &data, moeda("transmute"), &[], &alvo).expect("serve");
         assert!((so_fogo - fogo.chance).abs() < 1e-12);

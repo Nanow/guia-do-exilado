@@ -1,7 +1,7 @@
 # Simulador de Craft (aba Craft)
 
 Estado: **aba própria do cabeçalho, sem o selo de BETA**, desde 02/12/2026 (antes ficava em Ferramentas → Craft (BETA)). Entrou
-na 0.6.0 (app em Electron, 30/11/2026, 13 classes de item) e foi portado para o app em Rust em 02/12/2026, já com 43 classes, o
+na 0.6.0 (app em Electron, 30/11/2026, 13 classes de item) e foi portado para o app em Rust em 02/12/2026, já com 43 classes (47 desde 11/12/2026, com as da 1.0 do jogo), o
 painel de chances e o gasto com cotação. A tela foi redesenhada no mesmo dia, pelo desenho que o autor aprovou no canvas
 "Craft — tela exclusiva". **Nada disto foi usado dentro do jogo.** Na tela, a bancada só foi vista pelos testes, pela captura do
 app em modo captura (`GDE_TAB=craft`) e pelas capturas do exemplo `craft` (`cargo run -p gde-ui --example craft -- <pasta>`,
@@ -500,7 +500,8 @@ prática** não foi conferido no jogo.
   gde-importar -- figuras` (a lista de itens do site de trade, com a figura do PoE2DB para o que ainda não tem; também só
   acrescenta).
 - As **figuras das bases** (no cartão do item, no máximo 128 × 152, sem aumentar as pequenas; a pedido do autor, 02/12/2026)
-  ficam em `assets/icons/bases/`: 435 WebP, as de todas as 43 classes, do `cdn.poe2db.tw`, baixadas pelo importador do Craft.
+  ficam em `assets/icons/bases/`: 551 WebP (435 até a 0.5 do jogo e 116 da 1.0), as de todas as 47 classes, do
+  `cdn.poe2db.tw`, baixadas pelo importador do Craft.
 
 ## Dados (`assets/data/craft/`)
 
@@ -519,22 +520,25 @@ prática** não foi conferido no jogo.
 - Os dados não guardam a versão do patch: o `index.json` só tem a fonte e a data da importação. As regras são as do patch
   0.5.x.
 
-### Refazer os dados: `scripts/importar-craft-poe2db.py`
+### Refazer os dados: `cargo run -p gde-importar -- craft`
 
-Python 3, só com a biblioteca padrão. Os outros dados do app se refazem pelo `gde-importar`
-([../ARQUITETURA.md](../ARQUITETURA.md), "Dados").
+O comando `craft` do `gde-importar` (`crates/gde-importar/src/craft.rs`), como os outros dados do app
+([../ARQUITETURA.md](../ARQUITETURA.md), "Dados"). Até 11/12/2026 era o `scripts/importar-craft-poe2db.py`, em Python.
 
 ```bash
-scripts/importar-craft-poe2db.py --cache <pasta fora do projeto>                # todas as classes da lista
-scripts/importar-craft-poe2db.py --cache <pasta fora do projeto> Gloves_str     # só algumas
-scripts/importar-craft-poe2db.py --so-indice                                    # só refaz o index.json
-scripts/importar-craft-poe2db.py --cache <pasta fora do projeto> --sem-imagens  # sem baixar as figuras das bases
+cargo run -p gde-importar -- craft                      # todas as classes da lista
+cargo run -p gde-importar -- craft Gloves_str Bows      # só algumas
+cargo run -p gde-importar -- craft --so-indice          # só refaz o index.json
+cargo run -p gde-importar -- craft --sem-imagens        # sem baixar as figuras das bases
+cargo run -p gde-importar -- craft --cache <pasta>      # onde guardar as páginas baixadas
+cargo run -p gde-importar -- craft --saida <pasta>      # grava numa pasta de teste, não em assets/
 ```
 
 O que ele faz:
 
-1. Para cada classe da lista `CLASSES` do script, pede `poe2db.tw/us/<Slug>` e `poe2db.tw/pt/<Slug>`, com 1,5 s de pausa entre
-   pedidos. As páginas ficam na pasta de `--cache` (obrigatória, fora do projeto) e não são pedidas de novo.
+1. Para cada classe da lista `CLASSES` do `craft.rs`, pede `poe2db.tw/us/<Slug>` e `poe2db.tw/pt/<Slug>`, com 1,5 s de pausa
+   antes de cada pedido. As páginas ficam na pasta de `--cache` (sem ela, numa pasta temporária do sistema; nunca dentro
+   do projeto) e não são pedidas de novo: para pedir de novo depois de um patch, apagar a pasta ou dar outra.
 2. Lê de cada página o JSON embutido `new ModsView({...})` (modificadores tier a tier, essências, profanados, soquetáveis e
    outras fontes) e a lista de bases, no HTML. Junta inglês e português pela posição, conferindo família e nível; a linha
    que não confere fica sem português. Acha as bases das maças (`OneHandMacesItem`), que o script em Node do app antigo não
@@ -544,17 +548,52 @@ O que ele faz:
    a importação é de uma classe só).
 4. Baixa para `assets/icons/bases/` a figura de base que ainda não existe: só do `cdn.poe2db.tw` e só se for WebP de verdade.
    Falha vira aviso.
-5. Uma classe que falha não para as outras; o script sai com erro no fim.
+5. Uma classe que falha (página que não existe, sem bases ou sem modificadores) não para as outras: aparece como
+   `ERRO <Slug>: ...`, o arquivo que já existia fica como estava e continua no índice, e o comando sai com erro no fim.
+6. No resumo de cada classe, diz quantos ids vieram do `Code` e quantos foram montados, e aponta as listas do `ModsView`
+   que têm linhas e o importador não lê (em 11/12/2026, a `bonded`).
 
-O script é o porte do importador em Node do app antigo (`git show 5968c5e:scripts/import-poe2db-craft.mjs`), com o mesmo
-formato de arquivo.
+O formato do arquivo é o do script em Python, campo a campo e na mesma ordem (ele já era o porte do importador em Node do
+app antigo, `git show 5968c5e:scripts/import-poe2db-craft.mjs`; as 13 classes que vieram de lá ainda têm o `lord` antes do
+`name` nos profanados, o que para o motor dá no mesmo). Só o **`id` de cada linha** mudou em 11/12/2026, porque o PoE2DB
+passou a mandar ofuscado o `hover` de onde ele saía (`?s=LZ4...`); o importador não tenta decodificá-lo. Os arquivos
+importados antes dessa data ainda trazem o id antigo (`Dexterity1`). A regra de agora:
+
+- a linha que traz `Code` (as das essências e das ligas, e as de algumas fontes) usa o `Code`: `Strength2`;
+- as outras ganham um id montado, `<lista>:<família>:<gen>:<nível>`: a `<lista>` não aparece nos modificadores normais e é
+  `Essence`, `Desecrated` ou o id da fonte (`corrupted`, `sacrifice`...) nas outras listas; a `<família>` é a primeira da
+  linha (`x` se não houver); o `<gen>` é o lado que a página dá (1 prefixo, 2 sufixo); o `<nível>` é o nível de item que
+  a linha pede. Ex.: `Intelligence:2:1`, `Essence:SpellSkillLevel:1:72`, `corrupted:IncreasedMana:5:1`;
+- o id é único no arquivo inteiro da classe: quando repete (dois modificadores da mesma família, do mesmo lado e do mesmo
+  nível), o segundo ganha `#2`, o terceiro `#3`, na ordem da página.
+
+**O peso provisório** (`crates/gde-importar/src/pesos.rs`, desde 11/12/2026). O peso de um modificador não vem nos
+arquivos do jogo: eles só dizem se o modificador pode sair em cada etiqueta de item. O PoE2DB publica o peso de verdade
+dos modificadores que já conhece (em texto, `"DropChance":"1000"`) e, para os que chegam num patch, só o "pode sair"
+(em número, `"DropChance":1`). Na 1.0 do jogo vieram assim o "more Spell Damage" da varinha, o nível de feitiço como
+prefixo, o crítico "increased" das armas e as classes novas inteiras: 799 dos 6.922 tiers. Gravados com peso 1, o Craft
+diria que quase nunca saem. O importador, só nas linhas de peso provisório dos modificadores normais:
+
+1. **Tira a linha que não é da classe.** A página lista também o modificador que só "pode sair" pela etiqueta `default`:
+   três tiers de Flammability Magnitude, Freeze Buildup e chance to Shock, sufixos de varinha e de cajado, apareciam em
+   bota, anel, arco e nas outras 39 classes. A linha fica se alguma etiqueta dela é da classe (a tabela está no
+   `pesos.rs`, por `kind`); com uma etiqueta desconhecida, fica.
+2. **Estima o peso** pelos dados de antes (os arquivos de `assets/data/craft/` na hora, ou os da pasta de `--pesos-de`):
+   o mesmo modificador no mesmo nível ou no nível mais perto, na mesma classe; a mesma família no mesmo nível (o
+   modificador trocado no lugar, como o crítico das armas); o mesmo em outras classes (o que as espadas têm igual às
+   maças); e, para a família que não existia, o peso típico dos modificadores daquele nível. A linha sai com
+   `"est":true`, e o resumo da importação conta quantas foram por cada caminho.
+
+Quando o PoE2DB publicar o peso de verdade, a importação seguinte grava esse e a marca some. A estimativa **não foi
+conferida com o jogo**: serve para comparar tiers e não deixar a chance em zero, não como número exato. O motor ainda
+não usa a marca `est` (a tela não avisa que a chance é estimada).
 
 ### Acrescentar uma classe
 
-1. Achar o slug da página da classe no PoE2DB (`poe2db.tw/us/<Slug>`) e pô-lo em `CLASSES` do script, com `group` (decide o
+1. Achar o slug da página da classe no PoE2DB (`poe2db.tw/us/<Slug>`) e pô-lo em `CLASSES` do `craft.rs`, com `group` (decide o
    osso: `jewellery` = Collarbone, `weapon` = Jawbone, o resto = Rib), `kind` (decide os encaixes) e `attr` quando a página
    é por atributo.
-2. Rodar o script só com ela: `scripts/importar-craft-poe2db.py --cache <pasta> <Slug>`.
+2. Rodar o comando só com ela: `cargo run -p gde-importar -- craft <Slug>`.
 3. Pôr a linha da classe em `CLASSES` de `crates/gde-core/src/craft/mod.rs` (o `include_str!`).
 4. Se o `kind` é novo, acrescentá-lo em `max_sockets` (`gde-core/src/craft/mod.rs`); sem isso, a classe fica sem encaixe.
 5. Conferir se o nome da classe está na seção `classes` do `assets/data/names-pt.json` (o `gde-importar nomes` refaz essa
@@ -611,7 +650,7 @@ Texto novo na tela tem de cumprir os testes dos dicionários: a mesma chave nos 
 | `crates/gde-ui/src/screens/craft/` | A tela: `mod.rs` (estado, cabeçalho, rodapé), `materials.rs`, `item_card.rs`, `pool.rs`, `odds.rs`, `history.rs` (a aba Histórico) |
 | `crates/gde-ui/src/app/` | O pedido das cotações (`craft_prices`, em `mod.rs`) e as teclas Esc e Ctrl+Z (`update.rs`) |
 | `crates/gde-ui/examples/craft.rs` | Capturas da bancada em PNG, sem janela e sem rede |
-| `scripts/importar-craft-poe2db.py` | O importador dos dados do Craft |
+| `crates/gde-importar/src/craft.rs` | O importador dos dados do Craft (`cargo run -p gde-importar -- craft`) |
 
 ## Ainda não existe (próximos passos)
 

@@ -168,7 +168,7 @@ fn act_row<'a>(
     let steps = dict.tp("acts.steps", &[("done", &act.done.to_string()), ("total", &act.total.to_string())]);
     let current = act.current;
     let face = row![
-        name(dict.act_label(act.act as u8, false), if current { tk::TITLE } else { tk::TEXT_2 }),
+        name(dict.act_label(act.act as u8), if current { tk::TITLE } else { tk::TEXT_2 }),
         column![ornaments::ingot(theme, pace, act.progress(), current), say(theme, steps, Fs::Xs, tk::MUTED)]
             .spacing(theme.px(2.0))
             .width(Length::Fill),

@@ -272,9 +272,8 @@
    "title": "+2 pontos passivos",
    "where": "Oriana's Dream",
    "area": "g6_5",
-   "how": "Derrote Oriana, the Fractured e use o Book of Specialisation.",
-   "value": 2,
-   "warn": "Visto só nos dados do jogo (PoE2DB): ainda não conferido jogando."
+   "how": "Derrote Oriana, the Fractured, no fim da área, e use o Book of Specialisation.",
+   "value": 2
   },
   {
    "act": 6,
@@ -282,9 +281,8 @@
    "title": "+2 pontos passivos",
    "where": "Nexus of Nightmare",
    "area": "g6_6_2",
-   "how": "Derrote The Beast e use o Book of Specialisation.",
-   "value": 2,
-   "warn": "Visto só nos dados do jogo (PoE2DB): ainda não conferido jogando."
+   "how": "Derrote The Beast e fale com Doryani em The Ziggurat Refuge: ele entrega o Book of Specialisation.",
+   "value": 2
   }
  ]
 }

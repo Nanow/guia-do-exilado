@@ -11,7 +11,8 @@ Nenhum código AutoHotkey foi copiado. Os arquivos `assets/data/areas.json` e
 `assets/data/gems.json` foram **derivados** dos dados do Exile-UI (comando
 `areas-e-gemas` do `gde-importar`; antes, `scripts/import-exileui-data.mjs`), e os padrões de modificadores de mapa em
 `assets/data/map-mods.json` foram derivados de `map-info 2.txt` (comando `mods-de-mapa`; antes,
-`scripts/import-map-mods.mjs`). Por isso, o aviso de copyright e a licença
+`scripts/import-map-mods.mjs`). A lista de mapas e chefes de `assets/data/atlas-maps.json` também vem dos dados do
+Exile-UI (os 17 mapas da 1.0 do jogo, da versão 1.67.1, em 13/12/2026). Por isso, o aviso de copyright e a licença
 dele são reproduzidos abaixo:
 
 ```
@@ -201,11 +202,11 @@ usados como referência visual nesta ferramenta de fã gratuita, como no Exile-U
 não os usa, e eles saíram do repositório com a pasta `public/` em 02/12/2026.
 Os demais ícones (ouro, livro, pontos de passiva etc.) foram desenhados para este projeto.
 
-Os ícones de moedas e materiais em `assets/icons/ninja/` (576 imagens: moedas, essências, presságios, runas,
+Os ícones de moedas e materiais em `assets/icons/ninja/` (601 imagens: moedas, essências, presságios, runas,
 núcleos d'alma, fragmentos...) e as três ligas em `assets/icons/misc/` também são arte do
 **Path of Exile 2 © Grinding Gear Games**. Os de `ninja/` foram baixados das listas de preço do
 [poe.ninja](https://poe.ninja/poe2) em 30/11/2026, pelo `import-icons.mjs` do app em Electron (hoje, o comando `icones`
-do `gde-importar`), e vão embutidos no
+do `gde-importar`, que em 13/12/2026 trouxe 25, de itens da 1.0 do jogo), e vão embutidos no
 programa para as abas Economia e Guias aparecerem sem pedir imagem à internet.
 
 As figuras das bases de equipamento em `assets/icons/bases/` (551 imagens, as das 47 classes da bancada de Craft)
@@ -234,7 +235,10 @@ são arte oficial do **Path of Exile 2 © Grinding Gear Games** (as "BaseClassIl
 
 ## Guia da campanha
 
-`assets/data/guide.json` foi **escrito do zero** para este projeto. O guia padrão
+`assets/data/guide.json` foi **escrito do zero** para este projeto. Nos Atos 5 e 6 (a 1.0 do jogo), a ordem das áreas,
+os pontos opcionais e o que cada um dá foram conferidos, em 13/12/2026, com a rota que o Exile-UI 1.67.1 traz e com
+as páginas do [poe2db](https://poe2db.tw/); o texto, nos dois idiomas, é próprio, e nenhuma frase da rota foi copiada
+nem traduzida. Nos Atos 1 a 4, o guia padrão
 do Exile-UI não foi usado: o README dele informa que o guia deriva do
 [exile-leveling](https://github.com/HeartofPhos/exile-leveling), e há indicação de
 que a versão de PoE2 deriva do guia de u/xebtria. Contribuições ao guia precisam ser

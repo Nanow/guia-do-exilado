@@ -1456,6 +1456,7 @@ craft.src.genesis_minion = Árvore Gênese (liga): modificadores de lacaios que 
 craft.src.genesis_caster = Árvore Gênese (liga): modificadores de feitiço que a Árvore pode dar.
 craft.src.corrupted = Implícitos que a Vaal Orb pode dar ao corromper o item.
 craft.src.sacrifice = Implícitos aprimorados pelas Orbs of Sacrifice (Kopec, Kamasa, Yaomac, Yugul) em item corrompido.
+craft.src.bloodmark = Liga: o que um Bloodvial põe no lugar de um sufixo à sua escolha (Eldra em armadura, Komaki em arma, Rithva em amuleto ou anel, Sevira em amuleto ou cinto).
 craft.tierName.corrupted = Corrompida
 craft.desc.alloy = Num raro, troca 1 modificador ao acaso por este:
 craft.desc.altered = Profana um anel, amuleto ou cinto raro, com chance de modificadores Otherworldly na revelação.

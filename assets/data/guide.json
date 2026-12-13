@@ -990,7 +990,15 @@
           "title": "Atravesse Oriath Harbour e derrote Odyg, the Watch Sergeant",
           "target": "g5_town",
           "notes": [
-            "Solte o homem preso no caminho: é Cedrus, que leva você até The Hideaway."
+            "Solte o homem preso no caminho: é Cedrus, que leva você até The Hideaway.",
+            "Odyg fica na beira da água."
+          ],
+          "optionals": [
+            {
+              "text": "Baú do navio (The Fair Marylene): a chave fica em The Admiral",
+              "en": "Ship chest (The Fair Marylene): the key is at The Admiral",
+              "items": "Jewels"
+            }
           ]
         },
         {
@@ -1010,7 +1018,14 @@
           "title": "Atravesse Slums of Theopolis até The Cisterns",
           "target": "g5_3_1",
           "notes": [
-            "Chefe da área: Ursea, Matron of the Slumborn."
+            "O orfanato e a entrada de The Cisterns ficam na borda da área."
+          ],
+          "optionals": [
+            {
+              "text": "Ursea, Matron of the Slumborn (no orfanato)",
+              "en": "Ursea, Matron of the Slumborn (in the orphanage)",
+              "items": "Greater Jeweller's Orb"
+            }
           ]
         },
         {
@@ -1019,15 +1034,18 @@
           "kind": "boss",
           "title": "Derrote The Vermin Lord e siga para Plaza of Patrons",
           "target": "g5_5",
+          "notes": [
+            "A roda d'água fica no meio da área; The Vermin Lord, no fundo, junto da saída."
+          ],
           "optionals": [
             {
-              "text": "Roda d'água parada: ache o que a trava e volte a Elwynian",
+              "text": "Roda d'água parada (Waterwheel): limpe os ninhos que a travam e volte a Elwynian",
               "reward": {
                 "quest": "Restoring the Supply",
                 "items": "Mysterious Vial",
                 "from": "Elwynian"
               },
-              "en": "Stopped waterwheel: find what blocks it and return to Elwynian"
+              "en": "Stopped waterwheel (Waterwheel): clear the nests jamming it and return to Elwynian"
             }
           ]
         },
@@ -1038,7 +1056,48 @@
           "title": "Atravesse Plaza of Patrons até Eternal Pantheon",
           "target": "g5_7",
           "notes": [
-            "Chefe da área: The Profane Colossus."
+            "Chefe da área: The Profane Colossus.",
+            "Siga as estátuas. No caminho, entre e saia de The Grand Arena só para ativar o waypoint: Thrax fica para depois.",
+            "Se limpou a roda d'água, o waypoint daqui leva à cidade: Elwynian entrega o Mysterious Vial."
+          ]
+        },
+        {
+          "id": "a5-06",
+          "area": "g5_7",
+          "kind": "quest",
+          "title": "Ache o templo, chame Cedrus e The Hooded One e fale com Innocence",
+          "target": "g5_8_1",
+          "notes": [
+            "Chefe da área: Phanos, Last Disciple of Auria.",
+            "O portão do templo fica na borda da área."
+          ],
+          "optionals": [
+            {
+              "text": "Enigma das estátuas (Ring of Statues)",
+              "en": "Statue puzzle (Ring of Statues)",
+              "items": "Jewellery"
+            }
+          ]
+        },
+        {
+          "id": "a5-07",
+          "area": "g5_8_1",
+          "kind": "travel",
+          "title": "Atravesse The Hallowed Tombs até Gardens of Cecilia",
+          "target": "g5_9",
+          "notes": [
+            "Chefe da área: Caelus, Blighted Knight.",
+            "A área tem duas saídas, Blighted Crypt e Gardens of Cecilia: ative o waypoint das duas. Blighted Crypt fica para depois."
+          ]
+        },
+        {
+          "id": "a5-08",
+          "area": "g5_9",
+          "kind": "travel",
+          "title": "Atravesse Gardens of Cecilia até Fallen Estates",
+          "target": "g5_10",
+          "notes": [
+            "Antes de atravessar, vale ir pelo waypoint a The Grand Arena: derrote Thrax, volte à cidade por portal para falar com Cedrus e retorne para cá pelo waypoint."
           ],
           "optionals": [
             {
@@ -1050,27 +1109,38 @@
               },
               "en": "Thrax, Cyclops of Trarthus (The Grand Arena)",
               "area": "g5_6"
+            },
+            {
+              "text": "Tabuleiro de xadrez (Unfinished Match)",
+              "en": "Chess board (Unfinished Match)",
+              "items": "Greater Body Rune, Greater Mind Rune"
+            },
+            {
+              "text": "Anatolia, the Dawn Artist",
+              "en": "Anatolia, the Dawn Artist",
+              "items": "Ring"
             }
           ]
         },
         {
-          "id": "a5-06",
-          "area": "g5_7",
+          "id": "a5-09",
+          "area": "g5_10",
           "kind": "quest",
-          "title": "Ache o templo, chame Cedrus e The Hooded One e fale com Innocence",
-          "target": "g5_8_1",
+          "title": "Chegue ao portão, chame Cedrus e Elwynian e entre em Estate of the High Templar",
+          "target": "g5_11",
           "notes": [
-            "Chefe da área: Phanos, Last Disciple of Auria."
+            "Den of Pleasure também abre por aqui, mas é área de nível mais alto: fica para The Undercroft."
           ]
         },
         {
-          "id": "a5-07",
-          "area": "g5_8_1",
-          "kind": "travel",
-          "title": "Atravesse The Hallowed Tombs até Gardens of Cecilia",
-          "target": "g5_9",
+          "id": "a5-10",
+          "area": "g5_11",
+          "kind": "boss",
+          "title": "Ache os 4 bustos, ponha-os nos pedestais e derrote Siro, the Tortured Beast",
+          "target": "g5_12",
           "notes": [
-            "Chefe da área: Caelus, Blighted Knight."
+            "Dois bustos por andar; pedestais na sala de jantar.",
+            "Blighted Crypt: vá e volte pelo waypoint."
           ],
           "optionals": [
             {
@@ -1082,42 +1152,17 @@
               },
               "en": "Heart of the Blight (Blighted Crypt)",
               "area": "g5_8_2"
-            }
-          ]
-        },
-        {
-          "id": "a5-08",
-          "area": "g5_9",
-          "kind": "travel",
-          "title": "Atravesse Gardens of Cecilia até Fallen Estates",
-          "target": "g5_10"
-        },
-        {
-          "id": "a5-09",
-          "area": "g5_10",
-          "kind": "quest",
-          "title": "Chegue ao portão, chame Cedrus e Elwynian e entre em Estate of the High Templar",
-          "target": "g5_11",
-          "optionals": [
+            },
             {
-              "text": "Armando, the Showman (Den of Pleasure)",
-              "reward": {
-                "quest": "Pleasure and Pain",
-                "items": "Book of Specialisation, Rogue's Marker"
-              },
-              "en": "Armando, the Showman (Den of Pleasure)",
-              "area": "g5_4"
+              "text": "Gemling Apparatus (primeiro andar)",
+              "en": "Gemling Apparatus (first floor)",
+              "items": "Gemcutter's Prism"
+            },
+            {
+              "text": "Exhibit of Wealth",
+              "en": "Exhibit of Wealth",
+              "items": "Regal Orb, Exalted Orb, Orb of Alchemy"
             }
-          ]
-        },
-        {
-          "id": "a5-10",
-          "area": "g5_11",
-          "kind": "boss",
-          "title": "Ache os 4 bustos, ponha-os nos pedestais e derrote Siro, the Tortured Beast",
-          "target": "g5_12",
-          "notes": [
-            "Elwynian espera na sala de jantar: os pedestais ficam lá."
           ]
         },
         {
@@ -1127,7 +1172,28 @@
           "title": "Atravesse The Undercroft até Cradle of the Nine",
           "target": "g5_13",
           "notes": [
-            "O homem perturbado daqui dá pistas do Blighted Crypt, do Den of Pleasure e de um tesouro em The Cisterns."
+            "O painel perto da entrada leva a Den of Pleasure: derrote Armando e volte."
+          ],
+          "optionals": [
+            {
+              "text": "Armando, the Showman (Den of Pleasure)",
+              "reward": {
+                "quest": "Pleasure and Pain",
+                "items": "Book of Specialisation, Rogue's Marker"
+              },
+              "en": "Armando, the Showman (Den of Pleasure)",
+              "area": "g5_4"
+            },
+            {
+              "text": "Shuddering Pit",
+              "en": "Shuddering Pit",
+              "items": "Uncut Support Gem"
+            },
+            {
+              "text": "Makeshift Prison: Rafe conta de um tesouro em The Cisterns",
+              "en": "Makeshift Prison: Rafe tells of a treasure in The Cisterns",
+              "items": "Uncut Spirit Gem"
+            }
           ]
         },
         {
@@ -1145,14 +1211,28 @@
           "area": "g5_14",
           "kind": "boss",
           "title": "Derrote Nero, Pontifex of Utopia",
-          "target": "g5_15"
+          "target": "g5_15",
+          "optionals": [
+            {
+              "text": "Doações esquecidas (Forgotten Tithings)",
+              "en": "Forgotten donations (Forgotten Tithings)",
+              "items": "Currency"
+            }
+          ]
         },
         {
           "id": "a5-14",
           "area": "g5_15",
           "kind": "boss",
           "title": "Derrote Magnus, Gavel of the Saviour e abra o portão do mar",
-          "target": "g5_16"
+          "target": "g5_16",
+          "optionals": [
+            {
+              "text": "Os três sinos (Tolling Bells)",
+              "en": "The three bells (Tolling Bells)",
+              "items": "Orb of Chance, Orb of Alchemy, Greater Regal Orb"
+            }
+          ]
         },
         {
           "id": "a5-15",
@@ -1161,7 +1241,14 @@
           "title": "Derrote Lumerius, the Saviour",
           "target": "g6_town",
           "notes": [
+            "Lumerius fica no fim da área.",
             "Fim do Ato 5."
+          ],
+          "optionals": [
+            {
+              "text": "Três salas com saque (Twilight Bureaus)",
+              "en": "Three rooms with loot (Twilight Bureaus)"
+            }
           ]
         }
       ]
@@ -1175,7 +1262,10 @@
           "area": "g6_town",
           "kind": "quest",
           "title": "Fale com The Hooded One e entre em Corrupted Expanse",
-          "target": "g6_1"
+          "target": "g6_1",
+          "notes": [
+            "O saque de Lumerius espera aqui: pegue antes de seguir."
+          ]
         },
         {
           "id": "a6-02",
@@ -1192,7 +1282,13 @@
           "area": "g6_2",
           "kind": "boss",
           "title": "Derrote Asala, the Divine Sekhema e abra o casulo",
-          "target": "g6_1"
+          "target": "g6_1",
+          "optionals": [
+            {
+              "text": "Kaladi, the Water Priestess (Serene Interloper): vende itens",
+              "en": "Kaladi, the Water Priestess (Serene Interloper): sells items"
+            }
+          ]
         },
         {
           "id": "a6-04",
@@ -1234,14 +1330,30 @@
           "area": "g6_5",
           "kind": "boss",
           "title": "Derrote Oriana, the Fractured",
-          "target": "g6_6_1"
+          "target": "g6_6_1",
+          "notes": [
+            "Oriana fica no fim da área."
+          ],
+          "rewards": [
+            {
+              "quest": "The Edge of Oblivion",
+              "items": "Book of Specialisation"
+            }
+          ]
         },
         {
           "id": "a6-10",
           "area": "g6_6_1",
           "kind": "travel",
           "title": "Atravesse Domain of the Beast até Nexus of Nightmare",
-          "target": "g6_6_2"
+          "target": "g6_6_2",
+          "optionals": [
+            {
+              "text": "Dois cristais de essência no caminho (Essences)",
+              "en": "Two essence crystals on the way (Essences)",
+              "items": "Essences"
+            }
+          ]
         },
         {
           "id": "a6-11",
@@ -1250,8 +1362,21 @@
           "title": "Derrote The Beast",
           "target": "g_endgame_town",
           "notes": [
-            "Fale com Doryani e siga para The Ziggurat Refuge.",
+            "Fale com Doryani e siga para The Ziggurat Refuge: lá ele entrega o livro.",
             "Fim da campanha."
+          ],
+          "optionals": [
+            {
+              "text": "Dois cofres logo depois do começo (Strongboxes)",
+              "en": "Two strongboxes just past the start (Strongboxes)"
+            }
+          ],
+          "rewards": [
+            {
+              "quest": "The Edge of Oblivion",
+              "items": "Book of Specialisation",
+              "from": "Doryani"
+            }
           ]
         }
       ]

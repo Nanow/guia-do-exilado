@@ -33,6 +33,8 @@ pub const KINDS: &[Kind] = &[
     Kind { id: "Expedition", slug: "expedition" },
     Kind { id: "Delirium", slug: "delirium" },
     Kind { id: "Breach", slug: "breach" },
+    Kind { id: "Verisium", slug: "verisium" },
+    Kind { id: "Forgemarks", slug: "forgemarks-and-bloodmarks" },
 ];
 
 /// A categoria das moedas: sempre carregada, porque dá as cotações rápidas e o conversor.

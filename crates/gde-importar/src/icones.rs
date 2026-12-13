@@ -11,7 +11,7 @@
 //!
 //! **Diferença de propósito:** o script antigo refazia o mapa só com o que o poe.ninja lista naquele dia, e item sem
 //! negociação na liga (dezenas de runas e líquidos, em 02/12/2026) perdia o ícone, com a figura ainda na pasta. Aqui o
-//! mapa de antes fica, e o do poe.ninja entra por cima.
+//! mapa de antes fica, e do poe.ninja entra só o nome que ainda não tem figura na pasta.
 
 use std::collections::VecDeque;
 use std::fs;
@@ -23,7 +23,7 @@ use serde_json::{json, Map, Value};
 use crate::base::{codificar_url, gravar_json, hoje, ler_json, pausa, Http, Pastas, Recuo, Resultado};
 
 /// As listas do poe.ninja que têm figura de item.
-const TIPOS: [&str; 13] = [
+const TIPOS: [&str; 15] = [
     "Currency",
     "Fragments",
     "Runes",
@@ -37,9 +37,12 @@ const TIPOS: [&str; 13] = [
     "Expedition",
     "Delirium",
     "Breach",
+    "Verisium",
+    "Forgemarks",
 ];
 
-/// As ligas (alloys), que o poe.ninja não lista: figuras do PoE2DB.
+/// As três ligas (alloys) que entraram quando o poe.ninja ainda não as listava: figuras do PoE2DB. Hoje ele lista as
+/// ligas no tipo `Verisium`, e estas três continuam com a figura que já estava no app.
 const LIGAS: [(&str, &str); 3] =
     [("expansive alloy", "StandardVerisium"), ("cyclonic alloy", "ImbuedVerisium"), ("sovereign alloy", "Alloy1")];
 
@@ -84,13 +87,23 @@ pub fn importar(pastas: &Pastas, http: &Http) -> Resultado<()> {
                     if figura.is_empty() {
                         continue;
                     }
+                    // Nome que já tem figura na pasta fica com ela: o item que mudou de lista ou de id no poe.ninja, e o
+                    // que já tinha a figura do PoE2DB, ganhariam outra igual (em 13/12/2026 seriam 90 repetidas).
+                    let chave = nome.to_lowercase();
+                    if nomes.get(&chave).and_then(Value::as_str).is_some_and(|atual| ja_existe(pastas, atual)) {
+                        continue;
+                    }
                     let id = match &item["id"] {
                         Value::String(s) => s.clone(),
                         outro => outro.to_string(),
                     };
+                    let Some(url) = endereco_da_figura(figura) else {
+                        println!("AVISO {tipo}: a figura de {nome} está em outro servidor e não foi pedida");
+                        continue;
+                    };
                     let arquivo = nome_de_arquivo(tipo, &id);
-                    nomes.insert(nome.to_lowercase(), Value::from(format!("icons/ninja/{arquivo}")));
-                    tarefas.push_back(Tarefa { url: format!("https://web.poecdn.com{figura}"), arquivo });
+                    nomes.insert(chave, Value::from(format!("icons/ninja/{arquivo}")));
+                    tarefas.push_back(Tarefa { url, arquivo });
                 }
                 println!("{tipo} {}", itens.len());
             }
@@ -155,6 +168,19 @@ pub fn importar(pastas: &Pastas, http: &Http) -> Resultado<()> {
     Ok(())
 }
 
+/// Os servidores de onde o importador baixa figura: o de imagens do jogo e o do poe.ninja.
+const SERVIDORES_DE_FIGURA: [&str; 2] = ["https://web.poecdn.com/", "https://assets.poe.ninja/"];
+
+/// O endereço da figura: até 12/2026 o poe.ninja mandava só o caminho, no servidor de imagens do jogo; desde a 1.0 do
+/// jogo manda o endereço inteiro, no servidor dele (`https://assets.poe.ninja/...webp`). Endereço de outro servidor
+/// não é pedido (`None`): o importador não segue o que a resposta mandar.
+fn endereco_da_figura(figura: &str) -> Option<String> {
+    if figura.starts_with('/') && !figura.starts_with("//") {
+        return Some(format!("https://web.poecdn.com{figura}"));
+    }
+    SERVIDORES_DE_FIGURA.iter().any(|servidor| figura.starts_with(servidor)).then(|| figura.to_owned())
+}
+
 /// `currency-alch.webp`: o tipo em minúscula, o id do poe.ninja, e só letras minúsculas, números, `.`, `_` e `-`.
 fn nome_de_arquivo(tipo: &str, id: &str) -> String {
     format!("{}-{id}.webp", tipo.to_lowercase())
@@ -168,9 +194,15 @@ pub(crate) fn ja_existe(pastas: &Pastas, relativo: &str) -> bool {
     fs::metadata(pastas.ler(relativo)).is_ok_and(|m| m.len() >= 100)
 }
 
-/// A figura baixada (PNG, ou o que o `image` abrir) em WebP sem perda. As do poe.ninja são RGBA de 8 bits, então
-/// passar por `to_rgba8` não muda nenhum pixel.
+/// A figura baixada (PNG, ou o que o `image` abrir) em WebP sem perda. As do poe.ninja em PNG são RGBA de 8 bits, então
+/// passar por `to_rgba8` não muda nenhum pixel. A que já chega em WebP fica como veio: regravar sem perda uma figura
+/// comprimida com perda só a deixaria maior.
 fn para_webp(bytes: &[u8]) -> Resultado<Vec<u8>> {
+    if ja_e_webp(bytes) {
+        // Conferida mesmo assim: arquivo cortado ou página de erro não entra na pasta.
+        image::load_from_memory(bytes)?;
+        return Ok(bytes.to_vec());
+    }
     let figura = image::load_from_memory(bytes)?.to_rgba8();
     let mut webp = Vec::new();
     image::codecs::webp::WebPEncoder::new_lossless(&mut webp).encode(
@@ -180,6 +212,11 @@ fn para_webp(bytes: &[u8]) -> Resultado<Vec<u8>> {
         image::ExtendedColorType::Rgba8,
     )?;
     Ok(webp)
+}
+
+/// O cabeçalho de um WebP: `RIFF`, o tamanho e `WEBP`.
+fn ja_e_webp(bytes: &[u8]) -> bool {
+    bytes.len() > 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP"
 }
 
 pub(crate) fn gravar(pastas: &Pastas, relativo: &str, bytes: &[u8]) -> Resultado<()> {
@@ -194,6 +231,30 @@ pub(crate) fn gravar(pastas: &Pastas, relativo: &str, bytes: &[u8]) -> Resultado
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn o_endereco_da_figura_vale_inteiro_ou_so_o_caminho() {
+        assert_eq!(
+            endereco_da_figura("https://assets.poe.ninja/poe2/items/stackablecurrency/crimsoniron.webp").as_deref(),
+            Some("https://assets.poe.ninja/poe2/items/stackablecurrency/crimsoniron.webp")
+        );
+        assert_eq!(
+            endereco_da_figura("/gen/image/abc/alch.png").as_deref(),
+            Some("https://web.poecdn.com/gen/image/abc/alch.png")
+        );
+        // Outro servidor, outro protocolo ou endereço sem servidor: não é pedido.
+        assert_eq!(endereco_da_figura("https://exemplo.invalid/a.webp"), None);
+        assert_eq!(endereco_da_figura("https://assets.poe.ninja.exemplo.invalid/a.webp"), None);
+        assert_eq!(endereco_da_figura("http://assets.poe.ninja/a.webp"), None);
+        assert_eq!(endereco_da_figura("//exemplo.invalid/a.webp"), None);
+    }
+
+    #[test]
+    fn figura_que_ja_e_webp_e_reconhecida_pelo_cabecalho() {
+        assert!(ja_e_webp(b"RIFF\x1a\0\0\0WEBPVP8 \x0e\0\0\0"));
+        assert!(!ja_e_webp(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"));
+        assert!(!ja_e_webp(b"RIFF"));
+    }
 
     #[test]
     fn nomes_de_arquivo_como_os_de_hoje() {

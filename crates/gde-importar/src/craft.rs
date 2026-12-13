@@ -15,7 +15,8 @@
 //! Cada página de classe do PoE2DB (ex.: `/us/Bows`) traz um objeto JSON `new ModsView({...})` com os modificadores
 //! (tier a tier: nível, peso, família, texto com faixas), as essências, os profanados, os soquetáveis e as outras
 //! fontes, e a lista de bases em HTML. A página em português (`/pt/Bows`) dá os textos traduzidos: as linhas são
-//! pareadas pela posição e conferidas pelo nível e pela família, e a que não confere fica sem português. As páginas
+//! pareadas pela posição e conferidas pelo nível e pela família; a que não confere é procurada pela família, pelo lado,
+//! pelo nível e pelos números do texto (ver [`parear`]), e só a que não for achada fica sem português. As páginas
 //! ficam guardadas na pasta de `--cache` (sem ela, numa pasta temporária do sistema; nunca dentro do projeto) e há
 //! uma pausa de 1,5 s antes de cada pedido à rede. Fonte creditada no app e no NOTICE.md: PoE2DB (poe2db.tw). Os pesos
 //! são os do arquivo do jogo que o site publica.
@@ -55,7 +56,7 @@
 //! pelos dados de antes e a marca `"est":true`: as regras e o porquê estão em [`crate::pesos`]. Os dados de antes são
 //! os arquivos de `assets/data/craft/` como estão na hora (ou os da pasta de `--pesos-de`).
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -157,7 +158,7 @@ const CLASSES: [Classe; 47] = [
 ];
 
 /// As outras fontes de modificador: a lista do `ModsView` e o id que ela ganha no arquivo.
-const FONTES: [(&str, &str); 11] = [
+const FONTES: [(&str, &str); 12] = [
     ("soul", "soul"),
     ("destruction", "destruction"),
     ("chronomancy", "chronomancy"),
@@ -169,6 +170,8 @@ const FONTES: [(&str, &str); 11] = [
     ("breach_caster", "genesis_caster"),
     ("corrupted", "corrupted"),
     ("corruption_upgrade", "sacrifice"),
+    // Os Bloodmarks da 1.0 do jogo, que um Bloodvial põe no lugar de um sufixo (a lista chegou ao site em 13/12/2026).
+    ("bloodmark", "bloodmark"),
 ];
 
 /// As listas do `ModsView` que viram `mods`, `essences`/`alloys`, `desecrated` e `sockets` (as das fontes estão em
@@ -395,7 +398,10 @@ fn importar_classe(
 ) -> Resultado<String> {
     let us = pagina(cache, http, "us", classe.slug)?;
     let pt = pagina(cache, http, "pt", classe.slug)?;
-    let montada = montar(classe, &us, &pt, nomes, pesos)?;
+    let mut montada = montar(classe, &us, &pt, nomes, pesos)?;
+    // O arquivo de antes (o da `--saida`, se já houver, ou o de `assets/`), lido antes de ser trocado.
+    let de_antes = pastas.ler(&format!("{PASTA}/{}.json", classe.slug));
+    let sem_texto = if de_antes.exists() { textos_de_antes(&mut montada.dados, &ler_json(&de_antes)?) } else { 0 };
     let mut baixadas = 0;
     if com_figuras {
         for figura in &montada.figuras {
@@ -403,7 +409,40 @@ fn importar_classe(
         }
     }
     gravar_compacto(&pastas.gravar(&format!("{PASTA}/{}.json", classe.slug)), &montada.dados)?;
-    Ok(montada.resumo(baixadas))
+    let mut resumo = montada.resumo(baixadas);
+    if sem_texto > 0 {
+        resumo.push_str(&format!("\n  sem texto em inglês na página, ficou o do arquivo de antes: {sem_texto}"));
+    }
+    Ok(resumo)
+}
+
+/// A linha que a página em inglês manda sem texto fica com o texto em inglês do arquivo de antes, achado pelo id, e a
+/// função diz quantas foram. Visto em 13/12/2026: um modificador das luvas (`MarksmanInfluenceMarkSkillLevels2`) veio
+/// com o texto vazio na página em inglês e inteiro na página em português, e importar assim apagaria o inglês dele.
+fn textos_de_antes(dados: &mut DadosDaClasse, antes: &Value) -> usize {
+    let mut de_antes: BTreeMap<&str, &str> = BTreeMap::new();
+    let das_fontes = antes["sources"].as_array().into_iter().flatten().flat_map(|fonte| fonte["rows"].as_array());
+    let das_listas = ["mods", "essences", "alloys", "desecrated"].into_iter().filter_map(|lista| antes[lista].as_array());
+    for linha in das_listas.chain(das_fontes).flatten() {
+        if let (Some(id), Some(texto)) = (linha["id"].as_str(), linha["en"].as_str().filter(|texto| !texto.is_empty())) {
+            de_antes.insert(id, texto);
+        }
+    }
+    let linhas = dados
+        .mods
+        .iter_mut()
+        .chain(&mut dados.essences)
+        .chain(&mut dados.alloys)
+        .chain(&mut dados.desecrated)
+        .chain(dados.sources.iter_mut().flat_map(|fonte| &mut fonte.rows));
+    let mut quantas = 0;
+    for linha in linhas.filter(|linha| linha.en.is_empty()) {
+        if let Some(texto) = de_antes.get(linha.id.as_str()) {
+            linha.en = (*texto).to_owned();
+            quantas += 1;
+        }
+    }
+    quantas
 }
 
 /// O JSON numa linha só, sem espaços e sem quebra no fim, com os acentos como são: o formato dos arquivos do Craft.
@@ -852,8 +891,52 @@ fn linha_mod(linha: &Value, pt: Option<&Value>, origem: Origem, ids: &mut Ids, n
     }
 }
 
-/// Une as listas em inglês e em português: mesma ordem, e a linha em português só vale se o nível e a família forem os
-/// mesmos. O filtro olha a linha em inglês e vem depois do pareamento (a posição é a da página).
+/// Os números do texto de uma linha (`+(5—8) to Strength` → `5,8`): são os mesmos nos dois idiomas.
+fn numeros_do_texto(linha: &Value) -> String {
+    static NUMERO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\d+").expect("padrão fixo"));
+    let texto = texto_de(linha.get("str"));
+    NUMERO.find_iter(&texto).map(|achado| achado.as_str()).collect::<Vec<_>>().join(",")
+}
+
+/// O que identifica uma linha nas duas páginas quando a posição não serve: a família, o lado (prefixo ou sufixo), o
+/// nível e os números do texto.
+fn chave_da_linha(linha: &Value) -> String {
+    let campo = |nome: &str| linha.get(nome).map(Value::to_string).unwrap_or_default();
+    format!("{}|{}|{}|{}", campo("ModFamilyList"), campo("ModGenerationTypeID"), campo("Level"), numeros_do_texto(linha))
+}
+
+/// Para cada linha em inglês, a linha em português dela (ou nenhuma).
+///
+/// Primeiro a da mesma posição, se o nível e a família forem os mesmos: é a regra de sempre, e com as duas páginas no
+/// passo é a única que age. Depois, para a linha que ficou sem par, a primeira linha em português ainda livre com a
+/// mesma [`chave_da_linha`]. Isso existe porque as páginas saem do passo: em 12 e 13/12/2026 a página em português de
+/// cada classe tinha nove linhas a mais no meio dos modificadores normais (linhas provisórias que a página em inglês
+/// já tinha tirado), e pela posição todas as linhas dali para a frente perdiam o português (umas 250 no total).
+fn parear<'a>(en: &[Value], pt: &'a [Value]) -> Vec<Option<&'a Value>> {
+    let confere = |linha: &Value, traduzida: &Value| {
+        traduzida.get("Level") == linha.get("Level") && traduzida.get("ModFamilyList") == linha.get("ModFamilyList")
+    };
+    let mut pares: Vec<Option<usize>> =
+        en.iter().enumerate().map(|(i, linha)| pt.get(i).filter(|traduzida| confere(linha, traduzida)).map(|_| i)).collect();
+    if pares.iter().any(Option::is_none) {
+        let usadas: HashSet<usize> = pares.iter().flatten().copied().collect();
+        let mut livres: BTreeMap<String, VecDeque<usize>> = BTreeMap::new();
+        for (i, traduzida) in pt.iter().enumerate() {
+            if !usadas.contains(&i) {
+                livres.entry(chave_da_linha(traduzida)).or_default().push_back(i);
+            }
+        }
+        for (par, linha) in pares.iter_mut().zip(en) {
+            if par.is_none() {
+                *par = livres.get_mut(&chave_da_linha(linha)).and_then(VecDeque::pop_front);
+            }
+        }
+    }
+    pares.into_iter().map(|par| par.and_then(|i| pt.get(i))).collect()
+}
+
+/// Une as listas em inglês e em português, pareadas por [`parear`]. O filtro olha a linha em inglês e vem depois do
+/// pareamento (a posição é a da página).
 fn juntar(
     en: &[Value],
     pt: &[Value],
@@ -863,13 +946,10 @@ fn juntar(
     nomes: &mut NomesDasEtiquetas,
 ) -> Vec<Linha> {
     let mut linhas = Vec::new();
-    for (i, linha) in en.iter().enumerate() {
+    for (linha, traduzida) in en.iter().zip(parear(en, pt)) {
         if filtro.is_some_and(|filtro| !filtro(linha)) {
             continue;
         }
-        let traduzida = pt.get(i).filter(|traduzida| {
-            traduzida.get("Level") == linha.get("Level") && traduzida.get("ModFamilyList") == linha.get("ModFamilyList")
-        });
         linhas.push(linha_mod(linha, traduzida, origem, ids, nomes));
     }
     linhas
@@ -919,7 +999,10 @@ fn fontes(en: &Value, pt: &Value, ids: &mut Ids, nomes: &mut NomesDasEtiquetas) 
             let traduzida = traduzidas.get(i).filter(|traduzida| traduzida.get("Level") == linha.get("Level"));
             rows.push(linha_mod(linha, traduzida, Origem::Fonte(id), ids, nomes));
         }
-        let title = Bilingue { en: titulo_da_fonte(en, chave, id), pt: titulo_da_fonte(pt, chave, id) };
+        // A página em português que ainda não tem a lista não tem o título dela: vale o da página em inglês.
+        let titulo = titulo_da_fonte(en, chave, id);
+        let traduzido = if traduzidas.is_empty() { titulo.clone() } else { titulo_da_fonte(pt, chave, id) };
+        let title = Bilingue { en: titulo, pt: traduzido };
         saida.push(Fonte { id, title, rows });
     }
     saida
@@ -1419,6 +1502,117 @@ mod testes {
     }
 
     /// O arquivo de uma classe, campo a campo e na ordem do script antigo. Só o `id` mudou.
+    /// Uma linha de modificador como a página a manda, só com o que o pareamento olha.
+    fn linha_de_teste(familia: &str, nivel: &str, texto: &str) -> Value {
+        json!({"Level": nivel, "ModGenerationTypeID": "2", "ModFamilyList": [familia], "DropChance": "1000", "str": texto})
+    }
+
+    /// Com as duas páginas no passo, o par é o da mesma posição, como sempre foi.
+    #[test]
+    fn no_passo_o_par_e_o_da_mesma_posicao() {
+        let en = [linha_de_teste("Strength", "1", "+(5—8) to Strength"), linha_de_teste("Strength", "11", "+(9—12) to Strength")];
+        let pt = [linha_de_teste("Strength", "1", "+(5—8) à Força"), linha_de_teste("Strength", "11", "+(9—12) à Força")];
+        let pares = parear(&en, &pt);
+        assert_eq!(pares, [Some(&pt[0]), Some(&pt[1])]);
+        // Sem números no texto e com o nível diferente, não há por onde achar: fica sem português.
+        let en = [linha_de_teste("Dexterity", "1", "gêmeo")];
+        let pt = [linha_de_teste("Dexterity", "2", "outro")];
+        assert_eq!(parear(&en, &pt), [None]);
+    }
+
+    /// As páginas de 12 e 13/12/2026: a em português com linhas a mais no meio. Pela posição, tudo dali para a frente
+    /// ficava sem português; pela chave, cada linha acha a dela.
+    #[test]
+    fn fora_do_passo_a_linha_e_achada_pela_chave() {
+        let en = [
+            linha_de_teste("Strength", "1", "+(5—8) to Strength"),
+            linha_de_teste("FireResistance", "1", "+(6—10)% to Fire Resistance"),
+            linha_de_teste("FireResistance", "12", "+(11—15)% to Fire Resistance"),
+            linha_de_teste("Life", "1", "+(10—19) to maximum Life"),
+        ];
+        let pt = [
+            linha_de_teste("Strength", "1", "+(5—8) à Força"),
+            // Duas linhas provisórias que a página em inglês já não tem.
+            linha_de_teste("FreezeBuildup", "1", "(10—20)% de acúmulo de congelamento"),
+            linha_de_teste("ShockChance", "1", "(10—20)% de chance de eletrizar"),
+            linha_de_teste("FireResistance", "1", "+(6—10)% à resistência a fogo"),
+            linha_de_teste("FireResistance", "12", "+(11—15)% à resistência a fogo"),
+            linha_de_teste("Life", "1", "+(10—19) de vida máxima"),
+        ];
+        let pares = parear(&en, &pt);
+        assert_eq!(pares, [Some(&pt[0]), Some(&pt[3]), Some(&pt[4]), Some(&pt[5])]);
+    }
+
+    /// Mesma família, lado e nível, mas outros números: é outra linha, e fica sem português em vez de ganhar o texto
+    /// errado. E a linha em português que já é par de uma (pela posição) não vira par de outra.
+    #[test]
+    fn a_chave_nao_junta_linhas_de_numeros_diferentes_nem_repete_o_par() {
+        let en = [
+            linha_de_teste("Mana", "5", "+(10—14) to maximum Mana"),
+            linha_de_teste("Life", "5", "+(20—29) to maximum Life"),
+            linha_de_teste("Life", "5", "+(20—29) to maximum Life"),
+            linha_de_teste("Life", "5", "+(20—29) to maximum Life"),
+        ];
+        let pt = [
+            linha_de_teste("Extra", "5", "a mais"),
+            linha_de_teste("Mana", "5", "+(15—19) de mana máximo"),
+            linha_de_teste("Life", "5", "+(20—29) de vida máxima (a)"),
+            linha_de_teste("Life", "5", "+(20—29) de vida máxima (b)"),
+        ];
+        let pares = parear(&en, &pt);
+        assert_eq!(pares[0], None, "os números da Mana não batem");
+        // As das posições 2 e 3 conferem pela posição; a da 1 vai à procura e não sobrou linha de vida livre.
+        assert_eq!(pares[1], None);
+        assert_eq!(pares[2], Some(&pt[2]));
+        assert_eq!(pares[3], Some(&pt[3]));
+
+        // Três iguais na chave, todas fora de posição: ganham as duas que há, na ordem, cada uma só uma vez.
+        let en = [en[1].clone(), en[2].clone(), en[3].clone()];
+        let pt = [pt[0].clone(), pt[0].clone(), pt[0].clone(), pt[2].clone(), pt[3].clone()];
+        assert_eq!(parear(&en, &pt), [Some(&pt[3]), Some(&pt[4]), None]);
+    }
+
+    /// A lista que a página em português ainda não tem (os Bloodmarks, em 13/12/2026): as linhas ficam sem português e
+    /// o título é o da página em inglês, não o id da fonte.
+    #[test]
+    fn fonte_que_falta_na_pagina_em_portugues_fica_com_o_titulo_em_ingles() {
+        let en = json!({
+            "config": {"bloodmark": {"title": "<a class=\"KeywordPopups\" href=\"Bloodmarks\">Bloodmarks</a>"}},
+            "bloodmark": [{"Name": "of Blood", "Level": "65", "ModGenerationTypeID": "2", "ModFamilyList": [],
+                           "DropChance": 1, "mod_no": [], "str": "Grants Skill: Unleash"}],
+        });
+        let pt = json!({"config": {}});
+        let fontes = fontes(&en, &pt, &mut Ids::default(), &mut NomesDasEtiquetas::default());
+        assert_eq!(fontes.len(), 1);
+        assert_eq!((fontes[0].id, fontes[0].title.en.as_str(), fontes[0].title.pt.as_str()), ("bloodmark", "Bloodmarks", "Bloodmarks"));
+        assert_eq!((fontes[0].rows[0].en.as_str(), fontes[0].rows[0].pt.as_str()), ("Grants Skill: Unleash", ""));
+        assert_eq!(fontes[0].rows[0].id, "bloodmark:x:2:65");
+    }
+
+    /// A linha que chega sem texto em inglês fica com o do arquivo de antes; a que tem texto não é mexida, e a que não
+    /// existia antes fica vazia.
+    #[test]
+    fn linha_sem_texto_em_ingles_fica_com_o_de_antes() {
+        let mut montada = classe_de_teste();
+        let id = montada.dados.mods[0].id.clone();
+        let outro = montada.dados.sources[0].rows[0].id.clone();
+        let com_texto = montada.dados.essences[0].en.clone();
+        montada.dados.mods[0].en.clear();
+        montada.dados.sources[0].rows[0].en.clear();
+        montada.dados.desecrated[0].en.clear();
+        let antes = json!({
+            "mods": [{"id": id, "en": "+(5—8) to Dexterity"}],
+            "essences": [{"id": montada.dados.essences[0].id, "en": "texto velho que não entra"}],
+            "desecrated": [{"id": "outra linha", "en": "x"}],
+            "sources": [{"id": "corrupted", "rows": [{"id": outro, "en": "+(20—25) to maximum Mana"}]}],
+        });
+        assert_eq!(textos_de_antes(&mut montada.dados, &antes), 2);
+        assert_eq!(montada.dados.mods[0].en, "+(5—8) to Dexterity");
+        assert_eq!(montada.dados.sources[0].rows[0].en, "+(20—25) to maximum Mana");
+        assert_eq!(montada.dados.essences[0].en, com_texto);
+        assert_eq!(montada.dados.desecrated[0].en, "");
+    }
+
     #[test]
     fn o_arquivo_da_classe_sai_no_formato_do_script_antigo() {
         let montada = classe_de_teste();

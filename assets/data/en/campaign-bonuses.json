@@ -125,12 +125,10 @@
  },
  {
   "title": "+2 passive points",
-  "how": "Defeat Oriana, the Fractured and use the Book of Specialisation.",
-  "warn": "Seen only in the game data (PoE2DB): not yet checked in play."
+  "how": "Defeat Oriana, the Fractured, at the end of the area, and use the Book of Specialisation."
  },
  {
   "title": "+2 passive points",
-  "how": "Defeat The Beast and use the Book of Specialisation.",
-  "warn": "Seen only in the game data (PoE2DB): not yet checked in play."
+  "how": "Defeat The Beast and talk to Doryani in The Ziggurat Refuge: he hands over the Book of Specialisation."
  }
 ]

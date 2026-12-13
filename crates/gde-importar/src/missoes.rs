@@ -209,7 +209,7 @@ const OPCIONAIS: [Opcional; 8] = [
         missao: "Restoring the Supply",
         de: Some("Elwynian"),
     },
-    Opcional { passo: "a5-05", lugar: Lugar::Procura("Thrax"), ato: "Act 5", missao: "Dear Veronica", de: Some("Cedrus") },
+    Opcional { passo: "a5-08", lugar: Lugar::Procura("Thrax"), ato: "Act 5", missao: "Dear Veronica", de: Some("Cedrus") },
 ];
 
 /// `guide.json`: põe em cada passo as recompensas oficiais das missões (`quests.json`). Sem rede.

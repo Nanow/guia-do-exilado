@@ -47,9 +47,19 @@ esperar em The Grim Tangle (o passo `a1-10`, a volta à cidade, saiu). O ato 8 e
 a cidade do endgame.
 
 Os bônus permanentes que ficavam nos Interlúdios foram para o Ato 5 (o +5% de vida do Mysterious Vial, o +40 de Spirit
-do Gemcrust Skull e dois Books of Specialisation) e o Ato 6 (dois Books of Specialisation, vistos só nos dados do jogo e
-marcados com esse aviso). Os Seven Pillars, o único grátis do Elder Madox e o Warden's Ledger não foram achados na 1.0 e
+do Gemcrust Skull e dois Books of Specialisation) e o Ato 6 (dois Books of Specialisation: um ao derrotar Oriana, the
+Fractured, o outro com Doryani em The Ziggurat Refuge; confirmados em 13/12/2026 pela rota do Exile-UI 1.67.1 e pelas
+páginas das missões no PoE2DB). Os Seven Pillars, o único grátis do Elder Madox e o Warden's Ledger não foram achados na 1.0 e
 saíram da lista.
+
+Em 13/12/2026 os Atos 5 e 6 foram revistos pela **ordem** da rota que o Exile-UI 1.67.1 passou a trazer e pelas páginas
+das áreas e das missões no PoE2DB: onde fica cada chefe, os waypoints que vale destravar, e os pontos opcionais com o
+que cada um dá. O texto é próprio, nos dois idiomas; da rota do Exile-UI vieram só fatos (a ordem, o ponto opcional e
+o que ele dá, que ela mesma marca como "a confirmar"). Três opcionais com área mudaram de passo, para o passo em
+que o jogador chega até eles (o opcional com `area` só vira o objetivo do HUD quando é do passo atual): Thrax em
+`a5-08`, o Heart of the Blight em `a5-10` e Armando em `a5-11`. Os dois atos continuam como rascunho. Cada passo
+precisa caber no HUD: o teste `a_altura_do_hud_em_todos_os_passos_do_guia` (`gde-ui`) mede todos e recusa nota longa
+demais.
 
 O cronômetro conta os seis atos, e o `state.json` continua com as sete posições de tempo do app em Electron. A campanha
 de antes da 1.0 (a que tem tempo na sétima posição, a do Interlúdio 3) não vira recorde, e na planilha ganha as colunas

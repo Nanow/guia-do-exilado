@@ -51,10 +51,11 @@ const NOMES_OFICIAIS: &[(&str, &str)] = &[
     ("g_endgame_town", "The Ziggurat Refuge"),
 ];
 
-/// Os Atos 5 e 6, que chegaram na 1.0 do jogo no lugar dos três Interlúdios e que o Exile-UI ainda não lista
-/// (11/12/2026): id, ato, nome oficial e nível da área, do poe2db (`/us/Act_5`, `/us/Act_6` e a página de cada área),
-/// na ordem da rota. O nível da área vai como o nível recomendado; cidade não tem. Área que o Exile-UI passar a
-/// trazer vale a dele.
+/// Os Atos 5 e 6, que chegaram na 1.0 do jogo no lugar dos três Interlúdios: id, ato, nome oficial e nível da área,
+/// do poe2db (`/us/Act_5`, `/us/Act_6` e a página de cada área), na ordem da rota. A 1.67.0 do Exile-UI não os
+/// listava; a 1.67.1 (13/12/2026) lista, mas sem o nível recomendado e com a grafia dele ("oriath harbor", "grand
+/// arena", "estate of the high..."). Por isso a área sai sempre daqui, e do Exile-UI vem só o nível recomendado,
+/// quando ele trouxer; sem ele, o nível da área faz as vezes. Cidade não tem nível.
 const ATOS_5_E_6: &[(&str, u32, &str, Option<u32>)] = &[
     ("g5_1", 5, "Oriath Harbour", Some(54)),
     ("g5_town", 5, "The Hideaway", None),
@@ -102,11 +103,23 @@ pub fn areas_e_gemas(pastas: &Pastas, exileui: &Path) -> Resultado<()> {
 fn areas(fonte: &Value) -> Resultado<Vec<Value>> {
     let atos = fonte.as_array().ok_or("areas 2.json: esperava uma lista por ato")?;
     let mut saida = Vec::new();
+    let mut recomendados = Vec::new();
     for (i, lista) in atos.iter().enumerate() {
         for area in lista.as_array().into_iter().flatten() {
             let id = area["id"].as_str().unwrap_or_default().to_lowercase();
-            // Os Interlúdios (`p1_…` a `p3_…`) saíram do jogo na 1.0; o Exile-UI ainda os lista.
+            // Os Interlúdios (`p1_…` a `p3_…`) saíram do jogo na 1.0; o Exile-UI os listou até a 1.67.0.
             if id.starts_with("expeditionsubarea") || de_interludio(&id) {
+                continue;
+            }
+            let recomendado = area["recommendation"].as_str().filter(|r| !r.is_empty()).map(|recomendado| {
+                let mut niveis = recomendado.split('|').map(nivel_recomendado);
+                (niveis.next().map_or(Value::Null, numero), niveis.next().map_or(Value::Null, numero))
+            });
+            // Área dos Atos 5 e 6: sai da tabela (ver `ATOS_5_E_6`); daqui só se guarda o nível recomendado.
+            if ATOS_5_E_6.iter().any(|(chave, ..)| *chave == id) {
+                if let Some(niveis) = recomendado {
+                    recomendados.push((id, niveis));
+                }
                 continue;
             }
             let bruto = area["name"].as_str().unwrap_or_default();
@@ -129,15 +142,14 @@ fn areas(fonte: &Value) -> Resultado<Vec<Value>> {
             if id.ends_with("_town") {
                 registro.insert("town".into(), Value::Bool(true));
             }
-            if let Some(recomendado) = area["recommendation"].as_str().filter(|r| !r.is_empty()) {
-                let mut niveis = recomendado.split('|').map(nivel_recomendado);
-                registro.insert("levelMin".into(), niveis.next().map_or(Value::Null, numero));
-                registro.insert("levelMax".into(), niveis.next().map_or(Value::Null, numero));
+            if let Some((minimo, maximo)) = recomendado {
+                registro.insert("levelMin".into(), minimo);
+                registro.insert("levelMax".into(), maximo);
             }
             saida.push(Value::Object(registro));
         }
     }
-    Ok(com_os_atos_5_e_6(saida))
+    Ok(com_os_atos_5_e_6(saida, &recomendados))
 }
 
 /// Um lado do nível recomendado: `16`, `16.5` ou, desde a 1.67.0 do Exile-UI, `13+` ("13 e um pouco"), que aqui vira
@@ -156,12 +168,11 @@ fn de_interludio(id: &str) -> bool {
     matches!(id.as_bytes(), [b'p', b'1'..=b'3', b'_', ..])
 }
 
-/// Põe as áreas de [`ATOS_5_E_6`] que faltam depois do Ato 4 (antes da cidade do endgame).
-fn com_os_atos_5_e_6(mut areas: Vec<Value>) -> Vec<Value> {
-    let tem = |areas: &[Value], id: &str| areas.iter().any(|area| area["id"].as_str() == Some(id));
+/// Põe as áreas de [`ATOS_5_E_6`] depois do Ato 4 (antes da cidade do endgame). `recomendados` são os níveis que o
+/// Exile-UI trouxe para elas (id, mínimo e máximo): valem no lugar do nível da área.
+fn com_os_atos_5_e_6(mut areas: Vec<Value>, recomendados: &[(String, (Value, Value))]) -> Vec<Value> {
     let novas: Vec<Value> = ATOS_5_E_6
         .iter()
-        .filter(|(id, ..)| !tem(&areas, id))
         .map(|(id, ato, nome, nivel)| {
             let mut registro = Map::new();
             registro.insert("id".into(), Value::from(*id));
@@ -170,7 +181,10 @@ fn com_os_atos_5_e_6(mut areas: Vec<Value>) -> Vec<Value> {
             if id.ends_with("_town") {
                 registro.insert("town".into(), Value::Bool(true));
             }
-            if let Some(nivel) = nivel {
+            if let Some((_, (minimo, maximo))) = recomendados.iter().find(|(chave, _)| chave == id) {
+                registro.insert("levelMin".into(), minimo.clone());
+                registro.insert("levelMax".into(), maximo.clone());
+            } else if let Some(nivel) = nivel {
                 registro.insert("levelMin".into(), Value::from(*nivel));
                 registro.insert("levelMax".into(), Value::from(*nivel));
             }
@@ -369,11 +383,43 @@ mod testes {
         let de = |id: &str| areas.iter().find(|a| a["id"] == id).unwrap().clone();
         assert_eq!(de("g5_town"), json!({"id": "g5_town", "act": 5, "name": "The Hideaway", "town": true}));
         assert_eq!(de("g6_6_2"), json!({"id": "g6_6_2", "act": 6, "name": "Nexus of Nightmare", "levelMin": 64, "levelMax": 64}));
-        // Área que o Exile-UI passar a trazer vale a dele, sem repetir.
+        // Nível recomendado que o Exile-UI passar a trazer vale o dele, sem repetir a área.
         let fonte = json!([[], [], [], [], [{"id": "G5_1", "name": "oriath harbour", "recommendation": "52|53"}]]);
         let com_a_dele = super::areas(&fonte).unwrap();
         assert_eq!(com_a_dele.len(), ATOS_5_E_6.len());
         assert_eq!(com_a_dele[0], json!({"id": "g5_1", "act": 5, "name": "Oriath Harbour", "levelMin": 52, "levelMax": 53}));
+    }
+
+    /// A 1.67.1 do Exile-UI: sem Interlúdios, com os Atos 5 e 6 na grafia dele, fora da ordem da rota e sem nível.
+    /// O nome oficial, a ordem e o nível da área continuam os da tabela.
+    #[test]
+    fn os_atos_5_e_6_do_exile_ui_ficam_com_o_nome_oficial_e_o_nivel() {
+        let fonte = json!([
+            [{"id": "G1_1", "name": "the riverbank"}],
+            [], [],
+            [{"id": "G4_11_2", "name": "heart of the tribe", "recommendation": "48 | 48"}],
+            [
+                {"id": "G5_1", "name": "oriath harbor"},
+                {"id": "G5_town", "name": "the hideaway"},
+                {"id": "G5_4", "name": "den of pleasure"},
+                {"id": "G5_6", "name": "grand arena"},
+                {"id": "G5_11", "name": "estate of the high..."}
+            ],
+            [{"id": "G6_town", "name": "all that remains"}, {"id": "G6_6_2", "name": "nexus of nightmare"}],
+            [{"id": "G_Endgame_Town", "name": "ziggurat refuge"}]
+        ]);
+        let areas = super::areas(&fonte).unwrap();
+        let ids: Vec<&str> = areas.iter().map(|a| a["id"].as_str().unwrap()).collect();
+        let da_tabela: Vec<&str> = ATOS_5_E_6.iter().map(|(id, ..)| *id).collect();
+        assert_eq!(ids.len(), 3 + ATOS_5_E_6.len(), "{ids:?}");
+        assert_eq!(ids[..2], ["g1_1", "g4_11_2"]);
+        assert_eq!(ids[2..ids.len() - 1], da_tabela[..], "a ordem é a da rota, não a do Exile-UI");
+        let de = |id: &str| areas.iter().find(|a| a["id"] == id).unwrap().clone();
+        assert_eq!(de("g4_11_2")["levelMax"], 48);
+        assert_eq!(de("g5_1"), json!({"id": "g5_1", "act": 5, "name": "Oriath Harbour", "levelMin": 54, "levelMax": 54}));
+        assert_eq!(de("g5_6")["name"], "The Grand Arena");
+        assert_eq!(de("g5_11")["name"], "Estate of the High Templar");
+        assert_eq!(de("g_endgame_town"), json!({"id": "g_endgame_town", "act": 8, "name": "The Ziggurat Refuge", "town": true}));
     }
 
     /// Todo nome oficial da tabela é o que o `areas.json` de hoje usa para aquele código: a tabela não desfaz nada.

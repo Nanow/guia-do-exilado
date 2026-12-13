@@ -308,7 +308,8 @@
  "a5-01": {
   "title": "Cross Oriath Harbour and defeat Odyg, the Watch Sergeant",
   "notes": [
-   "Free the stranded man on the way: he is Cedrus, who leads you to The Hideaway."
+   "Free the stranded man on the way: he is Cedrus, who leads you to The Hideaway.",
+   "Odyg is at the water's edge."
   ]
  },
  "a5-02": {
@@ -320,46 +321,60 @@
  "a5-03": {
   "title": "Cross Slums of Theopolis to The Cisterns",
   "notes": [
-   "Area boss: Ursea, Matron of the Slumborn."
+   "The orphanage and the entrance to The Cisterns are at the edge of the area."
   ]
  },
  "a5-04": {
-  "title": "Defeat The Vermin Lord and head to Plaza of Patrons"
+  "title": "Defeat The Vermin Lord and head to Plaza of Patrons",
+  "notes": [
+   "The waterwheel is in the middle of the area; The Vermin Lord is at the far end, by the exit."
+  ]
  },
  "a5-05": {
   "title": "Cross Plaza of Patrons to Eternal Pantheon",
   "notes": [
-   "Area boss: The Profane Colossus."
+   "Area boss: The Profane Colossus.",
+   "Follow the statues. On the way, step in and out of The Grand Arena just to unlock its waypoint: Thrax comes later.",
+   "If you cleared the waterwheel, the waypoint here takes you to town: Elwynian hands over the Mysterious Vial."
   ]
  },
  "a5-06": {
   "title": "Find the temple, summon Cedrus and The Hooded One and talk to Innocence",
   "notes": [
-   "Area boss: Phanos, Last Disciple of Auria."
+   "Area boss: Phanos, Last Disciple of Auria.",
+   "The temple gate is at the edge of the area."
   ]
  },
  "a5-07": {
   "title": "Cross The Hallowed Tombs to Gardens of Cecilia",
   "notes": [
-   "Area boss: Caelus, Blighted Knight."
+   "Area boss: Caelus, Blighted Knight.",
+   "The area has two exits, Blighted Crypt and Gardens of Cecilia: unlock both waypoints. Blighted Crypt comes later."
   ]
  },
  "a5-08": {
-  "title": "Cross Gardens of Cecilia to Fallen Estates"
+  "title": "Cross Gardens of Cecilia to Fallen Estates",
+  "notes": [
+   "Before crossing, it is worth taking the waypoint to The Grand Arena: defeat Thrax, portal to town to talk to Cedrus and come back here by waypoint."
+  ]
  },
  "a5-09": {
-  "title": "Reach the gate, summon Cedrus and Elwynian and enter Estate of the High Templar"
+  "title": "Reach the gate, summon Cedrus and Elwynian and enter Estate of the High Templar",
+  "notes": [
+   "Den of Pleasure also opens from here, but it is a higher-level area: leave it for The Undercroft."
+  ]
  },
  "a5-10": {
   "title": "Find the 4 busts, place them on the plinths and defeat Siro, the Tortured Beast",
   "notes": [
-   "Elwynian waits in the dining room: the plinths are there."
+   "Two busts per floor; the plinths are in the dining room.",
+   "Blighted Crypt: go and come back by waypoint."
   ]
  },
  "a5-11": {
   "title": "Cross The Undercroft to Cradle of the Nine",
   "notes": [
-   "The deranged man here gives leads on the Blighted Crypt, the Den of Pleasure and a treasure in The Cisterns."
+   "The panel near the entrance leads to Den of Pleasure: defeat Armando and come back."
   ]
  },
  "a5-12": {
@@ -377,11 +392,15 @@
  "a5-15": {
   "title": "Defeat Lumerius, the Saviour",
   "notes": [
+   "Lumerius is at the end of the area.",
    "End of Act 5."
   ]
  },
  "a6-01": {
-  "title": "Talk to The Hooded One and enter Corrupted Expanse"
+  "title": "Talk to The Hooded One and enter Corrupted Expanse",
+  "notes": [
+   "Lumerius's loot waits here: grab it before moving on."
+  ]
  },
  "a6-02": {
   "title": "Explore Corrupted Expanse and enter Asala's Dream",
@@ -408,7 +427,10 @@
   "title": "Return to The Hooded One and enter Oriana's Dream"
  },
  "a6-09": {
-  "title": "Defeat Oriana, the Fractured"
+  "title": "Defeat Oriana, the Fractured",
+  "notes": [
+   "Oriana is at the end of the area."
+  ]
  },
  "a6-10": {
   "title": "Cross Domain of the Beast to Nexus of Nightmare"
@@ -416,7 +438,7 @@
  "a6-11": {
   "title": "Defeat The Beast",
   "notes": [
-   "Talk to Doryani and head to The Ziggurat Refuge.",
+   "Talk to Doryani and head to The Ziggurat Refuge: he hands over the book there.",
    "End of the campaign."
   ]
  }

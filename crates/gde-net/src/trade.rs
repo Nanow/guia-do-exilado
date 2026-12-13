@@ -32,6 +32,9 @@ pub const NINJA_TYPES: &[&str] = &[
     "Expedition",
     "Delirium",
     "Breach",
+    // As ligas (alloys) e o Verisium, e os Forgemarks e Bloodvials da 1.0 do jogo (vistos no poe.ninja em 13/12/2026).
+    "Verisium",
+    "Forgemarks",
 ];
 
 /// O site de trade.
@@ -804,7 +807,8 @@ const DIVINE: &str = "divine";
 /// tudo em Exalted (`"primary":"exalted"`, visto na Conquerors of Wraeclast em 11/12/2026, no dia em que ela abriu), e
 /// o app mostraria esses números como Divine. A conta sai do câmbio que vem junto: `rates` diz quantas de cada moeda
 /// vale uma da primária, então `rates.divine` converte tudo, e a que era a primária vira um câmbio como os outros. Sem
-/// esse câmbio, fica como veio. **Não conferido com uma resposta de verdade**: a liga ainda não tinha preços.
+/// esse câmbio, fica como veio. Conferido em 12 e 13/12/2026 com a resposta da liga Hardcore, que seguia cotada em
+/// Exalted (o teste `a_resposta_de_verdade_em_exalted_vira_divine`); a liga comum já vinha em Divine.
 fn in_divine(prices: &mut NinjaPrices) -> bool {
     if prices.primary == DIVINE {
         return false;
@@ -1038,6 +1042,47 @@ mod tests {
         let prices = parse_ninja(&sem_cambio);
         assert_eq!((prices.primary.as_str(), prices.lines["exalted"].value), ("exalted", 1.0));
         assert!(prices.rates.is_empty());
+    }
+
+    /// A resposta de verdade do poe.ninja para as moedas da liga Hardcore em 13/12/2026 (cinco das 28 linhas, com os
+    /// números como vieram): ainda em Exalted, e ali a própria Exalted tem linha, valendo 1.
+    #[test]
+    fn a_resposta_de_verdade_em_exalted_vira_divine() {
+        let json = json!({"core":{"items":[
+                {"id":"exalted","name":"Exalted Orb","detailsId":"exalted-orb"},
+                {"id":"divine","name":"Divine Orb","detailsId":"divine-orb"},
+                {"id":"chaos","name":"Chaos Orb","detailsId":"chaos-orb"}],
+              "rates":{"chaos":0.8698,"divine":0.0256},"primary":"exalted","secondary":"divine"},
+            "lines":[
+              {"id":"exalted","primaryValue":1,"volumePrimaryValue":3581,"sparkline":{"totalChange":-28.13,"data":[]}},
+              {"id":"annul","primaryValue":5.06,"volumePrimaryValue":28.67,"sparkline":{"totalChange":31.97,"data":[]}},
+              {"id":"chaos","primaryValue":1.15,"volumePrimaryValue":387.8,"sparkline":{"totalChange":-7.81,"data":[]}},
+              {"id":"divine","primaryValue":39.06,"volumePrimaryValue":3581,"sparkline":{"totalChange":35.55,"data":[]}},
+              {"id":"regal","primaryValue":0.2162,"volumePrimaryValue":10.67,"sparkline":{"totalChange":-61.88,"data":[]}}],
+            "items":[
+              {"id":"exalted","name":"Exalted Orb","detailsId":"exalted-orb"},
+              {"id":"annul","name":"Orb of Annulment","detailsId":"orb-of-annulment"},
+              {"id":"chaos","name":"Chaos Orb","detailsId":"chaos-orb"},
+              {"id":"divine","name":"Divine Orb","detailsId":"divine-orb"},
+              {"id":"regal","name":"Regal Orb","detailsId":"regal-orb"}]});
+        let prices = parse_ninja(&json);
+        let perto = |achado: f64, esperado: f64| (achado - esperado).abs() < 1e-9;
+        assert_eq!(prices.primary, "divine");
+        assert_eq!(prices.lines.len(), 5);
+        assert_eq!(prices.lines["divine"].value, 1.0);
+        assert!(perto(prices.lines["exalted"].value, 0.0256), "1 Exalted = 0,0256 Divine");
+        assert!(perto(prices.lines["annul"].value, 5.06 * 0.0256));
+        assert!(perto(prices.lines["chaos"].value, 1.15 * 0.0256));
+        assert!(perto(prices.lines["regal"].value, 0.2162 * 0.0256));
+        assert!(perto(prices.lines["divine"].volume.unwrap(), 3581.0 * 0.0256), "o volume também vai para Divine");
+        // 1 Divine = 39,06 Exalted, o mesmo número da linha da Divine na resposta.
+        assert!(perto(prices.rates["exalted"], 1.0 / 0.0256));
+        assert!((prices.rates["exalted"] - 39.06).abs() < 0.01);
+        assert!(perto(prices.rates["chaos"], 0.8698 / 0.0256));
+        assert!(!prices.rates.contains_key("divine"));
+        // O nome e a variação seguem os da linha.
+        assert_eq!(prices.lines["annul"].name, "Orb of Annulment");
+        assert_eq!(prices.lines["annul"].change, Some(31.97));
     }
 
     #[test]

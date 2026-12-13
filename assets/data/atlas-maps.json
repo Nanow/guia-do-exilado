@@ -7,14 +7,39 @@
    "boss": "tor gul"
   },
   {
+   "id": "academy",
+   "name": "Academy",
+   "boss": null
+  },
+  {
    "id": "alpineridge",
    "name": "Alpine Ridge",
    "boss": "beira + ignagduk"
   },
   {
+   "id": "amphitheatre",
+   "name": "Amphitheatre",
+   "boss": null
+  },
+  {
+   "id": "archives",
+   "name": "Archives",
+   "boss": null
+  },
+  {
    "id": "aridplains",
    "name": "Arid Plains",
    "boss": "anundr + akthi"
+  },
+  {
+   "id": "ashlands",
+   "name": "Ashlands",
+   "boss": "queen of filth"
+  },
+  {
+   "id": "asylum",
+   "name": "Asylum",
+   "boss": null
   },
   {
    "id": "augury",
@@ -72,6 +97,11 @@
    "boss": "vornas"
   },
   {
+   "id": "catacombs",
+   "name": "Catacombs",
+   "boss": null
+  },
+  {
    "id": "cenotes",
    "name": "Cenotes",
    "boss": null
@@ -87,9 +117,19 @@
    "boss": "diamora"
   },
   {
+   "id": "circuit",
+   "name": "Circuit",
+   "boss": null
+  },
+  {
    "id": "cliffside",
    "name": "Cliffside",
    "boss": "torvian"
+  },
+  {
+   "id": "birdcolony",
+   "name": "Colony",
+   "boss": null
   },
   {
    "id": "sevenwaters",
@@ -140,6 +180,21 @@
    "id": "excavation",
    "name": "Digsite",
    "boss": "benedictus"
+  },
+  {
+   "id": "divineheights",
+   "name": "Divine Heights",
+   "boss": null
+  },
+  {
+   "id": "docks",
+   "name": "Docks",
+   "boss": null
+  },
+  {
+   "id": "domes",
+   "name": "Domes",
+   "boss": null
   },
   {
    "id": "epitaph",
@@ -202,6 +257,11 @@
    "boss": null
   },
   {
+   "id": "kingdomsedge",
+   "name": "Kingdom's Edge",
+   "boss": null
+  },
+  {
    "id": "loftysummit",
    "name": "Lofty Summit",
    "boss": "blackjaw"
@@ -210,6 +270,11 @@
    "id": "losttowers",
    "name": "Lost Towers",
    "boss": "chetza"
+  },
+  {
+   "id": "marooned",
+   "name": "Marooned",
+   "boss": null
   },
   {
    "id": "marrow",
@@ -270,6 +335,11 @@
    "id": "overgrown",
    "name": "Overgrown",
    "boss": "zicoatl"
+  },
+  {
+   "id": "overlook",
+   "name": "Overlook",
+   "boss": null
   },
   {
    "id": "penitentiary",
@@ -422,6 +492,11 @@
    "boss": "the prisoner"
   },
   {
+   "id": "suburb",
+   "name": "Suburb",
+   "boss": null
+  },
+  {
    "id": "sulphuriccaverns",
    "name": "Sulphuric Caverns",
    "boss": "lord of the pit + bone colossus"
@@ -452,9 +527,19 @@
    "boss": null
   },
   {
+   "id": "trail",
+   "name": "Trail",
+   "boss": "yama"
+  },
+  {
    "id": "trenches",
    "name": "Trenches",
    "boss": "devourer"
+  },
+  {
+   "id": "urbanpark",
+   "name": "Urban Park",
+   "boss": null
   },
   {
    "id": "vaalcity",

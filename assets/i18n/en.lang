@@ -1456,6 +1456,7 @@ craft.src.genesis_minion = The Genesis Tree (league): minion modifiers the Tree 
 craft.src.genesis_caster = The Genesis Tree (league): caster modifiers the Tree can give.
 craft.src.corrupted = Implicit modifiers the Vaal Orb can give when corrupting the item.
 craft.src.sacrifice = Implicit modifiers upgraded by the Orbs of Sacrifice (Kopec, Kamasa, Yaomac, Yugul) on a corrupted item.
+craft.src.bloodmark = League: what a Bloodvial puts in place of a suffix of your choice (Eldra on armour, Komaki on a weapon, Rithva on an amulet or ring, Sevira on an amulet or belt).
 craft.tierName.corrupted = Corrupted
 craft.desc.alloy = On a rare item, swaps 1 random modifier for this one:
 craft.desc.altered = Desecrates a rare ring, amulet or belt, with a chance for Otherworldly modifiers on reveal.

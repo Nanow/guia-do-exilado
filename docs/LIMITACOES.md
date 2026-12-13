@@ -76,7 +76,9 @@ não vale no menu: só o mouse.
 - **Profit Calculator** continua "em breve" dentro de Ferramentas.
 - **PoE2 1.0 (desde 11/12/2026), o que ainda vem da 0.5 ou não foi conferido:**
   - **Os Atos 5 e 6 do guia são rascunho:** a rota saiu das páginas do PoE2DB no dia do lançamento (áreas, ligações e
-    passos das missões) e ninguém a jogou. Os dois Books of Specialisation do Ato 6 foram vistos só nos dados do jogo.
+    passos das missões) e foi revista em 13/12/2026 pela ordem da rota do Exile-UI 1.67.1; ninguém a jogou com o guia
+    aberto. O que cada ponto opcional dá (o baú do navio, as estátuas, o tabuleiro, os sinos) veio dessa rota, que
+    também o marca como "a confirmar". No HUD cabem dois opcionais por passo: o terceiro só aparece na aba Campanha.
     Os Seven Pillars e o único grátis do Elder Madox, que ficavam nos Interlúdios, não foram achados e saíram da lista
     de bônus.
   - **O peso de 799 dos 6.922 tiers do Craft é estimado:** o PoE2DB ainda lista os modificadores novos da 1.0 (e as
@@ -95,8 +97,14 @@ não vale no menu: só o mouse.
   - **As gemas** das duas classes novas (Duelist e Shadow) não estão nos dados (`gems.json` vem do Exile-UI, que ainda
     não as lista), e as **runas** (`augments.json`) são as da 0.5.
   - **A missão da liga** (o Varric e as batalhas) não está no guia.
-  - **Os preços da liga nova** dependem de o poe.ninja os listar. No começo da liga ele cota em Exalted: o app converte
-    para Divine pelo câmbio que vem junto, mas essa conta não foi conferida com uma resposta de verdade.
+  - **Os preços da liga nova** dependem de o poe.ninja os listar. Enquanto ele cota uma liga em Exalted (em 13/12/2026,
+    só a hardcore), o app converte para Divine pelo câmbio que vem junto; a conta foi conferida com a resposta desse
+    dia, não dentro do jogo.
+  - **Os Bloodmarks** (o que um Bloodvial põe no lugar de um sufixo) só aparecem listados na aba Outros do Craft: o
+    Bloodvial não é um material da bancada nem do Planejador. 164 das 166 linhas estão em inglês, porque o PoE2DB em
+    português ainda não tem a lista; o mesmo vale para a habilidade que algumas bases concedem ("Grants Skill: Parry").
+  - **Os mapas novos da 1.0** (17) entram no registro, mas só Ashlands e Trail têm o chefe escrito: a lista vem do
+    Exile-UI, que ainda não traz o dos outros.
   - **O Flux** (uma resistência ao acaso, sem repetir) segue o texto do PoE2DB e as notas da 1.0.0, sem conferência no
     jogo.
 

@@ -11,8 +11,9 @@
 use std::collections::HashMap;
 
 /// As categorias do poe.ninja que têm material de craft: moedas, essências, presságios (Ritual), ossos (Abyss),
-/// Expedition, runas, núcleos d'alma e ídolos.
-pub const KINDS: [&str; 8] = ["Currency", "Essences", "Ritual", "Abyss", "Expedition", "Runes", "SoulCores", "Idols"];
+/// Expedition, runas, núcleos d'alma, ídolos e as ligas (Verisium).
+pub const KINDS: [&str; 9] =
+    ["Currency", "Essences", "Ritual", "Abyss", "Expedition", "Runes", "SoulCores", "Idols", "Verisium"];
 
 /// O preço em Exalted de cada material que o poe.ninja cota.
 #[derive(Debug, Clone, Default, PartialEq)]

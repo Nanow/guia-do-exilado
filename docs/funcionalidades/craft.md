@@ -423,8 +423,9 @@ discordam.
 
 ## Gasto e cotações (`crates/gde-core/src/craft/prices.rs`; o pedido em `crates/gde-ui/src/app/mod.rs`, `craft_prices`)
 
-- Na primeira vez que a aba Craft abre, o app pede ao poe.ninja oito categorias: Currency, Essences, Ritual
-  (presságios), Abyss (ossos), Expedition (fluxes), Runes, SoulCores e Idols. A liga é a da checagem de preço; vazia, a
+- Na primeira vez que a aba Craft abre, o app pede ao poe.ninja nove categorias: Currency, Essences, Ritual
+  (presságios), Abyss (ossos), Expedition (fluxes), Runes, SoulCores, Idols e, desde 13/12/2026, Verisium (as ligas:
+  sem ela, as 13 Alloys ficavam sem cotação). A liga é a da checagem de preço; vazia, a
   sugerida (antes, o app pede a lista de ligas ao site de trade e ao poe.ninja). O que sai na rede:
   [../PRIVACIDADE.md](../PRIVACIDADE.md).
 - Os pedidos rodam fora da interface, um depois do outro. A resposta fica no cache em memória do `gde-net` (30 min),
@@ -455,7 +456,10 @@ fraturado tem ◆ antes do tier. Todos mostram o tier (T1, T2...).
 Lista, com uma explicação, as fontes que o PoE2DB mostra para a classe e que o importador traz: as influências da liga
 (**Medved's Tending** = Soul, **Thrud's Might** = Destruction, **Uhtred's Sidereus** = Chronomancy, **Kolr's Hunt** = Marksman,
 **Katla's Gloom** = Decay, **Vorana's Carnage** = Berserking), **Otherworldly**, **The Genesis Tree** (Minion e Caster),
-**Corrupted** (implícitos da Vaal Orb) e **Orb of Sacrifice** (implícitos aprimorados). Elas só aparecem listadas: não se
+**Corrupted** (implícitos da Vaal Orb), **Orb of Sacrifice** (implícitos aprimorados) e, desde 13/12/2026, **Bloodmarks**
+(o sufixo que um Bloodvial põe no lugar de outro, à escolha do jogador: Eldra em armadura, Komaki em arma, Rithva em
+amuleto ou anel, Sevira em amuleto ou cinto; 166 linhas, quase todas só em inglês, porque a página em português ainda
+não tem a lista). Elas só aparecem listadas: não se
 aplicam no simulador. O que se aplica: a pool Base (moedas), Profanados, Essências, Alloys, Flux, Encaixes e os Otherworldly
 (pelo Altered Collarbone). Os efeitos **Bonded** das runas não são importados. O que cada influência e a Árvore fazem **na
 prática** não foi conferido no jogo.
@@ -541,7 +545,11 @@ O que ele faz:
    do projeto) e não são pedidas de novo: para pedir de novo depois de um patch, apagar a pasta ou dar outra.
 2. Lê de cada página o JSON embutido `new ModsView({...})` (modificadores tier a tier, essências, profanados, soquetáveis e
    outras fontes) e a lista de bases, no HTML. Junta inglês e português pela posição, conferindo família e nível; a linha
-   que não confere fica sem português. Acha as bases das maças (`OneHandMacesItem`), que o script em Node do app antigo não
+   que não confere procura o par pela chave (família, lado, nível e os números do texto) entre as linhas em português
+   que sobraram, e só sem par fica sem português (em 13/12/2026 a página em português tinha linhas a mais em cada
+   classe, e só pela posição 248 modificadores perdiam a tradução). A fonte que a página em português não tem fica com
+   o título em inglês, e a linha que a página em inglês manda sem texto fica com o texto em inglês do arquivo de antes
+   (o resumo da classe diz quantas). Acha as bases das maças (`OneHandMacesItem`), que o script em Node do app antigo não
    achava.
 3. Grava `assets/data/craft/<Slug>.json` e refaz o `index.json` com as classes que têm arquivo e o nome de cada tag
    (`tags`: o texto do `<span data-tag="...">` da página em inglês e da em português; os nomes que já estavam ficam quando

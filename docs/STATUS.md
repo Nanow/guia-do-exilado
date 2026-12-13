@@ -32,7 +32,8 @@ próprio, listado em "Onde está cada coisa".
    arrastados pelo cabeçalho e a Regex nas Ferramentas, 1.703 (4 ignorados), na 0.9.12, com o Planejador de Craft
    sem aposta e o plano guiado, 1.723 (4 ignorados), na 0.9.13, com os materiais do Craft com descrição e pesquisa,
    1.725 (4 ignorados), na 0.9.14, com Alarmes, Notas e Trocas redesenhados, 1.736 (4 ignorados), e na 0.9.15, com as
-   mudanças da 1.0 do jogo, 1.766 (4 ignorados) e o clippy limpo, no Windows.
+   mudanças da 1.0 do jogo, 1.766 (4 ignorados) e o clippy limpo, no Windows; em 13/12/2026, com o que apareceu nos
+   dois primeiros dias da liga (ainda sem versão), 1.776 (4 ignorados) e o clippy limpo.
    **No GitHub, em 06/12/2026:** os workflows "Linux" e "Windows" passaram no `main` (clippy, testes e os pacotes; a
    primeira vez da camada do Windows compilada e testada num Linux, e a primeira do `windows.yml`), e de novo na tag
    `v0.9.0`.
@@ -60,10 +61,16 @@ foi conferido, em
   modificadores que o PoE2DB ainda lista sem peso (799 de 6.922 tiers, as classes novas inteiras) é estimado pelo
   importador, pelos dados de antes, e o modificador que a página lista sem ser da classe fica de fora
   ([funcionalidades/craft.md](funcionalidades/craft.md), "O peso provisório").
+- **Depois da 0.9.15 (13/12/2026, ainda sem versão):** o que o Exile-UI 1.67.1, o poe.ninja, o site de trade e o
+  PoE2DB trouxeram nos dois primeiros dias da liga. Os 17 mapas novos no registro; a rota dos Atos 5 e 6 revista (ainda
+  rascunho) e os dois livros do Ato 6 confirmados; as categorias Verisium e Forgemarks & Bloodmarks na Economia e na
+  checagem de preço; o preço das ligas no Craft; os dados do Craft reimportados, com a fonte Bloodmarks na aba
+  Outros; 25 ícones; a conversão de Exalted para Divine conferida com uma resposta de verdade. As notas estão em
+  [releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md).
 - **Falta:** usar tudo isso no jogo; a ilustração dos Atos 5 e 6; as builds do catálogo para a 1.0; as gemas de Duelist
-  e Shadow e as runas da 1.0 (quando o Exile-UI e o Exiled Exchange 2 as trouxerem); a missão da liga no guia; os
-  ícones (`icones`) quando o poe.ninja listar os itens da liga; conferir a conversão do poe.ninja com a liga já com
-  preços; reimportar os escudos do Craft.
+  e Shadow e as runas da 1.0 (quando o Exile-UI e o Exiled Exchange 2 as trouxerem); a missão da liga no guia;
+  reimportar os escudos do Craft e os pesos de verdade, quando o PoE2DB os publicar; o Bloodvial como material da
+  bancada (hoje os Bloodmarks só aparecem listados); o chefe de 15 dos 17 mapas novos, quando o Exile-UI o trouxer.
 
 ## Decisões que esperam o mantenedor
 

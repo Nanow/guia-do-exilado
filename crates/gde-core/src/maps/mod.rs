@@ -2176,6 +2176,24 @@ mod testes_tracker {
         assert_eq!(tracker.runs.len(), 1, "cidade não abre passada");
     }
 
+    /// Os mapas que chegaram com a 1.0 do jogo (lista do Exile-UI 1.67.1): fora da lista, a passada não era gravada.
+    #[test]
+    fn os_mapas_da_1_0_entram_no_registro() {
+        let mapas = mapas();
+        for (area, nome) in [
+            ("MapAcademy", "Academy"),
+            ("MapBirdColony", "Colony"),
+            ("MapKingdomsEdge", "Kingdom's Edge"),
+            ("MapUrbanPark_NoBoss", "Urban Park"),
+            ("MapTrail", "Trail"),
+        ] {
+            let mut tracker = MapTracker::default();
+            tracker.on_area(area, 80, Some("seed-1"), 0, &mapas);
+            assert_eq!(tracker.current.as_ref().map(|m| m.name.as_str()), Some(nome), "{area}");
+            assert_eq!(tracker.runs.len(), 1, "{area}");
+        }
+    }
+
     #[test]
     fn voltar_pela_mesma_instancia_continua_a_passada() {
         let mapas = mapas();

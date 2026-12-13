@@ -462,6 +462,9 @@ const GAME_TERMS: &[(&str, &str, &str)] = &[
     ("kind.Expedition", "Expedition", "Expedição"),
     ("kind.Delirium", "Delirium", "Delírio"),
     ("kind.Breach", "Breach", "Fenda"),
+    ("kind.Verisium", "Verisium", "Verísio"),
+    // No site de trade em português o grupo também se chama assim (13/12/2026).
+    ("kind.Forgemarks", "Forgemarks & Bloodmarks", "Forgemarks & Bloodmarks"),
 ];
 
 // ─────────────────────────────── arquivos embutidos ───────────────────────────────
@@ -1095,10 +1098,10 @@ mod testes {
         assert_eq!(dados.gems.len(), 898);
         // As da 1.0 do jogo (11/12/2026): entraram as dos Atos 5 e 6 e as da liga, e saíram as dos Interlúdios.
         assert_eq!(dados.quests.len(), 94);
-        assert_eq!(dados.atlas_maps.len(), 97);
+        assert_eq!(dados.atlas_maps.len(), 114);
         // Os 579 do poe.ninja e as 3 ligas, as 1.506 bases do Craft e os 1.581 do PoE2DB (comando `figuras`, 04/12/2026),
         // e os 304 da 1.0 do jogo (as bases novas do Craft e os itens novos do site de trade, 11/12/2026).
-        assert_eq!(dados.icons.len(), 3970);
+        assert_eq!(dados.icons.len(), 3995);
         // 66 do arquivo + as 6 propriedades do waystone.
         assert_eq!(dados.map_mods.len(), 72);
         assert_eq!(dados.bonuses_pt.len(), 30);

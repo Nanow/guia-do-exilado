@@ -18,7 +18,8 @@ use gde_core::pob::upgrade::{
     self as pob_upgrade, build_search, is_complex, loosen, shrink, Candidate, Requirements, UpgradeFilters, MAX_ADJUST,
 };
 use gde_core::pob::verdict as pob_verdict;
-use gde_core::price::RawStaticGroup;
+use gde_core::pob::wanted::{on_site, Want};
+use gde_core::price::{PriceData, RawStatGroup, RawStaticGroup};
 use gde_core::price::check::CurrencyValues;
 use gde_net::batch::{self, Watch};
 use gde_net::{NetError, NetErrorKind, TradeApi};
@@ -40,6 +41,9 @@ pub struct Request {
     pub weights: Vec<StatWeight>,
     pub options: WeightOptions,
     pub filters: UpgradeFilters,
+    /// O que o item precisa ter, escolhido pelo jogador, e quantos bastam (`None`: todos).
+    pub wanted: Vec<Want>,
+    pub at_least: Option<usize>,
     /// Só o que a build consegue usar: o filtro de requisitos com o nível e os atributos da build.
     pub wearable: bool,
     /// A liga; vazia é a sugerida pelo site.
@@ -125,10 +129,21 @@ impl Watch for Shared {
     }
 }
 
+/// O que o jogador exigiu numa busca já feita.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Asked {
+    pub mods: Vec<Want>,
+    /// Quantos bastavam (`None`: todos).
+    pub at_least: Option<usize>,
+    /// Os que a lista do site não tem: ficaram fora da busca.
+    pub left_out: Vec<Want>,
+}
+
 /// A busca pronta (ou parada no meio, com o que chegou).
 #[derive(Debug, Clone)]
 pub struct Found {
     pub weights: TradeWeights,
+    pub asked: Asked,
     pub league: String,
     /// A busca que foi ao site (o corpo) e o id que ele devolveu (para abrir no navegador).
     pub body: serde_json::Value,
@@ -177,7 +192,8 @@ pub struct Outcome {
 
 /// A busca inteira. **Bloqueante**: roda numa thread, com `sleep` para as esperas (o `std::thread::sleep` no app).
 pub fn run(motor: &Motor, request: Request, shared: &Shared, sleep: &dyn Fn(Duration)) -> Outcome {
-    let Request { program, build, main, slot, item, weights, options, filters, wearable, league, pt, api, names } = request;
+    let Request { program, build, main, slot, item, weights, options, filters, wanted, at_least, wearable, league, pt, api, names } =
+        request;
     let mut loaded_pt = None;
     let item = match item {
         Some(text) => match english_text(text, pt, api.as_ref(), &names) {
@@ -208,6 +224,13 @@ pub fn run(motor: &Motor, request: Request, shared: &Shared, sleep: &dyn Fn(Dura
         };
 
         shared.step(Step::Search);
+        // A lista do site é a mesma da checagem de preço, guardada no disco; sem nada exigido, nem se abre.
+        let asked = if wanted.is_empty() {
+            Asked::default()
+        } else {
+            let data = api.data().map_err(SearchProblem::Net)?;
+            required(&data.stats, wanted, at_least, &weights.category, &mut filters)?
+        };
         let mut body = build_search(&weights, &filters).ok_or(SearchProblem::NoMods)?;
         let mut shrunk = false;
         let mut adjusted = 0;
@@ -252,6 +275,7 @@ pub fn run(motor: &Motor, request: Request, shared: &Shared, sleep: &dyn Fn(Dura
             simulate(motor, (&program, &build, main), &weights.slot, &weights.category, &lot.listings, &values, shared);
         let coins = coin_names(api.as_ref(), &candidates);
         Ok(Found {
+            asked,
             league,
             search_id: found.id.clone(),
             total: found.total,
@@ -269,6 +293,33 @@ pub fn run(motor: &Motor, request: Request, shared: &Shared, sleep: &dyn Fn(Dura
         })
     })();
     Outcome { result, pt: loaded_pt }
+}
+
+/// Põe na busca o que o jogador exigiu, com os ids da lista do site (`stats`). O que ela não tem fica de fora, e a tela
+/// avisa.
+fn required(
+    stats: &serde_json::Value,
+    wanted: Vec<Want>,
+    at_least: Option<usize>,
+    category: &str,
+    filters: &mut UpgradeFilters,
+) -> Result<Asked, SearchProblem> {
+    let groups = <Vec<RawStatGroup> as serde::Deserialize>::deserialize(stats)
+        .map_err(|_| SearchProblem::Net(NetError::new(NetErrorKind::Parse)))?;
+    let site = PriceData::new(&groups, &[], &[]);
+    let (mut mods, mut left_out) = (Vec::new(), Vec::new());
+    for want in wanted {
+        match on_site(&want.spec.key, want.min, category, &site) {
+            Some(filter) => {
+                filters.required.push(filter);
+                mods.push(want);
+            }
+            None => left_out.push(want),
+        }
+    }
+    let at_least = at_least.filter(|n| (1..mods.len()).contains(n));
+    filters.at_least = at_least;
+    Ok(Asked { mods, at_least, left_out })
 }
 
 /// O que a build tem para vestir um item: o nível e os atributos que o PoB2 calculou.
@@ -373,6 +424,26 @@ mod tests {
         assert!(!names.contains_key("chaos"), "só as moedas dos preços");
         assert!(!names.contains_key("mirror") && !names.contains_key("sep"), "sem nome, nada");
         assert!(names_in(&serde_json::json!({ "erro": 1 }), &wanted).is_empty(), "a lista estranha não derruba a busca");
+    }
+
+    #[test]
+    fn o_exigido_vira_filtro_e_o_que_o_site_nao_tem_fica_de_fora() {
+        let da_bota = |key: &str, min: f64| Want {
+            spec: gde_core::pob::wanted::catalog("Boots", None).iter().find(|spec| spec.key == key).expect("o modificador"),
+            min,
+        };
+        let (ms, raridade) = (da_bota("#% increased movement speed", 30.0), da_bota("#% increased rarity of items found", 11.0));
+        let lista = serde_json::json!([
+            { "id": "pseudo", "entries": [{ "id": "pseudo.velocidade", "text": "#% increased Movement Speed" }] },
+            { "id": "explicit", "entries": [{ "id": "explicit.velocidade", "text": "#% increased Movement Speed" }] }
+        ]);
+        let mut filters = UpgradeFilters::default();
+        let asked = required(&lista, vec![ms.clone(), raridade.clone()], Some(1), "armour.boots", &mut filters).expect("a lista");
+        assert_eq!(filters.required.len(), 1);
+        assert_eq!((filters.required[0].id.as_str(), filters.required[0].min), ("pseudo.velocidade", Some(30.0)));
+        assert_eq!((asked.mods, asked.left_out), (vec![ms], vec![raridade]));
+        assert_eq!((asked.at_least, filters.at_least), (None, None), "sobrou um só: ele é obrigatório");
+        assert!(required(&serde_json::json!({ "erro": 1 }), Vec::new(), None, "", &mut filters).is_err(), "lista estranha");
     }
 
     #[test]

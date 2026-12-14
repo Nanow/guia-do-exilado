@@ -2371,8 +2371,7 @@ pub fn index() -> CraftIndex {
 /// O JSON é lido na hora: são 4,7 MB no total (47 classes: 43 desde a expansão de 02/12/2026 e as 4 da 1.0 do jogo), e a tela de craft usa
 /// uma classe por vez. Quem chama guarda o resultado.
 pub fn class_data(slug: &str) -> Option<CraftClassData> {
-    let (_, texto) = CLASSES.iter().find(|(nome, _)| *nome == slug)?;
-    let texto = without_filler(texto);
+    let texto = class_text(slug)?;
     let mut data: CraftClassData = serde_json::from_str(&texto).ok()?;
     // O tipo de cada linha é calculado uma vez aqui: a pool, o tier e as chances (4.000 sorteios) o pedem muito.
     for linha in rows_mut(&mut data) {
@@ -2396,6 +2395,28 @@ fn without_filler(texto: &str) -> std::borrow::Cow<'_, str> {
     } else {
         std::borrow::Cow::Borrowed(texto)
     }
+}
+
+/// O JSON de uma classe, já sem o preenchimento invisível ([`without_filler`]): para quem só precisa de um pedaço dele (a
+/// lista de modificadores da busca de upgrades, [`crate::pob::wanted`]).
+pub(crate) fn class_text(slug: &str) -> Option<std::borrow::Cow<'static, str>> {
+    let (_, texto) = CLASSES.iter().find(|(nome, _)| *nome == slug)?;
+    Some(without_filler(texto))
+}
+
+/// A classe de um item pelo nome em inglês: a base (`Attuned Wand`) ou o nome do item mágico, que traz a base no meio (a
+/// maior que couber nele). `None` quando nenhuma classe tem a base.
+pub(crate) fn slug_of_item(nome: &str) -> Option<&'static str> {
+    static BASES: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
+        let base = Regex::new(r#"\{"name":"([^"]+)","img":"#).expect("padrão fixo");
+        CLASSES
+            .iter()
+            .flat_map(|(slug, texto)| base.captures_iter(texto).filter_map(|c| c.get(1)).map(|nome| (nome.as_str(), *slug)))
+            .collect()
+    });
+    BASES.get(nome).copied().or_else(|| {
+        BASES.iter().filter(|(base, _)| nome.contains(**base)).max_by_key(|(base, _)| base.len()).map(|(_, slug)| *slug)
+    })
 }
 
 /// Todas as linhas da classe: moeda, essência, profanação, Alloy e as outras fontes, nesta ordem.

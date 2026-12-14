@@ -212,6 +212,9 @@ formato das telas ficou escrito. A CI por PR foi proposta e recusada. Detalhes e
   Windows, a memória do motor, pelo segment heap ligado no manifesto do `.exe` (parado, de 360 a 440 MB para 204 a 248,
   nos mesmos tempos; o app e os overlays iguais). Falta o jogo nos dois, e o PoB2 0.23.1 do Linux na comparação.
   Os números e os outros pontos, nada feito ainda, em [OTIMIZACAO.md](OTIMIZACAO.md) ("Anotado em 11/12/2026").
+- **Modificadores exigidos na busca de upgrades e o preço em Orbe do Caos** (14/12/2026, depois da 0.9.17, no ramo
+  `pob2-busca-exigidos`): feitos e conferidos fora do jogo, com buscas de verdade
+  ([releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md)). Proibir um modificador continua por fazer.
 - Profit Calculator (hoje "em breve" em Ferramentas), o resto do Craft e as próximas fases da checagem de preço.
 
 ## Onde está cada coisa

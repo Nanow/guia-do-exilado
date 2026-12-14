@@ -161,6 +161,34 @@ caminho tem três etapas, com o progresso na tela e o botão **Parar**, que guar
    colado (`crates/gde-core/src/pob/trade.rs`), e volta ao PoB2: o resultado é o mesmo veredito do card, no slot buscado.
    O PoB2 calcula o anúncio só nesse slot (um anel buscado no Ring 1 não é calculado também no Ring 2).
 
+### O que o item precisa ter
+
+Nem tudo o que se quer num item conta no DPS ou no EHP: velocidade de movimento, raridade, menos congelamento. A seção **O
+item precisa ter**, embaixo dos filtros, exige esses modificadores, com um mínimo, e a busca só traz quem os tem
+(`crates/gde-core/src/pob/wanted.rs` e `crates/gde-ui/src/screens/pob/wanted.rs`; desde 14/12/2026).
+
+- **Escolher:** as sugestões de conforto na própria seção (um toque e entram), ou **+ Modificador**, que abre à direita a
+  lista do slot, com procura nos dois idiomas, em quatro grupos: Conforto, Defesas, Mana e atributos, Dano e habilidades.
+  **Exigir o que <item> já tem** marca de uma vez os modificadores do item que a build usa.
+- **A lista** sai dos dados do Craft (PoE2DB): o que rola com moeda naquele tipo de item. Nas armas, o tipo é o do item da
+  mão (ou o do item copiado no jogo); a mão vazia não tem lista. O dano adicionado ("de 4 a 21") fica de fora, porque tem
+  dois números.
+- **O mínimo** anda de tier em tier, com os valores do jogo. Entra no tier do que o item de hoje tem; sem ele, no do meio.
+- **Todos, ou pelo menos N:** com dois ou mais, dá para aceitar o item que tem só parte deles.
+- **Onde fica:** no `config.json` (`pob.wanted`), por slot, valendo para todas as builds. O número no slot diz quantos são.
+  O limite é de 10 por slot.
+- **No site:** onde ele tem um total pronto (velocidade de movimento, resistências a fogo, a frio, a raio e a caos, Força,
+  Destreza e Inteligência), vai o total, que soma o implícito e a runa; nos outros, o modificador explícito, que também
+  acha o fraturado e o profanado. Os exigidos vão num grupo à parte do dos 12 modificadores do PoB2, e o Guia nunca afrouxa
+  esse grupo sozinho. Medido sem login em 14/12/2026: no "todos", o site aceita 10 exigidos com os 12 do PoB2; no "pelo
+  menos", aceita 6, e com mais que isso a busca passa depois do corte automático do grupo do PoB2 (de 12 para 6).
+- **Nos resultados,** cada anúncio mostra o que tem do que foi exigido, e o escolhido compara com o item de hoje ("25% →
+  30%"). Se ninguém vende, a tela propõe o que ceder (aceitar um a menos, baixar um mínimo, não exigir um deles) e busca de
+  novo com um clique.
+
+**O preço máximo** é em Orbe Exaltado, Orbe do Caos ou Orbe Divino. Com a moeda escolhida, o site só traz anúncio com preço
+**nela**: até 40 de caos não mostra quem pede 1 Divino, mesmo que valha menos.
+
 **Os slots** são os dez da build: Weapon 1, Weapon 2, Elmo, Peitoral, Luvas, Botas, Amuleto, Anel 1, Anel 2 e Cinto (com o
 jogo em inglês, os nomes do PoB2: Helmet, Body Armour e os outros). **Armas:** sempre as do conjunto das contas, como na
 comparação (no segundo conjunto, a `Weapon 1 Swap`), e a categoria sai do item da mão: varinha busca varinhas; foco,
@@ -195,10 +223,11 @@ copia o texto, para colar no PoB2 em "Create custom item from text" (não confer
   (inimigo, buffs, cargas). O Guia ainda não troca nenhum deles: troque no PoB2 e salve. A habilidade principal é a
   exceção: ela se escolhe no Guia (ver "Antes de usar").
 - **Só os números da tabela acima.** Outros efeitos do item (velocidade de movimento, regeneração, efeitos que o PoB2 não
-  calcula) não entram no veredito; o que o PoB2 não calcula, o Guia também não sabe.
+  calcula) não entram no veredito; o que o PoB2 não calcula, o Guia também não sabe. Na busca, dá para exigi-los ("O item
+  precisa ter").
 - **A busca é anônima:** até 12 modificadores, sem os pesos completos que o site libera com login. Quem ordena de verdade é a
   simulação no PoB2, mas um item bom fora desses 12 modificadores pode não aparecer.
-- **Ainda não existem** (o desenho está no canvas da C3): exigir ou proibir um modificador, "Avaliar uma busca sua", "Outra
+- **Ainda não existem** (o desenho está no canvas da C3): proibir um modificador, "Avaliar uma busca sua", "Outra
   conta do PoB2", os perfis de build com código e o `pobb.in`, e as linhas do anúncio no idioma do jogo (hoje saem em
   inglês, como o site manda para o PoB2).
 - **Preço sem valor conhecido:** moeda que o poe.ninja não lista fica sem preço em Divine, e o anúncio sai do "Ganho por

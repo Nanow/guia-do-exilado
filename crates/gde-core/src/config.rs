@@ -619,9 +619,34 @@ pub struct Pob {
     /// partir de 1). Chave só deste app; a build sem entrada usa a que o PoB2 gravou. A build no PoB2 não muda.
     #[serde(skip_serializing_if = "BTreeMap::is_empty", deserialize_with = "tolerant::number_map")]
     pub main_skills: BTreeMap<String, i64>,
+    /// O que o item da busca de upgrades precisa ter em cada slot (`Boots` → velocidade de movimento...), valendo para
+    /// todas as builds. Chave só deste app.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty", deserialize_with = "tolerant::wanted_map")]
+    pub wanted: BTreeMap<String, SlotWanted>,
     /// Chaves que este app não conhece: voltam para o arquivo como estavam.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
+}
+
+/// O que o jogador exige do item de um slot, na ordem em que escolheu.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SlotWanted {
+    #[serde(deserialize_with = "tolerant::wanted_mods")]
+    pub mods: Vec<WantedMod>,
+    /// Quantos bastam ("pelo menos 2 dos 3"); ausente pede todos.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "tolerant::optional_number")]
+    pub at_least: Option<u32>,
+    /// Chaves que este app não conhece: voltam para o arquivo como estavam.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// Um modificador exigido: a chave ([`crate::pob::wanted::SlotMod::key`]) e o mínimo.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WantedMod {
+    pub key: String,
+    pub min: f64,
 }
 
 /// O grupo de gemas escolhido para a build num mapa como o `mainSkills` da config (`None`: o que o PoB2 gravou; zero,
@@ -633,7 +658,22 @@ pub fn main_skill_in(map: &BTreeMap<String, i64>, build: &str) -> Option<u32> {
 impl Pob {
     /// Nenhuma pasta escolhida e nenhuma chave da PR guardada.
     pub fn is_unset(&self) -> bool {
-        self.pob_path.is_empty() && self.build_path.is_empty() && self.main_skills.is_empty() && self.extra.is_empty()
+        self.pob_path.is_empty()
+            && self.build_path.is_empty()
+            && self.main_skills.is_empty()
+            && self.wanted.is_empty()
+            && self.extra.is_empty()
+    }
+
+    /// Muda o que o item deste slot precisa ter; o slot que fica sem nada sai do arquivo.
+    pub fn edit_wanted(&mut self, slot: &str, edit: impl FnOnce(&mut SlotWanted)) {
+        let entry = self.wanted.entry(slot.to_owned()).or_default();
+        edit(entry);
+        // "Pelo menos 3" não sobrevive a uma lista de 3: volta a ser todos.
+        entry.at_least = entry.at_least.filter(|n| (1..entry.mods.len()).contains(&(*n as usize)));
+        if entry.mods.is_empty() && entry.extra.is_empty() {
+            self.wanted.remove(slot);
+        }
     }
 
     /// O grupo de gemas escolhido no Guia para esta build (`None`: o que o PoB2 gravou).
@@ -1085,6 +1125,8 @@ mod tolerant {
     use serde::{Deserialize, Deserializer};
     use serde_json::Value;
 
+    use super::{SlotWanted, WantedMod};
+
     /// Um número qualquer como inteiro do tipo pedido: decimal arredondado. Não-número ou fora da faixa: `None`.
     pub(super) fn int<T: TryFrom<i64>>(value: &Value) -> Option<T> {
         let whole = match value.as_i64() {
@@ -1119,6 +1161,25 @@ mod tolerant {
     pub(super) fn number_map<'de, D: Deserializer<'de>>(from: D) -> Result<BTreeMap<String, i64>, D::Error> {
         let Value::Object(fields) = Value::deserialize(from)? else { return Ok(BTreeMap::new()) };
         Ok(fields.iter().filter_map(|(key, value)| Some((key.clone(), int(value)?))).collect())
+    }
+
+    /// O que cada slot exige (`pob.wanted`): o slot que não for um objeto sai.
+    pub(super) fn wanted_map<'de, D: Deserializer<'de>>(from: D) -> Result<BTreeMap<String, SlotWanted>, D::Error> {
+        let Value::Object(fields) = Value::deserialize(from)? else { return Ok(BTreeMap::new()) };
+        Ok(fields.into_iter().filter_map(|(slot, value)| Some((slot, SlotWanted::deserialize(value).ok()?))).collect())
+    }
+
+    /// Os modificadores de um slot: a entrada sem chave ou sem mínimo válido sai, e a repetida também.
+    pub(super) fn wanted_mods<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<WantedMod>, D::Error> {
+        let Value::Array(list) = Value::deserialize(from)? else { return Ok(Vec::new()) };
+        let mut out: Vec<WantedMod> = Vec::new();
+        for entry in list {
+            let Ok(entry) = WantedMod::deserialize(entry) else { continue };
+            if !entry.key.is_empty() && entry.min.is_finite() && !out.iter().any(|known| known.key == entry.key) {
+                out.push(entry);
+            }
+        }
+        Ok(out)
     }
 
     /// Mapa de marcas (escondidos): a entrada que não for `true`/`false` sai.
@@ -1380,6 +1441,34 @@ mod tests {
         assert!(pob.set_main_skill("/b/oracle.xml", None), "voltar ao do PoB2 apaga a entrada");
         assert_eq!(serde_json::to_value(&pob).unwrap()["mainSkills"], json!({ "/b/nova.xml": 2, "/b/y.xml": 0 }));
         assert!(serde_json::to_value(Pob::default()).unwrap().get("mainSkills").is_none(), "vazio não vai para o arquivo");
+    }
+
+    #[test]
+    fn o_que_o_item_precisa_ter_fica_por_slot() {
+        let guardado = json!({
+            "Boots": { "mods": [{ "key": "a", "min": 30 }, { "key": "b", "min": 2.1 }, { "key": "c", "min": 5 }], "atLeast": 2, "nova": true },
+            "Ring 1": { "mods": [{ "key": "a", "min": "muito" }, 5, { "key": "", "min": 1 }, { "key": "b", "min": 4 }, { "key": "b", "min": 9 }], "atLeast": "x" },
+            "Belt": 7
+        });
+        let stored = json!({ "version": 8, "ui": { "lang": "pt-BR" }, "pob": { "pobPath": "", "wanted": guardado } });
+        let mut pob = prepare(Some(&stored), UiLang::PtBr).config.pob;
+        let chaves = |pob: &Pob, slot: &str| pob.wanted[slot].mods.iter().map(|m| (m.key.clone(), m.min)).collect::<Vec<_>>();
+        assert_eq!(chaves(&pob, "Boots"), [("a".into(), 30.0), ("b".into(), 2.1), ("c".into(), 5.0)]);
+        assert_eq!(pob.wanted["Boots"].at_least, Some(2));
+        assert_eq!(chaves(&pob, "Ring 1"), [("b".into(), 4.0)], "o estranho e o repetido saem, sem derrubar o resto");
+        assert!(!pob.wanted.contains_key("Belt"));
+        assert!(!pob.is_unset());
+
+        // A regra "pelo menos 2" some quando sobram dois; a chave que o app não conhece fica.
+        pob.edit_wanted("Boots", |slot| slot.mods.retain(|m| m.key != "c"));
+        assert_eq!(pob.wanted["Boots"].at_least, None);
+        pob.edit_wanted("Boots", |slot| slot.mods.clear());
+        assert_eq!(serde_json::to_value(&pob.wanted["Boots"]).unwrap(), json!({ "mods": [], "nova": true }));
+        // Sem nada guardado, o slot sai, e a seção vazia não vai para o arquivo.
+        pob.edit_wanted("Ring 1", |slot| slot.mods.clear());
+        assert!(!pob.wanted.contains_key("Ring 1"));
+        pob.edit_wanted("Helmet", |slot| slot.mods.push(WantedMod { key: "a".into(), min: 1.0 }));
+        assert_eq!(serde_json::to_value(&pob).unwrap()["wanted"]["Helmet"], json!({ "mods": [{ "key": "a", "min": 1.0 }] }));
     }
 
     #[test]

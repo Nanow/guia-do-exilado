@@ -1,8 +1,9 @@
 //! Desenha a aba PoB2 inteira em PNG, **sem abrir janela, sem rede e sem o PoB2 de verdade**, nos dois idiomas: o
 //! "Antes de começar" (sem o PoB2 e sem build) e a bancada: a lista de builds e a das habilidades abertas, o Comparar
-//! vazio, com um veredito (e o histórico) e com as diferenças, e o Buscar upgrade nos filtros, nos filtros avançados e
-//! nos resultados. O PoB2 é uma pasta de mentira, criada na pasta
-//! temporária, com uma build de itens inventados; o veredito é calculado pelas regras do Guia, sem o PoB2.
+//! vazio, com um veredito (e o histórico) e com as diferenças, e o Buscar upgrade nos filtros, nos filtros avançados,
+//! nos resultados e com modificadores exigidos (a lista do slot, os resultados e ninguém vendendo). O PoB2 é uma pasta de
+//! mentira, criada na pasta temporária, com uma build de itens inventados; o veredito é calculado pelas regras do Guia,
+//! sem o PoB2.
 //!
 //! ```bash
 //! cargo run -p gde-ui --example pob_aba -- /tmp/pob-aba
@@ -18,7 +19,8 @@ use iced::{Element, Size};
 use gde_core::config::GameNames;
 use gde_core::pob::skills::SkillDps;
 use gde_core::pob::trade::{ListingPrice, ListingSeller, TradeListing, TradeWeights};
-use gde_core::pob::upgrade::Candidate;
+use gde_core::pob::upgrade::{Candidate, PriceUnit};
+use gde_core::pob::wanted::{catalog, SlotMod, Want};
 use gde_core::pob::{Comparison, ItemInfo, SlotChange, Stats};
 use gde_core::price::check::{CurrencyValues, Presence};
 use gde_core::pob::verdict as pob_verdict;
@@ -28,7 +30,7 @@ use gde_ui::motion::Pace;
 use gde_ui::overlays::headless;
 use gde_ui::screens::pob::{self, compare, upgrade};
 use gde_ui::theme::{self as tk, Theme};
-use gde_ui::upgrade_search::Found;
+use gde_ui::upgrade_search::{Asked, Found};
 
 /// Os números que o PoB2 grava na build (os mesmos que a faixa mostra).
 const NUMEROS: &[(&str, f64)] = &[
@@ -61,7 +63,13 @@ const ITENS: &[(&str, &str, &str, &str, &str)] = &[
     ("Helmet", "RARE", "Gale Crown", "Twig Circlet", ""),
     ("Body Armour", "RARE", "Dusk Shell", "Grand Regalia", ""),
     ("Gloves", "RARE", "Doom Grip", "Stocky Mitts", ""),
-    ("Boots", "RARE", "Grim Spur", "Braced Sabatons", ""),
+    (
+        "Boots",
+        "RARE",
+        "Grim Spur",
+        "Braced Sabatons",
+        "Item Level: 80\nImplicits: 0\n25% increased Movement Speed\n+64 to maximum Life\n+31% to Fire Resistance\n+12 to Strength",
+    ),
     ("Amulet", "RARE", "Rune Locket", "Solar Amulet", ""),
     (
         "Ring 1",
@@ -151,13 +159,52 @@ fn main() {
 
         // O Buscar upgrade: os slots, com o Anel 1 escolhido; os filtros avançados; os resultados.
         state.show(pob::Sub::Upgrade);
-        let _ = state.upgrade.update(upgrade::Message::Slot("Ring 1".into()), &config);
+        let _ = state.upgrade.update(upgrade::Message::Slot("Ring 1".into()), &mut config, None);
         draw(&state, "upgrade", ALTURA, &config);
-        let _ = state.upgrade.update(upgrade::Message::Advanced, &config);
+        let _ = state.upgrade.update(upgrade::Message::Advanced, &mut config, None);
         draw(&state, "upgrade-avancado", ALTURA, &config);
-        let _ = state.upgrade.update(upgrade::Message::Advanced, &config);
+        let _ = state.upgrade.update(upgrade::Message::Advanced, &mut config, None);
         state.upgrade.finished(Ok(achados()));
         draw(&state, "upgrade-resultados", ALTURA, &config);
+
+        // O que o item precisa ter: as botas com a lista de modificadores aberta, três exigidos, os anúncios que os têm e
+        // ninguém vendendo. O preço, em Orbe do Caos.
+        let botas = |key: &str| -> &'static SlotMod {
+            catalog("Boots", None).iter().find(|spec| spec.key == key).expect("o modificador das botas")
+        };
+        let (ms, raridade) = (botas("#% increased movement speed"), botas("#% increased rarity of items found"));
+        let gelo = botas("#% reduced freeze duration on you");
+        for mensagem in [
+            upgrade::Message::Slot("Boots".into()),
+            upgrade::Message::Mods,
+            upgrade::Message::Want(ms),
+            upgrade::Message::WantMin(ms, 30.0),
+            upgrade::Message::Want(raridade),
+            upgrade::Message::MaxPrice("40".into()),
+            upgrade::Message::Unit(upgrade::Choice::new(dict.t("pob.trade.unit.chaos"), PriceUnit::Chaos)),
+        ] {
+            let _ = state.update(pob::Message::Upgrade(mensagem), &mut config);
+        }
+        draw(&state, "upgrade-modificadores", ALTURA, &config);
+        let _ = state.update(pob::Message::Upgrade(upgrade::Message::ModSearch("resist chaos".into())), &mut config);
+        draw(&state, "upgrade-modificadores-procura", ALTURA, &config);
+        let _ = state.update(pob::Message::Upgrade(upgrade::Message::Mods), &mut config);
+        let _ = state.update(pob::Message::Upgrade(upgrade::Message::Want(gelo)), &mut config);
+        draw(&state, "upgrade-exigir", ALTURA, &config);
+        draw(&state, "upgrade-exigir-inteira", 1200.0, &config);
+        let asked = |at_least: Option<usize>| Asked {
+            mods: vec![Want { spec: ms, min: 30.0 }, Want { spec: raridade, min: 11.0 }, Want { spec: gelo, min: 36.0 }],
+            at_least,
+            left_out: Vec::new(),
+        };
+        state.upgrade.finished(Ok(botas_achadas(asked(Some(2)))));
+        draw(&state, "upgrade-exigidos", ALTURA, &config);
+        let ninguem = Found { total: 0, fetched: 0, candidates: Vec::new(), adjusted: 2, ..botas_achadas(asked(None)) };
+        state.upgrade.finished(Ok(ninguem));
+        draw(&state, "upgrade-ninguem", ALTURA, &config);
+        // A mão vazia: sem item, não há lista.
+        let _ = state.update(pob::Message::Upgrade(upgrade::Message::Slot("Weapon 2".into())), &mut config);
+        draw(&state, "upgrade-mao-vazia", ALTURA, &config);
     }
     let _ = fs::remove_dir_all(&mesa);
     println!("capturas em {}", dir.display());
@@ -260,8 +307,47 @@ fn achados() -> Found {
         motor_error: None,
         shrunk: false,
         adjusted: 0,
+        asked: Asked::default(),
         coins: HashMap::new(),
     }
+}
+
+/// Uma busca de botas com modificadores exigidos que já voltou: quatro anúncios inventados, com tudo ou com parte do que
+/// foi exigido.
+fn botas_achadas(asked: Asked) -> Found {
+    let anuncio = |nome: &str, dps: f64, preco: f64, linhas: &str| {
+        let texto = format!("Item Class: Boots\nRarity: Rare\n{nome}\nWrapped Sandals\n--------\nEnergy Shield: 96\n--------\nItem Level: 81\n--------\n{linhas}");
+        let listing = TradeListing {
+            id: nome.replace(' ', ""),
+            item_text: texto,
+            price: Some(ListingPrice { amount: preco, currency: "chaos".into(), kind: "~price".into() }),
+            seller: ListingSeller {
+                account: "Exilado#1234".into(),
+                character: "Exilado".into(),
+                presence: Presence::Online,
+                instant: true,
+            },
+            indexed: None,
+            weight_sum: None,
+        };
+        let verdict = resultado(nome, "Wrapped Sandals", dps, 75.0).verdict.slots.first().cloned().map(|mut slot| {
+            slot.slot = "Boots".into();
+            slot.replacing = Some("Grim Spur".into());
+            slot
+        });
+        Candidate::new(listing, verdict, &CurrencyValues::default())
+    };
+    let candidates = vec![
+        anuncio("Dusk Trail", 50_400.0, 18.0, "30% increased Movement Speed\n12% increased Rarity of Items found\n38% reduced Freeze Duration on you\n+58 to maximum Energy Shield"),
+        anuncio("Gale Road", 49_600.0, 25.0, "35% increased Movement Speed (fractured)\n15% increased Rarity of Items found\n+41% to Cold Resistance"),
+        anuncio("Rift Pace", 48_300.0, 9.0, "30% increased Movement Speed\n45% reduced Freeze Duration on you\n+92 to maximum Mana"),
+        anuncio("Woe Stride", 46_900.0, 5.0, "30% increased Movement Speed\n11% increased Rarity of Items found\n+19 to Dexterity"),
+    ];
+    let mut found = achados();
+    found.weights.slot = "Boots".into();
+    found.weights.category = "armour.boots".into();
+    found.weights.pob_category = "Boots".into();
+    Found { asked, total: 186, fetched: candidates.len(), candidates, ..found }
 }
 
 fn numeros(pares: &[(&str, f64)]) -> Stats {

@@ -13,6 +13,7 @@
 pub mod compare;
 pub(crate) mod look;
 pub mod upgrade;
+mod wanted;
 
 use iced::widget::{column, container, mouse_area, row, scrollable, stack, Space};
 use iced::{Alignment, Element, Length, Padding};
@@ -160,8 +161,9 @@ impl State {
                     Action::None
                 }
             },
-            Message::Upgrade(message) => match self.upgrade.update(message, config) {
+            Message::Upgrade(message) => match self.upgrade.update(message, config, self.compare.summary()) {
                 upgrade::Action::None => Action::None,
+                upgrade::Action::SaveConfig => Action::SaveConfig,
                 // "Abrir em Comparar": o anúncio vai para o "Testar um item" e passa pelo motor.
                 upgrade::Action::Compare(text) => {
                     self.sub = Sub::Compare;

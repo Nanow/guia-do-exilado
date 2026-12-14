@@ -16,6 +16,7 @@ pub mod skills;
 pub mod trade;
 pub mod upgrade;
 pub mod verdict;
+pub mod wanted;
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;

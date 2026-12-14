@@ -94,6 +94,7 @@ usa de fora escreve o caminho inteiro (`gde_core::craft::plan`) ou dá um nome c
 | `hud` · `overlay` | O retrato do HUD e a geometria dos overlays (tamanho, zoom pela altura da tela, posição) |
 | `pob` (`verdict`) | As builds do PoB2 (o resumo lido do XML), o resultado do motor (o antes e o depois de cada slot) e o veredito do card: as quatro faixas, o motivo e o slot recomendado |
 | `pob::upgrade` · `pob::trade` | A busca de upgrades: montar a busca anônima, cortar, afrouxar e ordenar; o anúncio do site virando o texto de item que o PoB2 lê |
+| `pob::wanted` | O que o item da busca precisa ter: os modificadores de cada slot com os tiers (dos dados do Craft), o valor deles num item, o filtro do site e o que ceder quando ninguém vende |
 | `pob::build_data` · `follow` (`stage`, `card`, `page`, `import`, `maxroll`, `store`) | A "Minha build" (desde 10/12/2026, porte do `upstream`): a build inteira do PoB2 (conjuntos de gemas, árvores e itens), o código colado (base64 com zlib), os links aceitos, o planner do Maxroll virando etapas (com os nomes das gemas do `Gems.lua`), as contas da aba (blocos, resumo, a etapa escolhida), as etapas por nível (o título do conjunto, "Level 15-28" ou "Ato 2"), o card e o aviso de etapa nova, e o arquivo de cada build guardada |
 
 ## `gde-platform` — o sistema

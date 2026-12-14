@@ -110,9 +110,14 @@ não vale no menu: só o mouse.
   - **Os preços da liga nova** dependem de o poe.ninja os listar. Enquanto ele cota uma liga em Exalted (em 13/12/2026,
     só a hardcore), o app converte para Divine pelo câmbio que vem junto; a conta foi conferida com a resposta desse
     dia, não dentro do jogo.
-  - **Os Bloodmarks** (o que um Bloodvial põe no lugar de um sufixo) só aparecem listados na aba Outros do Craft: o
-    Bloodvial não é um material da bancada nem do Planejador. 164 das 166 linhas estão em inglês, porque o PoE2DB em
-    português ainda não tem a lista; o mesmo vale para a habilidade que algumas bases concedem ("Grants Skill: Parry").
+  - **O Bloodvial na bancada do Craft** (desde 14/12/2026) troca o sufixo escolhido por um Bloodmark já fraturado,
+    de uma vez: no jogo são dois passos (marcar e reforjar), e não se sabe o que as outras moedas fazem com o item
+    marcado. Todo Bloodmark tem a mesma chance, porque os pesos não são públicos. A regra vem do texto do PoE2DB, sem
+    conferência no jogo (se serve em item mágico, se o sufixo de essência pode ser marcado). O Planejador não usa
+    Bloodvials, e os Forgemarks não são materiais da bancada.
+  - **Os Bloodmarks e os Bloodvials aparecem em inglês** também com o jogo em português, por enquanto (decisão de
+    14/12/2026): a calculadora em português do PoE2DB ainda não tem a lista. O mesmo vale para a habilidade que
+    algumas bases concedem ("Grants Skill: Parry").
   - **Os mapas novos da 1.0** (17) entram no registro, mas só Ashlands e Trail têm o chefe escrito: a lista vem do
     Exile-UI, que ainda não traz o dos outros.
   - **O Flux** (uma resistência ao acaso, sem repetir) segue o texto do PoE2DB e as notas da 1.0.0, sem conferência no

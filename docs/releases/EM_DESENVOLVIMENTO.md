@@ -22,6 +22,13 @@ de novo, e o que tinham de novo entrou no app. **Nada disto foi usado dentro do 
   o PoE2DB os mostra hoje. Os **modificadores continuam os da 0.5**: a lista que o PoE2DB publicou para dois deles
   está incompleta (ver abaixo).
 - **Craft: cajados.** Saiu da lista de bases um item que não existe no jogo (`[DNT-UNUSED] Unused Staff`).
+- **Craft: os Bloodvials.** Os quatro Bloodvials da liga viraram materiais da bancada, numa aba nova (Bloodmarks), nas
+  40 classes que têm Bloodmark: Komaki nas armas, Eldra nas armaduras, Rithva no anel e no amuleto, Sevira no amuleto
+  e no cinto. Com o Bloodvial na mão, cada sufixo do item vira um botão: o clique troca aquele sufixo por um
+  Bloodmark da classe, que entra já fraturado, e a aba Chances mostra a chance de cada um. O item precisa de nível 65
+  ou mais e não pode ter outro modificador fraturado. No jogo são dois passos (marcar o sufixo e reforjar o item); a
+  bancada faz os dois de uma vez, e todo Bloodmark tem a mesma chance, porque o jogo não publica os pesos. **Os
+  nomes e os textos dos Bloodmarks aparecem em inglês também com o jogo em português**, por enquanto.
 - **Nomes em português.** O app aprendeu o nome oficial em português de 58 únicos da 1.0 (Sable Edge, Cradle of Blood,
   Pale Sovereign's Demand...) e de 45 habilidades (Shadowstep, Arctic Cyclone...), para quem joga com o jogo em
   português.
@@ -41,8 +48,8 @@ de novo, e o que tinham de novo entrou no app. **Nada disto foi usado dentro do 
   Formation, Winter's Bite e Wulfsbane) não aparecem no editor de runas: a fonte ainda não traz o filtro do site de
   trade para o efeito delas.
 - **14 itens da 1.0 sem figura** no PoE2DB.
-- O peso de verdade dos modificadores novos, o Bloodvial como material da bancada, os Bloodmarks em português, o
-  chefe de 15 mapas novos, a ilustração dos Atos 5 e 6, as builds do catálogo, as gemas das duas classes novas e a
+- O peso de verdade dos modificadores novos (e dos Bloodmarks), os Bloodmarks em português, o Bloodvial no
+  Planejador, os Forgemarks na bancada, o chefe de 15 mapas novos, a ilustração dos Atos 5 e 6, as builds do catálogo, as gemas das duas classes novas e a
   missão da liga.
 
 No jogo, desde a 0.9.16, saíram os hotfixes 7 e 8 da 1.0.0 (ajuste de dano e correção de travamentos): nenhum mexe em
@@ -54,5 +61,8 @@ PoE2DB were checked again; none of it was used in game). The rune editor in the 
 those. In Craft, the three shield classes got their 1.0 bases (13 new ones, and Targes grant Parry); their modifiers
 are still the 0.5 ones, because the list PoE2DB published for two of them is incomplete (the same list for both
 classes, without armour and attribute modifiers and without weights). The app learned the official Portuguese name of
-58 new uniques and 45 skills, and 131 new item pictures were added. Still missing: the shield modifiers, nine
+58 new uniques and 45 skills, and 131 new item pictures were added. The four Bloodvials are now materials in the Craft
+bench (a new Bloodmarks tab, in the 40 item classes that have Bloodmarks): with one in hand, click the suffix to
+replace and a Bloodmark comes in its place, already fractured; the bench does the marking and the reforging in one
+step, and every Bloodmark has the same chance, since the game's weights aren't public. Still missing: the shield modifiers, nine
 "Legacy of" runes in the rune editor, pictures for 14 items, real weights for the new modifiers.*

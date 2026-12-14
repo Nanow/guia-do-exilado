@@ -2177,7 +2177,8 @@ impl Planner {
                     None => opens,
                 }
             }
-            Action::Divine | Action::Fracture | Action::Flux | Action::Socket => String::new(),
+            // O planejador não usa estes materiais.
+            Action::Divine | Action::Fracture | Action::Flux | Action::Socket | Action::Bloodmark => String::new(),
         }
     }
 

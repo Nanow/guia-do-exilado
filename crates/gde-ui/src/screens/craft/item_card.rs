@@ -88,6 +88,9 @@ fn undo_btn<'a>(theme: Theme, dict: Dictionary, message: Option<Message>) -> Ele
 fn item<'a>(state: &'a State, bench: &Bench, card: &ItemView, theme: Theme, dict: Dictionary, view: GameView<'_>) -> Element<'a, Message> {
     let holding = state.selected.is_some();
     let lang = mod_lang(view);
+    // O material que troca o modificador que o jogador escolher (o Bloodvial e o sufixo): os que ele pode escolher.
+    let picks: Vec<u64> =
+        state.selected_material().map(|mat| craft_bench::pick_targets(&bench.item, &bench.data, &mat)).unwrap_or_default();
     let mut head = Column::new()
         .spacing(theme.px(2.0))
         .align_x(iced::Alignment::Center)
@@ -102,7 +105,7 @@ fn item<'a>(state: &'a State, bench: &Bench, card: &ItemView, theme: Theme, dict
     }
     head = head.push(note(theme, meta, if card.corrupted { tk::DANGER } else { tk::MUTED }));
     if holding {
-        head = head.push(badge(theme, dict.t("craft.clickToApply"), tk::COPPER_2));
+        head = head.push(badge(theme, dict.t(if picks.len() > 1 { "craft.pickSuffix" } else { "craft.clickToApply" }), tk::COPPER_2));
     }
 
     // A figura da base ao lado das propriedades, para os modificadores aparecerem sem rolar.
@@ -155,8 +158,10 @@ fn item<'a>(state: &'a State, bench: &Bench, card: &ItemView, theme: Theme, dict
     ] {
         lines = lines.push(widgets::hairline(tk::LINE)).push(side_head(theme, dict, dict.t(head_key), mods.len(), card.max));
         for line in mods {
-            let risk = at_risk.contains(&line.uid).then_some(at_risk.len());
-            lines = lines.push(mod_line(state, bench, theme, dict, view, line, risk));
+            let pick = picks.contains(&line.uid).then_some(picks.len());
+            // O único que o material pode trocar sai com certeza, como o único que o Chaos pode tirar.
+            let risk = at_risk.contains(&line.uid).then_some(at_risk.len()).or(pick.filter(|n| *n == 1));
+            lines = lines.push(mod_line(state, bench, theme, dict, view, line, Marks { risk, pick }));
             // A revelação abre logo embaixo do profanado que o jogador clicou, e não no fim do cartão, fora da vista.
             if let (Some(revealing), true) = (&state.revealing, line.unrevealed) {
                 lines = lines.push(reveal(state, bench, revealing, theme, dict, view));
@@ -209,8 +214,17 @@ fn free_slot<'a>(theme: Theme, label: String) -> Element<'a, Message> {
         .into()
 }
 
-/// Uma linha de modificador do cartão. `risk` é quantos modificadores o material na mão pode tirar, quando este é um
-/// deles (com um só, ele sai com certeza).
+/// O que o material na mão faz com uma linha do cartão.
+#[derive(Clone, Copy, Default)]
+struct Marks {
+    /// Quantos modificadores o material pode tirar, quando este é um deles (com um só, ele sai com certeza).
+    risk: Option<usize>,
+    /// Entre quantos o jogador escolhe, quando este é um dos que o material troca (o Bloodvial e os sufixos): a linha
+    /// vira o botão que aplica nela.
+    pick: Option<usize>,
+}
+
+/// Uma linha de modificador do cartão.
 fn mod_line<'a>(
     state: &'a State,
     bench: &Bench,
@@ -218,8 +232,9 @@ fn mod_line<'a>(
     dict: Dictionary,
     view: GameView<'_>,
     line: &ModLine,
-    risk: Option<usize>,
+    marks: Marks,
 ) -> Element<'a, Message> {
+    let Marks { risk, pick } = marks;
     if line.unrevealed {
         // O profanado por revelar: clicar nele abre a revelação.
         let face = Row::new()
@@ -246,6 +261,8 @@ fn mod_line<'a>(
         match line.origin {
             ModSource::Essence => tk::BLUE,
             ModSource::Desecrated => tk::WARN,
+            // Entra sempre fraturado; se um dia não entrar, fica com a cor do fraturado mesmo assim.
+            ModSource::Bloodforged => tk::EDGE,
             ModSource::Explicit => tk::TEXT,
         }
     };
@@ -256,6 +273,7 @@ fn mod_line<'a>(
             let lord = craft_bench::lord_name(&line.lord);
             right = right.push(badge(theme, if lord.is_empty() { dict.t("craft.badge.desecrated") } else { lord }, tk::WARN));
         }
+        ModSource::Bloodforged => right = right.push(badge(theme, dict.t("craft.badge.bloodforged"), tk::EDGE)),
         ModSource::Explicit => {}
     }
     if state.fresh.contains(&line.uid) {
@@ -265,6 +283,9 @@ fn mod_line<'a>(
         Some(1) => right = right.push(badge(theme, dict.t("craft.badge.leaves"), tk::DANGER)),
         Some(n) => right = right.push(badge(theme, dict.tp("craft.badge.mayLeave", &[("n", &n.to_string())]), tk::DANGER)),
         None => {}
+    }
+    if pick.is_some_and(|n| n > 1) {
+        right = right.push(badge(theme, dict.t("craft.badge.pick"), tk::COPPER_2));
     }
     let (tier, tint) = if line.fractured { (format!("◆ T{}", line.tier), tk::EDGE) } else { (format!("T{}", line.tier), tk::COPPER_2) };
     let lang = mod_lang(view);
@@ -284,9 +305,28 @@ fn mod_line<'a>(
     if let Some(chips) = source.and_then(|row| tag_chips(theme, row, lang)) {
         words = words.push(chips);
     }
-    container(row![words, right].spacing(theme.px(8.0)).align_y(iced::Alignment::Center))
+    let face = row![words, right].spacing(theme.px(8.0)).align_y(iced::Alignment::Center);
+    let padding = Padding::from([theme.px(6.0), theme.px(10.0)]);
+    if pick.is_some() {
+        // A linha é o botão: o clique aplica o material nela, e não no item inteiro.
+        return button(face)
+            .width(Length::Fill)
+            .padding(padding)
+            .on_press(Message::ApplyOn(line.uid))
+            .style(|_, status| {
+                let hot = Touch::of(status).lit();
+                button::Style {
+                    background: Some(Background::Color(if hot { tk::with_alpha(tk::EMBER, 0.08) } else { tk::PANEL_2 })),
+                    text_color: tk::TEXT,
+                    border: Border { color: if hot { tk::EMBER } else { tk::COPPER }, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
+                    ..Default::default()
+                }
+            })
+            .into();
+    }
+    container(face)
         .width(Length::Fill)
-        .padding(Padding::from([theme.px(6.0), theme.px(10.0)]))
+        .padding(padding)
         .style(move |_| container::Style {
             background: Some(if lit {
                 tk::horizontal(&[(0.0, tk::with_alpha(tk::EMBER, 0.14)), (1.0, tk::with_alpha(tk::EMBER, 0.03))])

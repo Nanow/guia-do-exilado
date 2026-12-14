@@ -4,16 +4,16 @@
 //! sem a rede (as duas frentes foram feitas ao mesmo tempo) e mostrava "sem cotação". Aqui ficam só as contas: quem
 //! pede ao poe.ninja é a raiz, pelo `gde-net`, e entrega as linhas já lidas.
 //!
-//! As mesmas oito categorias de lá, e a mesma conta: o poe.ninja dá o preço em Divine e a taxa de cada categoria
+//! As oito categorias de lá (mais as da 1.0 do jogo: [`KINDS`]), e a mesma conta: o poe.ninja dá o preço em Divine e a taxa de cada categoria
 //! (`rates.exalted` = quantos Exalted vale um Divine); o preço em Exalted é o produto. A procura é pelo nome em
 //! inglês, sem diferença de maiúscula, como o `info1` de lá.
 
 use std::collections::HashMap;
 
 /// As categorias do poe.ninja que têm material de craft: moedas, essências, presságios (Ritual), ossos (Abyss),
-/// Expedition, runas, núcleos d'alma, ídolos e as ligas (Verisium).
-pub const KINDS: [&str; 9] =
-    ["Currency", "Essences", "Ritual", "Abyss", "Expedition", "Runes", "SoulCores", "Idols", "Verisium"];
+/// Expedition, runas, núcleos d'alma, ídolos, as ligas (Verisium) e os Bloodvials (Forgemarks & Bloodmarks).
+pub const KINDS: [&str; 10] =
+    ["Currency", "Essences", "Ritual", "Abyss", "Expedition", "Runes", "SoulCores", "Idols", "Verisium", "Forgemarks"];
 
 /// O preço em Exalted de cada material que o poe.ninja cota.
 #[derive(Debug, Clone, Default, PartialEq)]

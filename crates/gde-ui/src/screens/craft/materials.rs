@@ -86,6 +86,8 @@ pub(super) fn desc(dict: Dictionary, view: GameView<'_>, mat: &Material) -> (Str
             (text, None)
         }
         Action::Flux => (dict.t(&format!("craft.desc.{}", mat.id.replace(':', "."))), None),
+        // O nível mínimo aqui é o do item, e a frase já diz: não é o "só rola modificadores de nível..." das moedas.
+        Action::Bloodmark => return (dict.tp("craft.desc.bloodmark", &[("n", &mat.min_lvl.to_string())]), None),
         Action::Socket => {
             let effect = mat.socket.as_ref().map(|s| if lang == craft::ModLang::Pt && !s.pt.is_empty() { s.pt.clone() } else { s.en.clone() });
             (dict.t("craft.desc.socket"), effect)
@@ -357,7 +359,10 @@ fn entry<'a>(shelf: &Shelf<'_, '_>, group: &MatGroup, pref: Option<&Material>, d
     }
     // Com o material na mão, o que a frase curta deixou de fora.
     let mut notes: Vec<Element<'a, Message>> = Vec::new();
-    if on && mat.min_lvl > 0 {
+    if on && mat.action == Action::Bloodmark {
+        // O que a bancada simplifica: no jogo a marca e a reforja são dois passos, e os pesos não são públicos.
+        notes.push(note(theme, dict.t("craft.bloodmark.more"), tk::MUTED));
+    } else if on && mat.min_lvl > 0 {
         notes.push(note(theme, dict.t("craft.minLvlMore"), tk::MUTED));
     }
     if on && mat.action == Action::Desecrate && bench.unrevealed() {

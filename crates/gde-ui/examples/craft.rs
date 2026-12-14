@@ -2,7 +2,9 @@
 //! (a janela padrão sem o cabeçalho e a barra de estado), em alguns estados: o arco novo, um raro com o material
 //! na mão e alvos marcados, a pool aberta, a revelação de um profanado, as essências, os presságios, as runas nos
 //! soquetes e o histórico. A cena `estreita` usa a janela mínima (1200 × 680). A cena `varinha` mostra a pool de uma
-//! varinha com os cinco tipos da família `WeaponDamageTypePrefix` em linhas separadas e o Cold aberto.
+//! varinha com os tipos da família `IncreaseSocketedGemLevel` (o nível dos feitiços, um por elemento) em linhas separadas
+//! e o Cold aberto; até a 1.0 do jogo o exemplo era o dano por tipo, que a varinha não tem mais. As cenas
+//! `bloodvial` e `bloodmark` mostram o amuleto com o Bloodvial na mão (cada sufixo é um botão) e depois da troca.
 //!
 //! ```bash
 //! cargo run -p gde-ui --example craft -- /tmp/craft
@@ -34,11 +36,40 @@ fn tipo(slug: &str, fam: &str, prefixo: bool, texto: &str) -> String {
     gde_core::craft::mod_type(linha).into_owned()
 }
 
+/// O id da linha de nível mais alto de uma família de sufixo da classe, para o "+" da pool pôr no item.
+fn sufixo(slug: &str, fam: &str) -> String {
+    let data = gde_core::craft::class_data(slug).expect("a classe abre");
+    let linhas = data.mods.iter().filter(|linha| linha.fam == fam && linha.gen == gde_core::craft::Side::Suffix && linha.lvl <= 82);
+    linhas.max_by_key(|linha| linha.lvl).unwrap_or_else(|| panic!("{fam} em {slug}")).id.clone()
+}
+
 fn main() {
     let dir = std::env::args().nth(1).map_or_else(|| std::env::temp_dir().join("craft"), PathBuf::from);
     std::fs::create_dir_all(&dir).expect("a pasta das capturas");
     let data = GameData::load().expect("os dados embutidos");
-    let scenes: [(&str, Vec<craft::Message>); 15] = [
+    let scenes: [(&str, Vec<craft::Message>); 17] = [
+        // O Bloodvial na mão, num amuleto com dois sufixos: cada sufixo é um botão, e o clique troca aquele.
+        (
+            "bloodvial",
+            vec![
+                craft::Message::Class("Amulets".into()),
+                craft::Message::AddMod(sufixo("Amulets", "FireResistance")),
+                craft::Message::AddMod(sufixo("Amulets", "ColdResistance")),
+                craft::Message::Tab(MatTab::Bloodmarks),
+                craft::Message::Pick("bloodvial:sevira".into()),
+            ],
+        ),
+        // Depois da troca: com um sufixo só, o clique no item vale por ele, e o Bloodmark entra fraturado.
+        (
+            "bloodmark",
+            vec![
+                craft::Message::Class("Amulets".into()),
+                craft::Message::AddMod(sufixo("Amulets", "FireResistance")),
+                craft::Message::Tab(MatTab::Bloodmarks),
+                craft::Message::Pick("bloodvial:rithva".into()),
+                craft::Message::Apply,
+            ],
+        ),
         // O "+" de cada tier, que põe o modificador no item sem moeda.
         (
             "pool-mais",
@@ -83,9 +114,9 @@ fn main() {
                 craft::Message::Pane(craft::Pane::Pool),
                 craft::Message::Side(gde_core::craft::bench::SideFilter::Prefix),
                 // A busca acha em inglês nos dois idiomas do jogo.
-                craft::Message::Query("% increased".into()),
-                craft::Message::Toggle(tipo("Wands", "WeaponDamageTypePrefix", true, "Cold Damage")),
-                craft::Message::Target(tipo("Wands", "WeaponDamageTypePrefix", true, "Fire Damage")),
+                craft::Message::Query("spell skills".into()),
+                craft::Message::Toggle(tipo("Wands", "IncreaseSocketedGemLevel", true, "Cold Spell")),
+                craft::Message::Target(tipo("Wands", "IncreaseSocketedGemLevel", true, "Fire Spell")),
             ],
         ),
         (
@@ -167,7 +198,12 @@ fn main() {
             }
             // A janela padrão (ou a mínima), na escala de fábrica, sem o cabeçalho (65) e a barra de estado (35).
             let scale = config.app_scale() as f32;
-            let (width, height) = if *name == "estreita" { (1200.0, 680.0) } else { (1320.0, 820.0) };
+            // As cenas do Bloodvial usam uma janela mais alta, para os sufixos do cartão aparecerem sem rolar.
+            let (width, height) = match *name {
+                "estreita" => (1200.0, 680.0),
+                "bloodvial" | "bloodmark" => (1320.0, 1080.0),
+                _ => (1320.0, 820.0),
+            };
             let units = Size::new(width / scale, (height - 100.0) / scale);
             let theme = Theme::for_width(units.width).at(scale);
             let scene = craft::Scene { theme, dict: Dictionary::new(lang).with_game(names), pace: Pace::POSED, view };

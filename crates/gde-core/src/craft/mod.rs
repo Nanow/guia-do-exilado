@@ -1,6 +1,7 @@
 //! Simulador de craft: as regras do PoE 2 sobre os dados do poe2db. As regras são as do patch 0.5.x com o que a 1.0
 //! mudou e já se conhece (11/12/2026): o Fracturing Orb pede quatro modificadores que possam ser fraturados, e o Flux
-//! troca uma resistência só.
+//! troca uma resistência só. Desde 14/12/2026, também o Bloodvial da liga da 1.0, que troca um sufixo à escolha do
+//! jogador por um Bloodmark ([`Action::Bloodmark`]).
 //!
 //! Porte de `craft-types.ts`, `craft-engine.ts` e das consultas de `craft-data.service.ts`. Tudo
 //! aqui é função pura: o sorteio entra como parâmetro (`rnd`), então o teste manda a sequência que
@@ -112,6 +113,9 @@ pub struct CraftRow {
     pub removes: bool,
     pub req: Option<u32>,
     pub items: Vec<String>,
+    /// Bloodmarks: de qual Bloodvial a linha sai (`komaki`, `eldra`, `rithva`, `sevira`: [`BLOODVIALS`]). No amuleto,
+    /// onde servem dois, algumas linhas saem dos dois.
+    pub vials: Vec<String>,
     /// O tipo do modificador ([`mod_type`]), calculado uma vez por [`class_data`]. Não vem do arquivo.
     #[serde(skip)]
     pub kind: String,
@@ -208,6 +212,8 @@ pub enum ModSource {
     Explicit,
     Essence,
     Desecrated,
+    /// O que um Bloodmark vira quando o item é reforjado ("Bloodforged"): entra fraturado.
+    Bloodforged,
 }
 
 /// Um modificador no item, com os valores já rolados.
@@ -258,6 +264,8 @@ pub enum Action {
     Desecrate,
     Flux,
     Socket,
+    /// Bloodvial: troca um sufixo, à escolha do jogador, por um Bloodmark da classe.
+    Bloodmark,
 }
 
 /// Nível do material: Greater e Perfect só rolam modificadores a partir de certo nível.
@@ -297,6 +305,8 @@ pub struct Material {
     pub altered: bool,
     pub flux: Option<Flux>,
     pub socket: Option<CraftSocket>,
+    /// Bloodvial: o dono (`komaki`, `eldra`, `rithva`, `sevira`), que diz de quais Bloodmarks ele sorteia.
+    pub vial: Option<&'static str>,
 }
 
 impl Material {
@@ -312,6 +322,7 @@ impl Material {
             altered: false,
             flux: None,
             socket: None,
+            vial: None,
         }
     }
 }
@@ -714,6 +725,42 @@ pub static FLUXES: LazyLock<Vec<Material>> = LazyLock::new(|| {
 /// Fluxo pelo id.
 pub fn flux(id: &str) -> Option<&'static Material> {
     FLUXES.iter().find(|material| material.id == id)
+}
+
+/// Os Bloodvials da liga da 1.0 do jogo e o dono de cada um, na ordem do site de trade. O texto de cada um no PoE2DB
+/// diz onde ele serve: o de Komaki em arma, o de Eldra em armadura, o de Rithva em amuleto ou anel e o de Sevira em
+/// amuleto ou cinto.
+pub const BLOODVIALS: [(&str, &str); 4] = [
+    ("komaki", "Bloodvial of Komaki"),
+    ("eldra", "Bloodvial of Eldra"),
+    ("rithva", "Bloodvial of Rithva"),
+    ("sevira", "Bloodvial of Sevira"),
+];
+
+/// As linhas de Bloodmark da classe que o Bloodvial deste dono dá (a fonte `bloodmark` dos dados, pelo
+/// [`CraftRow::vials`]).
+pub fn bloodmark_rows<'d>(data: &'d CraftClassData, vial: &str) -> Vec<&'d CraftRow> {
+    data.sources
+        .iter()
+        .filter(|fonte| fonte.id == "bloodmark")
+        .flat_map(|fonte| &fonte.rows)
+        .filter(|linha| linha.vials.iter().any(|dono| dono == vial))
+        .collect()
+}
+
+/// Os Bloodvials que servem na classe: os que têm algum Bloodmark nela. O amuleto tem dois (Rithva e Sevira), e
+/// escudo, foco, aljava e cetro não têm nenhum. O nível mínimo é o das linhas (65 em todas, em 14/12/2026).
+pub fn bloodvial_materials(data: &CraftClassData) -> Vec<Material> {
+    BLOODVIALS
+        .iter()
+        .filter_map(|&(dono, nome)| {
+            let nivel = bloodmark_rows(data, dono).iter().map(|linha| linha.lvl).min()?;
+            Some(Material {
+                vial: Some(dono),
+                ..Material::simple(&format!("bloodvial:{dono}"), Action::Bloodmark, nome, nivel, MatTier::Normal)
+            })
+        })
+        .collect()
 }
 
 /// A bijuteria que conta o soquetável como outra peça ("This item gains bonuses from Socketed Items as though it was a
@@ -1429,6 +1476,35 @@ pub fn fracturable(item: &CraftItem) -> Vec<usize> {
         .collect()
 }
 
+/// Os sufixos (as posições em `item.mods`) que um Bloodvial pode trocar: os revelados e não fraturados. No jogo é o
+/// jogador quem escolhe qual ("Applies a Bloodmark in place of a suffix modifier of your choice").
+pub fn bloodmark_targets(item: &CraftItem) -> Vec<usize> {
+    item.mods
+        .iter()
+        .enumerate()
+        .filter(|(_, modificador)| {
+            modificador.row.gen == Side::Suffix && !modificador.unrevealed && !modificador.fractured
+        })
+        .map(|(posicao, _)| posicao)
+        .collect()
+}
+
+/// Os Bloodmarks que podem entrar em `item` (já sem o sufixo que sai) com o Bloodvial de `vial`: os da classe para esse
+/// dono, pelo nível do item e de família que o item ainda não tem. A linha sem família (a que concede uma habilidade)
+/// não disputa com nenhuma.
+pub fn bloodforged_pool<'d>(item: &CraftItem, data: &'d CraftClassData, vial: &str) -> Vec<&'d CraftRow> {
+    let familias: HashSet<&str> = item
+        .mods
+        .iter()
+        .map(|modificador| modificador.row.fam.as_str())
+        .filter(|familia| !familia.is_empty())
+        .collect();
+    bloodmark_rows(data, vial)
+        .into_iter()
+        .filter(|linha| linha.w > 0.0 && linha.lvl <= item.ilvl && !familias.contains(linha.fam.as_str()))
+        .collect()
+}
+
 /// O lado que os presságios pedem (Sinistral = prefixo, Dextral = sufixo), se algum pede.
 pub fn side_of(omens: &[&Omen]) -> Option<Side> {
     omens.iter().find_map(|pressagio| match pressagio.effect {
@@ -1490,6 +1566,20 @@ pub fn apply(
     data: &CraftClassData,
     mat: &Material,
     omens: &[&Omen],
+    rnd: &mut dyn FnMut() -> f64,
+) -> ApplyResult {
+    apply_on(src, data, mat, omens, None, rnd)
+}
+
+/// Como [`apply`], com o modificador que o jogador escolheu (`target`, o identificador dele) para o material que pede
+/// a escolha: hoje, só o Bloodvial. Sem alvo, o Bloodvial sorteia entre os sufixos que pode trocar, cada um com a mesma
+/// chance: é o que as chances e o [`why_not`] usam. Os outros materiais ignoram o alvo.
+pub fn apply_on(
+    src: &CraftItem,
+    data: &CraftClassData,
+    mat: &Material,
+    omens: &[&Omen],
+    target: Option<u64>,
     rnd: &mut dyn FnMut() -> f64,
 ) -> ApplyResult {
     let omens = omens_for(omens, mat);
@@ -1879,6 +1969,46 @@ pub fn apply(
             let modificador = make_mod(row, rnd, ModSource::Essence);
             item.mods.push(modificador.clone());
             added.push(modificador);
+        }
+        Action::Bloodmark => {
+            let Some(dono) = mat.vial else {
+                return fail("craft.err.noPool");
+            };
+            // No jogo são dois passos: o Bloodvial põe o Bloodmark no lugar de um sufixo que o jogador escolhe, e a
+            // reforja do item troca o Bloodmark por um modificador exclusivo ("Bloodforged"). A bancada faz os dois de
+            // uma vez, porque não se sabe o que as outras moedas fazem com o Bloodmark antes da reforja.
+            //
+            // O PoE2DB diz que os Bloodmarks se comportam como os Forgemarks, que viram modificadores fraturados e não
+            // entram em item que já tem um fraturado, e que o item só pode ter um Bloodmark. O site de trade lista os
+            // modificadores de Bloodmark entre os fraturados. Por isso o modificador novo entra fraturado, e o item
+            // com um fraturado recusa o Bloodvial. Não conferido dentro do jogo.
+            if src.mods.iter().any(|modificador| modificador.fractured) {
+                return fail("craft.err.alreadyFractured");
+            }
+            let alvos = bloodmark_targets(src);
+            if alvos.is_empty() {
+                return fail("craft.err.bloodmarkNoSuffix");
+            }
+            let posicao = match target {
+                Some(uid) => {
+                    let Some(posicao) = alvos.iter().copied().find(|&posicao| src.mods[posicao].uid == uid) else {
+                        return fail("craft.err.bloodmarkPick");
+                    };
+                    posicao
+                }
+                None => alvos[((rnd() * alvos.len() as f64).floor() as usize).min(alvos.len() - 1)],
+            };
+            let antigo = item.mods.remove(posicao);
+            // Cada Bloodmark que cabe sai com a mesma chance: o PoE2DB não traz o peso deles.
+            let pool = bloodforged_pool(&item, data, dono);
+            let Some(linha) = pick_weighted(&pool, rnd) else {
+                return fail("craft.err.noPool");
+            };
+            let mut novo = make_mod(linha, rnd, ModSource::Bloodforged);
+            novo.fractured = true;
+            item.mods.insert(posicao, novo.clone());
+            removed.push(antigo);
+            added.push(novo);
         }
     }
     ApplyResult::Ok {
@@ -4065,5 +4195,257 @@ mod testes {
                 assert_eq!(*primeiro, textos, "{slug}: {}", linha.en);
             }
         }
+    }
+
+    // ───────────────────────────── o Bloodvial ─────────────────────────────
+
+    fn posto(linha: &CraftRow) -> CraftMod {
+        CraftMod {
+            uid: new_uid(),
+            row: linha.clone(),
+            vals: Vec::new(),
+            src: ModSource::Explicit,
+            fractured: false,
+            unrevealed: false,
+            altered: false,
+            lord: None,
+            min_lvl: 0,
+        }
+    }
+
+    /// Um item raro de nível 82 com os primeiros prefixos e sufixos da pool da classe, um por família.
+    fn raro_de(data: &CraftClassData, prefixos: usize, sufixos: usize) -> CraftItem {
+        let mut familias: HashSet<&str> = HashSet::new();
+        let mut mods = Vec::new();
+        for (lado, quantos) in [(Side::Prefix, prefixos), (Side::Suffix, sufixos)] {
+            let antes = mods.len();
+            for linha in data.mods.iter().filter(|linha| linha.gen == lado && linha.w > 0.0 && linha.lvl <= 82) {
+                if mods.len() - antes < quantos && !linha.fam.is_empty() && familias.insert(linha.fam.as_str()) {
+                    mods.push(posto(linha));
+                }
+            }
+            assert_eq!(mods.len() - antes, quantos, "{}: a pool tem esse tanto de famílias", data.slug);
+        }
+        CraftItem {
+            slug: data.slug.clone(),
+            base: data.bases[0].clone(),
+            ilvl: 82,
+            rarity: Rarity::Rare,
+            mods,
+            corrupted: false,
+            sockets: 0,
+            socketed: Vec::new(),
+        }
+    }
+
+    fn bloodvial(data: &CraftClassData, dono: &str) -> Material {
+        bloodvial_materials(data).into_iter().find(|material| material.vial == Some(dono)).expect("o Bloodvial serve na classe")
+    }
+
+    /// Cada classe tem os Bloodvials do tipo dela, como o texto de cada um diz no jogo: o de Komaki em arma, o de Eldra
+    /// em armadura, o de Rithva em amuleto ou anel e o de Sevira em amuleto ou cinto. Escudo, foco, aljava e cetro não
+    /// têm Bloodmark. E toda linha de Bloodmark tem dono conhecido: sem dono, nenhum Bloodvial a daria.
+    #[test]
+    fn cada_classe_tem_os_bloodvials_do_tipo_dela() {
+        let sem = ["Bucklers", "Foci", "Quivers", "Sceptres", "Tower_Shields", "Targes", "Crest_Shields"];
+        let de_armadura = ["Body_Armours", "Boots", "Gloves", "Helmets"];
+        for slug in class_slugs() {
+            let data = classe(slug);
+            let esperado: &[&str] = match slug {
+                "Rings" => &["rithva"],
+                "Amulets" => &["rithva", "sevira"],
+                "Belts" => &["sevira"],
+                _ if sem.contains(&slug) => &[],
+                _ if de_armadura.iter().any(|tipo| slug.starts_with(tipo)) => &["eldra"],
+                _ => &["komaki"],
+            };
+            let materiais = bloodvial_materials(&data);
+            let donos: Vec<&str> = materiais.iter().filter_map(|material| material.vial).collect();
+            assert_eq!(donos, esperado, "{slug}");
+            for material in &materiais {
+                let dono = material.vial.expect("tem dono");
+                assert_eq!(material.id, format!("bloodvial:{dono}"));
+                assert_eq!(material.action, Action::Bloodmark);
+                assert_eq!(material.min_lvl, 65, "{slug}: os Bloodmarks são todos de nível 65");
+                assert!(BLOODVIALS.iter().any(|(de, nome)| *de == dono && *nome == material.name));
+                assert!(!bloodmark_rows(&data, dono).is_empty());
+            }
+            for fonte in data.sources.iter().filter(|fonte| fonte.id == "bloodmark") {
+                for linha in &fonte.rows {
+                    assert_eq!(linha.gen, Side::Suffix, "{slug}: {}", linha.en);
+                    assert!(
+                        !linha.vials.is_empty() && linha.vials.iter().all(|dono| BLOODVIALS.iter().any(|(de, _)| de == dono)),
+                        "{slug}: {} com dono {:?}",
+                        linha.en,
+                        linha.vials
+                    );
+                }
+            }
+        }
+    }
+
+    /// No amuleto servem dois Bloodvials, e cada um dá os Bloodmarks dele: duas habilidades saem dos dois, o resto é
+    /// de um só.
+    #[test]
+    fn no_amuleto_cada_bloodvial_da_os_bloodmarks_dele() {
+        let data = classe("Amulets");
+        let textos = |dono: &str| -> Vec<&str> { bloodmark_rows(&data, dono).into_iter().map(|linha| linha.en.as_str()).collect() };
+        let (rithva, sevira) = (textos("rithva"), textos("sevira"));
+        assert_eq!((rithva.len(), sevira.len()), (6, 5));
+        let dos_dois: Vec<&&str> = rithva.iter().filter(|texto| sevira.contains(texto)).collect();
+        assert_eq!(dos_dois, [&"Grants Skill: Unleash", &"Grants Skill: Impurity"]);
+        assert!(rithva.contains(&"Grants Skill: Spellslinger") && !sevira.contains(&"Grants Skill: Spellslinger"));
+        assert!(sevira.contains(&"Gain 1 Darkness on Hit with Chaos Skills") && !rithva.contains(&"Gain 1 Darkness on Hit with Chaos Skills"));
+        // O que sai de cada um é sempre da lista dele.
+        let item = raro_de(&data, 1, 2);
+        let mut rnd = lcg();
+        for dono in ["rithva", "sevira"] {
+            let material = bloodvial(&data, dono);
+            for _ in 0..40 {
+                let ApplyResult::Ok { added, .. } = apply(&item, &data, &material, &[], &mut rnd) else { panic!("{dono} serve") };
+                assert!(textos(dono).contains(&added[0].row.en.as_str()), "{dono}: {}", added[0].row.en);
+            }
+        }
+    }
+
+    /// O Bloodvial troca o sufixo que o jogador escolheu por um Bloodmark, no mesmo lugar e já fraturado; o resto do item
+    /// fica como estava. Depois disso o item tem um fraturado e não aceita outro Bloodvial.
+    #[test]
+    fn o_bloodvial_troca_o_sufixo_escolhido_por_um_bloodmark_fraturado() {
+        let data = anel();
+        let item = raro_de(&data, 2, 3);
+        let material = bloodvial(&data, "rithva");
+        let mut rnd = lcg();
+        assert_eq!(bloodmark_targets(&item), [2, 3, 4], "os três sufixos");
+
+        for &posicao in &[2_usize, 3, 4] {
+            let alvo = item.mods[posicao].uid;
+            let ApplyResult::Ok { item: depois, added, removed, rerolled } = apply_on(&item, &data, &material, &[], Some(alvo), &mut rnd) else {
+                panic!("o Bloodvial serve num raro com sufixo");
+            };
+            assert!(!rerolled);
+            assert_eq!(removed.iter().map(|m| m.uid).collect::<Vec<_>>(), [alvo]);
+            assert_eq!(added.len(), 1);
+            assert_eq!(depois.mods.len(), item.mods.len());
+            assert_eq!(depois.rarity, Rarity::Rare);
+            let novo = &depois.mods[posicao];
+            assert_eq!(novo.uid, added[0].uid, "entra no lugar do que saiu");
+            assert!(novo.fractured && novo.src == ModSource::Bloodforged && !novo.unrevealed);
+            assert!(novo.row.id.starts_with("bloodmark:") && novo.row.vials.iter().any(|dono| dono == "rithva"));
+            assert_eq!(novo.row.gen, Side::Suffix);
+            for (k, antigo) in item.mods.iter().enumerate().filter(|(k, _)| *k != posicao) {
+                assert_eq!(&depois.mods[k], antigo, "o resto não muda");
+            }
+            // Um Bloodmark só por item, e nada de marcar item que já tem fraturado.
+            assert_eq!(apply(&depois, &data, &material, &[], &mut rnd).key(), Some("craft.err.alreadyFractured"));
+            assert!(bloodmark_targets(&depois).len() == 2, "o Bloodmark não é sufixo que se troque");
+        }
+
+        // O prefixo não é alvo: a escolha tem de ser um sufixo.
+        let prefixo = item.mods[0].uid;
+        assert_eq!(apply_on(&item, &data, &material, &[], Some(prefixo), &mut rnd).key(), Some("craft.err.bloodmarkPick"));
+        assert_eq!(apply_on(&item, &data, &material, &[], Some(u64::MAX), &mut rnd).key(), Some("craft.err.bloodmarkPick"));
+
+        // Sem escolha (as chances e o "serve agora?"), qualquer um dos sufixos pode sair.
+        let mut saiu: HashSet<u64> = HashSet::new();
+        for _ in 0..60 {
+            let ApplyResult::Ok { removed, .. } = apply(&item, &data, &material, &[], &mut rnd) else { panic!("serve") };
+            saiu.insert(removed[0].uid);
+        }
+        assert_eq!(saiu.len(), 3);
+        assert!(why_not(&item, &data, &material, &[]).is_none());
+    }
+
+    /// O que o Bloodvial recusa: item sem sufixo que possa sair, item com modificador fraturado, item de nível abaixo
+    /// do dos Bloodmarks e item corrompido.
+    #[test]
+    fn o_bloodvial_recusa_o_que_nao_pode_marcar() {
+        let data = anel();
+        let material = bloodvial(&data, "rithva");
+        let mut rnd = lcg();
+        let erro = |item: &CraftItem| apply(item, &data, &material, &[], &mut lcg());
+
+        let so_prefixos = raro_de(&data, 2, 0);
+        assert_eq!(erro(&so_prefixos).key(), Some("craft.err.bloodmarkNoSuffix"));
+        let normal = CraftItem { rarity: Rarity::Normal, mods: Vec::new(), ..so_prefixos.clone() };
+        assert_eq!(erro(&normal).key(), Some("craft.err.bloodmarkNoSuffix"));
+
+        let item = raro_de(&data, 2, 2);
+        let mut com_fraturado = item.clone();
+        com_fraturado.mods[0].fractured = true;
+        assert_eq!(erro(&com_fraturado).key(), Some("craft.err.alreadyFractured"));
+
+        // O sufixo fraturado e o profanado por revelar não são alvo.
+        let mut por_revelar = raro_de(&data, 2, 1);
+        por_revelar.mods[2].unrevealed = true;
+        assert_eq!(erro(&por_revelar).key(), Some("craft.err.bloodmarkNoSuffix"));
+
+        let baixo = CraftItem { ilvl: 64, ..item.clone() };
+        assert_eq!(erro(&baixo), ApplyResult::Err(ApplyError { key: "craft.err.ilvlLow", n: Some(65) }));
+        assert!(apply(&CraftItem { ilvl: 65, ..item.clone() }, &data, &material, &[], &mut rnd).is_ok());
+
+        let corrompido = CraftItem { corrupted: true, ..item.clone() };
+        assert_eq!(erro(&corrompido).key(), Some("craft.err.corrupted"));
+
+        // O material sem dono (não devia existir) não derruba nada.
+        let sem_dono = Material { vial: None, ..material.clone() };
+        assert_eq!(apply(&item, &data, &sem_dono, &[], &mut rnd).key(), Some("craft.err.noPool"));
+    }
+
+    /// O Bloodmark respeita a família, como todo modificador: o "+ nível das gemas de Warcry" do amuleto divide a
+    /// família com o "+ nível das habilidades" comum, então não entra enquanto o item tiver um desses — a não ser que
+    /// seja ele o sufixo que sai.
+    #[test]
+    fn o_bloodmark_nao_repete_familia_do_item() {
+        let data = classe("Amulets");
+        let material = bloodvial(&data, "rithva");
+        let da_familia = data
+            .mods
+            .iter()
+            .find(|linha| linha.fam == "IncreaseSocketedGemLevel" && linha.gen == Side::Suffix && linha.w > 0.0 && linha.lvl <= 82)
+            .expect("o amuleto tem o sufixo de nível de habilidades");
+        let outro = data
+            .mods
+            .iter()
+            .find(|linha| linha.gen == Side::Suffix && linha.w > 0.0 && linha.lvl <= 82 && linha.fam != "IncreaseSocketedGemLevel" && !linha.fam.is_empty())
+            .expect("outro sufixo");
+        let item = CraftItem { mods: vec![posto(da_familia), posto(outro)], ..raro_de(&data, 0, 0) };
+        let warcry = |pool: &[&CraftRow]| pool.iter().any(|linha| linha.fam == "IncreaseSocketedGemLevel");
+
+        assert_eq!(bloodforged_pool(&raro_de(&data, 0, 0), &data, "rithva").len(), 6, "item vazio: os seis do Rithva");
+        assert!(!warcry(&bloodforged_pool(&item, &data, "rithva")));
+        let mut rnd = lcg();
+        // Trocando o outro sufixo, o de Warcry nunca sai; trocando o da família, pode sair.
+        let (mut saiu_no_outro, mut saiu_no_da_familia) = (false, false);
+        for _ in 0..80 {
+            let ApplyResult::Ok { added, .. } = apply_on(&item, &data, &material, &[], Some(item.mods[1].uid), &mut rnd) else { panic!("serve") };
+            saiu_no_outro |= added[0].row.fam == "IncreaseSocketedGemLevel";
+            let ApplyResult::Ok { added, .. } = apply_on(&item, &data, &material, &[], Some(item.mods[0].uid), &mut rnd) else { panic!("serve") };
+            saiu_no_da_familia |= added[0].row.fam == "IncreaseSocketedGemLevel";
+        }
+        assert!(!saiu_no_outro && saiu_no_da_familia);
+        // Abaixo do nível dos Bloodmarks a pool é vazia.
+        assert!(bloodforged_pool(&CraftItem { ilvl: 64, ..item }, &data, "rithva").is_empty());
+    }
+
+    /// Em toda classe com Bloodmark, todo Bloodvial dela serve num raro com sufixo e põe um Bloodmark dele.
+    #[test]
+    fn todo_bloodvial_serve_na_classe_dele() {
+        let mut usados = 0;
+        for slug in class_slugs() {
+            let data = classe(slug);
+            let mut rnd = lcg();
+            for material in bloodvial_materials(&data) {
+                let item = raro_de(&data, 1, 2);
+                let ApplyResult::Ok { item: depois, added, .. } = apply(&item, &data, &material, &[], &mut rnd) else {
+                    panic!("{slug}: {} tem de servir", material.name);
+                };
+                assert!(added[0].fractured && depois.mods.iter().filter(|m| m.fractured).count() == 1, "{slug}");
+                assert!(!mod_text(&added[0], ModLang::Pt).is_empty(), "{slug}: sem português, o texto sai em inglês");
+                usados += 1;
+            }
+        }
+        // 40 classes com Bloodmark, e o amuleto tem dois Bloodvials.
+        assert_eq!(usados, 41);
     }
 }

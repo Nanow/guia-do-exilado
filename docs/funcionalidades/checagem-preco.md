@@ -126,7 +126,11 @@ O que acontece a cada aperto:
 - **Único não identificado:** a lista "Qual único?" traz os únicos daquela base; escolher um busca na hora.
 - **Simular qualidade:** recalcula a defesa e o dano físico para outra qualidade.
 - **Editor de runas:** simula encaixar runa, núcleo d'alma ou ídolo nos encaixes vazios. Sem busca por texto (a janela não
-  tem teclado): a lista rola com a roda.
+  tem teclado): a lista rola com a roda. Os dados são os do Exiled Exchange 2 (`assets/data/augments.json`, os da 1.0 do
+  jogo desde 14/12/2026), que dizem em que tipo de peça cada efeito vale. Nos três escudos da 1.0 valem os efeitos que
+  vêm com o nome de cada um (`TowerShield`, `CrestShield`, `Targe`) e os que os dados ainda marcam só com `Shield`, o
+  escudo de antes (`price::aug_fits`); a armadilha é `TrapTool`. O efeito que vem sem o filtro do site de trade não
+  entra na lista.
 - **Modificadores:** cada um com mínimo e máximo, e o tier colorido (T1 verde, T2 amarelo, T3 laranja; na 0.6.0 eram T1
   amarelo cheio, T2 verde e T3 dourado simples). Botões **Recolher/Expandir** e **Ocultos (N)**. As linhas que o site não
   tem são só contadas ("N linha(s) do item não reconhecida(s)"). Como cada linha acha o modificador do site: "Do texto do

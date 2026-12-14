@@ -533,6 +533,7 @@ O comando `craft` do `gde-importar` (`crates/gde-importar/src/craft.rs`), como o
 cargo run -p gde-importar -- craft                      # todas as classes da lista
 cargo run -p gde-importar -- craft Gloves_str Bows      # só algumas
 cargo run -p gde-importar -- craft --so-indice          # só refaz o index.json
+cargo run -p gde-importar -- craft --so-bases Targes    # só troca as bases da classe; os modificadores ficam
 cargo run -p gde-importar -- craft --sem-imagens        # sem baixar as figuras das bases
 cargo run -p gde-importar -- craft --cache <pasta>      # onde guardar as páginas baixadas
 cargo run -p gde-importar -- craft --saida <pasta>      # grava numa pasta de teste, não em assets/
@@ -560,6 +561,15 @@ O que ele faz:
    `ERRO <Slug>: ...`, o arquivo que já existia fica como estava e continua no índice, e o comando sai com erro no fim.
 6. No resumo de cada classe, diz quantos ids vieram do `Code` e quantos foram montados, e aponta as listas do `ModsView`
    que têm linhas e o importador não lê (em 11/12/2026, a `bonded`).
+7. A base que a página marca como fora do jogo (`[DNT-UNUSED] Unused Staff`) não entra. A base que a página em
+   português manda sem o implícito fica com o implícito em português do arquivo de antes, se o nome e o implícito em
+   inglês são os mesmos (em 14/12/2026 a página em português não listava a habilidade que a base concede, e o "Concede
+   Habilidade: Erguer Escudo" dos escudos se perderia); se o inglês mudou, fica vazio e o app mostra o inglês.
+8. Com `--so-bases`, só as bases do arquivo que já existe são trocadas, e as figuras que faltam, baixadas: os
+   modificadores e o resto ficam como estavam. É para a classe cuja calculadora o site ainda não tem inteira. Em
+   14/12/2026 eram os três escudos: a calculadora de Tower Shields e a de Targes traziam a mesma lista, sem os
+   modificadores de armadura e de atributo e sem peso, e a de Crest Shields estava vazia; as bases das três páginas já
+   eram as da 1.0.
 
 O formato do arquivo é o do script em Python, campo a campo e na mesma ordem (ele já era o porte do importador em Node do
 app antigo, `git show 5968c5e:scripts/import-poe2db-craft.mjs`; as 13 classes que vieram de lá ainda têm o `lord` antes do

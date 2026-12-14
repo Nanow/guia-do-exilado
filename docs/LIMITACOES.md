@@ -86,16 +86,26 @@ não vale no menu: só o mouse.
     modificador que foi trocado ou do mesmo modificador em outra classe, e a chance que a Bancada e o Planejador mostram
     para eles é aproximada; a tela ainda não avisa quais são ([funcionalidades/craft.md](funcionalidades/craft.md),
     "O peso provisório").
-  - **Os três escudos do Craft** (Tower Shields, Crest Shields e Targes) usam os modificadores e as bases da 0.5: o
-    PoE2DB ainda não publicou a calculadora deles (`cargo run -p gde-importar -- craft Tower_Shields Targes
-    Crest_Shields` quando publicar).
+  - **Os três escudos do Craft** (Tower Shields, Crest Shields e Targes) usam os modificadores da 0.5 com as bases da
+    1.0. Em 14/12/2026 o PoE2DB já tinha a calculadora de Tower Shields e de Targes, mas incompleta: a mesma lista nas
+    duas classes, sem os modificadores de armadura e de atributo e sem peso. A de Crest Shields estava vazia. Por isso
+    só as bases foram trocadas (`craft --so-bases`); os modificadores entram com `cargo run -p gde-importar -- craft
+    Tower_Shields Targes Crest_Shields` quando a calculadora estiver inteira.
   - **A lista de modificadores da regex de vendedor** (`assets/data/modificadores.tsv`) ainda é a da 0.5. Da 1.0
     entraram só os três escudos, o crítico das armas (que virou "increased" e chegou às luvas) e o "more Spell
     Damage" da varinha, do cajado e do foco. Os outros modificadores novos (os sufixos novos de arma, os das adagas e
     das armadilhas) não têm opção no gerador, e alguns que saíram do jogo continuam nele.
   - **As builds do catálogo** são as da 0.5.5, e a árvore de passivas da 1.0 é outra.
   - **As gemas** das duas classes novas (Duelist e Shadow) não estão nos dados (`gems.json` vem do Exile-UI, que ainda
-    não as lista), e as **runas** (`augments.json`) são as da 0.5.
+    não as lista).
+  - **As runas** (`augments.json`) são as da 1.0 desde 14/12/2026, do Exiled Exchange 2 1.0.101. Nove "Legacy of"
+    (Elevore, Gatecrasher, Keeper of the Arc, Redbeak, Rondel de Ezo, Shiversting, The Fallen Formation, Winter's Bite e
+    Wulfsbane) vêm de lá sem o filtro do site de trade e não aparecem no editor de runas da checagem de preço. Os
+    valores não foram conferidos dentro do jogo.
+  - **14 itens da 1.0 ainda não têm figura** na janela de preço, porque o PoE2DB não a tinha em 14/12/2026: Blessed
+    Bonds, Caged Mammoth, Demigod's Virtue, Forbidden Gaze, Merit of Service, The Deepest Tower, The Road Warrior,
+    Guiding Palm, The Dancing Dervish, Windripper, Wylund's Stake, Forgotten By Time, a gema Unleash e um item que o
+    site de trade lista como "INCOMPLETE".
   - **A missão da liga** (o Varric e as batalhas) não está no guia.
   - **Os preços da liga nova** dependem de o poe.ninja os listar. Enquanto ele cota uma liga em Exalted (em 13/12/2026,
     só a hardcore), o app converte para Divine pelo câmbio que vem junto; a conta foi conferida com a resposta desse

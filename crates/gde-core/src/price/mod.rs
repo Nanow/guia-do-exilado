@@ -78,10 +78,11 @@ const AUG_CATEGORY: &[(&str, &str)] = &[
     ("Quarterstaves", "Warstaff"),
     ("Foci", "Focus"),
     ("Body Armours", "Body Armour"),
-    // Os três escudos da 1.0 dividem as runas do "Shield".
-    ("Tower Shields", "Shield"),
-    ("Crest Shields", "Shield"),
-    ("Targes", "Shield"),
+    // Os escudos da 1.0 têm nome próprio nos dados, sem espaço (o do Targe é só o singular). A runa que os dados
+    // ainda marcam com "Shield" vale nos três ([`aug_fits`]).
+    ("Tower Shields", "TowerShield"),
+    ("Crest Shields", "CrestShield"),
+    ("Traps", "TrapTool"),
 ];
 
 /// Classes que aceitam runa.
@@ -121,6 +122,14 @@ const AUG_CLASSES: &[&str] = &[
 /// (`weapon.one`, `jewel.abyss`...).
 pub fn class_of_category(category: &str) -> Option<&'static str> {
     CLASS_TO_CATEGORY.iter().find(|(_, categoria)| *categoria == category).map(|(classe, _)| *classe)
+}
+
+/// Se o efeito que os dados marcam com o tipo `marcado` vale na peça do tipo `category`. "Shield" era o escudo de
+/// antes da 1.0, e os dados ainda marcam assim a runa que não mudou desde então: ela vale nos três escudos de hoje. A
+/// que mudou vem com os nomes novos, e pode valer só em alguns (o Idol of Greust dá um efeito no Targe e outro no
+/// Tower Shield e no Crest Shield).
+pub fn aug_fits(marcado: &str, category: &str) -> bool {
+    marcado == category || (marcado == "Shield" && matches!(category, "TowerShield" | "CrestShield" | "Targe"))
 }
 
 /// Tipo de equipamento para o editor de runas; `None` quando a peça não aceita runa.
@@ -2085,10 +2094,18 @@ mod testes {
         assert_eq!(aug_category_of("Body Armours").as_deref(), Some("Body Armour"));
         assert_eq!(aug_category_of("Quarterstaves").as_deref(), Some("Warstaff"));
         assert_eq!(aug_category_of("Helmets").as_deref(), Some("Helmet"));
-        // Os três escudos da 1.0 usam as runas do "Shield".
-        for escudo in ["Shields", "Tower Shields", "Crest Shields", "Targes"] {
-            assert_eq!(aug_category_of(escudo).as_deref(), Some("Shield"), "{escudo}");
+        // Os três escudos da 1.0 e a armadilha têm o nome dos dados, sem espaço.
+        assert_eq!(aug_category_of("Shields").as_deref(), Some("Shield"));
+        assert_eq!(aug_category_of("Tower Shields").as_deref(), Some("TowerShield"));
+        assert_eq!(aug_category_of("Crest Shields").as_deref(), Some("CrestShield"));
+        assert_eq!(aug_category_of("Targes").as_deref(), Some("Targe"));
+        assert_eq!(aug_category_of("Traps").as_deref(), Some("TrapTool"));
+        // A runa marcada só com "Shield" vale nos três escudos de hoje, e em mais nada.
+        for escudo in ["TowerShield", "CrestShield", "Targe", "Shield"] {
+            assert!(aug_fits("Shield", escudo), "{escudo}");
         }
+        assert!(!aug_fits("Shield", "Buckler") && !aug_fits("Shield", "Focus"));
+        assert!(aug_fits("Targe", "Targe") && !aug_fits("Targe", "TowerShield") && !aug_fits("TowerShield", "Shield"));
     }
 
     #[test]

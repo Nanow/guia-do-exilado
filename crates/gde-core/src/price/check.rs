@@ -780,7 +780,7 @@ pub fn aug_rows(augments: &[crate::price::Augment], category: &str, empty: u32, 
         .iter()
         .filter(|a| a.kind == kind)
         .filter_map(|a| {
-            let efeito = a.effects.iter().find(|e| e.cats.iter().any(|c| c == category))?;
+            let efeito = a.effects.iter().find(|e| e.cats.iter().any(|c| crate::price::aug_fits(c, category)))?;
             let mut valores = efeito.values.iter();
             let mut text = String::with_capacity(efeito.text.len() + 4);
             for c in efeito.text.chars() {
@@ -1277,7 +1277,20 @@ mod testes {
         assert_eq!((linhas[0].text.as_str(), linhas[0].value), ("28% increased Armour", 28.0));
         assert_eq!(aug_rows(&lista, "Body Armour", 0, "soulcore")[0].text, "12% to Cold Resistance");
         // A lista de verdade abre e tem runas para armadura.
-        assert!(!aug_rows(&crate::price::augments(), "Body Armour", 1, "rune").is_empty());
+        let de_verdade = crate::price::augments();
+        assert!(!aug_rows(&de_verdade, "Body Armour", 1, "rune").is_empty());
+        // Nos escudos da 1.0 valem a runa que os dados ainda marcam com "Shield" (Desert Rune) e a que já vem com o
+        // nome novo (Ancient Rune of Retaliation); o Idol of Greust dá um efeito no Targe e outro no Tower Shield.
+        let nomes = |tipo: &str, kind: &str| aug_rows(&de_verdade, tipo, 1, kind).into_iter().map(|l| l.name).collect::<Vec<_>>();
+        for escudo in ["TowerShield", "CrestShield", "Targe"] {
+            let runas = nomes(escudo, "rune");
+            assert!(runas.iter().any(|n| n == "Desert Rune"), "{escudo}: a marcada com Shield");
+            assert!(runas.iter().any(|n| n == "Ancient Rune of Retaliation"), "{escudo}: a que vem com o nome novo");
+        }
+        let greust = |tipo: &str| aug_rows(&de_verdade, tipo, 1, "idol").into_iter().find(|l| l.name == "Idol of Greust").map(|l| l.text);
+        assert_eq!(greust("Targe").as_deref(), Some("Gain Deflection Rating equal to 20% of Evasion Rating"));
+        assert_eq!(greust("TowerShield").as_deref(), Some("25% of Armour also applies to Elemental Damage"));
+        assert_eq!(nomes("TrapTool", "rune"), ["Ancient Rune of Mechanism"]);
 
         let mut plano = PricePlan::default();
         let escolhida = pick_aug(&mut plano, &linhas[0], "");

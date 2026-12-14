@@ -1100,12 +1100,14 @@ mod testes {
         assert_eq!(dados.quests.len(), 94);
         assert_eq!(dados.atlas_maps.len(), 114);
         // Os 579 do poe.ninja e as 3 ligas, as 1.506 bases do Craft e os 1.581 do PoE2DB (comando `figuras`, 04/12/2026),
-        // e os 304 da 1.0 do jogo (as bases novas do Craft e os itens novos do site de trade, 11/12/2026).
-        assert_eq!(dados.icons.len(), 3995);
+        // e os 304 da 1.0 do jogo (as bases novas do Craft e os itens novos do site de trade, 11/12/2026). Em
+        // 14/12/2026, mais 3 do poe.ninja e 171 do comando `figuras`: os únicos e as gemas da 1.0 que o PoE2DB passou a
+        // ter, e as bases novas dos três escudos.
+        assert_eq!(dados.icons.len(), 4169);
         // 66 do arquivo + as 6 propriedades do waystone.
         assert_eq!(dados.map_mods.len(), 72);
         assert_eq!(dados.bonuses_pt.len(), 30);
-        assert_eq!(dados.names.bases.len(), 2302);
+        assert_eq!(dados.names.bases.len(), 2347);
         // O script antigo guardava 253 bases com o link inteiro (`/pt/Herald of Blood`), e o app nunca as achava.
         assert!(dados.names.bases.keys().all(|nome| !nome.starts_with('/')));
         assert_eq!(dados.names.bases.get("Herald of Blood").map(String::as_str), Some("Arauto Sangrento"));

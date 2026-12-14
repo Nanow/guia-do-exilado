@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Última atualização: 13/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.16** (13/12/2026: tag `v0.9.16`,
+Última atualização: 14/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.16** (13/12/2026: tag `v0.9.16`,
 Release pelo `release.yml`; a primeira com o Windows foi a 0.9.0, em 06/12/2026, e a primeira do app em Rust, a 0.7.0, em
 03/12/2026).
 
@@ -57,7 +57,8 @@ foi conferido, em
   páginas do PoE2DB; o recorde da campanha recomeça na 1.0 (a campanha de antes continua guardada e, na planilha, ganha
   as colunas dos Interlúdios); os escudos são três opções na regex; o id de cada modificador do Craft é montado pelo
   importador (o PoE2DB passou a mandar ofuscado o `hover` de onde ele saía, e o importador não o decodifica); os três
-  escudos do Craft ficam com os dados da 0.5 e o nome novo até o PoE2DB publicar a calculadora deles; o peso dos
+  escudos do Craft ficam com os modificadores da 0.5 até o PoE2DB ter a calculadora deles inteira (em 14/12/2026 a de
+  dois deles veio incompleta, e só as bases foram trocadas pelas da 1.0); o peso dos
   modificadores que o PoE2DB ainda lista sem peso (799 de 6.922 tiers, as classes novas inteiras) é estimado pelo
   importador, pelos dados de antes, e o modificador que a página lista sem ser da classe fica de fora
   ([funcionalidades/craft.md](funcionalidades/craft.md), "O peso provisório").
@@ -67,9 +68,14 @@ foi conferido, em
   checagem de preço; o preço das ligas no Craft; os dados do Craft reimportados, com a fonte Bloodmarks na aba
   Outros; 25 ícones; a conversão de Exalted para Divine conferida com uma resposta de verdade. As notas estão em
   [releases/v0.9.16.md](releases/v0.9.16.md). Conferida só pelos testes.
+- **Depois da 0.9.16 (14/12/2026, ainda sem versão):** as runas da 1.0 (Exiled Exchange 2
+  1.0.101), com os três escudos e a armadilha achando as runas pelo tipo de cada um; as bases da 1.0 nos três escudos
+  do Craft, com os modificadores de antes; 103 nomes em português e 131 figuras de itens da 1.0. As notas estão em
+  [releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md). Conferido só pelos testes (1.778 passando, 4
+  ignorados, e o clippy limpo, no Windows).
 - **Falta:** usar tudo isso no jogo; a ilustração dos Atos 5 e 6; as builds do catálogo para a 1.0; as gemas de Duelist
-  e Shadow e as runas da 1.0 (quando o Exile-UI e o Exiled Exchange 2 as trouxerem); a missão da liga no guia;
-  reimportar os escudos do Craft e os pesos de verdade, quando o PoE2DB os publicar; o Bloodvial como material da
+  e Shadow (quando o Exile-UI as trouxer); a missão da liga no guia; os modificadores dos escudos do Craft e os pesos
+  de verdade, quando o PoE2DB os tiver inteiros; nove runas "Legacy of" sem efeito na fonte; o Bloodvial como material da
   bancada (hoje os Bloodmarks só aparecem listados); o chefe de 15 dos 17 mapas novos, quando o Exile-UI o trouxer.
 
 ## Decisões que esperam o mantenedor

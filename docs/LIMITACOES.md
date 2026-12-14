@@ -127,10 +127,15 @@ não vale no menu: só o mouse.
 
 Como funciona: [funcionalidades/comparador.md](funcionalidades/comparador.md).
 
-- **Nunca foi usado dentro do jogo**, e foi testado só com o PoB2 **0.23.1**, **0.24.0** e **0.25.0** (a 0.25.0, a da 1.0
-  do jogo, pelo código-fonte dela e com uma build salva na 0.24.0; com outra versão, o card avisa e
-  pede para conferir o número no PoB2). Cada versão nova do PoB2 pode mudar o que o Guia usa por dentro: a 0.24.0 quebrou
-  a comparação e a busca da 0.9.6.
+- **Nunca foi usado dentro do jogo**, e foi testado só com o PoB2 **0.23.1**, **0.24.0**, **0.25.0** e **0.26.0** (a
+  0.25.0, a da 1.0 do jogo, pelo código-fonte dela e com uma build salva na 0.24.0; a 0.26.0, com o PoB2 instalado no
+  Windows e três builds, em 14/12/2026; com outra versão, o card avisa e pede para conferir o número no PoB2). Cada
+  versão nova do PoB2 pode mudar o que o Guia usa por dentro: a 0.24.0 quebrou a comparação e a busca da 0.9.6.
+- **Depois de atualizar o PoB2, abra a build nele e salve de novo.** A faixa da aba PoB2 mostra os números gravados no
+  arquivo da build, que são os da versão em que ela foi salva; as comparações já saem pela conta da versão nova, e os
+  dois podem diferir (com a 0.26.0, uma runa que dava 45 de vida passou a dar 60). A habilidade que a versão nova passou
+  a montar sozinha (na 0.26.0, o Into the Shadows do Assassin e o ataque padrão das adagas) só entra na lista de
+  habilidades do Guia depois de a build ser salva de novo.
 - **A grade de slots da busca mostra a arma do conjunto aberto na aba Items do PoB2.** Com o PoB2 0.24.0, as contas usam o
   conjunto da habilidade principal: numa build com a habilidade principal só no outro conjunto, a grade mostra uma arma e a
   busca procura para a outra (a do resultado é a certa).

@@ -23,9 +23,10 @@
 local generator -- criado na primeira busca: o `InitMods` dele lê o `Data/QueryMods.lua` (uns 700 KB)
 local tradeTexts -- o id de cada modificador do site → o texto dele, de todo o QueryMods
 
--- O PoB2 devolve "weapon.flail", "Life Flask" e "Mana Flask" como categoria do item (`getTradeCategory` de
--- `Classes/TradeHelpers.lua`), mas as faixas do QueryMods estão em "Flail", "LifeFlask" e "ManaFlask": sem o apelido, o
--- gerador não acharia modificador nenhum para mangual e frascos (a PR corrige igual). O apelido só existe na memória.
+-- Até a 0.25.0, o PoB2 devolve "weapon.flail", "Life Flask" e "Mana Flask" como categoria do item (`getTradeCategory`
+-- de `Classes/TradeHelpers.lua`), mas as faixas do QueryMods estão em "Flail", "LifeFlask" e "ManaFlask": sem o apelido,
+-- o gerador não acharia modificador nenhum para mangual e frascos. A 0.26.0 corrigiu os três nomes, e com ela o apelido
+-- fica sem uso. Ele só existe na memória.
 local CATEGORY_ALIASES = { ["weapon.flail"] = "Flail", ["Life Flask"] = "LifeFlask", ["Mana Flask"] = "ManaFlask" }
 
 local function finite(v)

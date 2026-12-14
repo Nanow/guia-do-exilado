@@ -35,9 +35,9 @@ use crate::overlays::Spot;
 /// O PoB2 parado há este tempo fecha sozinho.
 pub const IDLE: Duration = Duration::from_secs(5 * 60);
 /// As versões do PoB2 com que o Guia foi conferido: a 0.23.1 (a do Rusty PoB do Flathub, em 04/12/2026), a 0.24.0 (o
-/// PoB2 oficial no Windows, em 09/12/2026) e a 0.25.0 (a da 1.0 do jogo, pelo código-fonte dela, no Windows, em
-/// 11/12/2026). A última é a que o aviso cita.
-pub const TESTED: &[&str] = &["0.23.1", "0.24.0", "0.25.0"];
+/// PoB2 oficial no Windows, em 09/12/2026), a 0.25.0 (a da 1.0 do jogo, pelo código-fonte dela, no Windows, em
+/// 11/12/2026) e a 0.26.0 (o PoB2 oficial instalado no Windows, em 14/12/2026). A última é a que o aviso cita.
+pub const TESTED: &[&str] = &["0.23.1", "0.24.0", "0.25.0", "0.26.0"];
 
 /// A versão do PoB2 está entre as conferidas?
 pub fn is_tested(version: Option<&str>) -> bool {
@@ -1133,7 +1133,8 @@ mod tests {
         Outcome {
             comparison,
             verdict,
-            version: Some("0.26.0".into()),
+            // Uma versão que o Guia não conferiu (a do PoB2 de mentira dos testes): o aviso aparece.
+            version: Some("9.9.9".into()),
             class: "Witch".into(),
             saved_ms: Some(0),
             build: PathBuf::from("/b/x.xml"),
@@ -1188,7 +1189,7 @@ mod tests {
         assert_eq!(v.reason, "Mais dano, mas resistência a dano de fogo sai do máximo.");
         assert!(v.alerts[0].1.starts_with("Resistência a dano de fogo fica abaixo do máximo (75% → 60%)"), "{:?}", v.alerts);
         assert!(v.alerts.iter().any(|(_, a)| a.starts_with("2 linhas do item")));
-        assert!(v.alerts.iter().any(|(_, a)| a.contains("0.26.0") && a.contains(latest_tested())));
+        assert!(v.alerts.iter().any(|(_, a)| a.contains("9.9.9") && a.contains(latest_tested())));
         assert_eq!(v.rows[0].delta, "-15", "a resistência perdida vem primeiro");
         assert_eq!(v.rows[1].delta, "+20,0%");
 
@@ -1219,7 +1220,7 @@ mod tests {
         assert_eq!(tab.band, card.band);
 
         let stamp = tab_stamp(&o, Dictionary::new(UiLang::En));
-        assert!(stamp.starts_with("PoB2 0.26.0 numbers, with the build saved at "), "{stamp}");
+        assert!(stamp.starts_with("PoB2 9.9.9 numbers, with the build saved at "), "{stamp}");
         assert!(headlines(&o, 9, dict, UiLang::PtBr).is_empty(), "slot que não existe: nada em destaque");
     }
 

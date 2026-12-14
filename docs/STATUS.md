@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Última atualização: 14/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.16** (13/12/2026: tag `v0.9.16`,
+Última atualização: 14/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.17** (14/12/2026: tag `v0.9.17`,
 Release pelo `release.yml`; a primeira com o Windows foi a 0.9.0, em 06/12/2026, e a primeira do app em Rust, a 0.7.0, em
 03/12/2026).
 
@@ -32,8 +32,9 @@ próprio, listado em "Onde está cada coisa".
    arrastados pelo cabeçalho e a Regex nas Ferramentas, 1.703 (4 ignorados), na 0.9.12, com o Planejador de Craft
    sem aposta e o plano guiado, 1.723 (4 ignorados), na 0.9.13, com os materiais do Craft com descrição e pesquisa,
    1.725 (4 ignorados), na 0.9.14, com Alarmes, Notas e Trocas redesenhados, 1.736 (4 ignorados), e na 0.9.15, com as
-   mudanças da 1.0 do jogo, 1.766 (4 ignorados), e na 0.9.16, com o que apareceu nos dois primeiros dias da liga, 1.776
-   (4 ignorados) e o clippy limpo, no Windows.
+   mudanças da 1.0 do jogo, 1.766 (4 ignorados), na 0.9.16, com o que apareceu nos dois primeiros dias da liga, 1.776
+   (4 ignorados), e na 0.9.17, com os Bloodvials na bancada do Craft e o PoB2 0.26.0, 1.790 (4 ignorados) e o clippy
+   limpo, no Windows.
    **No GitHub, em 06/12/2026:** os workflows "Linux" e "Windows" passaram no `main` (clippy, testes e os pacotes; a
    primeira vez da camada do Windows compilada e testada num Linux, e a primeira do `windows.yml`), e de novo na tag
    `v0.9.0`.
@@ -68,10 +69,10 @@ foi conferido, em
   checagem de preço; o preço das ligas no Craft; os dados do Craft reimportados, com a fonte Bloodmarks na aba
   Outros; 25 ícones; a conversão de Exalted para Divine conferida com uma resposta de verdade. As notas estão em
   [releases/v0.9.16.md](releases/v0.9.16.md). Conferida só pelos testes.
-- **Depois da 0.9.16 (14/12/2026, ainda sem versão):** as runas da 1.0 (Exiled Exchange 2
+- **Na 0.9.17 (14/12/2026, PRs #115, #116 e #117):** as runas da 1.0 (Exiled Exchange 2
   1.0.101), com os três escudos e a armadilha achando as runas pelo tipo de cada um; as bases da 1.0 nos três escudos
   do Craft, com os modificadores de antes; 103 nomes em português e 131 figuras de itens da 1.0. As notas estão em
-  [releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md). Conferido só pelos testes (1.778 passando, 4
+  [releases/v0.9.17.md](releases/v0.9.17.md). Conferido só pelos testes (1.778 passando, 4
   ignorados, e o clippy limpo, no Windows). No mesmo dia, **os Bloodvials viraram materiais da bancada do Craft**: a
   aba Bloodmarks, nas 40 classes que têm Bloodmark, troca o sufixo que o jogador clicar por um Bloodmark já fraturado
   ([funcionalidades/craft.md](funcionalidades/craft.md), "O Bloodvial"). Em inglês também com o jogo em português, por

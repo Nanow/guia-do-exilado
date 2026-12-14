@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Última atualização: 14/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.17** (14/12/2026: tag `v0.9.17`,
+Última atualização: 14/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.18** (14/12/2026: tag `v0.9.18`,
 Release pelo `release.yml`; a primeira com o Windows foi a 0.9.0, em 06/12/2026, e a primeira do app em Rust, a 0.7.0, em
 03/12/2026).
 
@@ -33,8 +33,9 @@ próprio, listado em "Onde está cada coisa".
    sem aposta e o plano guiado, 1.723 (4 ignorados), na 0.9.13, com os materiais do Craft com descrição e pesquisa,
    1.725 (4 ignorados), na 0.9.14, com Alarmes, Notas e Trocas redesenhados, 1.736 (4 ignorados), e na 0.9.15, com as
    mudanças da 1.0 do jogo, 1.766 (4 ignorados), na 0.9.16, com o que apareceu nos dois primeiros dias da liga, 1.776
-   (4 ignorados), e na 0.9.17, com os Bloodvials na bancada do Craft e o PoB2 0.26.0, 1.790 (4 ignorados) e o clippy
-   limpo, no Windows.
+   (4 ignorados), na 0.9.17, com os Bloodvials na bancada do Craft e o PoB2 0.26.0, 1.790 (4 ignorados), e na 0.9.18,
+   com a busca de upgrades que exige, proíbe e escolhe o conjunto de armas, 1.824 (6 ignorados) e o clippy limpo, no
+   Windows.
    **No GitHub, em 06/12/2026:** os workflows "Linux" e "Windows" passaram no `main` (clippy, testes e os pacotes; a
    primeira vez da camada do Windows compilada e testada num Linux, e a primeira do `windows.yml`), e de novo na tag
    `v0.9.0`.
@@ -212,15 +213,11 @@ formato das telas ficou escrito. A CI por PR foi proposta e recusada. Detalhes e
   Windows, a memória do motor, pelo segment heap ligado no manifesto do `.exe` (parado, de 360 a 440 MB para 204 a 248,
   nos mesmos tempos; o app e os overlays iguais). Falta o jogo nos dois, e o PoB2 0.23.1 do Linux na comparação.
   Os números e os outros pontos, nada feito ainda, em [OTIMIZACAO.md](OTIMIZACAO.md) ("Anotado em 11/12/2026").
-- **Modificadores exigidos na busca de upgrades e o preço em Orbe do Caos** (14/12/2026, depois da 0.9.17, no ramo
-  `pob2-busca-exigidos`): feitos e conferidos fora do jogo, com buscas de verdade
-  ([releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md)).
-- **Proibir um modificador, encaixes vazios, sem espelhados e a corrupção na busca de upgrades** (14/12/2026, no ramo
-  `pob2-busca-filtros`, em cima do anterior): feitos e conferidos fora do jogo, com buscas de verdade; as decisões de
-  desenho (a lista única, proibir em qualquer valor, contar só o encaixe vazio, aceitar espelhado de fábrica) esperam o
+- **A busca de upgrades da 0.9.18** (14/12/2026, PRs #119 e #120, [releases/v0.9.18.md](releases/v0.9.18.md)): exigir e
+  proibir modificadores, encaixes vazios, sem espelhados, a corrupção, o conjunto de armas e o preço em Orbe do Caos, feitos
+  e conferidos fora do jogo, com buscas de verdade; o conjunto III não foi visto com uma build real. As decisões de desenho
+  dos filtros (a lista única, proibir em qualquer valor, contar só o encaixe vazio, aceitar espelhado de fábrica) esperam o
   mantenedor. O que falta da busca: as runas do item de hoje no anúncio, "Avaliar uma busca sua" e "Outra conta do PoB2".
-- **O conjunto de armas (I ou II) na busca de upgrades** (14/12/2026, no mesmo ramo): feito e conferido fora do jogo, com
-  uma busca de verdade no II. O III não foi visto com uma build real.
 - Profit Calculator (hoje "em breve" em Ferramentas), o resto do Craft e as próximas fases da checagem de preço.
 
 ## Onde está cada coisa

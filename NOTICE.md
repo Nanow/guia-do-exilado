@@ -202,20 +202,20 @@ usados como referência visual nesta ferramenta de fã gratuita, como no Exile-U
 não os usa, e eles saíram do repositório com a pasta `public/` em 02/12/2026.
 Os demais ícones (ouro, livro, pontos de passiva etc.) foram desenhados para este projeto.
 
-Os ícones de moedas e materiais em `assets/icons/ninja/` (601 imagens: moedas, essências, presságios, runas,
+Os ícones de moedas e materiais em `assets/icons/ninja/` (604 imagens: moedas, essências, presságios, runas,
 núcleos d'alma, fragmentos...) e as três ligas em `assets/icons/misc/` também são arte do
 **Path of Exile 2 © Grinding Gear Games**. Os de `ninja/` foram baixados das listas de preço do
 [poe.ninja](https://poe.ninja/poe2) em 30/11/2026, pelo `import-icons.mjs` do app em Electron (hoje, o comando `icones`
-do `gde-importar`, que em 13/12/2026 trouxe 25, de itens da 1.0 do jogo), e vão embutidos no
+do `gde-importar`, que em 13/12/2026 trouxe 25, de itens da 1.0 do jogo, e em 14/12/2026 mais 3), e vão embutidos no
 programa para as abas Economia e Guias aparecerem sem pedir imagem à internet.
 
-As figuras das bases de equipamento em `assets/icons/bases/` (551 imagens, as das 47 classes da bancada de Craft)
+As figuras das bases de equipamento em `assets/icons/bases/` (558 imagens, as das 47 classes da bancada de Craft)
 também são arte do **Path of Exile 2 © Grinding Gear Games**, baixadas do CDN do [PoE2DB](https://poe2db.tw/) — 172
-pelo `import-poe2db-craft.mjs` do app em Electron (30/11/2026), 263 em 02/12/2026, para as classes novas, e 116 em
-11/12/2026, para as bases e as classes da 1.0 do jogo — e vão
+pelo `import-poe2db-craft.mjs` do app em Electron (30/11/2026), 263 em 02/12/2026, para as classes novas, 116 em
+11/12/2026, para as bases e as classes da 1.0 do jogo, e 7 em 14/12/2026, para as bases novas dos três escudos — e vão
 embutidas no programa para o cartão do item da bancada.
 
-As figuras dos itens em `assets/icons/poe2db/` (1.411 imagens, 65 delas da 1.0 do jogo, de 11/12/2026: únicos, gemas, frascos, charms, jewels, waystones, tablets,
+As figuras dos itens em `assets/icons/poe2db/` (1.539 imagens, 193 delas da 1.0 do jogo, 65 de 11/12/2026 e 128 de 14/12/2026: únicos, gemas, frascos, charms, jewels, waystones, tablets,
 relíquias, as armas fora da bancada de Craft e as moedas que o poe.ninja não lista) também são arte do
 **Path of Exile 2 © Grinding Gear Games**, baixadas do CDN do [PoE2DB](https://poe2db.tw/) em 04/12/2026 pelo comando
 `figuras` do `gde-importar`, que usa a lista de itens do site de trade para saber o que buscar. Vão embutidas no programa
@@ -257,7 +257,7 @@ afiliado, endossado nem patrocinado pela Grinding Gear Games. Os nomes de áreas
 aparecem em inglês, como no cliente do jogo, apenas para fins de referência.
 
 
-`assets/data/augments.json` (runas, núcleos d'alma e ídolos por tipo de equipamento) deriva dos dados do Exiled Exchange 2 (MIT, © 2020 Alexander Drozdov, kvan7), via o comando `augments` do `gde-importar` (antes, `scripts/import-ee2-augments.mjs`).
+`assets/data/augments.json` (runas, núcleos d'alma e ídolos por tipo de equipamento) deriva dos dados do Exiled Exchange 2 (MIT, © 2020 Alexander Drozdov, kvan7), via o comando `augments` do `gde-importar` (antes, `scripts/import-ee2-augments.mjs`). Desde 14/12/2026 são os da versão 1.0.101 dele (13/12/2026), com as runas da 1.0 do jogo.
 
 
 ## Bibliotecas em Rust

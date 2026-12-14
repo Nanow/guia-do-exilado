@@ -49,6 +49,8 @@ Comandos que pedem ao poe2db.tw (um pedido por vez, com pausa):
                                              temporária do sistema); a que já está lá não é pedida
                             --sem-imagens    não baixa as figuras das bases
                             --so-indice      só refaz o index.json com os arquivos que já existem
+                            --so-bases       só troca as bases no arquivo que já existe (os modificadores
+                                             ficam): para a classe cuja calculadora o site não tem inteira
                             --pesos-de <pasta>  os arquivos de classe de antes, de onde sai o peso estimado do
                                              modificador que o site ainda lista sem peso (padrão: os de assets/)
 

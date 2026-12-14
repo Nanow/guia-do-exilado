@@ -312,6 +312,8 @@ struct Opcoes {
     pesos_de: Option<PathBuf>,
     sem_imagens: bool,
     so_indice: bool,
+    /// Só troca as bases no arquivo que já existe ([`trocar_bases`]).
+    so_bases: bool,
     slugs: Vec<String>,
 }
 
@@ -326,6 +328,7 @@ fn opcoes(parametros: &[String]) -> Resultado<Opcoes> {
             }
             "--sem-imagens" => opcoes.sem_imagens = true,
             "--so-indice" => opcoes.so_indice = true,
+            "--so-bases" => opcoes.so_bases = true,
             outra if outra.starts_with("--") => {
                 return Err(format!("craft não tem a opção {outra} (veja --help)").into());
             }
@@ -353,7 +356,12 @@ pub fn importar(pastas: &Pastas, http: &Http, parametros: &[String]) -> Resultad
     let pedida = |classe: &&Classe| opcoes.slugs.is_empty() || opcoes.slugs.iter().any(|slug| slug == classe.slug);
     let mut erros = 0;
     for classe in CLASSES.iter().filter(pedida) {
-        match importar_classe(classe, pastas, http, &cache, !opcoes.sem_imagens, &mut nomes, &pesos) {
+        let importada = if opcoes.so_bases {
+            trocar_bases(classe, pastas, http, &cache, !opcoes.sem_imagens)
+        } else {
+            importar_classe(classe, pastas, http, &cache, !opcoes.sem_imagens, &mut nomes, &pesos)
+        };
+        match importada {
             Ok(resumo) => println!("{resumo}"),
             Err(erro) => {
                 erros += 1;
@@ -401,7 +409,12 @@ fn importar_classe(
     let mut montada = montar(classe, &us, &pt, nomes, pesos)?;
     // O arquivo de antes (o da `--saida`, se já houver, ou o de `assets/`), lido antes de ser trocado.
     let de_antes = pastas.ler(&format!("{PASTA}/{}.json", classe.slug));
-    let sem_texto = if de_antes.exists() { textos_de_antes(&mut montada.dados, &ler_json(&de_antes)?) } else { 0 };
+    let (sem_texto, sem_implicito) = if de_antes.exists() {
+        let antes = ler_json(&de_antes)?;
+        (textos_de_antes(&mut montada.dados, &antes), implicitos_de_antes(&mut montada.dados.bases, &antes))
+    } else {
+        (0, 0)
+    };
     let mut baixadas = 0;
     if com_figuras {
         for figura in &montada.figuras {
@@ -413,7 +426,74 @@ fn importar_classe(
     if sem_texto > 0 {
         resumo.push_str(&format!("\n  sem texto em inglês na página, ficou o do arquivo de antes: {sem_texto}"));
     }
+    if sem_implicito > 0 {
+        resumo.push_str(&format!("\n  {}", aviso_dos_implicitos(sem_implicito)));
+    }
     Ok(resumo)
+}
+
+fn aviso_dos_implicitos(quantas: usize) -> String {
+    format!("bases sem o implícito em português na página, ficou o do arquivo de antes: {quantas}")
+}
+
+/// Só as bases de uma classe, no arquivo que já existe: os modificadores e o resto ficam como estavam. É para a classe
+/// cuja calculadora o site ainda não tem inteira. Visto em 14/12/2026: a dos Tower Shields e a dos Targes vieram iguais
+/// uma à outra, sem os modificadores de armadura e de atributo e sem peso, e a dos Crest Shields, vazia; as bases das
+/// três páginas já eram as da 1.0. Importar a classe inteira trocaria os modificadores de antes por essa lista.
+fn trocar_bases(classe: &Classe, pastas: &Pastas, http: &Http, cache: &Path, com_figuras: bool) -> Resultado<String> {
+    let us = pagina(cache, http, "us", classe.slug)?;
+    let pt = pagina(cache, http, "pt", classe.slug)?;
+    let de_antes = pastas.ler(&format!("{PASTA}/{}.json", classe.slug));
+    if !de_antes.exists() {
+        return Err("--so-bases troca as bases de um arquivo que já existe, e esta classe ainda não tem um".into());
+    }
+    let mut dados = ler_json(&de_antes)?;
+    let (mut novas, figuras) = bases_das_paginas(&us, &pt, classe.slug)?;
+    let sem_implicito = implicitos_de_antes(&mut novas, &dados);
+    let antes = dados["bases"].as_array().map_or(0, Vec::len);
+    let agora = novas.len();
+    dados["bases"] = serde_json::to_value(novas)?;
+    let mut baixadas = 0;
+    if com_figuras {
+        for figura in &figuras {
+            baixadas += usize::from(baixar_figura(pastas, http, figura));
+        }
+    }
+    gravar_compacto(&pastas.gravar(&format!("{PASTA}/{}.json", classe.slug)), &dados)?;
+    let mut resumo = format!("{}: {agora} bases (eram {antes}); os modificadores ficaram como estavam", classe.slug);
+    if baixadas > 0 {
+        resumo.push_str(&format!("; {baixadas} figuras baixadas"));
+    }
+    if sem_implicito > 0 {
+        resumo.push_str(&format!("\n  {}", aviso_dos_implicitos(sem_implicito)));
+    }
+    Ok(resumo)
+}
+
+/// A base que a página em português manda sem o implícito fica com o implícito em português do arquivo de antes, se o
+/// nome e o implícito em inglês são os mesmos, e a função diz quantas foram. Visto em 14/12/2026: a página em português
+/// ainda não lista a habilidade que a base concede ("Grants Skill: Raise Shield"), e trocar as bases dos escudos apagaria
+/// o "Concede Habilidade: Erguer Escudo" delas. Se o inglês mudou (os Targes passaram a conceder Parry), o português de
+/// antes já não serve: fica vazio, e o app mostra o inglês.
+fn implicitos_de_antes(bases: &mut [Base], antes: &Value) -> usize {
+    let textos = |lista: &Value| -> Vec<String> {
+        lista.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect()
+    };
+    let mut de_antes: BTreeMap<(String, Vec<String>), Vec<String>> = BTreeMap::new();
+    for base in antes["bases"].as_array().into_iter().flatten() {
+        let traduzido = textos(&base["ptImplicit"]);
+        if !traduzido.is_empty() {
+            de_antes.insert((base["name"].as_str().unwrap_or_default().to_owned(), textos(&base["implicit"])), traduzido);
+        }
+    }
+    let mut quantas = 0;
+    for base in bases.iter_mut().filter(|base| base.pt_implicit.is_empty() && !base.implicit.is_empty()) {
+        if let Some(traduzido) = de_antes.get(&(base.name.clone(), base.implicit.clone())) {
+            base.pt_implicit.clone_from(traduzido);
+            quantas += 1;
+        }
+    }
+    quantas
 }
 
 /// A linha que a página em inglês manda sem texto fica com o texto em inglês do arquivo de antes, achado pelo id, e a
@@ -524,30 +604,7 @@ fn rola_no_item(linha: &Value) -> bool {
 fn montar(classe: &Classe, us: &str, pt: &str, nomes: &mut NomesDasEtiquetas, pesos: &Pesos) -> Resultado<Montada> {
     let en = mods_view(us)?;
     let br = mods_view(pt)?;
-    let bases_en = bases(us, classe.slug)?;
-    let bases_pt = bases_em_portugues(pt, classe.slug, bases_en.len())?;
-    if bases_en.is_empty() {
-        return Err("página sem bases".into());
-    }
-    let figuras = bases_en.iter().map(|base| base.img.clone()).collect();
-    let lista_de_bases = bases_en
-        .into_iter()
-        .enumerate()
-        .map(|(i, base)| {
-            let traduzida = bases_pt.get(i);
-            Base {
-                img: caminho_da_imagem(&base.img),
-                pt: traduzida.map_or_else(|| base.name.clone(), |p| p.name.clone()),
-                pt_props: traduzida.map_or_else(|| base.props.clone(), |p| p.props.clone()),
-                pt_implicit: traduzida.map_or_else(|| base.implicit.clone(), |p| p.implicit.clone()),
-                name: base.name,
-                props: base.props,
-                req: base.req,
-                lvl: base.lvl,
-                implicit: base.implicit,
-            }
-        })
-        .collect();
+    let (lista_de_bases, figuras) = bases_das_paginas(us, pt, classe.slug)?;
 
     // A ordem das chamadas é a da numeração dos ids repetidos (ver o comentário do módulo).
     let mut ids = Ids::default();
@@ -1090,6 +1147,47 @@ fn bases_da_aba(html: &str, inicio: usize) -> Vec<BaseLida> {
     saida
 }
 
+/// A base que a página lista com a marca de quem faz o jogo para o que não é usado (`[DNT-UNUSED] Unused Staff`,
+/// `[DNT-UNUSED] Venerable Defender`): não existe para o jogador.
+fn fora_do_jogo(nome: &str) -> bool {
+    nome.starts_with("[DNT")
+}
+
+/// As bases da classe nos dois idiomas, e o endereço da figura de cada uma, como a página o dá.
+fn bases_das_paginas(us: &str, pt: &str, slug: &str) -> Resultado<(Vec<Base>, Vec<String>)> {
+    let bases_en = bases(us, slug)?;
+    if bases_en.is_empty() {
+        return Err("página sem bases".into());
+    }
+    let bases_pt = bases_em_portugues(pt, slug, bases_en.len())?;
+    let figuras = bases_en.iter().filter(|base| !fora_do_jogo(&base.name)).map(|base| base.img.clone()).collect();
+    Ok((bases_pareadas(bases_en, &bases_pt), figuras))
+}
+
+/// Cada base com a tradução da mesma posição; sem tradução, vale o inglês. A base fora do jogo sai aqui, depois de
+/// pareada: a página em português a lista sem a marca, na mesma posição, e tirá-la antes desalinharia as outras.
+fn bases_pareadas(bases_en: Vec<BaseLida>, bases_pt: &[BaseLida]) -> Vec<Base> {
+    bases_en
+        .into_iter()
+        .enumerate()
+        .filter(|(_, base)| !fora_do_jogo(&base.name))
+        .map(|(i, base)| {
+            let traduzida = bases_pt.get(i);
+            Base {
+                img: caminho_da_imagem(&base.img),
+                pt: traduzida.map_or_else(|| base.name.clone(), |p| p.name.clone()),
+                pt_props: traduzida.map_or_else(|| base.props.clone(), |p| p.props.clone()),
+                pt_implicit: traduzida.map_or_else(|| base.implicit.clone(), |p| p.implicit.clone()),
+                name: base.name,
+                props: base.props,
+                req: base.req,
+                lvl: base.lvl,
+                implicit: base.implicit,
+            }
+        })
+        .collect()
+}
+
 /// O caminho local da figura de uma base: o nome do arquivo no CDN, só com letras, números, ponto, traço e sublinhado.
 fn caminho_da_imagem(url: &str) -> String {
     if url.is_empty() {
@@ -1383,6 +1481,62 @@ mod testes {
             ]
         );
         assert!(bases(&html, "Bows").unwrap().is_empty(), "a aba é a da classe pedida");
+    }
+
+    #[test]
+    fn a_base_fora_do_jogo_sai_depois_de_pareada() {
+        let base = |nome: &str| BaseLida {
+            name: nome.to_owned(),
+            img: String::new(),
+            props: vec![],
+            req: String::new(),
+            lvl: 0,
+            implicit: vec![],
+        };
+        // A página em português lista a base sem a marca, na mesma posição.
+        let en = vec![base("Venerable Defender"), base("[DNT-UNUSED] Venerable Defender"), base("Runeforged Grand Targe")];
+        let pt = [base("Defensor Respeitável"), base("Defensor Respeitável"), base("Broquel Grandioso Runiforjado")];
+        let pareadas = bases_pareadas(en, &pt);
+        assert_eq!(
+            pareadas.iter().map(|b| (b.name.as_str(), b.pt.as_str())).collect::<Vec<_>>(),
+            [("Venerable Defender", "Defensor Respeitável"), ("Runeforged Grand Targe", "Broquel Grandioso Runiforjado")]
+        );
+        // Sem a página em português, o nome em inglês vale nos dois idiomas.
+        assert_eq!(bases_pareadas(vec![base("Golden Shield")], &[])[0].pt, "Golden Shield");
+        assert!(fora_do_jogo("[DNT-UNUSED] Unused Staff") && !fora_do_jogo("Golden Shield"));
+    }
+
+    #[test]
+    fn o_implicito_em_portugues_de_antes_fica_se_o_ingles_e_o_mesmo() {
+        let base = |nome: &str, implicito: &str| BaseLida {
+            name: nome.to_owned(),
+            img: String::new(),
+            props: vec![],
+            req: String::new(),
+            lvl: 0,
+            implicit: if implicito.is_empty() { vec![] } else { vec![implicito.to_owned()] },
+        };
+        let antes = json!({"bases": [
+            {"name": "Splintered Tower Shield", "implicit": ["Grants Skill: Raise Shield"], "ptImplicit": ["Concede Habilidade: Erguer Escudo"]},
+            {"name": "Hardwood Targe", "implicit": ["Grants Skill: Raise Shield"], "ptImplicit": ["Concede Habilidade: Erguer Escudo"]},
+            {"name": "Sem português", "implicit": ["Grants Skill: Parry"], "ptImplicit": []},
+        ]});
+        // A página em português lista as bases sem a habilidade concedida; a última, com o implícito traduzido.
+        let en = vec![
+            base("Splintered Tower Shield", "Grants Skill: Raise Shield"),
+            base("Hardwood Targe", "Grants Skill: Parry"),
+            base("Sem português", "Grants Skill: Parry"),
+            base("Sem implícito", ""),
+            base("Traduzida", "+10 to Armour"),
+        ];
+        let pt = [base("a", ""), base("b", ""), base("c", ""), base("d", ""), base("e", "+10 de Armadura")];
+        let mut pareadas = bases_pareadas(en, &pt);
+        assert_eq!(implicitos_de_antes(&mut pareadas, &antes), 1);
+        let traduzidos: Vec<&[String]> = pareadas.iter().map(|b| b.pt_implicit.as_slice()).collect();
+        assert_eq!(traduzidos[0], ["Concede Habilidade: Erguer Escudo"], "o inglês é o mesmo: fica o de antes");
+        assert!(traduzidos[1].is_empty(), "o inglês mudou: o português de antes não serve");
+        assert!(traduzidos[2].is_empty() && traduzidos[3].is_empty());
+        assert_eq!(traduzidos[4], ["+10 de Armadura"], "o que a página traduz não muda");
     }
 
     #[test]
@@ -1697,9 +1851,10 @@ mod testes {
         assert_eq!(lidas(&[]).unwrap(), Opcoes::default());
         assert_eq!(
             lidas(&["--cache", "pasta", "--sem-imagens", "Quivers", "Bows"]).unwrap(),
-            Opcoes { cache: Some(PathBuf::from("pasta")), pesos_de: None, sem_imagens: true, so_indice: false, slugs: vec!["Quivers".to_owned(), "Bows".to_owned()] }
+            Opcoes { cache: Some(PathBuf::from("pasta")), pesos_de: None, sem_imagens: true, so_indice: false, so_bases: false, slugs: vec!["Quivers".to_owned(), "Bows".to_owned()] }
         );
         assert!(lidas(&["--so-indice"]).unwrap().so_indice);
+        assert!(lidas(&["--so-bases", "Targes"]).unwrap().so_bases);
         assert_eq!(lidas(&["--cache"]).unwrap_err().to_string(), "--cache precisa de uma pasta");
         assert!(lidas(&["--nada"]).unwrap_err().to_string().contains("--nada"));
         assert!(lidas(&["Quiver"]).unwrap_err().to_string().contains("classe Quiver"));

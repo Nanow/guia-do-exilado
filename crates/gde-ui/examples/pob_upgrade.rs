@@ -41,12 +41,12 @@ fn main() {
         state.show(pob::Sub::Upgrade);
         // Só a subaba: sem um PoB2 achado, a aba inteira mostraria o "Antes de começar" (a aba toda, com a faixa da
         // build, fica no exemplo `pob_aba`).
-        let draw = |state: &pob::State, name: &str| {
+        let draw = |state: &pob::State, name: &str, config: &gde_core::config::AppConfig| {
             let scene = upgrade::Scene {
                 theme,
                 dict,
                 pace: Pace::POSED,
-                config: &config,
+                config,
                 build: Some("Stormweaver Spark".into()),
                 summary: None,
                 data: &data,
@@ -60,9 +60,9 @@ fn main() {
             "Body Armours",
         );
         for message in [upgrade::Message::MaxPrice("50".into()), upgrade::Message::Advanced] {
-            let _ = state.upgrade.update(message, &config);
+            let _ = state.upgrade.update(message, &mut config, None);
         }
-        draw(&state, "filtros");
+        draw(&state, "filtros", &config);
 
         // A busca no meio: baixando a página 2 de 3, esperando o site.
         let shared = Arc::new(Shared::default());
@@ -71,12 +71,12 @@ fn main() {
         shared.waiting(2);
         state.upgrade.started(shared);
         state.upgrade.tick();
-        let _ = state.upgrade.update(upgrade::Message::Advanced, &config);
-        draw(&state, "lote");
+        let _ = state.upgrade.update(upgrade::Message::Advanced, &mut config, None);
+        draw(&state, "lote", &config);
 
         // Os resultados.
         state.upgrade.finished(Ok(found()));
-        draw(&state, "resultados");
+        draw(&state, "resultados", &config);
     }
     println!("capturas em {}", dir.display());
 }
@@ -204,6 +204,7 @@ fn found() -> Found {
         motor_error: None,
         shrunk: false,
         adjusted: 0,
+        asked: gde_ui::upgrade_search::Asked::default(),
         // O que a lista do site daria; a moeda sem nome aqui (nenhuma) cairia no texto curto.
         coins: HashMap::from([("annul".to_owned(), "Orb of Annulment".to_owned())]),
     }

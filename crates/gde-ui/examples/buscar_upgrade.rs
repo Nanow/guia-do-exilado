@@ -12,7 +12,9 @@
 //! ganho|preco|ganho-preco|dps|ehp` (ganho), `--preco <máximo em exalted>`, `--item <arquivo com o Ctrl+C do jogo>` (o
 //! item que fica no slot durante a conta dos pesos), `--mods <N>` (modificadores na busca; de fábrica, o
 //! `ANON_MODS`), `--pesos` (o grupo de pesos do PoB2 no lugar do de contagem; o site recusa sem
-//! login), `--sem-requisitos` (sem o filtro de requisitos com os atributos da build).
+//! login), `--sem-requisitos` (sem o filtro de requisitos com os atributos da build), `--moeda exalted|chaos|divine` (a do
+//! `--preco`), `--exigir "Movement Speed=30; Rarity of Items found=11"` (o que o item precisa ter, pelo nome da tela em
+//! inglês e o mínimo), `--pelo-menos <N>` (quantos desses bastam) e `--classe Wands` (o tipo da arma, para o `--exigir`).
 
 use std::path::PathBuf;
 use std::process::{Command, ExitCode};
@@ -20,7 +22,9 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use gde_core::pob::trade::{StatWeight, WeightOptions};
-use gde_core::pob::upgrade::{counts, price_text, sort_candidates, Group, ItemHead, Sort, UpgradeFilters};
+use gde_core::config::GameNames;
+use gde_core::pob::upgrade::{counts, price_text, sort_candidates, Group, ItemHead, PriceUnit, Sort, UpgradeFilters};
+use gde_core::pob::wanted::{catalog, value_in, Want};
 use gde_core::UiLang;
 use gde_net::{TradeApi, TradeClient};
 use gde_pob::Client;
@@ -43,7 +47,7 @@ fn main() -> ExitCode {
         }
     }
     let [program, build, slot] = &free[..] else {
-        eprintln!("uso: buscar_upgrade <pasta do PoB2> <build.xml> <slot> [--processo <motor>] [--liga <liga>] [--paginas N] [--ordem ganho|preco|ganho-preco|dps|ehp] [--preco <ex>] [--item <arquivo>]");
+        eprintln!("uso: buscar_upgrade <pasta do PoB2> <build.xml> <slot> [--processo <motor>] [--liga <liga>] [--paginas N] [--ordem ganho|preco|ganho-preco|dps|ehp] [--preco <máximo>] [--moeda exalted|chaos|divine] [--item <arquivo>] [--exigir \"<nome>=<mínimo>; ...\"] [--pelo-menos N] [--classe <classe>]");
         return ExitCode::from(2);
     };
     let exe = option("--processo").unwrap_or_else(|| "target/debug/gde-pob-motor".into());
@@ -57,11 +61,23 @@ fn main() -> ExitCode {
     let filters = UpgradeFilters {
         pages: option("--paginas").and_then(|n| n.parse().ok()).unwrap_or(3),
         max_price: option("--preco").and_then(|n| n.parse().ok()),
+        unit: PriceUnit::ALL.into_iter().find(|unit| Some(unit.option()) == option("--moeda").as_deref()).unwrap_or_default(),
         max_mods: option("--mods").and_then(|n| n.parse().ok()).unwrap_or(gde_core::pob::upgrade::ANON_MODS),
         group: if args.iter().any(|a| a == "--pesos") { Group::Weight } else { Group::Count },
         ..UpgradeFilters::default()
     };
     let item = option("--item").and_then(|path| std::fs::read_to_string(path).ok());
+    let mut wanted = Vec::new();
+    for part in option("--exigir").unwrap_or_default().split(';').filter(|part| !part.trim().is_empty()) {
+        let (name, min) = part.split_once('=').unwrap_or((part, "0"));
+        let list = catalog(slot, option("--classe").as_deref());
+        let Some(spec) = list.iter().find(|spec| spec.name(GameNames::En).eq_ignore_ascii_case(name.trim())) else {
+            let names: Vec<&str> = list.iter().map(|spec| spec.name(GameNames::En)).collect();
+            eprintln!("\"{}\" não está na lista de {slot}. Os nomes: {}", name.trim(), names.join(" · "));
+            return ExitCode::from(2);
+        };
+        wanted.push(Want { spec, min: min.trim().parse().unwrap_or_default() });
+    }
 
     let dir = std::env::temp_dir().join(format!("gde-buscar-upgrade-{}", std::process::id()));
     let api: Arc<dyn TradeApi> =
@@ -80,6 +96,8 @@ fn main() -> ExitCode {
         weights: StatWeight::defaults(),
         options: WeightOptions::default(),
         filters,
+        wanted,
+        at_least: option("--pelo-menos").and_then(|n| n.parse().ok()),
         wearable: !args.iter().any(|a| a == "--sem-requisitos"),
         league: option("--liga").unwrap_or_default(),
         pt: None,
@@ -124,7 +142,14 @@ fn main() -> ExitCode {
     let tally = counts(&found.candidates);
     println!("melhoram {} · quase iguais {} · pioram {} · não lidos {}\n", tally.better, tally.same, tally.worse, tally.unread);
     sort_candidates(&mut found.candidates, sort);
+    for want in &found.asked.left_out {
+        println!("fora da busca, sem filtro no site: {}", want.spec.name(GameNames::En));
+    }
     for candidate in found.candidates.iter().take(10) {
+        for want in &found.asked.mods {
+            let value = value_in(&want.spec.key, &candidate.listing.item_text);
+            println!("  exigido · {} (mín. {}): {value:?}", want.spec.name(GameNames::En), want.min);
+        }
         let head = ItemHead::read(&candidate.listing.item_text);
         let price = candidate.listing.price.as_ref().map_or("—".into(), |p| price_text(p, UiLang::PtBr));
         match &candidate.verdict {

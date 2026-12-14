@@ -8,6 +8,8 @@
 //!   a busca vai com um grupo de **contagem** ([`Group::Count`]) com os [`ANON_MODS`] modificadores de maior ganho, como
 //!   a PR do `upstream` fazia, e com o filtro de requisitos ([`Requirements`]: só o que a build consegue vestir). Quem
 //!   ordena de verdade é a simulação de cada anúncio no PoB2.
+//! - **O que o jogador exige** ([`Required`], escolhido na tela pela lista do [`super::wanted`]) vai num grupo à parte:
+//!   todos, ou pelo menos N deles. O Guia nunca afrouxa esse grupo sozinho.
 //! - **Orçamento:** no máximo [`MAX_FILTERS`] filtros (o `MAX_FILTERS` do `TradeQueryGenerator` do PoB2), contando
 //!   categoria, raridade, requisitos, preço e os modificadores exigidos ou proibidos. Se o site ainda disser que a busca
 //!   é complexa demais ([`is_complex`]), [`shrink`] corta o grupo pela metade, **uma vez só**.
@@ -164,17 +166,48 @@ pub enum PriceUnit {
     #[default]
     Exalted,
     Divine,
+    Chaos,
 }
 
 impl PriceUnit {
-    pub const ALL: [Self; 2] = [Self::Exalted, Self::Divine];
+    pub const ALL: [Self; 3] = [Self::Exalted, Self::Chaos, Self::Divine];
 
-    /// O id da moeda no site (o `option` do filtro de preço).
+    /// O id da moeda no site (o `option` do filtro de preço). Com a moeda escolhida, o site só traz anúncio com preço
+    /// nela (a lista dele tem à parte o "Exalted Orb Equivalent", que converte as outras).
     pub const fn option(self) -> &'static str {
         match self {
             Self::Exalted => "exalted",
             Self::Divine => "divine",
+            Self::Chaos => "chaos",
         }
+    }
+}
+
+/// Um modificador que o item precisa ter, já como o filtro do site ([`super::wanted::on_site`]).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Required {
+    pub id: String,
+    /// O mesmo modificador com outro id (o explícito de um total): sai do grupo do PoB2 junto com ele.
+    pub same: Option<String>,
+    pub min: Option<f64>,
+    /// No modificador que o site guarda com o sentido trocado ("reduced" é um "increased" negativo).
+    pub max: Option<f64>,
+}
+
+impl Required {
+    /// O filtro da busca. O `value` vai sempre, mesmo vazio: é por ele que [`is_mod_group`] separa este grupo do do PoB2.
+    fn filter(&self) -> Value {
+        let mut value = serde_json::Map::new();
+        for (key, limit) in [("min", self.min), ("max", self.max)] {
+            if let Some(limit) = limit.filter(|limit| limit.is_finite()) {
+                value.insert(key.into(), json!(limit));
+            }
+        }
+        json!({ "id": self.id, "value": value })
+    }
+
+    fn is(&self, id: &str) -> bool {
+        self.id == id || self.same.as_deref() == Some(id)
     }
 }
 
@@ -187,8 +220,10 @@ pub struct UpgradeFilters {
     pub unit: PriceUnit,
     /// Quantas páginas baixar (1 a [`MAX_PAGES`]).
     pub pages: u8,
-    /// Ids do site que o item precisa ter (o grupo "E" da busca).
-    pub required: Vec<String>,
+    /// O que o item precisa ter, escolhido pelo jogador.
+    pub required: Vec<Required>,
+    /// Quantos dos exigidos bastam; `None` (ou a quantidade toda) pede todos.
+    pub at_least: Option<usize>,
     /// Ids do site que o item não pode ter (o grupo "Não").
     pub forbidden: Vec<String>,
     /// Quantos modificadores, no máximo, vão no grupo (além do orçamento de [`MAX_FILTERS`]).
@@ -206,6 +241,7 @@ impl Default for UpgradeFilters {
             unit: PriceUnit::Exalted,
             pages: DEFAULT_PAGES,
             required: Vec::new(),
+            at_least: None,
             forbidden: Vec::new(),
             max_mods: ANON_MODS,
             group: Group::Count,
@@ -261,7 +297,7 @@ pub fn build_search(weights: &TradeWeights, filters: &UpgradeFilters) -> Option<
         .mods
         .iter()
         .filter(|m| !m.id.is_empty() && m.weight.is_finite() && m.weight != 0.0 && m.gain.is_finite() && m.gain > 0.0)
-        .filter(|m| !filters.forbidden.contains(&m.id) && !filters.required.contains(&m.id))
+        .filter(|m| !filters.forbidden.contains(&m.id) && !filters.required.iter().any(|want| want.is(&m.id)))
         .take(room)
         .map(|m| match filters.group {
             Group::Weight => json!({ "id": m.id, "value": { "weight": m.weight } }),
@@ -300,8 +336,12 @@ pub fn build_search(weights: &TradeWeights, filters: &UpgradeFilters) -> Option<
         }
     }
     if !filters.required.is_empty() {
-        let list: Vec<Value> = filters.required.iter().map(|id| json!({ "id": id })).collect();
-        stats.push(json!({ "type": "and", "filters": list }));
+        // Sempre depois do grupo do PoB2: a ordem por peso conta os grupos pela posição (`statgroup.0`).
+        let list: Vec<Value> = filters.required.iter().map(Required::filter).collect();
+        stats.push(match filters.at_least.filter(|n| (1..list.len()).contains(n)) {
+            Some(min) => json!({ "type": "count", "value": { "min": min }, "filters": list }),
+            None => json!({ "type": "and", "filters": list }),
+        });
     }
     if !filters.forbidden.is_empty() {
         let list: Vec<Value> = filters.forbidden.iter().map(|id| json!({ "id": id })).collect();
@@ -331,7 +371,8 @@ fn count_filters(filters: &Value) -> usize {
         .unwrap_or(0)
 }
 
-/// O grupo dos modificadores da busca (de pesos ou de contagem), se ela tem.
+/// O grupo dos modificadores do PoB2 na busca (de pesos ou de contagem), se ela tem. O que o jogador exigiu fica de fora,
+/// mesmo quando também é um grupo de contagem ("pelo menos 2 dos 3").
 fn mod_group(query: &Value) -> Option<&Value> {
     query.get("stats")?.as_array()?.iter().find(|group| is_mod_group(group))
 }
@@ -341,7 +382,12 @@ fn mod_group_mut(body: &mut Value) -> Option<&mut Value> {
 }
 
 fn is_mod_group(group: &Value) -> bool {
-    matches!(group.get("type").and_then(Value::as_str), Some("weight" | "count"))
+    match group.get("type").and_then(Value::as_str) {
+        Some("weight") => true,
+        // Na contagem, o do PoB2 vai só com os ids; o dos exigidos, com o valor de cada um ([`Required::filter`]).
+        Some("count") => group.pointer("/filters/0/value").is_none(),
+        _ => false,
+    }
 }
 
 /// Quantos modificadores o grupo da busca (de pesos ou de contagem) leva.
@@ -657,6 +703,10 @@ mod tests {
         vec![format!("explicit.stat_{id}")]
     }
 
+    fn exigido(id: &str, min: f64) -> Required {
+        Required { id: format!("explicit.stat_{id}"), min: Some(min), ..Required::default() }
+    }
+
     #[test]
     fn a_busca_cabe_no_orcamento_do_pob2() {
         let logado = UpgradeFilters { max_mods: MAX_FILTERS, group: Group::Weight, ..UpgradeFilters::default() };
@@ -680,7 +730,8 @@ mod tests {
             max_price: Some(5.0),
             unit: PriceUnit::Divine,
             pages: 9,
-            required: filtros("1"),
+            required: vec![exigido("1", 30.0)],
+            at_least: None,
             forbidden: filtros("2"),
             max_mods: MAX_FILTERS,
             group: Group::Weight,
@@ -705,8 +756,69 @@ mod tests {
         let ids: Vec<&str> =
             corpo["query"]["stats"][0]["filters"].as_array().unwrap().iter().map(|f| f["id"].as_str().unwrap()).collect();
         assert!(!ids.contains(&"explicit.stat_1") && !ids.contains(&"explicit.stat_2"), "o exigido e o proibido saem dos pesos");
-        assert_eq!(corpo["query"]["stats"][1], json!({ "type": "and", "filters": [{ "id": "explicit.stat_1" }] }));
+        assert_eq!(
+            corpo["query"]["stats"][1],
+            json!({ "type": "and", "filters": [{ "id": "explicit.stat_1", "value": { "min": 30.0 } }] })
+        );
         assert_eq!(corpo["query"]["stats"][2], json!({ "type": "not", "filters": [{ "id": "explicit.stat_2" }] }));
+    }
+
+    #[test]
+    fn o_preco_maximo_vai_na_moeda_escolhida() {
+        for (unit, option) in [(PriceUnit::Exalted, "exalted"), (PriceUnit::Chaos, "chaos"), (PriceUnit::Divine, "divine")] {
+            assert!(PriceUnit::ALL.contains(&unit));
+            let filtros = UpgradeFilters { max_price: Some(40.0), unit, ..UpgradeFilters::default() };
+            let corpo = build_search(&pesos(5), &filtros).expect("busca");
+            assert_eq!(
+                corpo["query"]["filters"]["trade_filters"]["filters"]["price"],
+                json!({ "option": option, "max": 40.0 })
+            );
+        }
+        let preco = ListingPrice { amount: 40.0, currency: PriceUnit::Chaos.option().into(), kind: String::new() };
+        assert_eq!(price_text(&preco, UiLang::PtBr), "40 c");
+    }
+
+    /// "Pelo menos 2 dos 3": um segundo grupo de contagem, que o corte e o afrouxamento do grupo do PoB2 não mexem.
+    #[test]
+    fn o_que_o_jogador_exige_o_guia_nao_afrouxa() {
+        let total = Required { id: "pseudo.velocidade".into(), same: Some("explicit.stat_0".into()), min: Some(30.0), max: None };
+        let menos = Required { id: "explicit.requisitos".into(), same: None, min: None, max: Some(-20.0) };
+        let filtros = UpgradeFilters {
+            required: vec![total, exigido("3", 11.0), menos],
+            at_least: Some(2),
+            ..UpgradeFilters::default()
+        };
+        let corpo = build_search(&pesos(30), &filtros).expect("busca");
+        let exigidos = json!({ "type": "count", "value": { "min": 2 }, "filters": [
+            { "id": "pseudo.velocidade", "value": { "min": 30.0 } },
+            { "id": "explicit.stat_3", "value": { "min": 11.0 } },
+            { "id": "explicit.requisitos", "value": { "max": -20.0 } },
+        ] });
+        assert_eq!(corpo["query"]["stats"][1], exigidos);
+        let do_pob = corpo["query"]["stats"][0]["filters"].as_array().unwrap();
+        assert_eq!(do_pob.len(), ANON_MODS);
+        assert!(
+            do_pob.iter().all(|f| f["id"] != "explicit.stat_0" && f["id"] != "explicit.stat_3"),
+            "o exigido sai do grupo do PoB2, também pelo outro id do total"
+        );
+        let menor = shrink(&corpo).expect("corta o do PoB2");
+        assert_eq!((weighted_count(&menor), &menor["query"]["stats"][1]), (6, &exigidos));
+        let solta = loosen(&corpo).expect("afrouxa o do PoB2");
+        assert_eq!((&solta["query"]["stats"][0]["value"]["min"], &solta["query"]["stats"][1]), (&json!(1), &exigidos));
+
+        // Sem modificador do PoB2, sobra só o exigido: não há o que cortar nem o que afrouxar.
+        let mut sem_ganho = pesos(3);
+        sem_ganho.mods.clear();
+        let corpo = build_search(&sem_ganho, &filtros).expect("busca só com o exigido");
+        assert_eq!(corpo["query"]["stats"], json!([exigidos]));
+        assert_eq!(corpo["sort"], json!({ "price": "asc" }));
+        assert_eq!((shrink(&corpo), loosen(&corpo), weighted_count(&corpo)), (None, None, 0));
+
+        // Pedir todos (ou mais que todos) é o grupo "e".
+        for n in [None, Some(3), Some(9), Some(0)] {
+            let todos = UpgradeFilters { at_least: n, ..filtros.clone() };
+            assert_eq!(build_search(&pesos(3), &todos).unwrap()["query"]["stats"][1]["type"], "and", "{n:?}");
+        }
     }
 
     #[test]

@@ -144,7 +144,15 @@ impl App {
         use pob::upgrade::Action;
         match action {
             Action::None | Action::Stop => Task::none(),
+            Action::SaveConfig => {
+                self.save();
+                Task::none()
+            }
             Action::Start(ask) => self.upgrade_start(*ask),
+            Action::Relaxed(ask) => {
+                self.save();
+                self.upgrade_start(*ask)
+            }
             Action::Open(url) => {
                 self.open_url(&url);
                 Task::none()
@@ -189,6 +197,8 @@ impl App {
             weights: ask.weights,
             options: ask.options,
             filters: ask.filters,
+            wanted: ask.wanted,
+            at_least: ask.at_least,
             wearable: ask.wearable,
             league: self.config.price.league.clone(),
             pt: self.price.pt_dicts(),
@@ -223,12 +233,13 @@ impl App {
         }
         match &outcome.result {
             Ok(found) => self.log.line(&format!(
-                "comparador: busca de upgrades com {} anúncios simulados de {} achados (parou: {}, cortada: {}, ajustes: {})",
+                "comparador: busca de upgrades com {} anúncios simulados de {} achados (parou: {}, cortada: {}, ajustes: {}, exigidos: {})",
                 found.candidates.len(),
                 found.total,
                 found.stopped,
                 found.shrunk,
-                found.adjusted
+                found.adjusted,
+                found.asked.mods.len()
             )),
             Err(SearchProblem::Motor(Problem::Failed(failure))) => {
                 self.log.line(&format!("comparador: a busca de upgrades não saiu ({:?})", failure.code));

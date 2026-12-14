@@ -146,6 +146,11 @@ Como funciona: [funcionalidades/comparador.md](funcionalidades/comparador.md).
 - **A busca é sem login:** o site de trade recusa a busca com os pesos do PoB2 como "complexa demais" (medido em
   05/12/2026), então ela vai com os 12 modificadores de maior ganho numa busca de contagem. Um item bom fora desses 12 pode
   não aparecer.
+- **O que o item precisa ter** vai até 10 modificadores por slot (o que o site aceita sem login, medido em 14/12/2026). A
+  lista só tem os que rolam com moeda e têm um número: ficam de fora o dano adicionado ("de 4 a 21") e o que só vem de
+  essência, profanação ou runa. Exigir um modificador não muda o veredito, que continua no DPS e no EHP.
+- **O preço máximo vale numa moeda só:** o site compara apenas anúncios com preço na moeda escolhida (Exaltado, Caos ou
+  Divino), sem converter.
 - **A pasta de builds trocada nas opções do PoB2** ("Build save path") não é acompanhada: ela fica no `Settings.xml`, que
   guarda o login do jogador e que o Guia nunca abre. Fora isso, o Guia acha as pastas de builds conhecidas.
 - **As resistências da faixa da build** contam o máximo de base (75%): o PoB2 grava na build o valor e o excedente, não o

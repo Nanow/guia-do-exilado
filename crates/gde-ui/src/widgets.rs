@@ -1571,6 +1571,23 @@ pub fn check_with<'a, M: Clone + 'a>(
     ink: Color,
     message: M,
 ) -> Element<'a, M> {
+    check_line(theme, figure, label, None, on, hot, ink, Some(message))
+}
+
+/// A [`check`] com uma coisa na ponta da linha (a faixa de valores de um modificador), que também se clica; desligada
+/// quando não há o que fazer (`None`).
+#[allow(clippy::too_many_arguments)]
+pub fn check_line<'a, M: Clone + 'a>(
+    theme: Theme,
+    figure: Option<Element<'a, M>>,
+    label: String,
+    tail: Option<Element<'a, M>>,
+    on: bool,
+    hot: bool,
+    ink: Color,
+    message: Option<M>,
+) -> Element<'a, M> {
+    let ink = if message.is_some() { ink } else { tk::faded(ink) };
     let side = theme.px(18.0);
     let mark: Element<'a, M> = if on {
         glyph(theme, Icon::Check, theme.px(13.0), tk::FORGE_TEXT)
@@ -1600,11 +1617,14 @@ pub fn check_with<'a, M: Clone + 'a>(
     if let Some(figure) = figure {
         face = face.push(figure);
     }
-    let face = face.push(name);
+    let face = match tail {
+        Some(tail) => face.push(name.width(Length::Fill)).push(tail),
+        None => face.push(name),
+    };
     button(face)
         .width(Length::Fill)
         .padding(Padding::from([theme.px(5.0), theme.px(6.0)]))
-        .on_press(message)
+        .on_press_maybe(message)
         .style(move |_, status| button::Style {
             background: Some(Background::Color(veil(Touch::of(status), 0.03))),
             text_color: if Touch::of(status).lit() {
@@ -1677,13 +1697,20 @@ pub fn settings_link<'a, M: Clone + 'a>(theme: Theme, label: String, message: M)
 /// O botão comum, mais baixo, com um ícone na frente: cabe dentro de uma faixa (o "Mudar filtros" na ponta do
 /// resumo da busca de upgrades).
 pub fn small_action_btn<'a, M: Clone + 'a>(theme: Theme, icon: Icon, label: String, message: M) -> Element<'a, M> {
-    let face = row![glyph(theme, icon, theme.px(16.0), tk::TEXT_2), text(label).font(tk::body_font()).size(theme.fs(Fs::Md))]
+    small_action_toggle(theme, icon, label, false, message)
+}
+
+/// O mesmo, para o que fica aberto (a lista de modificadores da busca de upgrades): aceso enquanto está, como o
+/// [`action_toggle`].
+pub fn small_action_toggle<'a, M: Clone + 'a>(theme: Theme, icon: Icon, label: String, on: bool, message: M) -> Element<'a, M> {
+    let ink = if on { tk::TEXT } else { tk::TEXT_2 };
+    let face = row![glyph(theme, icon, theme.px(16.0), ink), text(label).font(tk::body_font()).size(theme.fs(Fs::Md))]
         .spacing(theme.px(8.0))
         .align_y(iced::Alignment::Center);
     button(face)
         .padding(Padding::from([theme.px(6.0), theme.px(16.0)]))
         .on_press(message)
-        .style(|_, status| surface_skin(Touch::of(status)))
+        .style(move |_, status| if on { open_skin(Touch::of(status)) } else { surface_skin(Touch::of(status)) })
         .into()
 }
 

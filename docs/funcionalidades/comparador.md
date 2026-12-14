@@ -35,12 +35,14 @@ grupos, o DPS de todos sai em menos de 2 s.
 1. **O PoB2 instalado.** No Linux, o Guia acha sozinho o Rusty Path of Building do Flathub (o "Path of Building" de lá) e o
    Rusty PoB comum. Outro PoB2 (o oficial pelo Wine, o portátil, um `git clone`) entra pelo campo **Pasta do PoB2** (no
    "Antes de começar", ou em **Trocar build → Usar outra pasta**): a pasta onde fica a `Launch.lua`. O Guia foi testado
-   com o PoB2 **0.23.1** e **0.24.0**; com outra versão, a faixa e o card avisam e pedem para conferir o número no
-   PoB2. Sem PoB2 achado, o primeiro passo tem um botão que abre a página de onde baixá-lo (o Flathub no Linux, as
-   Releases do PoB2 oficial no GitHub no Windows).
+   com o PoB2 **0.23.1**, **0.24.0**, **0.25.0** e **0.26.0**; com outra versão, a faixa e o card avisam e pedem para
+   conferir o número no PoB2. Sem PoB2 achado, o primeiro passo tem um botão que abre a página de onde baixá-lo (o
+   Flathub no Linux, as Releases do PoB2 oficial no GitHub no Windows).
 2. **A build salva no PoB2** (Ctrl+S nele). O Guia abre na mais recente; **Trocar build** mostra as da pasta `Builds` do
    PoB2, da mais recente para a mais antiga, com a data e a subpasta. Não precisa recarregar nada: antes de cada
-   comparação o Guia confere a data do arquivo, e a build salva de novo vale na comparação seguinte.
+   comparação o Guia confere a data do arquivo, e a build salva de novo vale na comparação seguinte. Depois de
+   atualizar o PoB2, vale abrir a build nele e salvar de novo: os números da faixa são os gravados no arquivo, na
+   versão em que ele foi salvo, e as comparações já usam a conta da versão nova.
 3. **Uma tecla** em **Configurações → Atalhos → Comparar no PoB2** (vem sem tecla). No modo atalho do sistema, a tecla
    também é registrada no desktop, chamando `guia-do-exilado --acao pobCompare` (no COSMIC:
    `python3 -I scripts/atalhos-cosmic.py pobCompare=F11`, ou outra tecla livre).

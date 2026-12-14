@@ -777,6 +777,10 @@ pub(crate) mod tests {
     /// Com o PoB2 desta máquina: `GDE_POB_DIR=<pasta da Launch.lua> GDE_POB_BUILD=<build.xml> cargo test -p gde-pob
     /// de_verdade -- --ignored`. Confere que os números calculados agora batem com os que o PoB2 gravou na build e que
     /// um anel cabe em algum slot. Não grava nada na instalação (a cerca recusa).
+    ///
+    /// A build tem de ter sido salva nesta mesma versão do PoB2: cada versão muda dados do jogo, e a conta de agora
+    /// deixa de bater com a gravada sem nada estar errado no Guia (a 0.26.0 lê 60 de vida na runa em que a 0.25.0 lia
+    /// 45; com a 0.25.0, a mesma build bate).
     #[test]
     #[ignore = "precisa do PoB2 instalado (GDE_POB_DIR) e de uma build salva nele (GDE_POB_BUILD)"]
     fn com_o_pob2_de_verdade() {
@@ -787,7 +791,7 @@ pub(crate) mod tests {
         let gravado = BuildSummary::parse(&fs::read_to_string(&build).unwrap()).unwrap();
         for stat in ["Life", "EnergyShield", "Mana", "TotalEHP", "FireResist", "ChaosResist"] {
             if let (Some(a), Some(g)) = (agora.player(stat), gravado.player(stat)) {
-                assert!((a - g).abs() < 1.0, "{stat}: calculado {a}, gravado {g}");
+                assert!((a - g).abs() < 1.0, "{stat}: calculado {a}, gravado {g} (a build foi salva nesta versão do PoB2?)");
             }
         }
         let anel = "Item Class: Rings\nRarity: Rare\nGuia Anel\nRuby Ring\n--------\nItem Level: 80\n--------\n\
@@ -806,6 +810,11 @@ pub(crate) mod tests {
 
     /// A lista de habilidades com o PoB2 de verdade: cada grupo com o nome e o DPS como principal, a principal de volta no
     /// fim, e a escolha de outra muda o DPS da build (e volta).
+    ///
+    /// O PoB2 monta sozinho, na conta, o grupo da habilidade que vem de um item, de uma passiva ou do ataque padrão da
+    /// arma, e o põe no fim da lista. A build salva numa versão anterior não tem os que os dados novos trouxeram (na
+    /// 0.26.0, o Into the Shadows do Assassin e o Dagger Stab das adagas): a lista do motor fica maior que a da build,
+    /// com os grupos gravados nos mesmos números.
     #[test]
     #[ignore = "precisa de GDE_POB_DIR e GDE_POB_BUILD"]
     fn com_o_pob2_de_verdade_lista_as_habilidades() {
@@ -821,9 +830,15 @@ pub(crate) mod tests {
             let lido = gravado.group(skill.index).map(|g| g.name()).unwrap_or_default();
             println!("  {} {:?} (xml: {lido:?}) dps {:?} lacaios {}", skill.index, skill.name, skill.dps, skill.minion);
         }
-        assert_eq!(lista.len(), gravado.groups.len(), "um por grupo do conjunto em uso");
+        assert!(lista.len() >= gravado.groups.len(), "um por grupo do conjunto em uso: {} de {}", lista.len(), gravado.groups.len());
+        for group in &gravado.groups {
+            assert!(lista.iter().any(|s| s.index == group.index), "o grupo {} da build não veio", group.index);
+        }
         assert_eq!(engine.summary().unwrap().player("CombinedDPS"), antes, "a principal volta no fim");
-        let outra = lista.iter().find(|s| s.index != gravado.main && s.dps.is_some_and(|d| d > 0.0)).expect("outra com dano");
+        let Some(outra) = lista.iter().find(|s| s.index != gravado.main && s.dps.is_some_and(|d| d > 0.0)) else {
+            println!("a build só tem uma habilidade com dano: a troca da principal ficou sem conferir");
+            return;
+        };
         engine.ensure_main(Some(outra.index)).unwrap();
         let depois = engine.summary().unwrap().player("CombinedDPS");
         println!("principal {} → {}: {antes:?} → {depois:?}", gravado.main, outra.index);

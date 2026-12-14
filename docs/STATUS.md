@@ -76,7 +76,8 @@ foi conferido, em
   aba Bloodmarks, nas 40 classes que têm Bloodmark, troca o sufixo que o jogador clicar por um Bloodmark já fraturado
   ([funcionalidades/craft.md](funcionalidades/craft.md), "O Bloodvial"). Em inglês também com o jogo em português, por
   decisão do mantenedor. Conferido pelos testes (1.790 passando, 4 ignorados, e o clippy limpo, no Windows) e pelas
-  capturas do exemplo `craft`, não no jogo.
+  capturas do exemplo `craft`, não no jogo. E **o PoB2 0.26.0 foi conferido** ("Comparador com o PoB2", em
+  "Próximos passos"): o aviso de versão não conferida some para quem o atualizou.
 - **Falta:** usar tudo isso no jogo; a ilustração dos Atos 5 e 6; as builds do catálogo para a 1.0; as gemas de Duelist
   e Shadow (quando o Exile-UI as trouxer); a missão da liga no guia; os modificadores dos escudos do Craft e os pesos
   de verdade, quando o PoE2DB os tiver inteiros; nove runas "Legacy of" sem efeito na fonte; os Bloodmarks em português
@@ -189,7 +190,10 @@ formato das telas ficou escrito. A CI por PR foi proposta e recusada. Detalhes e
   documentos já foram feitos), e o que ficou para depois da C4 e da C5 ([PLANO_COMPARADOR_POB2.md](PLANO_COMPARADOR_POB2.md), "Andamento").
   **O PoB2 0.24.0 (08/12/2026) quebra a comparação e a busca da 0.9.6;** a correção, para a 0.23.1 e a 0.24.0, saiu na
   0.9.7 ([releases/v0.9.7.md](releases/v0.9.7.md)). A cada PoB2 novo: os testes `de_verdade` do `gde-pob` com ele, e a
-  versão em `comparator::TESTED`.
+  versão em `comparator::TESTED`. **A 0.26.0 (14/12/2026) foi conferida no mesmo dia**, com o PoB2 instalado no Windows
+  e três builds: nada quebrou (a comparação, a lista de habilidades, a busca e a leitura de 35 itens reais iguais à
+  0.25.0), e ela entrou na lista. Os testes `de_verdade` pedem uma build salva na mesma versão do PoB2 (os dados novos
+  mudam a conta: [LIMITACOES.md](LIMITACOES.md), "Comparador e busca de upgrades").
 - **Desempenho no Windows** (medido em 10/12/2026, na 0.9.8, sem o jogo e só numa placa NVIDIA): os números e onze pontos
   a melhorar em [OTIMIZACAO.md](OTIMIZACAO.md) ("Anotado em 10/12/2026"). Feitos no mesmo dia (no main pelos PRs
   #81 e #82, e na 0.9.9): o desenho só pelo DirectX 12, as capas das Builds no tamanho de uso, as

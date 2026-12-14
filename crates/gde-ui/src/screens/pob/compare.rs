@@ -27,7 +27,7 @@ use gde_core::config::{self, GameNames};
 use gde_core::data::{GameData, NameKind};
 use gde_core::pob::{self, BuildError, BuildSummary, RESISTANCES};
 use gde_core::pob::skills::SkillDps;
-use gde_core::pob::upgrade::menu_slot;
+
 use gde_core::{Dictionary, UiLang};
 use gde_platform::pob_paths::{self, BuildFile, PickError, Places, PobInstall, PobKind, ReadError};
 use gde_pob::Failure;
@@ -543,12 +543,7 @@ impl State {
                 false
             }
             Message::SkillMenu => {
-                self.skill_menu = !self.skill_menu;
-                // A lista que falhou pede de novo ao abrir.
-                if self.skills.as_ref().is_some_and(|load| matches!(load.result, Some(Err(_)))) {
-                    self.skills = None;
-                }
-                self.picker = false;
+                self.toggle_skills();
                 false
             }
             Message::ClosePopover => {
@@ -587,6 +582,22 @@ impl State {
         let changed = config.set_main_skill(&path.to_string_lossy(), group);
         self.main_skills.clone_from(&config.main_skills);
         changed
+    }
+
+    /// Abre a lista das habilidades (o "Trocar a habilidade" da busca de upgrades).
+    pub fn open_skills(&mut self) {
+        if !self.skill_menu {
+            self.toggle_skills();
+        }
+    }
+
+    fn toggle_skills(&mut self) {
+        self.skill_menu = !self.skill_menu;
+        // A lista que falhou pede de novo ao abrir.
+        if self.skills.as_ref().is_some_and(|load| matches!(load.result, Some(Err(_)))) {
+            self.skills = None;
+        }
+        self.picker = false;
     }
 
     /// Quando a build escolhida foi salva (milissegundos desde a época).
@@ -857,6 +868,11 @@ impl State {
             }
             if group.granted {
                 detail.push(dict.t("pob.skill.granted"));
+            }
+            // A habilidade presa a um conjunto de armas diz qual: a busca de armas só olha o conjunto que ela usa.
+            let sets = set_numerals(build, group);
+            if sets.len() < build.weapon_sets().count() {
+                detail.push(dict.tp("pob.skill.sets", &[("sets", &sets.join(", "))]));
             }
             let (value, color) = match from_engine.map(|skill| (skill.dps, skill.minion)) {
                 Some((Some(dps), minion)) if dps > 0.0 => {
@@ -1265,7 +1281,7 @@ impl State {
             Some(name) => {
                 let worn = self
                     .summary()
-                    .and_then(|build| build.item(&current.slot).or_else(|| build.item(menu_slot(&current.slot))))
+                    .and_then(|build| build.item(&current.slot))
                     .filter(|worn| worn.name == name)
                     .cloned()
                     .unwrap_or_else(|| pob::Equipped { name: name.to_owned(), ..Default::default() });
@@ -1708,7 +1724,7 @@ fn who_line(build: &BuildSummary, dict: Dictionary) -> String {
 
 /// O nome de uma habilidade no idioma do jogo: o PoB2 grava em inglês, o PoE2DB dá o português. O grupo sem nome
 /// (sem gema ativa e sem rótulo) vira "Grupo N".
-fn skill_name(data: &GameData, game: GameNames, dict: Dictionary, english: &str, index: u32) -> String {
+pub(super) fn skill_name(data: &GameData, game: GameNames, dict: Dictionary, english: &str, index: u32) -> String {
     if english.is_empty() {
         return dict.tp("pob.skill.group", &[("n", &index.to_string())]);
     }
@@ -1716,6 +1732,11 @@ fn skill_name(data: &GameData, game: GameNames, dict: Dictionary, english: &str,
         GameNames::Pt => data.pt_name(english, Some(NameKind::Bases)).unwrap_or(english).to_owned(),
         GameNames::En => english.to_owned(),
     }
+}
+
+/// Os conjuntos de armas da build em que o grupo é usado: `I`, `II`.
+pub(super) fn set_numerals(build: &BuildSummary, group: &pob::skills::SkillGroup) -> Vec<&'static str> {
+    build.weapon_sets().filter(|set| group.uses_set(*set)).map(pob::set_numeral).collect()
 }
 
 /// A figura do item colado, pelo cabeçalho do texto (em inglês; o colado em português fica sem figura).

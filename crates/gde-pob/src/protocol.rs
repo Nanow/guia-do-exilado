@@ -36,6 +36,9 @@ pub enum Call {
     /// abrir de novo.
     ///
     /// Com `slot` (`Ring 1`), o item só é comparado nesse slot (a busca de upgrades); sem ele, em todos onde cabe.
+    ///
+    /// `weapon_set` é o conjunto de armas escolhido na busca de upgrades (1, 2 ou 3), aberto só na memória; `None`, o que a
+    /// build trouxe. Como o `main`, vai em todo pedido da busca.
     Evaluate {
         item: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -44,10 +47,12 @@ pub enum Call {
         main: Option<u32>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         slot: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        weapon_set: Option<u32>,
     },
     /// Os pesos da busca de upgrades para um slot da build (`Helmet`, `Ring 1`), pela conta do gerador de busca do PoB2.
     /// Com `item` (o texto do Ctrl+C do jogo, em inglês), o item fica no slot só na memória, durante a conta. `weights`
-    /// vazio: os de fábrica (`FullDPS` 1,0 e `TotalEHP` 0,5). `build` e `main` como no `Evaluate`.
+    /// vazio: os de fábrica (`FullDPS` 1,0 e `TotalEHP` 0,5). `build`, `main` e `weapon_set` como no `Evaluate`.
     TradeQuery {
         slot: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -60,6 +65,8 @@ pub enum Call {
         weights: Vec<StatWeight>,
         #[serde(default)]
         options: WeightOptions,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        weapon_set: Option<u32>,
     },
     /// O resumo da build carregada com a habilidade principal do pedido. `build` e `main` como no `Evaluate`.
     Summary {
@@ -201,6 +208,8 @@ pub enum Code {
     SlotUnsupported,
     /// A busca pediu uma mão sem arma e sem item copiado: a categoria da busca sai do item da mão.
     SlotEmpty,
+    /// A busca pediu um conjunto de armas que a habilidade principal não usa: a arma dele não muda número nenhum.
+    WeaponSetUnused,
     /// O item copiado não cabe no slot da busca.
     BaselineInvalid,
     /// O PoB2 não tem o `Data/QueryMods.lua`, a lista de modificadores do site de trade (o Guia não deixa o PoB2 baixar).
@@ -229,7 +238,7 @@ mod tests {
     fn o_pedido_e_uma_linha_com_id_metodo_e_parametros() {
         let pedido = Request {
             id: 7,
-            call: Call::Evaluate { item: "Rarity: Rare".into(), build: Some("/b.xml".into()), main: None, slot: None },
+            call: Call::Evaluate { item: "Rarity: Rare".into(), build: Some("/b.xml".into()), main: None, slot: None, weapon_set: None },
         };
         let texto = serde_json::to_string(&pedido).unwrap();
         assert!(!texto.contains('\n'), "uma linha só");
@@ -241,12 +250,12 @@ mod tests {
         let ping = serde_json::from_str::<Request>(r#"{"id":1,"method":"ping"}"#).unwrap();
         assert_eq!(ping.call, Call::Ping, "sem parâmetros");
         let sem_build = serde_json::from_str::<Request>(r#"{"id":2,"method":"evaluate","params":{"item":"x"}}"#).unwrap();
-        assert_eq!(sem_build.call, Call::Evaluate { item: "x".into(), build: None, main: None, slot: None });
+        assert_eq!(sem_build.call, Call::Evaluate { item: "x".into(), build: None, main: None, slot: None, weapon_set: None });
         let num_slot =
             serde_json::from_str::<Request>(r#"{"id":3,"method":"evaluate","params":{"item":"x","slot":"Ring 1"}}"#).unwrap();
         assert_eq!(
             num_slot.call,
-            Call::Evaluate { item: "x".into(), build: None, main: None, slot: Some("Ring 1".into()) },
+            Call::Evaluate { item: "x".into(), build: None, main: None, slot: Some("Ring 1".into()), weapon_set: None },
             "a busca de upgrades pede um slot só"
         );
         let busca = Request {
@@ -258,6 +267,7 @@ mod tests {
                 main: Some(3),
                 weights: vec![StatWeight::new("Life", 2.0)],
                 options: WeightOptions::default(),
+                weapon_set: None,
             },
         };
         assert_eq!(
@@ -281,6 +291,7 @@ mod tests {
                 main: None,
                 weights: Vec::new(),
                 options: WeightOptions::default(),
+                weapon_set: None,
             },
             "só o slot: o resto cai no padrão"
         );

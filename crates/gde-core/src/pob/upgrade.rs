@@ -10,12 +10,18 @@
 //!   ordena de verdade é a simulação de cada anúncio no PoB2.
 //! - **O que o jogador exige** ([`Required`], escolhido na tela pela lista do [`super::wanted`]) vai num grupo à parte:
 //!   todos, ou pelo menos N deles. O Guia nunca afrouxa esse grupo sozinho.
+//! - **O que o jogador proíbe** vai no grupo "não". Com muito filtro junto, o site recusa a busca sem login até depois do
+//!   corte; aí ela sai sem esse grupo ([`without_forbidden`]), e o próprio Guia tira os anúncios que têm o proibido.
+//! - **Encaixes vazios** ([`UpgradeFilters::sockets`]): o filtro do site conta todos, inclusive os que já têm runa (medido
+//!   em 14/12/2026: de 100 botas com os modificadores de uma build, 83 vieram cheias). Quem confere os vazios é o Guia, em
+//!   cada anúncio ([`crate::pob::trade::TradeListing::empty_sockets`]), e o lote repõe os que não servem.
 //! - **Orçamento:** no máximo [`MAX_FILTERS`] filtros (o `MAX_FILTERS` do `TradeQueryGenerator` do PoB2), contando
 //!   categoria, raridade, requisitos, preço e os modificadores exigidos ou proibidos. Se o site ainda disser que a busca
 //!   é complexa demais ([`is_complex`]), [`shrink`] corta o grupo pela metade, **uma vez só**.
 //! - **Ajuste:** com menos de uma página de anúncios, [`loosen`] baixa o mínimo do grupo pela metade, no máximo
 //!   [`MAX_ADJUST`] vezes.
-//! - **Lote:** [`DEFAULT_PAGES`] páginas de [`PAGE_SIZE`] anúncios, no máximo [`MAX_PAGES`].
+//! - **Lote:** [`DEFAULT_PAGES`] páginas de [`PAGE_SIZE`] anúncios, no máximo [`MAX_PAGES`]; o anúncio que não serve é
+//!   reposto com as páginas seguintes da mesma busca, até os 100 que o site devolve.
 //!
 //! A ideia de buscar com os pesos do PoB2 e simular cada anúncio na build é a da PR #2 do `upstream` (o "Comparador PoB2");
 //! a conta dos pesos é a do próprio PoB2 (créditos em `NOTICE.md`).
@@ -91,8 +97,8 @@ pub enum Group {
 
 /// Os slots que a busca oferece, pelo nome e na ordem do PoB2. Frascos, patuás e joias ficam para depois.
 ///
-/// As armas são as do conjunto em uso: com o segundo conjunto ligado na build, o motor troca `Weapon 1` por
-/// `Weapon 1 Swap` (como a comparação, que só olha o conjunto em uso). A categoria da busca sai do item que está na mão
+/// As armas são as do conjunto de armas escolhido na tela (de fábrica, o das contas do PoB2), e o motor troca `Weapon 1`
+/// pelo nome dela nele (`Weapon 1 Swap`). A categoria da busca sai do item que está na mão
 /// (uma varinha busca varinhas; um escudo, escudos), e a mão vazia não tem busca: sem item, o PoB2 faria a conta com uma
 /// joia no lugar da arma.
 pub const SLOTS: [&str; 10] =
@@ -122,9 +128,8 @@ pub fn slot_of_class(class: &str) -> Option<&'static str> {
     })
 }
 
-/// O slot como a busca o mostra: o do segundo ou do terceiro conjunto de armas vira o do primeiro (`Weapon 1 Swap` e
-/// `Weapon 1 Set 3` → `Weapon 1`), porque
-/// o motor escolhe o conjunto em uso sozinho.
+/// O slot como a lista da busca o mostra: o do segundo ou do terceiro conjunto de armas vira o do primeiro (`Weapon 1 Swap`
+/// e `Weapon 1 Set 3` → `Weapon 1`), porque o conjunto se escolhe à parte.
 pub fn menu_slot(slot: &str) -> &str {
     super::weapon_set_of(slot).0
 }
@@ -183,7 +188,7 @@ impl PriceUnit {
     }
 }
 
-/// Um modificador que o item precisa ter, já como o filtro do site ([`super::wanted::on_site`]).
+/// Um modificador que o item precisa ter, ou não pode ter, já como o filtro do site ([`super::wanted::on_site`]).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Required {
     pub id: String,
@@ -224,8 +229,12 @@ pub struct UpgradeFilters {
     pub required: Vec<Required>,
     /// Quantos dos exigidos bastam; `None` (ou a quantidade toda) pede todos.
     pub at_least: Option<usize>,
-    /// Ids do site que o item não pode ter (o grupo "Não").
-    pub forbidden: Vec<String>,
+    /// O que o item não pode ter, seja qual for o valor (o grupo "não" do site).
+    pub forbidden: Vec<Required>,
+    /// Quantos encaixes de runa vazios o item precisa ter; `None` (ou zero), tanto faz.
+    pub sockets: Option<u32>,
+    /// Sem os itens espelhados.
+    pub no_mirrored: bool,
     /// Quantos modificadores, no máximo, vão no grupo (além do orçamento de [`MAX_FILTERS`]).
     pub max_mods: usize,
     pub group: Group,
@@ -243,6 +252,8 @@ impl Default for UpgradeFilters {
             required: Vec::new(),
             at_least: None,
             forbidden: Vec::new(),
+            sockets: None,
+            no_mirrored: false,
             max_mods: ANON_MODS,
             group: Group::Count,
             requirements: None,
@@ -290,6 +301,12 @@ pub fn build_search(weights: &TradeWeights, filters: &UpgradeFilters) -> Option<
             query["filters"]["req_filters"] = json!({ "filters": list });
         }
     }
+    if filters.no_mirrored {
+        *place(&mut query, &["filters", "misc_filters", "filters", "mirrored"]) = json!({ "option": "false" });
+    }
+    if let Some(sockets) = filters.sockets.filter(|n| *n > 0) {
+        *place(&mut query, &["filters", "equipment_filters", "filters", "rune_sockets"]) = json!({ "min": sockets });
+    }
     let fixed = count_filters(&query["filters"]) + usize::from(price.is_some());
     let extra = fixed + filters.required.len() + filters.forbidden.len();
     let room = MAX_FILTERS.saturating_sub(extra).min(filters.max_mods.max(1));
@@ -297,7 +314,7 @@ pub fn build_search(weights: &TradeWeights, filters: &UpgradeFilters) -> Option<
         .mods
         .iter()
         .filter(|m| !m.id.is_empty() && m.weight.is_finite() && m.weight != 0.0 && m.gain.is_finite() && m.gain > 0.0)
-        .filter(|m| !filters.forbidden.contains(&m.id) && !filters.required.iter().any(|want| want.is(&m.id)))
+        .filter(|m| !filters.required.iter().chain(&filters.forbidden).any(|asked| asked.is(&m.id)))
         .take(room)
         .map(|m| match filters.group {
             Group::Weight => json!({ "id": m.id, "value": { "weight": m.weight } }),
@@ -344,7 +361,7 @@ pub fn build_search(weights: &TradeWeights, filters: &UpgradeFilters) -> Option<
         });
     }
     if !filters.forbidden.is_empty() {
-        let list: Vec<Value> = filters.forbidden.iter().map(|id| json!({ "id": id })).collect();
+        let list: Vec<Value> = filters.forbidden.iter().map(|banned| json!({ "id": banned.id })).collect();
         stats.push(json!({ "type": "not", "filters": list }));
     }
     query["stats"] = Value::Array(stats);
@@ -428,6 +445,17 @@ pub fn shrink(body: &Value) -> Option<Value> {
         }
     }
     Some(next)
+}
+
+/// A mesma busca sem o grupo do que o jogador proibiu, para quando o site a acha complexa demais mesmo depois do
+/// [`shrink`]: com muitos no "pelo menos N", um proibido a mais já não passa sem login (medido em 14/12/2026). Quem chama
+/// precisa tirar os anúncios que têm o proibido. `None` se não há o que tirar.
+pub fn without_forbidden(body: &Value) -> Option<Value> {
+    let mut next = body.clone();
+    let stats = next.get_mut("query")?.get_mut("stats")?.as_array_mut()?;
+    let before = stats.len();
+    stats.retain(|group| group.get("type").and_then(Value::as_str) != Some("not"));
+    (stats.len() < before).then_some(next)
 }
 
 /// A mesma busca com o mínimo do grupo pela metade (para achar mais anúncios): no grupo de pesos, a soma; no de
@@ -699,8 +727,8 @@ mod tests {
         }
     }
 
-    fn filtros(id: &str) -> Vec<String> {
-        vec![format!("explicit.stat_{id}")]
+    fn proibido(id: &str) -> Required {
+        Required { id: format!("explicit.stat_{id}"), ..Required::default() }
     }
 
     fn exigido(id: &str, min: f64) -> Required {
@@ -732,7 +760,9 @@ mod tests {
             pages: 9,
             required: vec![exigido("1", 30.0)],
             at_least: None,
-            forbidden: filtros("2"),
+            forbidden: vec![proibido("2")],
+            sockets: None,
+            no_mirrored: false,
             max_mods: MAX_FILTERS,
             group: Group::Weight,
             requirements: Some(Requirements { level: 96, str: 42.0, dex: 16.5, int: 46.0 }),
@@ -821,6 +851,42 @@ mod tests {
         }
     }
 
+    /// Espelhados e encaixes entram nos filtros do site (e no orçamento) sem apagar os que o PoB2 montou; o proibido sai do
+    /// grupo do PoB2 pelos dois ids, e a busca sabe ficar sem o grupo "não".
+    #[test]
+    fn os_filtros_do_jogador_entram_na_busca() {
+        let mut pesos = pesos(60);
+        pesos.query.as_mut().unwrap()["query"]["filters"]["misc_filters"] = json!({ "filters": { "outro": { "min": 1 } } });
+        let total = Required { id: "pseudo.vida".into(), same: Some("explicit.stat_0".into()), ..Required::default() };
+        let filtros = UpgradeFilters {
+            forbidden: vec![total, proibido("4")],
+            sockets: Some(2),
+            no_mirrored: true,
+            ..UpgradeFilters::default()
+        };
+        let corpo = build_search(&pesos, &filtros).expect("busca");
+        let do_site = &corpo["query"]["filters"];
+        assert_eq!(do_site["misc_filters"]["filters"], json!({ "outro": { "min": 1 }, "mirrored": { "option": "false" } }));
+        assert_eq!(do_site["equipment_filters"]["filters"], json!({ "rune_sockets": { "min": 2 } }));
+        assert_eq!(do_site["type_filters"]["filters"]["category"]["option"], "armour.helmet");
+        let nao = json!({ "type": "not", "filters": [{ "id": "pseudo.vida" }, { "id": "explicit.stat_4" }] });
+        assert_eq!(corpo["query"]["stats"][1], nao);
+        let ids = corpo["query"]["stats"][0]["filters"].to_string();
+        assert!(!ids.contains("stat_0\"") && !ids.contains("stat_4\""), "{ids}");
+        assert_eq!(weighted_count(&corpo), ANON_MODS, "a vaga do proibido vai para o seguinte");
+
+        let sem = without_forbidden(&corpo).expect("tira o grupo");
+        assert_eq!(sem["query"]["stats"].as_array().map(Vec::len), Some(1));
+        assert_eq!(sem["query"]["filters"], corpo["query"]["filters"], "o resto fica");
+        assert_eq!(without_forbidden(&sem), None);
+
+        // Zero encaixes é tanto faz, e os filtros gastam o orçamento da busca com conta.
+        let logado = UpgradeFilters { max_mods: MAX_FILTERS, sockets: Some(0), ..filtros };
+        let corpo = build_search(&pesos, &logado).expect("busca");
+        assert!(corpo["query"]["filters"].get("equipment_filters").is_none());
+        assert_eq!(weighted_count(&corpo), MAX_FILTERS - 4 - 2, "categoria, raridade, outro, espelhado e os dois proibidos");
+    }
+
     #[test]
     fn sem_modificador_com_ganho_nao_ha_busca() {
         let mut nada = pesos(3);
@@ -892,6 +958,7 @@ mod tests {
             },
             indexed: None,
             weight_sum: None,
+            empty_sockets: 0,
         }
     }
 

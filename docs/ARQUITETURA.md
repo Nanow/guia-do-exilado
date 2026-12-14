@@ -94,7 +94,7 @@ usa de fora escreve o caminho inteiro (`gde_core::craft::plan`) ou dá um nome c
 | `hud` · `overlay` | O retrato do HUD e a geometria dos overlays (tamanho, zoom pela altura da tela, posição) |
 | `pob` (`verdict`) | As builds do PoB2 (o resumo lido do XML), o resultado do motor (o antes e o depois de cada slot) e o veredito do card: as quatro faixas, o motivo e o slot recomendado |
 | `pob::upgrade` · `pob::trade` | A busca de upgrades: montar a busca anônima, cortar, afrouxar e ordenar; o anúncio do site virando o texto de item que o PoB2 lê |
-| `pob::wanted` | O que o item da busca precisa ter: os modificadores de cada slot com os tiers (dos dados do Craft), o valor deles num item, o filtro do site e o que ceder quando ninguém vende |
+| `pob::wanted` | O que o item da busca precisa ter e não pode ter: os modificadores de cada slot com os tiers (dos dados do Craft), o valor deles num item, os encaixes vazios, o filtro do site, o anúncio que não serve e o que ceder quando ninguém vende |
 | `pob::build_data` · `follow` (`stage`, `card`, `page`, `import`, `maxroll`, `store`) | A "Minha build" (desde 10/12/2026, porte do `upstream`): a build inteira do PoB2 (conjuntos de gemas, árvores e itens), o código colado (base64 com zlib), os links aceitos, o planner do Maxroll virando etapas (com os nomes das gemas do `Gems.lua`), as contas da aba (blocos, resumo, a etapa escolhida), as etapas por nível (o título do conjunto, "Level 15-28" ou "Ato 2"), o card e o aviso de etapa nova, e o arquivo de cada build guardada |
 
 ## `gde-platform` — o sistema
@@ -143,7 +143,7 @@ mentira e nenhum teste usa a rede.
 | `http` | O transporte (`ureq` 3 com rustls), a **lista fechada de hosts** e o `NoNetwork` dos testes |
 | `gate` | Os limites de cada família de pedidos, lidos dos cabeçalhos `X-Rate-Limit-*` |
 | `trade` | Site de trade e poe.ninja, cache em memória e as listas do site em disco (`price-data/`) |
-| `batch` | O lote da busca de upgrades: uma busca e algumas páginas em seguida, esperando o tempo que o site manda (até 60 s); um 429 encerra o lote |
+| `batch` | O lote da busca de upgrades: uma busca e algumas páginas em seguida (repõe o anúncio que não serve, até 10 páginas), esperando o tempo que o site manda (até 60 s); um 429 encerra o lote |
 | `pob_code` | A "Minha build" por link: um GET no clique a um site de código do PoB2 ou ao planner do Maxroll (lista fechada própria: pobb.in, poe.ninja, poe2db.tw, pastebin.com, rentry.co, maxroll.gg, planners.maxroll.gg), até 5 MB e três redirecionamentos no mesmo site |
 | `updater` | A última Release do GitHub e a troca do AppImage no lugar, com tamanho e SHA-256 |
 | `error` | O erro sem texto: a interface escolhe a frase no dicionário (`net.err.*`) |
@@ -161,7 +161,7 @@ Os hosts, o que vai em cada pedido e quando: [PRIVACIDADE.md](PRIVACIDADE.md).
 | --- | --- |
 | `engine` | O PoB2 dentro do LuaJIT: abre a pasta, carrega a build, compara o item. E a cerca, que decide cada arquivo que o Lua pede |
 | `lua/hospede.lua` · `lua/ponte.lua` | O PoB2 sem janela (cópia própria do `HeadlessWrapper.lua` dele, MIT) e as funções que o Rust chama |
-| `lua/busca.lua` | Os pesos da busca de upgrades: o `TradeQueryGenerator` do PoB2 pilotado sem tela, e as armas do conjunto em uso |
+| `lua/busca.lua` | Os pesos da busca de upgrades: o `TradeQueryGenerator` do PoB2 pilotado sem tela, e as armas do conjunto em uso (o escolhido na tela, que o `gde_use_weapon_set` da `ponte.lua` abre na memória) |
 | `protocol` | Os pedidos e as respostas, uma linha de JSON cada, com códigos de erro fixos (`Code`) |
 | `server` | O laço do processo `--pob`: um pedido por vez, do stdin ao stdout |
 | `client` | O lado do app: fila de um pedido por vez, prazo por pedido, abrir de novo depois de uma queda, fechar parado |

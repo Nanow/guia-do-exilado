@@ -126,9 +126,11 @@ Duas coisas, e as duas podem ser desligadas:
   que responde com o id da busca; o app então abre a página dessa busca no navegador. Uma busca por clique, com os mesmos
   limites da checagem de preço.
 - **PoB2 → Buscar upgrade** (o botão Buscar upgrades): os critérios da busca (a categoria de item do slot, os ids dos
-  modificadores com que a sua build mais ganha, os que você exigiu, com o mínimo de cada um, o preço máximo e, com "Só o que a build consegue usar", a Força, a
-  Destreza, a Inteligência e o nível da build como limite de requisito) vão para o site de trade da GGG; depois, até 5
-  páginas de 10 anúncios são lidas, esperando sempre que o site pede. **Comprar por <preço>** não faz pedido: abre no
+  modificadores com que a sua build mais ganha, os que você exigiu, com o mínimo de cada um, os que você proibiu, os
+  encaixes, "sem espelhados", o preço máximo e, com "Só o que a build consegue usar", a Força, a Destreza, a Inteligência e
+  o nível da build como limite de requisito) vão para o site de trade da GGG; depois, até 5 páginas de 10 anúncios são
+  lidas, esperando sempre que o site pede. Quando anúncios chegam com os encaixes cheios ou com algo que você proibiu, as
+  páginas seguintes da mesma busca os repõem, até 10 no total. **Comprar por <preço>** não faz pedido: abre no
   navegador a página do site de trade daquele anúncio, com a busca escrita no próprio endereço (a mesma busca, mais o
   nome da conta do vendedor, a base, o preço e o nível do item daquele anúncio, tudo vindo do próprio site). A sua build,
   a sua conta e o texto dos itens não vão; quem compara os anúncios com a sua build é o PoB2, neste computador.

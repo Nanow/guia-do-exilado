@@ -143,7 +143,7 @@ impl App {
     pub(super) fn upgrade_action(&mut self, action: pob::upgrade::Action) -> Task<Message> {
         use pob::upgrade::Action;
         match action {
-            Action::None | Action::Stop => Task::none(),
+            Action::None | Action::Stop | Action::PickSkill => Task::none(),
             Action::SaveConfig => {
                 self.save();
                 Task::none()
@@ -191,14 +191,13 @@ impl App {
         let request = crate::upgrade_search::Request {
             program,
             build,
-            main,
+            using: crate::comparator::Using { main, weapon_set: ask.weapon_set },
             slot: ask.slot,
             item: ask.item,
             weights: ask.weights,
             options: ask.options,
             filters: ask.filters,
-            wanted: ask.wanted,
-            at_least: ask.at_least,
+            asked: ask.asked,
             wearable: ask.wearable,
             league: self.config.price.league.clone(),
             pt: self.price.pt_dicts(),
@@ -233,13 +232,15 @@ impl App {
         }
         match &outcome.result {
             Ok(found) => self.log.line(&format!(
-                "comparador: busca de upgrades com {} anúncios simulados de {} achados (parou: {}, cortada: {}, ajustes: {}, exigidos: {})",
+                "comparador: busca de upgrades com {} anúncios simulados de {} achados (parou: {}, cortada: {}, ajustes: {}, exigidos: {}, proibidos: {}, tirados: {})",
                 found.candidates.len(),
                 found.total,
                 found.stopped,
                 found.shrunk,
                 found.adjusted,
-                found.asked.mods.len()
+                found.asked.mods.len(),
+                found.asked.blocked.len(),
+                found.dropped.total()
             )),
             Err(SearchProblem::Motor(Problem::Failed(failure))) => {
                 self.log.line(&format!("comparador: a busca de upgrades não saiu ({:?})", failure.code));

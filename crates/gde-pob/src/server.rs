@@ -126,26 +126,34 @@ fn handle(engine: &mut Option<Engine>, call: Call) -> Result<Reply, Failure> {
             engine.ensure_main(main)?;
             engine.summary().map(Reply::Build)
         }
-        Call::Evaluate { item, build, main, slot } => {
-            prepared(engine, build.as_deref(), main)?.evaluate_in(&item, slot.as_deref()).map(Reply::Comparison)
+        Call::Evaluate { item, build, main, slot, weapon_set } => {
+            prepared(engine, build.as_deref(), main, weapon_set)?.evaluate_in(&item, slot.as_deref()).map(Reply::Comparison)
         }
-        Call::TradeQuery { slot, item, build, main, weights, options } => {
-            let engine = prepared(engine, build.as_deref(), main)?;
+        Call::TradeQuery { slot, item, build, main, weights, options, weapon_set } => {
+            let engine = prepared(engine, build.as_deref(), main, weapon_set)?;
             engine.trade_query(&slot, item.as_deref(), &weights, options).map(Reply::TradeWeights)
         }
-        Call::Summary { build, main } => prepared(engine, build.as_deref(), main)?.summary().map(Reply::Build),
-        Call::Skills { build, main } => prepared(engine, build.as_deref(), main)?.skills().map(|skills| Reply::Skills { skills }),
+        Call::Summary { build, main } => prepared(engine, build.as_deref(), main, None)?.summary().map(Reply::Build),
+        Call::Skills { build, main } => {
+            prepared(engine, build.as_deref(), main, None)?.skills().map(|skills| Reply::Skills { skills })
+        }
         Call::Shutdown => Ok(Reply::Bye),
     }
 }
 
-/// O motor aberto, com a build (recarregada se o arquivo mudou) e a habilidade principal do pedido.
-fn prepared<'a>(engine: &'a mut Option<Engine>, build: Option<&Path>, main: Option<u32>) -> Result<&'a mut Engine, Failure> {
+/// O motor aberto, com a build (recarregada se o arquivo mudou), a habilidade principal e o conjunto de armas do pedido.
+fn prepared<'a>(
+    engine: &'a mut Option<Engine>,
+    build: Option<&Path>,
+    main: Option<u32>,
+    weapon_set: Option<u32>,
+) -> Result<&'a mut Engine, Failure> {
     let engine = opened(engine)?;
     if let Some(build) = build {
         engine.ensure_build(build)?;
     }
     engine.ensure_main(main)?;
+    engine.ensure_weapon_set(weapon_set)?;
     Ok(engine)
 }
 
@@ -177,10 +185,10 @@ mod tests {
         let build = falso.build(BUILD);
         let respostas = conversa(&[
             pedido(1, Call::Ping),
-            pedido(2, Call::Evaluate { item: ELMO.into(), build: None, main: None, slot: None }),
+            pedido(2, Call::Evaluate { item: ELMO.into(), build: None, main: None, slot: None, weapon_set: None }),
             pedido(3, Call::Open { program: falso.programa() }),
             pedido(4, Call::Open { program: falso.programa() }),
-            pedido(5, Call::Evaluate { item: ELMO.into(), build: Some(build.clone()), main: None, slot: None }),
+            pedido(5, Call::Evaluate { item: ELMO.into(), build: Some(build.clone()), main: None, slot: None, weapon_set: None }),
             "{ não é json".into(),
             r#"{"id":7,"method":"apagar_tudo"}"#.into(),
             r#"{"id":8,"method":"load_build","params":{}}"#.into(),
@@ -245,6 +253,7 @@ mod tests {
             main: None,
             weights: Vec::new(),
             options: WeightOptions::default(),
+            weapon_set: None,
         };
         let respostas = conversa(&[
             pedido(1, busca("Helmet", None)),

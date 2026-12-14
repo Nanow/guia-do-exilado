@@ -91,8 +91,13 @@ end
 -- em diante, `Weapon 1 Set 3`).
 gde_weapon_set_suffix = { "", " Swap", " Set 3" }
 
--- O grupo de gemas principal que a build trouxe (o `mainSocketGroup` gravado), para voltar a ele.
-local savedMain
+-- O conjunto de armas aberto na aba Items: o número (`weaponSet`, da 0.25.0 em diante) ou a marca do segundo.
+local function shownSet(set)
+	return tonumber(set.weaponSet) or (set.useSecondWeaponSet and 2 or 1)
+end
+
+-- O grupo de gemas principal e o conjunto de armas que a build trouxe, para voltar a eles.
+local savedMain, savedSet
 
 -- Carrega a build. Devolve `true` ou `nil, mensagem`.
 function gde_load_build(xmlText, name)
@@ -110,6 +115,7 @@ function gde_load_build(xmlText, name)
 		return nil, "o PoB2 não montou a build"
 	end
 	savedMain = build.mainSocketGroup
+	savedSet = shownSet(build.itemsTab.activeItemSet or {})
 	return true
 end
 
@@ -156,6 +162,34 @@ function gde_main_skill(index)
 		recalc(b)
 	end
 	return b.mainSocketGroup
+end
+
+-- Abre o outro conjunto de armas (1, 2 ou 3) só na memória, como os botões I e II da aba Items do PoB2, e recalcula; `nil`
+-- volta ao que a build trouxe. Devolve `true`, ou `nil, código, mensagem` quando as contas continuam em outro conjunto: a
+-- habilidade principal não usa o pedido, e a arma dele não mudaria número nenhum. Aí nada fica trocado.
+function gde_use_weapon_set(want)
+	local b = currentBuild()
+	local set = b.itemsTab.activeItemSet
+	if not set then
+		return nil, "CALC_FAILED", "a build não tem conjunto de itens"
+	end
+	local function show(number)
+		if shownSet(set) == number then
+			return
+		end
+		if set.weaponSet ~= nil then
+			set.weaponSet = number
+		else
+			set.useSecondWeaponSet = number == 2
+		end
+		recalc(b)
+	end
+	show(want or savedSet or 1)
+	if want and gde_weapon_set(b) ~= want then
+		show(savedSet or 1)
+		return nil, "WEAPON_SET_UNUSED", "a habilidade principal não usa o conjunto de armas " .. want
+	end
+	return true
 end
 
 -- As habilidades da build: para cada grupo de gemas, o nome da habilidade e os números com ele como principal (o PoB2

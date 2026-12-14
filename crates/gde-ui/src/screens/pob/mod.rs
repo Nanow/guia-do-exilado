@@ -140,6 +140,16 @@ impl State {
     }
 
     pub fn update(&mut self, message: Message, config: &mut AppConfig) -> Action {
+        let before = (self.compare.build_name(), self.compare.main_skill());
+        let action = self.changed(message, config);
+        let now = (self.compare.build_name(), self.compare.main_skill());
+        if now != before {
+            self.upgrade.skill_changed(upgrade::Build::of(&self.compare), now.0 == before.0);
+        }
+        action
+    }
+
+    fn changed(&mut self, message: Message, config: &mut AppConfig) -> Action {
         match message {
             Message::Open(sub) => {
                 self.sub = sub;
@@ -161,8 +171,12 @@ impl State {
                     Action::None
                 }
             },
-            Message::Upgrade(message) => match self.upgrade.update(message, config, self.compare.summary()) {
+            Message::Upgrade(message) => match self.upgrade.update(message, config, upgrade::Build::of(&self.compare)) {
                 upgrade::Action::None => Action::None,
+                upgrade::Action::PickSkill => {
+                    self.compare.open_skills();
+                    Action::None
+                }
                 upgrade::Action::SaveConfig => Action::SaveConfig,
                 // "Abrir em Comparar": o anúncio vai para o "Testar um item" e passa pelo motor.
                 upgrade::Action::Compare(text) => {
@@ -219,8 +233,8 @@ impl State {
                     dict,
                     pace,
                     config,
-                    build: self.compare.build_name(),
-                    summary: self.compare.summary(),
+                    name: self.compare.build_name(),
+                    build: upgrade::Build::of(&self.compare),
                     data,
                 };
                 self.upgrade.view(scene).map(Message::Upgrade)

@@ -30,7 +30,8 @@ com ele como principal (o dos lacaios, quando é de lacaio), "sem dano" para aur
 apagados. Escolher outra vale só no Guia: ela fica guardada por build (`pob.mainSkills` no `config.json`, a chave é o
 caminho da build) e o motor troca a principal **na memória** antes de cada conta; o arquivo da build não muda. **Usar a do
 PoB2** volta à gravada na build. A lista abre o PoB2 se ele estiver fechado (uns 3 s); medido com uma build real de 11
-grupos, o DPS de todos sai em menos de 2 s.
+grupos, o DPS de todos sai em menos de 2 s. A habilidade presa a um conjunto de armas mostra qual ("conjunto de armas:
+II").
 
 1. **O PoB2 instalado.** No Linux, o Guia acha sozinho o Rusty Path of Building do Flathub (o "Path of Building" de lá) e o
    Rusty PoB comum. Outro PoB2 (o oficial pelo Wine, o portátil, um `git clone`) entra pelo campo **Pasta do PoB2** (no
@@ -175,8 +176,8 @@ item precisa ter**, embaixo dos filtros, exige esses modificadores, com um míni
   dois números.
 - **O mínimo** anda de tier em tier, com os valores do jogo. Entra no tier do que o item de hoje tem; sem ele, no do meio.
 - **Todos, ou pelo menos N:** com dois ou mais, dá para aceitar o item que tem só parte deles.
-- **Onde fica:** no `config.json` (`pob.wanted`), por slot, valendo para todas as builds. O número no slot diz quantos são.
-  O limite é de 10 por slot.
+- **Onde fica:** no `config.json` (`pob.wanted`), por slot, valendo para todas as builds. O número no slot diz quantas
+  escolhas valem nele (exigidos, proibidos e os encaixes). O limite é de 10 exigidos por slot.
 - **No site:** onde ele tem um total pronto (velocidade de movimento, resistências a fogo, a frio, a raio e a caos, Força,
   Destreza e Inteligência), vai o total, que soma o implícito e a runa; nos outros, o modificador explícito, que também
   acha o fraturado e o profanado. Os exigidos vão num grupo à parte do dos 12 modificadores do PoB2, e o Guia nunca afrouxa
@@ -186,14 +187,42 @@ item precisa ter**, embaixo dos filtros, exige esses modificadores, com um míni
   30%"). Se ninguém vende, a tela propõe o que ceder (aceitar um a menos, baixar um mínimo, não exigir um deles) e busca de
   novo com um clique.
 
+### O que o item não pode ter, encaixes vazios, espelhados e corrupção
+
+Desde 14/12/2026, quatro filtros que o PoB2 também tem. Os dois primeiros ficam guardados por slot, como os exigidos; os
+dois últimos ficam em **Filtros avançados** e valem até o app fechar.
+
+- **O item não pode ter:** na mesma lista de modificadores, o sinal de proibido na ponta de cada linha. Vale ter o
+  modificador em qualquer valor. Até 5 por slot (o mesmo do PoB2). O mesmo modificador não fica exigido e proibido: um desfaz
+  o outro. O proibido sai também dos 12 que o PoB2 escolheu, e a vaga vai para o seguinte.
+- **Encaixes de runa vazios**, na seção do que o item precisa ter: de "tanto faz" até o máximo que se acha à venda (4 no
+  peitoral e nas armas de duas mãos, 3 no resto). Amuleto, anel, cinto e aljava não têm encaixe, e a linha não aparece.
+  O filtro do site conta **todos** os encaixes, com runa ou sem: em 100 botas boas, 83 já vinham com runa. Então o Guia
+  confere cada anúncio, tira os cheios antes de simular e baixa as páginas seguintes da mesma busca para repor, até os 100
+  anúncios que o site devolve. A tela diz quantos ficaram de fora.
+- **Sem itens espelhados** (desligado de fábrica): o espelhado é uma cópia, que as moedas não mudam mais.
+- **Contar os modificadores de corrupção** (ligado de fábrica, como a caixa "Corrupted Mods" do PoB2): desligado, os
+  modificadores que só entram corrompendo o item não disputam os 12 da busca. Não tira o item corrompido dos resultados.
+- **Quando o site acha a busca complexa demais** mesmo com menos modificadores do PoB2, ela sai sem os proibidos, e o Guia
+  tira os anúncios que têm algum.
+- **Se nada serve,** as saídas também são pedir um encaixe a menos e deixar de proibir o último.
+
 **O preço máximo** é em Orbe Exaltado, Orbe do Caos ou Orbe Divino. Com a moeda escolhida, o site só traz anúncio com preço
 **nela**: até 40 de caos não mostra quem pede 1 Divino, mesmo que valha menos.
 
 **Os slots** são os dez da build: Weapon 1, Weapon 2, Elmo, Peitoral, Luvas, Botas, Amuleto, Anel 1, Anel 2 e Cinto (com o
-jogo em inglês, os nomes do PoB2: Helmet, Body Armour e os outros). **Armas:** sempre as do conjunto das contas, como na
-comparação (no segundo conjunto, a `Weapon 1 Swap`), e a categoria sai do item da mão: varinha busca varinhas; foco,
-focos. A mão vazia não tem busca (o aviso diz "Este slot está vazio na build"). O item copiado troca de mão se só
-cabe na outra, ou se cabe nas duas e a outra tem um item do mesmo tipo.
+jogo em inglês, os nomes do PoB2: Helmet, Body Armour e os outros). A categoria sai do item da mão: varinha busca
+varinhas; foco, focos. A mão vazia não tem busca (o aviso diz "Este slot está vazio na build"). O item copiado troca de
+mão se só cabe na outra, ou se cabe nas duas e a outra tem um item do mesmo tipo.
+
+**O conjunto de armas.** Os botões **I** e **II**, em cima das duas armas, escolhem de qual conjunto é a arma que a busca
+troca (o **III** só aparece na build que tem o terceiro). Começa no da habilidade principal, que é o das contas; nos
+outros slots o conjunto não muda nada. Cada conjunto tem a arma, a lista de modificadores e as escolhas dele (no
+`config.json`, `pob.wanted` guarda o segundo como `Weapon 1 Swap`, o nome do PoB2). O motor abre o conjunto pedido só na
+memória, o mesmo que os botões I e II da aba Items do PoB2 fazem, e volta ao da build no pedido seguinte; trocar leva uns
+0,1 s. A habilidade principal que só usa o outro conjunto não ganha nem perde DPS com essa arma: a tela diz isso, apaga o
+**Buscar** e oferece **Trocar a habilidade**, que abre a lista da faixa da build. Trocar a habilidade solta o conjunto que
+ela não usa; trocar a build volta ao dela. No Comparar e no card, a arma do segundo conjunto é "Weapon 1 (II)".
 
 **Os resultados** dizem quantos anúncios o site achou, quantos foram simulados e quantos melhoram a build. Cada anúncio
 vem com a figura do item (pela base, como no Comparar), na lista e no anúncio escolhido. A ordem:
@@ -227,7 +256,7 @@ copia o texto, para colar no PoB2 em "Create custom item from text" (não confer
   precisa ter").
 - **A busca é anônima:** até 12 modificadores, sem os pesos completos que o site libera com login. Quem ordena de verdade é a
   simulação no PoB2, mas um item bom fora desses 12 modificadores pode não aparecer.
-- **Ainda não existem** (o desenho está no canvas da C3): proibir um modificador, "Avaliar uma busca sua", "Outra
+- **Ainda não existem** (o desenho está no canvas da C3): "Avaliar uma busca sua", "Outra
   conta do PoB2", os perfis de build com código e o `pobb.in`, e as linhas do anúncio no idioma do jogo (hoje saem em
   inglês, como o site manda para o PoB2).
 - **Preço sem valor conhecido:** moeda que o poe.ninja não lista fica sem preço em Divine, e o anúncio sai do "Ganho por

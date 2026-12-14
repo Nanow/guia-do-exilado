@@ -71,15 +71,32 @@ struct Engine {
     weights: WeightsCache,
 }
 
+/// O que o Guia troca na build só na memória do PoB2, em cada pedido. Um `Option<u32>` sozinho é a habilidade principal.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Using {
+    /// A habilidade principal escolhida no Guia (o grupo de gemas); `None`, a do PoB2.
+    pub main: Option<u32>,
+    /// O conjunto de armas escolhido na busca de upgrades (1, 2 ou 3); `None`, o da build.
+    pub weapon_set: Option<u32>,
+}
+
+impl From<Option<u32>> for Using {
+    fn from(main: Option<u32>) -> Self {
+        Self { main, weapon_set: None }
+    }
+}
+
 impl Engine {
-    /// Abre o PoB2 e a build, se ainda não estão, com a habilidade principal `main`. Devolve a versão do PoB2.
-    fn ready(&mut self, program: &Path, build: &Path, main: Option<u32>) -> Result<Option<String>, Failure> {
+    /// Abre o PoB2 e a build, se ainda não estão, com a habilidade principal e o conjunto de armas de `using`. Devolve a
+    /// versão do PoB2.
+    fn ready(&mut self, program: &Path, build: &Path, using: Using) -> Result<Option<String>, Failure> {
         if self.program.as_deref() != Some(program) {
             self.loaded = None;
             self.program = Some(program.to_path_buf());
         }
         let client = self.client.get_or_insert_with(Client::for_app);
-        client.set_main(main);
+        client.set_main(using.main);
+        client.set_weapon_set(using.weapon_set);
         let status = client.open(program)?;
         if self.loaded.as_deref() != Some(build) {
             self.loaded = None;
@@ -106,7 +123,8 @@ pub struct WeightsAsk {
     pub options: WeightOptions,
 }
 
-/// De onde saíram uns pesos: o pedido, a build (e quando foi salva), o PoB2 (e a versão) e a habilidade principal.
+/// De onde saíram uns pesos: o pedido, a build (e quando foi salva), o PoB2 (e a versão), a habilidade principal e o
+/// conjunto de armas.
 #[derive(Debug, Clone, PartialEq)]
 struct WeightsKey {
     ask: WeightsAsk,
@@ -114,7 +132,7 @@ struct WeightsKey {
     build: PathBuf,
     saved_ms: Option<i64>,
     version: Option<String>,
-    main: Option<u32>,
+    using: Using,
 }
 
 /// Os últimos pesos calculados, do mais velho para o mais novo.
@@ -212,18 +230,18 @@ impl Motor {
         Answer { result, pt: loaded_pt }
     }
 
-    /// Abre o PoB2 e a build (se ainda não estão) e roda `work` com o cliente. `main` é a habilidade principal escolhida no
-    /// Guia, que vai junto em cada pedido do `work`. **Bloqueante.**
+    /// Abre o PoB2 e a build (se ainda não estão) e roda `work` com o cliente. `using` é a habilidade principal escolhida no
+    /// Guia (e, na busca, o conjunto de armas), que vai junto em cada pedido do `work`. **Bloqueante.**
     pub fn session<R>(
         &self,
         program: &Path,
         build: &Path,
-        main: Option<u32>,
+        using: impl Into<Using>,
         work: impl FnOnce(&mut Client, Session<'_>) -> Result<R, Failure>,
     ) -> Result<R, Failure> {
         let mut engine = self.lock();
         let engine = &mut *engine;
-        let version = engine.ready(program, build, main)?;
+        let version = engine.ready(program, build, using.into())?;
         let client = engine.client.as_mut().ok_or_else(no_client)?;
         work(client, Session { version, summary: engine.summary.as_ref() })
     }
@@ -231,17 +249,18 @@ impl Motor {
     /// Os pesos da busca de upgrades de um slot, pela conta do PoB2 (de 0,2 a 2,4 s com uma build de verdade, medido em
     /// 11/12/2026), e o resumo da build. Ficam guardados: buscar de novo o mesmo slot, com o mesmo item e os mesmos pesos,
     /// na mesma build salva e no mesmo PoB2 (só o preço, a página ou a liga mudaram), não refaz a conta. A build salva de
-    /// novo, outra habilidade principal ou outro PoB2 contam de novo. **Bloqueante.**
+    /// novo, outra habilidade principal, outro conjunto de armas ou outro PoB2 contam de novo. **Bloqueante.**
     pub fn trade_weights(
         &self,
         program: &Path,
         build: &Path,
-        main: Option<u32>,
+        using: impl Into<Using>,
         ask: &WeightsAsk,
     ) -> Result<(TradeWeights, Option<BuildSummary>), Failure> {
+        let using = using.into();
         let mut engine = self.lock();
         let engine = &mut *engine;
-        let version = engine.ready(program, build, main)?;
+        let version = engine.ready(program, build, using)?;
         let client = engine.client.as_mut().ok_or_else(no_client)?;
         let key = WeightsKey {
             ask: ask.clone(),
@@ -249,7 +268,7 @@ impl Motor {
             build: build.to_path_buf(),
             saved_ms: saved_ms(build),
             version,
-            main: client.main(),
+            using: Using { main: client.main(), ..using },
         };
         if let Some(weights) = engine.weights.get(&key) {
             return Ok((weights, engine.summary.clone()));
@@ -733,6 +752,7 @@ pub fn problem_view(problem: &Problem, dict: Dictionary, clicks: bool) -> StateV
                 state("pob.card.noSlot", Vec::new(), Tone::Warn, None)
             }
             Code::SlotEmpty => state("pob.trade.slotEmpty", vec![dict.t("pob.trade.slotEmpty.d")], Tone::Warn, None),
+            Code::WeaponSetUnused => state("pob.trade.set.unused", vec![dict.t("pob.trade.set.unused.d")], Tone::Warn, None),
             Code::QueryModsMissing => state("pob.card.failed", vec![dict.t("pob.trade.noQueryMods")], Tone::Warn, None),
             Code::CalcFailed | Code::InvalidInput | Code::UnknownMethod | Code::Unknown => {
                 state("pob.card.failed", vec![dict.t("pob.card.crashed.d")], Tone::Danger, None)
@@ -1305,7 +1325,7 @@ mod tests {
             build: "/pob/b.xml".into(),
             saved_ms,
             version: Some("0.24.0".into()),
-            main: None,
+            using: Using::default(),
         }
     }
 
@@ -1321,7 +1341,7 @@ mod tests {
         outro_item.ask.item = Some("Rarity: Rare".into());
         assert_eq!(cache.get(&outro_item), None, "outro item copiado");
         let mut outra_principal = chave("Ring 1", Some(1));
-        outra_principal.main = Some(3);
+        outra_principal.using.main = Some(3);
         assert_eq!(cache.get(&outra_principal), None, "outra habilidade principal");
         let mut outro_pob = chave("Ring 1", Some(1));
         outro_pob.version = Some("0.26.0".into());

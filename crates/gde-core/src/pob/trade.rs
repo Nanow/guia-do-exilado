@@ -133,6 +133,10 @@ pub struct TradeListing {
     pub indexed: Option<i64>,
     /// A soma ponderada que o site calculou para o item (a linha `Sum: 412.5`), quando a busca tinha um grupo de pesos.
     pub weight_sum: Option<f64>,
+    /// Quantos encaixes do item ainda estão sem runa. O texto do item só diz quantos encaixes ele tem, e o filtro do site
+    /// também conta os cheios.
+    #[serde(default)]
+    pub empty_sockets: u32,
 }
 
 /// O preço pedido.
@@ -184,6 +188,7 @@ pub fn listing_from_fetch(result: &Value, category: Option<&str>) -> Option<Trad
         },
         indexed: text(listing, "indexed").and_then(iso_ms),
         weight_sum: weight_sum(item),
+        empty_sockets: list(item, "sockets").len().saturating_sub(list(item, "socketedItems").len()) as u32,
     })
 }
 
@@ -546,6 +551,12 @@ Item Level: 82
         assert_eq!(anuncio.indexed, iso_ms("2026-12-04T21:30:00Z"));
         assert_eq!(anuncio.weight_sum, None, "sem grupo de pesos na busca");
         // Sem a categoria, sem a linha `Item Class:` (o site não manda a classe).
+        assert_eq!(anuncio.empty_sockets, 0, "os dois encaixes têm runa");
+        let mut meio = elmo();
+        meio["item"]["socketedItems"].as_array_mut().unwrap().pop();
+        assert_eq!(listing_from_fetch(&meio, None).unwrap().empty_sockets, 1);
+        meio["item"].as_object_mut().unwrap().remove("socketedItems");
+        assert_eq!(listing_from_fetch(&meio, None).unwrap().empty_sockets, 2);
         let sem_classe = listing_from_fetch(&elmo(), None).unwrap();
         assert_eq!(sem_classe.item_text, ELMO.replacen("Item Class: Helmets\n", "", 1));
         assert!(listing_from_fetch(&elmo(), Some("weapon.one")).unwrap().item_text.starts_with("Rarity: Rare"));

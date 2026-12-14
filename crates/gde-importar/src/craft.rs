@@ -220,8 +220,8 @@ struct Base {
     pt_implicit: Vec<String>,
 }
 
-/// Um tier de uma família. `name` só nos normais, nos profanados e nas fontes; `lord` só nos profanados; os campos da
-/// essência só nas essências.
+/// Um tier de uma família. `name` só nos normais, nos profanados e nas fontes; `lord` só nos profanados; `vials` só
+/// nos Bloodmarks; os campos da essência só nas essências.
 #[derive(Debug, Serialize)]
 struct Linha {
     id: String,
@@ -237,6 +237,9 @@ struct Linha {
     name: Option<NomeDaLinha>,
     #[serde(skip_serializing_if = "Option::is_none")]
     lord: Option<String>,
+    /// Nos Bloodmarks, de qual Bloodvial a linha sai ([`donos_do_bloodmark`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    vials: Vec<String>,
     #[serde(flatten)]
     essencia: Option<DaEssencia>,
     /// O peso é estimado ([`crate::pesos`]): a página só dizia que o modificador pode sair.
@@ -902,6 +905,25 @@ impl NomesDasEtiquetas {
     }
 }
 
+/// O povo de cada conquistador da liga, como a página marca a linha de Bloodmark (`conquerors_karui_mod`), e o dono do
+/// Bloodvial dele. O par sai do `Type` de cada Bloodvial no PoE2DB: `ConquerorsReforgeKarui` é o Bloodvial of Komaki
+/// (arma), `...Ezomyte` o of Eldra (armadura), `...Maraketh` o of Rithva (amuleto ou anel) e `...VampireJewellery` o of
+/// Sevira (amuleto ou cinto).
+const CONQUISTADORES: [(&str, &str); 4] =
+    [("karui", "komaki"), ("ezomyte", "eldra"), ("maraketh", "rithva"), ("vampire", "sevira")];
+
+/// De qual Bloodvial sai uma linha de Bloodmark (`komaki`, `eldra`, `rithva`, `sevira`): no amuleto, onde servem o de
+/// Rithva e o de Sevira, é isto que separa as linhas de um e de outro, e duas delas saem dos dois. A marca fica no
+/// `fossil_no` da linha, fora das etiquetas que a página mostra. O povo que o importador não conhece fica com o nome
+/// da página, para a linha não sumir sem aviso (o motor só usa os quatro que conhece).
+fn donos_do_bloodmark(linha: &Value) -> Vec<String> {
+    lista(linha, "fossil_no")
+        .iter()
+        .filter_map(|marca| marca.as_str()?.strip_prefix("conquerors_")?.strip_suffix("_mod"))
+        .map(|povo| CONQUISTADORES.iter().find(|(de, _)| *de == povo).map_or(povo, |(_, dono)| dono).to_owned())
+        .collect()
+}
+
 fn linha_mod(linha: &Value, pt: Option<&Value>, origem: Origem, ids: &mut Ids, nomes: &mut NomesDasEtiquetas) -> Linha {
     nomes.guardar(linha, Idioma::En);
     if let Some(pt) = pt {
@@ -916,6 +938,7 @@ fn linha_mod(linha: &Value, pt: Option<&Value>, origem: Origem, ids: &mut Ids, n
     // O lorde do Abismo vem como etiqueta (`amanamu_mod`), fora das `tags`.
     let lord = (origem == Origem::Profanado)
         .then(|| etiquetas.iter().find_map(|etiqueta| etiqueta.strip_suffix("_mod")).unwrap_or_default().to_owned());
+    let vials = if matches!(origem, Origem::Fonte("bloodmark")) { donos_do_bloodmark(linha) } else { Vec::new() };
     let essencia = (origem == Origem::Essencia).then(|| DaEssencia {
         essence: Bilingue {
             en: nome_do_link(linha.get("Name")),
@@ -943,6 +966,7 @@ fn linha_mod(linha: &Value, pt: Option<&Value>, origem: Origem, ids: &mut Ids, n
         pt: pt.map_or_else(String::new, |pt| texto_de(pt.get("str"))),
         name,
         lord,
+        vials,
         essencia,
         est: false,
     }
@@ -1741,6 +1765,34 @@ mod testes {
         assert_eq!((fontes[0].id, fontes[0].title.en.as_str(), fontes[0].title.pt.as_str()), ("bloodmark", "Bloodmarks", "Bloodmarks"));
         assert_eq!((fontes[0].rows[0].en.as_str(), fontes[0].rows[0].pt.as_str()), ("Grants Skill: Unleash", ""));
         assert_eq!(fontes[0].rows[0].id, "bloodmark:x:2:65");
+    }
+
+    /// A linha de Bloodmark guarda de qual Bloodvial ela sai, pela marca do povo do conquistador; no amuleto, uma linha
+    /// pode sair de dois. As outras fontes e os modificadores normais não ganham o campo.
+    #[test]
+    fn o_bloodmark_guarda_o_dono_do_bloodvial() {
+        let linha = |marcas: Value| {
+            json!({"Name": "of Blood", "Level": "65", "ModGenerationTypeID": "2", "ModFamilyList": [], "DropChance": 1,
+                   "mod_no": [], "fossil_no": marcas, "str": "Grants Skill: Unleash"})
+        };
+        let en = json!({
+            "bloodmark": [
+                linha(json!(["conquerors_maraketh_mod", "conquerors_vampire_mod"])),
+                linha(json!(["poison", "conquerors_karui_mod", "chaos"])),
+                linha(json!(["defences", "conquerors_ezomyte_mod"])),
+                linha(json!(["conquerors_novo_mod"])),
+            ],
+            "corrupted": [linha(json!(["conquerors_karui_mod"]))],
+        });
+        let fontes = fontes(&en, &json!({}), &mut Ids::default(), &mut NomesDasEtiquetas::default());
+        let donos = |fonte: &str| -> Vec<Vec<String>> {
+            fontes.iter().find(|f| f.id == fonte).unwrap().rows.iter().map(|linha| linha.vials.clone()).collect()
+        };
+        assert_eq!(donos("bloodmark"), [vec!["rithva", "sevira"], vec!["komaki"], vec!["eldra"], vec!["novo"]]);
+        assert_eq!(donos("corrupted"), [Vec::<String>::new()]);
+        let gravada = serde_json::to_string(&fontes).unwrap();
+        assert!(gravada.contains(r#""vials":["rithva","sevira"]"#), "{gravada}");
+        assert_eq!(gravada.matches("\"vials\"").count(), 4, "só as linhas de Bloodmark ganham o campo");
     }
 
     /// A linha que chega sem texto em inglês fica com o do arquivo de antes; a que tem texto não é mexida, e a que não

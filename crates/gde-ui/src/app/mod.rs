@@ -602,9 +602,10 @@ impl App {
         }
     }
 
-    /// As cotações do gasto da bancada de Craft: as oito categorias do poe.ninja, na liga da checagem de preço (vazia =
-    /// a sugerida). Roda fora da interface; sem rede, a bancada fica com as que tinha (ou "sem cotação"). Categoria
-    /// pedida há menos de 30 min, por esta ou por outra tela, vem do cache do `gde-net`, sem pedido novo.
+    /// As cotações do gasto da bancada de Craft: as categorias do poe.ninja com material de craft (`KINDS`), na liga da
+    /// checagem de preço (vazia = a sugerida). Roda fora da interface; sem rede, a bancada fica com as que tinha (ou
+    /// "sem cotação"). Categoria pedida há menos de 30 min, por esta ou por outra tela, vem do cache do `gde-net`, sem
+    /// pedido novo.
     fn craft_prices(&self) -> Task<Message> {
         use gde_core::craft::prices::{CraftPrices, KINDS};
         let net = std::sync::Arc::clone(&self.net);

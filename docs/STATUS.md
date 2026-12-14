@@ -72,11 +72,16 @@ foi conferido, em
   1.0.101), com os três escudos e a armadilha achando as runas pelo tipo de cada um; as bases da 1.0 nos três escudos
   do Craft, com os modificadores de antes; 103 nomes em português e 131 figuras de itens da 1.0. As notas estão em
   [releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md). Conferido só pelos testes (1.778 passando, 4
-  ignorados, e o clippy limpo, no Windows).
+  ignorados, e o clippy limpo, no Windows). No mesmo dia, **os Bloodvials viraram materiais da bancada do Craft**: a
+  aba Bloodmarks, nas 40 classes que têm Bloodmark, troca o sufixo que o jogador clicar por um Bloodmark já fraturado
+  ([funcionalidades/craft.md](funcionalidades/craft.md), "O Bloodvial"). Em inglês também com o jogo em português, por
+  decisão do mantenedor. Conferido pelos testes (1.790 passando, 4 ignorados, e o clippy limpo, no Windows) e pelas
+  capturas do exemplo `craft`, não no jogo.
 - **Falta:** usar tudo isso no jogo; a ilustração dos Atos 5 e 6; as builds do catálogo para a 1.0; as gemas de Duelist
   e Shadow (quando o Exile-UI as trouxer); a missão da liga no guia; os modificadores dos escudos do Craft e os pesos
-  de verdade, quando o PoE2DB os tiver inteiros; nove runas "Legacy of" sem efeito na fonte; o Bloodvial como material da
-  bancada (hoje os Bloodmarks só aparecem listados); o chefe de 15 dos 17 mapas novos, quando o Exile-UI o trouxer.
+  de verdade, quando o PoE2DB os tiver inteiros; nove runas "Legacy of" sem efeito na fonte; os Bloodmarks em português
+  (a página `pt/Bloodmarks` do PoE2DB já tem os textos) e o Bloodvial no Planejador; o chefe de 15 dos 17 mapas novos,
+  quando o Exile-UI o trouxer.
 
 ## Decisões que esperam o mantenedor
 

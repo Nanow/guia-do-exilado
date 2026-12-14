@@ -190,6 +190,14 @@ const GAME_WORDS: &[(&str, &str, &str)] = &[
     // As ligas do Templo (Sovereign Alloy = Liga Soberana, Protective Alloy = Liga Protetora: `names-pt.json`, itens).
     ("alloy", "alloy", "liga"),
     ("alloys", "alloys", "ligas"),
+    // A liga da 1.0 do jogo: o Bloodvial põe um Bloodmark no lugar de um sufixo, e a reforja o troca por um modificador
+    // "Bloodforged". O PoE2DB em português já diz "Marca de Sangue" e "forjado a sangue" (14/12/2026), mas os
+    // modificadores e os Bloodvials ainda vêm só em inglês: por decisão do mantenedor (14/12/2026), os três termos
+    // ficam em inglês também para quem joga em português, até os modificadores terem tradução.
+    ("bloodvial", "Bloodvial", "Bloodvial"),
+    ("bloodmark", "Bloodmark", "Bloodmark"),
+    ("bloodmarks", "Bloodmarks", "Bloodmarks"),
+    ("bloodforged", "Bloodforged", "Bloodforged"),
     // As raridades, como o cliente em pt-BR escreve na linha "Raridade:" (`item/lang.rs`), e a essência (PoE2DB). O
     // planejador do Craft cita as três sozinhas ("Raro · 2 de 4 alvos"), sem frase que dependa do gênero.
     ("normal", "normal", "normal"),

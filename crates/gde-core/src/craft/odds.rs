@@ -10,7 +10,7 @@
 //! - **Conta fechada** quando o material põe um modificador só: Transmutation, Augmentation, Regal, Exalted (um
 //!   presságio de lado e o Homogenising mudam a pool, sozinhos ou juntos, e a conta acompanha) e Chaos (cada
 //!   modificador que pode sair é uma parcela, com a pool que sobra depois dele; o lado do Erasure e o Whittling
-//!   valem juntos).
+//!   valem juntos). O Bloodvial também: um Bloodmark da classe, cada um com a mesma chance.
 //! - **Sorteio repetido** quando ele põe mais de um (Alchemy põe quatro; o Omen of Greater Exaltation, dois, com os
 //!   outros presságios ativos valendo para os dois): a ordem importa e a conta fechada não compensa. O próprio
 //!   [`craft::apply`] roda [`TRIALS`] vezes com um gerador fixo — o resultado é sempre o mesmo para o mesmo item, e o
@@ -204,7 +204,8 @@ pub fn row_chances<'d>(
     mat: &Material,
     omens: &[&Omen],
 ) -> Option<HashMap<&'d str, f64>> {
-    if craft::why_not(item, data, mat, omens).is_some() {
+    // Os Bloodmarks não são linhas da pool da classe: a aba Pool continua mostrando a pool das moedas.
+    if mat.action == Action::Bloodmark || craft::why_not(item, data, mat, omens).is_some() {
         return None;
     }
     let omens = craft::omens_for(omens, mat);
@@ -241,6 +242,7 @@ fn exact_rows<'d>(
         }
         Action::Exalt => single_add(&pool(item, data, opts(craft::side_of(omens)), tem(Effect::Homogenising))),
         Action::Chaos => chaos(item, data, mat, craft::side_of(omens), tem(Effect::Whittling)),
+        Action::Bloodmark => bloodmark(item, data, mat),
         _ => return None,
     };
     Some(linhas)
@@ -322,6 +324,23 @@ fn chaos<'d>(
         let mut sem = item.clone();
         sem.mods.remove(posicao);
         let pool = pool(&sem, data, PoolOpts { min_lvl: mat.min_lvl, side: None, rarity: None }, false);
+        linhas.extend(single_add(&pool).into_iter().map(|(linha, chance)| (linha, cada * chance)));
+    }
+    linhas
+}
+
+/// Bloodvial: troca um sufixo por um Bloodmark da classe, cada um com a mesma chance. Quem escolhe o sufixo é o jogador;
+/// a conta trata cada sufixo que pode sair como uma parcela igual (o que sai só muda a conta quando é da mesma família
+/// de um Bloodmark).
+fn bloodmark<'d>(item: &CraftItem, data: &'d CraftClassData, mat: &Material) -> Vec<(&'d CraftRow, f64)> {
+    let Some(dono) = mat.vial else { return Vec::new() };
+    let alvos = craft::bloodmark_targets(item);
+    let cada = 1.0 / alvos.len().max(1) as f64;
+    let mut linhas = Vec::new();
+    for posicao in alvos {
+        let mut sem = item.clone();
+        sem.mods.remove(posicao);
+        let pool = craft::bloodforged_pool(&sem, data, dono);
         linhas.extend(single_add(&pool).into_iter().map(|(linha, chance)| (linha, cada * chance)));
     }
     linhas
@@ -780,5 +799,32 @@ mod testes {
         assert!((chance_in(0.5, 2) - 0.75).abs() < 1e-12);
         assert_eq!(chance_in(0.0, 10), 0.0);
         assert_eq!(chance_in(1.0, 1), 1.0);
+    }
+
+    /// O Bloodvial tem conta fechada: um Bloodmark da classe, cada um com a mesma chance. A aba Pool não muda (os
+    /// Bloodmarks não são linhas da pool da classe).
+    #[test]
+    fn o_bloodvial_da_a_mesma_chance_a_cada_bloodmark() {
+        let data = class_data("Rings").expect("Rings.json tem de abrir");
+        let material = craft::bloodvial_materials(&data).into_iter().next().expect("o anel tem o Bloodvial of Rithva");
+        let mut item = novo(&data, 82);
+        assert!(odds(&item, &data, &material, &[]).is_none(), "sem sufixo, não serve");
+        item.rarity = Rarity::Rare;
+        let item = com(com(item, &data, "FireResistance"), &data, "ColdResistance");
+
+        let odds = odds(&item, &data, &material, &[]).expect("serve num raro com sufixo");
+        assert!(odds.exact);
+        assert_eq!(odds.adds, 1);
+        assert_eq!(odds.families.len(), 5, "os cinco Bloodmarks do anel");
+        assert!((soma(&odds) - 1.0).abs() < 1e-9, "soma {}", soma(&odds));
+        for familia in &odds.families {
+            assert!((familia.chance - 0.2).abs() < 1e-9, "{}: {}", familia.best.en, familia.chance);
+            assert_eq!(familia.gen, Side::Suffix);
+        }
+        // O alvo marcado: a chance dele, como nas moedas.
+        let alvo: HashSet<String> = HashSet::from([odds.families[0].key.clone()]);
+        let (_, acerto) = odds_for_targets(&item, &data, &material, &[], &alvo).expect("serve");
+        assert!((acerto - 0.2).abs() < 1e-9);
+        assert!(row_chances(&item, &data, &material, &[]).is_none());
     }
 }

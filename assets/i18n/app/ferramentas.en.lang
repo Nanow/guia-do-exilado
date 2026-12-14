@@ -123,3 +123,13 @@ craft.reveal.reroll = Reroll the options ({name})
 craft.tab.alloys = {game:Alloys}
 craft.origin.alloy = {game:Alloys}
 craft.origin.alloyHint = Each {game:alloy} removes a modifier and guarantees one of these, depending on the item class and the minimum level.
+
+# Craft: the Bloodvials of the 1.0 league (14/12/2026).
+craft.tab.bloodmarks = {game:Bloodmarks}
+craft.desc.bloodmark = Swaps a suffix of your choice for a {game:Bloodmark} modifier, which comes in already fractured. The item needs level {n} or higher and no other fractured modifier.
+craft.bloodmark.more = In the game it takes two steps: marking the suffix with a {game:Bloodvial}, then reforging the item, which turns the mark into the modifier. The bench does both at once. Here every {game:Bloodmark} modifier has the same chance: the game's weights aren't public.
+craft.pickSuffix = Click the suffix to replace
+craft.badge.pick = replace this one
+craft.badge.bloodforged = {game:Bloodforged}
+craft.err.bloodmarkNoSuffix = needs a suffix to replace (revealed and not fractured)
+craft.err.bloodmarkPick = this modifier can't be replaced: pick a revealed suffix that isn't fractured

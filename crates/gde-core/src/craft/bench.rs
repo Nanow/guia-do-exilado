@@ -11,7 +11,8 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::craft::{
-    self, alloy_materials, bone_materials, essence_materials, essence_type, max_sockets, socket_materials, Action,
+    self, alloy_materials, bloodvial_materials, bone_materials, essence_materials, essence_type, max_sockets,
+    socket_materials, Action,
     ApplyError, ApplyResult, CraftBase, CraftClassData, CraftItem, CraftMod, CraftRow, CraftSocket,
     MatTier, Material, ModLang, ModSource, Omen, PoolGroup, PoolOpts, Rarity, Side, TierMap, FLUXES, OMENS,
 };
@@ -36,6 +37,8 @@ pub enum MatTab {
     Desecrate,
     Alloys,
     Fluxes,
+    /// Os Bloodvials da liga da 1.0 do jogo, nas classes que têm Bloodmarks.
+    Bloodmarks,
     Sockets,
     Omens,
 }
@@ -48,6 +51,7 @@ impl MatTab {
             Self::Desecrate => "craft.tab.desecrate",
             Self::Alloys => "craft.tab.alloys",
             Self::Fluxes => "craft.tab.fluxes",
+            Self::Bloodmarks => "craft.tab.bloodmarks",
             Self::Sockets => "craft.tab.sockets",
             Self::Omens => "craft.tab.omens",
         }
@@ -102,6 +106,8 @@ pub struct Materials {
     pub essences: Vec<Material>,
     pub bones: Vec<Material>,
     pub alloys: Vec<Material>,
+    /// Os Bloodvials que servem na classe ([`craft::bloodvial_materials`]).
+    pub bloodvials: Vec<Material>,
     /// Os soquetáveis e o máximo de soquetes dependem da **base** (ver [`craft::max_sockets`]).
     pub sockets: Vec<Material>,
     pub socket_max: u32,
@@ -113,6 +119,7 @@ impl Materials {
             essences: essence_materials(data),
             bones: bone_materials(data),
             alloys: alloy_materials(data),
+            bloodvials: bloodvial_materials(data),
             sockets: socket_materials(data, base),
             socket_max: max_sockets(data, base),
         }
@@ -132,6 +139,7 @@ impl Materials {
             .chain(&self.alloys)
             .chain(&self.bones)
             .chain(FLUXES.iter())
+            .chain(&self.bloodvials)
             .chain(&self.sockets)
     }
 
@@ -146,6 +154,9 @@ impl Materials {
             tabs.push(MatTab::Alloys);
         }
         tabs.push(MatTab::Fluxes);
+        if !self.bloodvials.is_empty() {
+            tabs.push(MatTab::Bloodmarks);
+        }
         if self.socket_max > 0 && !self.sockets.is_empty() {
             tabs.push(MatTab::Sockets);
         }
@@ -162,6 +173,9 @@ impl Materials {
             MatTab::Desecrate => vec![MatGroup { key: "bones".into(), list: self.bones.clone() }],
             MatTab::Alloys => group_by(&self.alloys, |m| m.name.clone()),
             MatTab::Fluxes => FLUXES.iter().map(|m| MatGroup { key: m.id.clone(), list: vec![m.clone()] }).collect(),
+            MatTab::Bloodmarks => {
+                self.bloodvials.iter().map(|m| MatGroup { key: m.id.clone(), list: vec![m.clone()] }).collect()
+            }
             MatTab::Sockets => group_by(&self.sockets, |m| essence_type(&m.name)),
             MatTab::Omens => Vec::new(),
         }
@@ -183,6 +197,7 @@ impl Materials {
             MatTab::Desecrate => self.bones.get(1).map(|m| m.name.as_str()).into_iter().chain(["Preserved Rib"]).collect(),
             MatTab::Alloys => self.alloys.first().map(|m| m.name.as_str()).into_iter().collect(),
             MatTab::Fluxes => vec!["Blazing Flux"],
+            MatTab::Bloodmarks => self.bloodvials.first().map(|m| m.name.as_str()).into_iter().collect(),
             MatTab::Sockets => [names(&self.sockets), vec!["Desert Rune"]].concat(),
             MatTab::Omens => vec!["Omen of Whittling"],
         }
@@ -355,7 +370,19 @@ impl Bench {
     /// gasto, cada um uma vez); os outros continuam ativos, como no jogo. Combinação inválida recusa o uso (ver
     /// [`craft::apply`]).
     pub fn apply(&mut self, mat: &Material, omens: &[&Omen], rnd: &mut dyn FnMut() -> f64) -> Result<Applied, ApplyError> {
-        match craft::apply(&self.item, &self.data, mat, omens, rnd) {
+        self.apply_on(mat, omens, None, rnd)
+    }
+
+    /// Como [`Bench::apply`], no modificador que o jogador escolheu (`target`, o identificador dele): o sufixo que o
+    /// Bloodvial troca ([`craft::apply_on`]).
+    pub fn apply_on(
+        &mut self,
+        mat: &Material,
+        omens: &[&Omen],
+        target: Option<u64>,
+        rnd: &mut dyn FnMut() -> f64,
+    ) -> Result<Applied, ApplyError> {
+        match craft::apply_on(&self.item, &self.data, mat, omens, target, rnd) {
             ApplyResult::Err(err) => Err(err),
             ApplyResult::Ok { item, added, removed, rerolled } => {
                 self.remember(&mat.name);
@@ -580,6 +607,15 @@ pub fn at_risk(item: &CraftItem, data: &CraftClassData, mat: &Material, omens: &
         return Vec::new();
     }
     craft::removal_candidates(item, mat, omens).into_iter().map(|k| item.mods[k].uid).collect()
+}
+
+/// Os modificadores (pelo identificador) entre os quais o jogador escolhe ao usar o material: os sufixos que o Bloodvial
+/// pode trocar. Vazio para o material que não pede escolha, ou que não serve agora ([`craft::why_not`]).
+pub fn pick_targets(item: &CraftItem, data: &CraftClassData, mat: &Material) -> Vec<u64> {
+    if mat.action != Action::Bloodmark || craft::why_not(item, data, mat, &[]).is_some() {
+        return Vec::new();
+    }
+    craft::bloodmark_targets(item).into_iter().map(|k| item.mods[k].uid).collect()
 }
 
 /// O item normal, sem modificadores, de uma base e um nível (a base que não existe cai na primeira da classe). É o
@@ -1038,6 +1074,11 @@ mod testes {
         for mat in craft::CURRENCIES.iter().chain(FLUXES.iter()) {
             if icon_path(&icons, material_icon_names(&mat.name).iter().map(String::as_str)).is_none() {
                 faltam.push(mat.name.clone());
+            }
+        }
+        for (_, nome) in craft::BLOODVIALS {
+            if icon_path(&icons, material_icon_names(nome).iter().map(String::as_str)).is_none() {
+                faltam.push(nome.to_owned());
             }
         }
         assert!(faltam.is_empty(), "sem ícone: {faltam:?}");
@@ -1517,5 +1558,59 @@ mod testes {
         // O Omen of Light sem profanado no item: o Annulment não serve, e nada acende.
         let luz = craft::omen("om-light").expect("presságio");
         assert!(at_risk(item, &bench.data, moeda("annul"), &[luz]).is_empty());
+    }
+
+    /// A aba dos Bloodvials só existe na classe que tem Bloodmark, e o material se acha pelo id.
+    #[test]
+    fn a_aba_dos_bloodvials_so_onde_ha_bloodmark() {
+        let amuleto = Bench::open("Amulets", 82).expect("Amulets.json abre");
+        let abas = amuleto.materials.tabs();
+        let posicao = |aba: MatTab| abas.iter().position(|a| *a == aba);
+        assert!(posicao(MatTab::Fluxes) < posicao(MatTab::Bloodmarks) && posicao(MatTab::Bloodmarks) < posicao(MatTab::Omens));
+        let grupos = amuleto.materials.groups(MatTab::Bloodmarks);
+        let nomes: Vec<&str> = grupos.iter().filter_map(|grupo| grupo.main()).map(|m| m.name.as_str()).collect();
+        assert_eq!(nomes, ["Bloodvial of Rithva", "Bloodvial of Sevira"]);
+        assert!(amuleto.materials.find("bloodvial:sevira").is_some());
+        assert!(amuleto.materials.find("bloodvial:komaki").is_none(), "o de arma não serve em amuleto");
+
+        let aljava = Bench::open("Quivers", 82).expect("Quivers.json abre");
+        assert!(!aljava.materials.tabs().contains(&MatTab::Bloodmarks));
+        assert!(aljava.materials.groups(MatTab::Bloodmarks).is_empty());
+    }
+
+    /// Na bancada: com o Bloodvial na mão o jogador escolhe entre os sufixos; o uso entra no histórico com o nome do
+    /// material, o Desfazer volta o item, e o texto copiado marca o modificador novo como fraturado.
+    #[test]
+    fn o_bloodvial_na_bancada_escolhe_o_sufixo() {
+        let mut bench = Bench::open("Rings", 82).expect("Rings.json abre");
+        let mut rnd = dado();
+        let vial = bench.materials.find("bloodvial:rithva").cloned().expect("o anel tem o Bloodvial of Rithva");
+        assert!(pick_targets(&bench.item, &bench.data, &vial).is_empty(), "item normal: não serve");
+
+        let alchemy = bench.materials.find("alchemy").cloned().expect("alchemy");
+        bench.apply(&alchemy, &[], &mut rnd).expect("a Alquimia serve no item normal");
+        let sufixos: Vec<u64> = bench.item.mods.iter().filter(|m| m.row.gen == Side::Suffix).map(|m| m.uid).collect();
+        assert!(!sufixos.is_empty(), "a Alquimia deste dado pôs sufixo");
+        assert_eq!(pick_targets(&bench.item, &bench.data, &vial), sufixos);
+        assert!(pick_targets(&bench.item, &bench.data, &alchemy).is_empty(), "as moedas não pedem escolha");
+        assert!(at_risk(&bench.item, &bench.data, &vial, &[]).is_empty());
+
+        let antes = bench.item.clone();
+        let alvo = *sufixos.last().expect("há sufixo");
+        let aplicado = bench.apply_on(&vial, &[], Some(alvo), &mut rnd).expect("o Bloodvial serve");
+        assert_eq!(aplicado.removed[0].uid, alvo);
+        assert_eq!(bench.history.last().map(|step| step.label.as_str()), Some("Bloodvial of Rithva"));
+        assert!(bench.item.mods.iter().all(|m| m.uid != alvo));
+        let novo = &aplicado.added[0];
+        assert!(flashed(&bench.item, &aplicado).contains(&novo.uid));
+        let cartao = item_view(&bench.item, &bench.tiers, ModLang::Pt);
+        let linha = cartao.suf.iter().find(|linha| linha.uid == novo.uid).expect("o Bloodmark está entre os sufixos");
+        assert!(linha.fractured && linha.origin == ModSource::Bloodforged && !linha.text.is_empty());
+        assert!(bench.copy_text().lines().any(|linha| linha.ends_with("(fractured)")), "{}", bench.copy_text());
+        // Com o fraturado no item, o Bloodvial não serve mais: nada para escolher.
+        assert!(pick_targets(&bench.item, &bench.data, &vial).is_empty());
+
+        assert!(bench.undo());
+        assert_eq!(bench.item, antes);
     }
 }

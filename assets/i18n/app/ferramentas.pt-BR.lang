@@ -126,3 +126,13 @@ craft.reveal.reroll = Rerrolar as opções ({name})
 craft.tab.alloys = {game:Alloys}
 craft.origin.alloy = {game:Alloys}
 craft.origin.alloyHint = Cada {game:alloy} tira um modificador e garante um destes, conforme a classe do item e o nível mínimo.
+
+# Craft: os Bloodvials da liga da 1.0 (14/12/2026).
+craft.tab.bloodmarks = {game:Bloodmarks}
+craft.desc.bloodmark = Troca um sufixo à sua escolha por um modificador de {game:Bloodmark}, que já entra fraturado. O item precisa de nível {n} ou mais e não pode ter outro modificador fraturado.
+craft.bloodmark.more = No jogo são dois passos: marcar o sufixo com {game:Bloodvial} e reforjar o item, que troca a marca pelo modificador. A bancada faz os dois de uma vez. Aqui todo modificador de {game:Bloodmark} tem a mesma chance: os pesos do jogo não são públicos.
+craft.pickSuffix = Clique no sufixo que vai sair
+craft.badge.pick = trocar este
+craft.badge.bloodforged = {game:Bloodforged}
+craft.err.bloodmarkNoSuffix = precisa de um sufixo para trocar (revelado e não fraturado)
+craft.err.bloodmarkPick = este modificador não pode ser trocado: escolha um sufixo revelado e que não esteja fraturado

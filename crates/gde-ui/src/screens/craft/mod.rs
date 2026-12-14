@@ -239,6 +239,9 @@ pub enum Message {
     Keep(bool),
     /// O clique no item com o material na mão.
     Apply,
+    /// O clique num modificador do item (pelo identificador), com o material que pede a escolha na mão: o sufixo que o
+    /// Bloodvial troca.
+    ApplyOn(u64),
     Cancel,
     Undo,
     Unsocket(usize),
@@ -858,7 +861,8 @@ impl State {
             Message::Omen(id) => craft::toggle_omen(&mut self.omens, id),
             Message::ClearOmen(id) => self.omens.retain(|omen| *omen != id),
             Message::Keep(keep) => self.keep = keep,
-            Message::Apply => self.apply(dict, view, now),
+            Message::Apply => self.apply(None, dict, view, now),
+            Message::ApplyOn(uid) => self.apply(Some(uid), dict, view, now),
             Message::Cancel => {
                 self.selected = None;
                 self.revealing = None;
@@ -948,12 +952,25 @@ impl State {
         Action::None
     }
 
-    /// O clique no item com o material na mão.
-    fn apply(&mut self, dict: Dictionary, view: GameView<'_>, now: Instant) {
+    /// O clique no item com o material na mão. `target` é o modificador clicado, para o material que pede a escolha (o
+    /// sufixo que o Bloodvial troca): com um só que serve, o clique no item já vale por ele; com mais de um, o aviso
+    /// pede a escolha.
+    fn apply(&mut self, target: Option<u64>, dict: Dictionary, view: GameView<'_>, now: Instant) {
         let (Some(mat), Some(bench)) = (self.selected_material(), self.bench.as_mut()) else { return };
+        let picks = craft_bench::pick_targets(&bench.item, &bench.data, &mat);
+        let target = match (target, picks.as_slice()) {
+            (Some(uid), _) if picks.contains(&uid) => Some(uid),
+            (_, [only]) => Some(*only),
+            // O material não pede escolha, ou não serve agora: a regra responde.
+            (_, []) => None,
+            _ => {
+                self.say(dict.t("craft.pickSuffix"), false, now);
+                return;
+            }
+        };
         let omens = craft::omens_of(&self.omens);
         let rng = &mut self.rng;
-        match bench.apply(&mat, &omens, &mut || rng.next_f64()) {
+        match bench.apply_on(&mat, &omens, target, &mut || rng.next_f64()) {
             Err(err) => {
                 let n = err.n.map(|n| n.to_string()).unwrap_or_default();
                 let why = dict.tp(err.key, &[("n", &n)]);
@@ -2288,5 +2305,94 @@ mod testes {
         let pt = cena(UiLang::PtBr, GameNames::Pt);
         let em_pt = materials::omen_effect(pt.dict, pt.view, craft::omen("om-sin-exal").unwrap());
         assert!(em_pt.ends_with(": só prefixos") && em_pt != efeito("om-sin-exal"), "{em_pt}");
+    }
+
+    /// O Bloodvial pede a escolha do sufixo: com dois, o clique no item só avisa, e o clique no sufixo troca aquele; com
+    /// um só, o clique no item já vale por ele.
+    #[test]
+    fn o_bloodvial_troca_o_sufixo_clicado() {
+        let mut state = State::default();
+        manda(&mut state, Message::Class("Rings".into()));
+        assert!(bancada(&state).materials.tabs().contains(&MatTab::Bloodmarks));
+        let sufixos: Vec<String> = {
+            let mut familias = HashSet::new();
+            let pool = &bancada(&state).data.mods;
+            pool.iter()
+                .filter(|linha| linha.gen == craft::Side::Suffix && linha.w > 0.0 && linha.lvl <= 82 && familias.insert(linha.fam.clone()))
+                .take(2)
+                .map(|linha| linha.id.clone())
+                .collect()
+        };
+        for id in &sufixos {
+            manda(&mut state, Message::AddMod(id.clone()));
+        }
+        let uids: Vec<u64> = bancada(&state).item.mods.iter().map(|m| m.uid).collect();
+        assert_eq!(uids.len(), 2, "{:?}", state.toast);
+
+        manda(&mut state, Message::Pick("bloodvial:rithva".into()));
+        manda(&mut state, Message::Apply);
+        assert!(state.toast.as_ref().is_some_and(|t| !t.ok && t.text == "Clique no sufixo que vai sair"), "{:?}", state.toast);
+        assert_eq!(bancada(&state).item.mods.iter().map(|m| m.uid).collect::<Vec<_>>(), uids, "nada foi gasto");
+        assert_eq!(state.selected.as_deref(), Some("bloodvial:rithva"), "o material continua na mão");
+        assert_eq!(state.steps(), 2);
+
+        manda(&mut state, Message::ApplyOn(uids[1]));
+        let item = &bancada(&state).item;
+        assert_eq!(item.mods[0].uid, uids[0], "o outro sufixo fica");
+        assert!(item.mods[1].fractured && item.mods[1].src == craft::ModSource::Bloodforged);
+        assert!(state.flash.contains(&item.mods[1].uid), "o Bloodmark acende");
+        let toast = state.toast.clone().expect("diz o que trocou");
+        assert!(toast.ok && toast.text.starts_with("Bloodvial of Rithva") && toast.text.contains("Removido") && toast.text.contains("Adicionado"), "{}", toast.text);
+        assert!(state.selected.is_none());
+        assert_eq!(state.steps(), 3);
+
+        // O item já tem um fraturado: o Bloodvial não serve de novo, e o aviso diz por quê.
+        manda(&mut state, Message::Pick("bloodvial:rithva".into()));
+        manda(&mut state, Message::Apply);
+        assert!(state.toast.as_ref().is_some_and(|t| !t.ok && t.text.contains("fraturado")), "{:?}", state.toast);
+
+        // Com um sufixo só, o clique no item troca esse.
+        manda(&mut state, Message::Undo);
+        manda(&mut state, Message::Undo);
+        assert_eq!(bancada(&state).item.mods.len(), 1);
+        assert_eq!(state.selected.as_deref(), Some("bloodvial:rithva"));
+        manda(&mut state, Message::Apply);
+        let item = &bancada(&state).item;
+        assert!(item.mods.len() == 1 && item.mods[0].fractured && item.mods[0].uid != uids[0], "{:?}", state.toast);
+    }
+
+    /// Por enquanto (decisão de 14/12/2026), o Bloodvial, o Bloodmark e os modificadores dele aparecem em inglês também
+    /// com o jogo em português: o PoE2DB ainda não traz esses modificadores traduzidos.
+    #[test]
+    fn os_bloodmarks_ficam_em_ingles_com_o_jogo_em_portugues() {
+        let mut state = State::default();
+        manda(&mut state, Message::Class("Belts".into()));
+        let vial = bancada(&state).materials.find("bloodvial:sevira").cloned().expect("o cinto tem o Bloodvial of Sevira");
+        for nomes in [GameNames::Pt, GameNames::En] {
+            let Scene { dict, view, .. } = cena(UiLang::PtBr, nomes);
+            assert_eq!(mat_name(view, &vial), "Bloodvial of Sevira");
+            assert_eq!(dict.t(MatTab::Bloodmarks.label_key()), "Bloodmarks");
+            assert_eq!(dict.t("craft.badge.bloodforged"), "Bloodforged");
+            let (frase, fixo) = materials::desc(dict, view, &vial);
+            assert_eq!(
+                frase,
+                "Troca um sufixo à sua escolha por um modificador de Bloodmark, que já entra fraturado. O item precisa de nível 65 ou mais e não pode ter outro modificador fraturado."
+            );
+            assert!(fixo.is_none());
+        }
+        let ingles = cena(UiLang::En, GameNames::En);
+        let (frase, _) = materials::desc(ingles.dict, ingles.view, &vial);
+        assert!(frase.starts_with("Swaps a suffix of your choice for a Bloodmark modifier") && frase.contains("level 65"), "{frase}");
+        // O texto do modificador: sem português nos dados, sai o inglês.
+        for linha in craft::bloodmark_rows(&bancada(&state).data, "sevira") {
+            assert_eq!(craft_bench::row_text(linha, ModLang::Pt), craft_bench::row_text(linha, ModLang::En));
+            assert!(!craft_bench::row_text(linha, ModLang::Pt).is_empty());
+        }
+        // A pesquisa de materiais acha o Bloodvial pelo nome e pelo tipo.
+        let Scene { dict, view, .. } = cena(UiLang::PtBr, GameNames::Pt);
+        for busca in ["sevira", "bloodmark", "bloodvial"] {
+            let achados = materials::search(bancada(&state), dict, view, &materials::words(busca));
+            assert!(achados.iter().any(|achado| achado.tab == MatTab::Bloodmarks && achado.groups.len() == 1), "{busca}");
+        }
     }
 }

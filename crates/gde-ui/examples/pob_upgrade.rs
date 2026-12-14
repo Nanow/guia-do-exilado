@@ -47,8 +47,8 @@ fn main() {
                 dict,
                 pace: Pace::POSED,
                 config,
-                build: Some("Stormweaver Spark".into()),
-                summary: None,
+                name: Some("Stormweaver Spark".into()),
+                build: Default::default(),
                 data: &data,
             };
             save(&dir, &format!("{name}-{}", lang.tag()), state.upgrade.view(scene), units, scale);
@@ -60,7 +60,7 @@ fn main() {
             "Body Armours",
         );
         for message in [upgrade::Message::MaxPrice("50".into()), upgrade::Message::Advanced] {
-            let _ = state.upgrade.update(message, &mut config, None);
+            let _ = state.upgrade.update(message, &mut config, Default::default());
         }
         draw(&state, "filtros", &config);
 
@@ -71,7 +71,7 @@ fn main() {
         shared.waiting(2);
         state.upgrade.started(shared);
         state.upgrade.tick();
-        let _ = state.upgrade.update(upgrade::Message::Advanced, &mut config, None);
+        let _ = state.upgrade.update(upgrade::Message::Advanced, &mut config, Default::default());
         draw(&state, "lote", &config);
 
         // Os resultados.
@@ -126,6 +126,7 @@ fn listing(name: &str, base: &str, (amount, currency): (f64, &str), presence: Pr
         seller: ListingSeller { account: "Vendedor#1234".into(), character: "Exilado".into(), presence, instant: false },
         indexed: None,
         weight_sum: None,
+            empty_sockets: 0,
     }
 }
 
@@ -204,7 +205,8 @@ fn found() -> Found {
         motor_error: None,
         shrunk: false,
         adjusted: 0,
-        asked: gde_ui::upgrade_search::Asked::default(),
+        dropped: gde_ui::upgrade_search::Dropped::default(),
+        asked: gde_core::pob::wanted::Asked::default(),
         // O que a lista do site daria; a moeda sem nome aqui (nenhuma) cairia no texto curto.
         coins: HashMap::from([("annul".to_owned(), "Orb of Annulment".to_owned())]),
     }

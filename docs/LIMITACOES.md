@@ -136,9 +136,9 @@ Como funciona: [funcionalidades/comparador.md](funcionalidades/comparador.md).
   dois podem diferir (com a 0.26.0, uma runa que dava 45 de vida passou a dar 60). A habilidade que a versão nova passou
   a montar sozinha (na 0.26.0, o Into the Shadows do Assassin e o ataque padrão das adagas) só entra na lista de
   habilidades do Guia depois de a build ser salva de novo.
-- **A grade de slots da busca mostra a arma do conjunto aberto na aba Items do PoB2.** Com o PoB2 0.24.0, as contas usam o
-  conjunto da habilidade principal: numa build com a habilidade principal só no outro conjunto, a grade mostra uma arma e a
-  busca procura para a outra (a do resultado é a certa).
+- **A busca de arma pede uma habilidade principal que use aquele conjunto de armas.** As contas do PoB2 são as da
+  habilidade principal: se ela só usa o II, outra arma no I não muda nada, e o Guia avisa em vez de buscar. A comparação
+  com o item copiado no jogo segue só no conjunto da habilidade principal, sem escolha.
 - **Vale a build como foi salva:** o conjunto de itens, a árvore, o loadout, a habilidade principal (a do DPS) e a aba
   Configuration do PoB2. O Guia ainda não troca nenhum deles; troque no PoB2 e salve.
 - **Frascos e patuás não são comparados** (o PoB2 não os compara por troca de slot). Joia nos encaixes da árvore não foi
@@ -146,6 +146,9 @@ Como funciona: [funcionalidades/comparador.md](funcionalidades/comparador.md).
 - **A busca é sem login:** o site de trade recusa a busca com os pesos do PoB2 como "complexa demais" (medido em
   05/12/2026), então ela vai com os 12 modificadores de maior ganho numa busca de contagem. Um item bom fora desses 12 pode
   não aparecer.
+- **Encaixes vazios:** o site não tem filtro para isso (o dele conta também os que já têm runa). O Guia confere cada anúncio
+  e repõe os cheios até os 100 que uma busca devolve; quando quase todos vêm com runa, sobram poucos (em 14/12/2026, 17 de
+  100 botas).
 - **O que o item precisa ter** vai até 10 modificadores por slot (o que o site aceita sem login, medido em 14/12/2026). A
   lista só tem os que rolam com moeda e têm um número: ficam de fora o dano adicionado ("de 4 a 21") e o que só vem de
   essência, profanação ou runa. Exigir um modificador não muda o veredito, que continua no DPS e no EHP.

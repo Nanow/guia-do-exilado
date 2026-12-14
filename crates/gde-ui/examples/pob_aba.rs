@@ -20,7 +20,7 @@ use gde_core::config::GameNames;
 use gde_core::pob::skills::SkillDps;
 use gde_core::pob::trade::{ListingPrice, ListingSeller, TradeListing, TradeWeights};
 use gde_core::pob::upgrade::{Candidate, PriceUnit};
-use gde_core::pob::wanted::{catalog, SlotMod, Want};
+use gde_core::pob::wanted::{catalog, Asked, SlotMod, Want};
 use gde_core::pob::{Comparison, ItemInfo, SlotChange, Stats};
 use gde_core::price::check::{CurrencyValues, Presence};
 use gde_core::pob::verdict as pob_verdict;
@@ -30,7 +30,7 @@ use gde_ui::motion::Pace;
 use gde_ui::overlays::headless;
 use gde_ui::screens::pob::{self, compare, upgrade};
 use gde_ui::theme::{self as tk, Theme};
-use gde_ui::upgrade_search::{Asked, Found};
+use gde_ui::upgrade_search::{Dropped, Found};
 
 /// Os números que o PoB2 grava na build (os mesmos que a faixa mostra).
 const NUMEROS: &[(&str, f64)] = &[
@@ -60,6 +60,7 @@ const ANEL: &str = "Item Class: Rings\nRarity: Rare\nBitter Coil\nLazuli Ring\n-
 /// mostra no lado "Sai", vêm com as linhas como o PoB2 grava (as marcas dele e a contagem dos implícitos).
 const ITENS: &[(&str, &str, &str, &str, &str)] = &[
     ("Weapon 1", "RARE", "Storm Song", "Attuned Wand", ""),
+    ("Weapon 1 Swap", "RARE", "Cinder Reach", "Voltaic Staff", ""),
     ("Helmet", "RARE", "Gale Crown", "Twig Circlet", ""),
     ("Body Armour", "RARE", "Dusk Shell", "Grand Regalia", ""),
     ("Gloves", "RARE", "Doom Grip", "Stocky Mitts", ""),
@@ -68,7 +69,7 @@ const ITENS: &[(&str, &str, &str, &str, &str)] = &[
         "RARE",
         "Grim Spur",
         "Braced Sabatons",
-        "Item Level: 80\nImplicits: 0\n25% increased Movement Speed\n+64 to maximum Life\n+31% to Fire Resistance\n+12 to Strength",
+        "Item Level: 80\nSockets: S\nRune: None\nImplicits: 0\n25% increased Movement Speed\n+64 to maximum Life\n+31% to Fire Resistance\n+12 to Strength",
     ),
     ("Amulet", "RARE", "Rune Locket", "Solar Amulet", ""),
     (
@@ -159,11 +160,11 @@ fn main() {
 
         // O Buscar upgrade: os slots, com o Anel 1 escolhido; os filtros avançados; os resultados.
         state.show(pob::Sub::Upgrade);
-        let _ = state.upgrade.update(upgrade::Message::Slot("Ring 1".into()), &mut config, None);
+        let _ = state.upgrade.update(upgrade::Message::Slot("Ring 1".into()), &mut config, Default::default());
         draw(&state, "upgrade", ALTURA, &config);
-        let _ = state.upgrade.update(upgrade::Message::Advanced, &mut config, None);
+        let _ = state.upgrade.update(upgrade::Message::Advanced, &mut config, Default::default());
         draw(&state, "upgrade-avancado", ALTURA, &config);
-        let _ = state.upgrade.update(upgrade::Message::Advanced, &mut config, None);
+        let _ = state.upgrade.update(upgrade::Message::Advanced, &mut config, Default::default());
         state.upgrade.finished(Ok(achados()));
         draw(&state, "upgrade-resultados", ALTURA, &config);
 
@@ -195,16 +196,56 @@ fn main() {
         let asked = |at_least: Option<usize>| Asked {
             mods: vec![Want { spec: ms, min: 30.0 }, Want { spec: raridade, min: 11.0 }, Want { spec: gelo, min: 36.0 }],
             at_least,
-            left_out: Vec::new(),
+            ..Asked::default()
         };
         state.upgrade.finished(Ok(botas_achadas(asked(Some(2)))));
         draw(&state, "upgrade-exigidos", ALTURA, &config);
         let ninguem = Found { total: 0, fetched: 0, candidates: Vec::new(), adjusted: 2, ..botas_achadas(asked(None)) };
         state.upgrade.finished(Ok(ninguem));
         draw(&state, "upgrade-ninguem", ALTURA, &config);
+        // O que o item não pode ter, os encaixes vazios, os espelhados e a corrupção.
+        let (regen, mana) = (botas("# life regeneration per second"), botas("# to maximum mana"));
+        for mensagem in [
+            upgrade::Message::Edit,
+            upgrade::Message::Want(gelo),
+            upgrade::Message::Sockets(1),
+            upgrade::Message::Block(regen),
+            upgrade::Message::Block(mana),
+            upgrade::Message::ModSearch(String::new()),
+            upgrade::Message::Mods,
+        ] {
+            let _ = state.update(pob::Message::Upgrade(mensagem), &mut config);
+        }
+        draw(&state, "upgrade-proibir", ALTURA, &config);
+        draw(&state, "upgrade-proibir-inteira", 1200.0, &config);
+        for mensagem in [upgrade::Message::Advanced, upgrade::Message::NoMirrored(true), upgrade::Message::Corrupted(false)] {
+            let _ = state.update(pob::Message::Upgrade(mensagem), &mut config);
+        }
+        draw(&state, "upgrade-filtros-avancados", 1200.0, &config);
+        let pedido = |sockets: u32| Asked {
+            mods: vec![Want { spec: ms, min: 30.0 }, Want { spec: raridade, min: 11.0 }],
+            blocked: vec![regen, mana],
+            sockets,
+            no_mirrored: true,
+            ..Asked::default()
+        };
+        let tirados = Dropped { sockets: 3, blocked: 1 };
+        state.upgrade.finished(Ok(Found { dropped: tirados, ..botas_achadas(pedido(1)) }));
+        draw(&state, "upgrade-proibidos", ALTURA, &config);
+        let ninguem = Found { total: 3, fetched: 3, candidates: Vec::new(), dropped: Dropped { sockets: 3, blocked: 0 }, ..botas_achadas(pedido(2)) };
+        state.upgrade.finished(Ok(ninguem));
+        draw(&state, "upgrade-nenhum-serve", ALTURA, &config);
         // A mão vazia: sem item, não há lista.
         let _ = state.update(pob::Message::Upgrade(upgrade::Message::Slot("Weapon 2".into())), &mut config);
         draw(&state, "upgrade-mao-vazia", ALTURA, &config);
+        // O segundo conjunto de armas; e, com a habilidade principal que só usa o segundo, o primeiro não serve.
+        for mensagem in [upgrade::Message::Slot("Weapon 1".into()), upgrade::Message::WeaponSet(2)] {
+            let _ = state.update(pob::Message::Upgrade(mensagem), &mut config);
+        }
+        draw(&state, "upgrade-conjunto", ALTURA, &config);
+        let _ = state.update(pob::Message::Compare(compare::Message::PickSkill(Some(2))), &mut config);
+        let _ = state.update(pob::Message::Upgrade(upgrade::Message::WeaponSet(1)), &mut config);
+        draw(&state, "upgrade-conjunto-sem-uso", ALTURA, &config);
     }
     let _ = fs::remove_dir_all(&mesa);
     println!("capturas em {}", dir.display());
@@ -249,10 +290,12 @@ fn build_xml() -> String {
     xml.push_str("<Slot name=\"Weapon 2\" itemId=\"0\"/></ItemSet></Items>");
     // Os grupos de gemas: o primeiro é o principal gravado no PoB2; o terceiro está desligado.
     xml.push_str("<Skills activeSkillSet=\"1\"><SkillSet id=\"1\">");
+    // O segundo só é usado com o segundo conjunto de armas.
     for (gem, on) in [("Spark", true), ("Lightning Conduit", true), ("Frost Bomb", false), ("Raise Zombie", true), ("Flame Wall", true)] {
         let id = gem.replace(' ', "");
+        let first = gem != "Lightning Conduit";
         xml.push_str(&format!(
-            "<Skill mainActiveSkill=\"1\" enabled=\"{on}\"><Gem nameSpec=\"{gem}\" gemId=\"Metadata/Items/Gems/SkillGem{id}\"/></Skill>"
+            "<Skill mainActiveSkill=\"1\" enabled=\"{on}\" set1=\"{first}\" set2=\"true\"><Gem nameSpec=\"{gem}\" gemId=\"Metadata/Items/Gems/SkillGem{id}\"/></Skill>"
         ));
     }
     xml.push_str("</SkillSet></Skills></PathOfBuilding2>");
@@ -272,6 +315,7 @@ fn achados() -> Found {
             seller: ListingSeller { account: "Exilado#1234".into(), character: "Exilado".into(), presence, instant: false },
             indexed: None,
             weight_sum: None,
+            empty_sockets: 1,
         };
         let verdict = resultado(nome, base, dps, 75.0).verdict.slots.first().cloned();
         Candidate::new(listing, verdict, &CurrencyValues::default())
@@ -308,6 +352,7 @@ fn achados() -> Found {
         shrunk: false,
         adjusted: 0,
         asked: Asked::default(),
+        dropped: Dropped::default(),
         coins: HashMap::new(),
     }
 }
@@ -329,6 +374,7 @@ fn botas_achadas(asked: Asked) -> Found {
             },
             indexed: None,
             weight_sum: None,
+            empty_sockets: 1,
         };
         let verdict = resultado(nome, "Wrapped Sandals", dps, 75.0).verdict.slots.first().cloned().map(|mut slot| {
             slot.slot = "Boots".into();

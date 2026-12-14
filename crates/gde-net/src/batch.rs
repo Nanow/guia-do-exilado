@@ -22,6 +22,9 @@ const MAX_TRIES: usize = 4;
 const SLICE: Duration = Duration::from_millis(200);
 /// Anúncios por pedido (o máximo do `fetch` do site).
 pub const PAGE_SIZE: usize = 10;
+/// O teto de páginas de um lote, contando as que repõem o anúncio que não serviu: os 100 anúncios que uma busca do site
+/// devolve.
+pub const MAX_PAGES: usize = 10;
 
 /// Quem acompanha o lote (a tela, por memória dividida com a thread).
 pub trait Watch: Sync {
@@ -92,23 +95,34 @@ pub fn search(
     patiently(watch, sleep, || api.search(league, body))
 }
 
-/// As primeiras `pages` páginas de anúncios de uma busca feita, uma por pedido.
+/// As primeiras `pages` páginas de anúncios de uma busca feita, uma por pedido. O anúncio que não serve (`fits`) é reposto
+/// com as páginas seguintes da mesma busca, até o total pedido ou [`MAX_PAGES`].
 pub fn fetch_pages(
     api: &dyn TradeApi,
     found: &SearchResult,
     pages: usize,
+    fits: &dyn Fn(&Value) -> bool,
     watch: &dyn Watch,
     sleep: &dyn Fn(Duration),
 ) -> Lot {
-    let ids: Vec<String> = found.result.iter().take(pages * PAGE_SIZE).cloned().collect();
-    let total = ids.len();
+    let ids = &found.result[..found.result.len().min(MAX_PAGES * PAGE_SIZE)];
+    let mut missing = pages * PAGE_SIZE;
+    let mut left = ids.len();
     let mut lot = Lot::default();
-    watch.fetched(0, total);
+    watch.fetched(0, missing.min(left));
     for page in ids.chunks(PAGE_SIZE) {
+        if missing == 0 {
+            break;
+        }
         match patiently(watch, sleep, || api.fetch_listings(page, &found.id)) {
             Ok(Some(listings)) => {
+                // O anúncio que sumiu nesse meio-tempo não volta na resposta: a vaga dele não é reposta.
+                let refused = listings.iter().filter(|listing| !fits(listing)).count();
+                missing = missing.saturating_sub(page.len() - refused.min(page.len()));
+                left -= page.len();
                 lot.listings.extend(listings);
-                watch.fetched(lot.listings.len().min(total), total);
+                let got = lot.listings.len();
+                watch.fetched(got, got + missing.min(left));
             }
             Ok(None) => {
                 lot.stopped = true;
@@ -170,6 +184,10 @@ mod tests {
         }
     }
 
+    fn todos(_: &Value) -> bool {
+        true
+    }
+
     fn busca(n: usize) -> SearchResult {
         SearchResult { id: "Q1".into(), result: (0..n).map(|i| format!("{i:02x}")).collect(), total: n as u64, inexact: false }
     }
@@ -211,13 +229,29 @@ mod tests {
     fn lote_baixa_so_as_paginas_pedidas() {
         let site = Site::default();
         let tela = Tela::default();
-        let lote = fetch_pages(&site, &busca(47), 3, &tela, &tela.sleeper());
+        let lote = fetch_pages(&site, &busca(47), 3, &todos, &tela, &tela.sleeper());
         assert_eq!(lote.listings.len(), 30);
         assert_eq!(*site.asked.lock().unwrap(), ["fetch 10", "fetch 10", "fetch 10"]);
         assert_eq!(*tela.progress.lock().unwrap(), [(0, 30), (10, 30), (20, 30), (30, 30)]);
-        let curto = fetch_pages(&site, &busca(12), 5, &tela, &tela.sleeper());
+        let curto = fetch_pages(&site, &busca(12), 5, &todos, &tela, &tela.sleeper());
         assert_eq!(curto.listings.len(), 12, "a última página vem com o que sobrou");
         assert_eq!((curto.stopped, curto.error), (false, None));
+    }
+
+    /// O anúncio que não serve é reposto com as páginas seguintes, até o total pedido, o fim da busca ou o teto do lote.
+    #[test]
+    fn lote_repoe_o_que_nao_serve() {
+        let tela = Tela::default();
+        let baixados = |n: usize, pages: usize, fits: &dyn Fn(&Value) -> bool| {
+            let site = Site::default();
+            fetch_pages(&site, &busca(n), pages, fits, &tela, &tela.sleeper()).listings.len()
+        };
+        // Serve metade: duas páginas pedidas viram quatro.
+        let par = |anuncio: &Value| anuncio["id"].as_str().is_some_and(|id| id.ends_with(['0', '2', '4', '6', '8', 'a', 'c', 'e']));
+        assert_eq!(baixados(100, 2, &par), 40);
+        assert_eq!(tela.progress.lock().unwrap()[..3], [(0, 20), (10, 25), (20, 30)]);
+        assert_eq!(baixados(27, 2, &par), 27, "a busca acabou antes");
+        assert_eq!(baixados(250, 1, &|_| false), MAX_PAGES * PAGE_SIZE, "o teto");
     }
 
     #[test]
@@ -225,7 +259,7 @@ mod tests {
         let site = Site::default();
         site.fetches.lock().unwrap().extend([Ok(()), Err(NetError::retry_in(NetErrorKind::MustWait, 4))]);
         let tela = Tela::default();
-        let lote = fetch_pages(&site, &busca(30), 3, &tela, &tela.sleeper());
+        let lote = fetch_pages(&site, &busca(30), 3, &todos, &tela, &tela.sleeper());
         assert_eq!(lote.listings.len(), 30);
         assert_eq!(*tela.waits.lock().unwrap(), [4, 0], "avisa a espera e o fim dela");
         assert_eq!(tela.slept_ms.load(Ordering::SeqCst), 4000);
@@ -237,7 +271,7 @@ mod tests {
         let site = Site::default();
         site.fetches.lock().unwrap().extend([Ok(()), Err(NetError::retry_in(NetErrorKind::RateLimited, 60))]);
         let tela = Tela::default();
-        let lote = fetch_pages(&site, &busca(30), 3, &tela, &tela.sleeper());
+        let lote = fetch_pages(&site, &busca(30), 3, &todos, &tela, &tela.sleeper());
         assert_eq!(lote.listings.len(), 10);
         assert_eq!(lote.error.map(|e| e.kind), Some(NetErrorKind::RateLimited));
         assert_eq!(site.asked.lock().unwrap().len(), 2, "depois do 429 nada mais sai");
@@ -249,7 +283,7 @@ mod tests {
         let site = Site::default();
         site.fetches.lock().unwrap().extend([Ok(()), Err(NetError::retry_in(NetErrorKind::MustWait, 10))]);
         let tela = Tela { stop_after_ms: Some(1000), ..Tela::default() };
-        let lote = fetch_pages(&site, &busca(30), 3, &tela, &tela.sleeper());
+        let lote = fetch_pages(&site, &busca(30), 3, &todos, &tela, &tela.sleeper());
         assert!(lote.stopped);
         assert_eq!(lote.listings.len(), 10);
         assert!(tela.slept_ms.load(Ordering::SeqCst) < 1500, "não dorme a espera inteira");

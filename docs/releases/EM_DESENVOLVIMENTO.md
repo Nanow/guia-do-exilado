@@ -20,3 +20,34 @@ trade; três buscas de verdade com o PoB2 0.26.0 e uma build da 1.0 (com preço 
 "reduced", que o site guarda com o sinal trocado) trouxeram só anúncios com o que foi exigido; 1.813 testes passando (5
 ignorados) e o clippy limpo; as telas, em captura, nos dois idiomas (`cargo run -p gde-ui --example pob_aba`). A janela
 aberta, clicando, e o jogo: não.
+
+## PoB2 → Buscar upgrade: proibir, encaixes vazios, espelhados e corrupção
+
+- **O item não pode ter.** Na mesma lista de modificadores, o sinal de proibido tira da busca os itens com aquele
+  modificador, em qualquer valor: serve para o que ocupa espaço no item e a build não aproveita. Até 5 por slot, guardados
+  como os exigidos.
+- **Encaixes de runa vazios.** Dá para pedir quantos encaixes o item precisa ter livres. O filtro do site conta também os que
+  já têm runa, então o Guia confere cada anúncio, tira os cheios e baixa mais páginas da mesma busca para repor (até os 100
+  anúncios que o site devolve). A tela diz quantos ficaram de fora.
+- **Sem itens espelhados** e **Contar os modificadores de corrupção**, em Filtros avançados.
+- Quando nada serve, as saídas também são pedir um encaixe a menos e deixar de proibir.
+
+Conferido em 14/12/2026, no Windows, fora do jogo: três buscas de verdade com o PoB2 0.26.0 e uma build da 1.0. Com "1
+encaixe vazio" nas botas, as 3 páginas pedidas davam 5 anúncios (25 cheios); repondo, 17 de 100. Com dois proibidos no
+peitoral, nenhum anúncio veio com eles. 1.821 testes passando (5 ignorados) e o clippy limpo. As telas, em captura, nos dois
+idiomas. A janela aberta, clicando, e o jogo: não.
+
+## PoB2 → Buscar upgrade: o conjunto de armas, I ou II
+
+- **Botões I e II em cima das duas armas** escolhem de qual conjunto é a arma que a busca troca (o III só aparece na build
+  que tem o terceiro). Cada conjunto mostra a arma dele e guarda as escolhas dele. A busca começa no conjunto que a
+  habilidade principal usa; antes, a lista mostrava o que estava aberto no PoB2, que podia ser o outro.
+- Se a habilidade principal não usa o conjunto escolhido, trocar a arma não muda o DPS dela: a tela diz isso no lugar de
+  buscar, e um botão abre a lista de habilidades, que agora mostra o conjunto das que só usam um.
+- No Comparar e no card do jogo, a arma do segundo conjunto passa a ser "Weapon 1 (II)", no lugar do nome interno do PoB2
+  ("Weapon 1 Swap").
+
+Conferido em 14/12/2026, no Windows, fora do jogo: com o PoB2 0.26.0 e uma build da 1.0 cuja habilidade principal só usa o
+II, o Guia e o PoB2 concordam nas 13 habilidades dela sobre o conjunto que cada uma usa; a busca no I para com o aviso, sem
+ir ao site; a do II trouxe 10 adagas, todas melhores que a da build. 1.824 testes passando (6 ignorados) e o clippy limpo;
+as telas, em captura, nos dois idiomas. O III foi só por teste, sem uma build real. A janela aberta, clicando, e o jogo: não.

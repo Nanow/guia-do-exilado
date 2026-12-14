@@ -65,6 +65,8 @@ pub struct Engine {
     /// A habilidade principal posta pelo Guia na build carregada (o grupo de gemas, a partir de 1); `None`, a que a build
     /// trouxe. Carregar a build volta a `None`.
     main: Option<u32>,
+    /// O conjunto de armas aberto pelo Guia na build carregada; `None`, o que a build trouxe.
+    weapon_set: Option<u32>,
 }
 
 /// A build carregada e o selo do arquivo quando foi lida (para recarregar se ele mudar).
@@ -89,7 +91,7 @@ impl Engine {
         lua.load(BRIDGE).set_name("@gde/ponte.lua").exec().map_err(|err| lua_failure(Code::PobBootFailed, &err))?;
         lua.load(SEARCH).set_name("@gde/busca.lua").exec().map_err(|err| lua_failure(Code::PobBootFailed, &err))?;
         let version = fence.roots.iter().find_map(|root| read_version(&root.join("manifest.xml")));
-        Ok(Self { lua, program, version, build: None, fence, collected: 0, main: None })
+        Ok(Self { lua, program, version, build: None, fence, collected: 0, main: None, weapon_set: None })
     }
 
     pub fn program(&self) -> &Path {
@@ -133,6 +135,7 @@ impl Engine {
     pub fn load_build(&mut self, path: &Path) -> Result<BuildSummary, Failure> {
         self.build = None;
         self.main = None;
+        self.weapon_set = None;
         let xml = read_build(path)?;
         // Antes do PoB2: recusa o que nem é build, com a mensagem do Guia.
         BuildSummary::parse(&xml).map_err(|err| Failure::new(Code::BuildParseFailed, format!("{err:?}")))?;
@@ -272,10 +275,38 @@ impl Engine {
         if self.main == group {
             return Ok(());
         }
+        // A habilidade nova pode não usar o conjunto de armas aberto para a outra: o da build volta antes.
+        self.ensure_weapon_set(None)?;
         let apply: Function = self.global("gde_main_skill")?;
         apply.call::<Value>(group).map_err(|err| lua_failure(Code::CalcFailed, &err))?;
         self.main = group;
         Ok(())
+    }
+
+    /// Abre o conjunto de armas pedido (1, 2 ou 3) na build carregada, só na memória, e recalcula; `None` volta ao que a
+    /// build trouxe. Não faz nada se ele já está aberto. [`Code::WeaponSetUnused`] quando a habilidade principal não o usa:
+    /// as contas continuariam no outro, e nada muda.
+    pub fn ensure_weapon_set(&mut self, set: Option<u32>) -> Result<(), Failure> {
+        if self.build.is_none() {
+            return Err(Failure::new(Code::NoBuildLoaded, "nenhuma build carregada"));
+        }
+        if self.weapon_set == set {
+            return Ok(());
+        }
+        if set.is_some_and(|set| !(1..=3).contains(&set)) {
+            return Err(Failure::new(Code::InvalidInput, "conjunto de armas que não existe"));
+        }
+        let apply: Function = self.global("gde_use_weapon_set")?;
+        let (done, code, message): (Option<bool>, Option<String>, Option<String>) =
+            apply.call(set).map_err(|err| lua_failure(Code::CalcFailed, &err))?;
+        if done == Some(true) {
+            self.weapon_set = set;
+            return Ok(());
+        }
+        // A ponte já voltou ao da build.
+        self.weapon_set = None;
+        let code = if code.as_deref() == Some("WEAPON_SET_UNUSED") { Code::WeaponSetUnused } else { Code::CalcFailed };
+        Err(Failure::new(code, short(message.as_deref().unwrap_or("sem resposta da ponte"))))
     }
 
     /// As habilidades da build carregada, com o DPS de cada grupo de gemas como principal. O PoB2 recalcula a build uma
@@ -847,6 +878,61 @@ pub(crate) mod tests {
         assert_eq!(engine.summary().unwrap().player("CombinedDPS"), antes);
     }
 
+    /// O conjunto de armas com o PoB2 de verdade: para cada habilidade da build e cada conjunto, o `gde-core` (pelo
+    /// `.xml`) e o motor dizem o mesmo sobre quem usa o quê, a busca vai à mão do conjunto pedido, e a build volta ao que
+    /// era. `GDE_POB_DIR=... GDE_POB_BUILD=... cargo test -p gde-pob conjuntos_de_verdade -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "precisa de GDE_POB_DIR e GDE_POB_BUILD"]
+    fn com_o_pob2_de_verdade_conjuntos_de_verdade() {
+        let programa = std::env::var_os("GDE_POB_DIR").expect("GDE_POB_DIR");
+        let caminho = PathBuf::from(std::env::var_os("GDE_POB_BUILD").expect("GDE_POB_BUILD"));
+        let mut engine = Engine::open(Path::new(&programa)).unwrap();
+        let antes = engine.load_build(&caminho).unwrap();
+        let build = BuildSummary::parse(&fs::read_to_string(&caminho).unwrap()).unwrap();
+        let padrao = WeightOptions::default();
+        for group in build.skills.usable() {
+            engine.ensure_weapon_set(None).unwrap();
+            engine.ensure_main(Some(group.index)).unwrap();
+            let sozinho = match engine.trade_query("Weapon 1", None, &[], padrao) {
+                Ok(pesos) => gde_core::pob::weapon_set_of(&pesos.slot).1,
+                Err(_) => continue,
+            };
+            assert_eq!(build.weapon_set(Some(group.index)), sozinho, "{}: o conjunto das contas", group.name());
+            for set in build.weapon_sets() {
+                let inicio = std::time::Instant::now();
+                let outcome = engine.ensure_weapon_set(Some(set));
+                let trocar = inicio.elapsed().as_secs_f64();
+                assert_eq!(outcome.is_ok(), group.uses_set(set), "{} no {set}: {outcome:?}", group.name());
+                if outcome.is_err() {
+                    println!("{} no conjunto {set}: não usa ({trocar:.2} s)", group.name());
+                    continue;
+                }
+                let slot = gde_core::pob::slot_in_set("Weapon 1", set);
+                let inicio = std::time::Instant::now();
+                let dps = engine.summary().unwrap().player("CombinedDPS");
+                match engine.trade_query("Weapon 1", None, &[], padrao) {
+                    Ok(pesos) => {
+                        assert_eq!(pesos.slot, slot);
+                        // O PoB2 junta a base ao nome ("Dusk Stinger, Phantom Kris").
+                        let (item, gravado) = (pesos.item.as_ref().unwrap(), build.item(&slot).unwrap());
+                        assert!(item.name.starts_with(&gravado.name), "{slot}: {} e {}", item.name, gravado.name);
+                        println!(
+                            "{} no conjunto {set}: {slot} ({}), {} modificadores, DPS {dps:?}, troca {trocar:.2} s, pesos {:.2} s",
+                            group.name(),
+                            pesos.category,
+                            pesos.mods.len(),
+                            inicio.elapsed().as_secs_f64()
+                        );
+                    }
+                    Err(falha) => println!("{} no conjunto {set}: {:?}", group.name(), falha.code),
+                }
+            }
+        }
+        engine.ensure_weapon_set(None).unwrap();
+        engine.ensure_main(None).unwrap();
+        assert_eq!(engine.summary().unwrap(), antes, "a build volta ao que era");
+    }
+
     /// Uma build com quatro grupos de gemas: o PoB2 gravou o segundo como principal.
     pub(crate) const BUILD_HABILIDADES: &str = r#"<PathOfBuilding2><Build level="96" className="Druid" ascendClassName="Oracle"
         mainSocketGroup="2"><PlayerStat stat="Life" value="1000"/></Build>
@@ -1028,6 +1114,47 @@ pub(crate) mod tests {
         assert_eq!(swap.item.as_ref().map(|i| i.name.as_str()), Some("Maça Velha"), "a arma que está na mão");
         assert!(!swap.temporary);
         assert_eq!(engine.trade_query("Weapon 1", Some(maca), &[], padrao).unwrap().slot, "Weapon 1 Swap");
+    }
+
+    /// O conjunto de armas que o jogador escolhe na busca: o motor o abre como o botão da aba Items, busca na mão dele e, no
+    /// pedido seguinte sem conjunto, volta ao da build.
+    #[test]
+    fn a_busca_vai_ao_conjunto_de_armas_escolhido() {
+        let falso = Falso::novo("escolhido");
+        let maca = "Item Class: One Hand Maces\nRarity: Rare\nMaça Teste\nWooden Club\n--------\n+10 to maximum Life\n";
+        let mut engine = Engine::open(&falso.programa()).unwrap();
+        engine.load_build(&falso.build(BUILD)).unwrap();
+        let aberto = |engine: &Engine| engine.lua.load("return build.itemsTab.activeItemSet.useSecondWeaponSet").eval::<bool>().unwrap();
+        let slot = |engine: &mut Engine| {
+            engine.trade_query("Weapon 1", Some(maca), &[], WeightOptions::default()).unwrap().slot
+        };
+        assert_eq!(slot(&mut engine), "Weapon 1");
+        engine.ensure_weapon_set(Some(2)).unwrap();
+        assert!(aberto(&engine), "o segundo aberto, só na memória");
+        assert_eq!(slot(&mut engine), "Weapon 1 Swap");
+        engine.ensure_weapon_set(Some(1)).unwrap();
+        assert_eq!(slot(&mut engine), "Weapon 1");
+        engine.ensure_weapon_set(Some(2)).unwrap();
+        engine.ensure_weapon_set(None).unwrap();
+        assert!(!aberto(&engine), "sem conjunto no pedido, volta o da build");
+        assert_eq!(engine.ensure_weapon_set(Some(4)).unwrap_err().code, Code::InvalidInput);
+
+        // A 0.25.0 guarda o número, e não a marca do segundo.
+        engine.lua.load("build.itemsTab.activeItemSet.weaponSet = 1").exec().unwrap();
+        engine.ensure_weapon_set(Some(2)).unwrap();
+        assert_eq!(engine.lua.load("return build.itemsTab.activeItemSet.weaponSet").eval::<u32>().unwrap(), 2);
+        assert_eq!(slot(&mut engine), "Weapon 1 Swap");
+        // Trocar a habilidade principal volta ao conjunto da build; o pedido abre o dele de novo.
+        engine.ensure_main(Some(1)).unwrap();
+        assert_eq!(engine.weapon_set, None);
+
+        // A habilidade principal só usa o primeiro: o segundo não serve, e a build fica como estava.
+        engine.lua.load("build.calcsTab.mainEnv = { weaponSet = 1 }").exec().unwrap();
+        assert_eq!(engine.ensure_weapon_set(Some(2)).unwrap_err().code, Code::WeaponSetUnused);
+        assert_eq!(engine.lua.load("return build.itemsTab.activeItemSet.weaponSet").eval::<u32>().unwrap(), 1);
+        assert_eq!(slot(&mut engine), "Weapon 1");
+        engine.load_build(&falso.build(BUILD)).unwrap();
+        assert_eq!(engine.weapon_set, None, "a build carregada de novo não lembra do conjunto");
     }
 
     /// Da 0.24.0 em diante, o PoB2 calcula com o conjunto de armas da habilidade principal (`mainEnv.weaponSet`), que

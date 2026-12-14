@@ -59,6 +59,8 @@ pub struct Client {
     build: Option<PathBuf>,
     /// A habilidade principal escolhida no Guia (o grupo de gemas, a partir de 1), que vai junto com a build em cada pedido.
     main: Option<u32>,
+    /// O conjunto de armas escolhido na busca de upgrades.
+    weapon_set: Option<u32>,
     last_use: Instant,
     /// O fim do stderr, guardado entre um processo e outro.
     stderr: Arc<Mutex<VecDeque<String>>>,
@@ -83,6 +85,7 @@ impl Client {
             program: None,
             build: None,
             main: None,
+            weapon_set: None,
             last_use: Instant::now(),
             stderr: Arc::new(Mutex::new(VecDeque::new())),
         }
@@ -144,6 +147,7 @@ impl Client {
             build: self.build.clone(),
             main: self.main,
             slot: slot.map(str::to_owned),
+            weapon_set: self.weapon_set,
         };
         match self.call(call, self.timeouts.light)? {
             Reply::Comparison(comparison) => Ok(comparison),
@@ -172,6 +176,7 @@ impl Client {
             main: self.main,
             weights: weights.to_vec(),
             options,
+            weapon_set: self.weapon_set,
         };
         match self.call(call, self.timeouts.heavy)? {
             Reply::TradeWeights(weights) => Ok(weights),
@@ -187,6 +192,12 @@ impl Client {
 
     pub fn main(&self) -> Option<u32> {
         self.main
+    }
+
+    /// O conjunto de armas (1, 2 ou 3) das comparações e dos pesos; `None`, o que a build trouxe. Como o [`Client::main`],
+    /// vai junto em cada um desses pedidos. O resumo e a lista de habilidades são sempre da build como ela é.
+    pub fn set_weapon_set(&mut self, set: Option<u32>) {
+        self.weapon_set = set;
     }
 
     /// O resumo da build carregada com a habilidade principal em uso (o PoB2 recalcula se ela mudou).

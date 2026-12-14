@@ -32,6 +32,10 @@ pub struct SkillGroup {
     pub supports: u32,
     /// A habilidade vem de um item ou de uma passiva (o PoB2 grava de onde), não de uma gema encaixada.
     pub granted: bool,
+    /// Em que conjuntos de armas o personagem usa o grupo (o primeiro, o segundo e o terceiro). Nenhum marcado é o mesmo
+    /// que todos, como no PoB2.
+    #[serde(default)]
+    pub sets: [bool; 3],
 }
 
 impl SkillGroup {
@@ -44,6 +48,12 @@ impl SkillGroup {
     /// O grupo pode ser o principal: está ligado e tem uma habilidade.
     pub fn usable(&self) -> bool {
         self.enabled && !self.actives.is_empty()
+    }
+
+    /// O grupo é usado com este conjunto de armas (1, 2 ou 3).
+    pub fn uses_set(&self, set: u32) -> bool {
+        let on = |set: usize| self.sets.get(set.wrapping_sub(1)).copied().unwrap_or(false);
+        on(set as usize) || !self.sets.contains(&true)
     }
 }
 
@@ -116,7 +126,20 @@ fn group(node: roxmltree::Node<'_, '_>, index: u32) -> SkillGroup {
         main_active: node.attribute("mainActiveSkill").and_then(number).unwrap_or(1).max(1),
         supports,
         granted: node.attribute("source").is_some_and(|source| !source.trim().is_empty()),
+        sets: weapon_sets(node),
     }
+}
+
+/// Em que conjuntos de armas o grupo é usado: o PoB2 (0.24.0 em diante) grava `set1`, `set2` e `set3`, e o que falta é
+/// ligado. A habilidade que a arma dá só existe no conjunto dela, diga o que disserem os três.
+fn weapon_sets(node: roxmltree::Node<'_, '_>) -> [bool; 3] {
+    let from = node.attribute("source").is_some_and(|source| !source.trim().is_empty());
+    let hand = node.attribute("slot").map(str::trim).filter(|slot| from && super::is_weapon(slot));
+    if let Some(slot) = hand {
+        let set = super::weapon_set_of(slot).1;
+        return [1, 2, 3].map(|n| n == set);
+    }
+    ["set1", "set2", "set3"].map(|name| node.attribute(name).is_none_or(|value| value.trim() != "false"))
 }
 
 /// A gema de suporte: o PoB2 grava o `gemId` (`.../SupportGemPierce`) e o `skillId` (`SupportPiercePlayer`).
@@ -169,6 +192,33 @@ mod tests {
         assert!(!skills.groups[2].enabled && !skills.groups[2].usable(), "desligado no PoB2");
         assert!(skills.groups[3].granted && !skills.groups[3].usable(), "sem gema de habilidade");
         assert_eq!(skills.usable().map(|g| g.index).collect::<Vec<_>>(), [1, 2]);
+    }
+
+    /// O conjunto de armas das contas é o da habilidade principal, como o `GetSocketGroupWeaponSet` do PoB2 escolhe: o
+    /// aberto na aba Items, se ela o usa; senão, o primeiro dela.
+    #[test]
+    fn o_conjunto_de_armas_e_o_da_habilidade_principal() {
+        let xml = r#"<PathOfBuilding2><Build mainSocketGroup="1"/>
+            <Skills activeSkillSet="1"><SkillSet id="1">
+              <Skill enabled="true" set1="false" set2="true" set3="true"><Gem nameSpec="Gas Arrow"/></Skill>
+              <Skill enabled="true" set1="true" set2="true" set3="true"><Gem nameSpec="Spark"/></Skill>
+              <Skill enabled="true" set1="false" set2="false" set3="false"><Gem nameSpec="Arc"/></Skill>
+              <Skill enabled="true" source="Default Attack" slot="Weapon 1 Swap"><Gem nameSpec="Bow Shot"/></Skill>
+              <Skill enabled="true" source="Tree:11312" set1="true" set2="false" set3="false"><Gem nameSpec="Blink"/></Skill>
+              <Skill enabled="false" set1="false" set2="true"><Gem nameSpec="Ice Nova"/></Skill>
+            </SkillSet></Skills>
+            <Items activeItemSet="1"><ItemSet id="1" weaponSet="ABERTO"/></Items></PathOfBuilding2>"#;
+        let abre = |aberto: &str| BuildSummary::parse(&xml.replace("ABERTO", aberto)).unwrap();
+        let build = abre("1");
+        let usa: Vec<Vec<u32>> =
+            build.skills.groups.iter().map(|group| (1..=3).filter(|set| group.uses_set(*set)).collect()).collect();
+        assert_eq!(usa, [vec![2, 3], vec![1, 2, 3], vec![1, 2, 3], vec![2], vec![1], vec![2, 3]]);
+        let conjuntos = |build: &BuildSummary| [None, Some(1), Some(2), Some(4), Some(5)].map(|main| build.weapon_set(main));
+        assert_eq!(conjuntos(&build), [2, 2, 1, 2, 1], "com o primeiro aberto no PoB2");
+        assert_eq!(conjuntos(&abre("2")), [2, 2, 2, 2, 1], "com o segundo");
+        assert_eq!(build.weapon_set(Some(6)), 2, "o grupo desligado não é o principal: vale o da build");
+        assert_eq!(build.weapon_set(Some(40)), 2, "nem o que a build não tem");
+        assert_eq!(build.main_group(None).map(|group| group.name()), Some("Gas Arrow"));
     }
 
     #[test]

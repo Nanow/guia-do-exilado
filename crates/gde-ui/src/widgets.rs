@@ -588,6 +588,8 @@ pub enum Icon {
     Folder,
     Eye,
     EyeOff,
+    /// O que o item não pode ter.
+    Ban,
 }
 
 const GEAR: &[u8] = include_bytes!("../../../assets/icones/ui/engrenagem.svg");
@@ -657,10 +659,11 @@ const LAYERS: &[u8] = include_bytes!("../../../assets/icones/ui/camadas.svg");
 const FOLDER: &[u8] = include_bytes!("../../../assets/icones/ui/pasta.svg");
 const EYE: &[u8] = include_bytes!("../../../assets/icones/ui/olho.svg");
 const EYE_OFF: &[u8] = include_bytes!("../../../assets/icones/ui/olho-fechado.svg");
+const BAN: &[u8] = include_bytes!("../../../assets/icones/ui/proibir.svg");
 
 impl Icon {
     /// Todos, para o teste do recorte conseguir percorrê-los.
-    pub const ALL: [Self; 67] = [
+    pub const ALL: [Self; 68] = [
         Self::Gear, Self::Reset, Self::Plus, Self::Minus, Self::Minimize, Self::Maximize, Self::Restore, Self::Hide,
         Self::ChevronLeft, Self::ChevronRight, Self::Timer, Self::Map, Self::Pin, Self::Bag,
         Self::Skull, Self::Route, Self::Diamond, Self::Grip, Self::Globe, Self::Window, Self::Info,
@@ -670,7 +673,7 @@ impl Icon {
         Self::Heart, Self::Gem, Self::Compass, Self::ChevronDown, Self::ChevronUp, Self::Danger,
         Self::StarFull, Self::Bookmark, Self::Drop, Self::Spark, Self::Flame, Self::Bolt, Self::Steps,
         Self::Copy, Self::Edit, Self::Trash, Self::Library, Self::Sliders, Self::Download, Self::Upload,
-        Self::Code, Self::Layers, Self::Folder, Self::Eye, Self::EyeOff, Self::Clock,
+        Self::Code, Self::Layers, Self::Folder, Self::Eye, Self::EyeOff, Self::Clock, Self::Ban,
     ];
 
     /// O arquivo do ícone, embutido no executável.
@@ -743,6 +746,7 @@ impl Icon {
             Self::Folder => FOLDER,
             Self::Eye => EYE,
             Self::EyeOff => EYE_OFF,
+            Self::Ban => BAN,
         }
     }
 }

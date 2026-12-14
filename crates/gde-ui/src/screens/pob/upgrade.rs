@@ -8,10 +8,12 @@
 //! Quem roda a busca é o [`crate::upgrade_search`], numa thread que o app abre com o [`Action::Start`]; a tela só lê o
 //! progresso a cada pulso.
 //!
-//! O que o item precisa ter (os modificadores que o jogador exige, por slot) é desenhado pelo [`super::wanted`].
+//! O que o item precisa ter e o que não pode ter (por slot) é desenhado pelo [`super::wanted`]. Nas armas, a busca é no
+//! conjunto de armas escolhido na coluna dos slots (os botões I e II, como os da aba Items do PoB2); de fábrica, o das
+//! contas do PoB2, que é o da habilidade principal.
 //!
-//! Fica para depois (o canvas tem): "Outra conta do PoB2" (somar contas além do DPS e do EHP), proibir um modificador e
-//! "Avaliar uma busca sua" (um link do site).
+//! Fica para depois (o canvas tem): "Outra conta do PoB2" (somar contas além do DPS e do EHP) e "Avaliar uma busca sua"
+//! (um link do site).
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -22,16 +24,18 @@ use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
 
 use gde_core::config::{AppConfig, GameNames, Listing, WantedMod};
 use gde_core::data::GameData;
+use gde_core::pob::skills::SkillGroup;
 use gde_core::pob::{self, BuildSummary};
 use gde_core::pob::trade::{ListingPrice, StatWeight, WeightOptions, DEFAULT_STAT_WEIGHTS};
 use gde_core::pob::upgrade::{
     self as pob_upgrade, counts, menu_slot, price_text, slot_of_class, sort_candidates, Candidate, ItemHead, PriceUnit, Side, Sort,
     UpgradeFilters, ANON_MODS, DEFAULT_PAGES, DEFAULT_SLOT, MAX_PAGES, SLOTS,
 };
-use gde_core::pob::wanted::{Relax, SlotMod, Want};
+use gde_core::pob::wanted::{Asked, Relax, SlotMod};
 use gde_core::price::check::{on_site, search_url, trade_url, Presence};
 use gde_core::{Dictionary, UiLang};
 
+use super::compare::{set_numerals, skill_name};
 use super::look;
 use super::wanted::{self, SlotWants};
 use crate::comparator;
@@ -77,6 +81,10 @@ impl<T> std::fmt::Display for Choice<T> {
 pub enum Message {
     /// O slot escolhido na grade (o nome do PoB2).
     Slot(String),
+    /// O conjunto de armas (1, 2 ou 3).
+    WeaponSet(u32),
+    /// Abre a lista das habilidades, na faixa da build.
+    PickSkill,
     Listing(Choice<Listing>),
     MaxPrice(String),
     Unit(Choice<PriceUnit>),
@@ -93,12 +101,19 @@ pub enum Message {
     WantNone,
     /// Todos, ou pelo menos tantos.
     AtLeast(Choice<Option<u32>>),
+    /// Quantos encaixes de runa vazios (0: tanto faz).
+    Sockets(u32),
+    /// Proíbe este modificador, ou deixa de proibir.
+    Block(&'static SlotMod),
     /// Ninguém vende: afrouxa isto e busca de novo.
     Relax(Relax),
     Advanced,
     Weight(usize, f64),
     ResetWeights,
     Wearable(bool),
+    NoMirrored(bool),
+    /// Os modificadores de corrupção também ganham peso.
+    Corrupted(bool),
     ClearItem,
     Start,
     Stop,
@@ -119,13 +134,14 @@ pub enum Message {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Ask {
     pub slot: String,
+    /// O conjunto de armas da busca (`None` fora das armas: o das contas do PoB2).
+    pub weapon_set: Option<u32>,
     pub item: Option<String>,
     pub weights: Vec<StatWeight>,
     pub options: WeightOptions,
     pub filters: UpgradeFilters,
-    /// O que o item precisa ter, e quantos bastam (`None`: todos).
-    pub wanted: Vec<Want>,
-    pub at_least: Option<usize>,
+    /// O que o item precisa ter e o que não pode ter.
+    pub asked: Asked,
     /// Só o que a build consegue usar (o filtro de requisitos com os atributos da build).
     pub wearable: bool,
 }
@@ -144,6 +160,17 @@ pub enum Action {
     /// Leva o item à subaba Comparar.
     Compare(String),
     Copy(String),
+    /// Abre a lista das habilidades, na faixa da build.
+    PickSkill,
+}
+
+/// A build escolhida na subaba Comparar, como a busca a usa.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Build<'a> {
+    /// O resumo da build salva: os itens de cada slot e as habilidades (`None`: nenhuma build).
+    pub summary: Option<&'a BuildSummary>,
+    /// A habilidade principal escolhida no Guia (`None`: a do PoB2).
+    pub main: Option<u32>,
 }
 
 /// O que a coluna da direita mostra nos filtros.
@@ -166,8 +193,10 @@ impl Panel {
 
 #[derive(Debug)]
 pub struct State {
-    /// O slot escolhido (o nome do PoB2: `Helmet`, `Ring 1`).
+    /// O slot escolhido (o nome do PoB2 sem o conjunto de armas: `Helmet`, `Ring 1`, `Weapon 1`).
     slot: String,
+    /// O conjunto de armas escolhido nos botões da coluna dos slots; `None`, o das contas do PoB2.
+    weapon_set: Option<u32>,
     /// O item copiado no jogo (pelo popup), que fica no slot durante a conta dos pesos.
     item: Option<String>,
     item_name: Option<String>,
@@ -183,6 +212,8 @@ pub struct State {
     mod_search: String,
     weights: Vec<StatWeight>,
     wearable: bool,
+    no_mirrored: bool,
+    options: WeightOptions,
     running: Option<Arc<Shared>>,
     progress: Progress,
     result: Option<Result<Found, SearchProblem>>,
@@ -197,6 +228,7 @@ impl Default for State {
     fn default() -> Self {
         Self {
             slot: DEFAULT_SLOT.to_owned(),
+            weapon_set: None,
             item: None,
             item_name: None,
             item_class: None,
@@ -209,6 +241,8 @@ impl Default for State {
             mod_search: String::new(),
             weights: StatWeight::defaults(),
             wearable: true,
+            no_mirrored: false,
+            options: WeightOptions::default(),
             running: None,
             progress: Progress::default(),
             result: None,
@@ -228,18 +262,26 @@ pub struct Scene<'a> {
     pub pace: Pace,
     pub config: &'a AppConfig,
     /// O nome da build escolhida na subaba Comparar (`None`: nenhuma).
-    pub build: Option<String>,
-    /// O resumo da build escolhida: os itens de cada slot, para a grade.
-    pub summary: Option<&'a BuildSummary>,
+    pub name: Option<String>,
+    /// A build escolhida: os itens de cada slot, para a grade, e a habilidade principal.
+    pub build: Build<'a>,
     /// Os dados do jogo: as figuras dos itens e das moedas.
     pub data: &'a GameData,
 }
 
 impl State {
-    /// Abre a busca para este slot (do "Buscar upgrade para…" da subaba Comparar). A arma do segundo conjunto vira a do
-    /// primeiro no menu: o motor escolhe o conjunto em uso.
+    /// Abre a busca para este slot (do "Buscar upgrade para…" da subaba Comparar). A arma leva junto o conjunto dela
+    /// (`Weapon 1 Swap`: o segundo).
     pub fn pick_slot(&mut self, slot: &str) {
-        menu_slot(slot).clone_into(&mut self.slot);
+        if pob::is_weapon(slot) {
+            self.weapon_set = Some(pob::weapon_set_of(slot).1);
+        }
+        self.open_slot(menu_slot(slot));
+    }
+
+    /// O slot escolhido na coluna: o conjunto de armas continua o mesmo.
+    fn open_slot(&mut self, slot: &str) {
+        slot.clone_into(&mut self.slot);
         self.clear_item();
         self.mod_search.clear();
         self.editing = true;
@@ -266,6 +308,35 @@ impl State {
         self.item_class = Some(class.to_owned());
         self.mod_search.clear();
         self.editing = true;
+    }
+
+    /// A build ou a habilidade principal mudou na faixa. Outra build começa no conjunto de armas das contas dela; com a
+    /// mesma, o conjunto escolhido fica enquanto a habilidade nova o usa.
+    pub fn skill_changed(&mut self, build: Build<'_>, same_build: bool) {
+        let set = self.set(build);
+        let uses = build.skill().is_none_or(|skill| skill.uses_set(set));
+        if !same_build || !uses {
+            self.weapon_set = None;
+        }
+    }
+
+    /// O conjunto de armas da coluna dos slots e da busca: o escolhido, se a build o tem; senão, o das contas do PoB2.
+    fn set(&self, build: Build<'_>) -> u32 {
+        let Some(summary) = build.summary else { return self.weapon_set.unwrap_or(1) };
+        let chosen = self.weapon_set.filter(|set| summary.weapon_sets().contains(set));
+        chosen.unwrap_or_else(|| summary.weapon_set(build.main))
+    }
+
+    /// O slot escolhido com o nome inteiro do PoB2, o conjunto de armas junto (`Weapon 1 Swap`).
+    fn full_slot(&self, build: Build<'_>) -> String {
+        pob::slot_in_set(&self.slot, self.set(build))
+    }
+
+    /// Arma de um conjunto que a habilidade principal não usa: trocá-la não muda o DPS, e não há o que buscar. Devolve a
+    /// habilidade.
+    fn unused_set<'a>(&self, build: Build<'a>) -> Option<&'a SkillGroup> {
+        let set = self.set(build);
+        build.skill().filter(|skill| pob::is_weapon(&self.slot) && !skill.uses_set(set))
     }
 
     pub fn running(&self) -> bool {
@@ -297,13 +368,19 @@ impl State {
             found
         }));
         // O motor pode ter levado o item copiado para a outra mão (o cetro na mão do cetro): o menu acompanha.
-        if let Some(Ok(found)) = &self.result {
-            let slot = menu_slot(&found.weights.slot);
-            if SLOTS.contains(&slot) {
-                slot.clone_into(&mut self.slot);
+        self.follow_found();
+        self.editing = !matches!(self.result, Some(Ok(_)));
+    }
+
+    /// O slot e o conjunto de armas da busca feita, que podem não ser mais os escolhidos na coluna.
+    fn follow_found(&mut self) {
+        let Some(slot) = self.found().map(|found| found.weights.slot.clone()) else { return };
+        if SLOTS.contains(&menu_slot(&slot)) {
+            menu_slot(&slot).clone_into(&mut self.slot);
+            if pob::is_weapon(&slot) {
+                self.weapon_set = Some(pob::weapon_set_of(&slot).1);
             }
         }
-        self.editing = !matches!(self.result, Some(Ok(_)));
     }
 
     /// Uma frase curta embaixo do cabeçalho dos resultados (item copiado, busca do anúncio que não abriu).
@@ -319,14 +396,13 @@ impl State {
         self.found()?.candidates.get(index)
     }
 
-    /// O que o jogador exige do item do slot escolhido.
-    fn wants<'a>(&'a self, config: &AppConfig, build: Option<&'a BuildSummary>) -> SlotWants<'a> {
-        SlotWants::read(&self.slot, self.item_class.as_deref(), build, &config.pob)
+    /// O que o jogador exige e proíbe no item do slot escolhido.
+    fn wants<'a>(&self, config: &AppConfig, build: Build<'a>) -> SlotWants<'a> {
+        SlotWants::read(self.full_slot(build), self.item_class.as_deref(), build.summary, &config.pob)
     }
 
     /// O pedido da busca, com os filtros da tela e o que o slot exige.
-    fn ask(&self, config: &AppConfig, build: Option<&BuildSummary>) -> Box<Ask> {
-        let SlotWants { wants, at_least, .. } = self.wants(config, build);
+    fn ask(&self, config: &AppConfig, build: Build<'_>) -> Box<Ask> {
         let filters = UpgradeFilters {
             listing: self.listing.unwrap_or(config.price.listing),
             max_price: parse_price(&self.max_price),
@@ -334,36 +410,48 @@ impl State {
             pages: self.pages,
             ..UpgradeFilters::default()
         };
+        // Sem o resumo da build, só o conjunto que o jogador escolheu: o das contas, o motor sabe.
+        let set = self.weapon_set.or(build.summary.is_some().then(|| self.set(build)));
         Box::new(Ask {
             slot: self.slot.clone(),
+            weapon_set: set.filter(|_| pob::is_weapon(&self.slot)),
             item: self.item.clone(),
             weights: StatWeight::sanitize(&self.weights),
-            options: WeightOptions::default(),
+            options: self.options,
             filters,
-            wanted: wants,
-            at_least,
+            asked: Asked { no_mirrored: self.no_mirrored, ..self.wants(config, build).asked() },
             wearable: self.wearable,
         })
     }
 
-    /// Uma mudança no que o item do slot precisa ter. O que é exigido fica na config, por slot, e vale para todas as
-    /// builds.
-    fn want(&self, change: Message, config: &mut AppConfig, build: Option<&BuildSummary>) -> Action {
+    /// Uma mudança no que o item do slot precisa ter ou não pode ter. A escolha fica na config, por slot, e vale para
+    /// todas as builds. O mesmo modificador não é exigido e proibido: um desfaz o outro.
+    fn want(&self, change: Message, config: &mut AppConfig, build: Build<'_>) -> Action {
         let now = self.wants(config, build);
-        let full = now.full();
+        let (full, blocked_full) = (now.full(), now.blocked_full());
         let (first, keep) = match &change {
             Message::Want(spec) => (spec.first(now.worn_value(spec)), Vec::new()),
             Message::WantAll => (0.0, now.to_keep()),
             _ => (0.0, Vec::new()),
         };
-        config.pob.edit_wanted(&self.slot, |slot| match change {
+        config.pob.edit_wanted(&self.full_slot(build), |slot| match change {
             Message::Want(spec) => {
                 let before = slot.mods.len();
                 slot.mods.retain(|wanted| wanted.key != spec.key);
                 if slot.mods.len() == before && !full {
+                    slot.blocked.retain(|key| *key != spec.key);
                     slot.mods.push(WantedMod { key: spec.key.clone(), min: first });
                 }
             }
+            Message::Block(spec) => {
+                let before = slot.blocked.len();
+                slot.blocked.retain(|key| *key != spec.key);
+                if slot.blocked.len() == before && !blocked_full {
+                    slot.mods.retain(|wanted| wanted.key != spec.key);
+                    slot.blocked.push(spec.key.clone());
+                }
+            }
+            Message::Sockets(n) | Message::Relax(Relax::Sockets(n)) => slot.sockets = Some(n),
             Message::WantMin(spec, min) => {
                 if let Some(wanted) = slot.mods.iter_mut().find(|wanted| wanted.key == spec.key) {
                     wanted.min = min;
@@ -372,7 +460,10 @@ impl State {
             Message::WantAll => {
                 slot.mods.extend(keep.into_iter().map(|want| WantedMod { key: want.spec.key.clone(), min: want.min }));
             }
-            Message::WantNone => slot.mods.clear(),
+            Message::WantNone => {
+                slot.mods.clear();
+                slot.blocked.clear();
+            }
             Message::AtLeast(choice) => slot.at_least = choice.value,
             Message::Relax(Relax::AtLeast(n)) => slot.at_least = u32::try_from(n).ok(),
             Message::Relax(Relax::Lower(want)) => {
@@ -381,14 +472,24 @@ impl State {
                 }
             }
             Message::Relax(Relax::Drop(spec)) => slot.mods.retain(|wanted| wanted.key != spec.key),
+            Message::Relax(Relax::Allow(spec)) => slot.blocked.retain(|key| *key != spec.key),
             _ => {}
         });
         Action::SaveConfig
     }
 
-    pub fn update(&mut self, message: Message, config: &mut AppConfig, build: Option<&BuildSummary>) -> Action {
+    pub fn update(&mut self, message: Message, config: &mut AppConfig, build: Build<'_>) -> Action {
         match message {
-            Message::Slot(slot) => self.pick_slot(&slot),
+            Message::Slot(slot) => self.open_slot(&slot),
+            Message::WeaponSet(set) => {
+                self.weapon_set = Some(set);
+                // Com uma arma escolhida, a busca passa a ser de outro item: volta aos filtros.
+                if pob::is_weapon(&self.slot) {
+                    self.mod_search.clear();
+                    self.editing = true;
+                }
+            }
+            Message::PickSkill => return Action::PickSkill,
             Message::Listing(choice) => self.listing = Some(choice.value),
             Message::MaxPrice(value) => self.max_price = value.chars().filter(|c| c.is_ascii_digit() || matches!(c, ',' | '.')).take(8).collect(),
             Message::Unit(choice) => self.unit = choice.value,
@@ -406,15 +507,14 @@ impl State {
             | Message::WantMin(..)
             | Message::WantAll
             | Message::WantNone
+            | Message::Sockets(_)
+            | Message::Block(_)
             | Message::AtLeast(_) => return self.want(message, config, build),
             Message::Relax(_) => {
                 if self.running.is_some() {
                     return Action::None;
                 }
-                // O slot da busca feita, que pode não ser mais o escolhido na lista.
-                if let Some(slot) = self.found().map(|found| menu_slot(&found.weights.slot)).filter(|slot| SLOTS.contains(slot)) {
-                    self.slot = slot.to_owned();
-                }
+                self.follow_found();
                 self.want(message, config, build);
                 return Action::Relaxed(self.ask(config, build));
             }
@@ -424,11 +524,16 @@ impl State {
                     weight.weight = (value.clamp(0.0, 1.0) * 100.0).round() / 100.0;
                 }
             }
-            Message::ResetWeights => self.weights = StatWeight::defaults(),
+            Message::ResetWeights => {
+                self.weights = StatWeight::defaults();
+                self.options = WeightOptions::default();
+            }
             Message::Wearable(on) => self.wearable = on,
+            Message::NoMirrored(on) => self.no_mirrored = on,
+            Message::Corrupted(on) => self.options.include_corrupted = on,
             Message::ClearItem => self.clear_item(),
             Message::Start => {
-                if self.running.is_some() {
+                if self.running.is_some() || self.unused_set(build).is_some() {
                     return Action::None;
                 }
                 return Action::Start(self.ask(config, build));
@@ -513,15 +618,18 @@ impl State {
     fn slots_column<'a>(&'a self, scene: &Scene<'a>, narrow: bool) -> Element<'a, Message> {
         let (theme, dict, config, data) = (scene.theme, scene.dict, scene.config, scene.data);
         let game = config.ui.game_names;
-        let mut list = Column::new().spacing(theme.px(6.0));
+        let summary = scene.build.summary;
+        let set = self.set(scene.build);
+        let mut list = Column::new().spacing(theme.px(6.0)).push(summary.map(|summary| set_line(theme, dict, summary, set)));
         let mut wanting = false;
         for slot in SLOTS {
-            let pictures = (scene.summary, data);
+            let pictures = (summary, data);
             let on = self.slot == slot;
             let class = self.item_class.as_deref().filter(|_| on);
-            let wants = wanted::count(slot, class, scene.summary, &config.pob);
+            let full = pob::slot_in_set(slot, set);
+            let wants = wanted::count(&full, class, summary, &config.pob);
             wanting |= wants > 0;
-            list = list.push(slot_line(theme, dict, game, slot, on, pictures, wants, narrow));
+            list = list.push(slot_line(theme, dict, game, (slot, &full), on, pictures, wants, narrow));
         }
         let foot = match self.found() {
             Some(found) if narrow => self.search_summary(theme, dict, config, found),
@@ -545,11 +653,15 @@ impl State {
             summary.push(dict.tp("pob.trade.res.upTo", &[("price", &price_text(&price, lang))]));
         }
         summary.push(plural(dict, "pob.trade.res.pages", usize::from(found.pages)));
-        let required = wanted::summary(dict, config.ui.game_names, &found.asked);
+        if found.asked.no_mirrored {
+            summary.push(dict.t("pob.trade.adv.open.noMirrored"));
+        }
+        let asked = wanted::summary(dict, config.ui.game_names, &found.asked);
+        let lines = std::iter::once(summary.join(" · ")).chain(asked);
+        let lines = Column::with_children(lines.map(|line| look::say(theme, line, Fs::Xs, tk::MUTED).into()));
         Column::new()
             .spacing(theme.px(8.0))
-            .push(look::say(theme, summary.join(" · "), Fs::Xs, tk::MUTED))
-            .push(required.map(|line| look::say(theme, line, Fs::Xs, tk::MUTED)))
+            .push(lines.spacing(theme.px(4.0)))
             .push(widgets::small_action_btn(theme, Icon::Sliders, dict.t("pob.trade.res.change"), Message::Edit))
             .into()
     }
@@ -576,7 +688,7 @@ impl State {
             config.price.league.clone()
         };
 
-        let intro = dict.tp("pob.trade.intro", &[("build", scene.build.as_deref().unwrap_or("—"))]);
+        let intro = dict.tp("pob.trade.intro", &[("build", scene.name.as_deref().unwrap_or("—"))]);
         let mut body = Column::new().spacing(theme.px(18.0)).push(look::say(theme, intro, Fs::Md, tk::TEXT_2));
         if let Some(name) = &self.item_name {
             body = body.push(
@@ -587,6 +699,13 @@ impl State {
                 .spacing(theme.px(10.0))
                 .align_y(Alignment::Center),
             );
+        }
+
+        let unused = self.unused_set(scene.build).zip(scene.build.summary);
+        if let Some((skill, summary)) = unused {
+            let name = skill_name(scene.data, game, dict, skill.name(), skill.index);
+            let sets = set_numerals(summary, skill).join(", ");
+            body = body.push(unused_note(theme, dict, self.set(scene.build), &name, &sets));
         }
 
         let price = row![
@@ -625,7 +744,7 @@ impl State {
             ]
             .spacing(theme.px(10.0)),
         );
-        let wants = self.wants(config, scene.summary);
+        let wants = self.wants(config, scene.build);
         body = body
             .push(wanted::section(theme, dict, game, &wants, self.panel == Panel::Mods && self.running.is_none()))
             .push(look::say(theme, dict.tp("pob.trade.league.line", &[("league", &league)]), Fs::Sm, tk::MUTED));
@@ -644,7 +763,7 @@ impl State {
             dict.tp("pob.trade.searchFor", &[("slot", &pob::slot_name(&self.slot, game))])
         };
         let mut go = widgets::btn(theme, label, Message::Start, true);
-        if busy {
+        if busy || unused.is_some() {
             go = go.on_press_maybe(None);
         }
         let mut foot = Row::new()
@@ -662,7 +781,7 @@ impl State {
     /// (quando abertos) ou o passo a passo.
     fn side_column<'a>(&'a self, scene: &Scene<'a>) -> Element<'a, Message> {
         let (theme, dict, pace) = (scene.theme, scene.dict, scene.pace);
-        let wants = self.wants(scene.config, scene.summary);
+        let wants = self.wants(scene.config, scene.build);
         let steps = look::column_title(theme, &dict.t("pob.trade.steps.title"));
         if self.running.is_some() {
             return look::lit_frame(theme, steps, look::scroll(theme, self.progress_view(theme, dict)), None);
@@ -679,7 +798,7 @@ impl State {
             .align_y(Alignment::Center);
             return look::lit_frame(theme, head, look::scroll(theme, self.advanced_view(theme, dict, pace)), None);
         }
-        look::frame(theme, steps, look::scroll(theme, self.steps_view(theme, dict, wants.wants.len())), None)
+        look::frame(theme, steps, look::scroll(theme, self.steps_view(theme, dict, &wants)), None)
     }
 
     /// O que os filtros avançados abertos ao lado pedem, numa linha: "DPS 1,00 · EHP 0,50 · só o que a build consegue
@@ -691,8 +810,14 @@ impl State {
             .iter()
             .map(|weight| format!("{} {}", weight_label(dict, &weight.stat, true), number(weight.weight, 2, lang)))
             .collect();
-        if self.wearable {
-            parts.push(dict.t("pob.trade.adv.open.wearable"));
+        for (on, key) in [
+            (self.wearable, "pob.trade.adv.open.wearable"),
+            (self.no_mirrored, "pob.trade.adv.open.noMirrored"),
+            (!self.options.include_corrupted, "pob.trade.adv.open.noCorrupted"),
+        ] {
+            if on {
+                parts.push(dict.t(key));
+            }
         }
         parts.join(" · ")
     }
@@ -728,7 +853,14 @@ impl State {
             );
         }
         let step = number(WEIGHT_STEP, 2, lang);
-        weights = weights.push(muted(theme, dict.tp("pob.trade.adv.weights.d", &[("step", &step)])));
+        weights = weights.push(muted(theme, dict.tp("pob.trade.adv.weights.d", &[("step", &step)]))).push(widgets::switch_row(
+            theme,
+            pace,
+            dict.t("pob.trade.corrupted"),
+            Some(dict.t("pob.trade.corrupted.d")),
+            self.options.include_corrupted,
+            Message::Corrupted,
+        ));
         let options = column![
             card_head(theme, Icon::Shield, dict.t("pob.trade.adv.optionsTitle"), None),
             widgets::switch_row(
@@ -739,18 +871,29 @@ impl State {
                 self.wearable,
                 Message::Wearable
             ),
+            widgets::switch_row(
+                theme,
+                pace,
+                dict.t("pob.trade.noMirrored"),
+                Some(dict.t("pob.trade.noMirrored.d")),
+                self.no_mirrored,
+                Message::NoMirrored
+            ),
             muted(theme, dict.tp("pob.trade.anon.n", &[("n", &ANON_MODS.to_string())])),
         ]
         .spacing(theme.px(10.0));
         column![weights, widgets::hairline(tk::LINE), options].spacing(theme.px(18.0)).into()
     }
 
-    /// Antes de buscar: os quatro passos da busca. `wants` é quantos modificadores o jogador exige no slot.
-    fn steps_view<'a>(&self, theme: Theme, dict: Dictionary, wants: usize) -> Element<'a, Message> {
+    /// Antes de buscar: os quatro passos da busca, com o que o jogador exige e proíbe no slot.
+    fn steps_view<'a>(&self, theme: Theme, dict: Dictionary, slot: &SlotWants<'_>) -> Element<'a, Message> {
         let listings = usize::from(self.pages.clamp(1, MAX_PAGES)) * pob_upgrade::PAGE_SIZE;
         let mut search = dict.tp("pob.trade.step.search.d", &[("n", &ANON_MODS.to_string())]);
-        if wants > 0 {
-            search = format!("{search}, {}", plural(dict, "pob.want.step", wants));
+        if !slot.wants.is_empty() {
+            search = format!("{search}, {}", plural(dict, "pob.want.step", slot.wants.len()));
+        }
+        if !slot.blocked.is_empty() {
+            search = format!("{search}, {}", dict.t("pob.want.step.blocked"));
         }
         let steps = [
             (dict.t("pob.trade.step.weights"), dict.t("pob.trade.step.weights.d")),
@@ -882,6 +1025,9 @@ impl State {
         for warning in warnings(dict, game, found) {
             page = page.push(look::say(theme, warning, Fs::Sm, tk::WARN));
         }
+        for line in wanted::dropped(dict, found) {
+            page = page.push(look::say(theme, line, Fs::Sm, tk::MUTED));
+        }
         if let Some(notice) = &self.notice {
             page = page.push(look::say(theme, notice.clone(), Fs::Sm, tk::OK));
         }
@@ -895,7 +1041,7 @@ impl State {
         for (index, candidate) in found.candidates.iter().take(shown).enumerate() {
             let coin = coin_of(found, &data.icons, candidate);
             let art = listing_art(data, &candidate.listing.item_text);
-            let has = wanted::has_line(theme, dict, game, &found.asked, &candidate.listing.item_text);
+            let has = wanted::has_line(theme, dict, game, &found.asked, &candidate.listing);
             list = list.push(list_item(theme, dict, lang, candidate, (art, coin), has, index, index == self.selected));
         }
         if shown < found.candidates.len() {
@@ -958,8 +1104,8 @@ impl State {
         let selected = self.selected.min(found.candidates.len() - 1);
         let chosen = &found.candidates[selected];
         let art = listing_art(data, &chosen.listing.item_text);
-        let worn = scene.summary.and_then(|build| build.item(menu_slot(&found.weights.slot)));
-        let has = wanted::before_after(theme, dict, config.ui.game_names, &found.asked, &chosen.listing.item_text, worn);
+        let worn = scene.build.summary.and_then(|build| build.item(&found.weights.slot));
+        let has = wanted::before_after(theme, dict, config.ui.game_names, &found.asked, &chosen.listing, worn);
         let (body, foot) = detail(theme, dict, (config.ui.game_names, config.ui.lang), chosen, (art, has), selected, self.more);
         look::frame(theme, head, look::scroll(theme, body), Some(foot))
     }
@@ -1029,22 +1175,66 @@ fn labeled<'a>(theme: Theme, label: String, control: Element<'a, Message>, porti
         .into()
 }
 
+impl<'a> Build<'a> {
+    /// A build em uso na subaba Comparar.
+    pub fn of(compare: &'a super::compare::State) -> Self {
+        Self { summary: compare.summary(), main: compare.main_skill() }
+    }
+
+    /// A habilidade principal: a escolhida no Guia ou a que o PoB2 gravou.
+    fn skill(self) -> Option<&'a SkillGroup> {
+        self.summary?.main_group(self.main)
+    }
+}
+
+/// Os botões do conjunto de armas, em cima das duas mãos, como na aba Items do PoB2. O terceiro só aparece na build que o
+/// tem.
+fn set_line<'a>(theme: Theme, dict: Dictionary, build: &BuildSummary, set: u32) -> Element<'a, Message> {
+    let sets = build.weapon_sets();
+    let now = sets.clone().position(|each| each == set);
+    let options = sets.map(|each| (pob::set_numeral(each).to_owned(), Message::WeaponSet(each))).collect();
+    row![
+        look::say(theme, dict.t("pob.trade.set"), Fs::Sm, tk::TEXT_2).wrapping(text::Wrapping::None).width(Length::Fill),
+        widgets::filter_pills(theme, options, now),
+    ]
+    .spacing(theme.px(8.0))
+    .align_y(Alignment::Center)
+    .into()
+}
+
+/// A habilidade principal não usa o conjunto de armas escolhido: por que a busca não sai, e a lista das habilidades a um
+/// toque.
+fn unused_note<'a>(theme: Theme, dict: Dictionary, set: u32, skill: &str, sets: &str) -> Element<'a, Message> {
+    let title = dict.tp("pob.trade.set.unused.in", &[("set", pob::set_numeral(set))]);
+    let why = dict.tp("pob.trade.set.unused.why", &[("skill", skill), ("sets", sets)]);
+    look::inset(
+        theme,
+        column![
+            look::say(theme, title, Fs::Md, tk::WARN),
+            look::say(theme, why, Fs::Sm, tk::TEXT_2),
+            widgets::small_btn(theme, dict.t("pob.trade.set.unused.pick"), Message::PickSkill, false),
+        ]
+        .spacing(theme.px(8.0)),
+    )
+    .into()
+}
+
 /// Um slot da lista: a figura do item que a build usa nele, o nome do slot e o do item na cor da raridade (ou "Slot
-/// vazio") e, na ponta, quantos modificadores o jogador exige nele. `pictures` são o resumo da build e os dados do jogo,
-/// de onde sai a figura.
+/// vazio") e, na ponta, quantas escolhas do jogador valem nele. `slot` é o nome na lista e o inteiro, com o conjunto de
+/// armas; `pictures` são o resumo da build e os dados do jogo, de onde sai a figura.
 #[allow(clippy::too_many_arguments)]
 fn slot_line<'a>(
     theme: Theme,
     dict: Dictionary,
     game: GameNames,
-    slot: &str,
+    (slot, full): (&str, &str),
     on: bool,
     pictures: (Option<&BuildSummary>, &GameData),
     wants: usize,
     narrow: bool,
 ) -> Element<'a, Message> {
     let (summary, data) = pictures;
-    let worn = summary.and_then(|build| build.item(slot));
+    let worn = summary.and_then(|build| build.item(full));
     let icon = worn.and_then(|worn| look::item_icon(data, &worn.name, &worn.base, &worn.rarity));
     let name = worn.map_or_else(
         || dict.t("pob.card.emptySlot"),
@@ -1363,6 +1553,7 @@ mod tests {
     use super::*;
 
     use gde_core::pob::trade::TradeWeights;
+    use gde_core::pob::wanted::{Want, MAX_BLOCKED};
 
     #[test]
     fn o_anuncio_tem_a_figura_do_item() {
@@ -1382,7 +1573,7 @@ mod tests {
         assert_eq!(state.slot, "Ring 1");
         assert_eq!(state.item_name.as_deref(), Some("Gloom Band, Ruby Ring"));
         assert!(state.editing);
-        state.update(Message::ClearItem, &mut AppConfig::default(), None);
+        state.update(Message::ClearItem, &mut AppConfig::default(), Build::default());
         assert_eq!(state.item, None);
     }
 
@@ -1395,7 +1586,7 @@ mod tests {
         state.from_item("Item Class: Foci\nRarity: Rare\nRune Ward\nCrystal Focus\n--------\nx".into(), "Foci");
         assert_eq!(state.slot, "Weapon 2");
         state.pick_slot("Weapon 1 Swap");
-        assert_eq!(state.slot, "Weapon 1", "o segundo conjunto aparece como o primeiro: o motor escolhe o conjunto em uso");
+        assert_eq!((state.slot.as_str(), state.weapon_set), ("Weapon 1", Some(2)), "a arma do Comparar traz o conjunto dela");
 
         // O motor levou o item copiado para a outra mão: o menu acompanha.
         let weights = TradeWeights {
@@ -1423,7 +1614,8 @@ mod tests {
             motor_error: None,
             shrunk: false,
             adjusted: 0,
-            asked: crate::upgrade_search::Asked::default(),
+            asked: Asked::default(),
+            dropped: crate::upgrade_search::Dropped::default(),
             coins: HashMap::new(),
         }));
         assert_eq!(state.slot, "Weapon 2");
@@ -1449,6 +1641,7 @@ mod tests {
             },
             indexed: None,
             weight_sum: None,
+            empty_sockets: 0,
         };
         let weights = TradeWeights {
             slot: "Helmet".into(),
@@ -1476,41 +1669,42 @@ mod tests {
             motor_error: None,
             shrunk: false,
             adjusted: 0,
-            asked: crate::upgrade_search::Asked::default(),
+            asked: Asked::default(),
+            dropped: crate::upgrade_search::Dropped::default(),
             coins: HashMap::new(),
         }));
         let mut config = AppConfig::default();
-        let Action::Open(url) = state.update(Message::BuyFor(0), &mut config, None) else { panic!("abre o anúncio") };
+        let Action::Open(url) = state.update(Message::BuyFor(0), &mut config, Build::default()) else { panic!("abre o anúncio") };
         let id = url
             .strip_prefix("https://www.pathofexile.com/trade2/search/poe2/Fate%20of%20the%20Vaal/")
             .expect("a busca do anúncio, na liga da busca");
         assert!(id.starts_with("H4sI") && id != "Q1", "a busca exata vai no endereço: {id}");
 
         config.ui.game_names = GameNames::Pt;
-        let Action::Open(url) = state.update(Message::BuyFor(0), &mut config, None) else { panic!("abre o anúncio") };
+        let Action::Open(url) = state.update(Message::BuyFor(0), &mut config, Build::default()) else { panic!("abre o anúncio") };
         assert!(url.starts_with("https://br.pathofexile.com/trade2/search/poe2/"), "{url}");
         assert_eq!(
-            state.update(Message::OpenSite, &mut config, None),
+            state.update(Message::OpenSite, &mut config, Build::default()),
             Action::Open("https://br.pathofexile.com/trade2/search/poe2/Fate%20of%20the%20Vaal/Q1".into())
         );
-        assert_eq!(state.update(Message::BuyFor(9), &mut config, None), Action::None, "anúncio que não existe");
+        assert_eq!(state.update(Message::BuyFor(9), &mut config, Build::default()), Action::None, "anúncio que não existe");
     }
 
     #[test]
     fn buscar_leva_os_filtros_da_tela() {
         let mut state = State::default();
         let mut config = AppConfig::default();
-        state.update(Message::MaxPrice("1,5x".into()), &mut config, None);
-        state.update(Message::Pages(9), &mut config, None);
-        state.update(Message::Weight(1, 0.0), &mut config, None);
-        let Action::Start(ask) = state.update(Message::Start, &mut config, None) else { panic!("busca") };
+        state.update(Message::MaxPrice("1,5x".into()), &mut config, Build::default());
+        state.update(Message::Pages(9), &mut config, Build::default());
+        state.update(Message::Weight(1, 0.0), &mut config, Build::default());
+        let Action::Start(ask) = state.update(Message::Start, &mut config, Build::default()) else { panic!("busca") };
         assert_eq!(ask.filters.max_price, Some(1.5));
         assert_eq!(ask.filters.pages, MAX_PAGES);
         assert_eq!(ask.filters.listing, config.price.listing);
         assert_eq!(ask.weights, vec![StatWeight::new("FullDPS", 1.0)], "peso zero sai da conta");
         assert!(ask.wearable);
         state.started(Arc::new(Shared::default()));
-        assert_eq!(state.update(Message::Start, &mut config, None), Action::None, "uma busca por vez");
+        assert_eq!(state.update(Message::Start, &mut config, Build::default()), Action::None, "uma busca por vez");
     }
 
     /// Uma build com botas, para o que o jogador exige partir do item de hoje.
@@ -1525,6 +1719,70 @@ mod tests {
         gde_core::pob::wanted::catalog("Boots", None).iter().find(|spec| spec.key == key).expect("o modificador")
     }
 
+    /// A build com a habilidade principal que o PoB2 gravou.
+    fn com(build: &BuildSummary) -> Build<'_> {
+        Build { summary: Some(build), main: None }
+    }
+
+    /// Duas armas, uma em cada conjunto, com o primeiro aberto no PoB2. A habilidade gravada usa os dois; a segunda, só o
+    /// segundo.
+    fn build_com_dois_conjuntos() -> BuildSummary {
+        BuildSummary::parse(
+            "<PathOfBuilding2><Build className=\"Sorceress\" mainSocketGroup=\"1\"/>
+             <Skills activeSkillSet=\"1\"><SkillSet id=\"1\">
+             <Skill enabled=\"true\" set1=\"true\" set2=\"true\"><Gem nameSpec=\"Spark\"/></Skill>
+             <Skill enabled=\"true\" set1=\"false\" set2=\"true\"><Gem nameSpec=\"Arc\"/></Skill></SkillSet></Skills>
+             <Items activeItemSet=\"1\"><Item id=\"1\">Rarity: RARE\nStorm Song\nAttuned Wand</Item>
+             <Item id=\"2\">Rarity: RARE\nCinder Reach\nVoltaic Staff</Item><ItemSet id=\"1\" weaponSet=\"1\">
+             <Slot name=\"Weapon 1\" itemId=\"1\"/><Slot name=\"Weapon 1 Swap\" itemId=\"2\"/></ItemSet></Items></PathOfBuilding2>",
+        )
+        .expect("a build")
+    }
+
+    #[test]
+    fn o_jogador_escolhe_o_conjunto_de_armas_da_busca() {
+        let build = build_com_dois_conjuntos();
+        let (com_spark, com_arc) = (com(&build), Build { summary: Some(&build), main: Some(2) });
+        let mut state = State::default();
+        let mut config = AppConfig::default();
+        let pedido = |state: &mut State, config: &mut AppConfig, build: Build<'_>| match state.update(Message::Start, config, build) {
+            Action::Start(ask) => Some((ask.slot, ask.weapon_set)),
+            _ => None,
+        };
+        assert_eq!(pedido(&mut state, &mut config, com_spark), Some(("Helmet".into(), None)), "fora das armas, o das contas");
+        state.update(Message::Slot("Weapon 1".into()), &mut config, com_spark);
+        assert_eq!(pedido(&mut state, &mut config, com_spark), Some(("Weapon 1".into(), Some(1))), "o aberto no PoB2");
+        assert_eq!(pedido(&mut state, &mut config, com_arc), Some(("Weapon 1".into(), Some(2))), "o da habilidade principal");
+        assert_eq!(pedido(&mut state, &mut config, Build::default()), Some(("Weapon 1".into(), None)), "sem a build, o motor sabe");
+
+        // O botão II: a arma, a lista de modificadores e as escolhas passam a ser as do segundo.
+        state.update(Message::WeaponSet(2), &mut config, com_spark);
+        assert_eq!(pedido(&mut state, &mut config, com_spark), Some(("Weapon 1".into(), Some(2))));
+        let wants = state.wants(&config, com_spark);
+        assert_eq!(wants.worn.map(|worn| worn.name.as_str()), Some("Cinder Reach"));
+        let spec = wants.list.first().expect("os modificadores do cajado");
+        state.update(Message::Want(spec), &mut config, com_spark);
+        assert_eq!(config.pob.wanted.keys().collect::<Vec<_>>(), ["Weapon 1 Swap"], "cada conjunto com as escolhas dele");
+        state.update(Message::WeaponSet(1), &mut config, com_spark);
+        assert!(state.wants(&config, com_spark).wants.is_empty());
+
+        // A habilidade principal só usa o segundo: com o I escolhido, a busca não sai.
+        assert_eq!(state.unused_set(com_arc).map(|skill| skill.name()), Some("Arc"));
+        assert_eq!(pedido(&mut state, &mut config, com_arc), None);
+        state.update(Message::Slot("Boots".into()), &mut config, com_arc);
+        assert!(state.unused_set(com_arc).is_none(), "as botas não têm conjunto");
+        assert_eq!(state.update(Message::PickSkill, &mut config, com_arc), Action::PickSkill);
+
+        // Trocar a habilidade solta o conjunto que ela não usa, e guarda o que ela usa.
+        state.skill_changed(com_arc, true);
+        assert_eq!(state.weapon_set, None);
+        state.update(Message::WeaponSet(2), &mut config, com_arc);
+        state.skill_changed(com_spark, true);
+        assert_eq!(state.weapon_set, Some(2));
+        state.skill_changed(com_spark, false);
+        assert_eq!(state.weapon_set, None, "outra build começa no conjunto dela");
+    }
+
     const MS: &str = "#% increased movement speed";
     const RARIDADE: &str = "#% increased rarity of items found";
 
@@ -1534,30 +1792,30 @@ mod tests {
         let mut state = State::default();
         let mut config = AppConfig::default();
         let (ms, raridade) = (da_bota(MS), da_bota(RARIDADE));
-        state.update(Message::Slot("Boots".into()), &mut config, Some(&build));
-        assert_eq!(state.update(Message::Want(ms), &mut config, Some(&build)), Action::SaveConfig);
-        state.update(Message::WantMin(ms, 30.0), &mut config, Some(&build));
-        state.update(Message::Want(raridade), &mut config, Some(&build));
-        state.update(Message::AtLeast(Choice::new(String::new(), Some(1))), &mut config, Some(&build));
+        state.update(Message::Slot("Boots".into()), &mut config, com(&build));
+        assert_eq!(state.update(Message::Want(ms), &mut config, com(&build)), Action::SaveConfig);
+        state.update(Message::WantMin(ms, 30.0), &mut config, com(&build));
+        state.update(Message::Want(raridade), &mut config, com(&build));
+        state.update(Message::AtLeast(Choice::new(String::new(), Some(1))), &mut config, com(&build));
 
-        let mut pedido = |state: &mut State, build: Option<&BuildSummary>| {
+        let mut pedido = |state: &mut State, build: Build<'_>| {
             let Action::Start(ask) = state.update(Message::Start, &mut config, build) else { panic!("busca") };
             ask
         };
-        let ask = pedido(&mut state, Some(&build));
-        let exigidos: Vec<(&str, f64)> = ask.wanted.iter().map(|want| (want.spec.key.as_str(), want.min)).collect();
+        let ask = pedido(&mut state, com(&build));
+        let exigidos: Vec<(&str, f64)> = ask.asked.mods.iter().map(|want| (want.spec.key.as_str(), want.min)).collect();
         assert_eq!(exigidos, [(MS, 30.0), (RARIDADE, raridade.first(None))]);
-        assert_eq!(ask.at_least, Some(1));
+        assert_eq!(ask.asked.at_least, Some(1));
         // Vale para qualquer build (ou nenhuma), mas só neste slot.
-        assert_eq!(pedido(&mut state, None).wanted.len(), 2);
+        assert_eq!(pedido(&mut state, Build::default()).asked.mods.len(), 2);
         state.pick_slot("Gloves");
-        assert!(pedido(&mut state, Some(&build)).wanted.is_empty());
+        assert!(pedido(&mut state, com(&build)).asked.mods.is_empty());
 
         // Tocar de novo tira; com um só, "pelo menos" deixa de existir.
         state.pick_slot("Boots");
-        state.update(Message::Want(raridade), &mut config, Some(&build));
+        state.update(Message::Want(raridade), &mut config, com(&build));
         assert_eq!((config.pob.wanted["Boots"].mods.len(), config.pob.wanted["Boots"].at_least), (1, None));
-        state.update(Message::WantNone, &mut config, Some(&build));
+        state.update(Message::WantNone, &mut config, com(&build));
         assert!(config.pob.wanted.is_empty());
     }
 
@@ -1566,11 +1824,11 @@ mod tests {
         let build = build_com_botas();
         let mut state = State::default();
         let mut config = AppConfig::default();
-        state.update(Message::Slot("Boots".into()), &mut config, Some(&build));
-        state.update(Message::Want(da_bota(MS)), &mut config, Some(&build));
+        state.update(Message::Slot("Boots".into()), &mut config, com(&build));
+        state.update(Message::Want(da_bota(MS)), &mut config, com(&build));
         assert_eq!(config.pob.wanted["Boots"].mods[0].min, 25.0, "o tier do item de hoje");
-        state.update(Message::WantMin(da_bota(MS), 35.0), &mut config, Some(&build));
-        state.update(Message::WantAll, &mut config, Some(&build));
+        state.update(Message::WantMin(da_bota(MS), 35.0), &mut config, com(&build));
+        state.update(Message::WantAll, &mut config, com(&build));
         let mods = &config.pob.wanted["Boots"].mods;
         assert_eq!(mods.iter().map(|m| m.key.as_str()).collect::<Vec<_>>(), [MS, "#% to fire resistance"]);
         assert_eq!(mods[0].min, 35.0);
@@ -1580,14 +1838,66 @@ mod tests {
     fn um_slot_exige_ate_dez() {
         let mut state = State::default();
         let mut config = AppConfig::default();
-        state.update(Message::Slot("Boots".into()), &mut config, None);
+        state.update(Message::Slot("Boots".into()), &mut config, Build::default());
         for spec in gde_core::pob::wanted::catalog("Boots", None).iter().take(12) {
-            state.update(Message::Want(spec), &mut config, None);
+            state.update(Message::Want(spec), &mut config, Build::default());
         }
         assert_eq!(config.pob.wanted["Boots"].mods.len(), gde_core::pob::wanted::MAX_WANTED);
         // No limite ainda dá para tirar.
-        state.update(Message::Want(da_bota(MS)), &mut config, None);
+        state.update(Message::Want(da_bota(MS)), &mut config, Build::default());
         assert_eq!(config.pob.wanted["Boots"].mods.len(), gde_core::pob::wanted::MAX_WANTED - 1);
+    }
+
+    /// O que o item não pode ter: proibir desfaz o exigir (e o contrário), até 5 por slot, e o "Limpar" tira tudo.
+    #[test]
+    fn o_que_o_item_nao_pode_ter_vai_para_a_busca_e_desfaz_o_exigido() {
+        let build = build_com_botas();
+        let mut state = State::default();
+        let mut config = AppConfig::default();
+        let (ms, raridade) = (da_bota(MS), da_bota(RARIDADE));
+        state.update(Message::Slot("Boots".into()), &mut config, com(&build));
+        state.update(Message::Want(ms), &mut config, com(&build));
+        assert_eq!(state.update(Message::Block(ms), &mut config, com(&build)), Action::SaveConfig);
+        let guardado = |config: &AppConfig| (config.pob.wanted["Boots"].mods.len(), config.pob.wanted["Boots"].blocked.clone());
+        assert_eq!(guardado(&config), (0, vec![MS.to_owned()]));
+        // O item de hoje tem a velocidade, mas ela foi proibida: "Exigir o que o item já tem" não a traz de volta.
+        state.update(Message::WantAll, &mut config, com(&build));
+        assert_eq!(guardado(&config), (1, vec![MS.to_owned()]));
+        state.update(Message::Want(ms), &mut config, com(&build));
+        assert_eq!(guardado(&config), (2, Vec::new()));
+
+        state.update(Message::Block(raridade), &mut config, com(&build));
+        state.update(Message::Sockets(1), &mut config, com(&build));
+        state.update(Message::NoMirrored(true), &mut config, com(&build));
+        state.update(Message::Corrupted(false), &mut config, com(&build));
+        let Action::Start(ask) = state.update(Message::Start, &mut config, com(&build)) else { panic!("busca") };
+        assert_eq!((ask.asked.blocked.clone(), ask.asked.sockets, ask.asked.no_mirrored), (vec![raridade], 1, true));
+        assert!(!ask.options.include_corrupted);
+        assert_eq!(wanted::count("Boots", None, Some(&build), &config.pob), 4, "dois exigidos, um proibido e os encaixes");
+
+        // As saídas que mexem nos dois.
+        let Action::Relaxed(ask) = state.update(Message::Relax(Relax::Sockets(0)), &mut config, com(&build)) else {
+            panic!("guarda e busca")
+        };
+        assert_eq!((ask.asked.sockets, config.pob.wanted["Boots"].sockets), (0, None));
+        let Action::Relaxed(ask) = state.update(Message::Relax(Relax::Allow(raridade)), &mut config, com(&build)) else {
+            panic!("guarda e busca")
+        };
+        assert!(ask.asked.blocked.is_empty());
+
+        for spec in gde_core::pob::wanted::catalog("Boots", None).iter().take(MAX_BLOCKED + 2) {
+            state.update(Message::Block(spec), &mut config, com(&build));
+        }
+        assert_eq!(config.pob.wanted["Boots"].blocked.len(), MAX_BLOCKED);
+        state.update(Message::WantNone, &mut config, com(&build));
+        assert!(config.pob.wanted.is_empty());
+
+        // O "Voltar ao padrão" dos pesos volta a contar a corrupção; anel não tem encaixe para pedir.
+        state.update(Message::ResetWeights, &mut config, Build::default());
+        state.update(Message::Slot("Ring 1".into()), &mut config, Build::default());
+        state.update(Message::Sockets(1), &mut config, Build::default());
+        let Action::Start(ask) = state.update(Message::Start, &mut config, Build::default()) else { panic!("busca") };
+        assert_eq!((ask.options, ask.asked.sockets), (WeightOptions::default(), 0));
     }
 
     /// A arma que muda de tipo: o que o tipo novo não tem fica guardado, sem entrar na busca nem no número do slot.
@@ -1603,11 +1913,11 @@ mod tests {
             .iter()
             .find(|spec| spec.key == "# to level of all spell skills")
             .expect("o nível das magias");
-        state.update(Message::Want(magias), &mut config, None);
+        state.update(Message::Want(magias), &mut config, Build::default());
         assert_eq!(wanted::count("Weapon 1", Some("Wands"), None, &config.pob), 1);
         copiar(&mut state, "Bows");
-        let Action::Start(ask) = state.update(Message::Start, &mut config, None) else { panic!("busca") };
-        assert!(ask.wanted.is_empty());
+        let Action::Start(ask) = state.update(Message::Start, &mut config, Build::default()) else { panic!("busca") };
+        assert!(ask.asked.mods.is_empty());
         assert_eq!(wanted::count("Weapon 1", Some("Bows"), None, &config.pob), 0);
         assert_eq!(config.pob.wanted["Weapon 1"].mods.len(), 1, "continua guardado");
     }
@@ -1618,37 +1928,37 @@ mod tests {
         let mut state = State::default();
         let mut config = AppConfig::default();
         let (ms, raridade) = (da_bota(MS), da_bota(RARIDADE));
-        state.update(Message::Slot("Boots".into()), &mut config, Some(&build));
+        state.update(Message::Slot("Boots".into()), &mut config, com(&build));
         for spec in [ms, raridade] {
-            state.update(Message::Want(spec), &mut config, Some(&build));
+            state.update(Message::Want(spec), &mut config, com(&build));
         }
-        let Action::Relaxed(ask) = state.update(Message::Relax(Relax::AtLeast(1)), &mut config, Some(&build)) else {
+        let Action::Relaxed(ask) = state.update(Message::Relax(Relax::AtLeast(1)), &mut config, com(&build)) else {
             panic!("guarda e busca")
         };
-        assert_eq!((ask.wanted.len(), ask.at_least, config.pob.wanted["Boots"].at_least), (2, Some(1), Some(1)));
+        assert_eq!((ask.asked.mods.len(), ask.asked.at_least, config.pob.wanted["Boots"].at_least), (2, Some(1), Some(1)));
         let Action::Relaxed(ask) =
-            state.update(Message::Relax(Relax::Lower(Want { spec: ms, min: 20.0 })), &mut config, Some(&build))
+            state.update(Message::Relax(Relax::Lower(Want { spec: ms, min: 20.0 })), &mut config, com(&build))
         else {
             panic!("guarda e busca")
         };
-        assert_eq!(ask.wanted[0].min, 20.0);
-        let Action::Relaxed(ask) = state.update(Message::Relax(Relax::Drop(raridade)), &mut config, Some(&build)) else {
+        assert_eq!(ask.asked.mods[0].min, 20.0);
+        let Action::Relaxed(ask) = state.update(Message::Relax(Relax::Drop(raridade)), &mut config, com(&build)) else {
             panic!("guarda e busca")
         };
-        assert_eq!((ask.wanted.len(), ask.at_least), (1, None));
+        assert_eq!((ask.asked.mods.len(), ask.asked.at_least), (1, None));
         state.started(Arc::new(Shared::default()));
-        assert_eq!(state.update(Message::Relax(Relax::Drop(ms)), &mut config, Some(&build)), Action::None, "uma busca por vez");
+        assert_eq!(state.update(Message::Relax(Relax::Drop(ms)), &mut config, com(&build)), Action::None, "uma busca por vez");
     }
 
     #[test]
     fn a_coluna_da_direita_abre_um_painel_por_vez() {
         let mut state = State::default();
         let mut config = AppConfig::default();
-        state.update(Message::Mods, &mut config, None);
+        state.update(Message::Mods, &mut config, Build::default());
         assert_eq!(state.panel, Panel::Mods);
-        state.update(Message::Advanced, &mut config, None);
+        state.update(Message::Advanced, &mut config, Build::default());
         assert_eq!(state.panel, Panel::Advanced);
-        state.update(Message::Advanced, &mut config, None);
+        state.update(Message::Advanced, &mut config, Build::default());
         assert_eq!(state.panel, Panel::Steps);
     }
 
@@ -1658,8 +1968,8 @@ mod tests {
         let mut config = AppConfig::default();
         let pt = Dictionary::new(UiLang::PtBr);
         assert_eq!(state.advanced_summary(pt), "DPS 1,00 · EHP 0,50 · só o que a build consegue usar");
-        state.update(Message::Wearable(false), &mut config, None);
-        state.update(Message::Weight(1, 0.35), &mut config, None);
+        state.update(Message::Wearable(false), &mut config, Build::default());
+        state.update(Message::Weight(1, 0.35), &mut config, Build::default());
         assert_eq!(state.advanced_summary(Dictionary::new(UiLang::En)), "DPS 1.00 · EHP 0.35");
         assert_eq!(weight_label(pt, "Life", true), "Life", "conta desconhecida fica com o nome do PoB2");
     }

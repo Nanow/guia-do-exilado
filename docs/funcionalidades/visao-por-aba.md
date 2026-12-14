@@ -70,9 +70,9 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
   10/12/2026): as subabas e o **Ajustes** (que abre Configurações → PoB2, onde se escolhe a pasta) numa linha, a faixa da
   build com a **Habilidade principal** e o **Trocar build**, três colunas da altura da janela e as resistências no pé.
   Subaba *Comparar*: "Testar um item" (o "Colar e comparar" e os últimos comparados), o item testado com o que sai da
-  build, e o veredito com as diferenças. Subaba *Buscar upgrade*: os slots, os filtros (o preço máximo em Exaltado, Caos
-  ou Divino, as páginas e os avançados), o que **o item precisa ter** (modificadores exigidos por slot, com um mínimo) e o
-  passo a passo, que vira o progresso com Parar; nos resultados, os anúncios simulados na build e o
+  build, e o veredito com as diferenças. Subaba *Buscar upgrade*: os slots (com **I** e **II** para o conjunto de armas), os filtros (o preço máximo em Exaltado, Caos
+  ou Divino, as páginas e os avançados), o que **o item precisa ter** (modificadores exigidos por slot, com um mínimo, e encaixes vazios), o
+  que **não pode ter** e o passo a passo, que vira o progresso com Parar; nos resultados, os anúncios simulados na build e o
   escolhido, com o veredito, "Comprar por <preço>", "Abrir em Comparar" e "Copiar o item". Ver [comparador.md](comparador.md).
 - **Economia** (`screens/economy/`): preços do poe.ninja em 15 categorias (as duas da liga, Verisium e Forgemarks & Bloodmarks, desde 13/12/2026), em Divine e Exalted, com cotações rápidas, busca,
   ordem por coluna, gráfico de 7 dias, painel de detalhes, conversor e "abrir no poe.ninja". Pede cada categoria uma vez e

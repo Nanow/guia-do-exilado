@@ -214,7 +214,13 @@ formato das telas ficou escrito. A CI por PR foi proposta e recusada. Detalhes e
   Os números e os outros pontos, nada feito ainda, em [OTIMIZACAO.md](OTIMIZACAO.md) ("Anotado em 11/12/2026").
 - **Modificadores exigidos na busca de upgrades e o preço em Orbe do Caos** (14/12/2026, depois da 0.9.17, no ramo
   `pob2-busca-exigidos`): feitos e conferidos fora do jogo, com buscas de verdade
-  ([releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md)). Proibir um modificador continua por fazer.
+  ([releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md)).
+- **Proibir um modificador, encaixes vazios, sem espelhados e a corrupção na busca de upgrades** (14/12/2026, no ramo
+  `pob2-busca-filtros`, em cima do anterior): feitos e conferidos fora do jogo, com buscas de verdade; as decisões de
+  desenho (a lista única, proibir em qualquer valor, contar só o encaixe vazio, aceitar espelhado de fábrica) esperam o
+  mantenedor. O que falta da busca: as runas do item de hoje no anúncio, "Avaliar uma busca sua" e "Outra conta do PoB2".
+- **O conjunto de armas (I ou II) na busca de upgrades** (14/12/2026, no mesmo ramo): feito e conferido fora do jogo, com
+  uma busca de verdade no II. O III não foi visto com uma build real.
 - Profit Calculator (hoje "em breve" em Ferramentas), o resto do Craft e as próximas fases da checagem de preço.
 
 ## Onde está cada coisa

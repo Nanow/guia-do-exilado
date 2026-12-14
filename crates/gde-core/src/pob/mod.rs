@@ -57,9 +57,13 @@ pub struct BuildSummary {
     pub level: u32,
     player: Vec<(String, f64)>,
     minion: Vec<(String, f64)>,
-    /// Os itens equipados no conjunto de itens ativo, um por slot ocupado.
+    /// Os itens equipados no conjunto de itens ativo, um por slot ocupado (as armas, as de todos os conjuntos de armas).
     #[serde(default)]
     items: Vec<Equipped>,
+    /// O conjunto de armas aberto na aba Items do PoB2 (1, 2 ou 3; 0 no resumo do motor). O das contas pode ser outro:
+    /// veja [`BuildSummary::weapon_set`].
+    #[serde(default)]
+    shown_set: u32,
     /// Os grupos de gemas do conjunto em uso e a habilidade principal que o PoB2 gravou (vazio no resumo do motor).
     #[serde(default)]
     pub skills: skills::SkillList,
@@ -68,8 +72,7 @@ pub struct BuildSummary {
 /// Um item equipado na build salva, como o PoB2 o grava: o slot, o cabeçalho do item e as linhas de modificador.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Equipped {
-    /// O slot do PoB2 (`Helmet`, `Ring 1`, `Weapon 1`). Com o segundo conjunto de armas em uso, as armas dele aparecem
-    /// como `Weapon 1` e `Weapon 2`, que é o que a build usa.
+    /// O slot do PoB2 (`Helmet`, `Ring 1`; nas armas, com o conjunto: `Weapon 1`, `Weapon 1 Swap`, `Weapon 1 Set 3`).
     pub slot: String,
     pub name: String,
     /// A base (`Sapphire Ring`). Vazia no item mágico, que traz a base no meio do nome, entre os afixos.
@@ -83,6 +86,12 @@ pub struct Equipped {
     /// Quantas das primeiras linhas de `mods` são implícitas (o PoB2 conta aí também os encantamentos e as runas).
     #[serde(default)]
     pub implicit_count: usize,
+    /// Quantos encaixes de runa o item tem, cheios ou vazios.
+    #[serde(default)]
+    pub sockets: u32,
+    /// Quantos deles estão sem runa.
+    #[serde(default)]
+    pub empty_sockets: u32,
 }
 
 /// O máximo de resistência sem nada que o aumente: o mesmo para as quatro no PoE2.
@@ -134,13 +143,16 @@ impl BuildSummary {
                 })
                 .collect()
         };
+        let (items, shown_set) =
+            root.children().find(|node| node.has_tag_name("Items")).map_or_else(|| (Vec::new(), 1), equipped);
         Ok(Self {
             class: attr("className"),
             ascendancy: no_none(ascendancy),
             level: attr("level").parse().unwrap_or(0),
             player: stats("PlayerStat"),
             minion: stats("MinionStat"),
-            items: root.children().find(|node| node.has_tag_name("Items")).map(equipped).unwrap_or_default(),
+            items,
+            shown_set,
             skills: skills::read(root, &attr("mainSocketGroup")),
         })
     }
@@ -155,13 +167,39 @@ impl BuildSummary {
             player: pairs(&stats.player),
             minion: pairs(&stats.minion),
             items: Vec::new(),
+            shown_set: 0,
             skills: skills::SkillList::default(),
         }
     }
 
-    /// O item equipado num slot do PoB2 (`Helmet`, `Ring 1`); `None` com o slot vazio.
+    /// O item equipado num slot do PoB2 (`Helmet`, `Ring 1`, `Weapon 1 Swap`); `None` com o slot vazio. `Weapon 1` é a do
+    /// primeiro conjunto de armas, e não a do que está em uso.
     pub fn item(&self, slot: &str) -> Option<&Equipped> {
         self.items.iter().find(|item| item.slot == slot)
+    }
+
+    /// O conjunto de armas das contas do PoB2 com a habilidade principal `main` (o grupo de gemas; `None`, a que a build
+    /// trouxe): o aberto na aba Items, se ela o usa; senão, o primeiro que ela usa. É a regra do
+    /// `GetSocketGroupWeaponSet` do PoB2 (0.24.0 em diante); a build salva antes dela não limita habilidade nenhuma, e vale
+    /// o aberto.
+    pub fn weapon_set(&self, main: Option<u32>) -> u32 {
+        let shown = self.shown_set.clamp(1, 3);
+        match self.main_group(main) {
+            Some(group) if !group.uses_set(shown) => (1..=3).find(|set| group.uses_set(*set)).unwrap_or(shown),
+            _ => shown,
+        }
+    }
+
+    /// Os conjuntos de armas da build: os dois de todo personagem e, quando ela o tem, o terceiro.
+    pub fn weapon_sets(&self) -> std::ops::RangeInclusive<u32> {
+        let third = self.shown_set == 3 || self.items.iter().any(|item| weapon_set_of(&item.slot).1 == 3);
+        1..=if third { 3 } else { 2 }
+    }
+
+    /// O grupo de gemas principal: o `main`, se a build o tem e ele pode ser o principal; senão, o que o PoB2 gravou.
+    pub fn main_group(&self, main: Option<u32>) -> Option<&skills::SkillGroup> {
+        let chosen = main.and_then(|main| self.skills.group(main)).filter(|group| group.usable());
+        chosen.or_else(|| self.skills.saved_main())
     }
 
     /// Uma resistência (`FireResist`...) e quanto falta para o máximo. O PoB2 grava o valor e o quanto passa do máximo
@@ -210,9 +248,19 @@ impl BuildSummary {
     }
 }
 
+/// Os encaixes de um item e quantos estão vazios, como o PoB2 grava: a linha `Sockets: S S` e, para cada encaixe, uma
+/// `Rune:` com o nome da runa (ou `None`).
+fn sockets_in(text: &str) -> (u32, u32) {
+    let values = |label: &'static str| text.lines().filter_map(move |line| line.trim().strip_prefix(label)).map(str::trim);
+    let all = values("Sockets:").next().unwrap_or_default().chars().filter(|letter| *letter == 'S').count();
+    let full = values("Rune:").filter(|rune| !rune.is_empty() && *rune != "None").count();
+    (all as u32, all.saturating_sub(full) as u32)
+}
+
 /// Os itens equipados do conjunto ativo (`<ItemSet id=activeItemSet>`, ou as `<Slot>` direto em `<Items>`, no formato
-/// antigo). O texto de cada `<Item>` começa como o do PoB2: `Rarity: RARE`, o nome e, no raro e no único, a base.
-fn equipped(items: roxmltree::Node<'_, '_>) -> Vec<Equipped> {
+/// antigo) e o conjunto de armas aberto. O texto de cada `<Item>` começa como o do PoB2: `Rarity: RARE`, o nome e, no raro
+/// e no único, a base.
+fn equipped(items: roxmltree::Node<'_, '_>) -> (Vec<Equipped>, u32) {
     let active = items.attribute("activeItemSet").unwrap_or("1");
     let sets: Vec<roxmltree::Node<'_, '_>> = items.children().filter(|node| node.has_tag_name("ItemSet")).collect();
     let set = sets.iter().find(|set| set.attribute("id") == Some(active)).or_else(|| sets.first()).copied();
@@ -227,23 +275,16 @@ fn equipped(items: roxmltree::Node<'_, '_>) -> Vec<Equipped> {
     for slot in slots.children().filter(|node| node.has_tag_name("Slot")) {
         let (Some(name), Some(id)) = (slot.attribute("name"), slot.attribute("itemId")) else { continue };
         let name = name.trim();
-        // A arma do conjunto que não está em uso fica de fora; a do que está vira `Weapon 1`/`Weapon 2`.
-        let (main, slot_set) = weapon_set_of(name);
-        let name = match (main.starts_with("Weapon "), slot_set == weapon_set) {
-            (true, true) => main,
-            (true, false) => continue,
-            (false, _) if slot_set != 1 => continue,
-            (false, _) => name,
-        };
         let Some(text) = texts.get(id.trim()).copied() else { continue };
         let Some((item_name, base, rarity)) = item_head(text) else { continue };
         let (mods, implicit_count) = build_data::parse_item(text).map(|item| (item.mods, item.implicit_count)).unwrap_or_default();
-        out.push(Equipped { slot: name.to_owned(), name: item_name, base, rarity, mods, implicit_count });
+        let (sockets, empty_sockets) = sockets_in(text);
+        out.push(Equipped { slot: name.to_owned(), name: item_name, base, rarity, mods, implicit_count, sockets, empty_sockets });
     }
-    out
+    (out, weapon_set)
 }
 
-/// O conjunto de armas em uso (1, 2 ou 3). A 0.25.0 do PoB2 grava `weaponSet`, no `<ItemSet>` e no `<Items>`, e ganhou
+/// O conjunto de armas aberto na aba Items (1, 2 ou 3). A 0.25.0 do PoB2 grava `weaponSet`, no `<ItemSet>` e no `<Items>`, e ganhou
 /// o terceiro conjunto; até a 0.24.0 era `useSecondWeaponSet="true"` para o segundo.
 fn active_weapon_set(set: Option<roxmltree::Node<'_, '_>>, items: roxmltree::Node<'_, '_>) -> u32 {
     let attr = |name: &str| set.and_then(|set| set.attribute(name)).or_else(|| items.attribute(name));
@@ -263,6 +304,38 @@ pub fn weapon_set_of(slot: &str) -> (&str, u32) {
         (main, 3)
     } else {
         (slot, 1)
+    }
+}
+
+/// O slot da arma no conjunto pedido, o contrário de [`weapon_set_of`]: a `Weapon 1` do segundo é a `Weapon 1 Swap`. Fora
+/// das armas, o slot como veio.
+pub fn slot_in_set(slot: &str, set: u32) -> String {
+    match (is_weapon(slot), set) {
+        (true, 2) => format!("{} Swap", weapon_set_of(slot).0),
+        (true, 3) => format!("{} Set 3", weapon_set_of(slot).0),
+        (true, _) => weapon_set_of(slot).0.to_owned(),
+        _ => slot.to_owned(),
+    }
+}
+
+/// O slot é uma das mãos, a única parte do personagem com mais de um conjunto.
+pub fn is_weapon(slot: &str) -> bool {
+    slot.starts_with("Weapon ")
+}
+
+/// O nome do slot na busca de upgrades: o [`slot_name`] e, nas armas, sempre com o conjunto (`Weapon 1 (I)`), porque ali o
+/// jogador escolhe um dos dois.
+pub fn slot_label(slot: &str, game: GameNames) -> String {
+    let name = slot_name(slot, game);
+    if is_weapon(slot) && weapon_set_of(slot).1 == 1 { format!("{name} ({})", set_numeral(1)) } else { name }
+}
+
+/// O número do conjunto de armas, como o jogo e o PoB2 o escrevem nos botões: `I`, `II`, `III`.
+pub const fn set_numeral(set: u32) -> &'static str {
+    match set {
+        2 => "II",
+        3 => "III",
+        _ => "I",
     }
 }
 
@@ -448,6 +521,10 @@ pub fn plain_item_text(text: &str) -> String {
 /// Peitorais, Rings = Anéis; Anel, Frasco e Patuá aparecem no singular nos próprios dados). Slot sem nome conferido (as
 /// armas, as joias da árvore) fica como o PoB2 escreve.
 pub fn slot_name(slot: &str, game: GameNames) -> String {
+    // A mão do segundo ou do terceiro conjunto de armas: `Weapon 1 Swap` é um nome só do PoB2.
+    if let (hand, set @ 2..) = weapon_set_of(slot) {
+        return format!("{hand} ({})", set_numeral(set));
+    }
     if game != GameNames::Pt {
         return slot.to_owned();
     }
@@ -548,6 +625,11 @@ Ancestral Tiara</Item></Items>
         assert_eq!(slot_name("Body Armour", GameNames::Pt), "Peitoral");
         assert_eq!(slot_name("Body Armour", GameNames::En), "Body Armour");
         assert_eq!(slot_name("Weapon 1", GameNames::Pt), "Weapon 1", "sem nome conferido, fica como o PoB2 escreve");
+        assert_eq!(slot_name("Weapon 1 Swap", GameNames::Pt), "Weapon 1 (II)");
+        assert_eq!(slot_name("Weapon 2 Set 3", GameNames::En), "Weapon 2 (III)");
+        assert_eq!(slot_label("Weapon 1", GameNames::En), "Weapon 1 (I)", "na busca, o primeiro conjunto também se diz");
+        assert_eq!(slot_label("Weapon 1 Swap", GameNames::En), "Weapon 1 (II)");
+        assert_eq!(slot_label("Ring 2", GameNames::Pt), "Anel 2");
         assert_eq!(slot_name("Ringo", GameNames::Pt), "Ringo");
         assert_eq!(slot_name("Ring x", GameNames::Pt), "Ring x");
     }
@@ -575,6 +657,9 @@ Ancestral Tiara</Item></Items>
 Grim Spur
 Braced Sabatons
 Armour: 41
+Sockets: S S
+Rune: Body Rune
+Rune: None
 Implicits: 1
 {enchant}{rune}+12% to Fire Resistance
 {crafted}+30 to maximum Life
@@ -626,18 +711,23 @@ Crude Bow</Item>
         );
         assert_eq!(botas.implicit_count, 1, "a runa conta como implícito, como o PoB2 grava");
         let anel = build.item("Ring 1").unwrap();
+        assert_eq!((botas.sockets, botas.empty_sockets, anel.sockets), (2, 1, 0), "os encaixes, e o que está sem runa");
         assert_eq!((anel.name.as_str(), anel.base.as_str()), ("Precise Lazuli Ring of Absorption", ""), "o mágico não tem base à parte");
         assert_eq!(build.item("Ring 2"), None, "itemId 0 é slot vazio");
         assert_eq!(build.item("Amulet"), None, "item que não existe fica de fora");
         assert_eq!(build.item("Belt").unwrap().base, "Rope Belt", "o Superior do item comum sai da base");
-        assert_eq!(build.item("Weapon 1").unwrap().name, "Spare Branch", "o segundo conjunto de armas está em uso");
-        assert_eq!(build.item("Weapon 1 Swap"), None);
+        assert_eq!(build.item("Weapon 1").unwrap().name, "Woe Branch", "cada conjunto de armas com o item dele");
+        assert_eq!(build.item("Weapon 1 Swap").unwrap().name, "Spare Branch");
+        assert_eq!(build.weapon_set(None), 2, "o segundo está aberto no PoB2");
+        assert_eq!(build.weapon_sets(), 1..=2);
         // A 0.25.0 do PoB2 grava o número do conjunto (`weaponSet`) e tem o terceiro, com a mão `Weapon 1 Set 3`.
         let mao = |atributo: &str| {
             let xml = ITENS
                 .replace("useSecondWeaponSet=\"true\"", atributo)
                 .replace("<Slot itemPbURL=\"\" name=\"Amulet\" itemId=\"99\"/>", "<Slot name=\"Weapon 1 Set 3\" itemId=\"3\"/>");
-            BuildSummary::parse(&xml).unwrap().item("Weapon 1").map(|item| item.name.clone())
+            let build = BuildSummary::parse(&xml).unwrap();
+            assert_eq!(build.weapon_sets(), 1..=3, "a build tem arma no terceiro");
+            build.item(&slot_in_set("Weapon 1", build.weapon_set(None))).map(|item| item.name.clone())
         };
         assert_eq!(mao("weaponSet=\"1\"").as_deref(), Some("Woe Branch"));
         assert_eq!(mao("weaponSet=\"2\"").as_deref(), Some("Spare Branch"));
@@ -646,6 +736,15 @@ Crude Bow</Item>
         assert_eq!(mao("").as_deref(), Some("Woe Branch"), "sem nada, o primeiro");
         assert_eq!(weapon_set_of("Weapon 2 Set 3"), ("Weapon 2", 3));
         assert_eq!(weapon_set_of("Ring 1"), ("Ring 1", 1));
+        for (slot, set, nome) in [
+            ("Weapon 1", 1, "Weapon 1"),
+            ("Weapon 2", 2, "Weapon 2 Swap"),
+            ("Weapon 1 Swap", 3, "Weapon 1 Set 3"),
+            ("Weapon 2 Set 3", 1, "Weapon 2"),
+            ("Ring 1", 2, "Ring 1"),
+        ] {
+            assert_eq!(slot_in_set(slot, set), nome, "{slot} no {}", set_numeral(set));
+        }
         let lacaios = BuildSummary::parse(LACAIOS).unwrap();
         assert_eq!(lacaios.item("Helmet"), None, "sem ItemSet nem Slot, nenhum equipado");
         let antigo = r#"<PathOfBuilding2><Build/><Items activeItemSet="1"><Item id="7">Rarity: UNIQUE

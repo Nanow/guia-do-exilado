@@ -20,6 +20,7 @@ use crate::config::GameNames;
 use crate::craft;
 use crate::price::{class_of_category, normalize_stat, preferred_qualifiers, PriceData};
 
+use super::trade::TradeListing;
 use super::upgrade::Required;
 use super::Equipped;
 
@@ -27,6 +28,10 @@ use super::Equipped;
 /// categoria, a raridade, os três atributos e o preço, passam 10 exigidos no "todos"; no "pelo menos", passam 6, e com
 /// mais que isso a busca só passa depois do corte automático ([`super::upgrade::shrink`]), que deixa 6 do PoB2.
 pub const MAX_WANTED: usize = 10;
+
+/// Quantos modificadores dá para proibir num slot: os mesmos 5 do PoB2. Medido no site em 14/12/2026, sem login: com 10
+/// exigidos no "todos" e os outros filtros, passam 5 (depois do corte automático); com 10, não passam mais.
+pub const MAX_BLOCKED: usize = 5;
 
 /// Os grupos da lista, na ordem da tela.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -133,6 +138,19 @@ pub fn catalog(slot: &str, item: Option<&str>) -> &'static [SlotMod] {
     let list: &'static [SlotMod] = Box::leak(build(&slugs).into_boxed_slice());
     ready.insert(pool.to_owned(), list);
     list
+}
+
+/// Até quantos encaixes de runa dá para pedir no slot: o mais que se acha à venda, medido no site em 14/12/2026 (peitoral
+/// com 4: 20 anúncios; cajado com 4: 2; varinha com 3: 1). 0: o tipo não tem encaixe, ou o slot está vazio e sem tipo.
+pub fn socket_limit(slot: &str, item: Option<&str>) -> u32 {
+    match pool_of(slot, item) {
+        None | Some("Amulets" | "Rings" | "Belts" | "Quivers") => 0,
+        Some(
+            "Body_Armours" | "Bows" | "Crossbows" | "Quarterstaves" | "Staves" | "Talismans" | "Traps" | "Two_Hand_Maces"
+            | "Two_Hand_Swords",
+        ) => 4,
+        Some(_) => 3,
+    }
 }
 
 /// De que página do PoE2DB sai a lista: nas armaduras, a das seis variantes de atributo juntas (`Boots` = `Boots_str`,
@@ -472,6 +490,47 @@ fn without_mark(line: &str) -> &str {
 
 // ─────────────────────────── quando ninguém vende ───────────────────────────
 
+/// O que o jogador pediu do item de um slot, além do preço.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Asked {
+    pub mods: Vec<Want>,
+    /// Quantos bastavam (`None`: todos).
+    pub at_least: Option<usize>,
+    /// O que o item não pode ter.
+    pub blocked: Vec<&'static SlotMod>,
+    /// Quantos encaixes de runa vazios ele precisa ter (0: tanto faz).
+    pub sockets: u32,
+    /// Sem os itens espelhados.
+    pub no_mirrored: bool,
+    /// Os que a lista do site não tem: ficaram fora da busca.
+    pub left_out: Vec<&'static SlotMod>,
+}
+
+impl Asked {
+    /// O jogador pediu alguma coisa que pode ter esvaziado a busca, e há o que afrouxar.
+    pub fn narrows(&self) -> bool {
+        !self.mods.is_empty() || !self.blocked.is_empty() || self.sockets > 0
+    }
+
+    /// Por que este anúncio fica de fora, mesmo vindo na busca: o que o filtro do site não confere. `None` se ele serve.
+    pub fn refuses(&self, listing: &TradeListing) -> Option<Refusal> {
+        if self.sockets > listing.empty_sockets {
+            return Some(Refusal::Sockets);
+        }
+        let banned = self.blocked.iter().any(|spec| value_in(&spec.key, &listing.item_text).is_some());
+        banned.then_some(Refusal::Blocked)
+    }
+}
+
+/// Por que um anúncio que o site trouxe não serve.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    /// Os encaixes dele já têm runa.
+    Sockets,
+    /// Ele tem um modificador proibido (só chega aqui quando a busca precisou sair sem o grupo "não").
+    Blocked,
+}
+
 /// Uma saída para a busca que não achou anúncio com tudo o que o jogador exigiu. Quem escolhe é ele: o Guia só propõe.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Relax {
@@ -481,13 +540,20 @@ pub enum Relax {
     Lower(Want),
     /// Não exigir mais este.
     Drop(&'static SlotMod),
+    /// Pedir só estes tantos encaixes vazios (0: tanto faz).
+    Sockets(u32),
+    /// Não proibir mais este.
+    Allow(&'static SlotMod),
 }
 
-/// As saídas, da que muda menos para a que muda mais: aceitar um a menos, baixar o mínimo mais perto do topo (o mais raro
-/// no mercado) e deixar de exigir o que vem depois dele.
-pub fn ways_out(wants: &[Want], at_least: Option<usize>) -> Vec<Relax> {
+/// As saídas, da que muda menos para a que muda mais: pedir um encaixe a menos, aceitar um modificador a menos, baixar o
+/// mínimo mais perto do topo (o mais raro no mercado), deixar de exigir o que vem depois dele e voltar a aceitar o último
+/// que foi proibido.
+pub fn ways_out(asked: &Asked) -> Vec<Relax> {
+    let wants = &asked.mods;
     let mut out = Vec::new();
-    let needed = at_least.unwrap_or(wants.len());
+    out.extend(asked.sockets.checked_sub(1).map(Relax::Sockets));
+    let needed = asked.at_least.unwrap_or(wants.len());
     if wants.len() > 1 && needed > 1 {
         out.push(Relax::AtLeast(needed - 1));
     }
@@ -497,6 +563,7 @@ pub fn ways_out(wants: &[Want], at_least: Option<usize>) -> Vec<Relax> {
     let dropped = hardest.iter().find(|want| lowered.as_ref().is_none_or(|low| low.spec.key != want.spec.key));
     out.extend(lowered.map(Relax::Lower));
     out.extend(dropped.or_else(|| hardest.first()).map(|want| Relax::Drop(want.spec)));
+    out.extend(asked.blocked.last().map(|spec| Relax::Allow(spec)));
     out
 }
 
@@ -535,6 +602,11 @@ pub fn on_site(key: &str, min: f64, category: &str, site: &PriceData) -> Option<
     // "reduced" no item, "increased" no site: 15% a menos é -15, e o mínimo vira o máximo.
     let (min, max) = if hit.negated { (None, Some(-min)) } else { (Some(min), None) };
     Some(Required { id: hit.hit.id, same: None, min, max })
+}
+
+/// O filtro do site para um modificador proibido: o mesmo do exigido, sem valor nenhum (basta ter).
+pub fn off_site(key: &str, category: &str, site: &PriceData) -> Option<Required> {
+    on_site(key, 0.0, category, site).map(|filter| Required { min: None, max: None, ..filter })
 }
 
 #[cfg(test)]
@@ -717,6 +789,8 @@ mod tests {
                 .map(String::from)
                 .to_vec(),
             implicit_count: 1,
+            sockets: 1,
+            empty_sockets: 0,
         }
     }
 
@@ -738,14 +812,54 @@ mod tests {
     fn sem_anuncio_o_guia_propoe_o_que_ceder() {
         let quer = |key: &str, min: f64| Want { spec: achar("Boots", key), min };
         let (ms, raridade) = (quer("#% increased movement speed", 35.0), quer("#% increased rarity of items found", 11.0));
-        let saidas = ways_out(&[raridade.clone(), ms.clone()], None);
-        assert_eq!(saidas, [Relax::AtLeast(1), Relax::Lower(Want { spec: ms.spec, min: 30.0 }), Relax::Drop(raridade.spec)]);
-        assert_eq!(ways_out(&[raridade, ms.clone()], Some(1)).len(), 2, "com um só, já não dá para aceitar menos");
+        let saidas = |mods: &[&Want], at_least: Option<usize>| {
+            ways_out(&Asked { mods: mods.iter().map(|want| (*want).clone()).collect(), at_least, ..Asked::default() })
+        };
+        let baixar = Relax::Lower(Want { spec: ms.spec, min: 30.0 });
+        assert_eq!(saidas(&[&raridade, &ms], None), [Relax::AtLeast(1), baixar.clone(), Relax::Drop(raridade.spec)]);
+        assert_eq!(saidas(&[&raridade, &ms], Some(1)).len(), 2, "com um só, já não dá para aceitar menos");
         // Um só: baixar o mínimo dele ou tirá-lo.
-        assert_eq!(ways_out(std::slice::from_ref(&ms), None), [Relax::Lower(Want { spec: ms.spec, min: 30.0 }), Relax::Drop(ms.spec)]);
+        assert_eq!(saidas(&[&ms], None), [baixar, Relax::Drop(ms.spec)]);
         // No primeiro tier não há o que baixar.
-        assert_eq!(ways_out(&[quer("#% increased movement speed", 10.0)], None), [Relax::Drop(ms.spec)]);
-        assert!(ways_out(&[], None).is_empty());
+        assert_eq!(saidas(&[&quer("#% increased movement speed", 10.0)], None), [Relax::Drop(ms.spec)]);
+        assert!(saidas(&[], None).is_empty());
+
+        // Os encaixes vêm primeiro (são os mais raros no mercado), e o último proibido fecha a lista.
+        let pedido = Asked { sockets: 2, blocked: vec![raridade.spec, ms.spec], ..Asked::default() };
+        assert!(pedido.narrows() && !Asked { no_mirrored: true, ..Asked::default() }.narrows());
+        assert_eq!(ways_out(&pedido), [Relax::Sockets(1), Relax::Allow(ms.spec)]);
+        assert_eq!(ways_out(&Asked { sockets: 1, ..Asked::default() }), [Relax::Sockets(0)]);
+    }
+
+    #[test]
+    fn so_o_que_tem_encaixe_pede_encaixe() {
+        assert_eq!((socket_limit("Boots", None), socket_limit("Body Armour", None)), (3, 4));
+        assert_eq!((socket_limit("Weapon 1", Some("Wands")), socket_limit("Weapon 1", Some("Quarterstaves"))), (3, 4));
+        for (slot, item) in [("Ring 1", None), ("Amulet", None), ("Belt", None), ("Weapon 2", Some("Quivers")), ("Weapon 2", None)] {
+            assert_eq!(socket_limit(slot, item), 0, "{slot}");
+        }
+    }
+
+    /// O filtro de encaixes do site conta os cheios, e a busca apertada sai sem os proibidos: o Guia confere cada anúncio.
+    #[test]
+    fn o_anuncio_que_o_site_deixou_passar_fica_de_fora() {
+        let anuncio = |empty_sockets: u32, linha: &str| TradeListing {
+            item_text: format!("Rarity: Rare\nGrim Spur\nBraced Sabatons\n--------\nItem Level: 80\n--------\n{linha}"),
+            empty_sockets,
+            ..serde_json::from_value(serde_json::json!({
+                "id": "x", "item_text": "", "price": null, "indexed": null, "weight_sum": null,
+                "seller": { "account": "", "character": "", "presence": "Online", "instant": false }
+            }))
+            .expect("anúncio")
+        };
+        let vida = "8.2 Life Regeneration per second";
+        let sem_regen = Asked { blocked: vec![achar("Boots", "# life regeneration per second")], ..Asked::default() };
+        assert_eq!(sem_regen.refuses(&anuncio(0, vida)), Some(Refusal::Blocked));
+        assert_eq!(sem_regen.refuses(&anuncio(0, "+80 to maximum Life")), None);
+        let com_encaixe = Asked { sockets: 1, ..sem_regen };
+        assert_eq!(com_encaixe.refuses(&anuncio(0, "+80 to maximum Life")), Some(Refusal::Sockets));
+        assert_eq!(com_encaixe.refuses(&anuncio(1, vida)), Some(Refusal::Blocked));
+        assert_eq!(com_encaixe.refuses(&anuncio(2, "+80 to maximum Life")), None);
     }
 
     fn site() -> PriceData {
@@ -783,6 +897,11 @@ mod tests {
         assert_eq!(es("armour.boots").as_deref(), Some("explicit.es_local"));
         assert_eq!(es("accessory.amulet").as_deref(), Some("explicit.es"));
         assert_eq!(filtro("# to spirit", 30.0, "accessory.amulet"), None, "a lista do site não tem");
+        // O proibido é o mesmo filtro, sem valor: basta o item ter.
+        let sem_ms = off_site("#% increased movement speed", "armour.boots", &site).expect("velocidade");
+        assert_eq!(sem_ms, Required { min: None, ..ms });
+        let sem_req = off_site("#% reduced attribute requirements", "armour.boots", &site).expect("requisitos");
+        assert_eq!((sem_req.id.as_str(), sem_req.min, sem_req.max), ("explicit.req", None, None));
     }
 
     /// Com a lista de verdade do site (o `trade-data-en.json` que o app guarda), todo modificador da lista tem filtro.

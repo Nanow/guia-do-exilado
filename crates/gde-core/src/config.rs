@@ -628,7 +628,7 @@ pub struct Pob {
     pub extra: Map<String, Value>,
 }
 
-/// O que o jogador exige do item de um slot, na ordem em que escolheu.
+/// O que o jogador exige e proíbe no item de um slot, na ordem em que escolheu.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SlotWanted {
@@ -637,9 +637,21 @@ pub struct SlotWanted {
     /// Quantos bastam ("pelo menos 2 dos 3"); ausente pede todos.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "tolerant::optional_number")]
     pub at_least: Option<u32>,
+    /// Os modificadores que o item não pode ter, pela chave ([`crate::pob::wanted::SlotMod::key`]).
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "tolerant::keys")]
+    pub blocked: Vec<String>,
+    /// Quantos encaixes de runa vazios; ausente, tanto faz.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "tolerant::optional_number")]
+    pub sockets: Option<u32>,
     /// Chaves que este app não conhece: voltam para o arquivo como estavam.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
+}
+
+impl SlotWanted {
+    fn is_empty(&self) -> bool {
+        self.mods.is_empty() && self.blocked.is_empty() && self.sockets.is_none() && self.extra.is_empty()
+    }
 }
 
 /// Um modificador exigido: a chave ([`crate::pob::wanted::SlotMod::key`]) e o mínimo.
@@ -671,7 +683,8 @@ impl Pob {
         edit(entry);
         // "Pelo menos 3" não sobrevive a uma lista de 3: volta a ser todos.
         entry.at_least = entry.at_least.filter(|n| (1..entry.mods.len()).contains(&(*n as usize)));
-        if entry.mods.is_empty() && entry.extra.is_empty() {
+        entry.sockets = entry.sockets.filter(|n| *n > 0);
+        if entry.is_empty() {
             self.wanted.remove(slot);
         }
     }
@@ -1182,6 +1195,19 @@ mod tolerant {
         Ok(out)
     }
 
+    /// Uma lista de chaves: o que não for texto sai, e o vazio e o repetido também.
+    pub(super) fn keys<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<String>, D::Error> {
+        let Value::Array(list) = Value::deserialize(from)? else { return Ok(Vec::new()) };
+        let mut out: Vec<String> = Vec::new();
+        for entry in list {
+            match entry {
+                Value::String(key) if !key.is_empty() && !out.contains(&key) => out.push(key),
+                _ => {}
+            }
+        }
+        Ok(out)
+    }
+
     /// Mapa de marcas (escondidos): a entrada que não for `true`/`false` sai.
     pub(super) fn flag_map<'de, D: Deserializer<'de>>(from: D) -> Result<BTreeMap<String, bool>, D::Error> {
         let Value::Object(fields) = Value::deserialize(from)? else { return Ok(BTreeMap::new()) };
@@ -1469,6 +1495,26 @@ mod tests {
         assert!(!pob.wanted.contains_key("Ring 1"));
         pob.edit_wanted("Helmet", |slot| slot.mods.push(WantedMod { key: "a".into(), min: 1.0 }));
         assert_eq!(serde_json::to_value(&pob).unwrap()["wanted"]["Helmet"], json!({ "mods": [{ "key": "a", "min": 1.0 }] }));
+    }
+
+    #[test]
+    fn o_que_o_item_nao_pode_ter_e_os_encaixes_ficam_por_slot() {
+        let guardado = json!({
+            "Boots": { "mods": [], "blocked": ["a", 5, "", "b", "a"], "sockets": 1 },
+            "Gloves": { "mods": [], "blocked": "a", "sockets": "dois" }
+        });
+        let stored = json!({ "version": 8, "ui": { "lang": "pt-BR" }, "pob": { "pobPath": "", "wanted": guardado } });
+        let mut pob = prepare(Some(&stored), UiLang::PtBr).config.pob;
+        assert_eq!((pob.wanted["Boots"].blocked.join(","), pob.wanted["Boots"].sockets), ("a,b".into(), Some(1)));
+        assert_eq!((pob.wanted["Gloves"].blocked.len(), pob.wanted["Gloves"].sockets), (0, None), "o estranho cai no padrão");
+        assert_eq!(
+            serde_json::to_value(&pob.wanted["Boots"]).unwrap(),
+            json!({ "mods": [], "blocked": ["a", "b"], "sockets": 1 })
+        );
+        pob.edit_wanted("Boots", |slot| slot.blocked.clear());
+        assert_eq!(pob.wanted["Boots"].sockets, Some(1), "só com os encaixes, o slot continua");
+        pob.edit_wanted("Boots", |slot| slot.sockets = Some(0));
+        assert!(!pob.wanted.contains_key("Boots"), "zero encaixes é não pedir nada");
     }
 
     #[test]

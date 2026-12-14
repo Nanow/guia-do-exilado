@@ -176,6 +176,7 @@ const GAME_WORDS: &[(&str, &str, &str)] = &[
     // "encaixes de aprimoramento" no PoE2DB. Até 07/12/2026 a interface dizia "soquete", que não é o nome do jogo.
     ("socket", "socket", "encaixe"),
     ("sockets", "sockets", "encaixes"),
+    ("weapon set", "weapon set", "conjunto de armas"),
     ("charm", "charm", "patuá"),
     ("charms", "charms", "patuás"),
     ("flask", "flask", "frasco"),
@@ -219,6 +220,7 @@ const GAME_WORDS: &[(&str, &str, &str)] = &[
     ("exalted orb", "Exalted Orb", "Orbe Exaltado"),
     ("chaos orb", "Chaos Orb", "Orbe do Caos"),
     ("divine orb", "Divine Orb", "Orbe Divino"),
+    ("vaal orb", "Vaal Orb", "Orbe Vaal"),
     // Propriedades do waystone (tabela de textos do cliente em pt-BR, a mesma do `item/lang.rs`).
     ("item rarity", "item rarity", "raridade de itens"),
     ("monster rarity", "monster rarity", "raridade de monstros"),

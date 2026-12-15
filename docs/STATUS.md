@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Última atualização: 15/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.19** (15/12/2026: tag `v0.9.19`,
+Última atualização: 15/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.20** (15/12/2026: tag `v0.9.20`,
 Release pelo `release.yml`; a primeira com o Windows foi a 0.9.0, em 06/12/2026, e a primeira do app em Rust, a 0.7.0, em
 03/12/2026).
 
@@ -34,8 +34,9 @@ próprio, listado em "Onde está cada coisa".
    1.725 (4 ignorados), na 0.9.14, com Alarmes, Notas e Trocas redesenhados, 1.736 (4 ignorados), e na 0.9.15, com as
    mudanças da 1.0 do jogo, 1.766 (4 ignorados), na 0.9.16, com o que apareceu nos dois primeiros dias da liga, 1.776
    (4 ignorados), na 0.9.17, com os Bloodvials na bancada do Craft e o PoB2 0.26.0, 1.790 (4 ignorados), na 0.9.18,
-   com a busca de upgrades que exige, proíbe e escolhe o conjunto de armas, 1.824 (6 ignorados), e na 0.9.19, com o lado
-   Sai do Comparar corrigido, 1.825 (6 ignorados) e o clippy limpo, no Windows.
+   com a busca de upgrades que exige, proíbe e escolhe o conjunto de armas, 1.824 (6 ignorados), na 0.9.19, com o lado
+   Sai do Comparar corrigido, 1.825 (6 ignorados), e na 0.9.20, com o preço dos únicos pelo poe.ninja e a busca de
+   amuletos corrigida, 1.840 (6 ignorados) e o clippy limpo, no Windows.
    **No GitHub, em 06/12/2026:** os workflows "Linux" e "Windows" passaram no `main` (clippy, testes e os pacotes; a
    primeira vez da camada do Windows compilada e testada num Linux, e a primeira do `windows.yml`), e de novo na tag
    `v0.9.0`.
@@ -221,6 +222,10 @@ formato das telas ficou escrito. A CI por PR foi proposta e recusada. Detalhes e
 - **A correção do Comparar da 0.9.19** (15/12/2026, [releases/v0.9.19.md](releases/v0.9.19.md)): o lado Sai mostrava só
   o nome do item raro ou único da build (o PoB2 o chama de "Título, Base"); agora aparece inteiro. Conferida pelos testes e
   pela captura, não no jogo.
+- **A 0.9.20** (15/12/2026, [releases/v0.9.20.md](releases/v0.9.20.md)): na checagem de preço, o `Ctrl+Alt+D` num único
+  mostra o preço do poe.ninja sem buscar no site, e o `Ctrl+D` busca com esse preço em cima; na busca de upgrades,
+  amuleto, anel, cinto e aljava voltam a achar anúncios, e a busca exige o atributo que o item de hoje garante.
+  Conferida pelos testes, pelas capturas e por buscas de verdade, não no jogo.
 - Profit Calculator (hoje "em breve" em Ferramentas), o resto do Craft e as próximas fases da checagem de preço.
 
 ## Onde está cada coisa

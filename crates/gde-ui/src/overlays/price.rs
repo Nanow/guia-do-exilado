@@ -254,6 +254,12 @@ pub struct RefView {
     /// Nome, valor e o caminho do ícone embutido (quando o app tem o dele).
     pub related: Vec<(String, String, Option<String>)>,
     pub has_url: bool,
+    /// O valor na moeda que se lê melhor, com o nome e o ícone dela (só nos únicos, para o cartão em destaque).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub money: Option<MoneyView>,
+    /// "~22 à venda": quantos anúncios o poe.ninja viu (só nos únicos).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listings: Option<String>,
 }
 
 /// Uma linha da lista de anúncios.
@@ -346,8 +352,18 @@ pub struct PlanView {
     pub chips: Vec<ChipView>,
     pub enabled_count: usize,
     pub total_count: usize,
-    /// Os únicos possíveis: o nome em inglês (o que volta no comando e vai para o site) e o que aparece.
+    /// Os únicos possíveis: o nome em inglês (o que volta no comando e vai para o site) e o que aparece (com o preço
+    /// do poe.ninja, quando ele tem).
     pub candidates: Vec<(String, String)>,
+    /// O Ctrl+Alt+D num único: só o preço do poe.ninja, sem os filtros nem os anúncios (o "Pesquisar" busca no site).
+    #[serde(default)]
+    pub quick: bool,
+    /// O preço do poe.ninja está a caminho.
+    #[serde(default)]
+    pub ninja_wait: bool,
+    /// Um aviso sobre o preço do poe.ninja (não tinha o único, não respondeu, o item é corrompido), já traduzido.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ninja_note: Option<String>,
     /// A qualidade simulada (ou a do item) e a do item, quando há defesa ou dano físico para recalcular.
     pub quality: Option<(f64, Option<f64>)>,
     pub stats: Vec<StatView>,
@@ -772,9 +788,12 @@ pub fn view<'a>(theme: Theme, dict: Dictionary, pace: Pace, frame: &'a PriceFram
         let keys = Keys { can: keys && frame.locked && !frame.clicks_blocked, open: plan.typing.as_ref() };
         body = match plan.mode {
             Mode::Bulk => body.push(bulk_head(theme, dict, plan)),
+            Mode::Search if plan.quick => body.push(quick(theme, dict, plan)),
             Mode::Search => body.push(filters(theme, dict, plan, keys)),
         };
-        body = body.push(results(theme, dict, plan, &v.result));
+        if !plan.quick {
+            body = body.push(results(theme, dict, plan, &v.result));
+        }
     }
     if frame.clicks_blocked {
         body = body.push(
@@ -981,33 +1000,7 @@ fn bulk_head<'a>(theme: Theme, dict: Dictionary, plan: &'a PlanView) -> Element<
     }
     let mut col = Column::new().spacing(6).push(hint.push(say(theme, dict.t("price.bulkHint"), Fs::Sm, tk::MUTED)));
     let Some(reference) = &plan.reference else { return col.into() };
-    let mut line = Row::new().spacing(10).align_y(Alignment::Center);
-    line = line.push(say(theme, "poe.ninja", Fs::Xs, tk::MUTED));
-    line = line.push(text(reference.value.as_str()).font(tk::title_font()).size(theme.fs(Fs::Md)).color(tk::TEXT));
-    if let Some(stack) = &reference.stack {
-        line = line.push(say(theme, stack.as_str(), Fs::Sm, tk::TEXT_2));
-    }
-    let color = match reference.change {
-        Some(c) if c > 0.0 => tk::OK,
-        Some(c) if c < 0.0 => tk::DANGER,
-        _ => tk::MUTED,
-    };
-    if !reference.spark.is_empty() {
-        line = line.push(spark(&reference.spark, color));
-    }
-    if !reference.change_text.is_empty() {
-        line = line.push(say(theme, reference.change_text.as_str(), Fs::Sm, color));
-    }
-    let face = container(line).padding(Padding::from([4, 10])).width(Length::Fill);
-    let ninja = button(face)
-        .padding(0)
-        .on_press_maybe(reference.has_url.then(|| go(PriceCommand::OpenNinja)))
-        .style(|_, status| button::Style {
-            background: Some(Background::Color(widgets::veil(Touch::of(status), 0.05))),
-            border: Border { color: tk::LINE_2, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
-            ..Default::default()
-        });
-    col = col.push(ninja);
+    col = col.push(ninja_line(theme, reference));
     if !reference.related.is_empty() {
         let mut rel = Row::new().spacing(10).push(say(theme, dict.t("price.related"), Fs::Xs, tk::MUTED));
         for (name, value, icon) in &reference.related {
@@ -1022,6 +1015,130 @@ fn bulk_head<'a>(theme: Theme, dict: Dictionary, plan: &'a PlanView) -> Element<
         col = col.push(rel.wrap());
     }
     col.into()
+}
+
+/// A cor da variação dos 7 dias: subiu, desceu ou ficou.
+fn change_color(change: Option<f64>) -> Color {
+    match change {
+        Some(c) if c > 0.0 => tk::OK,
+        Some(c) if c < 0.0 => tk::DANGER,
+        _ => tk::MUTED,
+    }
+}
+
+/// A linha do poe.ninja: o valor, a pilha, quantos à venda, o mini-gráfico e a variação. Com a página conhecida, o
+/// clique a abre. No câmbio e, nos únicos, em cima dos filtros do Ctrl+D.
+fn ninja_line<'a>(theme: Theme, reference: &'a RefView) -> Element<'a, Message> {
+    let mut line = Row::new().spacing(10).align_y(Alignment::Center);
+    line = line.push(say(theme, "poe.ninja", Fs::Xs, tk::MUTED));
+    line = line.push(text(reference.value.as_str()).font(tk::title_font()).size(theme.fs(Fs::Md)).color(tk::TEXT));
+    if let Some(stack) = &reference.stack {
+        line = line.push(say(theme, stack.as_str(), Fs::Sm, tk::TEXT_2));
+    }
+    if let Some(listings) = &reference.listings {
+        line = line.push(say(theme, listings.as_str(), Fs::Sm, tk::TEXT_2));
+    }
+    let color = change_color(reference.change);
+    if !reference.spark.is_empty() {
+        line = line.push(spark(&reference.spark, color));
+    }
+    if !reference.change_text.is_empty() {
+        line = line.push(say(theme, reference.change_text.as_str(), Fs::Sm, color));
+    }
+    let face = container(line).padding(Padding::from([4, 10])).width(Length::Fill);
+    button(face)
+        .padding(0)
+        .on_press_maybe(reference.has_url.then(|| go(PriceCommand::OpenNinja)))
+        .style(|_, status| button::Style {
+            background: Some(Background::Color(widgets::veil(Touch::of(status), 0.05))),
+            border: Border { color: tk::LINE_2, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
+            ..Default::default()
+        })
+        .into()
+}
+
+// ── o único pelo poe.ninja (Ctrl+Alt+D) ──
+
+/// O Ctrl+Alt+D num único: o preço do poe.ninja em destaque, sem os filtros nem os anúncios. No não identificado, os
+/// únicos possíveis, cada um com o preço dele; escolher um mostra o cartão dele.
+fn quick<'a>(theme: Theme, dict: Dictionary, plan: &'a PlanView) -> Element<'a, Message> {
+    let mut col = Column::new().spacing(10);
+    if let Some(reason) = &plan.reason {
+        col = col.push(say(theme, reason.as_str(), Fs::Sm, tk::MUTED));
+    }
+    if !plan.candidates.is_empty() {
+        col = col.push(candidates(theme, dict, plan));
+    }
+    if let Some(reference) = &plan.reference {
+        col = col.push(ninja_card(theme, reference));
+    } else if plan.ninja_wait {
+        col = col.push(say(theme, dict.t("price.ninjaLoading"), Fs::Sm, tk::MUTED));
+    }
+    if let Some(note) = &plan.ninja_note {
+        col = col.push(say(theme, note.as_str(), Fs::Xs, tk::WARN));
+    }
+    col.push(say(theme, dict.t("price.ninjaHint"), Fs::Xs, tk::MUTED)).into()
+}
+
+/// O preço do poe.ninja no lugar da estimativa: a quantia grande com a moeda, quantos à venda, o mini-gráfico e a
+/// variação dos 7 dias. Com a página conhecida, o clique a abre.
+fn ninja_card<'a>(theme: Theme, reference: &'a RefView) -> Element<'a, Message> {
+    let mut top = Row::new()
+        .spacing(8)
+        .align_y(Alignment::Center)
+        .push(caption(theme, "poe.ninja"))
+        .push(Space::new().width(Length::Fill));
+    if let Some(listings) = &reference.listings {
+        top = top.push(say(theme, listings.as_str(), Fs::Sm, tk::TEXT_2));
+    }
+    let amount = reference.money.as_ref().map_or(reference.value.as_str(), |money| money.amount.as_str());
+    let mut price = Row::new()
+        .spacing(10)
+        .align_y(Alignment::Center)
+        .push(text(amount).font(tk::title_font()).size(theme.fs(Fs::X2l)).color(tk::TITLE));
+    if let Some(money) = &reference.money {
+        if let Some(icon) = coin(theme, money.icon.as_deref(), 26.0, false) {
+            price = price.push(icon);
+        }
+        price = price.push(say(theme, money.currency.as_str(), Fs::Md, tk::TEXT_2));
+    }
+    price = price.push(Space::new().width(Length::Fill));
+    let color = change_color(reference.change);
+    if !reference.spark.is_empty() {
+        price = price.push(spark(&reference.spark, color));
+    }
+    if !reference.change_text.is_empty() {
+        price = price.push(say(theme, reference.change_text.as_str(), Fs::Sm, color));
+    }
+    let face = container(column![top, price].spacing(4)).width(Length::Fill).padding(Padding::from([10, 14]));
+    let face = button(face)
+        .padding(0)
+        .on_press_maybe(reference.has_url.then(|| go(PriceCommand::OpenNinja)))
+        .style(|_, status| button::Style {
+            background: Some(Background::Color(widgets::veil(Touch::of(status), 0.04))),
+            border: Border { radius: Radius::new(tk::RADIUS), ..Default::default() },
+            ..Default::default()
+        });
+    container(face)
+        .width(Length::Fill)
+        .style(|_| container::Style {
+            background: Some(Background::Color(tk::PANEL_2)),
+            border: Border { color: tk::LINE_2, width: 1.0, radius: Radius::new(tk::RADIUS) },
+            ..Default::default()
+        })
+        .into()
+}
+
+/// "Qual único?" e os únicos possíveis do item não identificado, cada um um botão.
+fn candidates<'a>(theme: Theme, dict: Dictionary, plan: &'a PlanView) -> Element<'a, Message> {
+    let mut list = Row::new()
+        .spacing(6)
+        .align_y(Alignment::Center)
+        .push(say(theme, dict.t("price.candidates"), Fs::Xs, tk::MUTED));
+    for (name, label) in &plan.candidates {
+        list = list.push(tag_btn(theme, label.clone(), false, Some(go(PriceCommand::PickUnique(name.clone())))));
+    }
+    list.wrap().vertical_spacing(4).into()
 }
 
 /// O mini-gráfico dos 7 dias do poe.ninja: os pontos já vêm na caixa de 60×18 do app em Electron.
@@ -1077,18 +1194,19 @@ fn corrupted_label(dict: Dictionary, c: Corrupted) -> String {
 /// editor de runas e os modificadores.
 fn filters<'a>(theme: Theme, dict: Dictionary, plan: &'a PlanView, keys: Keys<'_>) -> Element<'a, Message> {
     let mut col = Column::new().spacing(10);
+    // O único: o preço do poe.ninja em cima, como referência, e o aviso dele (buscou no site porque o poe.ninja não
+    // tinha o único, ou o item é corrompido).
+    if let Some(reference) = &plan.reference {
+        col = col.push(ninja_line(theme, reference));
+    }
+    if let Some(note) = &plan.ninja_note {
+        col = col.push(say(theme, note.as_str(), Fs::Xs, tk::WARN));
+    }
     if let Some(reason) = &plan.reason {
         col = col.push(say(theme, reason.as_str(), Fs::Sm, tk::MUTED));
     }
     if !plan.candidates.is_empty() {
-        let mut list = Row::new()
-            .spacing(6)
-            .align_y(Alignment::Center)
-            .push(say(theme, dict.t("price.candidates"), Fs::Xs, tk::MUTED));
-        for (name, label) in &plan.candidates {
-            list = list.push(tag_btn(theme, label.clone(), false, Some(go(PriceCommand::PickUnique(name.clone())))));
-        }
-        col = col.push(list.wrap().vertical_spacing(4));
+        col = col.push(candidates(theme, dict, plan));
     }
 
     let mut pills = Row::new().spacing(8).align_y(Alignment::Center);
@@ -2168,6 +2286,9 @@ pub(crate) mod testes {
                     enabled_count: 1,
                     total_count: 1,
                     candidates: Vec::new(),
+                    quick: false,
+                    ninja_wait: false,
+                    ninja_note: None,
                     quality: None,
                     stats: vec![StatView {
                         index: 0,

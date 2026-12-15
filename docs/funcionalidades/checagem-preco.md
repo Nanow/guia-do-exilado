@@ -2,8 +2,9 @@
 
 O jogador põe o mouse em cima de um item no jogo e aperta um atalho. O Guia copia o item, monta uma busca e mostra, numa
 janela por cima do jogo, os anúncios mais baratos do site de trade da GGG. Para moedas e outros itens empilháveis, mostra o
-mercado de câmbio e o preço de referência do poe.ninja. O modelo é o do Exiled Exchange 2 (estudo em
-[../ESTUDO_PRICE_CHECK.md](../ESTUDO_PRICE_CHECK.md)).
+mercado de câmbio e o preço de referência do poe.ninja. Para **únicos**, o `Ctrl+Alt+D` mostra o preço do poe.ninja, sem
+buscar no site, e o `Ctrl+D` busca no site com o preço do poe.ninja em cima (desde 15/12/2026; ver "Único: o preço do
+poe.ninja"). O modelo é o do Exiled Exchange 2 (estudo em [../ESTUDO_PRICE_CHECK.md](../ESTUDO_PRICE_CHECK.md)).
 
 Este documento descreve o **app em Rust** (02/12/2026). O que vai pela rede: [../PRIVACIDADE.md](../PRIVACIDADE.md); por que
 isso respeita as regras da GGG: [../SEGURANCA.md](../SEGURANCA.md).
@@ -170,6 +171,48 @@ O que acontece a cada aperto:
   saía vazio; agora aceita o mesmo que o `trade_url`. O endereço novo não foi aberto num navegador (o daqui parou na
   verificação de segurança do site).
 
+## Único: o preço do poe.ninja
+
+Desde 15/12/2026, a pedido do mantenedor: "o `Ctrl+Alt+D` vai mostrar o valor do poe.ninja e o `Ctrl+D` vai trazer para a
+edição dos valores".
+
+- **O que o poe.ninja tem:** oito páginas de únicos do PoE2 (armas, armaduras, acessórios, frascos, patuás, joias,
+  relíquias e tablets), cada único numa linha por **nome e base**: a mesma arma numa base `Runeforged`/`Runemastered` é
+  outra linha, com outro preço. Em cada linha, o preço (em Divine), a variação dos 7 dias e quantos anúncios ele viu. Não
+  olha o valor dos modificadores: é um preço só para todos os itens com aquele nome e aquela base.
+- **A página certa:** pela classe do item (`Item Class:`) e a categoria do site de trade
+  (`gde-core/src/price/check.rs`, `ninja_unique_kind`): `weapon.*` em armas, `armour.*` em armaduras (com a aljava e os
+  três escudos da 1.0, como no poe.ninja), `accessory.*` em acessórios, o patuá em patuás, os frascos de vida e mana em
+  frascos, joia, relíquia (`UniqueSanctumRelics`) e tablet.
+- **A linha certa** (`unique_line`): o nome e a base, sem diferença de maiúsculas. Sem a base exata, vale o nome só quando
+  todas as linhas dele são da mesma base; na dúvida, nenhuma. Com o único corrompido e não corrompido em linhas
+  separadas, fica a do estado do item (em 15/12/2026, todas as linhas vinham sem corrupção).
+- **`Ctrl+Alt+D`** (a janela que fecha sozinha): o preço do poe.ninja em destaque, no lugar da estimativa: a quantia na
+  moeda que se lê melhor (Divine; abaixo de 0,8 Divine, a moeda de **Moeda para preços baixos**), com o ícone, o
+  mini-gráfico e a variação dos 7 dias e "~N à venda". Sem os filtros e sem os anúncios: **não busca no site de
+  trade**. Um clique no preço abre a página do único no poe.ninja; o **Pesquisar** busca no site (com tudo marcado, como
+  sempre no `Ctrl+Alt+D`) e a janela volta a ser a de sempre, com o preço do poe.ninja numa linha em cima.
+- **`Ctrl+D`** (sem fechar sozinha): a busca no site, os filtros e a edição dos números, como antes; o preço do poe.ninja
+  vem numa linha em cima dos filtros, como referência (o mesmo desenho da referência do câmbio).
+- **Sem o preço do poe.ninja**, o `Ctrl+Alt+D` busca no site como antes e diz por quê: "O poe.ninja não tem o preço deste
+  item único" (o único não está na página, ou está só em outra base) ou "O poe.ninja não respondeu" (falha de rede, ou o
+  pedido perdido no meio).
+- **Item corrompido** com o preço só do não corrompido: um aviso, "O poe.ninja só tem o preço sem corrupção".
+- **Único não identificado:** no `Ctrl+Alt+D`, sem busca no site, a lista "Qual único?" traz cada único possível com o
+  preço do poe.ninja ao lado ("Headhunter · 118 div"); escolher um mostra o cartão dele. Se nenhum dos possíveis tem
+  preço, busca no site pela base, como antes. No `Ctrl+D`, escolher continua buscando no site.
+- **A rede:** um pedido por página, `https://poe.ninja/poe2/api/economy/stash/current/item/overview?league=<liga>&type=
+  <UniqueWeapons…>`, só com a liga e a página; guardado na memória por 30 min, como o resto do poe.ninja. As respostas
+  são grandes (as armaduras tinham ~600 KB em 15/12/2026); do que vem, o app guarda só o nome, a base, o preço, a
+  variação, os anúncios, a corrupção e o id da página. A cotação segue a do câmbio: se o poe.ninja mandar em Exalted, o
+  `rates.divine` converte.
+- **Onde está:** a rede em `gde-net/src/trade.rs` (`ninja_uniques`, `parse_ninja_uniques`); a regra em
+  `gde-core/src/price/check.rs` (`ninja_unique_kind`, `unique_line`, `unique_ref`); a sequência em `gde-ui/src/price.rs`
+  (`ask_uniques`, `settle_uniques`); o desenho em `gde-ui/src/overlays/price.rs` (`quick`, `ninja_card`, `ninja_line`).
+- **Conferido** pelos testes e pelas capturas do exemplo `preco` (`unico-ninja`, `unico-ninja-travada`,
+  `unico-nao-identificado`, `unico-escolhido`), com o endereço e o formato lidos do poe.ninja de verdade em 15/12/2026.
+  **Nada usado no jogo.**
+
 ## Mods marcados por padrão
 
 Depende do atalho (decisão do mantenedor, 03/12/2026; as teclas trocaram de lugar em 09/12/2026):
@@ -242,7 +285,8 @@ site de verdade.**
 ## A rede
 
 - **Uma busca por aperto.** Busca de itens: a busca e, em seguida, as duas páginas de anúncios ao mesmo tempo; junto, o câmbio
-  de moedas do poe.ninja, se ainda não há. Câmbio: a busca no mercado de câmbio e a referência do poe.ninja. Mexer num filtro
+  de moedas do poe.ninja, se ainda não há. Câmbio: a busca no mercado de câmbio e a referência do poe.ninja. Único: os únicos
+  do poe.ninja da página dele (no `Ctrl+Alt+D`, no lugar da busca; ver "Único: o preço do poe.ninja"). Mexer num filtro
   **não busca**: só o botão Pesquisar (a exceção é escolher o único em "Qual único?"). Resposta de uma busca velha é jogada
   fora. Os pedidos saem do processo do app, nunca do processo dos overlays.
 - **Hosts:** `www.pathofexile.com`, `br.pathofexile.com` (só as listas, para o cliente em português) e `poe.ninja`. A lista é
@@ -331,6 +375,9 @@ saíram para o site de verdade.
 - [ ] `Ctrl+Alt+D` e `Ctrl+D` (ou `--acao priceCheck` / `priceLocked`) num raro, numa moeda, numa gema, num único e num
       waystone. O resultado bate com o da 0.6.0? Apareceu 429 ou 403? A 0.6.0 usava a rede do Chromium, com o `User-Agent` do
       navegador mais o nome do app; o Rust manda só `GuiaDoExilado/<versão>`.
+- [ ] O preço do poe.ninja num único (15/12/2026): o `Ctrl+Alt+D` mostra o cartão sem buscar no site, e o valor bate
+      com a página do único no poe.ninja? O `Ctrl+D` busca com a linha do poe.ninja em cima? Um único numa base
+      `Runeforged`, um corrompido e um não identificado.
 - [ ] O mesmo com o cliente do jogo em português.
 - [ ] Modo atalho do sistema: o `Ctrl+Alt+D` registrado no COSMIC. Apertar e soltar depressa: a cópia ainda sai? (Desde
       02/12/2026 o Guia pergunta ao XWayland se o Ctrl ainda está segurado e, se não estiver, aperta o `Ctrl+Alt+C` inteiro.)

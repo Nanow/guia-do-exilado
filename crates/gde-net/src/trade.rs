@@ -37,6 +37,19 @@ pub const NINJA_TYPES: &[&str] = &[
     "Forgemarks",
 ];
 
+/// Tipos do poe.ninja com o preço dos únicos (`/poe2/api/economy/stash/current/item/overview`), os mesmos das páginas
+/// "Unique …" do site (vistos em 15/12/2026; as relíquias são `UniqueSanctumRelics`).
+pub const NINJA_UNIQUE_TYPES: &[&str] = &[
+    "UniqueWeapons",
+    "UniqueArmours",
+    "UniqueAccessories",
+    "UniqueFlasks",
+    "UniqueCharms",
+    "UniqueJewels",
+    "UniqueSanctumRelics",
+    "UniqueTablets",
+];
+
 /// O site de trade.
 const GGG: &str = "https://www.pathofexile.com";
 /// O site de trade em português: só as listas, para traduzir itens copiados num cliente em português.
@@ -133,6 +146,31 @@ pub struct NinjaPrices {
     pub fetched_at: u64,
 }
 
+/// Um único no poe.ninja: o preço de um nome numa base (a mesma base com `Runeforged` na frente é outra linha), em
+/// Divine.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct NinjaUnique {
+    pub name: String,
+    pub base: String,
+    pub value: f64,
+    /// Variação acumulada dos 7 dias, em %.
+    pub change: Option<f64>,
+    /// Quantos anúncios o poe.ninja viu (`listingCount`).
+    pub listings: Option<u64>,
+    pub corrupted: bool,
+    pub details_id: String,
+    /// A variação de cada dia; `None` onde o dia não tem número.
+    pub spark: Vec<Option<f64>>,
+}
+
+/// Os únicos de um tipo do poe.ninja.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct NinjaUniques {
+    pub lines: Vec<NinjaUnique>,
+    /// Quando o poe.ninja respondeu, como em [`NinjaPrices::fetched_at`].
+    pub fetched_at: u64,
+}
+
 /// Tudo o que a interface pede à rede. **Bloqueante**: quem chama roda fora da thread da interface.
 ///
 /// A interface guarda um `Arc<dyn TradeApi>`; nos testes, um cliente de mentira.
@@ -151,6 +189,15 @@ pub trait TradeApi: Send + Sync {
     fn exchange(&self, league: &str, query: &Value) -> Result<ExchangeResult, NetError>;
     /// Preços do poe.ninja de um tipo de [`NINJA_TYPES`]; `Ok(None)` para tipo fora da lista. Cache de 30 min.
     fn ninja(&self, league: &str, kind: &str) -> Result<Option<NinjaPrices>, NetError>;
+
+    /// Os únicos do poe.ninja de um tipo de [`NINJA_UNIQUE_TYPES`]; `Ok(None)` para tipo fora da lista. Cache de 30 min.
+    ///
+    /// Acrescentado ao contrato com corpo (15/12/2026): quem implementa o [`TradeApi`] e não tem os únicos fica com
+    /// `Ok(None)`, e a checagem de preço busca no site como antes.
+    fn ninja_uniques(&self, league: &str, kind: &str) -> Result<Option<NinjaUniques>, NetError> {
+        let _ = (league, kind);
+        Ok(None)
+    }
 
     /// Deixa as listas (em português, com `pt`) prontas para o primeiro uso, sem precisar segurá-las: o cliente de
     /// verdade só confere o disco e, se ele não está em dia, baixa e grava. Por padrão, carrega e solta.
@@ -231,6 +278,7 @@ enum Cached {
     Listings(Vec<Value>),
     Exchange(ExchangeResult),
     Ninja(NinjaPrices),
+    NinjaUniques(NinjaUniques),
 }
 
 /// O cache em memória: no máximo [`CACHE_MAX`] respostas; passou, sai a que entrou primeiro (como o `Map` do JS).
@@ -634,6 +682,25 @@ impl TradeApi for TradeClient {
         self.remember(key, Cached::Ninja(prices.clone()));
         Ok(Some(prices))
     }
+
+    fn ninja_uniques(&self, league: &str, kind: &str) -> Result<Option<NinjaUniques>, NetError> {
+        if !NINJA_UNIQUE_TYPES.contains(&kind) {
+            return Ok(None);
+        }
+        let key = format!("ninja-uniques:{league}:{kind}");
+        if let Some(Cached::NinjaUniques(hit)) = self.cached(&key, LONG_TTL_MS) {
+            return Ok(Some(hit));
+        }
+        let url = format!(
+            "{NINJA}/poe2/api/economy/stash/current/item/overview?league={}&type={}",
+            encode_component(league),
+            encode_component(kind)
+        );
+        let mut uniques = parse_ninja_uniques(&self.http(&Request::get(url), None)?);
+        uniques.fetched_at = self.now();
+        self.remember(key, Cached::NinjaUniques(uniques.clone()));
+        Ok(Some(uniques))
+    }
 }
 
 // ─────────────────────────────── leitura das respostas ───────────────────────────────
@@ -831,6 +898,40 @@ fn in_divine(prices: &mut NinjaPrices) -> bool {
     true
 }
 
+/// Os únicos de um tipo do poe.ninja (`/poe2/api/economy/stash/current/item/overview`), com o preço em Divine. A moeda
+/// primária segue a regra do câmbio ([`in_divine`]): cotado em outra, o `rates.divine` converte; sem ele, fica como
+/// veio. O mini-gráfico aqui é `sparkLine`, com L maiúsculo (no câmbio é `sparkline`).
+pub fn parse_ninja_uniques(json: &Value) -> NinjaUniques {
+    let primary = json["core"]["primary"].as_str().filter(|p| !p.is_empty()).unwrap_or(DIVINE);
+    let rate = if primary == DIVINE {
+        1.0
+    } else {
+        json["core"]["rates"][DIVINE].as_f64().filter(|rate| rate.is_finite() && *rate > 0.0).unwrap_or(1.0)
+    };
+    let lines = json["lines"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|line| {
+            let name = line["name"].as_str().filter(|name| !name.is_empty())?;
+            Some(NinjaUnique {
+                name: name.to_owned(),
+                base: text(&line["baseType"]),
+                value: line["primaryValue"].as_f64().unwrap_or(0.0) * rate,
+                change: line["sparkLine"]["totalChange"].as_f64(),
+                listings: line["listingCount"].as_u64(),
+                corrupted: line["corrupted"].as_bool().unwrap_or(false),
+                details_id: text(&line["detailsId"]),
+                spark: line["sparkLine"]["data"]
+                    .as_array()
+                    .map(|days| days.iter().map(Value::as_f64).collect())
+                    .unwrap_or_default(),
+            })
+        })
+        .collect();
+    NinjaUniques { lines, fetched_at: 0 }
+}
+
 /// O `result` de uma resposta do site, tirado dela sem cópia.
 fn result_of(mut reply: Value) -> Value {
     reply.get_mut("result").map(Value::take).unwrap_or(Value::Null)
@@ -971,6 +1072,16 @@ mod tests {
         "items":[
           {"id":"divine","name":"Divine Orb","image":"/gen/divine.png","category":"Currency","detailsId":"divine-orb"},
           {"id":"exalted","name":"Exalted Orb","image":"/gen/ex.png","category":"Currency","detailsId":"exalted-orb"}]}"#;
+
+    /// Os únicos do poe.ninja como vieram em 15/12/2026 (Conquerors of Wraeclast, `UniqueWeapons`), sem os textos dos
+    /// modificadores. A mesma arma em duas bases são duas linhas.
+    const NINJA_UNIQUES: &str = r#"{"core":{"items":[{"id":"divine","name":"Divine Orb","category":"Currency","detailsId":"divine-orb"}],
+        "rates":{"chaos":25.98,"exalted":153.6},"primary":"divine","secondary":"chaos"},
+        "lines":[
+          {"baseType":"Runemastered Runic Fork","category":"[Wand]","corrupted":false,"detailsId":"runeseekers-call-runemastered-runic-fork","id":729,"itemId":"Runeseeker's Call Runemastered Runic Fork","levelRequired":84,"listingCount":9,"name":"Runeseeker's Call","primaryValue":80,"sparkLine":{"data":[null,null,null,null,null,0,-45.95],"totalChange":-45.95},"explicitModifiers":[{"text":"x","optional":false}]},
+          {"baseType":"Runic Fork","category":"[Wand]","corrupted":false,"detailsId":"runeseekers-call-runic-fork","id":730,"itemId":"Runeseeker's Call Runic Fork","levelRequired":90,"listingCount":22,"name":"Runeseeker's Call","primaryValue":70,"sparkLine":{"data":[null,null,null,0,-42.6,56,40],"totalChange":40}},
+          {"baseType":"Winged Dagger","name":"","primaryValue":1},
+          {"baseType":"Winged Dagger","category":"[Dagger]","detailsId":"belmunds-bane-winged-dagger","name":"Belmund's Bane","primaryValue":67.1}]}"#;
 
     #[test]
     fn a_liga_sugerida_vem_do_poe_ninja() {
@@ -1232,6 +1343,57 @@ mod tests {
         assert_eq!(
             mesa.fake.asked()[0],
             "https://poe.ninja/poe2/api/economy/exchange/current/overview?league=Runes%20of%20Aldur&type=Currency"
+        );
+    }
+
+    #[test]
+    fn os_unicos_do_poe_ninja_vem_com_nome_base_e_anuncios() {
+        let uniques = parse_ninja_uniques(&serde_json::from_str(NINJA_UNIQUES).unwrap());
+        assert_eq!(uniques.lines.len(), 3, "a linha sem nome fica de fora");
+        let fork = &uniques.lines[0];
+        assert_eq!((fork.name.as_str(), fork.base.as_str()), ("Runeseeker's Call", "Runemastered Runic Fork"));
+        assert_eq!((fork.value, fork.change, fork.listings), (80.0, Some(-45.95), Some(9)));
+        assert_eq!(fork.details_id, "runeseekers-call-runemastered-runic-fork");
+        assert_eq!(fork.spark, [None, None, None, None, None, Some(0.0), Some(-45.95)]);
+        assert!(!fork.corrupted);
+        assert_eq!(uniques.lines[1].base, "Runic Fork", "a outra base é outra linha");
+        let dagger = &uniques.lines[2];
+        assert_eq!((dagger.value, dagger.change, dagger.listings), (67.1, None, None), "sem os campos, nada inventado");
+        assert!(dagger.spark.is_empty());
+    }
+
+    /// No começo de uma liga o poe.ninja cotou o câmbio em Exalted: os únicos seguem a mesma conta.
+    #[test]
+    fn os_unicos_cotados_em_exalted_viram_divine() {
+        let json = json!({
+            "core": { "primary": "exalted", "rates": { "divine": 0.005, "chaos": 0.2 } },
+            "lines": [{ "name": "Agnar", "baseType": "Vampiric Longsword", "primaryValue": 600.0 }]
+        });
+        assert_eq!(parse_ninja_uniques(&json).lines[0].value, 3.0);
+        let sem_cambio = json!({ "core": { "primary": "exalted" }, "lines": [{ "name": "Agnar", "primaryValue": 600.0 }] });
+        assert_eq!(parse_ninja_uniques(&sem_cambio).lines[0].value, 600.0, "sem o câmbio, fica como veio");
+    }
+
+    #[test]
+    fn os_unicos_guardam_por_meia_hora_e_tipo_fora_da_lista_nem_pede() {
+        let fake = Fake::default().on(NINJA, ok(NINJA_UNIQUES));
+        let mesa = Mesa::new(fake, None);
+        assert_eq!(mesa.client.ninja_uniques("Conquerors of Wraeclast", "Currency").unwrap(), None);
+        assert_eq!(mesa.client.ninja_uniques("Conquerors of Wraeclast", "UniqueWeapon").unwrap(), None, "é no plural");
+        assert!(mesa.fake.asked().is_empty());
+        let first = mesa.client.ninja_uniques("Conquerors of Wraeclast", "UniqueWeapons").unwrap().unwrap();
+        assert_eq!((first.lines.len(), first.fetched_at), (3, T0));
+        mesa.advance(29 * 60 * 1000);
+        mesa.client.ninja_uniques("Conquerors of Wraeclast", "UniqueWeapons").unwrap().unwrap();
+        assert_eq!(mesa.fake.asked().len(), 1, "dentro dos 30 min, do cache");
+        mesa.client.ninja_uniques("Conquerors of Wraeclast", "UniqueArmours").unwrap().unwrap();
+        assert_eq!(mesa.fake.asked().len(), 2, "cada tipo é um pedido");
+        mesa.advance(2 * 60 * 1000);
+        mesa.client.ninja_uniques("Conquerors of Wraeclast", "UniqueWeapons").unwrap().unwrap();
+        assert_eq!(mesa.fake.asked().len(), 3, "passou dos 30 min, pede de novo");
+        assert_eq!(
+            mesa.fake.asked()[0],
+            "https://poe.ninja/poe2/api/economy/stash/current/item/overview?league=Conquerors%20of%20Wraeclast&type=UniqueWeapons"
         );
     }
 

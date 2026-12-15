@@ -17,3 +17,10 @@ price.mirroredAny = Espelhado: Qualquer
 price.sanctifiedAny = Santificado: Qualquer
 price.th.level = Nível
 price.th.quality = Qualidade
+# O preço de um único pelo poe.ninja: no Ctrl+Alt+D, no lugar da busca; no Ctrl+D, em cima dos filtros (15/12/2026).
+price.ninjaLoading = Consultando o poe.ninja…
+price.ninjaListings = ~{n} à venda
+price.ninjaHint = Pesquisar busca os anúncios no site de trade.
+price.ninjaMissing = O poe.ninja não tem o preço deste item {game:unique}: a busca foi no site de trade.
+price.ninjaFailed = O poe.ninja não respondeu: a busca foi no site de trade.
+price.ninjaCorrupted = O poe.ninja só tem o preço sem corrupção.

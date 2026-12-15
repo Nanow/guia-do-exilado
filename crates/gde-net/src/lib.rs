@@ -31,8 +31,8 @@ pub mod updater;
 
 pub use error::{NetError, NetErrorKind};
 pub use trade::{
-    ExchangeResult, League, Leagues, NinjaLine, NinjaPrices, SearchResult, TradeApi, TradeClient, TradeData,
-    NINJA_TYPES,
+    ExchangeResult, League, Leagues, NinjaLine, NinjaPrices, NinjaUnique, NinjaUniques, SearchResult, TradeApi,
+    TradeClient, TradeData, NINJA_TYPES, NINJA_UNIQUE_TYPES,
 };
 pub use gate::RateGate;
 pub use http::{NoNetwork, Reply, Request, Transport};

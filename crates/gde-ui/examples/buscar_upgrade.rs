@@ -161,6 +161,9 @@ fn main() -> ExitCode {
         println!("no site: {}", gde_core::price::check::trade_url(&found.league, &found.search_id));
     }
     println!("no slot durante a conta: {:?} (temporário: {})", found.weights.item, found.weights.temporary);
+    for need in &found.needs {
+        println!("exigido pela build: {:?} {} no total (sem o item: tem {}, os outros pedem {})", need.attr, need.min, need.have, need.need);
+    }
     let tally = counts(&found.candidates);
     println!("melhoram {} · quase iguais {} · pioram {} · não lidos {}\n", tally.better, tally.same, tally.worse, tally.unread);
     sort_candidates(&mut found.candidates, sort);

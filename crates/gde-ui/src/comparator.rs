@@ -819,7 +819,7 @@ const fn stat_name(stat: StatKey) -> &'static str {
     }
 }
 
-const fn attr_name(attr: Attr) -> &'static str {
+pub(crate) const fn attr_name(attr: Attr) -> &'static str {
     match attr {
         Attr::Str => "pob.name.str",
         Attr::Dex => "pob.name.dex",
@@ -1315,6 +1315,7 @@ mod tests {
             min_weight: 0.0,
             mods: Vec::new(),
             query: None,
+            attributes: Vec::new(),
         }
     }
 

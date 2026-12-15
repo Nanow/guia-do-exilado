@@ -10,6 +10,9 @@
 //!   ordena de verdade é a simulação de cada anúncio no PoB2.
 //! - **O que o jogador exige** ([`Required`], escolhido na tela pela lista do [`super::wanted`]) vai num grupo à parte:
 //!   todos, ou pelo menos N deles. O Guia nunca afrouxa esse grupo sozinho.
+//! - **O atributo que o item de hoje garante** ([`attribute_needs`]): sem ele, a build deixaria de atender o requisito de
+//!   outro item ou de uma gema, e todo anúncio sairia "piora". O total do atributo vai num grupo "todos", junto com o que
+//!   o jogador exigiu ou à parte ([`UpgradeFilters::needed`]).
 //! - **O que o jogador proíbe** vai no grupo "não". Com muito filtro junto, o site recusa a busca sem login até depois do
 //!   corte; aí ela sai sem esse grupo ([`without_forbidden`]), e o próprio Guia tira os anúncios que têm o proibido.
 //! - **Encaixes vazios** ([`UpgradeFilters::sockets`]): o filtro do site conta todos, inclusive os que já têm runa (medido
@@ -31,7 +34,7 @@ use serde_json::{json, Value};
 use crate::config::Listing;
 use crate::i18n::UiLang;
 use crate::pob::trade::{ListingPrice, TradeListing, TradeWeights};
-use crate::pob::verdict::{Band, SlotVerdict};
+use crate::pob::verdict::{Attr, Band, SlotVerdict};
 use crate::price::check::{num, CurrencyValues};
 
 /// Páginas de fábrica (cada uma, um pedido de anúncios).
@@ -66,13 +69,22 @@ pub struct Requirements {
     pub int: f64,
 }
 
+/// As categorias do site em que nenhum item pede atributo, só nível. O site tira da busca todo item sem requisito de
+/// atributo assim que ela leva um limite de atributo, qualquer que seja; nelas, então, ela vai só com o nível (medido em
+/// 15/12/2026, na Conquerors of Wraeclast: 10.000 amuletos sem o filtro, 0 com Força, Destreza e Inteligência até 100, e 0
+/// também nos anéis, cintos e aljavas).
+const NO_ATTRIBUTE_REQ: [&str; 4] = ["accessory.amulet", "accessory.ring", "accessory.belt", "armour.quiver"];
+
 impl Requirements {
-    /// Os filtros do site (`req_filters`): atributos com o que a build tem, e o nível só abaixo de
-    /// [`LEVEL_FILTER_BELOW`].
-    fn filters(self) -> serde_json::Map<String, Value> {
+    /// Os filtros do site (`req_filters`) para a categoria: atributos com o que a build tem (fora das
+    /// [`NO_ATTRIBUTE_REQ`]), e o nível só abaixo de [`LEVEL_FILTER_BELOW`].
+    fn filters(self, category: &str) -> serde_json::Map<String, Value> {
         let mut out = serde_json::Map::new();
         if self.level > 0 && self.level < LEVEL_FILTER_BELOW {
             out.insert("lvl".into(), json!({ "max": self.level }));
+        }
+        if NO_ATTRIBUTE_REQ.contains(&category) {
+            return out;
         }
         for (key, value) in [("str", self.str), ("dex", self.dex), ("int", self.int)] {
             if value.is_finite() && value >= 0.0 {
@@ -81,6 +93,36 @@ impl Requirements {
         }
         out
     }
+}
+
+/// Um atributo que o item novo precisa dar, porque o item de hoje o garante à build: sem ele, ela deixa de atender o
+/// requisito de outro item ou de uma gema ([`attribute_needs`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AttrNeed {
+    pub attr: Attr,
+    /// O mínimo no total do atributo no item (o site soma o "a todos os atributos", o implícito e a runa).
+    pub min: f64,
+    /// O que a build tem com o slot vazio e o maior requisito dos outros itens e das gemas.
+    pub have: f64,
+    pub need: f64,
+}
+
+/// Quanto de cada atributo o item novo precisa dar para a build continuar atendendo os requisitos que o item de hoje
+/// garante: o que falta com o slot vazio, menos o que já faltava com ele (o veredito só acusa o requisito que fica pior,
+/// como em [`crate::pob::verdict`]). Só os que faltam, arredondados para cima.
+///
+/// O mínimo é o valor do item, sem o aumento em % que a build tenha no atributo: com ele, pede um pouco a mais do que
+/// precisa. O requisito do próprio item novo continua com o filtro de requisitos ([`Requirements`]).
+pub fn attribute_needs(weights: &TradeWeights) -> Vec<AttrNeed> {
+    weights
+        .attributes
+        .iter()
+        .filter_map(|a| {
+            let missing_now = (a.need - a.have).max(0.0);
+            let min = (a.need_without - a.have_without - missing_now).ceil();
+            (min.is_finite() && min > 0.0).then_some(AttrNeed { attr: a.attr, min, have: a.have_without, need: a.need_without })
+        })
+        .collect()
 }
 
 /// Como os modificadores vão na busca.
@@ -231,6 +273,9 @@ pub struct UpgradeFilters {
     pub at_least: Option<usize>,
     /// O que o item não pode ter, seja qual for o valor (o grupo "não" do site).
     pub forbidden: Vec<Required>,
+    /// Os atributos que a build precisa do item ([`attribute_needs`]), já como filtro do site. Vão sempre todos, mesmo
+    /// quando o jogador pediu "pelo menos N" dos dele.
+    pub needed: Vec<Required>,
     /// Quantos encaixes de runa vazios o item precisa ter; `None` (ou zero), tanto faz.
     pub sockets: Option<u32>,
     /// Sem os itens espelhados.
@@ -252,6 +297,7 @@ impl Default for UpgradeFilters {
             required: Vec::new(),
             at_least: None,
             forbidden: Vec::new(),
+            needed: Vec::new(),
             sockets: None,
             no_mirrored: false,
             max_mods: ANON_MODS,
@@ -296,7 +342,13 @@ pub fn build_search(weights: &TradeWeights, filters: &UpgradeFilters) -> Option<
     }
     let price = filters.price();
     if let Some(req) = filters.requirements {
-        let list = req.filters();
+        // A categoria que vai ao site: a da busca do PoB2 ou, sem ela, a do slot.
+        let category = query
+            .pointer("/filters/type_filters/filters/category/option")
+            .and_then(Value::as_str)
+            .unwrap_or(&weights.category)
+            .to_owned();
+        let list = req.filters(&category);
         if !list.is_empty() {
             query["filters"]["req_filters"] = json!({ "filters": list });
         }
@@ -308,13 +360,15 @@ pub fn build_search(weights: &TradeWeights, filters: &UpgradeFilters) -> Option<
         *place(&mut query, &["filters", "equipment_filters", "filters", "rune_sockets"]) = json!({ "min": sockets });
     }
     let fixed = count_filters(&query["filters"]) + usize::from(price.is_some());
-    let extra = fixed + filters.required.len() + filters.forbidden.len();
+    let extra = fixed + filters.required.len() + filters.forbidden.len() + filters.needed.len();
     let room = MAX_FILTERS.saturating_sub(extra).min(filters.max_mods.max(1));
     let weighted: Vec<Value> = weights
         .mods
         .iter()
         .filter(|m| !m.id.is_empty() && m.weight.is_finite() && m.weight != 0.0 && m.gain.is_finite() && m.gain > 0.0)
-        .filter(|m| !filters.required.iter().chain(&filters.forbidden).any(|asked| asked.is(&m.id)))
+        .filter(|m| {
+            !filters.required.iter().chain(&filters.forbidden).chain(&filters.needed).any(|asked| asked.is(&m.id))
+        })
         .take(room)
         .map(|m| match filters.group {
             Group::Weight => json!({ "id": m.id, "value": { "weight": m.weight } }),
@@ -352,13 +406,19 @@ pub fn build_search(weights: &TradeWeights, filters: &UpgradeFilters) -> Option<
             }
         }
     }
+    // Sempre depois do grupo do PoB2: a ordem por peso conta os grupos pela posição (`statgroup.0`). Os atributos que a
+    // build precisa entram no "todos" do jogador ou, com o "pelo menos N" dele, num "todos" à parte.
+    let mut all: Vec<Value> = Vec::new();
     if !filters.required.is_empty() {
-        // Sempre depois do grupo do PoB2: a ordem por peso conta os grupos pela posição (`statgroup.0`).
         let list: Vec<Value> = filters.required.iter().map(Required::filter).collect();
-        stats.push(match filters.at_least.filter(|n| (1..list.len()).contains(n)) {
-            Some(min) => json!({ "type": "count", "value": { "min": min }, "filters": list }),
-            None => json!({ "type": "and", "filters": list }),
-        });
+        match filters.at_least.filter(|n| (1..list.len()).contains(n)) {
+            Some(min) => stats.push(json!({ "type": "count", "value": { "min": min }, "filters": list })),
+            None => all = list,
+        }
+    }
+    all.extend(filters.needed.iter().map(Required::filter));
+    if !all.is_empty() {
+        stats.push(json!({ "type": "and", "filters": all }));
     }
     if !filters.forbidden.is_empty() {
         let list: Vec<Value> = filters.forbidden.iter().map(|banned| json!({ "id": banned.id })).collect();
@@ -692,7 +752,7 @@ pub fn sort_candidates(list: &mut [Candidate], sort: Sort) {
 mod tests {
     use super::*;
 
-    use crate::pob::trade::{ListingSeller, ModWeight, StatWeight};
+    use crate::pob::trade::{ListingSeller, ModWeight, SlotAttribute, StatWeight};
     use crate::pob::verdict::Reason;
     use crate::price::check::Presence;
 
@@ -724,6 +784,7 @@ mod tests {
                 "sort": { "statgroup.0": "desc" },
                 "engine": "new"
             })),
+            attributes: Vec::new(),
         }
     }
 
@@ -761,6 +822,7 @@ mod tests {
             required: vec![exigido("1", 30.0)],
             at_least: None,
             forbidden: vec![proibido("2")],
+            needed: Vec::new(),
             sockets: None,
             no_mirrored: false,
             max_mods: MAX_FILTERS,
@@ -782,7 +844,7 @@ mod tests {
         // 35 - categoria - raridade - 3 atributos - preço - exigido - proibido.
         assert_eq!(weighted_count(&corpo), 27);
         let baixo = Requirements { level: 40, str: 10.0, dex: 10.0, int: 10.0 };
-        assert_eq!(baixo.filters()["lvl"], json!({ "max": 40 }));
+        assert_eq!(baixo.filters("armour.helmet")["lvl"], json!({ "max": 40 }));
         let ids: Vec<&str> =
             corpo["query"]["stats"][0]["filters"].as_array().unwrap().iter().map(|f| f["id"].as_str().unwrap()).collect();
         assert!(!ids.contains(&"explicit.stat_1") && !ids.contains(&"explicit.stat_2"), "o exigido e o proibido saem dos pesos");
@@ -791,6 +853,111 @@ mod tests {
             json!({ "type": "and", "filters": [{ "id": "explicit.stat_1", "value": { "min": 30.0 } }] })
         );
         assert_eq!(corpo["query"]["stats"][2], json!({ "type": "not", "filters": [{ "id": "explicit.stat_2" }] }));
+    }
+
+    /// Amuleto, anel, cinto e aljava não pedem atributo, e com um limite de atributo o site não traz nenhum (medido em
+    /// 15/12/2026): neles a busca vai só com o nível.
+    #[test]
+    fn amuleto_anel_cinto_e_aljava_vao_sem_limite_de_atributo() {
+        let filtros = |level| UpgradeFilters {
+            requirements: Some(Requirements { level, str: 42.0, dex: 16.5, int: 46.0 }),
+            ..UpgradeFilters::default()
+        };
+        for categoria in ["accessory.amulet", "accessory.ring", "accessory.belt", "armour.quiver"] {
+            let mut pesos = pesos(5);
+            pesos.category = categoria.into();
+            pesos.query.as_mut().unwrap()["query"]["filters"]["type_filters"]["filters"]["category"]["option"] =
+                json!(categoria);
+            let corpo = build_search(&pesos, &filtros(40)).expect("busca");
+            assert_eq!(
+                corpo["query"]["filters"]["req_filters"]["filters"],
+                json!({ "lvl": { "max": 40 } }),
+                "{categoria}: só o nível"
+            );
+            let corpo = build_search(&pesos, &filtros(96)).expect("busca");
+            assert!(corpo["query"]["filters"].get("req_filters").is_none(), "{categoria}: no nível 96, nada");
+            // Sem a busca do PoB2, a categoria do slot decide.
+            pesos.query = None;
+            let corpo = build_search(&pesos, &filtros(96)).expect("busca");
+            assert!(corpo["query"]["filters"].get("req_filters").is_none(), "{categoria}, sem a busca do PoB2");
+        }
+        // O elmo continua com os três atributos.
+        let corpo = build_search(&pesos(5), &filtros(96)).expect("busca");
+        assert_eq!(
+            corpo["query"]["filters"]["req_filters"]["filters"],
+            json!({ "str": { "max": 42.0 }, "dex": { "max": 16.0 }, "int": { "max": 46.0 } })
+        );
+    }
+
+    fn atributo(attr: Attr, have: f64, need: f64, have_without: f64, need_without: f64) -> SlotAttribute {
+        SlotAttribute { attr, have, need, have_without, need_without }
+    }
+
+    /// A build com 96 de Inteligência, 37 do amuleto, e um item que pede 93: o amuleto novo precisa dar 34.
+    #[test]
+    fn o_atributo_que_o_item_de_hoje_garante_vira_exigencia() {
+        let mut pesos = pesos(3);
+        pesos.attributes = vec![
+            atributo(Attr::Str, 43.0, 0.0, 37.0, 0.0),
+            atributo(Attr::Dex, 112.0, 100.0, 106.0, 100.0),
+            atributo(Attr::Int, 96.0, 93.0, 59.0, 93.0),
+        ];
+        assert_eq!(attribute_needs(&pesos), vec![AttrNeed { attr: Attr::Int, min: 34.0, have: 59.0, need: 93.0 }]);
+        // O que já faltava com o item de hoje não é culpa do novo: ele só não pode piorar.
+        pesos.attributes = vec![atributo(Attr::Dex, 90.0, 100.0, 70.0, 100.0)];
+        assert_eq!(attribute_needs(&pesos)[0].min, 20.0);
+        pesos.attributes = vec![atributo(Attr::Dex, 100.5, 100.0, 70.2, 100.0)];
+        assert_eq!(attribute_needs(&pesos)[0].min, 30.0, "para cima");
+        // O requisito que saiu junto com o item de hoje não conta.
+        pesos.attributes = vec![atributo(Attr::Str, 80.0, 80.0, 40.0, 30.0)];
+        assert!(attribute_needs(&pesos).is_empty());
+        pesos.attributes = vec![atributo(Attr::Int, 96.0, f64::NAN, 59.0, 93.0)];
+        assert_eq!(attribute_needs(&pesos)[0].min, 34.0, "sem o número de hoje, como se atendesse");
+        pesos.attributes.clear();
+        assert!(attribute_needs(&pesos).is_empty(), "o motor de antes não manda");
+    }
+
+    /// O atributo vai num "todos" com o que o jogador exigiu; com o "pelo menos N" dele, num "todos" à parte.
+    #[test]
+    fn o_atributo_que_a_build_precisa_vai_sempre_inteiro() {
+        let int = Required {
+            id: "pseudo.pseudo_total_intelligence".into(),
+            same: Some("explicit.stat_1".into()),
+            min: Some(34.0),
+            max: None,
+        };
+        let so_ele = UpgradeFilters { needed: vec![int.clone()], ..UpgradeFilters::default() };
+        let corpo = build_search(&pesos(20), &so_ele).expect("busca");
+        let stats = corpo["query"]["stats"].as_array().unwrap();
+        assert_eq!(stats.len(), 2);
+        assert_eq!(
+            stats[1],
+            json!({ "type": "and", "filters": [{ "id": "pseudo.pseudo_total_intelligence", "value": { "min": 34.0 } }] })
+        );
+        let ids: Vec<&str> = stats[0]["filters"].as_array().unwrap().iter().map(|f| f["id"].as_str().unwrap()).collect();
+        assert!(!ids.contains(&"explicit.stat_1"), "sai do grupo do PoB2, como o exigido");
+        assert_eq!(weighted_count(&corpo), ANON_MODS);
+
+        let todos = UpgradeFilters { required: vec![exigido("3", 11.0)], needed: vec![int.clone()], ..UpgradeFilters::default() };
+        let stats = build_search(&pesos(20), &todos).expect("busca")["query"]["stats"].clone();
+        assert_eq!(stats.as_array().unwrap().len(), 2, "um grupo só");
+        assert_eq!(stats[1]["filters"].as_array().unwrap().len(), 2);
+
+        let alguns = UpgradeFilters {
+            required: vec![exigido("3", 11.0), exigido("4", 5.0), exigido("5", 9.0)],
+            at_least: Some(2),
+            needed: vec![int],
+            ..UpgradeFilters::default()
+        };
+        let corpo = build_search(&pesos(20), &alguns).expect("busca");
+        let stats = corpo["query"]["stats"].as_array().unwrap();
+        assert_eq!(stats.len(), 3);
+        assert_eq!((stats[1]["type"].as_str(), stats[1]["value"]["min"].as_u64()), (Some("count"), Some(2)));
+        assert_eq!(stats[2]["type"], "and");
+        assert_eq!(stats[2]["filters"][0]["id"], "pseudo.pseudo_total_intelligence");
+        // O corte e o afrouxamento mexem só no grupo do PoB2.
+        let afrouxada = loosen(&corpo).expect("afrouxa");
+        assert_eq!(afrouxada["query"]["stats"][2], stats[2]);
     }
 
     #[test]

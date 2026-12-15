@@ -15,10 +15,10 @@ use gde_core::data::ReverseNames;
 use gde_core::item::lang::PtDicts;
 use gde_core::pob::trade::{listing_from_fetch, StatWeight, TradeWeights, WeightOptions};
 use gde_core::pob::upgrade::{
-    self as pob_upgrade, build_search, is_complex, loosen, shrink, without_forbidden, Candidate, Requirements, UpgradeFilters,
-    MAX_ADJUST,
+    self as pob_upgrade, attribute_needs, build_search, is_complex, loosen, shrink, without_forbidden, AttrNeed, Candidate,
+    Requirements, UpgradeFilters, MAX_ADJUST,
 };
-use gde_core::pob::verdict as pob_verdict;
+use gde_core::pob::verdict::{self as pob_verdict, Attr};
 use gde_core::pob::wanted::{off_site, on_site, Asked, Refusal};
 use gde_core::price::{PriceData, RawStatGroup, RawStaticGroup};
 use gde_core::price::check::CurrencyValues;
@@ -173,6 +173,8 @@ pub struct Found {
     pub net_error: Option<NetError>,
     /// O motor caiu no meio da simulação; o que foi simulado antes está em `candidates`.
     pub motor_error: Option<Failure>,
+    /// Os atributos que a busca exigiu porque o item de hoje os garante à build (com "Só o que a build consegue usar").
+    pub needs: Vec<AttrNeed>,
     /// O site achou a busca complexa demais, e ela saiu de novo com metade dos modificadores.
     pub shrunk: bool,
     /// Quantas buscas de ajuste do peso saíram.
@@ -228,6 +230,8 @@ pub fn run(motor: &Motor, request: Request, shared: &Shared, sleep: &dyn Fn(Dura
         if wearable && filters.requirements.is_none() {
             filters.requirements = requirements;
         }
+        // O que o item de hoje garante à build também é "o que a build consegue usar".
+        let needs = if wearable { attribute_needs(&weights) } else { Vec::new() };
         let league = if league.trim().is_empty() {
             api.leagues().map_err(SearchProblem::Net)?.suggested
         } else {
@@ -237,12 +241,16 @@ pub fn run(motor: &Motor, request: Request, shared: &Shared, sleep: &dyn Fn(Dura
         shared.step(Step::Search);
         filters.sockets = Some(asked.sockets);
         filters.no_mirrored = asked.no_mirrored;
-        // A lista do site é a mesma da checagem de preço, guardada no disco; sem modificador escolhido, nem se abre.
-        let asked = if asked.mods.is_empty() && asked.blocked.is_empty() {
-            asked
+        // A lista do site é a mesma da checagem de preço, guardada no disco; sem modificador escolhido nem atributo que
+        // falte, nem se abre.
+        let (asked, needs) = if asked.mods.is_empty() && asked.blocked.is_empty() && needs.is_empty() {
+            (asked, needs)
         } else {
             let data = api.data().map_err(SearchProblem::Net)?;
-            put_mods(&data.stats, asked, &weights.category, &mut filters)?
+            let site = site_stats(&data.stats)?;
+            let asked = put_mods(&site, asked, &weights.category, &mut filters);
+            let needs = put_needs(&site, needs, &weights.category, &mut filters);
+            (asked, needs)
         };
         let mut body = build_search(&weights, &filters).ok_or(SearchProblem::NoMods)?;
         let mut shrunk = false;
@@ -302,6 +310,7 @@ pub fn run(motor: &Motor, request: Request, shared: &Shared, sleep: &dyn Fn(Dura
             stopped: lot.stopped || stopped_in_sim,
             net_error: lot.error,
             motor_error,
+            needs,
             shrunk,
             adjusted,
             candidates,
@@ -324,20 +333,19 @@ fn lighter(body: &serde_json::Value, shrunk: &mut bool) -> Option<serde_json::Va
     without_forbidden(body)
 }
 
-/// Põe na busca os modificadores que o jogador exigiu e proibiu, com os ids da lista do site (`stats`). O exigido que ela
-/// não tem fica de fora, e a tela avisa; o proibido, o [`simulate`] confere em cada anúncio.
-fn put_mods(
-    stats: &serde_json::Value,
-    asked: Asked,
-    category: &str,
-    filters: &mut UpgradeFilters,
-) -> Result<Asked, SearchProblem> {
+/// A lista de modificadores do site (`stats`), pronta para achar o filtro de cada um.
+fn site_stats(stats: &serde_json::Value) -> Result<PriceData, SearchProblem> {
     let groups = <Vec<RawStatGroup> as serde::Deserialize>::deserialize(stats)
         .map_err(|_| SearchProblem::Net(NetError::new(NetErrorKind::Parse)))?;
-    let site = PriceData::new(&groups, &[], &[]);
+    Ok(PriceData::new(&groups, &[], &[]))
+}
+
+/// Põe na busca os modificadores que o jogador exigiu e proibiu, com os ids da lista do site. O exigido que ela não tem
+/// fica de fora, e a tela avisa; o proibido, o [`simulate`] confere em cada anúncio.
+fn put_mods(site: &PriceData, asked: Asked, category: &str, filters: &mut UpgradeFilters) -> Asked {
     let (mut mods, mut left_out) = (Vec::new(), Vec::new());
     for want in asked.mods {
-        match on_site(&want.spec.key, want.min, category, &site) {
+        match on_site(&want.spec.key, want.min, category, site) {
             Some(filter) => {
                 filters.required.push(filter);
                 mods.push(want);
@@ -345,10 +353,39 @@ fn put_mods(
             None => left_out.push(want.spec),
         }
     }
-    filters.forbidden.extend(asked.blocked.iter().filter_map(|spec| off_site(&spec.key, category, &site)));
+    filters.forbidden.extend(asked.blocked.iter().filter_map(|spec| off_site(&spec.key, category, site)));
     let at_least = asked.at_least.filter(|n| (1..mods.len()).contains(n));
     filters.at_least = at_least;
-    Ok(Asked { mods, at_least, left_out, ..asked })
+    Asked { mods, at_least, left_out, ..asked }
+}
+
+/// O modificador do total do atributo, com a chave da lista de exigidos ([`gde_core::pob::wanted`]).
+const fn attr_key(attr: Attr) -> &'static str {
+    match attr {
+        Attr::Str => "# to strength",
+        Attr::Dex => "# to dexterity",
+        Attr::Int => "# to intelligence",
+    }
+}
+
+/// Põe na busca os atributos que a build precisa do item (depois de [`put_mods`]), pelo total de cada um no site, e
+/// devolve os que entraram. Fica de fora o que o jogador proibiu (a escolha é dele) e o que a lista do site não tem. Se ele
+/// já exigiu o mesmo atributo em "todos", vale o maior mínimo, num filtro só.
+fn put_needs(site: &PriceData, needs: Vec<AttrNeed>, category: &str, filters: &mut UpgradeFilters) -> Vec<AttrNeed> {
+    let mut kept = Vec::new();
+    for need in needs {
+        let Some(filter) = on_site(attr_key(need.attr), need.min, category, site) else { continue };
+        if filters.forbidden.iter().any(|banned| banned.id == filter.id) {
+            continue;
+        }
+        let all = filters.at_least.is_none();
+        match filters.required.iter_mut().find(|asked| all && asked.id == filter.id) {
+            Some(asked) => asked.min = Some(asked.min.map_or(need.min, |min| min.max(need.min))),
+            None => filters.needed.push(filter),
+        }
+        kept.push(need);
+    }
+    kept
 }
 
 /// O que a build tem para vestir um item: o nível e os atributos que o PoB2 calculou.
@@ -494,7 +531,8 @@ mod tests {
             sockets: 1,
             ..Asked::default()
         };
-        let asked = put_mods(&lista, pedido, "armour.boots", &mut filters).expect("a lista");
+        let site = site_stats(&lista).expect("a lista");
+        let asked = put_mods(&site, pedido, "armour.boots", &mut filters);
         assert_eq!(filters.required.len(), 1);
         assert_eq!((filters.required[0].id.as_str(), filters.required[0].min), ("pseudo.velocidade", Some(30.0)));
         assert_eq!((asked.mods, asked.left_out), (vec![ms], vec![raridade.spec]));
@@ -502,7 +540,46 @@ mod tests {
         // O proibido que o site não tem continua no pedido: quem tira é o Guia, anúncio por anúncio.
         assert_eq!(filters.forbidden.iter().map(|f| (f.id.as_str(), f.min)).collect::<Vec<_>>(), [("explicit.vida", None)]);
         assert_eq!((asked.blocked.len(), asked.sockets), (2, 1));
-        assert!(put_mods(&serde_json::json!({ "erro": 1 }), Asked::default(), "", &mut filters).is_err(), "lista estranha");
+        assert!(site_stats(&serde_json::json!({ "erro": 1 })).is_err(), "lista estranha");
+    }
+
+    /// O atributo que a build precisa vai pelo total do site; o proibido pelo jogador fica de fora, e o que ele já exigiu
+    /// em "todos" fica com o maior mínimo.
+    #[test]
+    fn o_atributo_que_a_build_precisa_vai_pelo_total_do_site() {
+        let lista = serde_json::json!([
+            { "id": "pseudo", "entries": [
+                { "id": "pseudo.int", "text": "+# total to Intelligence" },
+                { "id": "pseudo.str", "text": "+# total to Strength" }
+            ] },
+            { "id": "explicit", "entries": [
+                { "id": "explicit.int", "text": "# to Intelligence" },
+                { "id": "explicit.str", "text": "# to Strength" }
+            ] }
+        ]);
+        let site = site_stats(&lista).expect("a lista");
+        let falta = |attr, min| AttrNeed { attr, min, have: 59.0, need: 93.0 };
+        let mut filters = UpgradeFilters::default();
+        let ficou = put_needs(&site, vec![falta(Attr::Int, 34.0), falta(Attr::Dex, 5.0)], "accessory.amulet", &mut filters);
+        assert_eq!(ficou, vec![falta(Attr::Int, 34.0)], "a lista não tem a Destreza");
+        assert_eq!(filters.needed.len(), 1);
+        let int = &filters.needed[0];
+        assert_eq!((int.id.as_str(), int.same.as_deref(), int.min), ("pseudo.int", Some("explicit.int"), Some(34.0)));
+
+        // O jogador proibiu a Força: a escolha é dele.
+        let mut filters = UpgradeFilters::default();
+        filters.forbidden.push(gde_core::pob::wanted::off_site("# to strength", "accessory.amulet", &site).unwrap());
+        assert!(put_needs(&site, vec![falta(Attr::Str, 10.0)], "accessory.amulet", &mut filters).is_empty());
+        assert!(filters.needed.is_empty());
+
+        // Já exigida em "todos", com 20: vale 34, num filtro só. No "pelo menos N", vai à parte.
+        let mut filters = UpgradeFilters::default();
+        filters.required.push(gde_core::pob::wanted::on_site("# to intelligence", 20.0, "accessory.amulet", &site).unwrap());
+        put_needs(&site, vec![falta(Attr::Int, 34.0)], "accessory.amulet", &mut filters);
+        assert_eq!((filters.required[0].min, filters.needed.len()), (Some(34.0), 0));
+        filters.at_least = Some(1);
+        put_needs(&site, vec![falta(Attr::Int, 40.0)], "accessory.amulet", &mut filters);
+        assert_eq!((filters.required[0].min, filters.needed.len()), (Some(34.0), 1));
     }
 
     /// O site recusou por complexa: primeiro menos modificadores do PoB2, depois sem os proibidos, e então acabou.

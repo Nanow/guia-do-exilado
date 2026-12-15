@@ -94,6 +94,32 @@ pub struct Equipped {
     pub empty_sockets: u32,
 }
 
+impl Equipped {
+    /// Se `pob_name`, o nome que o motor devolve para o item de um slot (o `item.name` do PoB2), é este item. A build salva
+    /// traz o título e a base em linhas separadas, e o PoB2 dá ao raro, ao único e à relíquia o nome "Título, Base"
+    /// (`self.title .. ", " .. self.baseName:gsub(" %(.+%)","")`, em `Classes/Item.lua`, desde a 0.23.1 pelo menos); ao
+    /// mágico e ao comum, a linha do nome como está.
+    pub fn is_pob_item(&self, pob_name: &str) -> bool {
+        if pob_name == self.name {
+            return true;
+        }
+        let titled = matches!(self.rarity.as_str(), "RARE" | "UNIQUE" | "RELIC") && !self.base.is_empty();
+        titled
+            && pob_name
+                .strip_prefix(self.name.as_str())
+                .and_then(|rest| rest.strip_prefix(", "))
+                .is_some_and(|base| base == without_parens(&self.base))
+    }
+}
+
+/// A base sem o trecho entre parênteses, como o `gsub(" %(.+%)","")` do PoB2: do primeiro ` (` até o último `)`.
+fn without_parens(base: &str) -> String {
+    match (base.find(" ("), base.rfind(')')) {
+        (Some(start), Some(end)) if end > start + 2 => format!("{}{}", &base[..start], &base[end + 1..]),
+        _ => base.to_owned(),
+    }
+}
+
 /// O máximo de resistência sem nada que o aumente: o mesmo para as quatro no PoE2.
 pub const BASE_MAX_RESIST: f64 = 75.0;
 
@@ -751,6 +777,55 @@ Crude Bow</Item>
 Carrion Salvation
 Ancestral Tiara</Item><Slot name="Helmet" itemId="7"/></Items></PathOfBuilding2>"#;
         assert_eq!(BuildSummary::parse(antigo).unwrap().item("Helmet").unwrap().base, "Ancestral Tiara", "formato antigo");
+    }
+
+    /// O nome que o motor devolve para o item que sai (o do PoB2) acha o item da build salva, para o Comparar mostrar o
+    /// lado Sai inteiro: no raro e no único, "Título, Base".
+    #[test]
+    fn o_nome_que_o_pob2_da_ao_item_acha_o_da_build() {
+        let build = BuildSummary::parse(ITENS).unwrap();
+        let botas = build.item("Boots").unwrap();
+        assert!(botas.is_pob_item("Grim Spur, Braced Sabatons"), "o raro, como o PoB2 o chama");
+        assert!(botas.is_pob_item("Grim Spur"), "só o título também serve");
+        assert!(!botas.is_pob_item("Grim Spur, Crude Bow"), "outra base é outro item");
+        assert!(!botas.is_pob_item("Woe Branch, Braced Sabatons"), "outro título é outro item");
+        assert!(!botas.is_pob_item("Grim Spur Braced Sabatons"), "sem a vírgula, não");
+        assert!(build.item("Weapon 1 Swap").unwrap().is_pob_item("Spare Branch, Crude Bow"));
+        let item = |name: &str, base: &str, rarity: &str| Equipped {
+            name: name.into(),
+            base: base.into(),
+            rarity: rarity.into(),
+            ..Default::default()
+        };
+        assert!(item("Prism of Belief", "Diamond", "UNIQUE").is_pob_item("Prism of Belief, Diamond"), "o único também");
+        let anel = build.item("Ring 1").unwrap();
+        assert!(anel.is_pob_item("Precise Lazuli Ring of Absorption"), "o mágico pelo nome inteiro");
+        assert!(!anel.is_pob_item("Precise Lazuli Ring of Absorption, "), "o mágico não tem base à parte");
+        let cinto = build.item("Belt").unwrap();
+        assert!(cinto.is_pob_item("Superior Rope Belt"), "o comum com o Superior, como o PoB2 o chama");
+        assert!(!cinto.is_pob_item("Superior Rope Belt, Rope Belt"), "o comum não ganha a base no nome");
+
+        // O elmo de uma build da 1.0 (base Runeforged), o caso que deixava o lado Sai só com o nome.
+        let xml = r#"<PathOfBuilding2><Build/><Items activeItemSet="1"><Item id="1">Rarity: RARE
+Hate Guardian
+Runeforged Leatherbound Hood
+Evasion: 322
+Sockets: S
+Rune: Greater Storm Rune
+Implicits: 2
+{enchant}{rune}Bonded: +20 to maximum Life
+{enchant}{rune}Bonded: +20 to maximum Mana
++31% to Cold Resistance</Item><ItemSet id="1"><Slot name="Helmet" itemId="1"/></ItemSet></Items></PathOfBuilding2>"#;
+        let elmo = BuildSummary::parse(xml).unwrap();
+        let elmo = elmo.item("Helmet").unwrap();
+        assert!(elmo.is_pob_item("Hate Guardian, Runeforged Leatherbound Hood"));
+        assert_eq!(elmo.mods.len(), 3, "com as linhas que o lado Sai mostra");
+
+        // O PoB2 tira da base o trecho entre parênteses.
+        let joia = item("Nome", "Foo Bar (Baz)", "RARE");
+        assert!(joia.is_pob_item("Nome, Foo Bar"));
+        assert!(!joia.is_pob_item("Nome, Foo Bar (Baz)"));
+        assert_eq!(without_parens("Foo ()"), "Foo ()", "parênteses vazios ficam, como no PoB2");
     }
 
     #[test]

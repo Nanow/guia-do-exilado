@@ -380,7 +380,7 @@ fn botas_achadas(asked: Asked) -> Found {
         };
         let verdict = resultado(nome, "Wrapped Sandals", dps, 75.0).verdict.slots.first().cloned().map(|mut slot| {
             slot.slot = "Boots".into();
-            slot.replacing = Some("Grim Spur".into());
+            slot.replacing = Some("Grim Spur, Braced Sabatons".into());
             slot
         });
         Candidate::new(listing, verdict, &CurrencyValues::default())
@@ -423,7 +423,7 @@ fn resultado(nome: &str, base: &str, dps: f64, raio: f64) -> Outcome {
             },
             SlotChange {
                 slot: "Ring 2".into(),
-                replacing: Some("Woe Coil".into()),
+                replacing: Some("Woe Coil, Ruby Ring".into()),
                 after: depois(&[
                     ("CombinedDPS", dps),
                     ("TotalEHP", 32_410.0),

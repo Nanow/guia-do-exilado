@@ -158,7 +158,7 @@ caminho tem três etapas, com o progresso na tela e o botão **Parar**, que guar
    Com **Só o que a build consegue usar** (ligado de fábrica), vão também a Força, a Destreza e a Inteligência da build
    como limite de requisito, e o nível dela, abaixo do 80. O site tira da busca todo item **sem** requisito de atributo
    assim que ela leva um limite de atributo; por isso amuleto, anel, cinto e aljava, que só pedem nível, vão sem os
-   atributos (medido em 15/12/2026: 10.000 amuletos sem o filtro, nenhum com ele; até a 0.9.18, a busca desses quatro
+   atributos (medido em 15/12/2026: 10.000 amuletos sem o filtro, nenhum com ele; até a 0.9.19, a busca desses quatro
    slots voltava vazia). Nos outros slots, a base que não pede atributo nenhum (a varinha e o elmo mais simples, por
    exemplo) continua de fora.
    **O atributo que o item de hoje garante** (desde 15/12/2026, com a mesma opção ligada): se, sem ele, a build deixa de

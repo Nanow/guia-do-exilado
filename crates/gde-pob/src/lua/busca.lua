@@ -121,6 +121,38 @@ local function byGain(a, c)
 	return a.meanStatDiff > c.meanStatDiff
 end
 
+-- A Força, a Destreza e a Inteligência da build com o item do slot e com o slot vazio, e o maior requisito dos itens e das
+-- gemas em cada caso (`Int` e `ReqInt` da saída do PoB2): o app tira daí quanto do atributo o item novo precisa dar para a
+-- build continuar atendendo os requisitos que o item de hoje garante. O slot vazio é o `repSlotName` sem `repItem` da
+-- calculadora do PoB2 (`Modules/CalcSetup.lua`), só na conta: a build não muda. `nil` se a conta não sair.
+local function slotAttributes(b, slot)
+	-- Sem o Full DPS (o `false`), como a comparação da `ponte.lua`: aqui só os atributos importam.
+	local ok, now, empty = pcall(function()
+		local calcFunc, base = b.calcsTab:GetMiscCalculator()
+		return base, calcFunc({ repSlotName = slot.slotName }, false)
+	end)
+	if not ok or type(empty) ~= "table" or type(now) ~= "table" then
+		return nil
+	end
+	local list = {}
+	for _, attr in ipairs({ "Str", "Dex", "Int" }) do
+		local values = { now[attr], now["Req" .. attr], empty[attr], empty["Req" .. attr] }
+		for i = 1, 4 do
+			if not finite(values[i]) then
+				values[i] = 0
+			end
+		end
+		list[#list + 1] = {
+			attr = attr,
+			have = values[1],
+			need = values[2],
+			have_without = values[3],
+			need_without = values[4],
+		}
+	end
+	return list
+end
+
 -- O gerador no slot, com o item que estiver nele. Devolve a tabela da resposta ou `nil, código, mensagem`.
 local function runQuery(gen, slot, weights, opts)
 	local current = gen.itemsTab.items[slot.selItemId]
@@ -286,7 +318,12 @@ function gde_trade_query(slotName, raw, weights, opts)
 				error(msg, 0)
 			end
 		end
-		return runQuery(gen, slot, statWeights(weights), opts or {})
+		local made, code, message = runQuery(gen, slot, statWeights(weights), opts or {})
+		if made then
+			-- Com o item copiado ainda no slot: ele é o "item de hoje" da conta.
+			made.attributes = slotAttributes(b, slot)
+		end
+		return made, code, message
 	end)
 	-- O aviso "Please Wait" fica aberto quando a conta para no meio.
 	while #main.popups > popups do

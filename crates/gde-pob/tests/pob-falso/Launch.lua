@@ -60,6 +60,10 @@ local function vida(texto)
 	return tonumber(texto:match("%+(%d+) to maximum Life")) or 0
 end
 
+local function inteligencia(texto)
+	return tonumber(texto:match("%+(%d+) to Intelligence")) or 0
+end
+
 -- A classe Item do PoB2: só o que a ponte e a busca olham.
 local CLASSES = { Helmets = "Helmet", Rings = "Ring", ["One Hand Maces"] = "Weapon", Foci = "Weapon 2", ["Life Flasks"] = "Flask" }
 local function novoItem(raw)
@@ -74,6 +78,7 @@ local function novoItem(raw)
 		name = linhas[3],
 		baseName = linhas[4],
 		vida = vida(raw),
+		int = inteligencia(raw),
 		slot = slot,
 		travar = raw:find("TRAVAR", 1, true) ~= nil,
 		erro = raw:find("ERRO NA CONTA", 1, true) ~= nil,
@@ -241,7 +246,8 @@ function new(nome, ...)
 	return setmetatable({}, class)
 end
 
--- O modo BUILD: a vida vem da build, e cada item muda a vida e o DPS dos lacaios pela diferença de vida dele.
+-- O modo BUILD: a vida vem da build, e cada item muda a vida e o DPS dos lacaios pela diferença de vida dele. A
+-- Inteligência é 90 com o elmo da build, que dá 30, e os outros itens pedem 80: sem o elmo, faltam 20.
 local build = { calcsTab = {}, itemsTab = {}, spec = {}, skillsTab = { socketGroupList = {} } }
 local base = 1000
 
@@ -270,9 +276,15 @@ local function principal()
 	return build.skillsTab.socketGroupList[build.mainSocketGroup or 0]
 end
 
-local function saida(delta)
+local function saida(delta, int)
 	return {
 		Life = base + delta,
+		Str = 20,
+		ReqStr = 0,
+		Dex = 15,
+		ReqDex = 15,
+		Int = 90 + (int or 0),
+		ReqInt = 80,
 		EnergyShield = 0,
 		Mana = 100,
 		TotalEHP = (base + delta) * 2,
@@ -296,7 +308,7 @@ function build.calcsTab:GetMiscCalculator()
 			error("conta quebrada")
 		end
 		local velho = build.itemsTab.items[build.itemsTab.slots[opts.repSlotName].selItemId]
-		return saida((novo and novo.vida or 0) - (velho and velho.vida or 0))
+		return saida((novo and novo.vida or 0) - (velho and velho.vida or 0), (novo and novo.int or 0) - (velho and velho.int or 0))
 	end, saida(0)
 end
 
@@ -321,7 +333,7 @@ build.itemsTab.slots = {
 	["Weapon 1"] = slot({ slotName = "Weapon 1", selItemId = 0, weaponSet = 1, shown = visivel }),
 	["Weapon 1 Swap"] = slot({ slotName = "Weapon 1 Swap", selItemId = 0, weaponSet = 2, shown = visivel }),
 }
-build.itemsTab.items = { [1] = { id = 1, name = "Elmo Velho", baseName = "Knight Armet", rarity = "RARE", vida = 50 } }
+build.itemsTab.items = { [1] = { id = 1, name = "Elmo Velho", baseName = "Knight Armet", rarity = "RARE", vida = 50, int = 30 } }
 build.itemsTab.itemOrderList = { 1 }
 function build.itemsTab:UpdateSockets() end
 function build.itemsTab:PopulateSlots() end

@@ -16,6 +16,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::pob::verdict::Attr;
 use crate::pob::ItemInfo;
 use crate::price::class_of_category;
 use crate::price::check::{iso_ms, Presence};
@@ -115,6 +116,24 @@ pub struct TradeWeights {
     /// O corpo da busca que o PoB2 montou (`query` com os grupos `weight` e `and`, `sort`), com até 35 filtros e sem
     /// olhar o orçamento de complexidade do site. `None` se ele não montou.
     pub query: Option<Value>,
+    /// A Força, a Destreza e a Inteligência da build com o item do slot e com o slot vazio. Vazia se o motor não calculou
+    /// (um motor de antes desta conta, ou a conta com o slot vazio falhou).
+    #[serde(default)]
+    pub attributes: Vec<SlotAttribute>,
+}
+
+/// Um atributo da build, com o item do slot e sem ele: o que ela tem e o maior requisito dos itens e das gemas (na saída
+/// do PoB2, `Int` e `ReqInt`; o requisito do próprio item sai junto com ele). É por ele que a busca sabe quanto do
+/// atributo o item novo precisa dar ([`crate::pob::upgrade::attribute_needs`]).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct SlotAttribute {
+    pub attr: Attr,
+    /// Com o item do slot (o copiado, quando veio um).
+    pub have: f64,
+    pub need: f64,
+    /// Com o slot vazio.
+    pub have_without: f64,
+    pub need_without: f64,
 }
 
 // ─────────────────────────── o anúncio do site ───────────────────────────
@@ -803,9 +822,14 @@ Sanctified"
             min_weight: 37.5,
             mods: vec![ModWeight { id: "explicit.stat_3299347043".into(), text: "+# to maximum Life".into(), weight: 1.5, gain: 30.0 }],
             query: Some(json!({ "query": { "stats": [{ "type": "weight", "value": { "min": 37.5 } }] } })),
+            attributes: vec![SlotAttribute { attr: Attr::Int, have: 96.0, need: 93.0, have_without: 59.0, need_without: 93.0 }],
         };
         let texto = serde_json::to_string(&pesos).unwrap();
         assert_eq!(serde_json::from_str::<TradeWeights>(&texto).unwrap(), pesos);
+        // O motor de antes desta conta não manda os atributos.
+        let mut antigo = serde_json::to_value(&pesos).unwrap();
+        antigo.as_object_mut().unwrap().remove("attributes");
+        assert!(serde_json::from_value::<TradeWeights>(antigo).unwrap().attributes.is_empty());
         let anuncio = listing_from_fetch(&elmo(), Some("armour.helmet")).unwrap();
         let texto = serde_json::to_string(&anuncio).unwrap();
         assert_eq!(serde_json::from_str::<TradeListing>(&texto).unwrap(), anuncio);

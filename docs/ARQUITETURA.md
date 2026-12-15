@@ -161,7 +161,7 @@ Os hosts, o que vai em cada pedido e quando: [PRIVACIDADE.md](PRIVACIDADE.md).
 | --- | --- |
 | `engine` | O PoB2 dentro do LuaJIT: abre a pasta, carrega a build, compara o item. E a cerca, que decide cada arquivo que o Lua pede |
 | `lua/hospede.lua` · `lua/ponte.lua` | O PoB2 sem janela (cópia própria do `HeadlessWrapper.lua` dele, MIT) e as funções que o Rust chama |
-| `lua/busca.lua` | Os pesos da busca de upgrades: o `TradeQueryGenerator` do PoB2 pilotado sem tela, e as armas do conjunto em uso (o escolhido na tela, que o `gde_use_weapon_set` da `ponte.lua` abre na memória) |
+| `lua/busca.lua` | Os pesos da busca de upgrades: o `TradeQueryGenerator` do PoB2 pilotado sem tela, e as armas do conjunto em uso (o escolhido na tela, que o `gde_use_weapon_set` da `ponte.lua` abre na memória), e os atributos da build com o slot vazio (o que o item de hoje garante) |
 | `protocol` | Os pedidos e as respostas, uma linha de JSON cada, com códigos de erro fixos (`Code`) |
 | `server` | O laço do processo `--pob`: um pedido por vez, do stdin ao stdout |
 | `client` | O lado do app: fila de um pedido por vez, prazo por pedido, abrir de novo depois de uma queda, fechar parado |

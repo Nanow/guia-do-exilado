@@ -26,7 +26,9 @@ Two things, both can be turned off:
 - **Price check** (your key; Settings → Price check): the item's **search filters** (base type, rarity, modifier ids and their
   ranges, item level, quality) are sent to the GGG trade website, and prices are read from poe.ninja. One search per key
   press; changing a filter does not search, only the Search button does. The site's rate limits are respected: if the
-  wait would be longer than 1.5 seconds, the app tells you instead of queueing.
+  wait would be longer than 1.5 seconds, the app tells you instead of queueing. For a **unique item**, the app reads that
+  kind of unique (weapons, armour, accessories…) from poe.ninja, sending only the league and the kind; with the auto-closing
+  key (Ctrl+Alt+D) that price is the answer, and nothing goes to the trade site unless you press Search.
 - **Maps → My criteria → Search on trade site** (a click): the search criteria (the ids of the waystone modifiers to avoid
   or want, the property minimums, the league and the listing type) are sent to the GGG trade website, which answers with a
   search id; the app then opens that search page in your browser. One search per click, with the same rate limits as the
@@ -120,7 +122,9 @@ Duas coisas, e as duas podem ser desligadas:
 - **Checagem de preço** (a sua tecla; Configurações → Preço): os **filtros de busca do item** (base, raridade, ids dos
   modificadores e seus valores, nível do item, qualidade) vão para o site de trade da GGG, e os preços são lidos do
   poe.ninja. Uma busca por aperto; mudar um filtro não busca, só o botão Pesquisar. Os limites do site são respeitados: se a
-  espera passar de 1,5 segundo, o app avisa em vez de enfileirar.
+  espera passar de 1,5 segundo, o app avisa em vez de enfileirar. Num **item único**, o app lê do poe.ninja aquele tipo de
+  único (armas, armaduras, acessórios…), mandando só a liga e o tipo; no atalho que fecha sozinho (Ctrl+Alt+D) esse preço é
+  a resposta, e nada vai ao site de trade a não ser que você aperte Pesquisar.
 - **Mapas → Meus critérios → Buscar no site de trade** (um clique): os critérios da busca (os ids dos modificadores de
   waystone a evitar ou a querer, os mínimos das propriedades, a liga e o tipo de anúncio) vão para o site de trade da GGG,
   que responde com o id da busca; o app então abre a página dessa busca no navegador. Uma busca por clique, com os mesmos

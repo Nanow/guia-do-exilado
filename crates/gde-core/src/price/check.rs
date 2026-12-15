@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::config::{CoreCurrency, GameNames};
+use crate::economy::Kind;
 use crate::i18n::{Dictionary, UiLang};
 use crate::overlay::{Point, Rect};
 use crate::price::{Corrupted, ItemFilterState, NumFilter, PriceData, PriceMode, PricePlan, RarityOption};
@@ -417,6 +418,12 @@ pub struct NinjaRef {
     /// Os últimos 7 dias, do mais antigo ao mais recente.
     pub spark: Vec<f64>,
     pub related: Vec<Related>,
+    /// Quantos anúncios o poe.ninja viu (só nos únicos).
+    #[serde(default)]
+    pub listings: Option<u64>,
+    /// O preço é o do único corrompido (só nos únicos).
+    #[serde(default)]
+    pub corrupted: bool,
 }
 
 const NINJA_BASE: &str = "https://poe.ninja/poe2/economy";
@@ -452,7 +459,81 @@ pub fn ninja_ref(lines: &[NinjaEntry], id: &str, group: &str, league: &str) -> O
         url: ninja_url(league, group, &linha.details_id),
         spark: linha.spark.iter().flatten().copied().collect(),
         related,
+        listings: None,
+        corrupted: false,
     })
+}
+
+/// Um único no poe.ninja, sem o tipo da rede.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct UniqueEntry {
+    pub name: String,
+    pub base: String,
+    /// Em Divine.
+    pub value: f64,
+    pub change: Option<f64>,
+    pub listings: Option<u64>,
+    pub corrupted: bool,
+    pub details_id: String,
+    pub spark: Vec<Option<f64>>,
+}
+
+/// Os tipos de únicos do poe.ninja, pela categoria do site de trade (o prefixo dela): o id do tipo e a parte do
+/// endereço da página. O patuá vem antes dos frascos: os dois são `flask.` no site, e no poe.ninja são páginas
+/// diferentes. A aljava e os escudos da 1.0 ficam em Armours, como no poe.ninja (visto em 15/12/2026).
+const UNIQUE_KINDS: &[(&str, Kind)] = &[
+    ("weapon.", Kind { id: "UniqueWeapons", slug: "unique-weapons" }),
+    ("armour.", Kind { id: "UniqueArmours", slug: "unique-armours" }),
+    ("accessory.", Kind { id: "UniqueAccessories", slug: "unique-accessories" }),
+    ("flask.charm", Kind { id: "UniqueCharms", slug: "unique-charms" }),
+    ("flask.", Kind { id: "UniqueFlasks", slug: "unique-flasks" }),
+    ("jewel", Kind { id: "UniqueJewels", slug: "unique-jewels" }),
+    ("sanctum.relic", Kind { id: "UniqueSanctumRelics", slug: "unique-relics" }),
+    ("map.tablet", Kind { id: "UniqueTablets", slug: "unique-tablets" }),
+];
+
+/// O tipo de únicos do poe.ninja para a classe do item (a linha `Item Class:`, em inglês). `None`: o poe.ninja não tem
+/// página de únicos para ela.
+pub fn ninja_unique_kind(item_class: &str) -> Option<Kind> {
+    let category = crate::price::CLASS_TO_CATEGORY.iter().find(|(class, _)| *class == item_class)?.1;
+    UNIQUE_KINDS.iter().find(|(prefix, _)| category.starts_with(prefix)).map(|(_, kind)| *kind)
+}
+
+/// A linha do único `name` na base `base`. A base decide: a mesma arma numa base `Runeforged …` é outra linha, com
+/// outro preço. Sem a base exata, vale o nome só quando todas as linhas dele são da mesma base. Com o mesmo único
+/// corrompido e não, fica a do estado do item. Linha sem preço não conta.
+pub fn unique_line<'a>(lines: &'a [UniqueEntry], name: &str, base: &str, corrupted: bool) -> Option<&'a UniqueEntry> {
+    let same = |a: &str, b: &str| a.trim().eq_ignore_ascii_case(b.trim());
+    let by_name: Vec<&UniqueEntry> = lines.iter().filter(|line| line.value > 0.0 && same(&line.name, name)).collect();
+    let exact: Vec<&UniqueEntry> = by_name.iter().copied().filter(|line| same(&line.base, base)).collect();
+    let pool = if !exact.is_empty() {
+        exact
+    } else if by_name.windows(2).all(|pair| same(&pair[0].base, &pair[1].base)) {
+        by_name
+    } else {
+        return None;
+    };
+    pool.iter().find(|line| line.corrupted == corrupted).or_else(|| pool.first()).copied()
+}
+
+/// A referência do poe.ninja de um único: o valor, a variação dos 7 dias, quantos anúncios e a página dele.
+pub fn unique_ref(line: &UniqueEntry, kind: Kind, league: &str) -> NinjaRef {
+    let url = if line.details_id.is_empty() {
+        String::new()
+    } else {
+        format!("{NINJA_BASE}/{}/{}/{}", crate::economy::ninja_league(league), kind.slug, line.details_id)
+    };
+    NinjaRef {
+        name: line.name.clone(),
+        div: line.value,
+        change: line.change,
+        volume: None,
+        url,
+        spark: line.spark.iter().flatten().copied().collect(),
+        related: Vec::new(),
+        listings: line.listings,
+        corrupted: line.corrupted,
+    }
 }
 
 /// Os pontos do mini-gráfico numa caixa de 60×18 (x, y), como o `spark()` do app em Electron. Menos de dois dias, nada.
@@ -1072,6 +1153,76 @@ mod testes {
         // Fora da página de Currency não há endereço.
         assert!(ninja_ref(&linhas, "a", "Fragments", "x").unwrap().url.is_empty());
         assert!(ninja_ref(&linhas, "nada", "Currency", "x").is_none());
+    }
+
+    /// Cada classe de item cai na página de únicos certa do poe.ninja; a que ele não tem fica sem.
+    #[test]
+    fn a_classe_do_item_escolhe_a_pagina_de_unicos() {
+        let tipo = |classe: &str| ninja_unique_kind(classe).map(|kind| kind.id);
+        assert_eq!(tipo("Bows"), Some("UniqueWeapons"));
+        assert_eq!(tipo("Talismans"), Some("UniqueWeapons"));
+        assert_eq!(tipo("Body Armours"), Some("UniqueArmours"));
+        assert_eq!(tipo("Quivers"), Some("UniqueArmours"), "a aljava é armadura no poe.ninja");
+        assert_eq!(tipo("Tower Shields"), Some("UniqueArmours"));
+        assert_eq!(tipo("Foci"), Some("UniqueArmours"));
+        assert_eq!(tipo("Belts"), Some("UniqueAccessories"));
+        assert_eq!(tipo("Charms"), Some("UniqueCharms"), "o patuá não é frasco");
+        assert_eq!(tipo("Life Flasks"), Some("UniqueFlasks"));
+        assert_eq!(tipo("Jewels"), Some("UniqueJewels"));
+        assert_eq!(tipo("Relics"), Some("UniqueSanctumRelics"));
+        assert_eq!(tipo("Tablet"), Some("UniqueTablets"));
+        assert_eq!(ninja_unique_kind("Relics").unwrap().slug, "unique-relics");
+        assert_eq!(tipo("Waystones"), None);
+        assert_eq!(tipo("Skill Gems"), None);
+        assert_eq!(tipo("Coisa Nova"), None);
+    }
+
+    fn unico(nome: &str, base: &str, valor: f64) -> UniqueEntry {
+        UniqueEntry { name: nome.into(), base: base.into(), value: valor, ..Default::default() }
+    }
+
+    /// A base decide (a mesma arma numa base `Runeforged` é outra linha); sem ela, o nome só serve sem dúvida.
+    #[test]
+    fn o_unico_acha_a_linha_pelo_nome_e_pela_base() {
+        let linhas = [
+            unico("Agnar", "Vampiric Longsword", 3.0),
+            unico("Agnar", "Runemastered Vampiric Longsword", 6.0),
+            unico("Headhunter", "Heavy Belt", 120.0),
+            unico("Sem Preço", "Heavy Belt", 0.0),
+        ];
+        let valor = |nome: &str, base: &str| unique_line(&linhas, nome, base, false).map(|l| l.value);
+        assert_eq!(valor("Agnar", "Vampiric Longsword"), Some(3.0));
+        assert_eq!(valor("Agnar", "Runemastered Vampiric Longsword"), Some(6.0));
+        assert_eq!(valor("agnar", " vampiric longsword"), Some(3.0), "sem diferença de maiúsculas e espaços");
+        assert_eq!(valor("Agnar", "Outra Base"), None, "duas bases e nenhuma bate: na dúvida, nada");
+        assert_eq!(valor("Headhunter", "Outra Base"), Some(120.0), "o nome com uma base só serve");
+        assert_eq!(valor("Sem Preço", "Heavy Belt"), None, "linha sem preço não conta");
+        assert_eq!(valor("Ninguém", "Heavy Belt"), None);
+
+        // O mesmo único corrompido e não: fica a do estado do item; sem a dele, a outra.
+        let mut corrompido = unico("Headhunter", "Heavy Belt", 90.0);
+        corrompido.corrupted = true;
+        let linhas = [unico("Headhunter", "Heavy Belt", 120.0), corrompido];
+        assert_eq!(unique_line(&linhas, "Headhunter", "Heavy Belt", true).map(|l| l.value), Some(90.0));
+        assert_eq!(unique_line(&linhas, "Headhunter", "Heavy Belt", false).map(|l| l.value), Some(120.0));
+        assert_eq!(unique_line(&linhas[..1], "Headhunter", "Heavy Belt", true).map(|l| l.corrupted), Some(false));
+    }
+
+    #[test]
+    fn a_referencia_de_um_unico() {
+        let mut linha = unico("Runeseeker's Call", "Runic Fork", 70.0);
+        linha.details_id = "runeseekers-call-runic-fork".into();
+        linha.change = Some(40.0);
+        linha.listings = Some(22);
+        linha.spark = vec![None, None, None, Some(0.0), Some(-42.6), Some(56.0), Some(40.0)];
+        let armas = ninja_unique_kind("Wands").unwrap();
+        let r = unique_ref(&linha, armas, "HC Conquerors of Wraeclast");
+        assert_eq!((r.name.as_str(), r.div, r.change, r.listings), ("Runeseeker's Call", 70.0, Some(40.0), Some(22)));
+        assert_eq!(r.url, "https://poe.ninja/poe2/economy/conquerorsofwraeclasthc/unique-weapons/runeseekers-call-runic-fork");
+        assert_eq!(r.spark, [0.0, -42.6, 56.0, 40.0]);
+        assert!(r.related.is_empty() && !r.corrupted);
+        linha.details_id.clear();
+        assert!(unique_ref(&linha, armas, "x").url.is_empty(), "sem o id da página, sem endereço");
     }
 
     #[test]

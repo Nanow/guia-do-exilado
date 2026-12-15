@@ -16,7 +16,10 @@ use gde_core::config::AppConfig;
 use gde_core::data::ReverseNames;
 use gde_core::overlay::{Overlay, Point, Screen};
 use gde_core::UiLang;
-use gde_net::{ExchangeResult, Leagues, NetError, NetErrorKind, NinjaLine, NinjaPrices, SearchResult, TradeApi, TradeData};
+use gde_net::{
+    ExchangeResult, Leagues, NetError, NetErrorKind, NinjaLine, NinjaPrices, NinjaUnique, NinjaUniques, SearchResult, TradeApi,
+    TradeData,
+};
 use gde_ui::motion::Pace;
 use gde_ui::overlays::price::{self, Dropdown, PriceCommand, PriceFrame, Target, TypeKey};
 use gde_ui::overlays::{headless, PopupFrame, Spot};
@@ -27,6 +30,7 @@ const ARMADURA: &str = include_str!("../../gde-core/tests/itens/armadura-rara-pa
 const MOEDA: &str = include_str!("../../gde-core/tests/itens/moeda-swift-alloy.txt");
 const GEMA: &str = include_str!("../../gde-core/tests/itens/gema-herald-of-ice.txt");
 const ELMO: &str = include_str!("../../gde-core/tests/itens/elmo-unico-ironride.txt");
+const CINTO: &str = "Item Class: Belts\nRarity: Unique\nHeavy Belt\n--------\nItem Level: 82\n--------\nUnidentified\n";
 
 /// O site de mentira.
 struct Site {
@@ -59,7 +63,11 @@ impl TradeApi for Site {
                 { "id": "rune.ward", "text": "+# to maximum Runic Ward", "type": "rune" },
                 { "id": "rune.defences", "text": "#% increased Armour, Evasion and Energy Shield", "type": "rune" }
             ]}]),
-            items: json!([]),
+            items: json!([{ "entries": [
+                { "name": "Headhunter", "type": "Heavy Belt", "flags": { "unique": true } },
+                { "name": "Waistgate", "type": "Heavy Belt", "flags": { "unique": true } },
+                { "name": "Zerphi's Genesis", "type": "Heavy Belt", "flags": { "unique": true } }
+            ]}]),
             statics: json!([{ "id": "Currency", "entries": [
                 { "id": "exalted", "text": "Exalted Orb" },
                 { "id": "divine", "text": "Divine Orb" },
@@ -150,6 +158,24 @@ impl TradeApi for Site {
         rates.insert("chaos".to_owned(), 25.0);
         Ok(Some(NinjaPrices { rates, primary: "divine".into(), lines, fetched_at: 0 }))
     }
+    fn ninja_uniques(&self, _: &str, _: &str) -> Result<Option<NinjaUniques>, NetError> {
+        let unico = |nome: &str, base: &str, valor: f64, variacao: f64, anuncios: u64| NinjaUnique {
+            name: nome.into(),
+            base: base.into(),
+            value: valor,
+            change: Some(variacao),
+            listings: Some(anuncios),
+            details_id: format!("{nome}-{base}").to_lowercase().replace(' ', "-").replace('\'', ""),
+            spark: vec![None, None, Some(0.0), Some(-6.0), Some(4.0), Some(9.5), Some(variacao)],
+            ..Default::default()
+        };
+        let lines = vec![
+            unico("Ironride", "Visored Helm", 0.35, 12.0, 340),
+            unico("Headhunter", "Heavy Belt", 118.0, -4.5, 46),
+            unico("Waistgate", "Heavy Belt", 0.02, 0.0, 900),
+        ];
+        Ok(Some(NinjaUniques { lines, fetched_at: 0 }))
+    }
 }
 
 fn roda(state: &mut State, site: &Site, cfg: &AppConfig) {
@@ -204,7 +230,13 @@ fn main() {
             shot("raro-jogo-pt", ARMADURA, false, false, &[PriceCommand::Drop(Dropdown::Currency)], &jogo_pt);
             shot("cambio-jogo-pt", MOEDA, false, false, &[], &jogo_pt);
             shot("gema", GEMA, false, false, &[PriceCommand::Collapse], &cfg);
-            shot("runas", ELMO, false, false, &[PriceCommand::AugToggle, PriceCommand::AugPick(2)], &cfg);
+            // O editor de runas fica nos filtros: no único, só no Ctrl+D (o Ctrl+Alt+D mostra o poe.ninja).
+            shot("runas", ELMO, true, false, &[PriceCommand::AugToggle, PriceCommand::AugPick(2)], &cfg);
+            // O único pelo poe.ninja: no Ctrl+Alt+D, o preço em destaque; no Ctrl+D, em cima dos filtros.
+            shot("unico-ninja", ELMO, false, false, &[], &cfg);
+            shot("unico-ninja-travada", ELMO, true, false, &[], &cfg);
+            shot("unico-nao-identificado", CINTO, false, false, &[], &cfg);
+            shot("unico-escolhido", CINTO, false, false, &[PriceCommand::PickUnique("Headhunter".into())], &jogo_pt);
             // A prévia do primeiro anúncio.
             if let Some(item) = frame.view.result.rows.first().and_then(|r| r.tip.as_ref()) {
                 let zoom = frame.zoom() as f32;

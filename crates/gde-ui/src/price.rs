@@ -28,8 +28,9 @@ use gde_core::price::{
     StatFilter, StatKind,
 };
 use gde_core::price::check::{
-    self as check, BulkRow, CurrencyValues, ListingRow, NinjaEntry, NinjaRef, NumKey, PriceLinger,
+    self as check, BulkRow, CurrencyValues, ListingRow, NinjaEntry, NinjaRef, NumKey, PriceLinger, UniqueEntry,
 };
+use gde_core::economy::Kind;
 use gde_core::Dictionary;
 use gde_net::{NetError, NetErrorKind, TradeApi};
 
@@ -62,6 +63,8 @@ pub enum Job {
     Exchange { token: u64, league: String, query: Value },
     /// A referência do poe.ninja de um item do câmbio.
     Ninja { token: u64, league: String, kind: String },
+    /// Os únicos do poe.ninja de uma página (`UniqueWeapons`…), para o preço de um único.
+    Uniques { token: u64, league: String, kind: String },
 }
 
 /// O que volta da rede (ou do overlay, pelo app).
@@ -73,6 +76,7 @@ pub enum Message {
     Fetched { token: u64, page: usize, result: Result<Vec<Value>, NetError> },
     Exchanged { token: u64, result: Result<gde_net::ExchangeResult, NetError> },
     Ninja { token: u64, result: Result<Option<Vec<NinjaEntry>>, NetError> },
+    Uniques { token: u64, result: Result<Option<Vec<UniqueEntry>>, NetError> },
     /// A thread da rede morreu no meio (pânico): o pedido não volta.
     Lost(u64),
     /// O jogador clicou na janela.
@@ -171,6 +175,27 @@ pub fn run(job: Job, api: &dyn TradeApi) -> Message {
             });
             Message::Ninja { token, result }
         }
+        Job::Uniques { token, league, kind } => {
+            let result = api.ninja_uniques(&league, &kind).map(|found| {
+                found.map(|uniques| {
+                    uniques
+                        .lines
+                        .into_iter()
+                        .map(|l| UniqueEntry {
+                            name: l.name,
+                            base: l.base,
+                            value: l.value,
+                            change: l.change,
+                            listings: l.listings,
+                            corrupted: l.corrupted,
+                            details_id: l.details_id,
+                            spark: l.spark,
+                        })
+                        .collect()
+                })
+            });
+            Message::Uniques { token, result }
+        }
     }
 }
 
@@ -181,7 +206,8 @@ pub fn token_of(job: &Job) -> u64 {
         | Job::Search { token, .. }
         | Job::Fetch { token, .. }
         | Job::Exchange { token, .. }
-        | Job::Ninja { token, .. } => *token,
+        | Job::Ninja { token, .. }
+        | Job::Uniques { token, .. } => *token,
         Job::Currency { .. } => 0,
     }
 }
@@ -208,6 +234,7 @@ pub enum JobTag {
     Fetch,
     Exchange,
     Ninja,
+    Uniques,
 }
 
 /// Por que a janela não chegou a buscar.
@@ -258,6 +285,19 @@ struct Check {
     bulk: Vec<BulkRow>,
     reference: Option<NinjaRef>,
     query_id: String,
+    // ── o único no poe.ninja ──
+    /// A página de únicos do poe.ninja da classe do item; `None` = não é único, ou o poe.ninja não tem a página.
+    ninja_kind: Option<Kind>,
+    /// Os únicos dessa página, quando chegaram (vazio também quando o pedido falhou).
+    uniques: Option<Vec<UniqueEntry>>,
+    /// O pedido dos únicos falhou.
+    uniques_failed: bool,
+    /// O token do pedido dos únicos a caminho.
+    uniques_wait: Option<u64>,
+    /// O Ctrl+Alt+D num único: a janela mostra o preço do poe.ninja e não busca no site; o "Pesquisar" busca.
+    quick: bool,
+    /// Por que o Ctrl+Alt+D buscou no site em vez de ficar no poe.ninja (chave do dicionário).
+    ninja_note: Option<&'static str>,
 }
 
 /// A checagem de preço, do lado do app.
@@ -344,6 +384,7 @@ impl State {
             Job::Fetch { .. } => JobTag::Fetch,
             Job::Exchange { .. } => JobTag::Exchange,
             Job::Ninja { .. } => JobTag::Ninja,
+            Job::Uniques { .. } => JobTag::Uniques,
         };
         effects.push(Effect::Run(tag));
         self.jobs.push(job);
@@ -405,6 +446,12 @@ impl State {
             bulk: Vec::new(),
             reference: None,
             query_id: String::new(),
+            ninja_kind: None,
+            uniques: None,
+            uniques_failed: false,
+            uniques_wait: None,
+            quick: false,
+            ninja_note: None,
         });
         let need_data = self.data.is_none();
         let need_league = self.league.is_empty();
@@ -449,15 +496,62 @@ impl State {
         if !check.locked {
             plan.select_all();
         }
-        check.item = Some(item);
         if plan.mode == PriceMode::Unsupported {
+            check.item = Some(item);
             let key = plan.reason.clone().unwrap_or_else(|| "price.unsupported".into());
             check.problem = Some(Problem::Key(key, plan.reason_arg.clone()));
             check.plan = Some(plan);
             return;
         }
+        // Único: o preço do poe.ninja vem junto. No Ctrl+Alt+D ele é a resposta, e o site só é buscado quando o
+        // poe.ninja não tem o único; no Ctrl+D a busca sai como sempre, e o preço fica em cima, como referência.
+        let unique = plan.rarity == "Unique" && (plan.unique.is_some() || !plan.candidates.is_empty());
+        check.ninja_kind = if unique { check::ninja_unique_kind(&item.item_class) } else { None };
+        check.quick = check.ninja_kind.is_some() && !check.locked;
+        let quick = check.quick;
+        check.item = Some(item);
         check.plan = Some(plan);
-        self.search(config, effects);
+        self.ask_uniques(effects);
+        if !quick {
+            self.search(config, effects);
+        }
+    }
+
+    /// Pede os únicos do poe.ninja da página do item, se ele tem uma. A resposta volta pelo token guardado na
+    /// checagem, e não pelo da busca: ela vale para a checagem inteira, mesmo depois de outra busca.
+    fn ask_uniques(&mut self, effects: &mut Vec<Effect>) {
+        let Some(kind) = self.check.as_ref().and_then(|check| check.ninja_kind) else { return };
+        self.token += 1;
+        let token = self.token;
+        if let Some(check) = &mut self.check {
+            check.uniques_wait = Some(token);
+        }
+        self.run(Job::Uniques { token, league: self.league.clone(), kind: kind.id.to_owned() }, effects);
+    }
+
+    /// Os únicos do poe.ninja chegaram (ou não vieram): a referência do único e, no Ctrl+Alt+D, a resposta. Sem o
+    /// preço dele (no não identificado, sem o de nenhum dos possíveis), a janela busca no site, como antes.
+    fn settle_uniques(&mut self, config: &AppConfig, effects: &mut Vec<Effect>) {
+        let league = self.league.clone();
+        let Some(check) = &mut self.check else { return };
+        check.reference = unique_reference(check, &league);
+        if !check.quick || check.uniques_wait.is_some() {
+            return;
+        }
+        let lines = check.uniques.as_deref().unwrap_or_default();
+        let found = match check.plan.as_ref() {
+            Some(plan) if plan.unique.is_some() => check.reference.is_some(),
+            Some(plan) => {
+                let base = plan.base_type.as_deref().unwrap_or_default();
+                plan.candidates.iter().any(|name| check::unique_line(lines, name, base, false).is_some())
+            }
+            None => false,
+        };
+        if !found {
+            check.quick = false;
+            check.ninja_note = Some(if check.uniques_failed { "price.ninjaFailed" } else { "price.ninjaMissing" });
+            self.search(config, effects);
+        }
     }
 
     /// Busca com os filtros de agora. Porte do `search()` e do `run()`.
@@ -469,6 +563,8 @@ impl State {
         }
         self.token += 1;
         let token = self.token;
+        let league = self.league.clone();
+        check.quick = false;
         check.dirty = false;
         check.busy = true;
         check.error = None;
@@ -477,10 +573,10 @@ impl State {
         check.rows.clear();
         check.bulk.clear();
         check.total = 0;
-        check.reference = None;
+        // A referência do câmbio vem com a busca; a do único, das linhas que já vieram do poe.ninja.
+        check.reference = unique_reference(check, &league);
         check.query_id.clear();
         check.dropdown = None;
-        let league = self.league.clone();
         let job = match (plan.mode, &plan.bulk) {
             (PriceMode::Bulk, Some(bulk)) => {
                 let have = check::bulk_have(config.price.core_currency, &bulk.id);
@@ -669,6 +765,19 @@ impl State {
                 check.busy = false;
                 check.searched = true;
             }
+            Message::Uniques { token, result } => {
+                let Some(check) = &mut self.check else { return effects };
+                if check.uniques_wait != Some(token) {
+                    return effects;
+                }
+                check.uniques_wait = None;
+                check.uniques_failed = !matches!(result, Ok(Some(_)));
+                check.uniques = Some(result.ok().flatten().unwrap_or_default());
+                if check.uniques_failed {
+                    effects.push(Effect::Log("checagem de preço: o poe.ninja não trouxe os únicos"));
+                }
+                self.settle_uniques(config, &mut effects);
+            }
             Message::Ninja { token, result } => {
                 if token != self.token {
                     return effects;
@@ -680,6 +789,13 @@ impl State {
                 }
             }
             Message::Lost(token) => {
+                // O pedido dos únicos que não volta é como o poe.ninja sem resposta: a janela segue sem ele.
+                if self.check.as_ref().is_some_and(|check| check.uniques_wait == Some(token)) {
+                    effects.push(Effect::Log("checagem de preço: a thread da rede caiu no meio do pedido"));
+                    let lost = Message::Uniques { token, result: Err(NetError::new(NetErrorKind::Parse)) };
+                    effects.extend(self.update(lost, config));
+                    return effects;
+                }
                 if token != self.token {
                     return effects;
                 }
@@ -792,6 +908,23 @@ impl State {
                     plan.filters.no_mirrored = false;
                     plan.filters.no_sanctified = false;
                 }
+                // No Ctrl+Alt+D, o preço do poe.ninja do escolhido, sem buscar no site (sem ele, a busca).
+                if !check.locked && check.ninja_kind.is_some() {
+                    // A busca de antes era pela base: ela sai da janela, e a resposta dela, se vier, é jogada fora.
+                    self.token += 1;
+                    check.busy = false;
+                    check.searched = false;
+                    check.error = None;
+                    check.pages.clear();
+                    check.rows.clear();
+                    check.total = 0;
+                    check.query_id.clear();
+                    check.quick = true;
+                    check.ninja_note = None;
+                    check.dropdown = None;
+                    self.settle_uniques(config, effects);
+                    return;
+                }
                 self.search(config, effects);
                 return;
             }
@@ -880,6 +1013,16 @@ impl State {
             (None, false) => (None, false),
         };
         let augments = self.augments.as_deref().map_or(&[][..], Vec::as_slice);
+        // Um valor em Divine na moeda que se lê melhor, com o nome oficial e o ícone dela.
+        let parts = |div: f64| {
+            let (amount, id) = check::best_unit(div, core, &self.values);
+            let english = match id {
+                "exalted" => "Exalted Orb",
+                "chaos" => "Chaos Orb",
+                _ => "Divine Orb",
+            };
+            MoneyView { amount: check::num(amount, lang), currency: name(english), icon: icon(english) }
+        };
         let plan = check.plan.as_ref().map(|plan| {
             let mut view = plan_view(plan, check, dict, &self.values, core, game, augments);
             // A figura do item: no câmbio, a do item; na busca, a do único (pelo nome), a da gema ou a da base. O
@@ -911,6 +1054,10 @@ impl State {
                     *shown = name(&x.name);
                     *slot = icon(&x.name);
                 }
+                // O preço do único em destaque, como a estimativa: a quantia, o nome da moeda e o ícone dela.
+                if plan.mode == PriceMode::Search {
+                    seen.money = Some(parts(reference.div));
+                }
             }
             view
         });
@@ -923,16 +1070,6 @@ impl State {
             ..Default::default()
         };
         if let Some(plan) = &check.plan {
-            // Cada ponta na moeda que se lê melhor, com o nome oficial e o ícone dela.
-            let parts = |div: f64| {
-                let (amount, id) = check::best_unit(div, core, &self.values);
-                let english = match id {
-                    "exalted" => "Exalted Orb",
-                    "chaos" => "Chaos Orb",
-                    _ => "Divine Orb",
-                };
-                MoneyView { amount: check::num(amount, lang), currency: name(english), icon: icon(english) }
-            };
             result.estimate = check::estimate(plan, &check.rows, check.total).map(|e| EstimateView {
                 mid: parts(e.mid),
                 low: parts(e.low),
@@ -988,6 +1125,16 @@ impl State {
         }
         PriceView { league: self.league.clone(), note, bad, plan, result }
     }
+}
+
+/// A referência do poe.ninja do único escolhido, com as linhas que já vieram. O não identificado só tem uma depois de o
+/// jogador escolher qual é.
+fn unique_reference(check: &Check, league: &str) -> Option<NinjaRef> {
+    let (kind, lines, plan) = (check.ninja_kind?, check.uniques.as_deref()?, check.plan.as_ref()?);
+    let unique = plan.unique.as_ref()?;
+    let corrupted = check.item.as_ref().is_some_and(|item| item.corrupted);
+    let line = check::unique_line(lines, &unique.name, &unique.r#type, corrupted)?;
+    Some(check::unique_ref(line, kind, league))
 }
 
 /// O texto de um erro da rede: o mesmo do resto do app (`net_text`), com os segundos, o código HTTP e a mensagem
@@ -1376,8 +1523,22 @@ fn plan_view(
             spark: check::spark_points(&r.spark),
             related: r.related.iter().map(|x| (x.name.clone(), money(x.div), None)).collect(),
             has_url: !r.url.is_empty(),
+            money: None,
+            listings: r.listings.map(|n| dict.tp("price.ninjaListings", &[("n", &n.to_string())])),
         }
     });
+    // O não identificado: cada único possível com o preço do poe.ninja, quando ele tem.
+    let corrupted = check.item.as_ref().is_some_and(|item| item.corrupted);
+    let candidate = |name: &String| {
+        let label = game_label(game, name);
+        let base = plan.base_type.as_deref().unwrap_or_default();
+        let line = check.uniques.as_deref().and_then(|lines| check::unique_line(lines, name, base, corrupted));
+        let label = match line {
+            Some(line) => format!("{label} · {}", check::format_div(Some(line.value), core, values, lang)),
+            None => label,
+        };
+        (name.clone(), label)
+    };
     PlanView {
         title: game_label(game, &plan.title),
         subtitle,
@@ -1415,7 +1576,15 @@ fn plan_view(
             .collect(),
         enabled_count: plan.stats.iter().filter(|s| s.enabled).count(),
         total_count: plan.stats.len(),
-        candidates: plan.candidates.iter().map(|name| (name.clone(), game_label(game, name))).collect(),
+        candidates: plan.candidates.iter().map(candidate).collect(),
+        quick: check.quick,
+        ninja_wait: check.quick && check.uniques_wait.is_some(),
+        ninja_note: match (check.ninja_note, &check.reference) {
+            (Some(key), _) => Some(dict.t(key)),
+            // O preço que o poe.ninja tem é o do único sem corrupção.
+            (None, Some(r)) if check.ninja_kind.is_some() && corrupted && !r.corrupted => Some(dict.t("price.ninjaCorrupted")),
+            _ => None,
+        },
         quality: can_quality.then(|| (plan.sim_quality.unwrap_or(plan.item_quality), plan.sim_quality.map(|_| plan.item_quality))),
         stats,
         hidden_count: plan.stats.iter().filter(|s| s.hidden).count(),
@@ -1480,7 +1649,7 @@ mod testes {
     use gde_core::config::GameNames;
     use gde_core::UiLang;
     use gde_core::overlay::{Point, Screen};
-    use gde_net::{ExchangeResult, Leagues, NinjaLine, NinjaPrices, SearchResult, TradeData};
+    use gde_net::{ExchangeResult, Leagues, NinjaLine, NinjaPrices, NinjaUnique, NinjaUniques, SearchResult, TradeData};
     use serde_json::json;
 
     const ARMADURA: &str = include_str!("../../gde-core/tests/itens/armadura-rara-pain-guardian.txt");
@@ -1496,6 +1665,9 @@ mod testes {
         falha_busca: Mutex<Option<NetError>>,
         /// As listas do site falham.
         sem_dados: bool,
+        /// Os únicos do poe.ninja (de qualquer página), e se o pedido deles falha.
+        unicos: Vec<NinjaUnique>,
+        unicos_falham: bool,
     }
 
     impl Site {
@@ -1615,6 +1787,162 @@ mod testes {
             rates.insert("exalted".to_owned(), 100.0);
             Ok(Some(NinjaPrices { rates, primary: "divine".into(), lines, fetched_at: 0 }))
         }
+        fn ninja_uniques(&self, league: &str, kind: &str) -> Result<Option<NinjaUniques>, NetError> {
+            self.anota(format!("únicos {league} {kind}"));
+            if self.unicos_falham {
+                return Err(NetError::new(NetErrorKind::Offline));
+            }
+            Ok(Some(NinjaUniques { lines: self.unicos.clone(), fetched_at: 0 }))
+        }
+    }
+
+    const ELMO: &str = include_str!("../../gde-core/tests/itens/elmo-unico-ironride.txt");
+    const CINTO_NAO_IDENTIFICADO: &str =
+        "Item Class: Belts\nRarity: Unique\nLeather Belt\n--------\nItem Level: 80\n--------\nUnidentified\n";
+
+    /// O site com o elmo Ironride (o item de teste, corrompido) e o Headhunter no poe.ninja.
+    fn com_unicos(achados: usize) -> Site {
+        let ironride = NinjaUnique {
+            name: "Ironride".into(),
+            base: "Visored Helm".into(),
+            value: 2.5,
+            change: Some(40.0),
+            listings: Some(22),
+            details_id: "ironride-visored-helm".into(),
+            spark: vec![None, Some(0.0), Some(12.0), Some(40.0)],
+            ..Default::default()
+        };
+        let headhunter = NinjaUnique { name: "Headhunter".into(), base: "Leather Belt".into(), value: 120.0, ..Default::default() };
+        Site { achados, unicos: vec![ironride, headhunter], ..Default::default() }
+    }
+
+    fn texto(cfg: &AppConfig, chave: &str) -> String {
+        Dictionary::new(cfg.ui.lang).with_game(cfg.ui.game_names).t(chave)
+    }
+
+    /// O Ctrl+Alt+D num único: o preço do poe.ninja, sem buscar no site. O clique nele abre a página do único; o
+    /// Pesquisar busca no site, e o preço fica em cima, como referência.
+    #[test]
+    fn o_ctrl_alt_d_num_unico_mostra_o_preco_do_poe_ninja() {
+        let (site, cfg) = (com_unicos(3), config());
+        let mut state = State::default();
+        let efeitos = abre(&mut state, &site, &cfg, ELMO, false);
+        assert_eq!(
+            site.pedidos(),
+            ["listas", "ligas", &format!("ninja {LIGA} Currency"), &format!("únicos {LIGA} UniqueArmours")],
+            "sem busca no site"
+        );
+        assert!(!efeitos.contains(&Effect::Run(JobTag::Search)));
+        let v = quadro(&state, &cfg);
+        let plano = v.plan.as_ref().unwrap();
+        assert!(plano.quick && !plano.ninja_wait);
+        let r = plano.reference.as_ref().expect("o preço do poe.ninja");
+        let quantia = r.money.as_ref().unwrap();
+        assert_eq!((quantia.amount.as_str(), quantia.currency.as_str()), ("2,5", "Divine Orb"));
+        assert_eq!(quantia.icon.as_deref(), Some("icons/ninja/currency-divine.webp"));
+        assert_eq!((r.listings.as_deref(), r.change_text.as_str(), r.spark.len()), (Some("~22 à venda"), "+40%", 3));
+        // O elmo de teste é corrompido, e o poe.ninja só tem o preço sem corrupção.
+        assert_eq!(plano.ninja_note.as_deref(), Some(texto(&cfg, "price.ninjaCorrupted").as_str()));
+        assert!(v.result.rows.is_empty() && !v.result.busy && !v.result.can_open_site && !v.result.empty);
+
+        let efeitos = state.update(Message::Command(PriceCommand::OpenNinja), &cfg);
+        let pagina = "https://poe.ninja/poe2/economy/fateofthevaal/unique-armours/ironride-visored-helm";
+        assert_eq!(efeitos, [Effect::Open(pagina.into())]);
+
+        let efeitos = state.update(Message::Command(PriceCommand::Search), &cfg);
+        roda(&mut state, &site, &cfg, efeitos);
+        let v = quadro(&state, &cfg);
+        let plano = v.plan.as_ref().unwrap();
+        assert!(!plano.quick);
+        assert_eq!(v.result.rows.len(), 3);
+        assert_eq!(plano.reference.as_ref().unwrap().value, "2,5 div", "o preço fica, como referência");
+        assert_eq!(site.pedidos().iter().filter(|p| p.starts_with("únicos")).count(), 1, "os únicos não vêm de novo");
+        assert!(site.pedidos().iter().any(|p| p.starts_with(&format!("busca {LIGA}"))));
+    }
+
+    /// O Ctrl+D num único: a busca de sempre, para editar os filtros, com o preço do poe.ninja em cima.
+    #[test]
+    fn o_ctrl_d_num_unico_busca_com_o_poe_ninja_em_cima() {
+        let (site, cfg) = (com_unicos(2), config());
+        let mut state = State::default();
+        abre(&mut state, &site, &cfg, ELMO, true);
+        assert!(site.pedidos().iter().any(|p| p.starts_with("busca")), "{:?}", site.pedidos());
+        let v = quadro(&state, &cfg);
+        let plano = v.plan.as_ref().unwrap();
+        assert!(!plano.quick);
+        assert_eq!(v.result.rows.len(), 2);
+        let r = plano.reference.as_ref().unwrap();
+        assert_eq!((r.value.as_str(), r.listings.as_deref()), ("2,5 div", Some("~22 à venda")));
+        assert!(r.money.is_some() && plano.ninja_note.is_some(), "o aviso do corrompido também aparece");
+    }
+
+    /// Sem o único no poe.ninja, ou sem resposta dele, o Ctrl+Alt+D busca no site, como antes, e diz por quê.
+    #[test]
+    fn sem_o_poe_ninja_o_ctrl_alt_d_busca_no_site() {
+        let cfg = config();
+        let site = Site::com(2);
+        let mut state = State::default();
+        abre(&mut state, &site, &cfg, ELMO, false);
+        let v = quadro(&state, &cfg);
+        let plano = v.plan.as_ref().unwrap();
+        assert!(!plano.quick && plano.reference.is_none());
+        assert_eq!(plano.ninja_note.as_deref(), Some(texto(&cfg, "price.ninjaMissing").as_str()));
+        assert_eq!(v.result.rows.len(), 2);
+
+        let site = Site { achados: 1, unicos_falham: true, ..Default::default() };
+        let mut state = State::default();
+        abre(&mut state, &site, &cfg, ELMO, false);
+        let v = quadro(&state, &cfg);
+        assert_eq!(v.plan.unwrap().ninja_note.as_deref(), Some(texto(&cfg, "price.ninjaFailed").as_str()));
+        assert_eq!(v.result.rows.len(), 1);
+
+        // A thread que cai no meio do pedido dos únicos: o mesmo.
+        let site = com_unicos(2);
+        let mut state = State::default();
+        let ask = Ask { text: ELMO.into(), locked: false, spot: lugar(), blocked: false };
+        let mut efeitos = state.start(ask, &cfg, &ReverseNames::default(), Instant::now());
+        for job in state.take_jobs() {
+            efeitos.extend(state.update(run(job, &site), &cfg));
+        }
+        for job in state.take_jobs() {
+            let resposta = match job {
+                Job::Uniques { .. } => Message::Lost(token_of(&job)),
+                _ => run(job, &site),
+            };
+            efeitos.extend(state.update(resposta, &cfg));
+        }
+        roda(&mut state, &site, &cfg, efeitos);
+        let v = quadro(&state, &cfg);
+        assert_eq!(v.plan.unwrap().ninja_note.as_deref(), Some(texto(&cfg, "price.ninjaFailed").as_str()));
+        assert_eq!(v.result.rows.len(), 2);
+    }
+
+    /// O único não identificado no Ctrl+Alt+D: cada possível com o preço do poe.ninja; escolher mostra o dele, sem
+    /// buscar no site. No Ctrl+D, escolher busca, como antes.
+    #[test]
+    fn o_unico_nao_identificado_mostra_o_preco_de_cada_possivel() {
+        let (site, cfg) = (com_unicos(2), config());
+        let mut state = State::default();
+        abre(&mut state, &site, &cfg, CINTO_NAO_IDENTIFICADO, false);
+        assert!(!site.pedidos().iter().any(|p| p.starts_with("busca")), "{:?}", site.pedidos());
+        let plano = quadro(&state, &cfg).plan.unwrap();
+        assert!(plano.quick && plano.reference.is_none());
+        assert_eq!(plano.candidates, [("Headhunter".to_owned(), "Headhunter · 120 div".to_owned())]);
+        let efeitos = state.update(Message::Command(PriceCommand::PickUnique("Headhunter".into())), &cfg);
+        assert!(efeitos.is_empty() && state.take_jobs().is_empty(), "escolher não busca no site");
+        let plano = quadro(&state, &cfg).plan.unwrap();
+        assert!(plano.quick && plano.ninja_note.is_none());
+        assert_eq!(plano.reference.unwrap().value, "120 div");
+
+        let mut state = State::default();
+        abre(&mut state, &site, &cfg, CINTO_NAO_IDENTIFICADO, true);
+        let antes = site.pedidos().len();
+        let efeitos = state.update(Message::Command(PriceCommand::PickUnique("Headhunter".into())), &cfg);
+        roda(&mut state, &site, &cfg, efeitos);
+        assert!(site.pedidos()[antes..].iter().any(|p| p.starts_with("busca")));
+        let v = quadro(&state, &cfg);
+        assert!(!v.plan.as_ref().unwrap().quick);
+        assert_eq!(v.plan.unwrap().reference.unwrap().value, "120 div");
     }
 
     fn config() -> AppConfig {

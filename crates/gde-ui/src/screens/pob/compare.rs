@@ -1274,15 +1274,16 @@ impl State {
             }
         };
 
-        // Sai: o item que a build usa hoje no slot mostrado, com as linhas da build salva. Se a build mudou desde a
-        // conta (outro item no slot), só o nome que o PoB2 deu.
+        // Sai: o item que a build usa hoje no slot mostrado, com as linhas da build salva. O PoB2 chama o raro e o único
+        // de "Título, Base" (`Equipped::is_pob_item`). Se a build mudou desde a conta (outro item no slot), só o nome
+        // que o PoB2 deu.
         let slot = pob::slot_name(&current.slot, game);
         let outgoing = match current.replacing.as_deref().filter(|name| !name.is_empty()) {
             Some(name) => {
                 let worn = self
                     .summary()
                     .and_then(|build| build.item(&current.slot))
-                    .filter(|worn| worn.name == name)
+                    .filter(|worn| worn.is_pob_item(name))
                     .cloned()
                     .unwrap_or_else(|| pob::Equipped { name: name.to_owned(), ..Default::default() });
                 let art = look::item_icon(data, &worn.name, &worn.base, &worn.rarity);

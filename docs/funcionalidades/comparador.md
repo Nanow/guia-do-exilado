@@ -149,12 +149,28 @@ caminho tem três etapas, com o progresso na tela e o botão **Parar**, que guar
    valoriza o DPS total com peso 1 e o EHP com peso 0,5; **Filtros avançados → O que a busca valoriza** muda isso. Os
    pesos ficam guardados enquanto o app está aberto: buscar de novo o mesmo slot, com o mesmo item e os mesmos pesos (só o
    preço, as páginas ou a liga mudaram), não refaz a conta, que leva de 0,2 a 2,4 s com uma build de verdade. A build
-   salva de novo no PoB2, outra habilidade principal ou outra versão do PoB2 contam de novo.
+   salva de novo no PoB2, outra habilidade principal ou outra versão do PoB2 contam de novo. Na mesma conta, o motor
+   calcula a build com o slot vazio (o `repSlotName` sem item da calculadora do PoB2, só na memória) e devolve a Força, a
+   Destreza e a Inteligência dela, com e sem o item de hoje, e o maior requisito dos outros itens e das gemas.
 2. **A busca no site**, sem login (`crates/gde-core/src/pob/upgrade.rs`). Medido em 05/12/2026: sem login, o site recusa a
    busca com pesos como "complexa demais", até com 6 modificadores. Então vai uma busca de **contagem** com os **12
    modificadores de maior ganho** (o item precisa ter pelo menos 3), mais a categoria do slot, a raridade e o preço máximo.
    Com **Só o que a build consegue usar** (ligado de fábrica), vão também a Força, a Destreza e a Inteligência da build
-   como limite de requisito, e o nível dela, abaixo do 80. Se o site ainda achar a busca complexa, o grupo é cortado pela
+   como limite de requisito, e o nível dela, abaixo do 80. O site tira da busca todo item **sem** requisito de atributo
+   assim que ela leva um limite de atributo; por isso amuleto, anel, cinto e aljava, que só pedem nível, vão sem os
+   atributos (medido em 15/12/2026: 10.000 amuletos sem o filtro, nenhum com ele; até a 0.9.19, a busca desses quatro
+   slots voltava vazia). Nos outros slots, a base que não pede atributo nenhum (a varinha e o elmo mais simples, por
+   exemplo) continua de fora.
+   **O atributo que o item de hoje garante** (desde 15/12/2026, com a mesma opção ligada): se, sem ele, a build deixa de
+   atender o requisito de outro item ou de uma gema, a busca exige que o novo dê o que falta, no **total** do atributo
+   no site (que soma o "a todos os atributos", o implícito e a runa). O mínimo é o que falta com o slot vazio menos o
+   que já faltava com o item de hoje, arredondado para cima, e conta o valor do item sem o aumento em % que a build tenha
+   no atributo (com ele, pede um pouco a mais). Vai num grupo "todos", com o que o jogador exigiu ou à parte, se ele
+   pediu "pelo menos N"; o que ele proibiu não é exigido, e o atributo que ele já exigiu fica com o maior mínimo. A tela
+   diz, acima dos anúncios, o que foi exigido e por quê. Medido em 15/12/2026 com uma build cujo amuleto dava 37 de
+   Inteligência (a build tinha 96, e outro item pedia 93): sem isso, os 10 amuletos simulados pioravam a build pelo
+   requisito; com 34 de Inteligência exigidos, os 10 melhoravam. Desligar a opção busca sem o atributo.
+   Se o site ainda achar a busca complexa, o grupo é cortado pela
    metade, uma vez; com menos de uma página de anúncios, o mínimo do grupo cai pela metade, até duas vezes.
 3. **O lote e a simulação.** As páginas vêm em seguida, 10 anúncios cada (3 de fábrica, até 5), pelo mesmo cliente da
    checagem de preço (`crates/gde-net/src/batch.rs`). Quando o site pede espera, o lote espera o tempo dito (até 60 s) e a

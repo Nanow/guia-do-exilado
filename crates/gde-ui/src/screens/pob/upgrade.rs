@@ -1025,6 +1025,9 @@ impl State {
         for warning in warnings(dict, game, found) {
             page = page.push(look::say(theme, warning, Fs::Sm, tk::WARN));
         }
+        for line in need_lines(dict, lang, found) {
+            page = page.push(look::say(theme, line, Fs::Sm, tk::MUTED));
+        }
         for line in wanted::dropped(dict, found) {
             page = page.push(look::say(theme, line, Fs::Sm, tk::MUTED));
         }
@@ -1285,6 +1288,34 @@ fn warnings(dict: Dictionary, game: GameNames, found: &Found) -> Vec<String> {
     }
     out.extend(wanted::left_out(dict, game, &found.asked));
     out
+}
+
+/// Os atributos que a busca exigiu porque o item de hoje os garante à build, e como buscar sem eles. O nome do item raro
+/// vem sem a base (`Mind Noose`, não `Mind Noose, Stellar Amulet`).
+fn need_lines(dict: Dictionary, lang: UiLang, found: &Found) -> Vec<String> {
+    let item = found.weights.item.as_ref().filter(|item| !item.name.trim().is_empty()).map_or_else(
+        || dict.t("pob.trade.res.need.item"),
+        |item| format!("“{}”", item.name.strip_suffix(&format!(", {}", item.base)).unwrap_or(&item.name)),
+    );
+    let wearable = dict.t("pob.trade.wearable");
+    found
+        .needs
+        .iter()
+        .map(|need| {
+            let stat = dict.t(comparator::attr_name(need.attr));
+            dict.tp(
+                "pob.trade.res.need",
+                &[
+                    ("n", &pob::whole(need.min, lang)),
+                    ("stat", &stat),
+                    ("item", &item),
+                    ("have", &pob::whole(need.have, lang)),
+                    ("need", &pob::whole(need.need, lang)),
+                    ("wearable", &wearable),
+                ],
+            )
+        })
+        .collect()
 }
 
 /// Por que a busca não saiu.
@@ -1599,6 +1630,7 @@ mod tests {
             min_weight: 0.0,
             mods: Vec::new(),
             query: None,
+            attributes: Vec::new(),
         };
         state.finished(Ok(Found {
             weights,
@@ -1612,6 +1644,7 @@ mod tests {
             stopped: false,
             net_error: None,
             motor_error: None,
+            needs: Vec::new(),
             shrunk: false,
             adjusted: 0,
             asked: Asked::default(),
@@ -1653,6 +1686,7 @@ mod tests {
             min_weight: 0.0,
             mods: Vec::new(),
             query: None,
+            attributes: Vec::new(),
         };
         let mut state = State::default();
         state.finished(Ok(Found {
@@ -1667,6 +1701,7 @@ mod tests {
             stopped: false,
             net_error: None,
             motor_error: None,
+            needs: Vec::new(),
             shrunk: false,
             adjusted: 0,
             asked: Asked::default(),
@@ -1972,5 +2007,62 @@ mod tests {
         state.update(Message::Weight(1, 0.35), &mut config, Build::default());
         assert_eq!(state.advanced_summary(Dictionary::new(UiLang::En)), "DPS 1.00 · EHP 0.35");
         assert_eq!(weight_label(pt, "Life", true), "Life", "conta desconhecida fica com o nome do PoB2");
+    }
+
+    /// O atributo que a busca exigiu, com o item de hoje pelo nome sem a base e o atributo no idioma do jogo.
+    #[test]
+    fn a_tela_diz_por_que_a_busca_exigiu_o_atributo() {
+        use gde_core::config::GameNames;
+        use gde_core::pob::upgrade::AttrNeed;
+        use gde_core::pob::verdict::Attr;
+        use gde_core::pob::ItemInfo;
+
+        let weights = TradeWeights {
+            slot: "Amulet".into(),
+            category: "accessory.amulet".into(),
+            pob_category: "Amulet".into(),
+            item: Some(ItemInfo { name: "Mind Noose, Stellar Amulet".into(), base: "Stellar Amulet".into(), ..ItemInfo::default() }),
+            temporary: false,
+            stats: Vec::new(),
+            min_weight: 0.0,
+            mods: Vec::new(),
+            query: None,
+            attributes: Vec::new(),
+        };
+        let mut found = Found {
+            weights,
+            league: "Standard".into(),
+            body: serde_json::Value::Null,
+            search_id: String::new(),
+            total: 0,
+            candidates: Vec::new(),
+            fetched: 0,
+            pages: 1,
+            stopped: false,
+            net_error: None,
+            motor_error: None,
+            needs: vec![AttrNeed { attr: Attr::Int, min: 34.0, have: 59.0, need: 93.0 }],
+            shrunk: false,
+            adjusted: 0,
+            asked: Asked::default(),
+            dropped: crate::upgrade_search::Dropped::default(),
+            coins: HashMap::new(),
+        };
+        let pt = Dictionary::new(UiLang::PtBr).with_game(GameNames::Pt);
+        assert_eq!(
+            need_lines(pt, UiLang::PtBr, &found),
+            ["A busca exige 34 de Inteligência no total do item: sem “Mind Noose”, a build fica com 59 de Inteligência, e \
+              os outros itens e gemas pedem 93. Para buscar sem isso, desligue “Só o que a build consegue usar”."]
+        );
+        let en = Dictionary::new(UiLang::En);
+        assert_eq!(
+            need_lines(en, UiLang::En, &found),
+            ["The search requires 34 total Intelligence on the item: without “Mind Noose”, the build has 59 Intelligence, \
+              and its other items and gems need 93. To search without it, turn off “Only what the build can use”."]
+        );
+        found.weights.item = None;
+        assert!(need_lines(pt, UiLang::PtBr, &found)[0].contains("sem o item de hoje,"));
+        found.needs.clear();
+        assert!(need_lines(pt, UiLang::PtBr, &found).is_empty());
     }
 }

@@ -28,7 +28,8 @@ use gde_core::pob::{
     BuildSummary, Comparison, ItemInfo, SlotChange, Stats, MANIFEST_HEAD_BYTES, MAX_BUILD_BYTES, MINION_STATS, PLAYER_STATS,
 };
 use gde_core::pob::skills::SkillDps;
-use gde_core::pob::trade::{ModWeight, StatWeight, TradeWeights, WeightOptions};
+use gde_core::pob::trade::{ModWeight, SlotAttribute, StatWeight, TradeWeights, WeightOptions};
+use gde_core::pob::verdict::Attr;
 
 use crate::protocol::{Code, Failure, Status};
 
@@ -513,7 +514,33 @@ fn read_trade_weights(table: &Table) -> mlua::Result<TradeWeights> {
         min_weight,
         mods,
         query,
+        attributes: read_slot_attributes(table.get::<Option<Table>>("attributes")?)?,
     })
+}
+
+/// Os atributos com o item do slot e sem ele (`slotAttributes` da `busca.lua`). O que vier incompleto fica de fora.
+fn read_slot_attributes(list: Option<Table>) -> mlua::Result<Vec<SlotAttribute>> {
+    let mut out = Vec::new();
+    let Some(list) = list else { return Ok(out) };
+    for entry in list.sequence_values::<Table>() {
+        let entry = entry?;
+        let attr = match entry.get::<Option<String>>("attr")?.as_deref() {
+            Some("Str") => Attr::Str,
+            Some("Dex") => Attr::Dex,
+            Some("Int") => Attr::Int,
+            _ => continue,
+        };
+        let number = |key: &str| -> mlua::Result<Option<f64>> {
+            Ok(entry.get::<Option<f64>>(key)?.filter(|value| value.is_finite()))
+        };
+        let (Some(have), Some(need), Some(have_without), Some(need_without)) =
+            (number("have")?, number("need")?, number("have_without")?, number("need_without")?)
+        else {
+            continue;
+        };
+        out.push(SlotAttribute { attr, have, need, have_without, need_without });
+    }
+    Ok(out)
 }
 
 fn lua_failure(code: Code, err: &mlua::Error) -> Failure {
@@ -1053,6 +1080,10 @@ pub(crate) mod tests {
         assert!(opcoes.get::<bool>("includeMirrored").unwrap(), "sem o filtro de espelhados: a busca do site é do app");
         assert_eq!(opcoes.get::<Value>("jewelType").unwrap(), Value::Nil, "não é joia");
         assert_eq!(avisos_e_itens(&engine), (0, 1, Some(1)), "o aviso fechou e a build ficou como estava");
+        // Os atributos com o elmo e com o slot vazio: o elmo dá 30 de Inteligência.
+        let int = elmo.attributes.iter().find(|a| a.attr == Attr::Int).expect("a Inteligência");
+        assert_eq!((int.have, int.need, int.have_without, int.need_without), (90.0, 80.0, 60.0, 80.0));
+        assert_eq!(elmo.attributes.len(), 3);
 
         // Pesos pedidos: a conta que o PoB2 não tem (ou que ele não usa para item) fica de fora.
         let pedidos = [StatWeight::new("Life", 2.0), StatWeight::new("Inventada", 1.0), StatWeight::new("Ignorado", 1.0)];
@@ -1067,6 +1098,8 @@ pub(crate) mod tests {
         assert_eq!(anel.min_weight, 0.0, "slot vazio");
         let ganhos: Vec<f64> = anel.mods.iter().map(|m| m.gain).collect();
         assert_eq!(ganhos, vec![15.0, 12.0]);
+        let int = anel.attributes.iter().find(|a| a.attr == Attr::Int).expect("a Inteligência");
+        assert_eq!((int.have, int.have_without), (90.0, 90.0), "o slot vazio não muda nada");
         assert_eq!(global_i64(&engine, "GERADORES"), 1, "o mesmo gerador em todas as buscas");
         assert_eq!(global_i64(&engine, "RECALCULOS"), 0, "sem item copiado, a build não é recalculada");
     }

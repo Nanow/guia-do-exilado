@@ -21,7 +21,7 @@ do Histórico dos mapas: **nada foi usado dentro do jogo**.
 ## Correções
 
 - **Economia: o "abrir no poe.ninja" de Ritual, Delirium e Breach** levava a uma página que não existe.
-- **Economia em português:** 251 nomes que apareciam em inglês (moedas, ossos, convites, gemas brutas e de linhagem), da
+- **Economia em português:** 254 nomes que apareciam em inglês (moedas, ossos, convites, gemas brutas e de linhagem), da
   lista oficial do site de trade e do PoE2DB, e mais 6 corrigidos. Duas entradas com o nome escrito errado (The Runebinder's Alloy e The Runefather's Alloy) foram refeitas.
 - **Craft em português:** os afixos novos do foco, do cajado e da varinha.
 

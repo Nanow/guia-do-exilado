@@ -82,7 +82,7 @@ foi conferido, em
   capturas do exemplo `craft`, não no jogo. E **o PoB2 0.26.0 foi conferido** ("Comparador com o PoB2", em
   "Próximos passos"): o aviso de versão não conferida some para quem o atualizou.
 - **Na checagem de 16/12/2026** (ramo `poe2-1-0-checagem-16-12`, **ainda sem PR nem versão**): as tábuas na Economia e os
-  links de Ritual, Delirium e Breach corrigidos, 251 nomes do câmbio em português, 27 modificadores na regex de
+  links de Ritual, Delirium e Breach corrigidos, 254 nomes do câmbio em português, 27 modificadores na regex de
   vendedor, 161 gemas, o chefe de 17 mapas, 3 runas e 5 figuras. As notas estão em
   [releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md).
 - **Falta:** usar tudo isso no jogo; a ilustração dos Atos 5 e 6; as builds do catálogo para a 1.0; a missão da liga no

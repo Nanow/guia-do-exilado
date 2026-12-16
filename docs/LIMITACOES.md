@@ -96,7 +96,8 @@ não vale no menu: só o mouse.
     continuam nela (a duração do atordoamento, o dano de armadilha, o dano de um elemento só na varinha, no cajado e
     no foco): marcar um deles não acha nada. Os três escudos seguem com os modificadores da 0.5. O bônus de
     metamorfose dos talismãs ("Bonuses gained from Shapeshifting") aparece em inglês, porque o jogo ainda não o
-    traduziu. Nenhuma busca nova foi colada no vendedor do jogo.
+    traduziu. A 0.9.21 foi testada no jogo pelo mantenedor em 16/12/2026; quais buscas novas foram coladas no
+    vendedor não ficou anotado.
   - **As builds do catálogo** são as da 0.5.5, e a árvore de passivas da 1.0 é outra.
   - **As gemas da 1.0** (161, as da Duelist e da Shadow inclusive) entraram em 16/12/2026 das listas do PoE2DB, porque
     o Exile-UI ainda não as traz: têm o atributo e o tipo, mas não o `tier` (fica 0; nada no app o usa). Quem refizer
@@ -200,4 +201,4 @@ Como funciona: [funcionalidades/comparador.md](funcionalidades/comparador.md).
   jogador.
 - **O atualizador nunca rodou de ponta a ponta:** a 0.7.0 e a 0.8.0 têm AppImage, mas ninguém abriu o AppImage da 0.7.0
   para ver se ele acha a 0.8.0, baixa, confere e se troca. No Windows, a 0.9.0 é a primeira com `.exe`, e da 0.9.1
-  à 0.9.20, as primeiras que ela pode baixar: a troca ainda não foi vista.
+  à 0.9.21, as primeiras que ela pode baixar: a troca ainda não foi vista.

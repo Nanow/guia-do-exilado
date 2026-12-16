@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Última atualização: 15/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.20** (15/12/2026: tag `v0.9.20`,
+Última atualização: 16/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.21** (16/12/2026: tag `v0.9.21`,
 Release pelo `release.yml`; a primeira com o Windows foi a 0.9.0, em 06/12/2026, e a primeira do app em Rust, a 0.7.0, em
 03/12/2026).
 
@@ -35,8 +35,9 @@ próprio, listado em "Onde está cada coisa".
    mudanças da 1.0 do jogo, 1.766 (4 ignorados), na 0.9.16, com o que apareceu nos dois primeiros dias da liga, 1.776
    (4 ignorados), na 0.9.17, com os Bloodvials na bancada do Craft e o PoB2 0.26.0, 1.790 (4 ignorados), na 0.9.18,
    com a busca de upgrades que exige, proíbe e escolhe o conjunto de armas, 1.824 (6 ignorados), na 0.9.19, com o lado
-   Sai do Comparar corrigido, 1.825 (6 ignorados), e na 0.9.20, com o preço dos únicos pelo poe.ninja e a busca de
-   amuletos corrigida, 1.840 (6 ignorados) e o clippy limpo, no Windows.
+   Sai do Comparar corrigido, 1.825 (6 ignorados), na 0.9.20, com o preço dos únicos pelo poe.ninja e a busca de
+   amuletos corrigida, 1.840 (6 ignorados), e na 0.9.21, com o que saiu para a 1.0 do jogo até 16/12/2026, 1.853 (6
+   ignorados) e o clippy limpo, no Windows.
    **No GitHub, em 06/12/2026:** os workflows "Linux" e "Windows" passaram no `main` (clippy, testes e os pacotes; a
    primeira vez da camada do Windows compilada e testada num Linux, e a primeira do `windows.yml`), e de novo na tag
    `v0.9.0`.
@@ -81,11 +82,11 @@ foi conferido, em
   decisão do mantenedor. Conferido pelos testes (1.790 passando, 4 ignorados, e o clippy limpo, no Windows) e pelas
   capturas do exemplo `craft`, não no jogo. E **o PoB2 0.26.0 foi conferido** ("Comparador com o PoB2", em
   "Próximos passos"): o aviso de versão não conferida some para quem o atualizou.
-- **Na checagem de 16/12/2026** (ramo `poe2-1-0-checagem-16-12`, **ainda sem PR nem versão**): as tábuas na Economia e os
-  links de Ritual, Delirium e Breach corrigidos, 254 nomes do câmbio em português, 27 modificadores na regex de
-  vendedor, 161 gemas, o chefe de 17 mapas, 3 runas e 5 figuras. As notas estão em
-  [releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md).
-- **Falta:** usar tudo isso no jogo; a ilustração dos Atos 5 e 6; as builds do catálogo para a 1.0; a missão da liga no
+- **Na 0.9.21 (16/12/2026, PR #127):** as tábuas na Economia e os links de Ritual, Delirium e Breach corrigidos, 254 nomes
+  em português, 27 modificadores na regex de vendedor, 161 gemas, o chefe de 17 mapas, 3 runas e 5 figuras. As notas
+  estão em [releases/v0.9.21.md](releases/v0.9.21.md). Conferida pelos testes, pelas capturas, pelos preços lidos do
+  poe.ninja e no jogo, pelo mantenedor, em 16/12/2026.
+- **Falta:** usar no jogo o que veio antes da 0.9.21; a ilustração dos Atos 5 e 6; as builds do catálogo para a 1.0; a missão da liga no
   guia; os modificadores dos escudos do Craft e os pesos de verdade, quando o PoE2DB os tiver inteiros; seis runas
   "Legacy of" sem efeito na fonte; os Bloodmarks em português (o PoE2DB já tem os textos; a decisão é do mantenedor) e o
   Bloodvial no Planejador.

@@ -74,7 +74,7 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
   ou Divino, as páginas e os avançados), o que **o item precisa ter** (modificadores exigidos por slot, com um mínimo, e encaixes vazios), o
   que **não pode ter** e o passo a passo, que vira o progresso com Parar; nos resultados, os anúncios simulados na build e o
   escolhido, com o veredito, "Comprar por <preço>", "Abrir em Comparar" e "Copiar o item". Ver [comparador.md](comparador.md).
-- **Economia** (`screens/economy/`): preços do poe.ninja em 15 categorias (as duas da liga, Verisium e Forgemarks & Bloodmarks, desde 13/12/2026), em Divine e Exalted, com cotações rápidas, busca,
+- **Economia** (`screens/economy/`): preços do poe.ninja em 16 categorias (as duas da liga, Verisium e Forgemarks & Bloodmarks, desde 13/12/2026; as Tábuas, com uma linha por raridade, desde 16/12/2026), em Divine e Exalted, com cotações rápidas, busca,
   ordem por coluna, gráfico de 7 dias, painel de detalhes, conversor e "abrir no poe.ninja". Pede cada categoria uma vez e
   guarda por 30 min; não atualiza sozinha com a aba aberta, só ao voltar a ela com preços de 30 min ou mais, ou no botão
   Atualizar. A hora do rodapé é a da resposta mais antiga do poe.ninja entre os preços carregados. Os favoritos ficam em

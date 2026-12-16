@@ -1,10 +1,22 @@
 {
- "_source": "Derivado do Exile-UI (MIT, (c) 2022 Lailloken) — dados originais de Path of Building e poedb.",
+ "_source": "Derivado do Exile-UI (MIT, (c) 2022 Lailloken) — dados originais de Path of Building e poedb. As que ele ainda não lista: PoE2DB e a lista do site de trade (16/12/2026).",
  "gems": [
   {
    "name": "abiding hex",
    "type": "support",
    "tier": 2,
+   "attr": "int"
+  },
+  {
+   "name": "abundant remnants i",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
+   "name": "abundant remnants ii",
+   "type": "support",
+   "tier": 0,
    "attr": "int"
   },
   {
@@ -30,6 +42,12 @@
    "type": "support",
    "tier": 2,
    "attr": "int"
+  },
+  {
+   "name": "acute affliction",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
   },
   {
    "name": "adhesive grenades i",
@@ -134,6 +152,12 @@
    "attr": "int"
   },
   {
+   "name": "ambrosia i",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
    "name": "ambrosia ii",
    "type": "support",
    "tier": 3,
@@ -164,6 +188,18 @@
    "attr": "dex"
   },
   {
+   "name": "amplification",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
+   "name": "ancestral advantage",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
    "name": "ancestral aid",
    "type": "support",
    "tier": 0,
@@ -188,9 +224,21 @@
    "attr": "str"
   },
   {
+   "name": "ancestral crescendo",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
    "name": "ancestral cry",
    "type": "skill",
    "tier": 13,
+   "attr": "str"
+  },
+  {
+   "name": "ancestral inferno",
+   "type": "support",
+   "tier": 0,
    "attr": "str"
   },
   {
@@ -260,6 +308,12 @@
    "attr": "dex"
   },
   {
+   "name": "armour break",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
    "name": "armour break i",
    "type": "support",
    "tier": 2,
@@ -302,6 +356,12 @@
    "attr": "str"
   },
   {
+   "name": "armour implosion",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
    "name": "armour piercing rounds",
    "type": "skill",
    "tier": 1,
@@ -332,6 +392,12 @@
    "attr": "str"
   },
   {
+   "name": "atmospheric mana",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
    "name": "attrition",
    "type": "spirit",
    "tier": 4,
@@ -339,6 +405,12 @@
   },
   {
    "name": "atziri's allure",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
+   "name": "atziri's communion",
    "type": "support",
    "tier": 0,
    "attr": "int"
@@ -356,10 +428,22 @@
    "attr": "str"
   },
   {
+   "name": "avowed inexorable critical",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
    "name": "ball lightning",
    "type": "skill",
    "tier": 11,
    "attr": "int"
+  },
+  {
+   "name": "ballistics",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
   },
   {
    "name": "barbs i",
@@ -404,6 +488,12 @@
    "attr": "str"
   },
   {
+   "name": "beguiling shades",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
    "name": "behead i",
    "type": "support",
    "tier": 2,
@@ -446,6 +536,12 @@
    "attr": "int"
   },
   {
+   "name": "bind spectre",
+   "type": "skill",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
    "name": "biting frost i",
    "type": "support",
    "tier": 3,
@@ -462,6 +558,12 @@
    "type": "spirit",
    "tier": 0,
    "attr": "str"
+  },
+  {
+   "name": "blade eruption",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
   },
   {
    "name": "blasphemy",
@@ -518,6 +620,12 @@
    "attr": "dex"
   },
   {
+   "name": "blinding potency",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
    "name": "blindside",
    "type": "support",
    "tier": 1,
@@ -542,6 +650,12 @@
    "attr": "dex"
   },
   {
+   "name": "blood reave",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
    "name": "bloodhound's mark",
    "type": "skill",
    "tier": 9,
@@ -549,6 +663,12 @@
   },
   {
    "name": "bloodlust",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
+   "name": "bloodthirst",
    "type": "support",
    "tier": 0,
    "attr": "str"
@@ -602,6 +722,12 @@
    "attr": "int"
   },
   {
+   "name": "bounty",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
    "name": "bounty i",
    "type": "support",
    "tier": 2,
@@ -648,6 +774,12 @@
    "type": "support",
    "tier": 0,
    "attr": "dex"
+  },
+  {
+   "name": "breaking pin",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
   },
   {
    "name": "briarpatch",
@@ -716,6 +848,12 @@
    "attr": "int"
   },
   {
+   "name": "burst nova",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
    "name": "bursting fen toad",
    "type": "skill",
    "tier": 0,
@@ -738,6 +876,12 @@
    "type": "support",
    "tier": 2,
    "attr": "dex"
+  },
+  {
+   "name": "calculated traps",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
   },
   {
    "name": "called shots",
@@ -842,6 +986,12 @@
    "attr": "dex"
   },
   {
+   "name": "chain reaction",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
    "name": "chaos attunement",
    "type": "support",
    "tier": 3,
@@ -872,6 +1022,12 @@
    "attr": "int"
   },
   {
+   "name": "charge inhibitor",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
    "name": "charge profusion i",
    "type": "support",
    "tier": 1,
@@ -900,6 +1056,12 @@
    "type": "support",
    "tier": 5,
    "attr": "dex"
+  },
+  {
+   "name": "charged sparks",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
   },
   {
    "name": "charged staff",
@@ -938,6 +1100,12 @@
    "attr": "str"
   },
   {
+   "name": "cleaving stance",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
    "name": "close combat i",
    "type": "support",
    "tier": 3,
@@ -947,6 +1115,12 @@
    "name": "close combat ii",
    "type": "support",
    "tier": 5,
+   "attr": "dex"
+  },
+  {
+   "name": "cloud of vipers",
+   "type": "support",
+   "tier": 0,
    "attr": "dex"
   },
   {
@@ -965,6 +1139,12 @@
    "name": "cold exposure",
    "type": "support",
    "tier": 4,
+   "attr": "int"
+  },
+  {
+   "name": "cold inhibitor",
+   "type": "support",
+   "tier": 0,
    "attr": "int"
   },
   {
@@ -998,6 +1178,12 @@
    "attr": "dex"
   },
   {
+   "name": "combustion",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
    "name": "comet",
    "type": "skill",
    "tier": 11,
@@ -1028,6 +1214,12 @@
    "attr": "str"
   },
   {
+   "name": "compound fracture",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
    "name": "compressed duration i",
    "type": "support",
    "tier": 1,
@@ -1038,6 +1230,12 @@
    "type": "support",
    "tier": 3,
    "attr": "str"
+  },
+  {
+   "name": "conceal",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
   },
   {
    "name": "concentrated area",
@@ -1280,6 +1478,18 @@
    "attr": "int"
   },
   {
+   "name": "dark torture",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
+   "name": "darktongue's reproach",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
    "name": "dauntless",
    "type": "support",
    "tier": 0,
@@ -1322,9 +1532,27 @@
    "attr": "dex"
   },
   {
+   "name": "deadly resolve",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
+   "name": "deatheater",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
    "name": "deathmarch",
    "type": "support",
    "tier": 2,
+   "attr": "int"
+  },
+  {
+   "name": "decay",
+   "type": "support",
+   "tier": 0,
    "attr": "int"
   },
   {
@@ -1356,6 +1584,12 @@
    "type": "support",
    "tier": 1,
    "attr": "int"
+  },
+  {
+   "name": "defensive stance",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
   },
   {
    "name": "defiance banner",
@@ -1478,6 +1712,18 @@
    "attr": "dex"
   },
   {
+   "name": "dismember i",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
+   "name": "dismember ii",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
    "name": "doedre's undoing",
    "type": "support",
    "tier": 0,
@@ -1523,6 +1769,18 @@
    "name": "durability",
    "type": "support",
    "tier": 2,
+   "attr": "dex"
+  },
+  {
+   "name": "durability i",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
+   "name": "durability ii",
+   "type": "support",
+   "tier": 0,
    "attr": "dex"
   },
   {
@@ -1604,6 +1862,12 @@
    "attr": "int"
   },
   {
+   "name": "elemental confluence",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
    "name": "elemental conflux",
    "type": "spirit",
    "tier": 14,
@@ -1631,6 +1895,12 @@
    "name": "elemental invocation",
    "type": "spirit",
    "tier": 8,
+   "attr": "int"
+  },
+  {
+   "name": "elemental penetration",
+   "type": "support",
+   "tier": 0,
    "attr": "int"
   },
   {
@@ -1742,10 +2012,28 @@
    "attr": "str"
   },
   {
+   "name": "eonyr's thunder",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
+   "name": "eroding sands",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
    "name": "escalating poison",
    "type": "support",
    "tier": 1,
    "attr": "dex"
+  },
+  {
+   "name": "escalating totems",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
   },
   {
    "name": "escape shot",
@@ -1790,6 +2078,12 @@
    "attr": "str"
   },
   {
+   "name": "eternal mark",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
    "name": "eternal rage",
    "type": "spirit",
    "tier": 14,
@@ -1800,6 +2094,12 @@
    "type": "support",
    "tier": 2,
    "attr": "int"
+  },
+  {
+   "name": "excision",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
   },
   {
    "name": "excoriate",
@@ -1832,6 +2132,12 @@
    "attr": "str"
   },
   {
+   "name": "expand",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
    "name": "expanse",
    "type": "support",
    "tier": 1,
@@ -1854,6 +2160,12 @@
    "type": "skill",
    "tier": 1,
    "attr": "str"
+  },
+  {
+   "name": "explosive retreat",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
   },
   {
    "name": "explosive shot",
@@ -1901,6 +2213,12 @@
    "name": "fan the flames",
    "type": "support",
    "tier": 2,
+   "attr": "str"
+  },
+  {
+   "name": "fan the flames i",
+   "type": "support",
+   "tier": 0,
    "attr": "str"
   },
   {
@@ -1958,6 +2276,12 @@
    "attr": "int"
   },
   {
+   "name": "find weakness",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
    "name": "fire attunement",
    "type": "support",
    "tier": 1,
@@ -1967,6 +2291,12 @@
    "name": "fire exposure",
    "type": "support",
    "tier": 4,
+   "attr": "str"
+  },
+  {
+   "name": "fire inhibitor",
+   "type": "support",
+   "tier": 0,
    "attr": "str"
   },
   {
@@ -2102,6 +2432,12 @@
    "attr": "int"
   },
   {
+   "name": "font of anger",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
    "name": "font of blood",
    "type": "support",
    "tier": 2,
@@ -2112,6 +2448,12 @@
    "type": "support",
    "tier": 2,
    "attr": "int"
+  },
+  {
+   "name": "font of rage",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
   },
   {
    "name": "forge hammer",
@@ -2150,6 +2492,12 @@
    "attr": "str"
   },
   {
+   "name": "frantic rapid attacks",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
    "name": "freeze",
    "type": "support",
    "tier": 2,
@@ -2186,6 +2534,12 @@
    "attr": "dex"
   },
   {
+   "name": "fresh clip",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
    "name": "fresh clip i",
    "type": "support",
    "tier": 2,
@@ -2196,6 +2550,12 @@
    "type": "support",
    "tier": 4,
    "attr": "str"
+  },
+  {
+   "name": "from the icy brink",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
   },
   {
    "name": "frost bomb",
@@ -2288,6 +2648,18 @@
    "attr": "str"
   },
   {
+   "name": "galvanising blades i",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
+   "name": "galvanising blades ii",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
    "name": "gambleshot",
    "type": "support",
    "tier": 3,
@@ -2354,9 +2726,57 @@
    "attr": "int"
   },
   {
+   "name": "glorious carnage",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
+   "name": "gorge",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
+   "name": "gouge",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
+   "name": "greatwolf's bane",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
+   "name": "greatwood ii",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
    "name": "grim feast",
    "type": "spirit",
    "tier": 4,
+   "attr": "int"
+  },
+  {
+   "name": "grounding rod",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
+   "name": "growing storm",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
+   "name": "guatelitzi's ablation",
+   "type": "support",
+   "tier": 0,
    "attr": "int"
   },
   {
@@ -2420,6 +2840,18 @@
    "attr": "int"
   },
   {
+   "name": "heavy projectiles i",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
+   "name": "heavy projectiles ii",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
    "name": "heavy swing",
    "type": "support",
    "tier": 4,
@@ -2454,6 +2886,12 @@
    "type": "support",
    "tier": 1,
    "attr": "int"
+  },
+  {
+   "name": "helbrym's hide",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
   },
   {
    "name": "herald of ash",
@@ -2582,6 +3020,12 @@
    "attr": "int"
   },
   {
+   "name": "hyrri's draw",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
    "name": "ice bite i",
    "type": "support",
    "tier": 1,
@@ -2660,6 +3104,12 @@
    "attr": "str"
   },
   {
+   "name": "imminent doom",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
    "name": "immolate",
    "type": "support",
    "tier": 3,
@@ -2675,6 +3125,24 @@
    "name": "impale",
    "type": "support",
    "tier": 4,
+   "attr": "dex"
+  },
+  {
+   "name": "impaling blade i",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
+   "name": "impaling blade ii",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
+   "name": "impaling blade iii",
+   "type": "support",
+   "tier": 0,
    "attr": "dex"
   },
   {
@@ -2714,6 +3182,12 @@
    "attr": "none"
   },
   {
+   "name": "inexorable critical",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
    "name": "inexorable critical i",
    "type": "support",
    "tier": 3,
@@ -2729,6 +3203,12 @@
    "name": "infernal cry",
    "type": "skill",
    "tier": 3,
+   "attr": "str"
+  },
+  {
+   "name": "infernal empowerment",
+   "type": "support",
+   "tier": 0,
    "attr": "str"
   },
   {
@@ -2750,16 +3230,40 @@
    "attr": "str"
   },
   {
+   "name": "inferno",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
+   "name": "infusion inhibitor",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
    "name": "inhibitor",
    "type": "support",
    "tier": 2,
    "attr": "dex"
   },
   {
+   "name": "inner rage",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
    "name": "innervate",
    "type": "support",
    "tier": 1,
    "attr": "dex"
+  },
+  {
+   "name": "innocence's ambition",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
   },
   {
    "name": "intense agony",
@@ -2784,6 +3288,12 @@
    "type": "support",
    "tier": 0,
    "attr": "int"
+  },
+  {
+   "name": "jagged ground",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
   },
   {
    "name": "jagged ground i",
@@ -2954,6 +3464,12 @@
    "attr": "dex"
   },
   {
+   "name": "lightning inhibitor",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
    "name": "lightning mastery",
    "type": "support",
    "tier": 5,
@@ -2999,6 +3515,12 @@
    "name": "living lightning",
    "type": "support",
    "tier": 2,
+   "attr": "int"
+  },
+  {
+   "name": "living lightning i",
+   "type": "support",
+   "tier": 0,
    "attr": "int"
   },
   {
@@ -3056,6 +3578,18 @@
    "attr": "str"
   },
   {
+   "name": "lunar bombardment",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
+   "name": "lundara's gale",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
    "name": "mace strike",
    "type": "skill",
    "tier": 0,
@@ -3106,6 +3640,12 @@
   {
    "name": "malice",
    "type": "spirit",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
+   "name": "malignant growth",
+   "type": "support",
    "tier": 0,
    "attr": "int"
   },
@@ -3164,6 +3704,12 @@
    "attr": "str"
   },
   {
+   "name": "mark for death i",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
    "name": "mark for death ii",
    "type": "support",
    "tier": 4,
@@ -3176,9 +3722,21 @@
    "attr": "int"
   },
   {
+   "name": "mark of siphoning i",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
    "name": "mark of siphoning ii",
    "type": "support",
    "tier": 4,
+   "attr": "int"
+  },
+  {
+   "name": "master's will",
+   "type": "support",
+   "tier": 0,
    "attr": "int"
   },
   {
@@ -3186,6 +3744,12 @@
    "type": "skill",
    "tier": 0,
    "attr": "none"
+  },
+  {
+   "name": "measured ammo conservation",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
   },
   {
    "name": "meat shield i",
@@ -3204,6 +3768,12 @@
    "type": "skill",
    "tier": 0,
    "attr": "none"
+  },
+  {
+   "name": "meginord's pride",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
   },
   {
    "name": "minion instability",
@@ -3228,6 +3798,18 @@
    "type": "support",
    "tier": 4,
    "attr": "int"
+  },
+  {
+   "name": "minion splash i",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
+   "name": "minion splash ii",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
   },
   {
    "name": "mirage archer",
@@ -3255,6 +3837,12 @@
   },
   {
    "name": "molten crash",
+   "type": "skill",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
+   "name": "molten forge",
    "type": "skill",
    "tier": 0,
    "attr": "str"
@@ -3293,6 +3881,12 @@
    "name": "multishot ii",
    "type": "support",
    "tier": 2,
+   "attr": "dex"
+  },
+  {
+   "name": "multitrap",
+   "type": "support",
+   "tier": 0,
    "attr": "dex"
   },
   {
@@ -3338,9 +3932,21 @@
    "attr": "dex"
   },
   {
+   "name": "ngamahu's fire",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
    "name": "nimble reload",
    "type": "support",
    "tier": 4,
+   "attr": "dex"
+  },
+  {
+   "name": "nova projectiles",
+   "type": "support",
+   "tier": 0,
    "attr": "dex"
   },
   {
@@ -3372,6 +3978,18 @@
    "type": "support",
    "tier": 0,
    "attr": "int"
+  },
+  {
+   "name": "open wound",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
+   "name": "open wound ii",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
   },
   {
    "name": "opening move",
@@ -3410,6 +4028,18 @@
    "attr": "dex"
   },
   {
+   "name": "overamplification",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
+   "name": "overchannel",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
    "name": "overcharge",
    "type": "support",
    "tier": 4,
@@ -3420,6 +4050,12 @@
    "type": "support",
    "tier": 2,
    "attr": "dex"
+  },
+  {
+   "name": "overpowering fury",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
   },
   {
    "name": "overreach",
@@ -3506,8 +4142,20 @@
    "attr": "str"
   },
   {
+   "name": "pervasive profanity",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
    "name": "phantasmal arrow",
    "type": "skill",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
+   "name": "phasing",
+   "type": "support",
    "tier": 0,
    "attr": "dex"
   },
@@ -3536,6 +4184,12 @@
    "attr": "dex"
   },
   {
+   "name": "pin",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
    "name": "pin i",
    "type": "support",
    "tier": 1,
@@ -3560,6 +4214,12 @@
    "attr": "none"
   },
   {
+   "name": "pinned",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
    "name": "pinpoint critical",
    "type": "support",
    "tier": 2,
@@ -3570,6 +4230,12 @@
    "type": "spirit",
    "tier": 4,
    "attr": "dex"
+  },
+  {
+   "name": "planned fuse",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
   },
   {
    "name": "plasma blast",
@@ -3608,6 +4274,12 @@
    "attr": "dex"
   },
   {
+   "name": "polar sparks",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
    "name": "potent exposure",
    "type": "support",
    "tier": 2,
@@ -3628,6 +4300,12 @@
   {
    "name": "power siphon",
    "type": "skill",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
+   "name": "practical magic",
+   "type": "support",
    "tier": 0,
    "attr": "int"
   },
@@ -3680,6 +4358,12 @@
    "attr": "int"
   },
   {
+   "name": "profanity",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
    "name": "profanity i",
    "type": "support",
    "tier": 1,
@@ -3690,6 +4374,18 @@
    "type": "support",
    "tier": 5,
    "attr": "int"
+  },
+  {
+   "name": "projected mirage",
+   "type": "spirit",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
+   "name": "projectile acceleration",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
   },
   {
    "name": "projectile acceleration i",
@@ -3740,10 +4436,34 @@
    "attr": "str"
   },
   {
+   "name": "prolonged electrocution",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
    "name": "punch through",
    "type": "support",
    "tier": 3,
    "attr": "dex"
+  },
+  {
+   "name": "puppet master i",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
+   "name": "puppet master ii",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
+   "name": "pure brutality",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
   },
   {
    "name": "purity of fire",
@@ -3786,6 +4506,12 @@
    "type": "skill",
    "tier": 0,
    "attr": "none"
+  },
+  {
+   "name": "quench",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
   },
   {
    "name": "quill burst",
@@ -3920,6 +4646,12 @@
    "attr": "int"
   },
   {
+   "name": "rapid clip",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
    "name": "rapid shot",
    "type": "skill",
    "tier": 5,
@@ -3998,6 +4730,18 @@
    "attr": "str"
   },
   {
+   "name": "relentless stun",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
+   "name": "remnant potency",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
    "name": "remnant potency i",
    "type": "support",
    "tier": 2,
@@ -4016,6 +4760,12 @@
    "attr": "str"
   },
   {
+   "name": "remnant resonance",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
    "name": "rend",
    "type": "skill",
    "tier": 0,
@@ -4026,6 +4776,24 @@
    "type": "support",
    "tier": 3,
    "attr": "str"
+  },
+  {
+   "name": "reprieve",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
+   "name": "resilient shades i",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
+   "name": "resilient shades ii",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
   },
   {
    "name": "resonating shield",
@@ -4088,6 +4856,12 @@
    "attr": "dex"
   },
   {
+   "name": "ricochet iii",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
    "name": "rigwald's ferocity",
    "type": "support",
    "tier": 0,
@@ -4134,6 +4908,12 @@
    "type": "skill",
    "tier": 1,
    "attr": "str"
+  },
+  {
+   "name": "romira's requital",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
   },
   {
    "name": "rupture",
@@ -4190,6 +4970,18 @@
    "attr": "dex"
   },
   {
+   "name": "sand and death",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
+   "name": "sandstorm",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
    "name": "scavenged plating",
    "type": "spirit",
    "tier": 4,
@@ -4205,6 +4997,12 @@
    "name": "searing flame ii",
    "type": "support",
    "tier": 4,
+   "attr": "str"
+  },
+  {
+   "name": "searing flame iii",
+   "type": "support",
+   "tier": 0,
    "attr": "str"
   },
   {
@@ -4238,16 +5036,40 @@
    "attr": "str"
   },
   {
+   "name": "seismic upheaval",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
    "name": "selfless remnants",
    "type": "support",
    "tier": 2,
    "attr": "str"
   },
   {
+   "name": "sevira's devotion",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
+   "name": "sevira's malice",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
    "name": "shard scavenger",
    "type": "spirit",
    "tier": 8,
    "attr": "str"
+  },
+  {
+   "name": "sharpened blades",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
   },
   {
    "name": "shattering concoction",
@@ -4260,6 +5082,12 @@
    "type": "skill",
    "tier": 11,
    "attr": "int"
+  },
+  {
+   "name": "shattering parry",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
   },
   {
    "name": "shattering spite",
@@ -4278,6 +5106,12 @@
    "type": "skill",
    "tier": 7,
    "attr": "str"
+  },
+  {
+   "name": "shifting rapid casting",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
   },
   {
    "name": "shock",
@@ -4364,6 +5198,18 @@
    "attr": "int"
   },
   {
+   "name": "silas' hunger",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
+   "name": "sin's lament",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
    "name": "sione's temper",
    "type": "support",
    "tier": 0,
@@ -4380,6 +5226,12 @@
    "type": "skill",
    "tier": 7,
    "attr": "int"
+  },
+  {
+   "name": "sitting duck",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
   },
   {
    "name": "skeletal arsonist",
@@ -4426,6 +5278,12 @@
   {
    "name": "skeletal warrior",
    "type": "spirit",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
+   "name": "skitterbots",
+   "type": "support",
    "tier": 0,
    "attr": "int"
   },
@@ -4484,6 +5342,12 @@
    "attr": "dex"
   },
   {
+   "name": "soul extraction",
+   "type": "skill",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
    "name": "soul offering",
    "type": "skill",
    "tier": 13,
@@ -4532,6 +5396,18 @@
    "attr": "dex"
   },
   {
+   "name": "spectral staggershot",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
+   "name": "spectral twinshot",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
    "name": "spectral volley",
    "type": "support",
    "tier": 4,
@@ -4574,6 +5450,12 @@
    "attr": "dex"
   },
   {
+   "name": "spirits of solerai",
+   "type": "spirit",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
    "name": "splinter totem i",
    "type": "support",
    "tier": 3,
@@ -4584,6 +5466,12 @@
    "type": "support",
    "tier": 5,
    "attr": "str"
+  },
+  {
+   "name": "splintering ice",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
   },
   {
    "name": "staggering palm",
@@ -4700,6 +5588,18 @@
    "attr": "str"
   },
   {
+   "name": "stunforged",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
+   "name": "subjugation",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
    "name": "summon infernal hound",
    "type": "spirit",
    "tier": 0,
@@ -4728,6 +5628,12 @@
    "type": "spirit",
    "tier": 0,
    "attr": "none"
+  },
+  {
+   "name": "surprise attack",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
   },
   {
    "name": "swift affliction i",
@@ -4790,6 +5696,12 @@
    "attr": "int"
   },
   {
+   "name": "tectonic ground",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
    "name": "tectonic slams",
    "type": "support",
    "tier": 2,
@@ -4847,6 +5759,12 @@
    "name": "thrill of the kill",
    "type": "support",
    "tier": 1,
+   "attr": "int"
+  },
+  {
+   "name": "thrill of the kill i",
+   "type": "support",
+   "tier": 0,
    "attr": "int"
   },
   {
@@ -5024,6 +5942,12 @@
    "attr": "int"
   },
   {
+   "name": "unstable ground",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
    "name": "unsteady tempo",
    "type": "support",
    "tier": 0,
@@ -5037,6 +5961,12 @@
   },
   {
    "name": "unyielding",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
+   "name": "upheaval",
    "type": "support",
    "tier": 0,
    "attr": "str"
@@ -5102,6 +6032,12 @@
    "attr": "str"
   },
   {
+   "name": "vampirism",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
    "name": "vanguard i",
    "type": "support",
    "tier": 1,
@@ -5144,6 +6080,12 @@
    "attr": "dex"
   },
   {
+   "name": "viridi's lead",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
    "name": "vitality i",
    "type": "support",
    "tier": 1,
@@ -5169,6 +6111,12 @@
   },
   {
    "name": "volatile power",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
+  },
+  {
+   "name": "volatile shades",
    "type": "support",
    "tier": 0,
    "attr": "int"
@@ -5216,6 +6164,12 @@
    "attr": "dex"
   },
   {
+   "name": "vruun's inevitability",
+   "type": "support",
+   "tier": 0,
+   "attr": "str"
+  },
+  {
    "name": "vulnerability",
    "type": "skill",
    "tier": 7,
@@ -5238,6 +6192,12 @@
    "type": "support",
    "tier": 3,
    "attr": "dex"
+  },
+  {
+   "name": "wasting hex",
+   "type": "support",
+   "tier": 0,
+   "attr": "int"
   },
   {
    "name": "wave of frost",
@@ -5280,6 +6240,12 @@
    "type": "support",
    "tier": 5,
    "attr": "int"
+  },
+  {
+   "name": "wind blades",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
   },
   {
    "name": "wind blast",

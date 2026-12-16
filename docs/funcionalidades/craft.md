@@ -482,9 +482,10 @@ com um item marcado e ainda não reforjado. Os pesos não são públicos (o PoE2
 que cabe tem a mesma chance.
 
 **Em inglês, por enquanto.** O Bloodvial, o Bloodmark e os modificadores deles aparecem em inglês também com o jogo em
-português (decisão do mantenedor de 14/12/2026): a calculadora em português do PoE2DB ainda não traz a lista, e o
-`names-pt.json` não tem o nome dos Bloodvials. A página `pt/Bloodmarks` do PoE2DB já tem os textos ("Marcas de Sangue",
-"+1 ao nível de todas as habilidades de vento"): dá para importar de lá quando o mantenedor quiser.
+português (decisão do mantenedor de 14/12/2026), e o `names-pt.json` não tem o nome dos Bloodvials. Desde 16/12/2026 a
+calculadora em português do PoE2DB já traz a lista ("Marcas de Sangue", "+1 ao nível de todas as habilidades de vento"),
+e o importador a deixa em inglês de propósito (`FONTES_EM_INGLES`, em `crates/gde-importar/src/craft.rs`): para tê-los
+em português, é esvaziar essa lista e reimportar. As armadilhas já estavam em português antes da regra e ficaram assim.
 
 **Fora:** o Planejador não usa Bloodvials; os Forgemarks (Irons, Hides, Golds e a Raw Bloodstone, que marcam um
 modificador para virar um fraturado comum) não são materiais da bancada; e o item **colado do jogo** que já tem um

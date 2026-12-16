@@ -1,5 +1,5 @@
 {
- "_source": "Derivado do Exile-UI (MIT, (c) 2022 Lailloken): lista de mapas e chefes. Sem imagens do jogo.",
+ "_source": "Derivado do Exile-UI (MIT, (c) 2022 Lailloken): lista de mapas e chefes. Os 17 mapas que ele ainda não tem com chefe levam o nome do PoE2DB (Boss Fights, 16/12/2026). Sem imagens do jogo.",
  "maps": [
   {
    "id": "abyss",
@@ -9,7 +9,7 @@
   {
    "id": "academy",
    "name": "Academy",
-   "boss": null
+   "boss": "mortin, the sworn guardian"
   },
   {
    "id": "alpineridge",
@@ -19,12 +19,12 @@
   {
    "id": "amphitheatre",
    "name": "Amphitheatre",
-   "boss": null
+   "boss": "incarnation of death"
   },
   {
    "id": "archives",
    "name": "Archives",
-   "boss": null
+   "boss": "acheron, priest of the damned"
   },
   {
    "id": "aridplains",
@@ -39,7 +39,7 @@
   {
    "id": "asylum",
    "name": "Asylum",
-   "boss": null
+   "boss": "margot, the castrator"
   },
   {
    "id": "augury",
@@ -99,12 +99,12 @@
   {
    "id": "catacombs",
    "name": "Catacombs",
-   "boss": null
+   "boss": "core of the blight"
   },
   {
    "id": "cenotes",
    "name": "Cenotes",
-   "boss": null
+   "boss": "bahlak, the sky seer"
   },
   {
    "id": "channel",
@@ -119,7 +119,7 @@
   {
    "id": "circuit",
    "name": "Circuit",
-   "boss": null
+   "boss": "netor, the gem-crusted"
   },
   {
    "id": "cliffside",
@@ -129,7 +129,7 @@
   {
    "id": "birdcolony",
    "name": "Colony",
-   "boss": null
+   "boss": "chetza, the feathered plague"
   },
   {
    "id": "sevenwaters",
@@ -184,17 +184,17 @@
   {
    "id": "divineheights",
    "name": "Divine Heights",
-   "boss": null
+   "boss": "mortin, the sworn guardian"
   },
   {
    "id": "docks",
    "name": "Docks",
-   "boss": null
+   "boss": "ultor, reckoning's hammer"
   },
   {
    "id": "domes",
    "name": "Domes",
-   "boss": null
+   "boss": "trividon, the one-eyed"
   },
   {
    "id": "epitaph",
@@ -259,7 +259,7 @@
   {
    "id": "kingdomsedge",
    "name": "Kingdom's Edge",
-   "boss": null
+   "boss": "raynor, the subjugator"
   },
   {
    "id": "loftysummit",
@@ -274,7 +274,7 @@
   {
    "id": "marooned",
    "name": "Marooned",
-   "boss": null
+   "boss": "serath, the scaled one"
   },
   {
    "id": "marrow",
@@ -304,7 +304,7 @@
   {
    "id": "mortuary",
    "name": "Mortuary",
-   "boss": null
+   "boss": "micata, the remade"
   },
   {
    "id": "necropolis",
@@ -339,7 +339,7 @@
   {
    "id": "overlook",
    "name": "Overlook",
-   "boss": null
+   "boss": "ultor, reckoning's hammer"
   },
   {
    "id": "penitentiary",
@@ -494,7 +494,7 @@
   {
    "id": "suburb",
    "name": "Suburb",
-   "boss": null
+   "boss": "netor, the gem-crusted"
   },
   {
    "id": "sulphuriccaverns",
@@ -539,7 +539,7 @@
   {
    "id": "urbanpark",
    "name": "Urban Park",
-   "boss": null
+   "boss": "the heinous violation"
   },
   {
    "id": "vaalcity",

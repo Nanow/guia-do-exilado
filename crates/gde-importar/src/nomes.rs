@@ -7,7 +7,7 @@
 //! missões e objetos novos, lixo como `Spirit_Gems` fora), e refazer do zero desfaria isso. Quando o site diz outra
 //! coisa para um nome que já existe, o comando avisa e não troca: quem decide é quem mantém o app.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use regex::Regex;
 use serde_json::{Map, Value};
@@ -19,6 +19,13 @@ use crate::base::{
 
 const ARQUIVO: &str = "data/names-pt.json";
 const POE2DB_PT: &str = "https://poe2db.tw/pt/";
+const POE2DB_US: &str = "https://poe2db.tw/us/";
+/// As moedas e os itens do câmbio no site oficial de trade, com os mesmos ids nas duas línguas.
+const CAMBIO_EN: &str = "https://www.pathofexile.com/api/trade2/data/static";
+const CAMBIO_PT: &str = "https://br.pathofexile.com/api/trade2/data/static";
+/// Os grupos do câmbio que ficam em inglês: os Bloodmarks e os Bloodvials, por decisão de quem mantém o app
+/// (14/12/2026, `docs/LIMITACOES.md`), e as Waystones, que a tela monta da base e do tier.
+const CAMBIO_FORA: [&str; 2] = ["Forgemarks", "Waystones"];
 
 /// As páginas de categoria do poe2db cujo título é o nome da classe e cujos links são os itens.
 const CATEGORIAS: [&str; 44] = [
@@ -158,13 +165,18 @@ impl Nomes {
         self.secao(secao).contains_key(ingles)
     }
 
-    /// Acrescenta se ainda não existe; se existe com outro nome, só anota a diferença.
+    /// Acrescenta se ainda não existe; se existe com outro nome, só anota a diferença. O nome que aqui ainda está em
+    /// inglês conta como faltando: a página em português não tinha a tradução quando ele entrou.
     fn acrescentar(&mut self, secao: &str, ingles: &str, portugues: &str) {
         if !nome_aceitavel(ingles) || !nome_aceitavel(portugues) {
             return;
         }
         match self.secao(secao).get(ingles).and_then(Value::as_str).map(str::to_owned) {
             None => {
+                self.secao(secao).insert(ingles.to_owned(), Value::from(portugues));
+                self.novos += 1;
+            }
+            Some(atual) if atual == ingles && atual != portugues => {
                 self.secao(secao).insert(ingles.to_owned(), Value::from(portugues));
                 self.novos += 1;
             }
@@ -346,6 +358,68 @@ pub fn nomes_extra(pastas: &Pastas) -> Resultado<()> {
     nomes.gravar(pastas)
 }
 
+/// `items`: as moedas e os itens do câmbio, da lista oficial do site de trade nas duas línguas, e as gemas de linhagem
+/// (o câmbio do site não as lista), da página de lista do poe2db. É o que a aba Economia mostra.
+pub fn nomes_do_cambio(pastas: &Pastas, http: &Http) -> Resultado<()> {
+    let mut nomes = Nomes::abrir(pastas)?;
+    let cambio = pares_do_cambio(&http.json(CAMBIO_EN)?, &http.json(CAMBIO_PT)?);
+    println!("câmbio: {} itens nas duas línguas", cambio.len());
+    let pagina = |idioma: &str| -> Resultado<String> {
+        pausa(600);
+        http.texto(&format!("{idioma}Lineage_Supports"))?.ok_or_else(|| "a página Lineage_Supports não existe".into())
+    };
+    let gemas = pares_de_gemas(&pagina(POE2DB_US)?, &pagina(POE2DB_PT)?);
+    println!("gemas de linhagem: {} nas duas línguas", gemas.len());
+    for (ingles, portugues) in cambio.iter().chain(&gemas) {
+        nomes.acrescentar("items", ingles, portugues);
+    }
+    nomes.gravar(pastas)
+}
+
+/// Os nomes das duas listas do câmbio, pareados pelo grupo e pelo id. O item de id `sep` é o título de uma divisão da
+/// lista ("Flux", "Reliquary Keys"), que se repete: não é nome de nada.
+fn pares_do_cambio(ingles: &Value, portugues: &Value) -> Vec<(String, String)> {
+    let itens = |lista: &Value| -> Vec<((String, String), String)> {
+        let grupos = lista["result"].as_array().into_iter().flatten();
+        grupos
+            .filter_map(|grupo| Some((grupo["id"].as_str()?, grupo["entries"].as_array()?)))
+            .filter(|(grupo, _)| !CAMBIO_FORA.contains(grupo))
+            .flat_map(|(grupo, itens)| {
+                itens.iter().filter_map(move |item| {
+                    let id = item["id"].as_str().filter(|id| *id != "sep")?;
+                    Some(((grupo.to_owned(), id.to_owned()), item["text"].as_str()?.to_owned()))
+                })
+            })
+            .collect()
+    };
+    let traduzidos: HashMap<(String, String), String> = itens(portugues).into_iter().collect();
+    itens(ingles)
+        .into_iter()
+        .filter_map(|(id, nome)| traduzidos.get(&id).map(|traduzido| (nome, traduzido.clone())))
+        .filter(|(nome, traduzido)| nome != traduzido)
+        .collect()
+}
+
+/// As gemas das duas páginas de lista, pareadas pelo endereço. A página em português repete uma ou outra com o nome em
+/// inglês: vale a primeira traduzida.
+fn pares_de_gemas(ingles: &str, portugues: &str) -> Vec<(String, String)> {
+    let links = Regex::new(r##"<a class="gem_[^"]*"[^>]*href="/[a-z]+/([^"#?]+)"[^>]*>([^<]{2,80})</a>"##)
+        .expect("padrão fixo");
+    let gemas = |html: &str| -> Vec<(String, String)> {
+        links.captures_iter(html).map(|link| (link[1].to_owned(), decodificar(&link[2]))).collect()
+    };
+    let traduzidas = gemas(portugues);
+    let mut vistas = HashSet::new();
+    gemas(ingles)
+        .into_iter()
+        .filter(|(endereco, _)| vistas.insert(endereco.clone()))
+        .filter_map(|(endereco, nome)| {
+            let traduzida = traduzidas.iter().find(|(outro, traduzida)| *outro == endereco && *traduzida != nome)?;
+            Some((nome, traduzida.1.clone()))
+        })
+        .collect()
+}
+
 fn ler_extra(texto: &str) -> Vec<(String, String)> {
     texto
         .lines()
@@ -358,7 +432,7 @@ fn ler_extra(texto: &str) -> Vec<(String, String)> {
 /// Os endereços do site perdem os apóstrofos; aqui eles voltam (`Blacksmiths_Whetstone` → `Blacksmith's Whetstone`).
 fn ingles_do_endereco(endereco: &str) -> String {
     let posse = Regex::new(
-        r"\b(Blacksmith|Arcanist|Armourer|Glassblower|Gemcutter|Jeweller|Artificer|Architect|Hinekora|Yaomac|Kopec|Kamasa|Yugul|Esh|Tul|Xoph|Chayula|Uul-Netol)s\b",
+        r"\b(Blacksmith|Arcanist|Armourer|Glassblower|Gemcutter|Jeweller|Artificer|Architect|Hinekora|Yaomac|Kopec|Kamasa|Yugul|Esh|Tul|Xoph|Chayula|Uul-Netol|Runebinder|Runefather)s\b",
     )
     .expect("padrão fixo");
     let tese = Regex::new(r"^([A-Z][a-z]+)s (Soul Core of|Thesis)").expect("padrão fixo");
@@ -378,6 +452,51 @@ mod testes {
         assert_eq!(item_da_recompensa("Verisium x30"), "Verisium");
         assert_eq!(item_da_recompensa(" 100 Gold"), "Gold");
         assert_eq!(item_da_recompensa("Lesser Desert Rune [DNT-UNUSED]"), "Lesser Desert Rune");
+    }
+
+    #[test]
+    fn o_cambio_se_pareia_pelo_id_e_deixa_os_bloodvials_em_ingles() {
+        let lista = |nomes: [&str; 4]| {
+            serde_json::json!({"result": [
+                {"id": "Fragments", "entries": [
+                    {"id": "sep", "text": nomes[1]}, {"id": "breachstone", "text": nomes[0]},
+                    {"id": "simulacrum", "text": "Simulacrum"}
+                ]},
+                {"id": "Expedition", "entries": [{"id": "void", "text": nomes[1]}, {"id": "so-em-ingles", "text": nomes[2]}]},
+                {"id": "Forgemarks", "entries": [{"id": "eldra", "text": nomes[3]}]}
+            ]})
+        };
+        let ingles = lista(["Breachstone", "Void Flux", "New Flux", "Bloodvial of Eldra"]);
+        let mut portugues = lista(["Pedra de Fenda", "Fluxo do Vazio", "", "Frasco de Sangue de Eldra"]);
+        portugues["result"][1]["entries"].as_array_mut().unwrap().pop();
+        let par = |a: &str, b: &str| (a.to_owned(), b.to_owned());
+        assert_eq!(
+            pares_do_cambio(&ingles, &portugues),
+            [par("Breachstone", "Pedra de Fenda"), par("Void Flux", "Fluxo do Vazio")]
+        );
+    }
+
+    #[test]
+    fn as_gemas_de_linhagem_se_pareiam_pelo_endereco() {
+        let ingles = r##"<a class="gem_blue" data-hover="x" href="/us/Ahns_Citadel"><img></a>
+            <a class="gem_blue" data-hover="x" href="/us/Ahns_Citadel">Ahn&#39;s Citadel</a>
+            <a class="gem_red" href="/us/Sem_Par">Sem Par</a>"##;
+        let portugues = r##"<a class="gem_blue" href="/pt/Ahns_Citadel">Ahn&#39;s Citadel</a>
+            <a class="gem_blue" href="/pt/Ahns_Citadel">Cidadela de Ahn</a>"##;
+        assert_eq!(pares_de_gemas(ingles, portugues), [("Ahn's Citadel".to_owned(), "Cidadela de Ahn".to_owned())]);
+    }
+
+    #[test]
+    fn o_nome_que_ainda_estava_em_ingles_ganha_a_traducao() {
+        let mut nomes = Nomes {
+            dados: serde_json::json!({"bases": {"Crater": "Crater", "Parry": "Aparar"}}),
+            novos: 0,
+            diferentes: Vec::new(),
+        };
+        nomes.acrescentar("bases", "Crater", "Cratera");
+        nomes.acrescentar("bases", "Parry", "Parry");
+        assert_eq!(nomes.dados["bases"], serde_json::json!({"Crater": "Cratera", "Parry": "Aparar"}));
+        assert_eq!((nomes.novos, nomes.diferentes.len()), (1, 1), "o já traduzido não volta ao inglês");
     }
 
     #[test]

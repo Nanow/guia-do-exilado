@@ -12,6 +12,15 @@ use serde_json::{json, Map, Value};
 use crate::base::{gravar_json, Pastas, Recuo, Resultado};
 use crate::ordem::comparar;
 
+/// Runas que o Exiled Exchange 2 traz sem o filtro do site de trade, e que o site já tem como runa: o texto é o mesmo
+/// nos dois (`/api/trade2/data/stats`), e a busca por elas foi aceita em 16/12/2026. Quando a fonte trouxer o filtro,
+/// vale o dela. As outras seis "Legacy of" sem filtro só existem no site como modificador de único (`explicit`).
+const FILTROS: [(&str, &str); 3] = [
+    ("Legacy of Keeper of the Arc", "rune.stat_998711981"),
+    ("Legacy of Shiversting", "rune.stat_876831634"),
+    ("Legacy of Winter's Bite", "rune.stat_2244366478"),
+];
+
 pub fn importar(pastas: &Pastas, ee2: &Path) -> Resultado<()> {
     let caminho = ee2.join("renderer/public/data/en/items.ndjson");
     let texto = fs::read_to_string(&caminho).map_err(|e| format!("{}: {e}", caminho.display()))?;
@@ -47,7 +56,10 @@ fn ler(texto: &str) -> Resultado<Vec<Value>> {
         let efeitos: Vec<Value> = efeitos
             .iter()
             .filter_map(|efeito| {
-                let id = efeito["tradeId"].as_array().filter(|ids| !ids.is_empty())?.first()?.clone();
+                let da_fonte = efeito["tradeId"].as_array().and_then(|ids| ids.first()).cloned();
+                let id = da_fonte.or_else(|| {
+                    FILTROS.iter().find(|(nome, _)| item["name"] == *nome).map(|(_, id)| Value::from(*id))
+                })?;
                 // Campo que falta no item fica de fora, como o `JSON.stringify` faz com `undefined`.
                 let mut saida = Map::new();
                 for (de, para) in [("categories", "cats"), ("string", "text"), ("values", "values")] {
@@ -74,6 +86,17 @@ fn ler(texto: &str) -> Resultado<Vec<Value>> {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn a_runa_sem_filtro_na_fonte_usa_o_do_site() {
+        let runa = |nome: &str, filtro: &str| {
+            format!(r#"{{"name":"{nome}","tags":["rune"],"augment":[{{"string":"x","tradeId":{filtro}}}]}}"#)
+        };
+        let id = |linha: String| ler(&linha).unwrap()[0]["effects"][0]["id"].clone();
+        assert_eq!(id(runa("Legacy of Shiversting", "null")), "rune.stat_876831634");
+        assert_eq!(id(runa("Legacy of Shiversting", r#"["rune.novo"]"#)), "rune.novo", "a fonte tem a vez");
+        assert_eq!(id(runa("Legacy of Redbeak", "null")), Value::Null, "sem filtro de runa no site, fica de fora");
+    }
 
     #[test]
     fn so_o_que_tem_augment_ordenado() {

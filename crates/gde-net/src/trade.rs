@@ -35,7 +35,13 @@ pub const NINJA_TYPES: &[&str] = &[
     // As ligas (alloys) e o Verisium, e os Forgemarks e Bloodvials da 1.0 do jogo (vistos no poe.ninja em 13/12/2026).
     "Verisium",
     "Forgemarks",
+    // As tábuas precursoras (vistas no poe.ninja em 16/12/2026), que vêm da rota dos itens: ver [`NINJA_ITEM_TYPES`].
+    "PrecursorTablets",
 ];
+
+/// Os tipos de [`NINJA_TYPES`] que não têm câmbio: o poe.ninja os dá pelos anúncios, na rota dos itens
+/// (`/poe2/api/economy/stash/current/item/overview`), com uma linha para cada raridade.
+const NINJA_ITEM_TYPES: &[&str] = &["PrecursorTablets"];
 
 /// Tipos do poe.ninja com o preço dos únicos (`/poe2/api/economy/stash/current/item/overview`), os mesmos das páginas
 /// "Unique …" do site (vistos em 15/12/2026; as relíquias são `UniqueSanctumRelics`).
@@ -131,6 +137,8 @@ pub struct NinjaLine {
     pub image: String,
     /// A variação de cada dia (o `sparkline.data` do poe.ninja); `None` onde o dia não tem número.
     pub spark: Vec<Option<f64>>,
+    /// O que separa duas linhas de mesmo nome: a raridade das tábuas (`Normal`, `Magic`, `Rare`). Vazia no câmbio.
+    pub variant: String,
 }
 
 /// Os preços de câmbio de um tipo do poe.ninja.
@@ -672,12 +680,15 @@ impl TradeApi for TradeClient {
         if let Some(Cached::Ninja(hit)) = self.cached(&key, LONG_TTL_MS) {
             return Ok(Some(hit));
         }
+        let items = NINJA_ITEM_TYPES.contains(&kind);
         let url = format!(
-            "{NINJA}/poe2/api/economy/exchange/current/overview?league={}&type={}",
+            "{NINJA}/poe2/api/economy/{}/overview?league={}&type={}",
+            if items { "stash/current/item" } else { "exchange/current" },
             encode_component(league),
             encode_component(kind)
         );
-        let mut prices = parse_ninja(&self.http(&Request::get(url), None)?);
+        let reply = self.http(&Request::get(url), None)?;
+        let mut prices = if items { parse_ninja_items(&reply) } else { parse_ninja(&reply) };
         prices.fetched_at = self.now();
         self.remember(key, Cached::Ninja(prices.clone()));
         Ok(Some(prices))
@@ -837,6 +848,7 @@ pub fn parse_ninja(json: &Value) -> NinjaPrices {
                     .as_array()
                     .map(|days| days.iter().map(Value::as_f64).collect())
                     .unwrap_or_default(),
+                variant: String::new(),
             },
         );
     }
@@ -851,19 +863,57 @@ pub fn parse_ninja(json: &Value) -> NinjaPrices {
                 details_id: text(&item["detailsId"]),
                 image: text(&item["image"]),
                 spark: Vec::new(),
+                variant: String::new(),
             });
         }
     };
-    let primary = json["core"]["primary"].as_str().filter(|p| !p.is_empty()).unwrap_or(DIVINE).to_owned();
+    let (primary, rates) = money(json);
     own_line(&mut lines, &primary);
-    let rates = json["core"]["rates"]
-        .as_object()
-        .map(|rates| rates.iter().filter_map(|(id, rate)| Some((id.clone(), rate.as_f64()?))).collect())
-        .unwrap_or_default();
     let mut prices = NinjaPrices { rates, primary, lines, fetched_at: 0 };
     if in_divine(&mut prices) {
         own_line(&mut prices.lines, DIVINE);
     }
+    prices
+}
+
+/// A moeda primária e o câmbio de uma resposta do poe.ninja.
+fn money(json: &Value) -> (String, BTreeMap<String, f64>) {
+    let primary = json["core"]["primary"].as_str().filter(|p| !p.is_empty()).unwrap_or(DIVINE).to_owned();
+    let rates = json["core"]["rates"]
+        .as_object()
+        .map(|rates| rates.iter().filter_map(|(id, rate)| Some((id.clone(), rate.as_f64()?))).collect())
+        .unwrap_or_default();
+    (primary, rates)
+}
+
+/// Os preços de um tipo de [`NINJA_ITEM_TYPES`], na mesma forma do câmbio. O id da linha é o `detailsId`, que traz a
+/// raridade: o `id` de lá é um número da tabela deles, e o favorito do jogador precisa de um que não mude. A moeda
+/// primária não entra como linha, porque ela não é uma tábua.
+pub fn parse_ninja_items(json: &Value) -> NinjaPrices {
+    let lines = json["lines"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|line| {
+            let field = |name: &str| line[name].as_str().filter(|text| !text.is_empty());
+            let (name, id) = (field("name")?, field("detailsId")?);
+            let spark = line["sparkLine"]["data"].as_array();
+            let row = NinjaLine {
+                name: name.to_owned(),
+                value: line["primaryValue"].as_f64().unwrap_or(0.0),
+                change: line["sparkLine"]["totalChange"].as_f64(),
+                volume: None,
+                details_id: id.to_owned(),
+                image: text(&line["icon"]),
+                spark: spark.map(|days| days.iter().map(Value::as_f64).collect()).unwrap_or_default(),
+                variant: text(&line["variant"]),
+            };
+            Some((id.to_owned(), row))
+        })
+        .collect();
+    let (primary, rates) = money(json);
+    let mut prices = NinjaPrices { rates, primary, lines, fetched_at: 0 };
+    in_divine(&mut prices);
     prices
 }
 
@@ -1344,6 +1394,52 @@ mod tests {
             mesa.fake.asked()[0],
             "https://poe.ninja/poe2/api/economy/exchange/current/overview?league=Runes%20of%20Aldur&type=Currency"
         );
+    }
+
+    /// Duas linhas da resposta de 16/12/2026, com o que a leitura usa, e uma sem o endereço.
+    const NINJA_TABLETS: &str = r#"{"core":{"items":[{"id":"divine","name":"Divine Orb","detailsId":"divine-orb"}],
+        "rates":{"exalted":505.9,"chaos":5.51},"primary":"divine","secondary":"chaos"},"lines":[
+        {"id":755,"detailsId":"overseer-tablet-overseer-tablet-normal","name":"Overseer Tablet",
+         "baseType":"Overseer Tablet","variant":"Normal","icon":"https://web.poecdn.com/x.png","primaryValue":0.514,
+         "listingCount":9,"sparkLine":{"totalChange":-1.3,"data":[0,null,-1.5,-10.48,null,-9.74,-1.3]}},
+        {"id":756,"detailsId":"overseer-tablet-overseer-tablet-rare","name":"Overseer Tablet",
+         "baseType":"Overseer Tablet","variant":"Rare","primaryValue":0.1,"sparkLine":{"totalChange":null,"data":[]}},
+        {"id":757,"name":"Abyss Tablet","primaryValue":1.0}]}"#;
+
+    #[test]
+    fn as_tabuas_do_poe_ninja_vem_uma_por_raridade() {
+        let prices = parse_ninja_items(&serde_json::from_str(NINJA_TABLETS).unwrap());
+        assert_eq!(prices.primary, "divine");
+        assert_eq!(prices.rates["exalted"], 505.9);
+        assert_eq!(prices.lines.len(), 2, "sem detailsId não entra, e a moeda primária também não");
+        let normal = &prices.lines["overseer-tablet-overseer-tablet-normal"];
+        assert_eq!((normal.name.as_str(), normal.variant.as_str()), ("Overseer Tablet", "Normal"));
+        assert_eq!((normal.value, normal.change), (0.514, Some(-1.3)));
+        assert_eq!((normal.spark.len(), normal.spark[1]), (7, None), "dia sem número");
+        let rare = &prices.lines["overseer-tablet-overseer-tablet-rare"];
+        assert_eq!((rare.variant.as_str(), rare.change), ("Rare", None));
+        // No começo de uma liga o poe.ninja cota em Exalted: vira Divine, como no câmbio.
+        let prices = parse_ninja_items(&json!({
+            "core": { "primary": "exalted", "rates": { "divine": 0.002 } },
+            "lines": [{ "detailsId": "a", "name": "Abyss Tablet", "variant": "Magic", "primaryValue": 50.0 }]
+        }));
+        assert!((prices.lines["a"].value - 0.1).abs() < 1e-9);
+        assert!((prices.rates["exalted"] - 500.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn as_tabuas_saem_da_rota_dos_itens() {
+        let mesa = Mesa::new(Fake::default().on(NINJA, ok(NINJA_TABLETS)), None);
+        for _ in 0..2 {
+            let prices = mesa.client.ninja("Runes of Aldur", "PrecursorTablets").unwrap().unwrap();
+            assert_eq!((prices.lines.len(), prices.fetched_at), (2, T0));
+        }
+        assert_eq!(
+            mesa.fake.asked(),
+            ["https://poe.ninja/poe2/api/economy/stash/current/item/overview?league=Runes%20of%20Aldur&type=PrecursorTablets"],
+            "e a segunda vez sai do cache"
+        );
+        assert!(NINJA_ITEM_TYPES.iter().all(|kind| NINJA_TYPES.contains(kind)));
     }
 
     #[test]

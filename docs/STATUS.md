@@ -81,11 +81,14 @@ foi conferido, em
   decisão do mantenedor. Conferido pelos testes (1.790 passando, 4 ignorados, e o clippy limpo, no Windows) e pelas
   capturas do exemplo `craft`, não no jogo. E **o PoB2 0.26.0 foi conferido** ("Comparador com o PoB2", em
   "Próximos passos"): o aviso de versão não conferida some para quem o atualizou.
-- **Falta:** usar tudo isso no jogo; a ilustração dos Atos 5 e 6; as builds do catálogo para a 1.0; as gemas de Duelist
-  e Shadow (quando o Exile-UI as trouxer); a missão da liga no guia; os modificadores dos escudos do Craft e os pesos
-  de verdade, quando o PoE2DB os tiver inteiros; nove runas "Legacy of" sem efeito na fonte; os Bloodmarks em português
-  (a página `pt/Bloodmarks` do PoE2DB já tem os textos) e o Bloodvial no Planejador; o chefe de 15 dos 17 mapas novos,
-  quando o Exile-UI o trouxer.
+- **Na checagem de 16/12/2026** (ramo `poe2-1-0-checagem-16-12`, **ainda sem PR nem versão**): as tábuas na Economia e os
+  links de Ritual, Delirium e Breach corrigidos, 251 nomes do câmbio em português, 27 modificadores na regex de
+  vendedor, 161 gemas, o chefe de 17 mapas, 3 runas e 5 figuras. As notas estão em
+  [releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md).
+- **Falta:** usar tudo isso no jogo; a ilustração dos Atos 5 e 6; as builds do catálogo para a 1.0; a missão da liga no
+  guia; os modificadores dos escudos do Craft e os pesos de verdade, quando o PoE2DB os tiver inteiros; seis runas
+  "Legacy of" sem efeito na fonte; os Bloodmarks em português (o PoE2DB já tem os textos; a decisão é do mantenedor) e o
+  Bloodvial no Planejador.
 
 ## Decisões que esperam o mantenedor
 

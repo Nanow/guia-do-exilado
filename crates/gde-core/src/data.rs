@@ -465,6 +465,8 @@ const GAME_TERMS: &[(&str, &str, &str)] = &[
     ("kind.Verisium", "Verisium", "Verísio"),
     // No site de trade em português o grupo também se chama assim (13/12/2026).
     ("kind.Forgemarks", "Forgemarks & Bloodmarks", "Forgemarks & Bloodmarks"),
+    // No poe.ninja, "Precursor Tablets"; no jogo a classe do item é só esta, nas duas línguas.
+    ("kind.PrecursorTablets", "Tablets", "Tábuas"),
 ];
 
 // ─────────────────────────────── arquivos embutidos ───────────────────────────────
@@ -1095,15 +1097,18 @@ mod testes {
     fn os_dados_embutidos_abrem() {
         let dados = dados();
         assert_eq!(dados.areas.len(), 101);
-        assert_eq!(dados.gems.len(), 898);
+        // As 898 do Exile-UI e as 161 da 1.0 do jogo que ele ainda não lista (PoE2DB, 16/12/2026).
+        assert_eq!(dados.gems.len(), 1059);
+        let ballistics = dados.gem("Ballistics").expect("uma das novas");
+        assert_eq!((ballistics.kind, ballistics.attr), (GemKind::Support, GemAttr::Dex));
         // As da 1.0 do jogo (11/12/2026): entraram as dos Atos 5 e 6 e as da liga, e saíram as dos Interlúdios.
         assert_eq!(dados.quests.len(), 94);
         assert_eq!(dados.atlas_maps.len(), 114);
         // Os 579 do poe.ninja e as 3 ligas, as 1.506 bases do Craft e os 1.581 do PoE2DB (comando `figuras`, 04/12/2026),
         // e os 304 da 1.0 do jogo (as bases novas do Craft e os itens novos do site de trade, 11/12/2026). Em
         // 14/12/2026, mais 3 do poe.ninja e 171 do comando `figuras`: os únicos e as gemas da 1.0 que o PoE2DB passou a
-        // ter, e as bases novas dos três escudos.
-        assert_eq!(dados.icons.len(), 4169);
+        // ter, e as bases novas dos três escudos. Em 16/12/2026, mais 5 do comando `figuras`.
+        assert_eq!(dados.icons.len(), 4174);
         // 66 do arquivo + as 6 propriedades do waystone.
         assert_eq!(dados.map_mods.len(), 72);
         assert_eq!(dados.bonuses_pt.len(), 30);
@@ -1115,6 +1120,38 @@ mod testes {
         assert_eq!(dados.guide_pt.acts.len(), 6);
         let view = dados.view(UiLang::PtBr, GameNames::Pt);
         assert_eq!(view.all_steps().len(), 108);
+    }
+
+    /// O que a aba Economia mostra tem o nome oficial em português: as moedas e os itens do câmbio em `items`, as
+    /// tábuas em `bases`. Os Bloodvials ficam em inglês, por decisão de quem mantém o app (`docs/LIMITACOES.md`).
+    #[test]
+    fn os_itens_do_cambio_tem_nome_em_portugues() {
+        let nomes = &dados().names;
+        for (ingles, portugues) in [
+            ("Breachstone", "Pedra de Fenda"),
+            ("Kulemak's Invitation", "Convite de Kulemak"),
+            ("Preserved Jawbone", "Mandíbula Conservada"),
+            ("Perfect Flux", "Fluxo Perfeito"),
+            ("The Runefather's Alloy", "A Liga do Pai das Runas"),
+            ("Uncut Skill Gem (Level 19)", "Gema de Habilidade Bruta (Nível 19)"),
+            ("Dialla's Desire", "Desejo de Dialla"),
+        ] {
+            assert_eq!(nomes.items.get(ingles).map(String::as_str), Some(portugues), "{ingles}");
+        }
+        assert_eq!(nomes.bases.get("Overseer Tablet").map(String::as_str), Some("Tábua do Supervisor"));
+        assert!(!nomes.items.keys().any(|nome| nome.starts_with("Bloodvial")));
+        // Título de divisão da lista do site não é item.
+        assert!(!nomes.items.contains_key("Flux") && !nomes.items.contains_key("Reliquary Keys"));
+    }
+
+    #[test]
+    fn quase_todo_mapa_tem_chefe() {
+        let dados = dados();
+        let sem_chefe: Vec<&str> =
+            dados.atlas_maps.iter().filter(|mapa| mapa.boss.is_empty()).map(|mapa| mapa.name.as_str()).collect();
+        assert_eq!(sem_chefe, ["Inferno", "Outlands", "The Monument", "Vaal Village"], "o PoE2DB não diz o deles");
+        let academy = dados.atlas_maps.iter().find(|mapa| mapa.id == "academy").unwrap();
+        assert_eq!(crate::maps::boss_label(&academy.boss), "Mortin, the Sworn Guardian");
     }
 
     /// O tipo do passo é lido com folga (desconhecido vira `travel`), então a conferência de que o

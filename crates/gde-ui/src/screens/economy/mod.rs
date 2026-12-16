@@ -266,6 +266,7 @@ impl State {
                     change: line.change,
                     spark: &line.spark,
                     details_id: &line.details_id,
+                    variant: &line.variant,
                 };
                 PriceRow::new(kind, &line, ex_rate)
             })
@@ -621,7 +622,7 @@ impl State {
             };
             let value = format!("{} {unit}", economy::format_amount(quote.amount, dict.lang()));
             let card = column![
-                say(theme, game.game_name(&quote.row.name, Some(NameKind::Items)), Fs::Sm, tk::MUTED),
+                say(theme, price_name(game, &quote.row.name), Fs::Sm, tk::MUTED),
                 say(theme, value, Fs::Lg, tk::TITLE),
             ]
             .spacing(theme.px(2.0));
@@ -689,7 +690,7 @@ impl State {
                 View::Kind(kind) => game.term(&format!("kind.{kind}")).to_owned(),
             }
         };
-        let localized = |name: &str| game.game_name(name, Some(NameKind::Items));
+        let localized = |name: &str| price_name(game, name);
         let rows = economy::visible(&self.data, &self.view, &self.favs, &self.filter, self.sort, localized);
 
         let head_btn = |label: String, key: SortKey, width: Length, right: bool| {
@@ -738,6 +739,9 @@ impl State {
             let mut name = Row::new().spacing(theme.px(8.0)).align_y(Alignment::Center);
             name = name.push(icon_slot(game, &price.name, theme.px(32.0)));
             name = name.push(say(theme, widgets::ellipsis(&localized(&price.name), 42), Fs::Md, tk::TEXT));
+            if let Some(rarity) = price.rarity_term() {
+                name = name.push(say(theme, game.term(rarity).to_owned(), Fs::Xs, tk::MUTED));
+            }
             if searching {
                 name = name.push(say(theme, game.term(&format!("kind.{}", price.kind)).to_owned(), Fs::Xs, tk::MUTED));
             }
@@ -797,12 +801,14 @@ impl State {
         let lang = dict.lang();
         let fav = economy::is_fav(&self.favs, &price.kind, &price.id);
         let side = theme.px(32.0);
+        let rarity = price.rarity_term().map(|term| format!("{} · ", game.term(term))).unwrap_or_default();
+        let place = format!("{rarity}{} · {}", game.term(&format!("kind.{}", price.kind)), self.league);
         let title = column![
-            text(game.game_name(&price.name, Some(NameKind::Items)))
+            text(price_name(game, &price.name))
                 .font(tk::title_font())
                 .size(theme.fs(Fs::Lg))
                 .color(tk::TITLE),
-            say(theme, format!("{} · {}", game.term(&format!("kind.{}", price.kind)), self.league), Fs::Sm, tk::MUTED),
+            say(theme, place, Fs::Sm, tk::MUTED),
         ]
         .spacing(theme.px(2.0))
         .width(Length::Fill);
@@ -977,6 +983,12 @@ impl std::fmt::Display for Named {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.label)
     }
+}
+
+/// O nome de uma linha no idioma do jogo. As tábuas são bases de item, não moedas: o nome delas está na outra lista.
+fn price_name(game: GameView<'_>, en: &str) -> String {
+    let known = game.data.pt_name(en, Some(NameKind::Items)).is_some();
+    game.game_name(en, Some(if known { NameKind::Items } else { NameKind::Bases }))
 }
 
 /// Um texto da tela.
@@ -1286,6 +1298,33 @@ mod testes {
         assert_eq!(state.error.as_ref().map(|e| e.kind.clone()), Some(NetErrorKind::Offline));
         assert!(matches!(state.update(Message::Refresh, &mut config), Action::Load(ref l) if l == &[Load::Leagues]));
         assert!(state.error.is_none());
+    }
+
+    #[test]
+    fn as_tabuas_tem_uma_linha_por_raridade_com_o_nome_da_base() {
+        let (mut state, mut config) = (State::default(), config());
+        aberta(&mut state, &mut config);
+        state.update(Message::Show(View::Kind("PrecursorTablets".into())), &mut config);
+        let tablet = |variant: &str| NinjaLine {
+            name: "Overseer Tablet".into(),
+            value: 0.5,
+            variant: variant.into(),
+            ..NinjaLine::default()
+        };
+        let lines = BTreeMap::from([("normal".to_owned(), tablet("Normal")), ("rare".to_owned(), tablet("Rare"))]);
+        let tablets = NinjaPrices { lines, ..prices() };
+        let generation = state.generation;
+        state.update(
+            Message::Loaded { generation, kind: "PrecursorTablets".into(), quiet: false, result: Ok(Some(tablets)) },
+            &mut config,
+        );
+        let rows = &state.data["PrecursorTablets"];
+        assert_eq!(rows.iter().map(PriceRow::rarity_term).collect::<Vec<_>>(), [Some("rarity.normal"), Some("rarity.rare")]);
+        let data = gde_core::GameData::load().unwrap();
+        let game = data.view(UiLang::PtBr, gde_core::config::GameNames::Pt);
+        assert_eq!(price_name(game, &rows[0].name), "Tábua do Supervisor", "o nome está nas bases");
+        assert_eq!(price_name(game, "Divine Orb"), "Orbe Divino");
+        assert_eq!(price_name(game, "Nome Novo"), "Nome Novo");
     }
 
     #[test]

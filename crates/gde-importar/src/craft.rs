@@ -174,6 +174,11 @@ const FONTES: [(&str, &str); 12] = [
     ("bloodmark", "bloodmark"),
 ];
 
+/// As fontes que ficam em inglês também na página em português: o mantenedor pediu (14/12/2026) os Bloodmarks em inglês,
+/// por enquanto, e em 16/12/2026 o PoE2DB passou a ter a lista em português. Para traduzi-los, tirar o nome daqui e
+/// importar de novo.
+const FONTES_EM_INGLES: [&str; 1] = ["bloodmark"];
+
 /// As listas do `ModsView` que viram `mods`, `essences`/`alloys`, `desecrated` e `sockets` (as das fontes estão em
 /// [`FONTES`]). Lista com linhas fora destas aparece no resumo da classe, para quem mantém o app saber que existe.
 const LISTAS_LIDAS: [&str; 5] = ["normal", "essence", "perfect_essence", "desecrated", "socketable"];
@@ -1074,7 +1079,7 @@ fn fontes(en: &Value, pt: &Value, ids: &mut Ids, nomes: &mut NomesDasEtiquetas) 
         if linhas.is_empty() {
             continue;
         }
-        let traduzidas = lista(pt, chave);
+        let traduzidas = if FONTES_EM_INGLES.contains(&chave) { &[] } else { lista(pt, chave) };
         let mut rows = Vec::with_capacity(linhas.len());
         for (i, linha) in linhas.iter().enumerate() {
             let traduzida = traduzidas.get(i).filter(|traduzida| traduzida.get("Level") == linha.get("Level"));
@@ -1765,6 +1770,31 @@ mod testes {
         assert_eq!((fontes[0].id, fontes[0].title.en.as_str(), fontes[0].title.pt.as_str()), ("bloodmark", "Bloodmarks", "Bloodmarks"));
         assert_eq!((fontes[0].rows[0].en.as_str(), fontes[0].rows[0].pt.as_str()), ("Grants Skill: Unleash", ""));
         assert_eq!(fontes[0].rows[0].id, "bloodmark:x:2:65");
+    }
+
+    /// A página em português já tem a lista dos Bloodmarks (16/12/2026), mas eles ficam em inglês até o mantenedor pedir:
+    /// o título, o nome e o texto. As outras fontes continuam traduzidas.
+    #[test]
+    fn os_bloodmarks_ficam_em_ingles_mesmo_com_a_pagina_traduzida() {
+        let view = |titulo: &str, nome: &str, texto: &str| {
+            let linha = json!({"Name": nome, "Level": "65", "ModGenerationTypeID": "2", "ModFamilyList": [],
+                               "DropChance": 1, "mod_no": [], "str": texto});
+            json!({
+                "config": {"bloodmark": {"title": titulo}, "corrupted": {"title": titulo}},
+                "bloodmark": [linha.clone()],
+                "corrupted": [linha],
+            })
+        };
+        let en = view("Title", "of Blood", "Grants Skill: Unleash");
+        let pt = view("Título", "de Sangue", "Concede Habilidade: Desencadear");
+        let fontes = fontes(&en, &pt, &mut Ids::default(), &mut NomesDasEtiquetas::default());
+        let vista = |id: &str| {
+            let fonte = fontes.iter().find(|fonte| fonte.id == id).unwrap();
+            let nome = fonte.rows[0].name.as_ref().unwrap().pt.as_str().unwrap().to_owned();
+            (fonte.title.pt.clone(), nome, fonte.rows[0].pt.clone())
+        };
+        assert_eq!(vista("bloodmark"), ("Title".into(), "of Blood".into(), String::new()));
+        assert_eq!(vista("corrupted"), ("Título".into(), "de Sangue".into(), "Concede Habilidade: Desencadear".into()));
     }
 
     /// A linha de Bloodmark guarda de qual Bloodvial ela sai, pela marca do povo do conquistador; no amuleto, uma linha

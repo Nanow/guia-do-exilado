@@ -29,12 +29,13 @@ pub const KINDS: &[Kind] = &[
     Kind { id: "UncutGems", slug: "uncut-gems" },
     Kind { id: "LineageSupportGems", slug: "lineage-support-gems" },
     Kind { id: "Abyss", slug: "abyssal-bones" },
-    Kind { id: "Ritual", slug: "ritual" },
+    Kind { id: "Ritual", slug: "omens" },
     Kind { id: "Expedition", slug: "expedition" },
-    Kind { id: "Delirium", slug: "delirium" },
-    Kind { id: "Breach", slug: "breach" },
+    Kind { id: "Delirium", slug: "liquid-emotions" },
+    Kind { id: "Breach", slug: "breach-catalyst" },
     Kind { id: "Verisium", slug: "verisium" },
     Kind { id: "Forgemarks", slug: "forgemarks-and-bloodmarks" },
+    Kind { id: "PrecursorTablets", slug: "precursor-tablets" },
 ];
 
 /// A categoria das moedas: sempre carregada, porque dá as cotações rápidas e o conversor.
@@ -56,6 +57,9 @@ pub struct Row {
     /// Preço em Divine em cada um dos últimos dias (vazio quando o poe.ninja não tem o histórico).
     pub series: Vec<f64>,
     pub details_id: String,
+    /// A raridade, na categoria em que o mesmo nome tem um preço para cada uma (`Normal`, `Magic`, `Rare`). Vazia nas
+    /// outras.
+    pub variant: String,
 }
 
 /// O que o poe.ninja diz de um item, já lido (o `NinjaLine` do `gde-net`, sem depender dele).
@@ -67,6 +71,7 @@ pub struct Line<'a> {
     pub change: Option<f64>,
     pub spark: &'a [Option<f64>],
     pub details_id: &'a str,
+    pub variant: &'a str,
 }
 
 impl Row {
@@ -81,6 +86,17 @@ impl Row {
             change: line.change,
             series: series(line.value, line.change, line.spark),
             details_id: line.details_id.to_owned(),
+            variant: line.variant.to_owned(),
+        }
+    }
+
+    /// O termo do jogo com a raridade da linha (`GameView::term`), quando ela tem uma que o app conhece.
+    pub fn rarity_term(&self) -> Option<&'static str> {
+        match self.variant.as_str() {
+            "Normal" => Some("rarity.normal"),
+            "Magic" => Some("rarity.magic"),
+            "Rare" => Some("rarity.rare"),
+            _ => None,
         }
     }
 }
@@ -495,6 +511,16 @@ mod tests {
     }
 
     #[test]
+    fn a_raridade_da_linha_vira_termo_do_jogo() {
+        let term = |variant: &str| Row::new("PrecursorTablets", &Line { variant, ..Line::default() }, None).rarity_term();
+        assert_eq!(term("Normal"), Some("rarity.normal"));
+        assert_eq!(term("Magic"), Some("rarity.magic"));
+        assert_eq!(term("Rare"), Some("rarity.rare"));
+        assert_eq!(term(""), None, "no câmbio não há raridade");
+        assert_eq!(term("Outra"), None);
+    }
+
+    #[test]
     fn sem_historico_nao_ha_serie() {
         assert!(series(1.0, None, &[Some(1.0)]).is_empty());
         assert!(series(1.0, Some(5.0), &[]).is_empty());
@@ -504,7 +530,7 @@ mod tests {
     #[test]
     fn a_linha_calcula_o_exalted_pela_taxa() {
         let spark = [Some(1.0), Some(2.0)];
-        let line = Line { id: "chaos", name: "Chaos Orb", value: 0.1305, change: Some(2.0), spark: &spark, details_id: "chaos-orb" };
+        let line = Line { id: "chaos", name: "Chaos Orb", value: 0.1305, change: Some(2.0), spark: &spark, details_id: "chaos-orb", variant: "" };
         let row = Row::new("Currency", &line, Some(461.0));
         assert!((row.ex.unwrap() - 60.1605).abs() < 1e-9);
         assert_eq!(row.series.len(), 2);
@@ -650,6 +676,12 @@ mod tests {
         assert_eq!(ninja_url("Runes of Aldur", "Currency", "divine-orb"), "https://poe.ninja/poe2/economy/runesofaldur/currency/divine-orb");
         assert_eq!(ninja_url("HC Runes of Aldur", "SoulCores", "x"), "https://poe.ninja/poe2/economy/runesofaldurhc/soul-cores/x");
         assert_eq!(ninja_url("Standard", "Inventada", "a b\"c"), "https://poe.ninja/poe2/economy/standard/currency/abc");
+        // Estas três têm no site um nome que não é o da categoria: com o outro, a página não existe (16/12/2026).
+        let page = |kind: &str| ninja_url("Standard", kind, "x");
+        assert_eq!(page("Ritual"), "https://poe.ninja/poe2/economy/standard/omens/x");
+        assert_eq!(page("Delirium"), "https://poe.ninja/poe2/economy/standard/liquid-emotions/x");
+        assert_eq!(page("Breach"), "https://poe.ninja/poe2/economy/standard/breach-catalyst/x");
+        assert_eq!(page("PrecursorTablets"), "https://poe.ninja/poe2/economy/standard/precursor-tablets/x");
         // As ligas da 1.0 do jogo, como o poe.ninja as lista (11/12/2026).
         assert_eq!(ninja_league("Conquerors of Wraeclast"), "conquerorsofwraeclast");
         assert_eq!(ninja_league("HC Conquerors of Wraeclast"), "conquerorsofwraeclasthc");

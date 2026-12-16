@@ -33,11 +33,19 @@ const CURRENCY: &str = r#"{"core":{"rates":{"exalted":461.0,"chaos":7.66},"prima
   {"id":"mirror","name":"Mirror of Kalandra","detailsId":"mirror-of-kalandra"},
   {"id":"annul","name":"Orb of Annulment","detailsId":"orb-of-annulment"}]}"#;
 
+/// As tábuas, da rota dos itens do poe.ninja: uma linha para cada raridade.
+const TABLETS: &str = r#"{"core":{"rates":{"exalted":505.9,"chaos":5.51},"primary":"divine"},"lines":[
+  {"detailsId":"overseer-normal","name":"Overseer Tablet","variant":"Normal","primaryValue":0.514,"sparkLine":{"totalChange":-1.3,"data":[0,null,-1.5,-10.48,null,-9.74,-1.3]}},
+  {"detailsId":"temple-normal","name":"Temple Tablet","variant":"Normal","primaryValue":0.3628,"sparkLine":{"totalChange":37.11,"data":[0,null,1.89,-10.9,null,-41.19,37.11]}},
+  {"detailsId":"temple-magic","name":"Temple Tablet","variant":"Magic","primaryValue":0.21,"sparkLine":{"totalChange":5.0,"data":[0,1,2,3,4,4,5]}},
+  {"detailsId":"irradiated-rare","name":"Irradiated Tablet","variant":"Rare","primaryValue":0.0519,"sparkLine":{"totalChange":null,"data":[]}}]}"#;
+
 fn main() {
     let dir = std::env::args().nth(1).map_or_else(|| std::env::temp_dir().join("economia"), PathBuf::from);
     std::fs::create_dir_all(&dir).expect("a pasta das capturas");
     let data = GameData::load().expect("os dados");
     let prices = gde_net::trade::parse_ninja(&serde_json::from_str(CURRENCY).expect("o JSON de exemplo"));
+    let tablets = gde_net::trade::parse_ninja_items(&serde_json::from_str(TABLETS).expect("o JSON de exemplo"));
     let leagues = Leagues {
         list: vec![League { id: "Runes of Aldur".into(), text: "Runes of Aldur".into() }],
         suggested: "Runes of Aldur".into(),
@@ -45,7 +53,7 @@ fn main() {
     for lang in UiLang::ALL {
         let mut config = gde_core::config::prepare(None, lang).config;
         let names = if lang == UiLang::PtBr { GameNames::Pt } else { GameNames::En };
-        for shot in ["mercado", "detalhe", "conversor", "erro"] {
+        for shot in ["mercado", "detalhe", "tabuas", "conversor", "erro"] {
             let mut screen = economy::State::default();
             screen.update(Message::Opened, &mut config);
             if shot == "erro" {
@@ -60,6 +68,15 @@ fn main() {
             }
             if shot == "detalhe" {
                 screen.update(Message::Pick("Currency".into(), "exalted".into()), &mut config);
+            }
+            if shot == "tabuas" {
+                let kind = "PrecursorTablets";
+                screen.update(Message::Show(gde_core::economy::View::Kind(kind.into())), &mut config);
+                screen.update(
+                    Message::Loaded { generation: 0, kind: kind.into(), quiet: false, result: Ok(Some(tablets.clone())) },
+                    &mut config,
+                );
+                screen.update(Message::Pick(kind.into(), "temple-normal".into()), &mut config);
             }
             if shot == "conversor" {
                 screen.update(Message::Mode(Mode::Converter), &mut config);

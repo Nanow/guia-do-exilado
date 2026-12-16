@@ -91,20 +91,23 @@ não vale no menu: só o mouse.
     duas classes, sem os modificadores de armadura e de atributo e sem peso. A de Crest Shields estava vazia. Por isso
     só as bases foram trocadas (`craft --so-bases`); os modificadores entram com `cargo run -p gde-importar -- craft
     Tower_Shields Targes Crest_Shields` quando a calculadora estiver inteira.
-  - **A lista de modificadores da regex de vendedor** (`assets/data/modificadores.tsv`) ainda é a da 0.5. Da 1.0
-    entraram só os três escudos, o crítico das armas (que virou "increased" e chegou às luvas) e o "more Spell
-    Damage" da varinha, do cajado e do foco. Os outros modificadores novos (os sufixos novos de arma, os das adagas e
-    das armadilhas) não têm opção no gerador, e alguns que saíram do jogo continuam nele.
+  - **A lista de modificadores da regex de vendedor** (`assets/data/modificadores.tsv`) tem os modificadores novos da
+    1.0 desde 16/12/2026 (27 linhas, das páginas de Craft do PoE2DB), com opção no gerador. Alguns que saíram do jogo
+    continuam nela (a duração do atordoamento, o dano de armadilha, o dano de um elemento só na varinha, no cajado e
+    no foco): marcar um deles não acha nada. Os três escudos seguem com os modificadores da 0.5. O bônus de
+    metamorfose dos talismãs ("Bonuses gained from Shapeshifting") aparece em inglês, porque o jogo ainda não o
+    traduziu. Nenhuma busca nova foi colada no vendedor do jogo.
   - **As builds do catálogo** são as da 0.5.5, e a árvore de passivas da 1.0 é outra.
-  - **As gemas** das duas classes novas (Duelist e Shadow) não estão nos dados (`gems.json` vem do Exile-UI, que ainda
-    não as lista).
-  - **As runas** (`augments.json`) são as da 1.0 desde 14/12/2026, do Exiled Exchange 2 1.0.101. Nove "Legacy of"
-    (Elevore, Gatecrasher, Keeper of the Arc, Redbeak, Rondel de Ezo, Shiversting, The Fallen Formation, Winter's Bite e
-    Wulfsbane) vêm de lá sem o filtro do site de trade e não aparecem no editor de runas da checagem de preço. Os
-    valores não foram conferidos dentro do jogo.
-  - **14 itens da 1.0 ainda não têm figura** na janela de preço, porque o PoE2DB não a tinha em 14/12/2026: Blessed
+  - **As gemas da 1.0** (161, as da Duelist e da Shadow inclusive) entraram em 16/12/2026 das listas do PoE2DB, porque
+    o Exile-UI ainda não as traz: têm o atributo e o tipo, mas não o `tier` (fica 0; nada no app o usa). Quem refizer
+    o `gems.json` com o `areas-e-gemas` tem de rodar o `gemas-que-faltam` em seguida.
+  - **As runas** (`augments.json`) são as da 1.0 desde 14/12/2026, do Exiled Exchange 2 1.0.101. Seis "Legacy of"
+    (Elevore, Gatecrasher, Redbeak, Rondel de Ezo, The Fallen Formation e Wulfsbane) vêm de lá sem o filtro do site de
+    trade e não aparecem no editor de runas da checagem de preço. As de Keeper of the Arc, Shiversting e Winter's Bite
+    ganharam o filtro no importador em 16/12/2026. Os valores não foram conferidos dentro do jogo.
+  - **13 itens da 1.0 ainda não têm figura** na janela de preço, porque o PoE2DB não a tinha em 16/12/2026: Blessed
     Bonds, Caged Mammoth, Demigod's Virtue, Forbidden Gaze, Merit of Service, The Deepest Tower, The Road Warrior,
-    Guiding Palm, The Dancing Dervish, Windripper, Wylund's Stake, Forgotten By Time, a gema Unleash e um item que o
+    Guiding Palm, The Dancing Dervish, Wylund's Stake, Forgotten By Time, a gema Unleash e um item que o
     site de trade lista como "INCOMPLETE".
   - **A missão da liga** (o Varric e as batalhas) não está no guia.
   - **Os preços da liga nova** dependem de o poe.ninja os listar. Enquanto ele cota uma liga em Exalted (em 13/12/2026,
@@ -116,10 +119,14 @@ não vale no menu: só o mouse.
     conferência no jogo (se serve em item mágico, se o sufixo de essência pode ser marcado). O Planejador não usa
     Bloodvials, e os Forgemarks não são materiais da bancada.
   - **Os Bloodmarks e os Bloodvials aparecem em inglês** também com o jogo em português, por enquanto (decisão de
-    14/12/2026): a calculadora em português do PoE2DB ainda não tem a lista. O mesmo vale para a habilidade que
-    algumas bases concedem ("Grants Skill: Parry").
-  - **Os mapas novos da 1.0** (17) entram no registro, mas só Ashlands e Trail têm o chefe escrito: a lista vem do
-    Exile-UI, que ainda não traz o dos outros.
+    14/12/2026). Desde 16/12/2026 a calculadora em português do PoE2DB traz a lista, e dá para importá-la se a decisão
+    mudar; até lá o importador os mantém em inglês (`FONTES_EM_INGLES`, em `gde-importar/src/craft.rs`). As armadilhas
+    são a exceção: os Bloodmarks delas já estavam em português e ficaram assim. A habilidade que algumas bases concedem
+    ("Grants Skill: Parry") também aparece em inglês.
+  - **Quatro mapas não têm o chefe escrito**: Outlands e The Monument (a página do PoE2DB não o diz), Inferno e Vaal
+    Village (o PoE2DB os marca como não usados). Nos 17 que o Exile-UI não trazia, o nome é o do PoE2DB desde
+    16/12/2026. Nos outros, o Exile-UI costuma dar o nome que o chefe tem na Campanha, que nem sempre é o que
+    aparece no mapa.
   - **O Flux** (uma resistência ao acaso, sem repetir) segue o texto do PoE2DB e as notas da 1.0.0, sem conferência no
     jogo.
 

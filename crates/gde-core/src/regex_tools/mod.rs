@@ -514,13 +514,13 @@ pub const VENDOR_GROUPS: &[VendorGroup] = &[
             o("flatphys", "Adds Physical Damage", "Adiciona dano físico", "adds.*phy")
                 .on(MARTIAL | GLOVES | QUIVERS | RINGS),
             o("flatele", "Adds Fire, Cold or Lightning Damage", "Adiciona dano de fogo, frio ou elétrico", "adds.*(fi|co|li)")
-                .on(MARTIAL | GLOVES | QUIVERS | RINGS),
+                .on(MARTIAL | TRAPS | GLOVES | QUIVERS | RINGS),
             o("flatfire", "Adds Fire Damage", "Adiciona dano de fogo", "adds.*fire")
-                .on(MARTIAL | GLOVES | QUIVERS | RINGS),
+                .on(MARTIAL | TRAPS | GLOVES | QUIVERS | RINGS),
             o("flatcold", "Adds Cold Damage", "Adiciona dano de frio", "adds.*cold")
-                .on(MARTIAL | GLOVES | QUIVERS | RINGS),
+                .on(MARTIAL | TRAPS | GLOVES | QUIVERS | RINGS),
             o("flatlight", "Adds Lightning Damage", "Adiciona dano elétrico", "adds.*lig")
-                .on(MARTIAL | GLOVES | QUIVERS | RINGS),
+                .on(MARTIAL | TRAPS | GLOVES | QUIVERS | RINGS),
             o("incphys", "Increased Physical Damage", "Dano físico aumentado", "d phy").on(MARTIAL),
             o("eleatk", "Elemental Damage with Attacks", "Dano elemental com ataques", "d ele").on(MARTIAL),
             // "ell da" também achava o bônus de dano mágico crítico. Desde a 1.0 do jogo o da varinha, do cajado e do foco é
@@ -556,6 +556,9 @@ pub const VENDOR_GROUPS: &[VendorGroup] = &[
                 .on(MARTIAL | CASTER | FOCI | QUIVERS | HELMETS | GLOVES | AMULETS),
             o("critdmg", "Critical Damage Bonus", "Bônus de dano crítico", "(sed|o) crit.*bon")
                 .on(MARTIAL | CASTER | FOCI | QUIVERS | GLOVES | AMULETS),
+            o("movepen", "Reduced Movement Speed Penalty", "Penalidade de velocidade de movimento reduzida", "eed pen")
+                .on(BOWS | CROSSBOWS | SPEARS),
+            o("trapcd", "Trap Cooldown Recovery Rate", "Velocidade de recarga de armadilhas", "throwing t").on(TRAPS),
         ],
     },
     VendorGroup {
@@ -564,7 +567,7 @@ pub const VENDOR_GROUPS: &[VendorGroup] = &[
         pt: "+# nível de habilidades",
         options: &[
             o("anyskill", "Any skills", "Qualquer habilidade", r"^\+.*ills$")
-                .on(MARTIAL | WANDS | STAVES | SCEPTRES | FOCI | QUIVERS | HELMETS | GLOVES | AMULETS),
+                .on(MARTIAL | CASTER | SCEPTRES | FOCI | QUIVERS | HELMETS | GLOVES | AMULETS),
             o("spell", "All spell skills", "Habilidades de magia", r"^\+.*all sp.*ls$")
                 .on(WANDS | STAVES | FOCI | AMULETS),
             o("fire", "Fire spell skills", "Habilidades de magia de fogo", r"^\+.*re sp.*ls$").on(WANDS | STAVES),
@@ -580,7 +583,7 @@ pub const VENDOR_GROUPS: &[VendorGroup] = &[
                 .on(SPEARS | BOWS | CROSSBOWS | QUIVERS | AMULETS),
             o("minion", "Minion skills", "Habilidades de lacaio", r"^\+.*ion sk.*ls$")
                 .on(SCEPTRES | HELMETS | AMULETS),
-            o("trap", "Trap Skill Gems", "Gemas de habilidade de armadilha", r"^\+.*trap sk").on(TRAPS),
+            o("trap", "Trap Skill Gems", "Gemas de habilidade de armadilha", r"^\+.*trap sk").on(TRAPS | AMULETS),
         ],
     },
     VendorGroup {
@@ -685,6 +688,8 @@ pub const VENDOR_GROUPS: &[VendorGroup] = &[
             o("bolt", "Additional bolt", "Seta adicional", "al bolt").on(CROSSBOWS),
             o("pspd", "Projectile Speed", "Velocidade de projétil", "le sp").on(QUIVERS),
             o("pierce", "Chance to Pierce", "Chance de perfurar", "pierce").on(QUIVERS),
+            o("bow", "Bow: additional Projectile", "Arco: projétil adicional", "bow att").on(BOWS | QUIVERS),
+            o("spell", "Spell Skills: additional Projectiles", "Magia: projéteis adicionais", "ls to fi").on(WANDS | STAVES),
         ],
     },
     VendorGroup {
@@ -697,6 +702,38 @@ pub const VENDOR_GROUPS: &[VendorGroup] = &[
             o("flamm", "Flammability Magnitude", "Intensidade de inflamabilidade", "flamm").on(CASTER),
             o("freeze", "Freeze Buildup", "Acúmulo de congelamento", "ze build").on(CASTER),
             o("shock", "Chance to Shock", "Chance de eletrificar", "to shock").on(CASTER),
+            o("ailment", "Magnitude of Damaging Ailments", "Intensidade de afecções danosas", "ng ail")
+                .on(DAGGERS | SWORDS1 | SWORDS2 | SPEARS | BOWS | CROSSBOWS),
+            o("curse", "Curse Magnitudes", "Intensidade de maldições", "curse m").on(WANDS | STAVES),
+            o("wither", "Withered Magnitude", "Intensidade de Atrofia", "withered").on(WANDS | STAVES),
+            o("exposure", "Exposure Effect", "Efeito de Exposição", "exposu").on(WANDS | STAVES),
+            o("decay", "Decay inflicted", "Podridão infligida", "d decay").on(WANDS | STAVES),
+            o("break", "Break increased Armour", "Quebra de armadura aumentada", "break").on(SWORDS1 | SWORDS2 | MACES1 | MACES2),
+        ],
+    },
+    // Os modificadores da 1.0 do jogo que mexem com cargas, recursos e habilidades de uma classe (16/12/2026).
+    VendorGroup {
+        id: "mechanics",
+        en: "Charges & skill mechanics",
+        pt: "Cargas e mecânicas de habilidade",
+        options: &[
+            o("power", "Additional Power Charge", "Carga de poder adicional", "nal pow").on(QSTAVES | WANDS | STAVES | TALISMANS),
+            o("frenzy", "Additional Frenzy Charge", "Carga de frenesi adicional", "nal fren")
+                .on(SWORDS1 | SWORDS2 | SPEARS | BOWS),
+            o("endurance", "Additional Endurance Charge", "Carga de tolerância adicional", "nal endu")
+                .on(MACES1 | MACES2 | TALISMANS),
+            o("rage", "Maximum Rage", "Fúria máxima", "m rage").on(SWORDS1 | SWORDS2 | MACES1 | MACES2 | TALISMANS),
+            o("glory", "Generate Glory", "Gera glória", "glory").on(SWORDS1 | SWORDS2 | MACES1 | MACES2 | TALISMANS),
+            o("warcry", "Warcries Empower Attacks", "Clamores fortalecem ataques", "warcr").on(MACES1 | MACES2 | TALISMANS),
+            o("aftershock", "Aftershock chance", "Chance de tremor secundário", "aftersh").on(MACES1 | MACES2),
+            o("fissure", "Additional Fissure", "Fenda adicional", "fissure").on(MACES1 | MACES2),
+            // O jogo em português ainda mostra esta linha em inglês (PoE2DB e site de trade, 16/12/2026).
+            o("shape", "Bonuses from Shapeshifting", "Bonuses from Shapeshifting", "shapes").on(TALISMANS),
+            o("grenade", "Grenade Cooldown Uses", "Usos de recarga de granada", "grenade").on(CROSSBOWS),
+            o("infusion", "Maximum Elemental Infusions", "Quantidade máxima de Infusões Elementais", "infusi").on(WANDS | STAVES),
+            o("darkness", "Maximum Darkness", "Máximo de Trevas", "m dark").on(DAGGERS),
+            o("shade", "Shade Limit", "Limite de Penumbras", "shade").on(DAGGERS),
+            o("traps", "Trap Limit", "Limite de armadilhas", "trap lim").on(TRAPS),
         ],
     },
     VendorGroup {
@@ -738,6 +775,7 @@ pub const VENDOR_GROUPS: &[VendorGroup] = &[
             o("cgain", "Charm Charges gained", "Cargas de patuá recebidas", "m charges g").on(BELTS),
             o("cused", "Reduced Charm Charges used", "Uso de cargas de patuá reduzido", "m charges u").on(BELTS),
             o("cdur", "Charm Effect Duration", "Duração do efeito de patuá", "m eff").on(BELTS),
+            o("persec", "Flask charges per Second", "Cargas de frascos por segundo", "es per s").on(BELTS),
         ],
     },
     VendorGroup {
@@ -769,7 +807,7 @@ pub const VENDOR_GROUPS: &[VendorGroup] = &[
 /// Grupos cujas opções são modificadores: eles obedecem ao "basta um" / "todos".
 const MOD_GROUPS: &[&str] = &[
     "res", "defmods", "damage", "speed", "skills", "attr", "defs", "recovery", "proj", "inflict", "onyou",
-    "maxres", "flask", "allies", "other",
+    "maxres", "flask", "allies", "other", "mechanics",
 ];
 
 /// Como combinar os grupos de modificador.
@@ -808,7 +846,7 @@ const PROPERTY_GROUPS: &[&str] = &["rarity", "defence", "props"];
 /// A ordem em que a tela mostra os grupos: primeiro o que mais se procura no vendedor.
 const GROUP_ORDER: &[&str] = &[
     "damage", "defmods", "res", "speed", "defs", "skills", "attr", "recovery", "other", "proj", "inflict",
-    "onyou", "maxres", "flask", "allies", "rarity", "defence", "props",
+    "mechanics", "onyou", "maxres", "flask", "allies", "rarity", "defence", "props",
 ];
 
 /// A velocidade de movimento, a única opção que também aceita um mínimo.
@@ -1080,8 +1118,8 @@ mod testes {
         assert!(acha("nada disso").is_empty());
         let speed = VENDOR_GROUPS.iter().find(|g| g.id == "speed").unwrap();
         let acha = |q: &str| speed.matching(q).into_iter().map(|o| o.id).collect::<Vec<_>>();
-        assert_eq!(acha("movement speed"), ["move"]);
-        assert_eq!(acha("movimento"), ["move"]);
+        assert_eq!(acha("movement speed"), ["move", "movepen"]);
+        assert_eq!(acha("movimento"), ["move", "movepen"]);
         assert_eq!(acha("critico"), ["crit", "critdmg"], "sem acento também");
         assert_eq!(acha("CRÍTICO"), ["crit", "critdmg"]);
         // Palavra do item que o nome da tela não tem.

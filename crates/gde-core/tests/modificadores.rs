@@ -39,7 +39,7 @@ fn achadas_por(chave: &str) -> Vec<&'static GameMod> {
 #[test]
 fn a_lista_esta_inteira_e_nos_dois_idiomas() {
     let linhas = game_mods();
-    assert_eq!(linhas.len(), 135);
+    assert_eq!(linhas.len(), 162);
     let classes: BTreeSet<&str> = VENDOR_CLASSES.iter().flat_map(|g| g.options).map(|classe| classe.id).collect();
     for linha in linhas {
         assert!(!linha.en.is_empty() && !linha.pt.is_empty(), "{}", linha.en);
@@ -76,7 +76,8 @@ fn toda_opcao_acha_algum_modificador() {
 }
 
 /// O destaque acende nos equipamentos em que o modificador existe, nem mais nem menos. O que o cetro dá aos aliados
-/// e aos lacaios tem grupo próprio, e não conta como vida ou velocidade do próprio item.
+/// e aos lacaios tem grupo próprio, e não conta como vida ou velocidade do próprio item; a quebra da armadura do
+/// inimigo, nas espadas e maças, também não conta como armadura.
 #[test]
 fn o_destaque_e_o_que_existe_no_equipamento() {
     for (grupo, opcao, _) in modificadores() {
@@ -84,7 +85,8 @@ fn o_destaque_e_o_que_existe_no_equipamento() {
             .into_iter()
             .filter(|linha| {
                 let dos_outros = linha.en.starts_with("Allies") || linha.en.starts_with("Minions");
-                grupo.id == "allies" || !dos_outros
+                let do_inimigo = linha.en.starts_with("Break");
+                (grupo.id == "allies" || !dos_outros) && (grupo.id == "inflict" || !do_inimigo)
             })
             .flat_map(|linha| linha.gear.iter().copied())
             .collect();

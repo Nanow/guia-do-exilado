@@ -12,7 +12,8 @@ Nenhum código AutoHotkey foi copiado. Os arquivos `assets/data/areas.json` e
 `areas-e-gemas` do `gde-importar`; antes, `scripts/import-exileui-data.mjs`), e os padrões de modificadores de mapa em
 `assets/data/map-mods.json` foram derivados de `map-info 2.txt` (comando `mods-de-mapa`; antes,
 `scripts/import-map-mods.mjs`). A lista de mapas e chefes de `assets/data/atlas-maps.json` também vem dos dados do
-Exile-UI (os 17 mapas da 1.0 do jogo, da versão 1.67.1, em 13/12/2026). Por isso, o aviso de copyright e a licença
+Exile-UI (os 17 mapas da 1.0 do jogo, da versão 1.67.1, em 13/12/2026); o chefe de 17 mapas que ele não traz e as 161
+gemas da 1.0 que ele ainda não lista são do [PoE2DB](https://poe2db.tw/) (16/12/2026). Por isso, o aviso de copyright e a licença
 dele são reproduzidos abaixo:
 
 ```
@@ -192,7 +193,8 @@ https://creativecommons.org/licenses/publicdomain
 
 `assets/data/names-pt.json` (classes, bases, itens únicos e áreas) foi gerado pelo `scripts/import-poe2db-names.mjs`
 do app em Electron (hoje, o comando `nomes` do `gde-importar`) a partir das páginas em português do
-[poe2db](https://poe2db.tw/pt/), que reproduzem os nomes do cliente oficial em pt-BR.
+[poe2db](https://poe2db.tw/pt/), que reproduzem os nomes do cliente oficial em pt-BR. Os das moedas e dos itens do câmbio
+vêm também da lista do site de trade oficial da GGG, nas duas línguas (comando `nomes-do-cambio`, 16/12/2026).
 
 ## Ícones do jogo
 
@@ -215,7 +217,7 @@ pelo `import-poe2db-craft.mjs` do app em Electron (30/11/2026), 263 em 02/12/202
 11/12/2026, para as bases e as classes da 1.0 do jogo, e 7 em 14/12/2026, para as bases novas dos três escudos — e vão
 embutidas no programa para o cartão do item da bancada.
 
-As figuras dos itens em `assets/icons/poe2db/` (1.539 imagens, 193 delas da 1.0 do jogo, 65 de 11/12/2026 e 128 de 14/12/2026: únicos, gemas, frascos, charms, jewels, waystones, tablets,
+As figuras dos itens em `assets/icons/poe2db/` (1.542 imagens, 196 delas da 1.0 do jogo, 65 de 11/12/2026, 128 de 14/12/2026 e 3 de 16/12/2026: únicos, gemas, frascos, charms, jewels, waystones, tablets,
 relíquias, as armas fora da bancada de Craft e as moedas que o poe.ninja não lista) também são arte do
 **Path of Exile 2 © Grinding Gear Games**, baixadas do CDN do [PoE2DB](https://poe2db.tw/) em 04/12/2026 pelo comando
 `figuras` do `gde-importar`, que usa a lista de itens do site de trade para saber o que buscar. Vão embutidas no programa

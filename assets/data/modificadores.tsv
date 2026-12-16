@@ -2,14 +2,19 @@ Todos os modificadores que nascem nos itens do Path of Exile 2 (prefixos e sufix
 com # no lugar dos números. Colunas, separadas por tabulação: o texto em inglês, o texto em português, os
 equipamentos em que ele existe e as opções do gerador de busca que o acham. Linha sem tabulação é comentário.
 Fonte: PoE2DB (poe2db.tw), as 52 páginas de equipamento em inglês e em português, lidas em 01/12/2026. Da 1.0 do jogo
-(11/12/2026) só entraram os três escudos no lugar de "shields", o crítico das armas (que virou "increased" e chegou às
-luvas) e o "more Spell Damage" da varinha, do cajado e do foco: os outros modificadores novos e os que saíram ainda
-não foram conferidos linha a linha.
+entraram, em 11/12/2026, os três escudos no lugar de "shields", o crítico das armas (que virou "increased" e chegou às
+luvas) e o "more Spell Damage" da varinha, do cajado e do foco; em 16/12/2026, os 27 modificadores novos das páginas de
+Craft do PoE2DB (`assets/data/craft`) e o dano adicionado das armadilhas. Os que saíram do jogo continuam aqui.
 Conferido por crates/gde-core/tests/modificadores.rs. Modificador novo no jogo: a linha entra aqui e o teste cobra.
 # Life Regeneration per second	# de regeneração de vida por segundo	amulets,belts,body,boots,helmets,rings	recovery:lifereg
 # to # Physical Thorns damage	# a # de dano de espinhos físico	belts,body,bucklers,crests,targes,towers	defs:thorns
+#% Surpassing chance for Slam Skills you use yourself to cause an Aftershock	#% de chance superior de as habilidades de pancada usadas por você causarem um tremor secundário	maces1,maces2	mechanics:aftershock
 #% additional Physical Damage Reduction	#% de redução de dano físico adicional	towers	defs:physred
+#% chance for Spell Skills to fire # additional Projectiles	#% de chance de as habilidades de magia dispararem # projéteis adicionais	staves,wands	proj:spell
 #% chance to Pierce an Enemy	#% de chance de perfurar um inimigo	quivers	proj:pierce
+#% chance when you gain a Frenzy Charge to gain an additional Frenzy Charge	Ao ganhar uma carga de frenesi, há #% de chance de você ganhar uma carga de frenesi adicional	bows,spears,swords1,swords2	mechanics:frenzy
+#% chance when you gain a Power Charge to gain an additional Power Charge	Ao ganhar uma carga de poder, há #% de chance de você ganhar uma carga de poder adicional	qstaves,staves,talismans,wands	mechanics:power
+#% chance when you gain an Endurance Charge to gain an additional Endurance Charge	Ao ganhar uma carga de tolerância, há #% de chance de você ganhar uma carga de tolerância adicional	maces1,maces2,talismans	mechanics:endurance
 #% increased Armour	Armadura aumentada em #%	amulets,body,boots,gloves,helmets,towers	defs:incar
 #% increased Armour and Energy Shield	Armadura e escudo de energia aumentados em #%	body,boots,crests,gloves,helmets	defs:incar,defs:inces
 #% increased Armour and Evasion	Armadura e evasão aumentadas em #%	body,boots,gloves,helmets,targes	defs:incar,defs:incev
@@ -21,6 +26,7 @@ Conferido por crates/gde-core/tests/modificadores.rs. Modificador novo no jogo: 
 #% increased Charm Charges gained	Cargas de patuá recebidas aumentadas em #%	belts	flask:cgain
 #% increased Charm Effect Duration	Duração do efeito de patuá aumentada em #%	belts	flask:cdur
 #% increased Cold Damage	Dano de frio aumentado em #%	foci,rings,staves,traps,wands	damage:inccold
+#% increased Cooldown Recovery Rate for throwing Traps	Velocidade de recarga para lançar armadilhas aumentada em #%	traps	speed:trapcd
 #% increased Critical Damage Bonus	Bônus de dano crítico aumentado em #%	amulets,gloves	speed:critdmg
 #% increased Critical Damage Bonus for Attack Damage	Bônus de dano crítico de dano de ataque aumentado em #%	quivers	speed:critdmg
 #% increased Critical Hit Chance	Chance de golpe crítico aumentada em #%	amulets,axes1,axes2,bows,claws,crossbows,daggers,flails,gloves,helmets,maces1,maces2,qstaves,spears,swords1,swords2,talismans	speed:crit
@@ -28,12 +34,15 @@ Conferido por crates/gde-core/tests/modificadores.rs. Modificador novo no jogo: 
 #% increased Critical Hit Chance for Spells	Chance de golpe crítico de magias aumentada em #%	foci,staves,wands	speed:crit
 #% increased Critical Hit Chance with Traps	Chance de golpe crítico com armadilhas aumentada em #%	traps	speed:crit
 #% increased Critical Spell Damage Bonus	Bônus de dano mágico crítico aumentado em #%	foci,staves,wands	speed:critdmg
+#% increased Curse Magnitudes	Intensidade de maldições aumentada em #%	staves,wands	inflict:curse
 #% increased Damage with Bow Skills	Dano com habilidades de arco aumentado em #%	quivers	damage:bowdmg
+#% increased Decay inflicted	Podridão infligida aumentada em #%	staves,wands	inflict:decay
 #% increased Elemental Damage with Attacks	Dano elemental com ataques aumentado em #%	axes1,axes2,bows,claws,crossbows,daggers,flails,maces1,maces2,qstaves,spears,swords1,swords2,talismans	damage:eleatk
 #% increased Energy Shield	Escudo de energia aumentado em #%	body,boots,foci,gloves,helmets	defs:inces
 #% increased Energy Shield Recharge Rate	Velocidade de recarga do escudo de energia aumentada em #%	body,boots,crests,foci,gloves,helmets	defs:esrec
 #% increased Evasion Rating	Evasão aumentada em #%	amulets,body,boots,bucklers,gloves,helmets	defs:incev
 #% increased Evasion and Energy Shield	Evasão e escudo de energia aumentados em #%	body,boots,gloves,helmets	defs:incev,defs:inces
+#% increased Exposure Effect	Efeito de Exposição aumentado em #%	staves,wands	inflict:exposure
 #% increased Fire Damage	Dano de fogo aumentado em #%	foci,rings,staves,traps,wands	damage:incfire
 #% increased Flammability Magnitude	Intensidade de inflamabilidade aumentada em #%	staves,traps,wands	inflict:flamm
 #% increased Flask Charges gained	Ganho de cargas de frasco aumentado em #%	belts	flask:fgain
@@ -42,6 +51,7 @@ Conferido por crates/gde-core/tests/modificadores.rs. Modificador novo no jogo: 
 #% increased Freeze Buildup	Acúmulo de congelamento aumentado em #%	staves,traps,wands	inflict:freeze
 #% increased Light Radius	Campo de visão aumentado em #%	axes1,axes2,bows,claws,crossbows,daggers,flails,helmets,maces1,maces2,qstaves,rings,sceptres,spears,staves,swords1,swords2,talismans,wands	other:lightrad
 #% increased Lightning Damage	Dano elétrico aumentado em #%	foci,rings,staves,traps,wands	damage:inclight
+#% increased Magnitude of Damaging Ailments you inflict	Intensidade de afecções danosas infligidas por você aumentada em #%	bows,crossbows,daggers,spears,swords1,swords2	inflict:ailment
 #% increased Mana Regeneration Rate	Velocidade de regeneração de mana aumentada em #%	amulets,foci,rings,sceptres,staves,traps,wands	recovery:manareg
 #% increased Movement Speed	Velocidade de movimento aumentada em #%	boots	speed:move
 #% increased Physical Damage	Dano físico aumentado em #%	axes1,axes2,bows,claws,crossbows,daggers,flails,maces1,maces2,qstaves,spears,swords1,swords2,talismans	damage:incphys
@@ -53,6 +63,8 @@ Conferido por crates/gde-core/tests/modificadores.rs. Modificador novo no jogo: 
 #% increased Spirit	Espírito aumentado em #%	sceptres	defmods:incspirit
 #% increased Stun Duration	Duração do atordoamento aumentada em #%	axes1,axes2,claws,daggers,flails,maces1,maces2,qstaves,spears,swords1,swords2,talismans	inflict:stundur
 #% increased Trap Damage	Dano de armadilha aumentado em #%	traps	damage:trapdmg
+#% increased Withered Magnitude	Intensidade de Atrofia aumentada em #%	staves,wands	inflict:wither
+#% increased bonuses gained from Shapeshifting forms	#% increased bonuses gained from Shapeshifting forms	talismans	mechanics:shape
 #% increased chance to Shock	Chance de eletrificar aumentada em #%	staves,traps,wands	inflict:shock
 #% increased maximum Energy Shield	Escudo de energia máximo aumentado em #%	amulets	defmods:esmod
 #% increased maximum Life	Vida máxima aumentada em #%	amulets	defmods:life
@@ -67,6 +79,7 @@ Conferido por crates/gde-core/tests/modificadores.rs. Modificador novo no jogo: 
 #% reduced Flask Charges used	Cargas de frascos usadas reduzidas em #%	belts	flask:fused
 #% reduced Freeze Duration on you	Duração dos congelamentos em você reduzida em #%	boots	onyou:freeze
 #% reduced Ignite Duration on you	Duração dos incêndios em você reduzida em #%	body	onyou:ignite
+#% reduced Movement Speed Penalty from using Skills while moving	Penalidade de velocidade de movimento ao usar habilidades durante o movimento reduzida em #%	bows,crossbows,spears	speed:movepen
 #% reduced Poison Duration on you	Duração dos envenenamentos em você reduzida em #%	body	onyou:poison
 #% reduced Shock duration on you	Duração das eletrificações em você reduzida em #%	boots	onyou:shock
 +# to Accuracy Rating	+# de precisão	amulets,axes1,axes2,bows,claws,crossbows,daggers,flails,gloves,helmets,maces1,maces2,qstaves,quivers,rings,spears,swords1,swords2,talismans	damage:accuracy
@@ -84,13 +97,20 @@ Conferido por crates/gde-core/tests/modificadores.rs. Modificador novo no jogo: 
 +# to Level of all Projectile Skills	+# ao nível de todas as habilidades de projétil	amulets,bows,crossbows,quivers,spears	skills:anyskill,skills:proj
 +# to Level of all Spell Skills	+# ao nível de todas as habilidades de magia	amulets,foci,staves,wands	skills:anyskill,skills:spell
 +# to Level of all Trap Skill Gems	+# ao nível de todas as gemas de habilidade de armadilha	traps	skills:trap
++# to Level of all Trap Skills	+# ao nível de todas as habilidades de armadilha	amulets,traps	skills:anyskill,skills:trap
++# to Maximum Darkness	+# ao máximo de Trevas	daggers	mechanics:darkness
++# to Maximum Rage	+# à fúria máxima	maces1,maces2,swords1,swords2,talismans	mechanics:rage
++# to Shade Limit	+# ao limite de Penumbras	daggers	mechanics:shade
 +# to Spirit	+# de espírito	amulets,body	defmods:spirit
 +# to Strength	+# à Força	amulets,axes1,axes2,belts,body,boots,crests,crossbows,flails,gloves,helmets,maces1,maces2,rings,sceptres,spears,swords1,swords2,talismans,targes,towers	attr:str
 +# to Stun Threshold	+# à resistência-limite a atordoamento	belts,body,boots,bucklers,crests,targes,towers	defs:stunthr
++# to Trap Limit	+# ao limite de armadilhas	traps	mechanics:traps
 +# to all Attributes	+# a todos os atributos	amulets,rings	attr:str,attr:dex,attr:int,attr:all
 +# to maximum Energy Shield	+# de escudo de energia máximo	amulets,body,boots,crests,foci,gloves,helmets	defmods:esmod
 +# to maximum Life	+# de vida máxima	amulets,belts,body,boots,bucklers,crests,gloves,helmets,rings,targes,towers	defmods:life
 +# to maximum Mana	+# de mana máximo	amulets,belts,boots,foci,gloves,helmets,rings,sceptres,staves,traps,wands	defmods:mana
++# to maximum number of Elemental Infusions	+# à quantidade máxima de Infusões Elementais	staves,wands	mechanics:infusion
++#% Surpassing chance to Pierce a target	#% de chance de perfurar um inimigo	quivers	proj:pierce
 +#% Surpassing chance to fire an additional Arrow	+#% de chance superior de disparar uma flecha adicional	bows,quivers	proj:arrow
 +#% of Armour also applies to Elemental Damage	+#% da armadura também se aplica ao dano elemental	body,boots,crests,gloves,helmets,targes,towers	defs:arele
 +#% to Chaos Resistance	+#% à resistência a dano de caos	amulets,belts,body,boots,bucklers,crests,foci,gloves,helmets,rings,targes,towers	res:chaos
@@ -105,11 +125,11 @@ Conferido por crates/gde-core/tests/modificadores.rs. Modificador novo no jogo: 
 +#% to Maximum Lightning Resistance	+#% à resistência a dano elétrico máxima	bucklers,crests,targes,towers	res:light,maxres:light
 +#% to all Elemental Resistances	+#% a todas as resistências elementais	amulets,crests,rings	res:allres
 +#% to all Maximum Elemental Resistances	+#% a todas as resistências elementais máximas	bucklers,crests,targes,towers	maxres:all
-Adds # to # Cold Damage	Adiciona de # a # de dano de frio	axes1,axes2,bows,claws,crossbows,daggers,flails,maces1,maces2,qstaves,spears,swords1,swords2,talismans	damage:flatele,damage:flatcold
+Adds # to # Cold Damage	Adiciona de # a # de dano de frio	axes1,axes2,bows,claws,crossbows,daggers,flails,maces1,maces2,qstaves,spears,swords1,swords2,talismans,traps	damage:flatele,damage:flatcold
 Adds # to # Cold damage to Attacks	Adiciona de # a # de dano de frio aos ataques	gloves,quivers,rings	damage:flatele,damage:flatcold
-Adds # to # Fire Damage	Adiciona de # a # de dano de fogo	axes1,axes2,bows,claws,crossbows,daggers,flails,maces1,maces2,qstaves,spears,swords1,swords2,talismans	damage:flatele,damage:flatfire
+Adds # to # Fire Damage	Adiciona de # a # de dano de fogo	axes1,axes2,bows,claws,crossbows,daggers,flails,maces1,maces2,qstaves,spears,swords1,swords2,talismans,traps	damage:flatele,damage:flatfire
 Adds # to # Fire damage to Attacks	Adiciona de # a # de dano de fogo aos ataques	gloves,quivers,rings	damage:flatele,damage:flatfire
-Adds # to # Lightning Damage	Adiciona de # a # de dano elétrico	axes1,axes2,bows,claws,crossbows,daggers,flails,maces1,maces2,qstaves,spears,swords1,swords2,talismans	damage:flatele,damage:flatlight
+Adds # to # Lightning Damage	Adiciona de # a # de dano elétrico	axes1,axes2,bows,claws,crossbows,daggers,flails,maces1,maces2,qstaves,spears,swords1,swords2,talismans,traps	damage:flatele,damage:flatlight
 Adds # to # Lightning damage to Attacks	Adiciona de # a # de dano elétrico aos ataques	gloves,quivers,rings	damage:flatele,damage:flatlight
 Adds # to # Physical Damage	Adiciona de # a # de dano físico	axes1,axes2,bows,claws,crossbows,daggers,flails,maces1,maces2,qstaves,spears,swords1,swords2,talismans	damage:flatphys
 Adds # to # Physical Damage to Attacks	Adiciona de # a # de dano físico aos ataques	gloves,quivers,rings	damage:flatphys
@@ -124,7 +144,10 @@ Allies in your Presence have #% increased Cast Speed	aliados em sua presença t�
 Allies in your Presence have #% increased Critical Damage Bonus	Aliados em sua presença têm o bônus de dano crítico aumentado em #%	sceptres	speed:critdmg,allies:critdmg
 Allies in your Presence have #% increased Critical Hit Chance	Aliados em sua presença têm uma chance de golpe crítico aumentada em #%	sceptres	speed:crit,allies:crit
 Allies in your Presence have +#% to all Elemental Resistances	Aliados em sua presença têm +#% a todas as resistências elementais	sceptres	res:allres,allies:res
+Bow Attacks have +#% Surpassing chance to fire an additional Projectile	Ataques com arco têm +#% de chance superior de disparar um projétil adicional	bows,quivers	proj:bow
+Break #% increased Armour	Quebra de armadura aumentada em #%	maces1,maces2,swords1,swords2	defs:incar,inflict:break
 Causes #% increased Stun Buildup	Causa acúmulo de atordoamento aumentado em #%	axes1,axes2,claws,daggers,flails,maces1,maces2,qstaves,spears,swords1,swords2,talismans	inflict:stunbuild
+Flasks gain # charges per Second	Frascos ganham # cargas por segundo	belts	flask:persec
 Gain # Life per Enemy Hit with Attacks	Ganha # de vida por inimigo atingido com ataques	gloves	recovery:lifehit
 Gain # Life per enemy killed	Ganha # de vida por inimigo morto	axes1,axes2,bows,claws,crossbows,daggers,flails,gloves,maces1,maces2,qstaves,quivers,rings,spears,staves,swords1,swords2,talismans,traps,wands	recovery:lifekill
 Gain # Mana per enemy killed	Ganha # de mana por inimigo morto	axes1,axes2,bows,claws,crossbows,daggers,flails,gloves,maces1,maces2,qstaves,quivers,rings,spears,staves,swords1,swords2,talismans,traps,wands	recovery:manakill
@@ -132,7 +155,9 @@ Gain #% of Damage as Extra Cold Damage	Ganha #% do dano como dano de frio adicio
 Gain #% of Damage as Extra Fire Damage	Ganha #% do dano como dano de fogo adicional	staves,wands	damage:exfire
 Gain #% of Damage as Extra Lightning Damage	Ganha #% do dano como dano elétrico adicional	staves,wands	damage:exlight
 Gain Deflection Rating equal to #% of Evasion Rating	Ganha deflexão equivalente a #% da evasão	body,boots,bucklers,gloves,helmets,targes	defs:deflect
+Generate # Glory when you kill an enemy	Gera # de glória ao matar um inimigo	maces1,maces2,swords1,swords2,talismans	mechanics:glory
 Grants # Life per Enemy Hit	Concede # de vida por inimigo atingido	axes1,axes2,bows,claws,crossbows,daggers,flails,maces1,maces2,qstaves,spears,swords1,swords2,talismans	recovery:lifehit
+Grenade Skills have +# Cooldown Uses	Habilidades de granada têm +# usos de recarga	crossbows	mechanics:grenade
 Hits against you have #% reduced Critical Damage Bonus	Ataques contra você têm o bônus de dano crítico reduzido em #%	targes	defs:critred
 Leech #% of Physical Attack Damage as Life	#% do dano de ataques físicos é roubado como vida	gloves,rings	recovery:lifeleech
 Leech #% of Physical Attack Damage as Mana	#% do dano de ataques físicos é roubado como mana	gloves,rings	recovery:manaleech
@@ -141,3 +166,5 @@ Leeches #% of Physical Damage as Mana	#% do dano de ataques físicos é roubado 
 Loads # additional bolts	Carrega # setas adicionais	crossbows	proj:bolt
 Loads an additional bolt	Carrega # seta adicional	crossbows	proj:bolt
 Minions have #% increased maximum Life	Vida máxima dos lacaios aumentada em #%	sceptres	defmods:life,allies:minlife
+Skills which create Fissures have a #% chance to create an additional Fissure	Habilidades que criam fendas têm #% de chance de criar uma fenda adicional	maces1,maces2	mechanics:fissure
+Warcries Empower # additional Attacks	Clamores fortalecem # ataques adicionais	maces1,maces2,talismans	mechanics:warcry

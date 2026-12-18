@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Última atualização: 16/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.21** (16/12/2026: tag `v0.9.21`,
+Última atualização: 18/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.22** (18/12/2026: tag `v0.9.22`,
 Release pelo `release.yml`; a primeira com o Windows foi a 0.9.0, em 06/12/2026, e a primeira do app em Rust, a 0.7.0, em
 03/12/2026).
 
@@ -37,8 +37,8 @@ próprio, listado em "Onde está cada coisa".
    (4 ignorados), na 0.9.17, com os Bloodvials na bancada do Craft e o PoB2 0.26.0, 1.790 (4 ignorados), na 0.9.18,
    com a busca de upgrades que exige, proíbe e escolhe o conjunto de armas, 1.824 (6 ignorados), na 0.9.19, com o lado
    Sai do Comparar corrigido, 1.825 (6 ignorados), na 0.9.20, com o preço dos únicos pelo poe.ninja e a busca de
-   amuletos corrigida, 1.840 (6 ignorados), e na 0.9.21, com o que saiu para a 1.0 do jogo até 16/12/2026, 1.853 (6
-   ignorados) e o clippy limpo, no Windows.
+   amuletos corrigida, 1.840 (6 ignorados), na 0.9.21, com o que saiu para a 1.0 do jogo até 16/12/2026, 1.853 (6
+   ignorados), e na 0.9.22, com o PoB2 dentro da Minha build, 1.860 (6 ignorados) e o clippy limpo, no Windows.
    **No GitHub, em 06/12/2026:** os workflows "Linux" e "Windows" passaram no `main` (clippy, testes e os pacotes; a
    primeira vez da camada do Windows compilada e testada num Linux, e a primeira do `windows.yml`), e de novo na tag
    `v0.9.0`.
@@ -119,7 +119,7 @@ foi conferido, em
   Detalhes: [funcionalidades/minha-build.md](funcionalidades/minha-build.md).
   **Minha build com o PoB2 dentro** (18/12/2026, pedido do mantenedor, canvas aprovado como desenhado): as subabas Etapas,
   Comparar e Buscar upgrade, uma faixa e um "Trocar de build" para as três, a etapa numa barra de uma linha, e a build
-  colada valendo nas contas do PoB2. No ramo, sem PR; conferido por testes e capturas, não no jogo.
+  colada valendo nas contas do PoB2. No `main` pelo PR #132 e na 0.9.22; conferido por testes e capturas, não no jogo.
 - **Configurações reorganizadas** (canvas "Configurações — reorganização", 09/12/2026): no `main` pelo PR #70 e na
   0.9.5, com as decisões abertas do canvas tomadas pelo padrão dele, à espera do mantenedor: a liga mora em Jogo; o
   PoB2 tem seção própria; os nomes "Popup do item" e "Popup de waystone"; teclas só mudam em Atalhos (nas outras seções

@@ -109,7 +109,7 @@ mod tests {
         fn nova(name: &str) -> Self {
             let dir = std::env::temp_dir().join(format!("gde-mapas-{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
-            Self { dir, data: GameData::load().unwrap() }
+            Self { dir, data: crate::game_data_once().clone() }
         }
 
         fn abre(&self) -> MapLog {

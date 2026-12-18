@@ -962,7 +962,7 @@ mod testes {
         }
 
         // Profanados do amuleto: "+# to Strength and Dexterity" e "...and Intelligence" dividem a família.
-        let amuleto = craft::class_data("Amulets").expect("Amulets.json abre");
+        let amuleto = craft::class_data_once("Amulets").clone();
         let textos: Vec<String> = desecrated_list(&amuleto, SideFilter::Suffix, "to strength and", ModLang::En)
             .into_iter()
             .map(|linha| linha.text)
@@ -1064,7 +1064,7 @@ mod testes {
         let icons = icones();
         let mut faltam: Vec<String> = Vec::new();
         for slug in craft::class_slugs() {
-            let bench = Bench::open(slug, 82).expect("toda classe embutida abre");
+            let bench = Bench::with(craft::class_data_once(slug).clone(), 82);
             for tab in bench.materials.tabs() {
                 if icon_path(&icons, bench.materials.tab_icon_names(tab)).is_none() {
                     faltam.push(format!("{slug}: aba {tab:?}"));
@@ -1481,7 +1481,7 @@ mod testes {
             assert_eq!(bench.copy_text().lines().next(), Some(format!("Item Class: {classe}").as_str()), "{slug}");
         }
         for info in &craft::index().classes {
-            let bench = Bench::open(&info.slug, 82).expect(&info.slug);
+            let bench = Bench::with(craft::class_data_once(&info.slug).clone(), 82);
             let texto = bench.copy_text();
             let classe = texto.lines().next().unwrap_or_default();
             assert!(!classe.contains('_'), "{}: {classe}", info.slug);

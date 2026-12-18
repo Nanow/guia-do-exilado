@@ -461,10 +461,10 @@ fn draw(item: &CraftItem, data: &CraftClassData, mat: &Material, omens: &[&Omen]
 #[cfg(test)]
 mod testes {
     use super::*;
-    use crate::craft::{class_data, currency, omen as pressagio, CraftItem, ModSource};
+    use crate::craft::{class_data_once, currency, omen as pressagio, CraftItem, ModSource};
 
     fn arco() -> CraftClassData {
-        class_data("Bows").expect("Bows.json tem de abrir")
+        class_data_once("Bows").clone()
     }
 
     fn novo(data: &CraftClassData, ilvl: u32) -> CraftItem {
@@ -670,7 +670,7 @@ mod testes {
     /// de todos os feitiços e o de cada outro elemento).
     #[test]
     fn o_alvo_e_o_tipo_e_nao_a_familia() {
-        let data = class_data("Wands").expect("Wands.json tem de abrir");
+        let data = class_data_once("Wands").clone();
         let item = novo(&data, 82);
         let todas = odds(&item, &data, moeda("transmute"), &[]).expect("serve");
         let da_familia: Vec<&FamilyOdds> =
@@ -805,7 +805,7 @@ mod testes {
     /// Bloodmarks não são linhas da pool da classe).
     #[test]
     fn o_bloodvial_da_a_mesma_chance_a_cada_bloodmark() {
-        let data = class_data("Rings").expect("Rings.json tem de abrir");
+        let data = class_data_once("Rings").clone();
         let material = craft::bloodvial_materials(&data).into_iter().next().expect("o anel tem o Bloodvial of Rithva");
         let mut item = novo(&data, 82);
         assert!(odds(&item, &data, &material, &[]).is_none(), "sem sufixo, não serve");

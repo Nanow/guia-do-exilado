@@ -1612,9 +1612,10 @@ mod testes {
         action
     }
 
-    /// Roda a conta do Planejador como a raiz, mas curta: o teste da tela só confere que ela volta e desenha.
+    /// Roda a conta do Planejador como a raiz, mas curta: o teste da tela só confere que ela volta e desenha. Com 2 linhas,
+    /// como nos testes do `gde-core` (`TEST_THREADS`): o `cargo test` já roda um teste por núcleo.
     fn conta_curta(job: planner::Job) -> Message {
-        let sim = SimOpts { min_runs: 20, max_runs: 60, screen_runs: 10, ..SimOpts::default() };
+        let sim = SimOpts { min_runs: 20, max_runs: 60, screen_runs: 10, threads: 2, ..SimOpts::default() };
         job.run_with(&sim, &OptOpts { check: sim, ..OptOpts::default() })
     }
 

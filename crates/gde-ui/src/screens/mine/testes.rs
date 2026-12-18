@@ -13,7 +13,7 @@ fn config(lang: UiLang) -> AppConfig {
 /// Uma mesa com a build de exemplo guardada; devolve a pasta (para apagar) e o id.
 fn desk_with_build(name: &str) -> (std::path::PathBuf, FollowDesk, String) {
     let pasta = std::env::temp_dir().join(format!("gde-mine-{name}-{}", std::process::id()));
-    let mut desk = FollowDesk::open(&pasta, &gde_core::GameData::load().expect("dados do jogo"));
+    let mut desk = FollowDesk::open(&pasta, crate::game_data_once());
     let fonte = Source { kind: SourceKind::Paste, url: "https://pobb.in/x".into() };
     let id = desk.import(BUILD, fonte, None, 1.0).expect("a build de exemplo entra");
     (pasta, desk, id)
@@ -166,7 +166,7 @@ fn so_a_build_do_maxroll_se_atualiza() {
 fn a_tela_monta_em_toda_vista() {
     let (pasta, desk, id) = desk_with_build("tela");
     let mut cfg = config(UiLang::PtBr);
-    let data = gde_core::GameData::load().expect("dados do jogo");
+    let data = crate::game_data_once();
     let stages: Vec<String> = desk.get(&id).expect("guardada").stages.iter().map(|stage| stage.id.clone()).collect();
     assert!(stages.len() > 2, "a build de exemplo tem várias etapas");
     for lang in UiLang::ALL {
@@ -182,32 +182,32 @@ fn a_tela_monta_em_toda_vista() {
                 // Sem build seguida: o convite.
                 cfg.follow.active_id = String::new();
                 let mut tela = State::default();
-                let _ = tela.view(scene(largura, dict, &cfg, &desk, level, &data, catalog));
+                let _ = tela.view(scene(largura, dict, &cfg, &desk, level, data, catalog));
                 // Com ela: o cabeçalho, os blocos e a etapa do nível.
                 cfg.follow.active_id.clone_from(&id);
-                let _ = tela.view(scene(largura, dict, &cfg, &desk, level, &data, catalog));
+                let _ = tela.view(scene(largura, dict, &cfg, &desk, level, data, catalog));
                 // Cada etapa escolhida, com cada item aberto, e o "Trocar" aberto.
                 tela.update(Message::Choose);
                 tela.update(Message::Unfollow);
                 for stage in &stages {
                     tela.update(Message::Pick(stage.clone()));
-                    let _ = tela.view(scene(largura, dict, &cfg, &desk, level, &data, catalog));
+                    let _ = tela.view(scene(largura, dict, &cfg, &desk, level, data, catalog));
                     for slot in ["weapon", "body", "ring1", "amulet", "flask1"] {
                         tela.update(Message::Slot(slot.into()));
-                        let _ = tela.view(scene(largura, dict, &cfg, &desk, level, &data, catalog));
+                        let _ = tela.view(scene(largura, dict, &cfg, &desk, level, data, catalog));
                     }
                     // Os grupos de gemas abertos, um a um e todos.
                     tela.update(Message::Group(stage.clone(), 0));
-                    let _ = tela.view(scene(largura, dict, &cfg, &desk, level, &data, catalog));
+                    let _ = tela.view(scene(largura, dict, &cfg, &desk, level, data, catalog));
                     tela.update(Message::Groups(stage.clone(), 12));
-                    let _ = tela.view(scene(largura, dict, &cfg, &desk, level, &data, catalog));
+                    let _ = tela.view(scene(largura, dict, &cfg, &desk, level, data, catalog));
                 }
                 // O card desligado e sem tecla.
                 cfg.follow.enabled = false;
-                let _ = tela.view(scene(largura, dict, &cfg, &desk, level, &data, catalog));
+                let _ = tela.view(scene(largura, dict, &cfg, &desk, level, data, catalog));
                 cfg.follow.enabled = true;
                 cfg.hotkeys.follow_build = String::new();
-                let _ = tela.view(scene(largura, dict, &cfg, &desk, level, &data, catalog));
+                let _ = tela.view(scene(largura, dict, &cfg, &desk, level, data, catalog));
                 cfg.hotkeys.follow_build = "Alt+B".into();
             }
         }

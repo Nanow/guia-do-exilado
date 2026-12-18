@@ -390,21 +390,20 @@ mod tests {
     fn mesa(nome: &str) -> (FollowDesk, std::path::PathBuf, AppConfig) {
         let dir = std::env::temp_dir().join(format!("gde-follow-desk-{nome}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let data = GameData::load().unwrap();
-        (FollowDesk::open(&dir, &data), dir, AppConfig::default())
+        (FollowDesk::open(&dir, crate::game_data_once()), dir, AppConfig::default())
     }
 
     #[test]
     fn importa_segue_e_avisa_ao_subir_de_etapa() {
         let (mut desk, dir, mut config) = mesa("importa");
-        let data = GameData::load().unwrap();
+        let data = crate::game_data_once();
         let source = Source { kind: follow::SourceKind::Paste, url: String::new() };
         let id = desk.import(XML, source, None, 1.0).expect("a build entra");
         assert_eq!(desk.saved.len(), 1);
         assert!(!desk.toggle(&config), "sem build seguida, o Alt+B não abre nada");
         config.follow.active_id = id.clone();
         assert!(desk.toggle(&config));
-        let card = desk.card(&config, Some(5), &data).expect("o card abre");
+        let card = desk.card(&config, Some(5), data).expect("o card abre");
         assert_eq!((card.index, card.total), (0, 2));
         let head = card.groups[0].head.as_ref().unwrap();
         assert_eq!((head.name.as_str(), head.color), ("Spark", GemColor::Blue), "a cor vem dos dados");
@@ -422,15 +421,15 @@ mod tests {
         assert!(desk.notice(&config).is_none());
 
         // As setas, e voltar ao nível.
-        assert_eq!(desk.card(&config, Some(20), &data).unwrap().index, 1);
+        assert_eq!(desk.card(&config, Some(20), data).unwrap().index, 1);
         desk.command(CardCommand::Prev, &config, Some(20));
-        assert_eq!(desk.card(&config, Some(20), &data).unwrap().index, 0);
+        assert_eq!(desk.card(&config, Some(20), data).unwrap().index, 0);
         desk.command(CardCommand::Next, &config, Some(20));
         assert_eq!(desk.viewed, None, "de volta à etapa do nível, o card segue o nível");
         assert_eq!(desk.command(CardCommand::Copy("Spark".into()), &config, None).as_deref(), Some("Spark"));
 
         // Os grupos: o que muda abre sozinho, o clique troca, e o "Abrir todos" abre os da etapa à vista.
-        let abertos = |desk: &FollowDesk| desk.card(&config, Some(20), &data).unwrap().groups.iter().map(|g| g.open).collect::<Vec<_>>();
+        let abertos = |desk: &FollowDesk| desk.card(&config, Some(20), data).unwrap().groups.iter().map(|g| g.open).collect::<Vec<_>>();
         assert_eq!(abertos(&desk), [true, true], "o Pierce I e o Frost Bomb entraram nesta etapa");
         desk.command(CardCommand::Group(1), &config, Some(20));
         assert_eq!(abertos(&desk), [true, false]);
@@ -439,19 +438,19 @@ mod tests {
         desk.command(CardCommand::Groups(true), &config, Some(20));
         assert_eq!(abertos(&desk), [true, true]);
         desk.command(CardCommand::Notes, &config, Some(20));
-        assert!(desk.card(&config, Some(20), &data).unwrap().notes_open);
+        assert!(desk.card(&config, Some(20), data).unwrap().notes_open);
         desk.command(CardCommand::Group(0), &config, Some(20));
         desk.toggle(&config);
         desk.toggle(&config);
         assert_eq!(abertos(&desk), [true, true], "o card aberto de novo volta ao padrão");
         desk.command(CardCommand::Close, &config, None);
-        assert!(desk.card(&config, Some(20), &data).is_none());
+        assert!(desk.card(&config, Some(20), data).is_none());
 
         // O nível escolhido pelo jogador e a etapa pulada ficam gravados.
         let stage = desk.saved[0].stages[1].id.clone();
         assert!(desk.set_level(&id, &stage, Some(30)));
         assert!(desk.skip(&id, &desk.saved[0].stages[0].id.clone(), true));
-        let reaberta = FollowDesk::open(&dir, &GameData::load().unwrap());
+        let reaberta = FollowDesk::open(&dir, data);
         assert_eq!(reaberta.saved[0].stages[1].user_level, Some(30));
         assert!(reaberta.saved[0].stages[0].skipped);
 

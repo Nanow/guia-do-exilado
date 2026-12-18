@@ -419,7 +419,7 @@ mod tests {
         }
 
         fn abre(&self) -> Progress {
-            Progress::open(GameData::load().unwrap(), JsonStore::new(&self.dir, "state"))
+            Progress::open(crate::game_data_once().clone(), JsonStore::new(&self.dir, "state"))
         }
 
         fn arquivo(&self) -> PathBuf {

@@ -973,7 +973,7 @@ pub(crate) mod testes {
                 jogo: InGame::default(),
                 sistema,
                 config: gde_core::config::prepare(None, UiLang::PtBr).config,
-                dados: GameData::load().unwrap(),
+                dados: crate::game_data_once().clone(),
                 agora: Instant::now(),
                 sem_clique: false,
             };

@@ -1,4 +1,4 @@
-//! PoB2: onde está o Path of Building 2 que o Guia usa (na aba PoB2 e no card por cima do jogo). Até 09/12/2026 a
+//! PoB2: onde está o Path of Building 2 que o Guia usa (na Minha build e no card por cima do jogo). Até 09/12/2026 a
 //! pasta se escolhia na própria aba ("Usar outra pasta…"); agora mora aqui, e o link da aba traz para cá.
 //!
 //! Quem sabe do PoB2 achado é a aba PoB2 (`screens::pob::compare`): a seção desenha o que ela conta

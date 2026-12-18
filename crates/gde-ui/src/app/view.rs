@@ -51,7 +51,8 @@ pub(super) fn main_view(app: &App) -> Element<'_, Message> {
             let scene = guides::Scene { theme, dict, pace, config: &app.config, view };
             app.guides.view(scene).map(Message::Guides)
         }
-        Tab::MyBuild => {
+        // As três subabas da Minha build: as Etapas e, por dentro dela, as duas do PoB2.
+        Tab::MyBuild | Tab::Pob => {
             let active = app.my_build.active(&app.config);
             let art = active.and_then(|build| app.builds.art_for(&build.class_name, &build.ascendancy));
             let scene = mine::Scene {
@@ -60,7 +61,9 @@ pub(super) fn main_view(app: &App) -> Element<'_, Message> {
                 pace,
                 config: &app.config,
                 desk: &app.my_build,
-                pob_builds: app.pob.compare.builds(),
+                pob: &app.pob,
+                sub: (app.tab == Tab::Pob).then(|| app.pob.sub()),
+                closes_in: app.pob_closes_in(),
                 level: app.char_level(),
                 art,
                 data: app.progress.view(&app.config).data,
@@ -83,17 +86,6 @@ pub(super) fn main_view(app: &App) -> Element<'_, Message> {
             let scene = craft::Scene { theme, dict, pace, view };
             app.craft.view(scene).map(Message::Craft)
         }
-        Tab::Pob => {
-            let scene = pob::Scene {
-                theme,
-                dict,
-                pace,
-                config: &app.config,
-                closes_in: app.pob_closes_in(),
-                data: app.progress.view(&app.config).data,
-            };
-            app.pob.view(scene).map(Message::Pob)
-        }
         Tab::Tools => {
             let view = app.progress.view(&app.config);
             let scene = tools::Scene { theme, dict, pace, config: &app.config, view, desk: &app.desk, now: now_ms() as f64 };
@@ -114,7 +106,7 @@ pub(super) fn main_view(app: &App) -> Element<'_, Message> {
             theme,
             dict,
             pace,
-            app.tab,
+            app.tab.header(),
             app.settings.help_open(),
             app.settings.problem(&app.config, app.game.open).map(|key| dict.t(key)),
             app.window.maximized,

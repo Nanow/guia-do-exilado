@@ -1,4 +1,4 @@
-# Rust port keys: the Path of Building 2 comparator (the PoB2 tab, the in-game card and the upgrade search).
+# Rust port keys: the Path of Building 2 comparator (the PoB2 subtabs of My build, the in-game card and the upgrade search).
 # Phases C2 to C5 of docs/PLANO_COMPARADOR_POB2.md; the C3 texts are in the plan's Appendix B.
 # Written by hand. A key lives in one file only (test nenhuma_chave_do_porte_repetida).
 
@@ -6,6 +6,10 @@
 nav.pob = PoB2
 pob.tab.compare = Compare
 pob.tab.upgrade = Find upgrades
+pob.apart.with = Math with
+pob.apart.change = Change
+pob.apart.title = Build for the math
+pob.apart.use = Use for the math
 pob.title = Path of Building 2
 pob.intro = The PoB2 you installed does the math; the Guide shows the result here and over the game.
 settings.hk.pobCompare = Compare in PoB2
@@ -63,18 +67,18 @@ pob.card.keyAgain = again: {slot}
 pob.card.keyAgainSame = again on the same item: {slot}
 pob.card.keyOther = on another item: compares that one
 pob.card.fullscreen = In fullscreen the game holds the mouse: the card only answers keys.
-pob.card.inWindow.1 = The difference is in the Guide window, under PoB2 → Compare.
-pob.card.inWindow.n = The {n} differences are in the Guide window, under PoB2 → Compare.
+pob.card.inWindow.1 = The difference is in the Guide window, under My build → Compare.
+pob.card.inWindow.n = The {n} differences are in the Guide window, under My build → Compare.
 pob.card.opening = Opening PoB2… the first comparison takes about {s} seconds; the next ones, a moment.
 pob.card.loading = Calculating…
 pob.card.noBuild = No build chosen
-pob.card.noBuild.d = Choose the build in the Guide window, under PoB2 → Compare.
+pob.card.noBuild.d = Choose the build in the Guide window, under My build → Compare.
 pob.card.found.1 = PoB2 was found and has 1 saved build.
 pob.card.found.n = PoB2 was found and has {n} saved builds.
 pob.card.openWindow = Open in the Guide window
 pob.card.noPob = Path of Building 2 not found
-pob.card.noPob.d = Install Path of Building from Flathub (Rusty PoB), save a build and try again. If it is in another folder, enter it under PoB2 → Compare.
-pob.card.noPob.d.windows = Install Path of Building 2, save a build and try again. If it is in another folder, enter it under PoB2 → Compare.
+pob.card.noPob.d = Install Path of Building from Flathub (Rusty PoB), save a build and try again. If it is in another folder, enter it under My build → Compare.
+pob.card.noPob.d.windows = Install Path of Building 2, save a build and try again. If it is in another folder, enter it under My build → Compare.
 pob.card.unread.1 = 1 item line was not recognised and was left out. The result may change.
 pob.card.unread.n = {n} item lines were not recognised and were left out. The result may change.
 pob.card.crashed = PoB2 stopped responding
@@ -85,7 +89,7 @@ pob.card.noSlot = The build has nowhere to equip this item.
 pob.card.notItem = PoB2 did not recognise this item.
 pob.card.failed = PoB2 could not compare this item.
 pob.card.buildGone = The chosen build was not found
-pob.card.buildGone.d = The file {file} no longer exists. Choose the build again under PoB2 → Compare.
+pob.card.buildGone.d = The file {file} no longer exists. Choose the build again under My build → Compare.
 pob.card.buildBad = PoB2 could not open the build {file}.
 pob.card.translate = Could not translate the Portuguese item right now (the trade site did not answer). Try again in a moment.
 
@@ -138,7 +142,6 @@ pob.folder.relative = Use the full path of the folder, from the root or from ~.
 pob.folder.notFound = This folder does not exist.
 pob.folder.notPob = This folder does not have Path of Building 2 (no Launch.lua in it).
 pob.folder.broken = The chosen folder ({path}) no longer has PoB2, so the Guide is looking for it on its own again.
-pob.builds.title = Saved builds
 pob.builds.none = No build saved in {path}. Save the build in PoB2 (Ctrl+S) and click Search again.
 pob.builds.all = Show all ({n})
 pob.builds.fewer = Show fewer
@@ -150,6 +153,9 @@ pob.summary.notPob = This file is not a Path of Building build.
 pob.summary.tooBig = File too large to be a build.
 pob.test.title = Test an item
 pob.test.run = Compare
+pob.test.aim = The next item opens on {slot}.
+pob.test.unaim = Clear
+pob.trade.against = against {item}, as saved in the PoB2 build
 pob.test.upgrade = Find upgrades for {slot}
 
 # Find upgrades (C5; appendix B.5 of the plan)
@@ -248,7 +254,6 @@ pob.trade.unit.chaos = {game:chaos orb}
 
 # The improved interface (canvas "PoB2 — improved interface", 12/09/2026): the build strip, "Change build", "Before you
 # start", Compare in two columns and the slot grid in Find upgrade.
-pob.strip.change = Change build
 pob.strip.pob = PoB2 {version}
 pob.strip.pobBare = PoB2
 pob.strip.open = open, closes in {min} min
@@ -279,13 +284,14 @@ pob.start.back = Come back here
 pob.start.back.d = The tab looks again every time it opens.
 pob.start.back.again = The tab looks again every time it opens. Already saved? Look now.
 pob.start.folder = Is it in another folder?
-pob.about.title = What this tab does
+pob.about.title = What the PoB2 subtabs do
 pob.about.compare = An item from the game against what you wear: upgrade, trade-off, about the same or downgrade, with PoB2's numbers. In the game, with the hotkey; here, by pasting the item.
 pob.about.upgrade = Trade site listings for one slot, each one simulated on your build, from the biggest gain to the smallest.
-pob.about.note = Both use the build you pick later, at the top of the tab.
+pob.about.note = Both use the build you follow.
 pob.test.paste = The item text, in English or in Portuguese
 pob.test.clear = Clear
 pob.recent.title = Recently compared
+pob.recent.empty = Nothing compared yet. The items you test show up here, in this session only.
 pob.recent.note = This session only: they are gone when the Guide closes.
 pob.recent.pasted = pasted
 pob.recent.game = from the game
@@ -293,9 +299,18 @@ pob.recent.gameKey = from the game ({key})
 pob.result.when = {time} · {origin}
 pob.result.pasted = pasted item
 pob.result.calc = Calculating in PoB2
-pob.result.empty = Nothing tested yet
-pob.result.empty.d = Press {key} in the game with the mouse over an item, or copy the item and use "Paste and compare". It shows up here, next to what leaves the build.
-pob.result.empty.nokey = Copy an item in the game (Ctrl+C over it) and use "Paste and compare". It shows up here, next to what leaves the build.
+pob.result.empty = No item tested yet
+pob.ways.intro = Compare puts an item in place of what {build} wears and shows, with PoB2's math, whether the build gets better or worse. An item gets here in these ways:
+pob.ways.game = In game
+pob.ways.game.d = With the mouse over the item. The card in game shows the verdict, and the item stays here too.
+pob.ways.game.nokey = Pick the comparer's key in Settings: with the mouse over the item, the card shows the verdict in game.
+pob.ways.paste = Outside the game
+pob.ways.paste.d = Copy the item and use "Paste and compare", on the left.
+pob.ways.stages = From Stages
+pob.ways.stages.d = "Test another item here", on a slot's item: the next item opens on that slot.
+pob.ways.search = From Find upgrades
+pob.ways.search.d = "Open in Compare", on a listing, to see the differences line by line.
+pob.ways.skill = The math uses the main skill in the strip above ({skill}). Changing it there changes the DPS of every comparison.
 pob.result.beforeAfter = before → after
 pob.result.diff = change
 pob.result.stamp = PoB2 {version} numbers, with the build saved at {time}.
@@ -335,6 +350,7 @@ pob.verdict.title = Verdict
 pob.verdict.changes = Differences ({n})
 pob.verdict.noChanges = No PoB2 number changed with this item.
 pob.verdict.empty = The PoB2 verdict shows up here: the DPS, the EHP and what changes in the build.
+pob.verdict.toStage = See {slot} in Stages
 pob.skill.title = Main skill
 pob.skill.count.1 = 1 skill in the build
 pob.skill.count.n = {n} skills in the build

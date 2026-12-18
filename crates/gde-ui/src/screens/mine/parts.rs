@@ -1,14 +1,13 @@
-//! As caixas da aba "Minha build": os blocos das etapas (`follow-stages`), a etapa escolhida, as gemas (`follow-gems`),
-//! o equipamento (`follow-doll`), os pontos de passiva, as notas (`follow-notes`), o "Como seguir uma build"
-//! (`follow-howto`) e o card do jogo. As contas são do `gde_core::follow::page`; aqui só o desenho, com os tokens do tema.
+//! As caixas das Etapas da "Minha build": a barra da etapa (no lugar da grade de blocos), a lista que abre dela, o painel
+//! das gemas e das notas (`follow-gems`, `follow-notes`) e o do equipamento (`follow-doll`). As contas são do
+//! `gde_core::follow::page`; aqui só o desenho, com os tokens do tema.
 //!
-//! O desenho segue o canvas "Minha build — layout arrumado" (10/12/2026): bloco de etapa com altura fixa e o resumo em
-//! contadores com símbolo (o texto não quebra mais), o nome da etapa uma vez só acima das caixas, os grupos de gemas
-//! que abrem e fecham, e o boneco com a figura de cada item (o nome e os atributos no clique).
+//! O desenho é o do canvas "Minha build com o PoB2 dentro" (18/12/2026): muitas builds têm uma etapa só, então as etapas
+//! viraram uma linha (a build com uma diz isso em texto), e o meio é uma bancada em dois painéis que rolam sozinhos.
 
 use std::collections::{HashMap, HashSet};
 
-use iced::widget::{button, column, container, image, row, text, Column, Row, Space};
+use iced::widget::{button, column, container, image, row, scrollable, text, Column, Row, Space};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
 
 use gde_core::config::AppConfig;
@@ -17,57 +16,54 @@ use gde_core::follow::card::{CardGem, CardGroup, CardPoints};
 use gde_core::follow::page::{self, Detail, DollItem, Summary, Tile};
 use gde_core::follow::{slot_pob_name, FollowBuild};
 use gde_core::pob::slot_name;
+use gde_core::pob::upgrade::SLOTS;
 use gde_core::Dictionary;
 
-use super::{say, Message, Scene};
+use super::frame::{self, low_btn, low_text};
+use super::{say, source_key, Message, Pane, Scene};
 use crate::overlays::widget_build::{gem_color, rarity_color};
 use crate::screens::pob::look;
 use crate::theme::{self as tk, Fs, Theme};
 use crate::widgets::{self, Icon, Touch};
 
-/// A menor largura de um bloco de etapa.
-const TILE_MIN: f32 = 180.0;
-/// A altura de todo bloco de etapa: o título, o nível e os contadores, cada um numa linha só.
-const TILE_TALL: f32 = 100.0;
-const GAP: f32 = 8.0;
+/// A altura da barra da etapa.
+pub(super) const BAR: f32 = 42.0;
+/// A altura de uma linha da lista das etapas.
+const STAGE_ROW: f32 = 40.0;
 /// A largura média de uma letra da EB Garamond, em fração da altura: a conta de quantas letras cabem numa linha.
 const LETTER_EM: f32 = 0.47;
-/// A altura de uma linha do boneco do equipamento.
-const DOLL_ROW: f32 = 60.0;
+/// A altura de uma linha do boneco do equipamento, e a da fileira dos frascos e patuás.
+const DOLL_ROW: f32 = 40.0;
+const BELT_TALL: f32 = 38.0;
 /// A largura da coluna do equipamento, ao lado das gemas.
-const KIT: f32 = 420.0;
+const KIT: f32 = 392.0;
 /// A menor largura de um grupo de gemas.
 const GROUP_MIN: f32 = 230.0;
-/// A menor largura de um passo do "Como seguir uma build".
-const STEP_MIN: f32 = 200.0;
-/// O espaço entre as caixas.
-const SPACE: f32 = 16.0;
-/// O recuo de dentro de uma caixa.
-const PAD: f32 = 18.0;
-
-/// A janela tem lugar para a coluna do lado (só sem build seguida: com ela, a página usa a largura toda).
-pub(super) fn wide(theme: Theme) -> bool {
-    theme.room() >= 0.8
-}
-
-/// A largura do meio da página, em unidades de interface.
-pub(super) fn main_width(theme: Theme) -> f32 {
-    let window = theme.room() * theme.px(1320.0);
-    (window - theme.px(68.0)).min(theme.px(1240.0))
-}
+/// O espaço entre os dois painéis.
+pub(super) const SPACE: f32 = 16.0;
+/// O recuo de dentro de uma caixa, e o dos lados do corpo de um painel (o do [`look::scroll`]).
+const PAD: f32 = 22.0;
+const BODY_PAD: f32 = 16.0 + 18.0;
 
 /// As gemas e o equipamento cabem lado a lado.
 pub(super) fn side_by_side(theme: Theme) -> bool {
-    main_width(theme) >= theme.px(560.0 + SPACE + KIT)
+    frame::design_width(theme) >= 1000.0
 }
 
-/// A largura que sobra para as gemas, com o equipamento ao lado ou embaixo.
-pub(super) fn gems_width(theme: Theme, beside: bool) -> f32 {
-    if beside { main_width(theme) - theme.px(KIT + SPACE) } else { main_width(theme) }
+/// A largura do painel das gemas, com o equipamento ao lado ou embaixo.
+fn gems_width(theme: Theme, beside: bool) -> f32 {
+    let page = frame::design_width(theme) - look::SIDE * 2.0;
+    theme.px(if beside { page - KIT - SPACE } else { page })
 }
 
 pub(super) fn kit_width(theme: Theme) -> f32 {
     theme.px(KIT)
+}
+
+/// O nome da etapa, ou "Etapa N" na que o autor não nomeou.
+pub(super) fn stage_title(dict: Dictionary, build: &FollowBuild, index: usize) -> String {
+    let title = build.stages.get(index).map_or("", |stage| stage.title.trim());
+    if title.is_empty() { dict.tp("follow.stageN", &[("n", &(index + 1).to_string())]) } else { title.to_owned() }
 }
 
 /// Quantas letras de `size` cabem em `width`. A conta é aproximada: quem usa ainda prende o texto (`clip`).
@@ -75,23 +71,8 @@ fn letters(width: f32, size: f32) -> usize {
     ((width / (size * LETTER_EM)).floor() as usize).max(4)
 }
 
-/// Um rótulo de caixa: versal espaçada em cobre.
-fn label<'a>(theme: Theme, title: &str, color: Color) -> text::Text<'a> {
-    text(tk::spaced(&title.to_uppercase())).font(tk::title_font()).size(theme.fs(Fs::Sm)).color(color)
-}
-
-/// Um título de caixa: o rótulo e, à direita, um número.
-fn box_head<'a>(theme: Theme, title: String, extra: Option<String>) -> Element<'a, Message> {
-    // O título quebra a linha se precisar; o número à direita, nunca (senão ele vaza da caixa).
-    let mut line = row![label(theme, &title, tk::COPPER_2).width(Length::Fill)].spacing(theme.px(10.0)).align_y(Alignment::Center);
-    if let Some(extra) = extra {
-        line = line.push(say(theme, extra, Fs::Sm, tk::MUTED).wrapping(text::Wrapping::None));
-    }
-    line.into()
-}
-
 /// Uma caixa da página: o fundo do painel e a borda fina.
-fn panel_box<'a>(theme: Theme, content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+pub(super) fn panel_box<'a>(theme: Theme, content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
     container(content)
         .width(Length::Fill)
         .padding(theme.px(PAD))
@@ -204,9 +185,136 @@ fn legend<'a>(theme: Theme, dict: Dictionary) -> Element<'a, Message> {
     .into()
 }
 
-// ───────────────────────── os blocos das etapas ─────────────────────────
+// ───────────────────────── a barra da etapa ─────────────────────────
 
-pub(super) fn stages<'a>(
+/// Uma linha de 1 px entre dois grupos da barra.
+fn rule<'a>(theme: Theme) -> Element<'a, Message> {
+    container(Space::new().width(1.0).height(theme.px(20.0)))
+        .style(|_| container::Style { background: Some(Background::Color(tk::LINE_2)), ..Default::default() })
+        .into()
+}
+
+/// O resumo da etapa escrito por extenso, para a barra: "1 skill", "3 supports", "2 saem".
+fn tally<'a>(theme: Theme, dict: Dictionary, summary: Summary) -> Element<'a, Message> {
+    let (skills, supports, out) = match summary {
+        Summary::First { skills, supports } => (skills, supports, 0),
+        Summary::Change { skills, supports, out } => (skills, supports, out),
+        Summary::Same => (0, 0, 0),
+    };
+    if skills + supports + out == 0 {
+        return say(theme, dict.t("follow.sum.same"), Fs::Sm, tk::MUTED).wrapping(text::Wrapping::None).into();
+    }
+    let one = |kind: Mark, key: &str, n: usize| -> Option<Element<'a, Message>> {
+        (n > 0).then(|| {
+            row![mark(theme, kind, 1.0), say(theme, count(dict, key, n), Fs::Sm, tk::TEXT_2).wrapping(text::Wrapping::None)]
+                .spacing(theme.px(5.0))
+                .align_y(Alignment::Center)
+                .into()
+        })
+    };
+    Row::new()
+        .spacing(theme.px(12.0))
+        .align_y(Alignment::Center)
+        .push(one(Mark::Skill, "follow.sum.skills", skills))
+        .push(one(Mark::Support, "follow.sum.supports", supports))
+        .push(one(Mark::Out, "follow.sum.out", out))
+        .into()
+}
+
+/// A barra da etapa, numa linha: qual é, a anterior e a próxima, a lista, o que muda nela e o "Pular"; à direita, o card
+/// do jogo. Com uma etapa só, o texto no lugar dos botões.
+pub(super) fn bar<'a>(scene: Scene<'a>, build: &'a FollowBuild, shown: Option<usize>, listing: bool) -> Element<'a, Message> {
+    let Scene { theme, dict, level, desk, .. } = scene;
+    let room = frame::design_width(theme);
+    let tiles = page::tiles(build, level, desk.acts());
+    let mut line = Row::new().spacing(theme.px(10.0)).align_y(Alignment::Center);
+    match shown.and_then(|index| tiles.get(index)).filter(|_| tiles.len() > 1) {
+        Some(tile) => {
+            if room >= 1180.0 {
+                line = line.push(look::caption(theme, &dict.t("follow.stage"), tk::COPPER));
+            }
+            line = line.push(stepper(theme, dict, build, &tiles, tile, listing));
+            if tile.current {
+                line = line.push(widgets::state_pill(theme, dict.t("follow.stage.you"), Fs::Xs, tk::OK));
+            } else if tiles.iter().any(|tile| tile.current) {
+                line = line.push(widgets::accent_link(theme, dict.t("follow.stage.mine"), Message::Here));
+            }
+            if room >= 1000.0 {
+                line = line.push(rule(theme)).push(tally(theme, dict, tile.summary));
+            }
+            // A última etapa seguida não pode ser pulada (sempre sobra uma).
+            if tile.skipped || tiles.iter().filter(|tile| !tile.skipped).count() > 1 {
+                let label = if tile.skipped { dict.t("follow.unskip") } else { dict.t("follow.skip") };
+                line = line.push(widgets::link(theme, label, Message::Skip(tile.id.clone(), !tile.skipped)));
+            }
+        }
+        None => {
+            let label = if build.pob.is_some() || desk.pob_file(build).is_some() { "follow.single.pob" } else { "follow.single" };
+            line = line.push(look::caption(theme, &dict.t("follow.stage"), tk::MUTED)).push(say(theme, dict.t(label), Fs::Sm, tk::MUTED).wrapping(text::Wrapping::None));
+        }
+    }
+    let line = container(line).width(Length::Fill).clip(true);
+    container(row![line, card(scene)].spacing(theme.px(12.0)).align_y(Alignment::Center))
+        .width(Length::Fill)
+        .height(Length::Fixed(theme.px(BAR)))
+        .center_y(Length::Fixed(theme.px(BAR)))
+        .padding(Padding { top: 0.0, right: theme.px(6.0), bottom: 0.0, left: theme.px(14.0) })
+        .style(|_| container::Style {
+            background: Some(Background::Color(tk::BG_2)),
+            border: Border { color: tk::LINE, width: 1.0, radius: tk::RADIUS.into() },
+            ..Default::default()
+        })
+        .into()
+}
+
+/// O ‹ nome da etapa ›: as setas andam pelas etapas seguidas, e o nome abre a lista.
+fn stepper<'a>(theme: Theme, dict: Dictionary, build: &FollowBuild, tiles: &[Tile], tile: &Tile, listing: bool) -> Element<'a, Message> {
+    let arrow = |icon: Icon, to: Option<&Tile>| {
+        let color = if to.is_some() { tk::TEXT_2 } else { tk::faded(tk::TEXT_2) };
+        low_btn(theme, widgets::glyph(theme, icon, theme.px(12.0), color), to.map(|tile| Message::Pick(tile.id.clone())))
+    };
+    let before = tiles[..tile.index].iter().rev().find(|tile| !tile.skipped);
+    let after = tiles[tile.index + 1..].iter().find(|tile| !tile.skipped);
+    let mut place = dict.tp("follow.stage.place", &[("n", &(tile.index + 1).to_string()), ("total", &tiles.len().to_string())]);
+    if tile.skipped {
+        place = format!("{place} · {}", dict.t("follow.stage.skippedNote"));
+    } else if let Some(start) = tile.start {
+        place = format!("{place} · {}", dict.tp("follow.stage.level", &[("n", &start.to_string())]));
+    }
+    let chevron = if listing { Icon::ChevronUp } else { Icon::ChevronDown };
+    let name = row![
+        text(widgets::ellipsis(&stage_title(dict, build, tile.index), 34)).font(tk::body_font()).size(theme.fs(Fs::Md)).color(tk::TITLE).wrapping(text::Wrapping::None),
+        say(theme, place, Fs::Sm, tk::MUTED).wrapping(text::Wrapping::None),
+        widgets::glyph(theme, chevron, theme.px(12.0), tk::COPPER),
+    ]
+    .spacing(theme.px(10.0))
+    .align_y(Alignment::Center);
+    row![arrow(Icon::ChevronLeft, before), low_btn(theme, name, Some(Message::Stages)), arrow(Icon::ChevronRight, after)]
+        .spacing(theme.px(6.0))
+        .align_y(Alignment::Center)
+        .into()
+}
+
+/// O card por cima do jogo, na ponta da barra: a tecla e o "Mostrar o card" (sem o jogo, para ver e arrastar antes de
+/// jogar).
+fn card<'a>(scene: Scene<'a>) -> Element<'a, Message> {
+    let Scene { theme, dict, config, desk, .. } = scene;
+    let key = config.hotkeys.follow_build.trim();
+    if !config.follow.enabled || key.is_empty() {
+        let (label, color) = if config.follow.enabled { ("follow.noKey", tk::MUTED) } else { ("follow.off.settings", tk::WARN) };
+        return container(say(theme, dict.t(label), Fs::Sm, color).wrapping(text::Wrapping::None)).padding(Padding::from([0.0, theme.px(8.0)])).into();
+    }
+    let label = if desk.open { dict.t("follow.card.hide") } else { dict.t("follow.card.show") };
+    let mut line = Row::new().spacing(theme.px(10.0)).align_y(Alignment::Center);
+    if frame::design_width(theme) >= 1240.0 {
+        line = line.push(look::caption(theme, &dict.t("follow.card.inline"), tk::COPPER));
+    }
+    line.push(widgets::keycap(theme, key.to_owned(), Fs::Sm, false)).push(low_btn(theme, low_text(theme, label), Some(Message::ShowCard))).into()
+}
+
+/// A lista das etapas, que abre da barra: cada uma com o que muda nela, o nível em que começa (que o jogador põe, se a
+/// build não disse) e o "Pular".
+pub(super) fn stage_list<'a>(
     scene: Scene<'a>,
     build: &'a FollowBuild,
     shown: Option<usize>,
@@ -215,77 +323,44 @@ pub(super) fn stages<'a>(
     let Scene { theme, dict, level, desk, .. } = scene;
     let tiles = page::tiles(build, level, desk.acts());
     let kept = tiles.iter().filter(|tile| !tile.skipped).count();
-    let gap = theme.px(GAP);
-    let width = main_width(theme);
-    let per_row = (((width + gap) / (theme.px(TILE_MIN) + gap)).floor() as usize).clamp(1, tiles.len().max(1));
-    let tile_width = (width - gap * (per_row as f32 - 1.0)) / per_row as f32;
-
-    let title = row![
-        label(theme, &dict.t("follow.stages.title"), tk::COPPER_2),
-        say(theme, dict.tp("follow.stages.hint", &[("n", &tiles.len().to_string())]), Fs::Sm, tk::MUTED),
+    let head = row![
+        look::caption(theme, &dict.tp("follow.stages.count", &[("n", &tiles.len().to_string())]), tk::COPPER),
+        Space::new().width(Length::Fill),
+        legend(theme, dict),
     ]
-    .spacing(theme.px(10.0))
+    .spacing(theme.px(12.0))
     .align_y(Alignment::Center);
-    let head: Element<'a, Message> = if width >= theme.px(900.0) {
-        row![title, Space::new().width(Length::Fill), legend(theme, dict)].align_y(Alignment::Center).into()
-    } else {
-        column![title, legend(theme, dict)].spacing(theme.px(6.0)).into()
-    };
-
-    let mut grid = Column::new().spacing(gap);
-    for chunk in tiles.chunks(per_row) {
-        let mut line = Row::new().spacing(gap);
-        for tile in chunk {
-            let face = stage_tile(theme, dict, tile, shown == Some(tile.index), kept, levels, tile_width);
-            line = line.push(container(face).width(Length::FillPortion(1)));
-        }
-        for _ in chunk.len()..per_row {
-            line = line.push(Space::new().width(Length::FillPortion(1)));
-        }
-        grid = grid.push(line);
+    let mut list = Column::new().spacing(theme.px(6.0));
+    for tile in &tiles {
+        list = list.push(stage_row(theme, dict, stage_title(dict, build, tile.index), tile, shown == Some(tile.index), kept, levels));
     }
-    column![head, grid].spacing(theme.px(10.0)).into()
+    // No máximo doze linhas à vista: a lista comprida rola por dentro.
+    let inner = scrollable(container(list).padding(Padding { right: theme.px(10.0), ..Padding::ZERO })).direction(widgets::slim_bar()).style(widgets::slim_rail);
+    let most = theme.px((STAGE_ROW + 6.0) * 12.0);
+    look::popover(theme, column![head, container(inner).max_height(most)].spacing(theme.px(10.0)), 560.0)
 }
 
-fn stage_tile<'a>(
+fn stage_row<'a>(
     theme: Theme,
     dict: Dictionary,
+    title: String,
     tile: &Tile,
     selected: bool,
     kept: usize,
     levels: &'a HashMap<String, String>,
-    width: f32,
 ) -> Element<'a, Message> {
     let alpha = if tile.skipped { tk::UNCHOSEN } else { 1.0 };
     let ink = if tile.current || selected { tk::TITLE } else if tile.done { tk::MUTED } else { tk::TEXT_2 };
-    let title = if tile.title.is_empty() { dict.tp("follow.stageN", &[("n", &(tile.index + 1).to_string())]) } else { tile.title.clone() };
-    // "Perfil: Passo" (as etapas do Maxroll): o passo é o que distingue um bloco do outro e vem primeiro; o perfil, em
-    // letra menor, no que sobrar da linha.
-    let (step, group) = match title.split_once(": ") {
-        Some((group, step)) if !group.trim().is_empty() && !step.trim().is_empty() => (step.trim().to_owned(), Some(group.trim().to_owned())),
-        _ => (title, None),
-    };
-    let free = width - theme.px(22.0) - if tile.current { theme.px(54.0) } else { 0.0 };
-    let fits = letters(free, theme.fs(Fs::Md));
-    let step = widgets::ellipsis(&step, fits);
-    let mut name = Row::new().spacing(theme.px(6.0)).align_y(Alignment::Center).push(
-        text(step.clone())
-            .font(tk::body_font())
-            .size(theme.fs(Fs::Md))
-            .color(tk::with_alpha(ink, alpha))
-            .wrapping(text::Wrapping::None),
-    );
-    let rest = fits.saturating_sub(step.chars().count() + 2);
-    if let Some(group) = group.filter(|_| rest >= 4) {
-        let room = rest * 6 / 5;
-        name = name.push(say(theme, widgets::ellipsis(&group, room), Fs::Xs, tk::with_alpha(tk::MUTED, alpha)).wrapping(text::Wrapping::None));
-    }
-    // A conta das letras é aproximada: o que ainda sobrar fica preso dentro do bloco.
-    let mut top = row![container(name).width(Length::Fill).clip(true)].spacing(theme.px(6.0)).align_y(Alignment::Center);
+    let name = text(widgets::ellipsis(&title, if tile.current { 26 } else { 32 }))
+        .font(tk::body_font())
+        .size(theme.fs(Fs::Md))
+        .color(tk::with_alpha(ink, alpha))
+        .wrapping(text::Wrapping::None);
+    let mut line = row![container(name).width(Length::Fill).clip(true)].spacing(theme.px(12.0)).align_y(Alignment::Center);
     if tile.current {
-        top = top.push(widgets::state_pill(theme, dict.t("follow.stage.you"), Fs::Xs, tk::OK));
+        line = line.push(widgets::state_pill(theme, dict.t("follow.stage.you"), Fs::Xs, tk::OK));
     }
-
+    line = line.push(counters(theme, dict, tile.summary, alpha));
     let when: Element<'a, Message> = if tile.skipped {
         say(theme, dict.t("follow.stage.skippedNote"), Fs::Xs, tk::MUTED).into()
     } else {
@@ -298,7 +373,7 @@ fn stage_tile<'a>(
                     .on_submit(Message::LevelSave(tile.id.clone()))
                     .size(theme.fs(Fs::Xs))
                     .padding(Padding::from([theme.px(1.0), theme.px(6.0)]))
-                    .width(Length::Fixed(theme.px(46.0)));
+                    .width(Length::Fixed(theme.px(40.0)));
                 row![say(theme, dict.t("follow.stage.levelLabel"), Fs::Xs, tk::COPPER_2), field]
                     .spacing(theme.px(6.0))
                     .align_y(Alignment::Center)
@@ -306,21 +381,16 @@ fn stage_tile<'a>(
             }
         }
     };
+    line = line.push(container(when).width(Length::Fixed(theme.px(78.0))).align_x(iced::alignment::Horizontal::Right));
     // A última etapa seguida não pode ser pulada (sempre sobra uma).
     let can_skip = tile.skipped || kept > 1;
     let skip_label = if tile.skipped { dict.t("follow.unskip") } else { dict.t("follow.skip") };
-    let skip = tiny(theme, skip_label, can_skip.then(|| Message::Skip(tile.id.clone(), !tile.skipped)), tile.skipped);
-    let middle = row![container(when).width(Length::Fill).clip(true), skip].spacing(theme.px(6.0)).align_y(Alignment::Center);
-
-    let body = column![top, middle, counters(theme, dict, tile.summary, alpha)]
-        .spacing(theme.px(4.0))
-        .height(Length::Fill);
+    line = line.push(tiny(theme, skip_label, can_skip.then(|| Message::Skip(tile.id.clone(), !tile.skipped)), tile.skipped));
     let (current, skipped) = (tile.current, tile.skipped);
-    // Altura fixa: todo bloco igual, com ou sem campo de nível, com o resumo curto ou longo.
-    button(body)
+    button(container(line).height(Length::Fill).center_y(Length::Fill))
         .width(Length::Fill)
-        .height(Length::Fixed(theme.px(TILE_TALL)))
-        .padding(Padding { top: theme.px(10.0), right: theme.px(10.0), bottom: theme.px(10.0), left: theme.px(12.0) })
+        .height(Length::Fixed(theme.px(STAGE_ROW)))
+        .padding(Padding::from([0.0, theme.px(12.0)]))
         .on_press(Message::Pick(tile.id.clone()))
         .style(move |_, status| tile_skin(Touch::of(status), current, selected, skipped))
         .into()
@@ -355,33 +425,96 @@ fn tile_skin(touch: Touch, current: bool, selected: bool, skipped: bool) -> butt
     }
 }
 
-// ───────────────────────── a etapa escolhida ─────────────────────────
+// ───────────────────────── os painéis ─────────────────────────
 
-/// O nome da etapa, uma vez só e grande, com o que ela tem: as caixas embaixo não repetem o nome.
-pub(super) fn picked_head<'a>(theme: Theme, dict: Dictionary, title: &str, detail: &Detail) -> Element<'a, Message> {
-    let mut facts = Vec::new();
-    if !detail.groups.is_empty() {
-        facts.push(count(dict, "follow.sum.skills", detail.skills));
-        facts.push(count(dict, "follow.sum.supports", detail.supports));
+/// Um painel das Etapas. Na janela larga ele ocupa a altura que houver e o corpo rola por dentro; na estreita, fica do
+/// tamanho do conteúdo, e quem rola é a página.
+fn panel<'a>(theme: Theme, head: Element<'a, Message>, body: Element<'a, Message>, foot: Option<Element<'a, Message>>, fills: bool) -> Element<'a, Message> {
+    if fills {
+        return look::frame(theme, head, look::scroll(theme, body), foot);
     }
-    if !detail.items.is_empty() {
-        facts.push(count(dict, "follow.items.count", detail.items.len()));
+    let head = container(head)
+        .height(Length::Fixed(theme.px(look::HEAD)))
+        .width(Length::Fill)
+        .align_y(iced::alignment::Vertical::Center)
+        .padding(Padding::from([0.0, theme.px(16.0)]));
+    let body = container(body).width(Length::Fill).padding(Padding::from([theme.px(14.0), theme.px(16.0)]));
+    let mut parts = Column::new().push(head).push(widgets::hairline(tk::LINE)).push(body);
+    if let Some(foot) = foot {
+        parts = parts.push(widgets::hairline(tk::LINE)).push(container(foot).width(Length::Fill).padding(Padding::from([theme.px(12.0), theme.px(16.0)])));
     }
-    if let Some(points) = detail.points {
-        facts.push(count(dict, "follow.picked.points", points.total));
+    widgets::panel(parts).padding(0).width(Length::Fill).into()
+}
+
+/// O painel da esquerda: as gemas da etapa, as notas do autor para ela (se houver) e o que se sabe da build.
+pub(super) fn gems_panel<'a>(
+    scene: Scene<'a>,
+    build: &'a FollowBuild,
+    index: usize,
+    detail: &Detail,
+    pane: Pane,
+    open: &HashSet<(String, usize)>,
+    beside: bool,
+) -> Element<'a, Message> {
+    let Scene { theme, dict, pace, .. } = scene;
+    let stage = build.stages.get(index).map_or("", |stage| stage.id.as_str());
+    let total = detail.groups.len();
+    let mut panes = vec![(Pane::Gems, dict.tp("follow.gems.tab", &[("n", &total.to_string())]))];
+    if !detail.notes.trim().is_empty() {
+        panes.push((Pane::Notes, dict.t("follow.notes.stage")));
     }
-    let name = column![
-        label(theme, &dict.t("follow.picked"), tk::COPPER),
-        text(title.to_owned()).font(tk::title_font()).size(theme.fs(Fs::Xl)).line_height(1.2).color(tk::TITLE),
-    ]
-    .spacing(theme.px(2.0));
-    let facts = say(theme, facts.join(" · "), Fs::Md, tk::MUTED);
-    let line: Element<'a, Message> = if main_width(theme) >= theme.px(900.0) {
-        row![container(name).width(Length::Fill), facts].spacing(theme.px(20.0)).align_y(Alignment::End).into()
-    } else {
-        column![name, facts].spacing(theme.px(4.0)).into()
+    panes.push((Pane::About, dict.t("follow.notes.build")));
+    // A etapa sem notas volta às gemas.
+    let at = panes.iter().position(|(one, _)| *one == pane).unwrap_or(0);
+    let shown = panes[at].0;
+    let tabs = look::column_tabs(theme, pace, panes.into_iter().map(|(pane, label)| (label, Message::Pane(pane))).collect(), at);
+    let mut head = row![container(tabs).width(Length::Fill).clip(true)].spacing(theme.px(12.0)).align_y(Alignment::Center);
+    if shown == Pane::Gems && total > 0 {
+        let sum = format!("{} · {}", count(dict, "follow.sum.skills", detail.skills), count(dict, "follow.sum.supports", detail.supports));
+        let all_open = (0..total).all(|index| open.contains(&(stage.to_owned(), index)));
+        let toggle = if all_open { dict.t("follow.gems.closeAll") } else { dict.t("follow.gems.openAll") };
+        head = head
+            .push(say(theme, sum, Fs::Sm, tk::MUTED).wrapping(text::Wrapping::None))
+            .push(low_btn(theme, low_text(theme, toggle), Some(Message::Groups(stage.to_owned(), total))));
+    }
+    let body = match shown {
+        Pane::Gems => gems(theme, dict, stage, detail, open, gems_width(theme, beside) - theme.px(BODY_PAD) - 2.0),
+        Pane::Notes => notes(theme, &detail.notes, dict.t("follow.notes.by")),
+        Pane::About => about(scene, build),
     };
-    column![line, widgets::hairline(tk::LINE)].spacing(theme.px(10.0)).into()
+    panel(theme, head.into(), body, None, beside)
+}
+
+/// O "Sobre a build": de onde ela veio, com a página, e as notas da build inteira.
+fn about<'a>(scene: Scene<'a>, build: &'a FollowBuild) -> Element<'a, Message> {
+    let Scene { theme, dict, config, .. } = scene;
+    let date = gde_platform::local_time::local(build.imported_at as i64).short(config.ui.lang);
+    let from = dict.tp("follow.head.imported", &[("src", &dict.t(source_key(build))), ("date", &date)]);
+    let mut line = Row::new().spacing(theme.px(16.0)).align_y(Alignment::Center).push(say(theme, from, Fs::Md, tk::MUTED));
+    if build.source.url.starts_with("https://") {
+        line = line.push(widgets::accent_link(theme, dict.t("follow.openSource"), Message::Source(build.source.url.clone())));
+    }
+    let body = if build.notes.trim().is_empty() {
+        say(theme, dict.t("follow.notes.none"), Fs::Md, tk::MUTED).into()
+    } else {
+        notes(theme, &build.notes, dict.t("follow.notes.whole"))
+    };
+    column![line.wrap().vertical_spacing(theme.px(4.0)), body].spacing(theme.px(14.0)).into()
+}
+
+/// As notas: um parágrafo por bloco de linhas, com o que elas são no fim. Na largura de leitura, não na do painel.
+fn notes<'a>(theme: Theme, body: &str, by: String) -> Element<'a, Message> {
+    let mut column = Column::new().spacing(theme.px(12.0)).max_width(theme.px(700.0));
+    let mut paragraph: Vec<&str> = Vec::new();
+    for line in body.lines().chain([""]) {
+        if !line.trim().is_empty() {
+            paragraph.push(line.trim_end());
+        } else if !paragraph.is_empty() {
+            column = column.push(say(theme, paragraph.join("\n"), Fs::Md, tk::TEXT_2));
+            paragraph.clear();
+        }
+    }
+    column.push(say(theme, by, Fs::Sm, tk::MUTED)).into()
 }
 
 // ───────────────────────── as gemas ─────────────────────────
@@ -399,31 +532,15 @@ fn gem_pic<'a>(theme: Theme, gem: &CardGem, side: f32) -> Element<'a, Message> {
         .into()
 }
 
-/// As gemas da etapa: os grupos em grade, cada um fechado na habilidade (clique abre os suportes), e o "Abrir todos".
-/// `open` são os grupos abertos (a etapa e a posição do grupo); `width` é a largura da caixa.
-pub(super) fn gems<'a>(
-    theme: Theme,
-    dict: Dictionary,
-    stage: &str,
-    detail: &Detail,
-    open: &HashSet<(String, usize)>,
-    width: f32,
-) -> Element<'a, Message> {
-    let total = detail.groups.len();
-    let all_open = (0..total).all(|index| open.contains(&(stage.to_owned(), index)));
-    let toggle = if all_open { dict.t("follow.gems.closeAll") } else { dict.t("follow.gems.openAll") };
-    let head = row![
-        label(theme, &dict.t("follow.gems"), tk::COPPER_2).width(Length::Fill),
-        say(theme, dict.tp("follow.groups", &[("n", &total.to_string())]), Fs::Sm, tk::MUTED).wrapping(text::Wrapping::None),
-        tiny(theme, toggle, Some(Message::Groups(stage.to_owned(), total)), all_open),
-    ]
-    .spacing(theme.px(12.0))
-    .align_y(Alignment::Center);
-
-    let gap = theme.px(10.0);
-    let inner = width - theme.px(PAD * 2.0) - 2.0;
-    let cols = (((inner + gap) / (theme.px(GROUP_MIN) + gap)).floor() as usize).clamp(1, 4);
-    let col_width = (inner - gap * (cols as f32 - 1.0)) / cols as f32;
+/// As gemas da etapa: os grupos em grade, cada um fechado na habilidade (clique abre os suportes), e as que saem.
+/// `open` são os grupos abertos (a etapa e a posição do grupo); `width` é a largura da grade.
+fn gems<'a>(theme: Theme, dict: Dictionary, stage: &str, detail: &Detail, open: &HashSet<(String, usize)>, width: f32) -> Element<'a, Message> {
+    if detail.groups.is_empty() && detail.removed.is_empty() {
+        return say(theme, dict.t(if detail.is_empty() { "follow.stageEmpty" } else { "follow.gems.none" }), Fs::Md, tk::MUTED).into();
+    }
+    let gap = theme.px(8.0);
+    let cols = (((width + gap) / (theme.px(GROUP_MIN) + gap)).floor() as usize).clamp(1, 4);
+    let col_width = (width - gap * (cols as f32 - 1.0)) / cols as f32;
     let mut grid = Column::new().spacing(gap);
     let groups: Vec<(usize, &CardGroup)> = detail.groups.iter().enumerate().collect();
     for chunk in groups.chunks(cols) {
@@ -437,12 +554,12 @@ pub(super) fn gems<'a>(
         }
         grid = grid.push(line);
     }
-
-    let mut body = Column::new().spacing(theme.px(12.0)).push(head).push(grid);
+    let mut body = Column::new().spacing(theme.px(12.0)).push(grid);
     if !detail.removed.is_empty() {
-        body = body.push(
-            row![say(theme, dict.t("follow.gems.out"), Fs::Sm, tk::DANGER), say(theme, detail.removed.join(", "), Fs::Sm, tk::TEXT_2)]
-                .spacing(theme.px(6.0))
+        body = body.push(widgets::hairline(tk::LINE)).push(
+            row![look::caption(theme, &dict.t("follow.gems.out"), tk::MUTED), say(theme, detail.removed.join(", "), Fs::Sm, tk::TEXT_2)]
+                .spacing(theme.px(10.0))
+                .align_y(Alignment::Center)
                 .wrap(),
         );
     }
@@ -453,7 +570,7 @@ pub(super) fn gems<'a>(
                 .align_y(Alignment::Center),
         );
     }
-    panel_box(theme, body)
+    body.into()
 }
 
 fn gem_group<'a>(theme: Theme, dict: Dictionary, stage: &str, index: usize, group: &CardGroup, is_open: bool, width: f32) -> Element<'a, Message> {
@@ -542,15 +659,18 @@ fn gem_group<'a>(theme: Theme, dict: Dictionary, stage: &str, index: usize, grou
 // ───────────────────────── o equipamento ─────────────────────────
 
 /// As colunas do boneco, de cima para baixo: o slot (ou um vão) e quantas linhas ele ocupa. O arranjo do inventário do
-/// jogo: a arma à esquerda e a mão 2 à direita, o elmo, o peito e o cinto no meio, os anéis dos lados do peito, o
-/// amuleto ao lado do elmo, as luvas e as botas embaixo.
+/// jogo: a arma à esquerda e a mão 2 à direita, o elmo e o peito no meio, os anéis dos lados do peito, o amuleto ao lado
+/// do elmo. As luvas, o cinto e as botas vão na linha de baixo ([`DOLL_FEET`]).
 const DOLL: [&[(Option<&str>, u8)]; 5] = [
-    &[(Some("weapon"), 3), (Some("gloves"), 1)],
-    &[(None, 1), (Some("ring1"), 1), (None, 2)],
-    &[(Some("helmet"), 1), (Some("body"), 2), (Some("belt"), 1)],
-    &[(Some("amulet"), 1), (Some("ring2"), 1), (None, 2)],
-    &[(Some("offhand"), 3), (Some("boots"), 1)],
+    &[(Some("weapon"), 3)],
+    &[(None, 1), (Some("ring1"), 1), (None, 1)],
+    &[(Some("helmet"), 1), (Some("body"), 2)],
+    &[(Some("amulet"), 1), (Some("ring2"), 1), (None, 1)],
+    &[(Some("offhand"), 3)],
 ];
+
+/// A última linha do boneco: o slot e quantas colunas ele ocupa.
+const DOLL_FEET: [(&str, u16); 3] = [("gloves", 2), ("belt", 1), ("boots", 2)];
 
 /// A fileira dos frascos e patuás, embaixo do boneco.
 const BELT_ROW: [&str; 5] = ["flask1", "flask2", "charm1", "charm2", "charm3"];
@@ -569,8 +689,64 @@ fn slot_label(config: &AppConfig, slot: &str) -> String {
     slot_name(&slot_pob_name(slot), config.ui.game_names)
 }
 
-pub(super) fn doll<'a>(scene: Scene<'a>, detail: &Detail, picked: Option<&str>) -> Element<'a, Message> {
+/// O item que o painel abre: o que o jogador clicou; senão, o primeiro que troca na etapa, ou o primeiro que houver.
+pub(super) fn open_item<'d>(detail: &'d Detail, picked: Option<&str>) -> Option<&'d DollItem> {
+    picked
+        .and_then(|slot| detail.items.iter().find(|one| one.item.slot == slot))
+        .or_else(|| detail.items.iter().find(|one| one.is_new))
+        .or_else(|| detail.items.first())
+}
+
+/// O slot nas contas do PoB2, pelo nome dele: os frascos e patuás ficam de fora.
+pub(super) fn calc_slot(slot: &str) -> Option<String> {
+    let name = slot_pob_name(slot);
+    SLOTS.contains(&name.as_str()).then_some(name)
+}
+
+/// O painel do equipamento: o boneco, os pontos passivos, o item aberto e, no pé, o que fazer com o slot dele.
+pub(super) fn kit_panel<'a>(scene: Scene<'a>, detail: &Detail, picked: Option<&str>, beside: bool) -> Element<'a, Message> {
     let Scene { theme, dict, config, data, .. } = scene;
+    let open = open_item(detail, picked);
+    let mut head = row![look::column_title(theme, &dict.t("follow.items.box")), Space::new().width(Length::Fill)]
+        .spacing(theme.px(10.0))
+        .align_y(Alignment::Center);
+    if detail.items_new > 0 {
+        head = head.push(look::dot(theme, tk::COPPER_2)).push(say(theme, count(dict, "follow.items.new", detail.items_new), Fs::Sm, tk::MUTED).wrapping(text::Wrapping::None));
+    }
+    let mut body = Column::new().spacing(theme.px(10.0)).push(doll(scene, detail, open.map(|one| one.item.slot.as_str())));
+    if let Some(points) = detail.points {
+        body = body.push(point_line(theme, dict, points));
+    }
+    let Some(one) = open else { return panel(theme, head.into(), body.into(), None, beside) };
+    body = body.push(item_detail(theme, dict, config, data, one));
+    let foot: Element<'a, Message> = match calc_slot(&one.item.slot) {
+        Some(slot) => {
+            let label = dict.tp("follow.items.upgrade", &[("slot", &slot_label(config, &one.item.slot))]);
+            column![
+                widgets::wide_btn(theme, Icon::Search, label, Some(Message::Upgrade(slot.clone())), true),
+                container(widgets::accent_link(theme, dict.t("follow.items.test"), Message::TestHere(slot))).width(Length::Fill).center_x(Length::Fill),
+            ]
+            .spacing(theme.px(8.0))
+            .into()
+        }
+        None => say(theme, dict.t("follow.items.noCalc"), Fs::Sm, tk::MUTED).into(),
+    };
+    panel(theme, head.into(), body.into(), Some(foot), beside)
+}
+
+/// Os pontos passivos numa linha: os que entram e o total (no lugar da árvore desenhada do `upstream`, que fica para
+/// depois).
+pub(super) fn point_line<'a>(theme: Theme, dict: Dictionary, points: CardPoints) -> Element<'a, Message> {
+    let line = if points.first || points.added == 0 {
+        count(dict, "follow.points.all", points.total)
+    } else {
+        format!("{} · {}", count(dict, "follow.points.plus", points.added), count(dict, "follow.tree.total", points.total))
+    };
+    say(theme, line, Fs::Sm, tk::MUTED).into()
+}
+
+fn doll<'a>(scene: Scene<'a>, detail: &Detail, picked: Option<&str>) -> Element<'a, Message> {
+    let Scene { theme, config, data, .. } = scene;
     let gap = theme.px(6.0);
     let unit = theme.px(DOLL_ROW);
     let find = |slot: &str| detail.items.iter().find(|one| one.item.slot == slot);
@@ -592,38 +768,28 @@ pub(super) fn doll<'a>(scene: Scene<'a>, detail: &Detail, picked: Option<&str>) 
         }
         grid = grid.push(cells);
     }
-    let extra = (detail.items_new > 0).then(|| count(dict, "follow.items.new", detail.items_new));
-    let mut body = Column::new().spacing(theme.px(12.0)).push(box_head(theme, dict.t("follow.items.box"), extra)).push(grid);
+    let feet = DOLL_FEET.into_iter().fold(Row::new().spacing(gap), |line, (slot, span)| line.push(container(cell(slot, unit)).width(Length::FillPortion(span))));
+    let mut body = Column::new().spacing(gap).push(grid).push(feet);
 
     // Os frascos e patuás numa fileira (com os vazios, para o lugar de cada um ficar sempre o mesmo); o que não tem
     // lugar no boneco nem na fileira vai depois.
-    let in_grid = |slot: &str| DOLL.iter().any(|column| column.iter().any(|(s, _)| *s == Some(slot))) || BELT_ROW.contains(&slot);
-    let belt = detail.items.iter().any(|one| BELT_ROW.contains(&one.item.slot.as_str()));
+    let in_grid = |slot: &str| {
+        DOLL.iter().any(|column| column.iter().any(|(s, _)| *s == Some(slot))) || DOLL_FEET.iter().any(|(s, _)| *s == slot) || BELT_ROW.contains(&slot)
+    };
+    if detail.items.iter().any(|one| BELT_ROW.contains(&one.item.slot.as_str())) {
+        let tall = theme.px(BELT_TALL);
+        body = body.push(BELT_ROW.into_iter().fold(Row::new().spacing(gap), |line, slot| line.push(container(cell(slot, tall)).width(Length::FillPortion(1)))));
+    }
     let others: Vec<&DollItem> = detail.items.iter().filter(|one| !in_grid(&one.item.slot)).collect();
-    if belt || !others.is_empty() {
-        body = body.push(label(theme, &dict.t("follow.items.charms"), tk::COPPER));
-    }
-    if belt {
-        let mut line = Row::new().spacing(gap);
-        for slot in BELT_ROW {
-            line = line.push(container(cell(slot, unit)).width(Length::FillPortion(1)));
-        }
-        body = body.push(line);
-    }
     if !others.is_empty() {
         let mut line = Row::new().spacing(gap);
         for one in others {
             let picked_here = picked == Some(one.item.slot.as_str());
-            line = line.push(container(slot_cell(theme, data, one, picked_here, unit)).width(Length::Fixed(theme.px(72.0))));
+            line = line.push(container(slot_cell(theme, data, one, picked_here, unit)).width(Length::Fixed(theme.px(66.0))));
         }
         body = body.push(line.wrap().vertical_spacing(gap));
     }
-    let open = picked.and_then(|slot| detail.items.iter().find(|one| one.item.slot == slot));
-    body = body.push(match open {
-        Some(one) => item_detail(theme, dict, config, data, one),
-        None => say(theme, dict.t("follow.items.hint"), Fs::Sm, tk::MUTED).into(),
-    });
-    panel_box(theme, body)
+    body.into()
 }
 
 /// A figura do item pelo nome (o único) ou pela base, como na aba PoB2.
@@ -649,10 +815,13 @@ fn slot_cell<'a>(theme: Theme, data: &GameData, one: &DollItem, picked: bool, he
         }
     };
     let is_new = one.is_new;
-    button(container(face).width(Length::Fill).height(Length::Fill).align_x(iced::alignment::Horizontal::Center).align_y(iced::alignment::Vertical::Center))
+    let face = container(face).width(Length::Fill).height(Length::Fill).align_x(iced::alignment::Horizontal::Center).align_y(iced::alignment::Vertical::Center);
+    // O que troca na etapa leva o ponto da legenda, no canto.
+    let dot = is_new.then(|| container(look::dot(theme, tk::COPPER_2)).width(Length::Fill).align_x(iced::alignment::Horizontal::Right));
+    button(iced::widget::stack![face].push(dot))
         .width(Length::Fill)
         .height(Length::Fixed(height))
-        .padding(theme.px(5.0))
+        .padding(theme.px(4.0))
         .on_press(Message::Slot(item.slot.clone()))
         .style(move |_, status| {
             let touch = Touch::of(status);
@@ -696,7 +865,7 @@ fn empty_cell<'a>(theme: Theme, label: String, height: f32) -> Element<'a, Messa
 fn item_detail<'a>(theme: Theme, dict: Dictionary, config: &AppConfig, data: &GameData, one: &DollItem) -> Element<'a, Message> {
     let item = &one.item;
     let name = if item.name.is_empty() { item.base.clone() } else { item.name.clone() };
-    let side = theme.px(48.0);
+    let side = theme.px(42.0);
     let picture = container(match item_picture(data, one) {
         Some(handle) => Element::from(image(handle).width(Length::Fill).height(Length::Fill)),
         None => widgets::glyph(theme, slot_icon(&item.slot), theme.px(22.0), tk::MUTED),
@@ -752,178 +921,6 @@ fn item_detail<'a>(theme: Theme, dict: Dictionary, config: &AppConfig, data: &Ga
         .style(|_| container::Style {
             background: Some(Background::Color(tk::BG_2)),
             border: Border { color: tk::LINE_2, width: 1.0, radius: tk::RADIUS_SM.into() },
-            ..Default::default()
-        })
-        .into()
-}
-
-// ───────────────────────── os pontos e as notas ─────────────────────────
-
-/// Os pontos de passiva da etapa (no lugar da árvore desenhada do `upstream`, que fica para depois).
-pub(super) fn points<'a>(theme: Theme, dict: Dictionary, points: CardPoints) -> Element<'a, Message> {
-    let (big, about) = if points.first {
-        (points.total.to_string(), count(dict, "follow.tree.points", points.total))
-    } else {
-        (format!("+{}", points.added), count(dict, "follow.tree.added", points.added))
-    };
-    let mut words = Column::new().spacing(theme.px(2.0)).width(Length::Fill).push(label(theme, &dict.t("follow.tree"), tk::COPPER)).push(say(theme, about, Fs::Md, tk::TEXT_2));
-    if !points.first {
-        words = words.push(say(theme, count(dict, "follow.tree.total", points.total), Fs::Sm, tk::MUTED));
-    }
-    container(
-        row![text(big).font(tk::title_font()).size(theme.fs(Fs::X2l)).color(tk::COPPER_2).wrapping(text::Wrapping::None), words]
-            .spacing(theme.px(14.0))
-            .align_y(Alignment::Center),
-    )
-    .width(Length::Fill)
-    .padding(Padding::from([theme.px(14.0), theme.px(PAD)]))
-    .style(|_| container::Style {
-        background: Some(tk::vertical(tk::PANEL_2, tk::PANEL)),
-        border: Border { color: tk::LINE, width: 1.0, radius: tk::RADIUS.into() },
-        ..Default::default()
-    })
-    .into()
-}
-
-/// As notas: um bloco por parágrafo.
-pub(super) fn notes<'a>(theme: Theme, title: String, body: String) -> Element<'a, Message> {
-    let mut column = Column::new().spacing(theme.px(8.0)).push(box_head(theme, title, None));
-    let mut paragraph = Vec::new();
-    let mut blocks = Vec::new();
-    for line in body.lines() {
-        if line.trim().is_empty() {
-            if !paragraph.is_empty() {
-                blocks.push(paragraph.join("\n"));
-                paragraph.clear();
-            }
-        } else {
-            paragraph.push(line.trim_end());
-        }
-    }
-    if !paragraph.is_empty() {
-        blocks.push(paragraph.join("\n"));
-    }
-    for block in blocks {
-        column = column.push(
-            container(say(theme, block, Fs::Md, tk::TEXT_2))
-                .width(Length::Fill)
-                .padding(Padding::from([theme.px(8.0), theme.px(12.0)]))
-                .style(|_| container::Style {
-                    background: Some(Background::Color(tk::BG_2)),
-                    border: Border { color: tk::LINE, width: 1.0, radius: tk::RADIUS_SM.into() },
-                    ..Default::default()
-                }),
-        );
-    }
-    panel_box(theme, column)
-}
-
-// ───────────────────────── como seguir e o card ─────────────────────────
-
-/// O que fazer num passo do "Como seguir uma build". O primeiro cita o "Seguir" da aba Builds só com ela no cabeçalho.
-pub(super) fn step_text(dict: Dictionary, step: usize, key: &str, catalog: bool) -> String {
-    let id = if step == 1 && !catalog { "follow.how.s1.noCatalog".to_owned() } else { format!("follow.how.s{step}.d") };
-    dict.tp(&id, &[("key", key)])
-}
-
-/// Um passo do "Como seguir uma build": o número no selo, o nome e o que fazer.
-fn step<'a>(theme: Theme, dict: Dictionary, step: usize, key: &str, catalog: bool) -> Element<'a, Message> {
-    let number = container(text(step.to_string()).font(tk::title_font()).size(theme.fs(Fs::Sm)).color(tk::FORGE_TEXT))
-        .width(Length::Fixed(theme.px(24.0)))
-        .height(Length::Fixed(theme.px(24.0)))
-        .align_x(iced::alignment::Horizontal::Center)
-        .align_y(iced::alignment::Vertical::Center)
-        .style(|_| container::Style {
-            background: Some(Background::Color(tk::COPPER_DIM)),
-            border: Border { color: tk::COPPER, width: 1.0, radius: 999.0.into() },
-            ..Default::default()
-        });
-    let words = column![
-        say(theme, dict.t(&format!("follow.how.s{step}")), Fs::Md, tk::TEXT),
-        say(theme, step_text(dict, step, key, catalog), Fs::Sm, tk::MUTED),
-    ]
-    .spacing(theme.px(2.0))
-    .width(Length::Fill);
-    row![number, words].spacing(theme.px(10.0)).into()
-}
-
-fn card_key(dict: Dictionary, config: &AppConfig) -> String {
-    let key = config.hotkeys.follow_build.trim();
-    if key.is_empty() { dict.t("follow.how.noKey") } else { key.to_owned() }
-}
-
-/// O "Como seguir uma build" na coluna do lado, sem build seguida.
-pub(super) fn howto<'a>(theme: Theme, dict: Dictionary, config: &AppConfig, catalog: bool) -> Element<'a, Message> {
-    let key = card_key(dict, config);
-    let mut list = Column::new().spacing(theme.px(10.0)).push(box_head(theme, dict.t("follow.how.title"), None));
-    for number in 1..=5 {
-        if number > 1 {
-            list = list.push(widgets::hairline(tk::LINE));
-        }
-        list = list.push(step(theme, dict, number, &key, catalog));
-    }
-    panel_box(theme, list)
-}
-
-/// O "Como seguir uma build" com uma build seguida: uma faixa no fim da página, os passos lado a lado, e o "Seguir
-/// outra build" (abre o "Trocar de build", onde estão o campo e as builds do PoB2).
-pub(super) fn howto_strip<'a>(theme: Theme, dict: Dictionary, config: &AppConfig, catalog: bool) -> Element<'a, Message> {
-    let key = card_key(dict, config);
-    let head = row![
-        label(theme, &dict.t("follow.how.title"), tk::COPPER_2).width(Length::Fill),
-        widgets::accent_link(theme, dict.t("follow.import.other"), Message::Choose),
-    ]
-    .spacing(theme.px(12.0))
-    .align_y(Alignment::Center);
-    let gap = theme.px(SPACE);
-    let inner = main_width(theme) - theme.px(PAD * 2.0) - 2.0;
-    let cols = (((inner + gap) / (theme.px(STEP_MIN) + gap)).floor() as usize).clamp(1, 5);
-    let numbers: Vec<usize> = (1..=5).collect();
-    let mut grid = Column::new().spacing(gap);
-    for chunk in numbers.chunks(cols) {
-        let mut line = Row::new().spacing(gap);
-        for number in chunk {
-            line = line.push(container(step(theme, dict, *number, &key, catalog)).width(Length::FillPortion(1)));
-        }
-        for _ in chunk.len()..cols {
-            line = line.push(Space::new().width(Length::FillPortion(1)));
-        }
-        grid = grid.push(line);
-    }
-    container(column![head, grid].spacing(theme.px(14.0)))
-        .width(Length::Fill)
-        .padding(theme.px(PAD))
-        .style(|_| container::Style {
-            background: Some(Background::Color(tk::BG_2)),
-            border: Border { color: tk::LINE, width: 1.0, radius: tk::RADIUS.into() },
-            ..Default::default()
-        })
-        .into()
-}
-
-/// O card por cima do jogo, no cabeçalho: a tecla, "card no jogo", o "Mostrar o card" (sem o jogo, para ver e arrastar
-/// antes de jogar) e os ajustes.
-pub(super) fn card_inline<'a>(scene: Scene<'a>) -> Element<'a, Message> {
-    let Scene { theme, dict, config, desk, .. } = scene;
-    let key = config.hotkeys.follow_build.trim();
-    let mut line = Row::new().spacing(theme.px(10.0)).align_y(Alignment::Center);
-    if !config.follow.enabled {
-        line = line.push(say(theme, dict.t("follow.off.settings"), Fs::Sm, tk::WARN));
-    } else if key.is_empty() {
-        line = line.push(say(theme, dict.t("follow.noKey"), Fs::Sm, tk::MUTED));
-    } else {
-        let label = if desk.open { dict.t("follow.card.hide") } else { dict.t("follow.card.show") };
-        line = line
-            .push(widgets::keycap(theme, key.to_owned(), Fs::Sm, false))
-            .push(say(theme, dict.t("follow.card.inline"), Fs::Sm, tk::MUTED).wrapping(text::Wrapping::None))
-            .push(tiny(theme, label, Some(Message::ShowCard), desk.open));
-    }
-    line = line.push(widgets::accent_link(theme, dict.t("set.gear"), Message::Settings));
-    container(line)
-        .padding(Padding::from([theme.px(6.0), theme.px(12.0)]))
-        .style(|_| container::Style {
-            background: Some(Background::Color(tk::BG_2)),
-            border: Border { color: tk::LINE, width: 1.0, radius: tk::RADIUS_SM.into() },
             ..Default::default()
         })
         .into()

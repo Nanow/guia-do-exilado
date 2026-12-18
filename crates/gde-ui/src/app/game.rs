@@ -273,6 +273,7 @@ impl App {
             Effect::Upgrade { text, class } => {
                 self.comparator.card.close();
                 self.tab = Tab::Pob;
+                self.mine.close_popovers();
                 self.pob.ensure_scanned(&self.config);
                 self.pob.upgrade_item(text, &class);
                 self.log.line("comparador: busca de upgrade pedida pelo popup");

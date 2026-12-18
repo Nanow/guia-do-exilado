@@ -1060,32 +1060,40 @@ pub fn subtabs<'a, M: Clone + 'a>(
     selected: Option<usize>,
 ) -> Element<'a, M> {
     let items = options.into_iter().enumerate().fold(Row::new().spacing(theme.px(28.0)), |items, (i, (label, message))| {
-        let active = selected == Some(i);
-        items.push(
-            button(
-                text(label)
-                    .font(tk::body_font())
-                    .size(theme.fs(Fs::Md))
-                    .height(Length::Fill)
-                    .align_y(iced::alignment::Vertical::Center),
-            )
-            .height(Length::Fixed(theme.px(44.0)))
-            .padding(0)
-            .on_press(message)
-            .style(move |_, status| button::Style {
-                background: None,
-                text_color: if active {
-                    tk::TITLE
-                } else if Touch::of(status).lit() {
-                    tk::EMBER
-                } else {
-                    tk::TEXT_2
-                },
-                ..Default::default()
-            }),
-        )
+        items.push(subtab(theme, label, None, selected == Some(i), Some(message)))
     });
     motion::marker(pace, Look::Line, selected, items).into()
+}
+
+/// Uma subaba sozinha, para a fila que tem mais do que nomes (a da Minha build, com o grupo do PoB2): o fio é de quem
+/// monta a fila. `mark` vai depois do nome (o ponto do Comparar); sem mensagem, ela fica apagada.
+pub fn subtab<'a, M: Clone + 'a>(
+    theme: Theme,
+    label: String,
+    mark: Option<Element<'a, M>>,
+    active: bool,
+    message: Option<M>,
+) -> Element<'a, M> {
+    let name = text(label)
+        .font(tk::body_font())
+        .size(theme.fs(Fs::Md))
+        .height(Length::Fill)
+        .align_y(iced::alignment::Vertical::Center);
+    button(row![name].push(mark).spacing(theme.px(7.0)).align_y(iced::Alignment::Center))
+        .height(Length::Fixed(theme.px(44.0)))
+        .padding(0)
+        .on_press_maybe(message)
+        .style(move |_, status| button::Style {
+            background: None,
+            text_color: match Touch::of(status) {
+                _ if active => tk::TITLE,
+                Touch::Off => tk::faded(tk::MUTED),
+                touch if touch.lit() => tk::EMBER,
+                _ => tk::TEXT_2,
+            },
+            ..Default::default()
+        })
+        .into()
 }
 
 /// A altura da fila das [`subtabs`], em pixels do desenho.

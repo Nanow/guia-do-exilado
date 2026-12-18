@@ -137,7 +137,9 @@ pub enum Tab {
     Builds,
     /// A bancada de craft: até 02/12/2026 morava nas Ferramentas, como "Craft (BETA)".
     Craft,
-    /// O comparador com o Path of Building 2 (Fase C4): até a C2 morava nas Ferramentas, como "PoB2 (Alpha)".
+    /// As subabas do PoB2 (o Comparar e a Buscar upgrade) da "Minha build": aba própria no cabeçalho da C4 até 18/12/2026,
+    /// quando foi para dentro dela. Continua sendo um lugar do app (o atalho, o popup e as Configurações levam até ele);
+    /// no cabeçalho, quem acende é a Minha build ([`Tab::header`]).
     Pob,
     Economy,
     Tools,
@@ -147,9 +149,8 @@ pub enum Tab {
 
 impl Tab {
     /// As abas que aparecem no cabeçalho. Guias e Builds estão em [`Tab::HIDDEN`]. A Regex saiu em 10/12/2026, para
-    /// dentro das Ferramentas.
-    pub const NAV: [Self; 7] =
-        [Self::Campaign, Self::Maps, Self::MyBuild, Self::Craft, Self::Pob, Self::Economy, Self::Tools];
+    /// dentro das Ferramentas, e o PoB2 em 18/12/2026, para dentro da Minha build.
+    pub const NAV: [Self; 6] = [Self::Campaign, Self::Maps, Self::MyBuild, Self::Craft, Self::Economy, Self::Tools];
 
     /// Abas ocultas a pedido do autor: saem do cabeçalho, mas o código, os dados e o que o jogador guardou (favoritos,
     /// guias lidos) ficam. Guias saiu em 02/12/2026; Builds saiu junto, voltou em 10/12/2026 e saiu de novo em
@@ -160,6 +161,14 @@ impl Tab {
     /// A aba Builds está no cabeçalho? Sem ela, a Minha build não leva ao catálogo nem o cita no "Como seguir".
     pub fn catalog_shown() -> bool {
         Self::NAV.contains(&Self::Builds)
+    }
+
+    /// A aba do cabeçalho em que esta tela mora.
+    pub const fn header(self) -> Self {
+        match self {
+            Self::Pob => Self::MyBuild,
+            tab => tab,
+        }
     }
 
     pub fn label_key(self) -> &'static str {

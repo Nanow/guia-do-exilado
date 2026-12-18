@@ -265,10 +265,10 @@ instalado (oficial 0.23.1, builds no OneDrive). Para testar no jogo, o `debug.lo
 
 ## 9. Comparador e busca de upgrades com o PoB2 (Fase C6, a partir de 05/12/2026)
 
-Nada da aba PoB2 foi usado dentro do jogo: o card, o popup e a subaba foram conferidos em captura, e a busca de upgrades
+Nada do comparador foi usado dentro do jogo: o card, o popup e a subaba foram conferidos em captura, e a busca de upgrades
 com o site de verdade pelo exemplo `buscar_upgrade` (um capacete e um anel, sem 429), sem a janela do app.
 
-Antes de começar: na aba **PoB2 → Comparar**, escolher a build (o PoB2 do Flathub é achado sozinho). Escolher a tecla em
+Antes de começar: em **Minha build → Trocar de build**, escolher a build (o PoB2 do Flathub é achado sozinho). Escolher a tecla em
 **Configurações → Atalhos → Comparar no PoB2** (vem sem tecla). No modo atalho do sistema, registrar também no COSMIC:
 `python3 -I scripts/atalhos-cosmic.py pobCompare=F11` (ou outra tecla livre).
 

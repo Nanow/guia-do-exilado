@@ -27,3 +27,12 @@ pub mod widgets;
 
 pub use app::run;
 pub use theme::Theme;
+
+/// Só nos testes: os dados do jogo lidos uma vez por bateria. As mesas de teste abriam os arquivos de novo a cada teste (a
+/// do app, duas vezes). Quem precisa ficar com eles faz o `clone`.
+#[cfg(test)]
+pub(crate) fn game_data_once() -> &'static gde_core::GameData {
+    static DADOS: std::sync::LazyLock<gde_core::GameData> =
+        std::sync::LazyLock::new(|| gde_core::GameData::load().expect("os dados embutidos abrem"));
+    &DADOS
+}

@@ -1117,7 +1117,7 @@ mod testes {
     }
 
     fn plano(slug: &str, base: &str, alvos: &[(&str, Option<u32>)], off: &[&str]) -> Plan {
-        let data = craft::class_data_once(slug);
+        let data = craft::class_data_once(slug).clone();
         let item = bench::fresh(&data, base, 82);
         let targets = alvos.iter().map(|(fam, tier)| Target::new(tipo(&data, fam), *tier)).collect();
         Plan::new(data, item, targets, PriceBook::default()).with_off(off.iter().copied())
@@ -1245,7 +1245,7 @@ mod testes {
     /// O item colado já raro: a receita continua dele sem tirar o que já serve, e o que já está no item vem marcado.
     #[test]
     fn o_item_colado_continua_sem_perder_o_que_serve() {
-        let data = craft::class_data_once("Rings");
+        let data = craft::class_data_once("Rings").clone();
         let mut bench = Bench::with(data.clone(), 82);
         bench.pick_base("Ruby Ring");
         let mut rng = Rng::new(5);

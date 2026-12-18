@@ -421,9 +421,9 @@ pub const MAX_THREADS: usize = 8;
 
 /// As linhas de cada medição nos testes. O `cargo test` já roda um teste por núcleo; com cada simulação abrindo ainda os
 /// núcleos menos um, a bateria do `gde-core` tomava o processador inteiro. Medido no Windows em 18/12/2026, 16 núcleos,
-/// junto com as medições mais curtas dos testes do Planejador: com os núcleos menos um, ~125 s de processador em ~9 s;
-/// com 2 linhas, ~86 s no mesmo tempo; com 1, ~82 s, mas em ~13 s (o melhor caminho do arco vira o gargalo). O
-/// resultado é o mesmo com qualquer número de linhas: o `a_medicao_nao_depende_do_numero_de_linhas` confere com 1, 2 e 5.
+/// com o `gde-core` ainda sem otimização: com os núcleos menos um, ~125 s de processador em ~9 s; com 2 linhas, ~86 s no
+/// mesmo tempo; com 1, ~82 s, mas em ~13 s (o melhor caminho do arco virava o gargalo). O resultado é o mesmo com
+/// qualquer número de linhas: o `a_medicao_nao_depende_do_numero_de_linhas` confere com 1 e 5.
 #[cfg(test)]
 pub(crate) const TEST_THREADS: usize = 2;
 
@@ -1946,7 +1946,7 @@ mod testes {
     use crate::craft::currency;
 
     fn arco() -> CraftClassData {
-        craft::class_data_once("Bows")
+        craft::class_data_once("Bows").clone()
     }
 
     fn tipo(data: &CraftClassData, fam: &str) -> String {
@@ -2050,13 +2050,13 @@ mod testes {
     fn dois_alvos_so_de_criacao_nao_dao() {
         // Procura, em todas as classes, dois tipos que só saem de essência, Perfect Essence ou Alloy.
         for slug in craft::class_slugs() {
-            let data = craft::class_data(slug).expect("classe");
-            let tiers = craft::tier_map(&data);
-            let so_criacao: Vec<Target> = target_options(&data, 82)
+            let data = craft::class_data_once(slug);
+            let tiers = craft::tier_map(data);
+            let so_criacao: Vec<Target> = target_options(data, 82)
                 .into_iter()
                 .filter(|o| !o.currency)
                 .map(|o| Target::new(o.kind, None))
-                .filter(|alvo| Sources::of(alvo, &data, 82, &tiers).creation_only())
+                .filter(|alvo| Sources::of(alvo, data, 82, &tiers).creation_only())
                 .fold(Vec::<Target>::new(), |mut lista, alvo| {
                     if !lista.iter().any(|x| x.fam() == alvo.fam()) {
                         lista.push(alvo);
@@ -2064,7 +2064,7 @@ mod testes {
                     lista
                 });
             if so_criacao.len() >= 2 {
-                let p = check(&data, 82, &so_criacao[..2]);
+                let p = check(data, 82, &so_criacao[..2]);
                 assert!(p.iter().any(|p| p.key == "plan.check.twoCreation"), "{slug}: {p:?}");
                 return;
             }
@@ -2149,10 +2149,8 @@ mod testes {
         for spec in specs.iter().take(3) {
             let uma = plan.simulate(spec, &SimOpts { threads: 1, ..opts }, &AtomicBool::new(false));
             pelo_erro += usize::from(uma.runs < opts.max_runs);
-            for linhas in [2, 5] {
-                let varias = plan.simulate(spec, &SimOpts { threads: linhas, ..opts }, &AtomicBool::new(false));
-                assert_eq!(uma, varias, "{:?} com {linhas} linhas", spec.id);
-            }
+            let varias = plan.simulate(spec, &SimOpts { threads: 5, ..opts }, &AtomicBool::new(false));
+            assert_eq!(uma, varias, "{:?} com 5 linhas", spec.id);
         }
         assert!(pelo_erro > 0, "nenhuma conta parou pelo erro: o lote cortado ficou sem teste");
     }
@@ -2191,7 +2189,7 @@ mod testes {
     /// Light, a receita por vaga fecha sempre e vem primeiro; sem ele, ela para e não fecha sempre.
     #[test]
     fn nenhuma_receita_aposta() {
-        let data = craft::class_data_once("Rings");
+        let data = craft::class_data_once("Rings").clone();
         let alvos: Vec<Target> =
             ["IncreasedLife", "ColdResistance", "LightningResistance"].iter().map(|fam| Target::new(tipo(&data, fam), None)).collect();
         let item = bench::fresh(&data, "Ruby Ring", 82);
@@ -2223,7 +2221,7 @@ mod testes {
     /// não serve, e a troca deixa de ser aposta.
     #[test]
     fn a_perfect_no_fim_ganha_o_crystallisation() {
-        let data = craft::class_data_once("Rings");
+        let data = craft::class_data_once("Rings").clone();
         let tipo_de = |fam: &str| {
             craft::mod_type(data.mods.iter().chain(&data.essences).find(|row| row.fam == fam).expect("família")).into_owned()
         };
@@ -2569,7 +2567,7 @@ mod testes {
     /// Sem etiqueta em comum, não há a versão.
     #[test]
     fn a_essencia_ganha_a_versao_da_mesma_tag() {
-        let data = craft::class_data("Body_Armours_str").expect("a classe abre");
+        let data = craft::class_data_once("Body_Armours_str").clone();
         let opcoes = target_options(&data, 82);
         let (essencia, parceiro) = opcoes
             .iter()

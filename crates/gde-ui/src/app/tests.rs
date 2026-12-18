@@ -44,9 +44,9 @@ fn app_de_teste(name: &str) -> (App, std::path::PathBuf) {
         updates: updates::State::new(gde_net::updater::Updater::offline(system::version())),
         map_log: MapLog::open(JsonStore::new(&dir, "mapas")),
         desk: crate::tools_desk::Desk::open(&dir),
-        my_build: crate::follow_desk::FollowDesk::open(&dir, &gde_core::GameData::load().unwrap()),
+        my_build: crate::follow_desk::FollowDesk::open(&dir, crate::game_data_once()),
         exports: dir.join("planilhas"),
-        progress: Progress::open(gde_core::GameData::load().unwrap(), JsonStore::new(&dir, "state")),
+        progress: Progress::open(crate::game_data_once().clone(), JsonStore::new(&dir, "state")),
         // Nenhuma superfície nasce dentro do `cargo test`. Quem quiser olhar põe um `Palco`.
         overlays: OverlaySync::new(None),
         ingame: InGame::default(),

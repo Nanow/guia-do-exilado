@@ -110,21 +110,34 @@ cargo clippy -p gde-platform --all-targets -- -D warnings
 ```
 
 A bateria inteira (~1.700 testes, e o clippy de todos os crates) roda **só antes de abrir um PR ou de commitar e enviar ao
-`main`** (decisão do mantenedor, 03/12/2026). Medido no Windows em 10/12/2026: já compilada, ~18 s, com ~2,5 min de
-processador e no máximo ~170 MB de memória; a primeira rodada depois de compilar leva uns 15 a 20 s a mais (o antivírus
-examina os executáveis novos); recompilar depois de mexer no `gde-core`, 14 a 28 s, e no `gde-ui`, 8 a 25 s (o que passa
-de 14 e de 8 s é espera, com o processador parado). A compilação chega a ~3 GB de memória (o `gde-ui` sozinho, ~1,8 GB).
-Teste que passa de 1 s é quase sempre simulação do Craft; se um novo passar disso, ver se ele repete trabalho caro (abrir
-os mesmos dados ou imagens a cada volta, sortear de novo com a mesma semente, rodar a conta do Planejador com os limites
-do jogador) antes de aceitar. A simulação do Craft nos testes usa só 2 linhas (`TEST_THREADS`, em `craft::plan`), porque o
-`cargo test` já roda um teste por núcleo: com as linhas de fábrica, a bateria do `gde-core` tomava o processador inteiro
-(~125 s de processador em ~9 s; com 2, ~86 s no mesmo tempo, medido em 18/12/2026). Os dados de uma classe que vários
-testes usam vêm do `craft::class_data_once`. Para rodar:
+`main`** (decisão do mantenedor, 03/12/2026):
 
 ```bash
 cargo test --workspace --tests
 cargo clippy --workspace --all-targets -- -D warnings
 ```
+
+Medido no Windows em 18/12/2026 (8 núcleos, 16 linhas): já compilada, ~8 s, com ~41 s de processador e no máximo ~140 MB de
+memória (com o `gde-core` sem otimização e os testes lendo os dados de novo a cada vez, ~22 s e ~131 s); a primeira rodada
+depois de compilar leva uns 7 a 10 s a mais (o antivírus examina os executáveis novos). Recompilar depois de mexer no
+`gde-core` gasta ~37 s de processador; no relógio, de 24 a 68 s com `CARGO_BUILD_JOBS=4`, boa parte espera do antivírus. A
+compilação chega a ~3,4 GB de memória (o `gde-ui` sozinho, ~1,8 GB, medido em 10/12/2026).
+
+Para o computador ficar mais livre, rodar um teste por núcleo de verdade, e não por linha do processador: num de 8 núcleos,
+`RUST_TEST_THREADS=8`. O tempo quase não muda (o `gde-core` fica igual, o `gde-ui` vai de 3,0 para 3,5 s) e o processador
+gasto cai um quarto. O número é de cada máquina: por isso não está no `.cargo/config.toml`.
+
+Para os testes continuarem leves:
+
+- Teste que passa de 1 s sozinho é quase sempre conta do Craft. Se um novo passar disso, ver se ele repete trabalho caro
+  (abrir os mesmos dados ou imagens a cada volta, sortear de novo com a mesma semente, rodar a conta do Planejador com os
+  limites do jogador) antes de aceitar.
+- Os dados vêm prontos: no `gde-core`, `craft::class_data_once` (uma classe do Craft); no `gde-ui`, `crate::game_data_once`
+  (os dados do jogo). Cada um lê uma vez por bateria.
+- A simulação do Craft usa só 2 linhas (`TEST_THREADS`, em `craft::plan`), porque o `cargo test` já roda vários testes ao
+  mesmo tempo.
+- O `gde-core` e as bibliotecas de JSON, regex e imagem compilam otimizados também nos testes; o porquê e os números estão
+  no `Cargo.toml`. O `lto = "off"` do `[profile.dev]` faz parte disso: sem ele, recompilar o `gde-core` custa o triplo.
 
 O `--tests` roda os mesmos testes sem ligar os 17 exemplos (`examples/`), que o `cargo test` sozinho liga só para provar que
 compilam; quem prova isso é o clippy com `--all-targets`, sem ligar nada. O binário principal (`src/main.rs`) não tem teste e

@@ -2385,13 +2385,17 @@ pub fn class_data(slug: &str) -> Option<CraftClassData> {
     Some(data)
 }
 
-/// Só nos testes: o [`class_data`] de uma classe lido uma vez por bateria e copiado para cada teste. Os testes do
-/// Planejador, do melhor caminho e da receita por vaga abriam o mesmo arco e o mesmo anel em quase todo teste.
+/// Só nos testes: o [`class_data`] de cada classe, lido uma vez por bateria. Quase todo teste do Craft abre o arco ou o
+/// anel, e vários passam pelas 47 classes. Quem precisa mexer nos dados, ou ficar com eles, faz o `clone`.
 #[cfg(test)]
-pub(crate) fn class_data_once(slug: &str) -> CraftClassData {
-    static LIDAS: LazyLock<std::sync::Mutex<HashMap<String, CraftClassData>>> = LazyLock::new(Default::default);
-    let mut lidas = LIDAS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    lidas.entry(slug.to_owned()).or_insert_with(|| class_data(slug).expect("a classe abre")).clone()
+pub(crate) fn class_data_once(slug: &str) -> &'static CraftClassData {
+    use std::sync::OnceLock;
+    static LIDAS: LazyLock<HashMap<&'static str, OnceLock<CraftClassData>>> =
+        LazyLock::new(|| class_slugs().into_iter().map(|slug| (slug, OnceLock::new())).collect());
+    LIDAS
+        .get(slug)
+        .unwrap_or_else(|| panic!("{slug} não está na lista das classes"))
+        .get_or_init(|| class_data(slug).unwrap_or_else(|| panic!("{slug}.json tem de abrir")))
 }
 
 /// O `ㅤ` (U+3164, o "preenchimento" invisível do coreano) que o poe2db põe em alguns textos em português (no começo de
@@ -2476,11 +2480,11 @@ mod testes {
     }
 
     fn arco() -> CraftClassData {
-        class_data("Bows").expect("Bows.json tem de abrir")
+        class_data_once("Bows").clone()
     }
 
     fn anel() -> CraftClassData {
-        class_data("Rings").expect("Rings.json tem de abrir")
+        class_data_once("Rings").clone()
     }
 
     /// O arco tem o `ㅤ` do poe2db no texto em português de uma runa; aberto, nenhum texto o traz, e o resto fica igual.
@@ -2562,7 +2566,7 @@ mod testes {
     #[test]
     fn toda_etiqueta_tem_nome() {
         for classe in index().classes {
-            let dados = class_data(&classe.slug).expect("a classe abre");
+            let dados = class_data_once(&classe.slug);
             for row in dados.mods.iter().chain(&dados.essences).chain(&dados.desecrated).chain(&dados.alloys) {
                 for tag in &row.tags {
                     let nome = TAG_NAMES.get(tag).unwrap_or_else(|| panic!("{}: a etiqueta {tag} não tem nome", classe.slug));
@@ -3165,22 +3169,22 @@ mod testes {
     fn pressagio_do_lorde_garante_uma_opcao_dele_e_bloqueia_os_outros() {
         let mut rnd = lcg();
         for slug in ["Bows", "Rings", "Amulets"] {
-            let data = class_data(slug).expect("a classe abre");
-            let preserved = bone_materials(&data)
+            let data = class_data_once(slug);
+            let preserved = bone_materials(data)
                 .into_iter()
                 .find(|osso| osso.name.starts_with("Preserved"))
                 .expect("todo grupo tem o Preserved");
             for (id, lorde) in [("om-black", "kurgal"), ("om-liege", "amanamu"), ("om-sover", "ulaman")] {
                 for lado in ["om-sin-necro", "om-dex-necro"] {
                     let pressagios = [omen(lado).expect("existe"), omen(id).expect("existe")];
-                    let profanado = usar(&raro_vazio(&data, 82), &data, &preserved, &pressagios, &mut rnd);
+                    let profanado = usar(&raro_vazio(data, 82), data, &preserved, &pressagios, &mut rnd);
                     let gen = first_unrevealed(&profanado).expect("profanou").row.gen;
                     let tem_do_lorde = data
                         .desecrated
                         .iter()
                         .any(|linha| linha.gen == gen && linha.lvl <= 82 && linha.lord.as_deref() == Some(lorde));
                     for _ in 0..10 {
-                        let opcoes = reveal_options(&profanado, &data, &mut rnd);
+                        let opcoes = reveal_options(&profanado, data, &mut rnd);
                         assert!(!opcoes.is_empty(), "{slug} {lorde} {gen:?}");
                         assert!(
                             opcoes.iter().all(|linha| linha
@@ -3228,14 +3232,14 @@ mod testes {
         // (e o Sceptre não tem nenhum), então a revelação abria vazia e o profanado nunca saía.
         let mut rnd = lcg();
         for slug in class_slugs() {
-            let data = class_data(slug).expect("a classe abre");
-            let preserved = bone_materials(&data)
+            let data = class_data_once(slug);
+            let preserved = bone_materials(data)
                 .into_iter()
                 .find(|osso| osso.name.starts_with("Preserved"))
                 .expect("todo grupo tem o Preserved");
             for lado in [Side::Prefix, Side::Suffix] {
-                let profanado = profanar(&data, &raro_vazio(&data, 82), &preserved, lado, &mut rnd);
-                let opcoes = reveal_options(&profanado, &data, &mut rnd);
+                let profanado = profanar(data, &raro_vazio(data, 82), &preserved, lado, &mut rnd);
+                let opcoes = reveal_options(&profanado, data, &mut rnd);
                 assert_eq!(opcoes.len(), 3, "{slug} {lado:?}: três opções");
                 assert!(opcoes.iter().all(|linha| linha.gen == lado), "{slug}: do lado da vaga");
                 let familias: HashSet<&str> = opcoes.iter().map(|linha| linha.fam.as_str()).collect();
@@ -3959,7 +3963,7 @@ mod testes {
         b.sort_unstable();
         assert_eq!(a, b, "index.json e a lista embutida têm de ter as mesmas classes");
         for info in &indice.classes {
-            let data = class_data(&info.slug).unwrap_or_else(|| panic!("{} não abre", info.slug));
+            let data = class_data_once(&info.slug);
             assert!(!data.bases.is_empty(), "{} sem base", info.slug);
             assert!(data.mods.iter().any(|linha| linha.w > 0.0), "{} sem modificador sorteável", info.slug);
             assert!(data.mods.iter().any(|linha| linha.gen == Side::Prefix), "{} sem prefixo", info.slug);
@@ -3973,11 +3977,11 @@ mod testes {
                 rarity: Rarity::Normal,
                 mods: Vec::new(),
                 corrupted: false,
-                sockets: max_sockets(&data, &data.bases[0]),
+                sockets: max_sockets(data, &data.bases[0]),
                 socketed: Vec::new(),
             };
             let mut rnd = lcg();
-            assert!(apply(&item, &data, moeda("transmute"), &[], &mut rnd).is_ok(), "{}", info.slug);
+            assert!(apply(&item, data, moeda("transmute"), &[], &mut rnd).is_ok(), "{}", info.slug);
         }
         assert!(indice.classes.len() >= 13);
     }
@@ -4007,7 +4011,7 @@ mod testes {
     // ─────────────────── tipos de modificador dentro da mesma família ───────────────────
 
     fn classe(slug: &str) -> CraftClassData {
-        class_data(slug).unwrap_or_else(|| panic!("{slug}.json tem de abrir"))
+        class_data_once(slug).clone()
     }
 
     /// A linha pelo texto em inglês. Até a importação de 11/12/2026 os testes a achavam pelo id do jogo
@@ -4217,9 +4221,9 @@ mod testes {
     #[test]
     fn um_texto_por_tipo_em_toda_classe() {
         for slug in class_slugs() {
-            let data = classe(slug);
+            let data = class_data_once(slug);
             let mut por_tipo: HashMap<&str, (String, String)> = HashMap::new();
-            for linha in rows(&data) {
+            for linha in rows(data) {
                 let textos = (generic_text(linha, ModLang::En), generic_text(linha, ModLang::Pt));
                 let primeiro = por_tipo.entry(linha.kind.as_str()).or_insert_with(|| textos.clone());
                 assert_eq!(*primeiro, textos, "{slug}: {}", linha.en);
@@ -4280,7 +4284,7 @@ mod testes {
         let sem = ["Bucklers", "Foci", "Quivers", "Sceptres", "Tower_Shields", "Targes", "Crest_Shields"];
         let de_armadura = ["Body_Armours", "Boots", "Gloves", "Helmets"];
         for slug in class_slugs() {
-            let data = classe(slug);
+            let data = class_data_once(slug);
             let esperado: &[&str] = match slug {
                 "Rings" => &["rithva"],
                 "Amulets" => &["rithva", "sevira"],
@@ -4289,7 +4293,7 @@ mod testes {
                 _ if de_armadura.iter().any(|tipo| slug.starts_with(tipo)) => &["eldra"],
                 _ => &["komaki"],
             };
-            let materiais = bloodvial_materials(&data);
+            let materiais = bloodvial_materials(data);
             let donos: Vec<&str> = materiais.iter().filter_map(|material| material.vial).collect();
             assert_eq!(donos, esperado, "{slug}");
             for material in &materiais {
@@ -4298,7 +4302,7 @@ mod testes {
                 assert_eq!(material.action, Action::Bloodmark);
                 assert_eq!(material.min_lvl, 65, "{slug}: os Bloodmarks são todos de nível 65");
                 assert!(BLOODVIALS.iter().any(|(de, nome)| *de == dono && *nome == material.name));
-                assert!(!bloodmark_rows(&data, dono).is_empty());
+                assert!(!bloodmark_rows(data, dono).is_empty());
             }
             for fonte in data.sources.iter().filter(|fonte| fonte.id == "bloodmark") {
                 for linha in &fonte.rows {
@@ -4463,11 +4467,11 @@ mod testes {
     fn todo_bloodvial_serve_na_classe_dele() {
         let mut usados = 0;
         for slug in class_slugs() {
-            let data = classe(slug);
+            let data = class_data_once(slug);
             let mut rnd = lcg();
-            for material in bloodvial_materials(&data) {
-                let item = raro_de(&data, 1, 2);
-                let ApplyResult::Ok { item: depois, added, .. } = apply(&item, &data, &material, &[], &mut rnd) else {
+            for material in bloodvial_materials(data) {
+                let item = raro_de(data, 1, 2);
+                let ApplyResult::Ok { item: depois, added, .. } = apply(&item, data, &material, &[], &mut rnd) else {
                     panic!("{slug}: {} tem de servir", material.name);
                 };
                 assert!(added[0].fractured && depois.mods.iter().filter(|m| m.fractured).count() == 1, "{slug}");

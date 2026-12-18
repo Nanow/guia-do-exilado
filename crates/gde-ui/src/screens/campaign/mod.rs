@@ -1141,7 +1141,7 @@ fn clock<'a>(scene: Scene<'_>, pages: &Pages<'_>) -> Element<'a, Message> {
 mod tests {
     use super::*;
 
-    use gde_core::{GameData, UiLang};
+    use gde_core::UiLang;
     use gde_platform::JsonStore;
 
     struct Mesa {
@@ -1158,7 +1158,7 @@ mod tests {
             let _ = std::fs::remove_dir_all(&dir);
             Self {
                 config: gde_core::config::prepare(None, UiLang::PtBr).config,
-                progress: Progress::open(GameData::load().unwrap(), JsonStore::new(&dir, "state")),
+                progress: Progress::open(crate::game_data_once().clone(), JsonStore::new(&dir, "state")),
                 game: LogState::new(),
                 env: TimerEnv::default(),
                 dir,
@@ -1371,7 +1371,7 @@ mod tests {
 
     #[test]
     fn toda_etapa_tem_icone_e_cidade_vira_bolsa() {
-        let data = GameData::load().unwrap();
+        let data = crate::game_data_once();
         for step in data.view(UiLang::PtBr, Default::default()).all_steps() {
             let icon = step_icon(step.step);
             if step.step.kind == StepKind::Quest {

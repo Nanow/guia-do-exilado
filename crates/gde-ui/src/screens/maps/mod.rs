@@ -414,7 +414,7 @@ mod testes {
             let dir = std::env::temp_dir().join(format!("gde-tela-mapas-{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             Self {
-                data: GameData::load().unwrap(),
+                data: crate::game_data_once().clone(),
                 config: gde_core::config::prepare(None, UiLang::PtBr).config,
                 log: MapLog::open(JsonStore::new(&dir, "mapas")),
                 dir,

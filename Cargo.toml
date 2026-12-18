@@ -139,6 +139,9 @@ codegen-units = 1
 # as variáveis do nosso código. Para tirar até as linhas: `CARGO_PROFILE_DEV_DEBUG=0` (145 MB e 1,0 GB dos processos).
 [profile.dev]
 debug = "line-tables-only"
+# Sem o LTO que o Rust liga sozinho dentro de cada crate otimizado (os de baixo). Com ele, mexer numa linha do `gde-core`
+# refazia quase o crate inteiro: ver o bloco do `gde-core`, no fim.
+lto = "off"
 
 # As dependências (iced, wgpu e o resto) compilam sem nenhuma informação de depuração.
 # Com elas completas, cada programa de teste e cada exemplo com o iced dentro saía com 630 a 700 MB, e cada ligação usava
@@ -153,6 +156,38 @@ debug = false
 # `crates/gde-ui/src/screens/guides/art.rs` usa o do `DynamicImage`, que vem pronto daqui.
 [profile.dev.package.image]
 opt-level = 3
+codegen-units = 1
 
 [profile.dev.package.image-webp]
 opt-level = 3
+codegen-units = 1
+
+# O mesmo para quem lê os JSON e roda as regex. O `codegen-units = 1` faz cada uma compilar num bloco só, o que devolve a
+# velocidade que elas perdiam sem o LTO de dentro do crate.
+[profile.dev.package.serde_json]
+opt-level = 3
+codegen-units = 1
+
+[profile.dev.package.regex-automata]
+opt-level = 3
+codegen-units = 1
+
+[profile.dev.package.regex-syntax]
+opt-level = 3
+codegen-units = 1
+
+[profile.dev.package.aho-corasick]
+opt-level = 3
+codegen-units = 1
+
+[profile.dev.package.memchr]
+opt-level = 3
+codegen-units = 1
+
+# O `gde-core` faz as contas do Craft e a leitura dos JSON (o código do `serde` sai dentro dele): era a maior parte do
+# processador dos testes. Medido no Windows em 18/12/2026, com os cinco acima: a bateria inteira cai de ~15 para ~8 s, e de
+# ~107 para ~41 s de processador. O custo: recompilar a bateria depois de mexer nele gasta ~37 s de processador, e não ~29
+# (média de cinco mudanças). Com o LTO de dentro do crate, que o `lto = "off"` do `[profile.dev]` desliga, eram ~114 s, e não
+# compensava.
+[profile.dev.package.gde-core]
+opt-level = 1

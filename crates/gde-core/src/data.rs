@@ -1070,15 +1070,16 @@ mod testes {
     #[test]
     fn a_base_dentro_do_nome_bate_com_a_procura_antiga() {
         let dados = dados();
+        // Cada base já com os espaços em volta, montada uma vez: montando de novo a cada nome, eram milhões de textos.
+        let cercadas: Vec<(&str, String)> =
+            dados.names.bases.keys().filter(|base| !base.is_empty()).map(|base| (base.as_str(), format!(" {base} "))).collect();
         let antiga = |name: &str| {
             let name = format!(" {name} ");
-            dados
-                .names
-                .bases
-                .keys()
-                .filter(|base| !base.is_empty() && name.contains(&format!(" {base} ")))
-                .max_by_key(|base| (base.len(), base.as_str()))
-                .map(String::as_str)
+            cercadas
+                .iter()
+                .filter(|(_, cercada)| name.contains(cercada.as_str()))
+                .map(|(base, _)| *base)
+                .max_by_key(|base| (base.len(), *base))
         };
         let mut nomes = vec!["Sacred Ultimate Life Flask of the Fox".to_owned(), "Of the Lynx".to_owned()];
         for base in dados.names.bases.keys().take(400) {

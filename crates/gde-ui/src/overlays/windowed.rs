@@ -16,6 +16,10 @@
 //!   jogo. O clique que atravessa também vai pelo `gde-win32`, porque a biblioteca de janelas reescreve o estilo
 //!   inteiro (e esconderia de novo a janela que ela não mostrou) a cada troca dela;
 //! - **a âncora** não abre nada: o iced segura a conexão gráfica enquanto o processo vive;
+//! - **o fechar que chega antes da janela**: abrir é um pedido que a biblioteca de janelas atende depois, e o iced
+//!   esquece em silêncio o fechar de uma janela que ainda não nasceu. Mostrar e esconder no mesmo instante deixava a
+//!   janela na tela, sem dono e preta (o popup de um waystone, em 18/12/2026). Ao terminar de abrir, o motor confere se
+//!   ainda é dono dela (`Stage::opened`) e, se não é, fecha;
 //! - **o arrasto** do HUD e dos widgets, no Windows, não vem pela janela ([`POLL_DRAG`]): ela só recebe o mouse enquanto
 //!   ele está em cima dela, porque o Windows só deixa a janela da frente (o jogo) prender o mouse. Durante o arrasto o
 //!   motor pergunta ao sistema onde o mouse está e se o botão continua apertado ([`held`]), e o overlay vai junto, como
@@ -63,16 +67,18 @@ fn task(step: Step, rect: Option<Rect>, zoom: f32) -> Task<Message> {
         Step::Anchor { .. } => Task::none(),
         Step::Open { id, size, keyboard, .. } => {
             let open = open(id, settings(size, rect, keyboard, zoom));
+            // No fim o motor fica sabendo que ela abriu: se o fechar veio antes, o iced o esqueceu (`Stage::opened`).
+            let opened = Task::done(Message::Opened(id));
             // No Windows: vai ao lugar ainda escondida, e aparece sem tirar o foco do jogo, com o clique atravessando.
             // O menu também: o `gain_focus` de lá manda um Alt ao jogo antes de trazer a janela para a frente.
             #[cfg(target_os = "windows")]
-            return open.chain(native::place(id, rect)).chain(native::show_quietly(id));
+            return open.chain(native::place(id, rect)).chain(native::show_quietly(id)).chain(opened);
             // Até a primeira medida nada aqui recebe clique.
             #[cfg(not(target_os = "windows"))]
             {
                 let through = click_through(id, true);
                 let focus = if keyboard { window::gain_focus(id) } else { Task::none() };
-                open.chain(through).chain(focus)
+                open.chain(through).chain(focus).chain(opened)
             }
         }
         // O canto de cima vai junto: com a borda de baixo parada, crescer é subir.

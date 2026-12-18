@@ -555,6 +555,8 @@ pub(super) enum Message {
     Released,
     Frame,
     Closed(window::Id),
+    /// Uma janela comum acabou de abrir (o iced já a conhece): ver [`Stage::opened`].
+    Opened(window::Id),
     /// Um pedido ao compositor. Quem trata é o motor, não o `update`.
     #[cfg(target_os = "linux")]
     Layer(iced_layershell::actions::LayerShellCustomActionWithId),
@@ -741,6 +743,19 @@ impl Stage {
         self.menu.closed(id);
         menu
     }
+
+    /// Uma janela comum acabou de abrir. Se nenhum overlay é mais dono dela, ela fecha agora.
+    ///
+    /// Abrir uma janela no iced é um pedido que a biblioteca de janelas atende depois, e o fechar de uma janela que
+    /// ainda não nasceu é esquecido em silêncio. O app pode mandar mostrar e esconder no mesmo instante (o popup de um
+    /// waystone pela omnikey, com o mouse já saindo: visto em 18/12/2026): o motor esquecia a janela ao pedir o fechar, e
+    /// ela nascia em seguida, sem dono, um quadrado preto por cima do jogo até o processo acabar.
+    fn opened(&self, id: window::Id) -> Vec<Step> {
+        if self.rect(id).is_some() || self.anchor == Some(id) {
+            return Vec::new();
+        }
+        vec![Step::Close(id)]
+    }
 }
 
 pub(super) fn update(stage: &mut Stage, message: Message) -> Task<Message> {
@@ -879,6 +894,13 @@ pub(super) fn update(stage: &mut Stage, message: Message) -> Task<Message> {
                 reply(&Reply::Event(Event::Lost));
             }
             return Task::none();
+        }
+        Message::Opened(id) => {
+            let steps = stage.opened(id);
+            if !steps.is_empty() {
+                log("overlays: uma janela terminou de abrir já sem dono e foi fechada");
+            }
+            return perform(stage, steps);
         }
         // O motor já atendeu antes de chegar aqui.
         #[cfg(target_os = "linux")]
@@ -1745,6 +1767,30 @@ mod testes {
         pede(&mut stage, Some(buscas()));
         assert_eq!(stage.closed(janela), Some(Overlay::RegexMenu), "o que estava à vista");
         assert_eq!(stage.closed(hud), Some(Overlay::Hud));
+    }
+
+    /// Mostrar e esconder no mesmo instante: o fechar chega ao iced antes de a janela nascer, e ele o esquece. Quando ela
+    /// termina de abrir, já sem dono, o motor a fecha. A que está à vista, e a âncora, ficam.
+    #[test]
+    fn a_janela_que_nasce_sem_dono_fecha_ao_abrir() {
+        let mut stage = Stage::default();
+        let _ = update(&mut stage, Message::Request(Request::Item(Some(Box::new(popup())))));
+        let velha = stage.item.shown.as_ref().unwrap().id;
+        assert!(stage.opened(velha).is_empty(), "à vista: fica");
+        let _ = update(&mut stage, Message::Request(Request::Item(None)));
+        assert_eq!(stage.opened(velha), vec![Step::Close(velha)], "sem dono: fecha agora, que ela existe");
+
+        // Outro popup logo depois: a janela velha, que só agora terminou de abrir, fecha; a nova fica.
+        let _ = update(&mut stage, Message::Request(Request::Item(Some(Box::new(popup())))));
+        let nova = stage.item.shown.as_ref().unwrap().id;
+        assert_ne!(nova, velha);
+        assert!(stage.opened(nova).is_empty());
+        assert_eq!(stage.opened(velha), vec![Step::Close(velha)]);
+        let _ = update(&mut stage, Message::Opened(velha));
+        assert_eq!(stage.item.shown.as_ref().map(|shown| shown.id), Some(nova), "fechar a velha não mexe na nova");
+
+        let ancora = stage.anchor.expect("nasceu com o primeiro popup");
+        assert!(stage.opened(ancora).is_empty(), "a âncora não tem lugar na tela, mas é do motor");
     }
 
     /// A âncora nasce com o primeiro overlay, seja ele qual for, e é uma só.

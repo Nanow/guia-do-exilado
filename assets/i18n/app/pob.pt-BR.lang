@@ -1,4 +1,4 @@
-# Chaves do porte em Rust: o comparador com o Path of Building 2 (a aba PoB2, o card no jogo e a busca de upgrades).
+# Chaves do porte em Rust: o comparador com o Path of Building 2 (as subabas do PoB2 na Minha build, o card no jogo e a busca de upgrades).
 # Fases C2 a C5 de docs/PLANO_COMPARADOR_POB2.md; os textos da C3 estão no Apêndice B do plano.
 # Escrito à mão. Uma chave mora num arquivo só (teste nenhuma_chave_do_porte_repetida).
 
@@ -6,6 +6,10 @@
 nav.pob = PoB2
 pob.tab.compare = Comparar
 pob.tab.upgrade = Buscar upgrade
+pob.apart.with = Contas com
+pob.apart.change = Trocar
+pob.apart.title = Build para as contas
+pob.apart.use = Usar nas contas
 pob.title = Path of Building 2
 pob.intro = O PoB2 que você instalou faz as contas; o Guia mostra o resultado aqui e por cima do jogo.
 settings.hk.pobCompare = Comparar no PoB2
@@ -63,18 +67,18 @@ pob.card.keyAgain = de novo: {slot}
 pob.card.keyAgainSame = de novo no mesmo item: {slot}
 pob.card.keyOther = em outro item: compara esse
 pob.card.fullscreen = Em tela cheia o jogo prende o mouse: o card só responde às teclas.
-pob.card.inWindow.1 = A diferença fica na janela do Guia, em PoB2 → Comparar.
-pob.card.inWindow.n = As {n} diferenças ficam na janela do Guia, em PoB2 → Comparar.
+pob.card.inWindow.1 = A diferença fica na janela do Guia, em Minha build → Comparar.
+pob.card.inWindow.n = As {n} diferenças ficam na janela do Guia, em Minha build → Comparar.
 pob.card.opening = Abrindo o PoB2… a primeira comparação leva uns {s} segundos; as próximas, um instante.
 pob.card.loading = Calculando…
 pob.card.noBuild = Nenhuma build escolhida
-pob.card.noBuild.d = Escolha a build na janela do Guia, em PoB2 → Comparar.
+pob.card.noBuild.d = Escolha a build na janela do Guia, em Minha build → Comparar.
 pob.card.found.1 = O PoB2 já foi achado e tem 1 build salva.
 pob.card.found.n = O PoB2 já foi achado e tem {n} builds salvas.
 pob.card.openWindow = Abrir na janela do Guia
 pob.card.noPob = Path of Building 2 não encontrado
-pob.card.noPob.d = Instale o Path of Building pelo Flathub (o Rusty PoB), salve uma build e tente de novo. Se ele está em outra pasta, informe-a em PoB2 → Comparar.
-pob.card.noPob.d.windows = Instale o Path of Building 2, salve uma build e tente de novo. Se ele está em outra pasta, informe-a em PoB2 → Comparar.
+pob.card.noPob.d = Instale o Path of Building pelo Flathub (o Rusty PoB), salve uma build e tente de novo. Se ele está em outra pasta, informe-a em Minha build → Comparar.
+pob.card.noPob.d.windows = Instale o Path of Building 2, salve uma build e tente de novo. Se ele está em outra pasta, informe-a em Minha build → Comparar.
 pob.card.unread.1 = 1 linha do item não foi reconhecida e ficou fora da conta. O resultado pode mudar.
 pob.card.unread.n = {n} linhas do item não foram reconhecidas e ficaram fora da conta. O resultado pode mudar.
 pob.card.crashed = O PoB2 parou de responder
@@ -85,7 +89,7 @@ pob.card.noSlot = A build não tem onde equipar este item.
 pob.card.notItem = O PoB2 não reconheceu este item.
 pob.card.failed = O PoB2 não conseguiu comparar este item.
 pob.card.buildGone = A build escolhida não foi encontrada
-pob.card.buildGone.d = O arquivo {file} não existe mais. Escolha a build de novo em PoB2 → Comparar.
+pob.card.buildGone.d = O arquivo {file} não existe mais. Escolha a build de novo em Minha build → Comparar.
 pob.card.buildBad = O PoB2 não conseguiu abrir a build {file}.
 pob.card.translate = Não deu para traduzir o item em português agora (o site de trade não respondeu). Tente de novo em instantes.
 
@@ -138,7 +142,6 @@ pob.folder.relative = Use o caminho completo da pasta, desde a raiz ou a partir 
 pob.folder.notFound = Essa pasta não existe.
 pob.folder.notPob = Essa pasta não tem o Path of Building 2 (falta a Launch.lua).
 pob.folder.broken = A pasta escolhida ({path}) não tem mais o PoB2, então o Guia voltou a procurar sozinho.
-pob.builds.title = Builds salvas
 pob.builds.none = Nenhuma build salva em {path}. Salve a build no PoB2 (Ctrl+S) e clique em Procurar de novo.
 pob.builds.all = Mostrar todas ({n})
 pob.builds.fewer = Mostrar menos
@@ -150,6 +153,9 @@ pob.summary.notPob = Este arquivo não é uma build do Path of Building.
 pob.summary.tooBig = Arquivo grande demais para ser uma build.
 pob.test.title = Testar um item
 pob.test.run = Comparar
+pob.test.aim = O próximo item abre em {slot}.
+pob.test.unaim = Limpar
+pob.trade.against = contra {item}, como está na build salva no PoB2
 pob.test.upgrade = Buscar upgrade para {slot}
 
 # Buscar upgrade (C5; apêndice B.5 do plano)
@@ -248,7 +254,6 @@ pob.trade.unit.chaos = {game:chaos orb}
 
 # A interface aprimorada (canvas "PoB2 — interface aprimorada", 09/12/2026): a faixa da build, o "Trocar build", o
 # "Antes de começar", o Comparar em duas colunas e a grade de slots do Buscar upgrade.
-pob.strip.change = Trocar build
 pob.strip.pob = PoB2 {version}
 pob.strip.pobBare = PoB2
 pob.strip.open = aberto, fecha em {min} min
@@ -279,13 +284,14 @@ pob.start.back = Voltar aqui
 pob.start.back.d = A aba procura de novo sempre que abre.
 pob.start.back.again = A aba procura de novo sempre que abre. Já salvou? Procure agora.
 pob.start.folder = Está em outra pasta?
-pob.about.title = O que esta aba faz
+pob.about.title = O que as subabas do PoB2 fazem
 pob.about.compare = Um item do jogo contra o que você usa: melhora, troca, quase igual ou piora, com os números do PoB2. No jogo, pelo atalho; aqui, colando o item.
 pob.about.upgrade = Anúncios do site de trade para um slot, cada um simulado na sua build, do maior ganho para o menor.
-pob.about.note = As duas usam a build que você escolher depois, no topo da aba.
+pob.about.note = As duas usam a build que você segue.
 pob.test.paste = O texto do item, em inglês ou em português
 pob.test.clear = Limpar
 pob.recent.title = Últimos comparados
+pob.recent.empty = Nada comparado ainda. Os itens que você testar aparecem aqui, só nesta sessão.
 pob.recent.note = Só desta sessão: somem quando o Guia fecha.
 pob.recent.pasted = colado
 pob.recent.game = do jogo
@@ -293,9 +299,18 @@ pob.recent.gameKey = do jogo ({key})
 pob.result.when = {time} · {origin}
 pob.result.pasted = item colado
 pob.result.calc = Calculando no PoB2
-pob.result.empty = Nada testado ainda
-pob.result.empty.d = Aperte {key} no jogo com o mouse em cima de um item, ou copie o item e use "Colar e comparar". Ele aparece aqui, ao lado do que sai da build.
-pob.result.empty.nokey = Copie um item no jogo (Ctrl+C em cima dele) e use "Colar e comparar". Ele aparece aqui, ao lado do que sai da build.
+pob.result.empty = Nenhum item testado ainda
+pob.ways.intro = O Comparar põe um item no lugar do que {build} usa e mostra, pelas contas do PoB2, se a build melhora ou piora. Um item chega aqui destes jeitos:
+pob.ways.game = No jogo
+pob.ways.game.d = Com o mouse em cima do item. O card no jogo mostra o veredito, e o item fica aqui também.
+pob.ways.game.nokey = Escolha nas Configurações a tecla do comparador: com o mouse em cima do item, o card mostra o veredito no jogo.
+pob.ways.paste = Fora do jogo
+pob.ways.paste.d = Copie o item e use "Colar e comparar", à esquerda.
+pob.ways.stages = De Etapas
+pob.ways.stages.d = "Testar outro item aqui", no item de um slot: o próximo item já abre nesse slot.
+pob.ways.search = Da Buscar upgrade
+pob.ways.search.d = "Abrir em Comparar", num anúncio, para ver as diferenças linha a linha.
+pob.ways.skill = As contas usam a habilidade principal da faixa acima ({skill}). Trocar ali muda o DPS de todas as comparações.
 pob.result.beforeAfter = antes → depois
 pob.result.diff = diferença
 pob.result.stamp = Contas do PoB2 {version} com a build salva às {time}.
@@ -335,6 +350,7 @@ pob.verdict.title = Veredito
 pob.verdict.changes = Diferenças ({n})
 pob.verdict.noChanges = Nenhuma conta do PoB2 mudou com este item.
 pob.verdict.empty = O veredito do PoB2 aparece aqui: o DPS, o EHP e o que muda na build.
+pob.verdict.toStage = Ver {slot} em Etapas
 pob.skill.title = Habilidade principal
 pob.skill.count.1 = 1 habilidade na build
 pob.skill.count.n = {n} habilidades na build

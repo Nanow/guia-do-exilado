@@ -1,29 +1,25 @@
-//! A aba PoB2 (Fase C4 de `docs/PLANO_COMPARADOR_POB2.md`; o lugar foi decidido na C3): entre Craft e Economia, com
-//! duas subabas, Comparar ([`compare`]) e Buscar upgrade ([`upgrade`], a C5).
+//! O PoB2 dentro da Minha build: as subabas Comparar ([`compare`]) e Buscar upgrade ([`upgrade`]). Foi aba própria, entre
+//! Craft e Economia, até 18/12/2026 (o canvas "Minha build com o PoB2 dentro"): duas abas para a mesma build.
 //!
-//! O PoB2 que o jogador instalou faz as contas; esta aba escolhe a pasta e a build, mostra o resumo, testa um item
-//! colado e mostra a última comparação feita no jogo. O motor em si e o card por cima do jogo ficam no
-//! [`crate::comparator`].
-//!
-//! O desenho é o do canvas "PoB2 — interface aprimorada" (09/12/2026): a faixa da build em uso no topo das duas
-//! subabas (com o "Trocar build", que abre a lista ali mesmo), o Comparar em duas colunas (o item à esquerda, o
-//! resultado à direita, com as figuras dos itens) e o Buscar upgrade com os slots da build em grade. Sem o PoB2 ou sem
-//! build salva, a aba mostra o "Antes de começar", com os passos.
+//! O PoB2 que o jogador instalou faz as contas; aqui ficam o item testado, a última comparação feita no jogo e a busca
+//! de upgrades. A linha das subabas, a faixa da build e o "Trocar de build" são da [`crate::screens::mine`], que desenha
+//! estas telas por dentro; a build das contas é a seguida ([`compare::Basis`]). O motor em si e o card por cima do jogo
+//! ficam no [`crate::comparator`]. Sem o PoB2 ou sem build salva, o "Antes de começar", com os passos.
 
 pub mod compare;
 pub(crate) mod look;
 pub mod upgrade;
 mod wanted;
 
-use iced::widget::{column, container, mouse_area, row, scrollable, stack, Space};
-use iced::{Alignment, Element, Length, Padding};
+use iced::widget::{column, container, scrollable};
+use iced::{Element, Length, Padding};
 
 use gde_core::config::AppConfig;
 use gde_core::data::GameData;
 use gde_core::Dictionary;
 
 use crate::motion::{self, Pace};
-use crate::theme::{self as tk, Fs, Theme};
+use crate::theme::{self as tk, Theme};
 use crate::widgets;
 
 /// As subabas.
@@ -37,7 +33,7 @@ pub enum Sub {
 impl Sub {
     pub const ALL: [Self; 2] = [Self::Compare, Self::Upgrade];
 
-    const fn label_key(self) -> &'static str {
+    pub const fn label_key(self) -> &'static str {
         match self {
             Self::Compare => "pob.tab.compare",
             Self::Upgrade => "pob.tab.upgrade",
@@ -77,6 +73,8 @@ pub enum Action {
     Paste,
     /// Abra as Configurações › PoB2 (a pasta do PoB2 e a tecla).
     Settings,
+    /// Mostre o item deste slot (o nome do PoB2) nas Etapas.
+    Stage(String),
 }
 
 #[derive(Debug, Default)]
@@ -98,6 +96,8 @@ pub struct Scene<'a> {
     pub closes_in: Option<u64>,
     /// Os dados do jogo: as figuras dos itens e das moedas (o `icons.json`) e as bases, para achar a do item mágico.
     pub data: &'a GameData,
+    /// Há build seguida: o Comparar leva ao slot dela nas Etapas.
+    pub followed: bool,
 }
 
 impl State {
@@ -121,9 +121,33 @@ impl State {
         }
     }
 
-    /// Abre esta subaba.
+    /// De que build são as contas daqui em diante ([`compare::Basis`]). Outra build: a busca larga o que era da anterior.
+    pub fn set_basis(&mut self, basis: compare::Basis, config: &AppConfig) {
+        let before = self.compare.build_path().map(std::path::Path::to_path_buf);
+        self.compare.set_basis(basis, &config.pob);
+        if self.compare.build_path() != before.as_deref() {
+            self.upgrade.skill_changed(upgrade::Build::of(&self.compare), false);
+        }
+    }
+
+    /// Abre esta subaba. Entrando ou saindo do Comparar, o item que chegou do jogo já foi visto.
     pub fn show(&mut self, sub: Sub) {
+        if sub == Sub::Compare || self.sub == Sub::Compare {
+            self.compare.seen();
+        }
         self.sub = sub;
+    }
+
+    /// O "Buscar upgrade" de um item das Etapas: a subaba abre no slot dele (o nome do PoB2).
+    pub fn upgrade_slot(&mut self, slot: &str) {
+        self.show(Sub::Upgrade);
+        self.upgrade.pick_slot(slot);
+    }
+
+    /// O "Testar outro item aqui" das Etapas: o Comparar abre, e o próximo item testado já mostra o slot.
+    pub fn test_slot(&mut self, slot: &str) {
+        self.show(Sub::Compare);
+        self.compare.aim_at(slot);
     }
 
     /// O "Buscar upgrade" do popup: a subaba abre com o item copiado (o slot sai da classe, em inglês), e a janela do
@@ -152,7 +176,7 @@ impl State {
     fn changed(&mut self, message: Message, config: &mut AppConfig) -> Action {
         match message {
             Message::Open(sub) => {
-                self.sub = sub;
+                self.show(sub);
                 if sub == Sub::Compare {
                     self.compare.scan_config(&config.pob);
                 }
@@ -166,10 +190,10 @@ impl State {
                 compare::Action::Paste => Action::Paste,
                 compare::Action::Settings => Action::Settings,
                 compare::Action::Upgrade(slot) => {
-                    self.sub = Sub::Upgrade;
-                    self.upgrade.pick_slot(&slot);
+                    self.upgrade_slot(&slot);
                     Action::None
                 }
+                compare::Action::Stage(slot) => Action::Stage(slot),
             },
             Message::Upgrade(message) => match self.upgrade.update(message, config, upgrade::Build::of(&self.compare)) {
                 upgrade::Action::None => Action::None,
@@ -190,41 +214,22 @@ impl State {
         }
     }
 
-    /// A aba. Com o PoB2 e uma build, a bancada (o canvas "PoB2 — nova versão, com o espaço do Upgrader", 10/12/2026):
-    /// as subabas e o "Ajustes" numa linha, a faixa da build, as três colunas da subaba aberta, que ocupam a altura toda,
-    /// e a faixa de baixo com as resistências e o PoB2; a lista de builds e a das habilidades abrem por cima. Sem o PoB2
-    /// ou sem build, o "Antes de começar", numa página que rola.
+    /// A bancada da subaba aberta: as três colunas, que ocupam a altura toda, e a faixa de baixo, com as resistências e o
+    /// PoB2. As subabas, a faixa da build e os quadros que abrem por cima são da Minha build.
     pub fn view<'a>(&'a self, scene: Scene<'a>) -> Element<'a, Message> {
-        let Scene { theme, dict, pace, config, closes_in, data } = scene;
-        if !self.compare.ready() {
-            return self.welcome(theme, dict);
-        }
-        let game = config.ui.game_names;
-        let tabs = widgets::subtabs(
-            theme,
-            pace,
-            Sub::ALL.iter().map(|sub| (dict.t(sub.label_key()), Message::Open(*sub))).collect(),
-            Sub::ALL.iter().position(|sub| *sub == self.sub),
-        );
-        let tabs = row![tabs, Space::new().width(Length::Fill), widgets::settings_link(theme, dict.t("set.gear"), Message::Settings)]
-            .spacing(theme.px(16.0))
-            .height(Length::Fixed(theme.px(widgets::SUBTABS_HEIGHT)))
-            .align_y(Alignment::Center);
-        let tabs = container(tabs).padding(Padding {
-            right: theme.px(look::SIDE),
-            left: theme.px(look::LEFT),
-            ..Padding::ZERO
-        });
-        let strip = container(self.compare.strip(theme, dict, game, data).map(Message::Compare)).padding(Padding {
-            top: theme.px(10.0),
-            right: theme.px(look::SIDE),
-            bottom: theme.px(12.0),
-            left: theme.px(look::LEFT),
-        });
-        let key = config.hotkeys.pob_compare.trim();
+        let Scene { theme, dict, pace, config, closes_in, data, followed } = scene;
         let body: Element<'a, Message> = match self.sub {
             Sub::Compare => {
-                let view = compare::View { theme, dict, pace, game, key, closes_in, data };
+                let view = compare::View {
+                    theme,
+                    dict,
+                    pace,
+                    game: config.ui.game_names,
+                    key: config.hotkeys.pob_compare.trim(),
+                    closes_in,
+                    data,
+                    followed,
+                };
                 self.compare.view(view).map(Message::Compare)
             }
             Sub::Upgrade => {
@@ -241,10 +246,7 @@ impl State {
             }
         };
         let body = motion::reveal(pace, motion::key(self.sub.label_key()), body).rise(theme.px(12.0)).veil(tk::BG);
-        let page = column![
-            tabs,
-            strip,
-            widgets::hairline(tk::with_alpha(tk::LINE, 0.7)),
+        column![
             container(body).height(Length::Fill).padding(Padding {
                 top: theme.px(14.0),
                 right: theme.px(look::SIDE),
@@ -254,39 +256,17 @@ impl State {
             container(self.compare.foot(theme, dict, closes_in).map(Message::Compare))
                 .padding(Padding::from([theme.px(12.0), theme.px(look::SIDE)])),
         ]
-        .height(Length::Fill);
-        match self.compare.popover(theme, dict, game, data) {
-            // O quadro por cima: o clique fora dele (na bancada toda) fecha.
-            Some(popover) => {
-                let outside = mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill))
-                    .on_press(Message::Compare(compare::Message::ClosePopover));
-                stack![page, outside, popover.map(Message::Compare)].width(Length::Fill).height(Length::Fill).into()
-            }
-            None => page.into(),
-        }
+        .height(Length::Fill)
+        .into()
     }
 
-    /// O "Antes de começar" (sem o PoB2 ou sem build salva nele): o título, os passos e o que a aba faz, numa página
-    /// que rola.
-    fn welcome<'a>(&'a self, theme: Theme, dict: Dictionary) -> Element<'a, Message> {
-        let title = row![
-            column![
-                look::heading(theme, dict.t("pob.title"), Fs::X2l),
-                look::say(theme, dict.t("pob.intro"), Fs::Md, tk::TEXT_2),
-            ]
-            .spacing(theme.px(4.0))
-            .width(Length::Fill),
-            widgets::settings_link(theme, dict.t("set.gear"), Message::Settings),
-        ]
-        .spacing(theme.px(16.0))
-        .align_y(Alignment::Center);
-        let page = column![title, self.compare.welcome(theme, dict).map(Message::Compare)].spacing(theme.px(16.0));
-        let page = container(page).width(Length::Fill).max_width(theme.px(1240.0)).padding(Padding {
-            top: theme.px(28.0),
-            right: theme.px(36.0),
-            bottom: theme.px(36.0),
-            left: theme.px(36.0),
-        });
+    /// O "Antes de começar" (sem o PoB2 ou sem build salva nele): os passos e o que as subabas fazem, numa página que
+    /// rola.
+    pub fn welcome<'a>(&'a self, theme: Theme, dict: Dictionary) -> Element<'a, Message> {
+        let page = container(self.compare.welcome(theme, dict).map(Message::Compare))
+            .width(Length::Fill)
+            .max_width(theme.px(1240.0))
+            .padding(Padding::from([theme.px(22.0), theme.px(look::SIDE)]));
         scrollable(container(page).width(Length::Fill).center_x(Length::Fill))
             .direction(widgets::slim_bar())
             .style(widgets::slim_rail)

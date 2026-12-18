@@ -7,6 +7,7 @@ use gde_core::follow::{Source, SourceKind};
 
 use crate::follow_desk::ImportError;
 use crate::screens::mine;
+use crate::screens::pob::compare::Basis;
 
 use super::*;
 
@@ -59,9 +60,32 @@ impl App {
         }
         self.config.follow.active_id = id;
         self.my_build.open = false;
+        self.mine.build_changed();
+        // Uma build só: a seguida do PoB2 é também a das contas, e a config guarda isso para quando nenhuma for seguida. A
+        // do planner não serve para o PoB2: a escolhida para a build de antes sai, e o Comparar pede uma para esta.
+        if let Some(build) = self.my_build.active(&self.config) {
+            match &build.pob {
+                Some(link) => self.config.pob.build_path.clone_from(&link.xml_path),
+                None if self.my_build.pob_file(build).is_none() => self.config.pob.build_path.clear(),
+                None => {}
+            }
+        }
+        self.sync_basis();
         self.save();
         self.register_hotkeys();
         self.sync_overlays();
+    }
+
+    /// As contas do PoB2 são da build seguida, quando ela tem arquivo dele; senão, da que o jogador escolheu para elas.
+    pub(super) fn sync_basis(&mut self) {
+        let basis = match self.my_build.active(&self.config) {
+            None => Basis::Any,
+            Some(build) => match self.my_build.pob_file(build) {
+                Some(path) => Basis::Own { path, name: build.name.clone() },
+                None => Basis::Picked,
+            },
+        };
+        self.pob.set_basis(basis, &self.config);
     }
 
     /// A build importada entra e passa a ser a seguida.
@@ -198,15 +222,38 @@ impl App {
             }
             mine::Action::Paste => return iced::clipboard::read().map(|text| to_mine(mine::Message::Pasted(text))),
             mine::Action::ImportFile(path) => {
-                let result = self.my_build.import_file(&path, now_ms() as f64);
-                if result.is_ok() {
-                    // Uma build só: a seguida da pasta do PoB2 é também a que o comparador (aba PoB2) usa.
-                    self.config.pob.build_path = path.to_string_lossy().into_owned();
-                    self.pob.opened(&self.config);
-                }
+                // A que já está guardada volta a ser seguida, com o nível e o "pular" que o jogador pôs nas etapas dela.
+                let known = self.my_build.of_file(&path).map(|build| build.id.clone());
+                let result = match known {
+                    Some(id) => {
+                        self.my_build.refresh(&id);
+                        Ok(id)
+                    }
+                    None => self.my_build.import_file(&path, now_ms() as f64),
+                };
                 self.imported(result);
             }
-            mine::Action::Follow(id) => self.follow_build(id),
+            mine::Action::Follow(id) => {
+                self.follow_build(id);
+                self.mine.close_popovers();
+                // Parar de seguir, numa das subabas do PoB2, volta ao convite.
+                if self.config.follow.active_id.is_empty() && self.tab == Tab::Pob {
+                    return update(self, Message::Go(Tab::MyBuild));
+                }
+            }
+            mine::Action::Sub(None) => return update(self, Message::Go(Tab::MyBuild)),
+            mine::Action::Sub(Some(sub)) => {
+                self.pob.show(sub);
+                return update(self, Message::Go(Tab::Pob));
+            }
+            mine::Action::Upgrade(slot) => {
+                self.pob.upgrade_slot(&slot);
+                return update(self, Message::Go(Tab::Pob));
+            }
+            mine::Action::TestHere(slot) => {
+                self.pob.test_slot(&slot);
+                return update(self, Message::Go(Tab::Pob));
+            }
             mine::Action::Remove(id) => {
                 self.my_build.remove(&id);
                 if self.config.follow.active_id == id {

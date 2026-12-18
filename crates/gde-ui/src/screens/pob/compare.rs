@@ -67,6 +67,10 @@ pub enum Message {
     Card(PobCommand),
     /// Buscar upgrade para o slot mostrado (abre a subaba Buscar upgrade).
     Upgrade(String),
+    /// "Ver {slot} em Etapas": o item da build seguida no slot mostrado.
+    Stage(String),
+    /// Esquece o slot pedido pelas Etapas: o próximo item volta a abrir no recomendado.
+    Unaim,
     /// Abre no navegador a página de onde baixar o PoB2 (só aparece quando ele não foi achado).
     Download,
     /// Abre ou fecha a lista de builds ("Trocar build").
@@ -127,6 +131,8 @@ pub enum Action {
     Compare(String),
     /// Buscar upgrade para este slot (o nome do PoB2).
     Upgrade(String),
+    /// Mostre este slot nas Etapas.
+    Stage(String),
     /// Abra este endereço no navegador.
     Open(String),
     /// Leia a área de transferência e devolva como [`Message::Pasted`] (uma leitura, pelo clique na janela do Guia).
@@ -210,6 +216,20 @@ struct Live {
     numbers: Option<Result<BuildSummary, Failure>>,
 }
 
+/// De que build são as contas. Com uma build seguida, é ela (uma build só para as etapas, o card e as contas); quem decide
+/// é o app, pela "Minha build".
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Basis {
+    /// Nenhuma build seguida: a escolhida na config ou a mais recente. O card do jogo compara mesmo assim.
+    #[default]
+    Any,
+    /// A build seguida tem arquivo do PoB2: o da pasta dele, ou o da colada, que o Guia guarda. Se o arquivo sumiu, vale
+    /// como [`Basis::Picked`].
+    Own { path: PathBuf, name: String },
+    /// A build seguida não é do PoB2 (o planner do Maxroll): só a que o jogador escolheu para as contas, nunca outra.
+    Picked,
+}
+
 /// Por que o resumo não saiu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Problem {
@@ -242,6 +262,14 @@ pub struct State {
     saved_broken: Option<PickError>,
     /// A build escolhida na config (`pob.buildPath`).
     wanted: String,
+    /// De que build são as contas.
+    basis: Basis,
+    /// A build seguida que não está na lista do PoB2 (a colada; a de outra pasta).
+    outside: Option<BuildFile>,
+    /// O slot (o nome do PoB2) em que o próximo item testado abre: o "Testar outro item aqui" das Etapas.
+    aim: Option<String>,
+    /// Chegou item pela tecla do jogo, e o Comparar ainda não foi aberto.
+    news: bool,
     /// O item colado.
     test: text_editor::Content,
     /// Comparando o item colado.
@@ -313,12 +341,50 @@ impl State {
     fn load_builds(&mut self) {
         self.builds = self.installs.get(self.install).map(|i| pob_paths::list_builds(&i.builds)).unwrap_or_default();
         let kept = self.chosen.take().filter(|path| self.builds.iter().any(|b| &b.path == path));
-        // A escolhida na config vale primeiro; sem ela, a mais recente, que é a que o jogador acabou de salvar no PoB2.
         let wanted = (!self.wanted.is_empty())
             .then(|| self.builds.iter().find(|b| b.path.as_os_str() == self.wanted.as_str()).map(|b| b.path.clone()))
             .flatten();
-        self.chosen = kept.or(wanted).or_else(|| self.builds.first().map(|b| b.path.clone()));
+        self.outside = None;
+        self.chosen = match &self.basis {
+            // A escolhida na config vale primeiro; sem ela, a mais recente, que é a que o jogador acabou de salvar no PoB2.
+            Basis::Any => wanted.or(kept).or_else(|| self.builds.first().map(|b| b.path.clone())),
+            Basis::Own { path, name } => match std::fs::metadata(path) {
+                Ok(meta) if meta.is_file() => {
+                    if !self.builds.iter().any(|b| &b.path == path) {
+                        let modified = meta.modified().unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+                        self.outside = Some(BuildFile { path: path.clone(), name: name.clone(), folder: String::new(), modified });
+                    }
+                    Some(path.clone())
+                }
+                _ => wanted,
+            },
+            Basis::Picked => wanted,
+        };
         self.load_summary();
+    }
+
+    /// De que build são as contas daqui em diante. Outra build larga o que era da anterior (a escolhida à mão).
+    pub fn set_basis(&mut self, basis: Basis, config: &config::Pob) {
+        if self.basis == basis && self.wanted == config.build_path {
+            return;
+        }
+        self.basis = basis;
+        self.wanted.clone_from(&config.build_path);
+        self.chosen = None;
+        if self.scanned {
+            self.load_builds();
+        }
+    }
+
+    /// As contas são da própria build seguida (e não de uma escolhida à parte, nem da mais recente)?
+    pub fn own_build(&self) -> bool {
+        matches!(&self.basis, Basis::Own { path, .. } if self.chosen.as_ref() == Some(path))
+    }
+
+    /// A build das contas: da lista do PoB2 ou a seguida de fora dela.
+    fn chosen_file(&self) -> Option<&BuildFile> {
+        let chosen = self.chosen.as_ref()?;
+        self.builds.iter().chain(&self.outside).find(|build| &build.path == chosen)
     }
 
     fn load_summary(&mut self) {
@@ -359,12 +425,33 @@ impl State {
         self.installs.get(self.install).map(|install| install.program.as_path())
     }
 
-    /// Já procurou o PoB2 alguma vez.
+    /// O PoB2 foi achado neste computador.
+    pub fn installed(&self) -> bool {
+        self.installs.get(self.install).is_some()
+    }
+
     /// Põe um item no "Testar um item" (o "Abrir em Comparar" da busca de upgrades).
     pub fn load_test(&mut self, text: &str) {
         self.test = text_editor::Content::with_text(text);
+        self.aim = None;
     }
 
+    /// O "Testar outro item aqui" das Etapas: o próximo item testado já abre neste slot (o nome do PoB2).
+    pub fn aim_at(&mut self, slot: &str) {
+        self.aim = Some(slot.to_owned());
+    }
+
+    /// Chegou item pela tecla do jogo desde a última vez que o Comparar foi visto (o ponto na subaba).
+    pub fn has_news(&self) -> bool {
+        self.news
+    }
+
+    /// O Comparar está (ou estava) à vista: o ponto sai.
+    pub fn seen(&mut self) {
+        self.news = false;
+    }
+
+    /// Já procurou o PoB2 alguma vez.
     pub fn scanned(&self) -> bool {
         self.scanned
     }
@@ -405,7 +492,13 @@ impl State {
                 self.history.truncate(HISTORY);
             }
         }
-        self.tested = Some(Tested { result, from_game, slot: None, pane: Pane::Verdict, at, serial: self.serial, text });
+        // O item testado para um slot (vindo das Etapas) abre nele, se couber; o do jogo, no recomendado.
+        let slot = match (&result, from_game) {
+            (Ok(outcome), None) => self.aim.take().and_then(|aim| outcome.verdict.slots.iter().position(|slot| slot.slot == aim)),
+            _ => None,
+        };
+        self.news |= from_game.is_some() && result.is_ok();
+        self.tested = Some(Tested { result, from_game, slot, pane: Pane::Verdict, at, serial: self.serial, text });
     }
 
     /// O resumo da build escolhida, quando ela foi lida.
@@ -415,8 +508,12 @@ impl State {
 
     /// O nome da build escolhida (o do arquivo, sem o `.xml`).
     pub fn build_name(&self) -> Option<String> {
-        let chosen = self.chosen.as_ref()?;
-        self.builds.iter().find(|build| &build.path == chosen).map(|build| build.name.clone())
+        self.chosen_file().map(|build| build.name.clone())
+    }
+
+    /// O arquivo da build das contas.
+    pub fn build_path(&self) -> Option<&Path> {
+        self.chosen.as_deref()
     }
 
     pub fn update(&mut self, message: Message, config: &mut config::Pob) -> Action {
@@ -484,6 +581,11 @@ impl State {
                 false
             }
             Message::Upgrade(slot) => return Action::Upgrade(slot),
+            Message::Stage(slot) => return Action::Stage(slot),
+            Message::Unaim => {
+                self.aim = None;
+                false
+            }
             Message::Download => return Action::Open(download_url()),
             Message::Picker => {
                 self.picker = !self.picker;
@@ -601,9 +703,8 @@ impl State {
     }
 
     /// Quando a build escolhida foi salva (milissegundos desde a época).
-    fn chosen_saved(&self) -> Option<i64> {
-        let chosen = self.chosen.as_ref()?;
-        self.builds.iter().find(|build| &build.path == chosen).map(BuildFile::modified_ms)
+    pub fn chosen_saved(&self) -> Option<i64> {
+        self.chosen_file().map(BuildFile::modified_ms)
     }
 
     /// A habilidade escolhida no Guia para a build em uso, quando ela é outra que a do PoB2 e a build tem esse grupo
@@ -702,41 +803,42 @@ impl State {
 
     // ───────────────────────── a faixa da build ─────────────────────────
 
-    /// A faixa da build, presa no alto das duas subabas numa linha só (o canvas "PoB2 — nova versão, com o espaço do
-    /// Upgrader", 10/12/2026): o nome e a classe, o botão da habilidade principal, os números e o "Trocar build". A
-    /// lista de builds e a das habilidades abrem por cima da bancada ([`State::popover`]).
-    pub fn strip<'a>(&'a self, theme: Theme, dict: Dictionary, game: GameNames, data: &GameData) -> Element<'a, Message> {
-        let lang = dict.lang();
-        let name = self.build_name().unwrap_or_default();
-        let mut who = Column::new()
-            .spacing(theme.px(2.0))
-            .width(Length::Fixed(theme.px(250.0)))
-            .push(look::heading(theme, widgets::ellipsis(&name, 26), Fs::Lg).wrapping(text::Wrapping::None));
-        let mut line = Row::new().spacing(theme.px(28.0)).align_y(Alignment::Center);
-        let mut numbers: Element<'a, Message> = Space::new().width(Length::Fill).into();
-        let mut skill = None;
+    /// As contas são de uma build escolhida à parte (a seguida não é do PoB2): a faixa diz qual e deixa trocar.
+    fn apart(&self) -> bool {
+        self.basis != Basis::Any && !self.own_build() && self.chosen.is_some()
+    }
+
+    /// O lado direito da faixa da build no Comparar e na Buscar upgrade: a build das contas, quando não é a seguida, o
+    /// botão da habilidade principal e os números do PoB2, tantos quantos couberem em `room` (pixels do desenho). A
+    /// lista das habilidades e a de builds abrem por cima da bancada ([`State::popover`]).
+    pub fn figures<'a>(&'a self, theme: Theme, dict: Dictionary, game: GameNames, data: &GameData, room: f32) -> Element<'a, Message> {
+        let mut left = room;
+        let mut line = Row::new().spacing(theme.px(FIGURE_GAP)).align_y(Alignment::Center);
+        if self.apart() {
+            left -= APART + FIGURE_GAP;
+            let name = self.build_name().unwrap_or_default();
+            let who = column![
+                look::say(theme, dict.t("pob.apart.with"), Fs::Xs, tk::MUTED).wrapping(text::Wrapping::None),
+                look::say(theme, widgets::ellipsis(&name, 18), Fs::Md, tk::TITLE).wrapping(text::Wrapping::None),
+            ]
+            .width(Length::Fill);
+            let change = widgets::small_btn(theme, dict.t("pob.apart.change"), Message::Picker, false);
+            line = line.push(container(row![who, change].spacing(theme.px(8.0)).align_y(Alignment::Center)).width(Length::Fixed(theme.px(APART))));
+        }
         match &self.summary {
             Some(Ok(build)) => {
-                who = who.push(look::say(theme, who_line(build, dict), Fs::Sm, tk::MUTED).wrapping(text::Wrapping::None));
-                skill = self.skill_button(theme, dict, game, data, build);
+                if let Some(skill) = self.skill_button(theme, dict, game, data, build) {
+                    left -= SKILL_WIDTH + FIGURE_GAP;
+                    line = line.push(skill);
+                }
                 if let Some((shown, known)) = self.shown_summary() {
-                    numbers = container(stat_numbers(theme, dict, lang, &shown, known)).width(Length::Fill).into();
+                    line = line.push(stat_numbers(theme, dict, dict.lang(), &shown, known, theme.px(left)));
                 }
             }
-            Some(Err(problem)) => who = who.push(look::say(theme, dict.t(problem_key(*problem)), Fs::Sm, tk::DANGER)),
+            Some(Err(problem)) => line = line.push(look::say(theme, dict.t(problem_key(*problem)), Fs::Sm, tk::DANGER)),
             None => {}
         }
-        line = line.push(who);
-        if let Some(skill) = skill {
-            line = line.push(skill);
-        }
-        let change = widgets::action_btn(
-            theme,
-            if self.picker { Icon::ChevronUp } else { Icon::ChevronDown },
-            Some(dict.t("pob.strip.change")),
-            Some(Message::Picker),
-        );
-        line.push(numbers).push(change).into()
+        line.into()
     }
 
     /// O botão da habilidade principal: o nome da que está valendo, com o ponto quando ela foi escolhida no Guia. `None`
@@ -761,7 +863,7 @@ impl State {
         }
         let open = self.skill_menu;
         let face = row![
-            column![label, look::say(theme, widgets::ellipsis(&name, 20), Fs::Lg, tk::TEXT).wrapping(text::Wrapping::None)]
+            column![label, look::say(theme, widgets::ellipsis(&name, 18), Fs::Lg, tk::TEXT).wrapping(text::Wrapping::None)]
                 .spacing(theme.px(1.0))
                 .width(Length::Fill),
             widgets::glyph(theme, if open { Icon::ChevronUp } else { Icon::ChevronDown }, theme.px(14.0), tk::COPPER),
@@ -770,7 +872,7 @@ impl State {
         .align_y(Alignment::Center);
         Some(
             button(face)
-                .width(Length::Fixed(theme.px(230.0)))
+                .width(Length::Fixed(theme.px(SKILL_WIDTH)))
                 .height(Length::Fixed(theme.px(52.0)))
                 .padding(Padding { top: 0.0, right: theme.px(12.0), bottom: 0.0, left: theme.px(14.0) })
                 .on_press(Message::SkillMenu)
@@ -815,32 +917,65 @@ impl State {
         look::band(theme, body)
     }
 
-    /// O quadro aberto por cima da bancada, se houver: a lista de builds (à direita, embaixo do "Trocar build") ou a
-    /// das habilidades (embaixo do botão dela). Já vem no lugar; quem desenha põe por cima de tudo, com o clique fora
-    /// fechando ([`Message::ClosePopover`]).
-    pub fn popover<'a>(&'a self, theme: Theme, dict: Dictionary, game: GameNames, data: &GameData) -> Option<Element<'a, Message>> {
-        let top = theme.px(POPOVER_TOP);
-        if self.picker {
+    /// O quadro aberto por cima da bancada, se houver, e onde ele começa, em pixels do desenho a partir do lado direito
+    /// da faixa: a lista de builds para as contas (embaixo do "Trocar" dela) ou a das habilidades (embaixo do botão).
+    /// Quem desenha põe por cima de tudo, com o clique fora fechando ([`Message::ClosePopover`]).
+    pub fn popover<'a>(&'a self, theme: Theme, dict: Dictionary, game: GameNames, data: &GameData) -> Option<(Element<'a, Message>, f32)> {
+        if self.picker && self.apart() {
             let install = self.installs.get(self.install)?;
-            let list = look::popover(theme, self.picker_view(theme, dict, dict.lang(), install), 460.0);
-            return Some(
-                container(iced::widget::opaque(list))
-                    .width(Length::Fill)
-                    .align_x(iced::alignment::Horizontal::Right)
-                    .padding(Padding { top, right: theme.px(look::SIDE), bottom: 0.0, left: 0.0 })
-                    .into(),
-            );
+            return Some((look::popover(theme, self.picker_view(theme, dict, dict.lang(), install), 460.0), 0.0));
         }
         if self.skill_menu {
-            let list = self.skills_popover(theme, dict, game, data)?;
-            return Some(
-                container(iced::widget::opaque(list))
-                    .width(Length::Fill)
-                    .padding(Padding { top, right: 0.0, bottom: 0.0, left: theme.px(look::LEFT + 250.0 + 28.0 - 10.0) })
-                    .into(),
-            );
+            let from = if self.apart() { APART + FIGURE_GAP } else { 0.0 };
+            return Some((self.skills_popover(theme, dict, game, data)?, from));
         }
         None
+    }
+
+    /// Qual PoB2 usar, com mais de um neste computador.
+    pub fn installs_choice<'a>(&'a self, theme: Theme, dict: Dictionary) -> Option<Element<'a, Message>> {
+        (self.installs.len() > 1).then(|| {
+            let mut list = Column::new().spacing(theme.px(6.0));
+            for (index, found) in self.installs.iter().enumerate() {
+                list = list.push(look::choice(theme, install_line(theme, dict, found), index == self.install, Message::PickInstall(index)));
+            }
+            list.into()
+        })
+    }
+
+    /// A pasta das builds do PoB2 em uso, curta para caber na linha.
+    pub fn builds_folder(&self) -> Option<String> {
+        self.installs.get(self.install).map(|install| home_short(&install.builds))
+    }
+
+    /// As builds do PoB2 para as contas, quando a seguida não é do PoB2 e nenhuma foi escolhida: as mais recentes, cada
+    /// uma a um clique, com o filtro quando são muitas.
+    pub fn choices<'a>(&'a self, theme: Theme, dict: Dictionary) -> Element<'a, Message> {
+        let mut list = Column::new().spacing(theme.px(6.0));
+        if self.builds.len() > SHORT_LIST {
+            list = list.push(widgets::search_field(theme, &dict.t("pob.picker.filter"), &self.filter, Message::Filter));
+        }
+        let needle = self.filter.trim().to_lowercase();
+        let matches: Vec<&BuildFile> =
+            self.builds.iter().filter(|b| needle.is_empty() || b.name.to_lowercase().contains(&needle)).collect();
+        for build in matches.iter().take(CHOICES) {
+            let mut line = Row::new()
+                .spacing(theme.px(12.0))
+                .align_y(Alignment::Center)
+                .push(look::say(theme, day(build.modified_ms(), dict, dict.lang()), Fs::Sm, tk::MUTED).width(Length::Fixed(theme.px(52.0))))
+                .push(container(look::say(theme, widgets::ellipsis(&build.name, 60), Fs::Md, tk::TEXT)).width(Length::Fill));
+            if !build.folder.is_empty() {
+                line = line.push(widgets::chip(theme, widgets::ellipsis(&build.folder, 24)));
+            }
+            line = line.push(look::say(theme, dict.t("pob.apart.use"), Fs::Sm, tk::COPPER_2));
+            list = list.push(look::choice(theme, line, false, Message::PickBuild(build.path.clone())));
+        }
+        if matches.is_empty() {
+            list = list.push(small(theme, dict.t("pob.picker.nothing")));
+        } else if matches.len() > CHOICES {
+            list = list.push(small(theme, dict.tp("follow.pick.more", &[("n", &(matches.len() - CHOICES).to_string())])));
+        }
+        list.into()
     }
 
     /// A lista das habilidades: cada grupo de gemas da build, com o DPS que o PoB2 calcula com ele como principal, a
@@ -977,17 +1112,13 @@ impl State {
     fn picker_view<'a>(&'a self, theme: Theme, dict: Dictionary, lang: UiLang, install: &'a PobInstall) -> Element<'a, Message> {
         let mut body = Column::new().spacing(theme.px(10.0)).push(
             row![
-                look::heading(theme, dict.t("pob.builds.title"), Fs::Lg).width(Length::Fill),
+                look::heading(theme, dict.t("pob.apart.title"), Fs::Lg).width(Length::Fill),
                 look::say(theme, counted(dict, "pob.picker.count", self.builds.len()), Fs::Sm, tk::MUTED),
             ]
             .spacing(theme.px(12.0))
             .align_y(Alignment::Center),
         );
-        if self.installs.len() > 1 {
-            for (index, found) in self.installs.iter().enumerate() {
-                body = body.push(look::choice(theme, install_line(theme, dict, found), index == self.install, Message::PickInstall(index)));
-            }
-        }
+        body = body.push(self.installs_choice(theme, dict));
         if self.builds.is_empty() {
             body = body.push(small(theme, dict.tp("pob.builds.none", &[("path", &home_short(&install.builds))])));
         } else {
@@ -1076,13 +1207,7 @@ impl State {
             Some(found) => {
                 let mut detail = vec![dict.t(kind_key(found.kind)), version_text(dict, found)];
                 detail.push(dict.tp("pob.install.builds", &[("path", &home_short(&found.builds))]));
-                let choices: Option<Element<'a, Message>> = (self.installs.len() > 1).then(|| {
-                    let mut list = Column::new().spacing(theme.px(6.0));
-                    for (index, other) in self.installs.iter().enumerate() {
-                        list = list.push(look::choice(theme, install_line(theme, dict, other), index == self.install, Message::PickInstall(index)));
-                    }
-                    list.into()
-                });
+                let choices = self.installs_choice(theme, dict);
                 column![
                     step(theme, dict, Stage::Done, "✓", dict.t("pob.start.found"), detail.join(" · "), choices),
                     step(theme, dict, Stage::Now, "2", dict.t("pob.start.save"), dict.t("pob.start.save.empty"), None),
@@ -1168,6 +1293,15 @@ impl State {
         }
         let how = if key.is_empty() { dict.t("pob.test.how.nokey") } else { dict.tp("pob.test.how", &[("key", key)]) };
         let go = widgets::wide_btn(theme, Icon::Copy, dict.t("pob.test.pasteRun"), (!self.testing).then_some(Message::PasteRun), true);
+        // Vindo do "Testar outro item aqui" das Etapas: em que slot o próximo item abre.
+        let aimed = self.aim.as_deref().map(|slot| {
+            row![
+                look::say(theme, dict.tp("pob.test.aim", &[("slot", &pob::slot_name(slot, game))]), Fs::Sm, tk::COPPER_2).width(Length::Fill),
+                widgets::link(theme, dict.t("pob.test.unaim"), Message::Unaim),
+            ]
+            .spacing(theme.px(10.0))
+            .align_y(Alignment::Center)
+        });
         let toggle = button(
             row![
                 look::say(theme, dict.t("pob.test.showText"), Fs::Sm, tk::TEXT_2),
@@ -1183,6 +1317,7 @@ impl State {
             .spacing(theme.px(12.0))
             .push(look::say(theme, how, Fs::Md, tk::TEXT_2))
             .push(go)
+            .push(aimed)
             .push(toggle);
         if self.text_open {
             let ready = !self.testing && !self.test.text().trim().is_empty();
@@ -1212,6 +1347,14 @@ impl State {
             body = body
                 .push(widgets::hairline(tk::LINE))
                 .push(list.push(look::say(theme, dict.t("pob.recent.note"), Fs::Xs, tk::MUTED)));
+        } else {
+            body = body.push(widgets::hairline(tk::LINE)).push(
+                column![
+                    look::caption(theme, &dict.t("pob.recent.title"), tk::MUTED),
+                    look::say(theme, dict.t("pob.recent.empty"), Fs::Sm, tk::MUTED),
+                ]
+                .spacing(theme.px(6.0)),
+            );
         }
         look::frame(theme, head, look::scroll(theme, body), None)
     }
@@ -1240,7 +1383,7 @@ impl State {
             return look::frame(theme, head, look::scroll(theme, body), None);
         }
         let Some(tested) = &self.tested else {
-            return look::frame(theme, head, empty_result(theme, dict, key), None);
+            return look::frame(theme, head, look::scroll(theme, self.empty_result(scene)), None);
         };
         let outcome = match &tested.result {
             Ok(outcome) if !outcome.verdict.slots.is_empty() => outcome,
@@ -1326,7 +1469,7 @@ impl State {
     /// A coluna do veredito: as abas Veredito e Diferenças, o veredito (a faixa, os alertas, o DPS e o EHP, o que mais
     /// muda) ou a tabela inteira, e o "Buscar upgrade" embaixo.
     fn verdict_column<'a>(&'a self, scene: &View<'a>) -> Element<'a, Message> {
-        let View { theme, dict, pace, game, closes_in, .. } = *scene;
+        let View { theme, dict, pace, game, closes_in, followed, .. } = *scene;
         let lang = dict.lang();
         let ready = self
             .tested
@@ -1384,10 +1527,53 @@ impl State {
                 Some(Message::Upgrade(current.slot.clone())),
                 false,
             ),
-            look::say(theme, comparator::tab_stamp(outcome, dict), Fs::Xs, tk::MUTED),
         ]
         .spacing(theme.px(8.0));
+        // O item da build seguida neste slot, na etapa dela.
+        let foot = foot.push(followed.then(|| {
+            let label = dict.tp("pob.verdict.toStage", &[("slot", &pob::slot_name(&current.slot, game))]);
+            widgets::accent_link(theme, label, Message::Stage(current.slot.clone()))
+        }));
+        let foot = foot.push(look::say(theme, comparator::tab_stamp(outcome, dict), Fs::Xs, tk::MUTED));
         look::frame(theme, head, look::scroll(theme, body), Some(foot.into()))
+    }
+
+    /// O meio antes da primeira comparação: o que o Comparar faz com a build e os caminhos de um item até aqui.
+    fn empty_result<'a>(&self, scene: &View<'a>) -> Element<'a, Message> {
+        let View { theme, dict, game, key, data, followed, .. } = *scene;
+        let build = self.build_name().unwrap_or_default();
+        let way = |mark: Element<'a, Message>, title: String, body: String| -> Element<'a, Message> {
+            let words = column![look::say(theme, title, Fs::Md, tk::TITLE), look::say(theme, body, Fs::Sm, tk::TEXT_2)]
+                .spacing(theme.px(2.0))
+                .width(Length::Fill);
+            look::inset(theme, row![container(mark).width(Length::Fixed(theme.px(64.0))), words].spacing(theme.px(12.0)).align_y(Alignment::Center)).into()
+        };
+        let cap = |label: &str| Element::from(widgets::keycap(theme, label.to_owned(), Fs::Sm, true));
+        let arrow = || widgets::glyph(theme, Icon::ChevronRight, theme.px(16.0), tk::COPPER);
+        let mut ways = Column::new().spacing(theme.px(8.0));
+        ways = ways.push(if key.is_empty() {
+            way(arrow(), dict.t("pob.ways.game"), dict.t("pob.ways.game.nokey"))
+        } else {
+            way(cap(key), dict.t("pob.ways.game"), dict.t("pob.ways.game.d"))
+        });
+        ways = ways.push(way(cap("Ctrl+C"), dict.t("pob.ways.paste"), dict.t("pob.ways.paste.d")));
+        if followed {
+            ways = ways.push(way(arrow(), dict.t("pob.ways.stages"), dict.t("pob.ways.stages.d")));
+        }
+        ways = ways.push(way(arrow(), dict.t("pob.ways.search"), dict.t("pob.ways.search.d")));
+        let mut page = column![
+            look::heading(theme, dict.t("pob.result.empty"), Fs::Lg),
+            look::say(theme, dict.tp("pob.ways.intro", &[("build", &build)]), Fs::Md, tk::TEXT_2),
+            ways,
+        ]
+        .spacing(theme.px(12.0))
+        .max_width(theme.px(560.0));
+        let skill = self.current_skill().zip(self.summary()).and_then(|(main, build)| build.skills.group(main));
+        if let Some(group) = skill {
+            let name = skill_name(data, game, dict, group.name(), group.index);
+            page = page.push(look::say(theme, dict.tp("pob.ways.skill", &[("skill", &name)]), Fs::Sm, tk::MUTED));
+        }
+        container(page).width(Length::Fill).center_x(Length::Fill).into()
     }
 }
 
@@ -1404,6 +1590,8 @@ pub struct View<'a> {
     pub closes_in: Option<u64>,
     /// Os dados do jogo, para a figura dos itens.
     pub data: &'a GameData,
+    /// Há build seguida: o veredito leva ao slot dela nas Etapas.
+    pub followed: bool,
 }
 
 /// Em que pé está um passo do "Antes de começar".
@@ -1482,35 +1670,45 @@ pub(crate) fn version_text(dict: Dictionary, install: &PobInstall) -> String {
 }
 
 /// Os números da build: o dano e o EHP no cobre, o resto na cor dos títulos. O DPS da habilidade escolhida no Guia vem
-/// com reticências enquanto o PoB2 calcula, e com um traço se a conta falhou.
-fn stat_numbers<'a>(theme: Theme, dict: Dictionary, lang: UiLang, build: &BuildSummary, dps: LiveDps) -> Element<'a, Message> {
-    let stat = |label: String, value: String, color: Color| -> Element<'a, Message> {
-        column![
-            look::say(theme, label, Fs::Sm, tk::MUTED).wrapping(text::Wrapping::None),
-            look::say(theme, value, Fs::Lg, color).wrapping(text::Wrapping::None),
-        ]
-        .into()
-    };
-    let mut line = Row::new().spacing(theme.px(22.0));
+/// com reticências enquanto o PoB2 calcula, e com um traço se a conta falhou. Entram os que couberem em `width`, do mais
+/// importante para o menos (pelo menos um).
+fn stat_numbers<'a>(theme: Theme, dict: Dictionary, lang: UiLang, build: &BuildSummary, dps: LiveDps, width: f32) -> Element<'a, Message> {
+    let stat = |label: String, value: String, color: Color| (label, value, color);
+    let mut stats: Vec<(String, String, Color)> = Vec::new();
     match dps {
         LiveDps::Known => {
             for dps in build.dps() {
                 let label = dict.t(if dps.minion { "pob.stat.minionDps" } else { "pob.stat.dps" });
-                line = line.push(stat(label, pob::whole(dps.value, lang), tk::COPPER_2));
+                stats.push(stat(label, pob::whole(dps.value, lang), tk::COPPER_2));
             }
         }
-        LiveDps::Pending => line = line.push(stat(dict.t("pob.stat.dps"), "…".to_owned(), tk::MUTED)),
-        LiveDps::Failed => line = line.push(stat(dict.t("pob.stat.dps"), "—".to_owned(), tk::MUTED)),
+        LiveDps::Pending => stats.push(stat(dict.t("pob.stat.dps"), "…".to_owned(), tk::MUTED)),
+        LiveDps::Failed => stats.push(stat(dict.t("pob.stat.dps"), "—".to_owned(), tk::MUTED)),
     }
     if let Some(ehp) = build.player("TotalEHP") {
-        line = line.push(stat(dict.t("pob.stat.ehp"), pob::whole(ehp, lang), tk::COPPER_2));
+        stats.push(stat(dict.t("pob.stat.ehp"), pob::whole(ehp, lang), tk::COPPER_2));
     }
-    for (key, label) in [("Life", "pob.stat.life"), ("EnergyShield", "pob.stat.es"), ("Mana", "pob.stat.mana"), ("Spirit", "pob.stat.spirit")] {
+    // A Mana por último: é a primeira a sair quando a faixa aperta.
+    for (key, label) in [("Life", "pob.stat.life"), ("EnergyShield", "pob.stat.es"), ("Spirit", "pob.stat.spirit"), ("Mana", "pob.stat.mana")] {
         if let Some(value) = build.player(key) {
-            line = line.push(stat(dict.t(label), pob::whole(value, lang), tk::TITLE));
+            stats.push(stat(dict.t(label), pob::whole(value, lang), tk::TITLE));
         }
     }
-    line.wrap().vertical_spacing(theme.px(10.0)).into()
+    let wide = |text: &str, size: Fs| text.chars().count() as f32 * theme.fs(size) * LETTER_EM;
+    let mut left = width;
+    let mut line = Row::new().spacing(theme.px(STAT_GAP));
+    for (index, (label, value, color)) in stats.into_iter().enumerate() {
+        left -= wide(&label, Fs::Sm).max(wide(&value, Fs::Lg));
+        if index > 0 && left < 0.0 {
+            break;
+        }
+        left -= theme.px(STAT_GAP);
+        line = line.push(column![
+            look::say(theme, label, Fs::Sm, tk::MUTED).wrapping(text::Wrapping::None),
+            look::say(theme, value, Fs::Lg, color).wrapping(text::Wrapping::None),
+        ]);
+    }
+    line.into()
 }
 
 /// As resistências da faixa: no máximo, em verde com o "máx."; abaixo, em amarelo com quanto falta. O caos, que a
@@ -1592,31 +1790,6 @@ fn game_origin(dict: Dictionary, key: &str) -> String {
     } else {
         dict.tp("pob.recent.gameKey", &[("key", key)])
     }
-}
-
-/// O meio antes da primeira comparação: o que fazer para ver um item aqui.
-fn empty_result<'a>(theme: Theme, dict: Dictionary, key: &str) -> Element<'a, Message> {
-    let detail = if key.is_empty() {
-        dict.t("pob.result.empty.nokey")
-    } else {
-        dict.tp("pob.result.empty.d", &[("key", key)])
-    };
-    container(
-        column![
-            widgets::emblem(theme, Icon::Gem, theme.px(36.0), tk::COPPER_DIM),
-            look::heading(theme, dict.t("pob.result.empty"), Fs::Lg),
-            look::say(theme, detail, Fs::Md, tk::TEXT_2).align_x(iced::alignment::Horizontal::Center),
-        ]
-        .spacing(theme.px(10.0))
-        .align_x(Alignment::Center)
-        .max_width(theme.px(400.0)),
-    )
-    .padding(Padding::from([theme.px(24.0), theme.px(24.0)]))
-    .width(Length::Fill)
-    .height(Length::Fill)
-    .center_x(Length::Fill)
-    .center_y(Length::Fill)
-    .into()
 }
 
 /// Um slot onde o item cabe, como pílula que se clica: o nome, a faixa na cor dela e o "recomendado".
@@ -1710,18 +1883,18 @@ enum LiveDps {
     Failed,
 }
 
-/// Onde os quadros que abrem por cima da bancada começam: logo abaixo da faixa da build (a linha das subabas e a
-/// faixa, em pixels do desenho).
-const POPOVER_TOP: f32 = 126.0;
+/// O lado direito da faixa da build, em pixels do desenho: a build das contas com o "Trocar", o botão da habilidade
+/// principal e o espaço entre eles.
+const APART: f32 = 232.0;
+const SKILL_WIDTH: f32 = 214.0;
+const FIGURE_GAP: f32 = 24.0;
+/// O espaço entre dois números.
+const STAT_GAP: f32 = 22.0;
+/// A largura média de uma letra da EB Garamond, em fração da altura: a conta de quantos números cabem na faixa.
+const LETTER_EM: f32 = 0.5;
 
-/// `Druid · Oracle · nível 96`.
-fn who_line(build: &BuildSummary, dict: Dictionary) -> String {
-    let mut parts: Vec<String> = [build.class.clone(), build.ascendancy.clone()].into_iter().filter(|p| !p.is_empty()).collect();
-    if build.level > 0 {
-        parts.push(dict.tp("pob.summary.level", &[("level", &build.level.to_string())]));
-    }
-    parts.join(" · ")
-}
+/// Quantas builds o painel "As contas pedem uma build do PoB2" mostra; as outras, pelo filtro.
+const CHOICES: usize = 6;
 
 /// O nome de uma habilidade no idioma do jogo: o PoB2 grava em inglês, o PoE2DB dá o português. O grupo sem nome
 /// (sem gema ativa e sem rótulo) vira "Grupo N".
@@ -1817,7 +1990,7 @@ fn verdict_pane<'a>(theme: Theme, dict: Dictionary, outcome: &Outcome, shown: us
 }
 
 /// "hoje, 21:40" ou "08/12, 21:40".
-fn when(ms: i64, dict: Dictionary) -> String {
+pub(crate) fn when(ms: i64, dict: Dictionary) -> String {
     let time = comparator::clock(ms);
     if same_day(ms) {
         dict.tp("pob.when.today", &[("time", &time)])
@@ -1828,7 +2001,7 @@ fn when(ms: i64, dict: Dictionary) -> String {
 }
 
 /// A data curta da lista de builds: "hoje" ou "08/12".
-fn day(ms: i64, dict: Dictionary, lang: UiLang) -> String {
+pub(crate) fn day(ms: i64, dict: Dictionary, lang: UiLang) -> String {
     if same_day(ms) {
         dict.t("pob.when.todayShort")
     } else {
@@ -2239,9 +2412,11 @@ mod testes {
                 [&State::default(), &nada, &estragada, &cheia, &com_erro, &sumiu, &escolhida, &comparada, &sem_slot, &calculando];
             for state in states {
                 for (key, closes_in) in [("F7", Some(4)), ("", None)] {
-                    let view = View { theme: Theme::default(), dict, pace: Pace::STILL, game: GameNames::En, key, closes_in, data: &data };
+                    let view = View { theme: Theme::default(), dict, pace: Pace::STILL, game: GameNames::En, key, closes_in, data: &data, followed: closes_in.is_some() };
                     let _ = state.view(view);
-                    let _ = state.strip(Theme::default(), dict, GameNames::Pt, &data);
+                    let _ = state.figures(Theme::default(), dict, GameNames::Pt, &data, 700.0);
+                    let _ = state.choices(Theme::default(), dict);
+                    let _ = state.installs_choice(Theme::default(), dict);
                     let _ = state.foot(Theme::default(), dict, closes_in);
                     let _ = state.popover(Theme::default(), dict, GameNames::Pt, &data);
                     let _ = state.welcome(Theme::default(), dict);
@@ -2252,16 +2427,16 @@ mod testes {
         assert!(!nada.ready() && estragada.ready() && cheia.ready());
         assert!(matches!(estragada.summary, Some(Err(_))));
         let chaves = [
-            "nav.pob", "pob.title", "pob.intro", "pob.install.tested", "pob.install.untested", "pob.folder.other",
+            "nav.pob", "pob.title", "pob.install.tested", "pob.install.untested", "pob.folder.other",
             "pob.build.using", "pob.build.note", "pob.test.title", "pob.test.run", "pob.test.upgrade", "pob.install.rescan",
             "pob.install.download", "pob.install.download.windows", "pob.install.version", "pob.install.noVersion",
-            "pob.install.builds", "pob.kind.flatpak", "pob.kind.rusty", "pob.kind.official", "pob.builds.title",
+            "pob.install.builds", "pob.kind.flatpak", "pob.kind.rusty", "pob.kind.official",
             "pob.builds.none", "pob.builds.all", "pob.builds.fewer", "pob.summary.level", "pob.summary.unreadable",
             "pob.summary.notPob", "pob.summary.tooBig", "pob.stat.life", "pob.stat.es", "pob.stat.mana", "pob.stat.spirit",
             "pob.stat.ehp", "pob.stat.dps", "pob.stat.minionDps", "pob.res.title", "pob.res.fire", "pob.res.cold",
             "pob.res.lightning", "pob.res.chaos", "pob.res.max", "pob.res.missing", "pob.kind.chosen", "pob.folder.title",
             "pob.folder.ph", "pob.folder.auto", "pob.folder.hint", "pob.folder.relative", "pob.folder.notFound",
-            "pob.folder.notPob", "pob.folder.broken", "tools.save", "pob.strip.change", "pob.strip.pob", "pob.strip.pobBare", "pob.strip.open", "pob.strip.closed",
+            "pob.folder.notPob", "pob.folder.broken", "tools.save", "pob.strip.pob", "pob.strip.pobBare", "pob.strip.open", "pob.strip.closed",
             "pob.when.today", "pob.when.day", "pob.when.todayShort", "pob.picker.count.1", "pob.picker.count.n",
             "pob.picker.filter", "pob.picker.nothing", "pob.start.eyebrow", "pob.start.noPob", "pob.start.noBuild",
             "pob.start.intro", "pob.start.done", "pob.start.now", "pob.start.install", "pob.start.install.d",
@@ -2270,8 +2445,11 @@ mod testes {
             "pob.about.compare", "pob.about.upgrade", "pob.about.note", "pob.tab.compare", "pob.tab.upgrade",
             "pob.test.how", "pob.test.how.nokey", "pob.test.paste", "pob.test.pasteRun", "pob.test.showText", "pob.test.clear",
             "pob.recent.title", "pob.recent.note", "pob.recent.pasted", "pob.recent.game", "pob.recent.gameKey",
-            "pob.result.when", "pob.result.pasted", "pob.result.calc", "pob.result.empty", "pob.result.empty.d",
-            "pob.result.empty.nokey", "pob.result.beforeAfter",
+            "pob.result.when", "pob.result.pasted", "pob.result.calc", "pob.result.empty",
+            "pob.apart.with", "pob.apart.change", "pob.apart.title", "pob.apart.use", "pob.test.aim", "pob.test.unaim", "pob.recent.empty",
+            "pob.ways.intro", "pob.ways.game", "pob.ways.game.d", "pob.ways.game.nokey", "pob.ways.paste", "pob.ways.paste.d",
+            "pob.ways.stages", "pob.ways.stages.d", "pob.ways.search", "pob.ways.search.d", "pob.ways.skill", "pob.verdict.toStage",
+            "pob.result.beforeAfter",
             "pob.result.diff", "pob.result.stamp", "pob.card.loading", "pob.card.opening", "pob.card.emptySlot",
             "pob.card.noSlot", "pob.item.title", "pob.item.fromGame", "pob.item.in", "pob.item.outSlot", "pob.item.wornNote", "pob.item.emptyOut",
             "pob.verdict.title",

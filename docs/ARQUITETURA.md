@@ -125,7 +125,7 @@ pasta e link (`open`, chamado pelo `programs` de cada sistema).
 | `hotkey_setup` · `linux/setup` · `windows/setup` | Como os atalhos chegam ao Guia, descrito para as telas: modos, quadros, avisos de acesso e dicas, em chaves do dicionário |
 | `poe_paths` · `log_watcher` · `log_state` | Onde está o `Client.txt` (Steam e Proton no Linux; Steam, GGG e Epic em cada unidade no Windows), a leitura do final dele e o que ela diz do personagem |
 | `pob_paths` | Onde está o PoB2 instalado (Flatpak, pasta comum, a pasta que o jogador escolheu), a pasta das builds dele e o `Data/Gems.lua` (os nomes das gemas, para a build do Maxroll na "Minha build"). Nunca abre o `Settings.xml` |
-| `follow_store` | As builds da "Minha build" na pasta `follow/` dos dados (um `.json` cada, as cinco mais novas) e a data do arquivo do PoB2, para ler de novo quando ele muda |
+| `follow_store` | As builds da "Minha build" na pasta `follow/` dos dados (um `.json` cada, as cinco mais novas, e o `.xml` das coladas) e a data do arquivo do PoB2, para ler de novo quando ele muda |
 | `instance` | Uma instância só; a segunda abertura e o `--acao` avisam a primeira. O canal é o `local_socket` do `interprocess`: socket do namespace abstrato no Linux, named pipe no Windows |
 | `linux/tray` · `windows/tray` | Ícone na bandeja (StatusNotifierItem no Linux; `tray-icon` no Windows, numa thread própria) |
 | `store` · `paths` · `log` · `exports` · `local_time` · `sound` · `system` | JSON na pasta de dados, as pastas (no Windows, também a da 0.6.0, se for a que existe), o `debug.log`, o CSV das campanhas, a hora local (pelo `jiff`), o som do alarme e leituras do ambiente |
@@ -178,7 +178,7 @@ testes e para depurar. Com o PoB2 de mentira de `crates/gde-pob/tests/pob-falso/
 | `app/` | A raiz: junta tudo, em `iced::daemon`. Não sabe em qual sistema está. `mod.rs` tem as mensagens, o estado (`App`) e o que é de todas as telas; o resto, um arquivo por assunto: `update.rs` (o `update` da raiz), `view.rs`, `start.rs` (a abertura e as assinaturas), `main_window.rs` (a janela principal), `game.rs` (o pulso, o `Client.txt` e as ações no jogo), `overlay_sync.rs` (os retratos mandados aos overlays), `trade.rs` (a checagem de preço e o site de trade), `pob_engine.rs` (o comparador com o PoB2), `my_build.rs` (os pedidos da "Minha build": importar, o Maxroll, atualizar, seguir, apagar) e `tests.rs`. Os campos do `App` vão agrupados do mesmo jeito (`MainWindow`, `GameLink`, `OverlaySync`, `ComparatorLink`, `Capture`), cada grupo no arquivo que cuida dele |
 | `machine.rs` | A camada de sistema desta máquina: bandeja, plataforma, overlays, instância única e o que só um sistema tem |
 | `shell.rs` | O quadro da janela: cabeçalho com a marca e as abas, barra de estado embaixo |
-| `screens/` | Uma pasta por aba: `campaign`, `maps`, `guides`, `builds` (o catálogo, com o "Seguir"), `mine` (a "Minha build", aba própria desde 10/12/2026), `craft` (a bancada, aba própria desde 02/12/2026, e a subaba Planejador, desde 08/12/2026), `pob` (subabas Comparar e Buscar upgrade, desde 05/12/2026), `economy`, `tools` (macros, `regex` — aba própria até 10/12/2026 —, alarmes, notas, trocas), `settings`, mais `help` e `coming_soon` |
+| `screens/` | Uma pasta por aba: `campaign`, `maps`, `guides`, `builds` (o catálogo, com o "Seguir"), `mine` (a "Minha build", aba própria desde 10/12/2026: a moldura das três subabas e as Etapas), `craft` (a bancada, aba própria desde 02/12/2026, e a subaba Planejador, desde 08/12/2026), `pob` (as subabas Comparar e Buscar upgrade, desenhadas dentro da `mine` desde 18/12/2026), `economy`, `tools` (macros, `regex` — aba própria até 10/12/2026 —, alarmes, notas, trocas), `settings`, mais `help` e `coming_soon` |
 | `overlays/` | Os overlays: `hud`, `item` (popup de item e waystone), `macros`, `quick` (menu rápido de regex), `price` (janela de preço e prévia), `pob_card` (o card do comparador, no lugar da janela de preço), `widget_alarm`, `widget_note` e `widget_build` (o card da "Minha build" e o aviso de etapa nova); `process` (o lado do app), `stage` (o motor do processo dos overlays), `layer` e `windowed` (os dois caminhos das janelas), `wire` (a conversa), `measure` (onde cada um recebe clique) |
 | `ingame.rs` | O que o jogador faz dentro do jogo: copiar um item, abrir um menu, mandar uma macro, procurar no vendedor |
 | `progress.rs` · `map_log.rs` · `tools_desk.rs` | Os arquivos do jogador: `state.json`, `mapas.json`, `ferramentas.json` |
@@ -207,7 +207,7 @@ O formato, para uma aba nova:
 - **Instante:** o que muda o estado recebe o `Instant` de fora (o Craft, o Mapas no registro da passada). Guias, Mapas
   e Regex ainda leem o relógio sozinhos para o aviso que some depois de uns segundos ("copiado") e para a contagem do
   "tentar de novo" do site; é só aparência.
-- As subtelas de uma aba (as subabas de Ferramentas, o Planejador do Craft, Comparar e Buscar upgrade do PoB2) seguem a
+- As subtelas de uma aba (as subabas de Ferramentas, o Planejador do Craft, as três da Minha build) seguem a
   mesma ideia com o que for mais simples para a aba delas: devolvem o próprio tipo (`Outcome`, `Act`) ou nada.
 
 **Medida e movimento saem do `gde-ui`, nunca da tela.** Medida se escreve em pixels do desenho e passa por `Theme::px`
@@ -266,7 +266,7 @@ Pasta de dados: `~/.config/guia-do-exilado/` (troca com `GDE_USER_DATA`).
 | `mapas.json` · `ferramentas.json` · `widgets.json` · `economia.json` | As passadas pelos mapas, as ferramentas, a posição dos widgets e a Economia |
 | `guias.json` · `builds-favoritas.json` | A estante dos guias (favoritos, ler depois, lidos e onde parou) e as builds favoritas |
 | `price-data/` | As listas públicas do site de trade (12 h) |
-| `follow/` | As builds da "Minha build" (`<id>.json`, o formato 1 do `upstream`), as cinco mais novas |
+| `follow/` | As builds da "Minha build" (`<id>.json`, o formato 1 do `upstream`), as cinco mais novas, e o XML das coladas (`<id>.xml`), que o motor do PoB2 abre nas contas |
 | `debug.log` | Diagnóstico. **Nunca** recebe tecla nenhuma (ver [SEGURANCA.md](SEGURANCA.md)) |
 
 A planilha das campanhas vai para `Documentos/Guia do Exilado/campanhas-poe2.csv` (com `GDE_USER_DATA`, para dentro dela).

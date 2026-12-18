@@ -737,15 +737,18 @@ fn os_ajustes_da_fase_1_vao_para_o_arquivo() {
 
 /// Guias saiu do cabeçalho em 02/12/2026, sem sumir do app: abre por dentro e guarda o que guardava. Builds saiu junto,
 /// voltou em 10/12/2026 (com a "Minha build", aba própria como no `upstream`, logo antes dela) e saiu de novo em
-/// 18/12/2026. Em 10/12/2026 a Regex saiu do cabeçalho para dentro das Ferramentas.
+/// 18/12/2026. Em 10/12/2026 a Regex saiu do cabeçalho para dentro das Ferramentas, e em 18/12/2026 o PoB2 foi
+/// para dentro da Minha build.
 #[test]
 fn guias_e_builds_ficam_fora_do_cabecalho() {
     assert_eq!(
         Tab::NAV,
-        [Tab::Campaign, Tab::Maps, Tab::MyBuild, Tab::Craft, Tab::Pob, Tab::Economy, Tab::Tools],
-        "Minha build depois de Mapas; o Craft depois dela; o PoB2 (C4), entre o Craft e a Economia"
+        [Tab::Campaign, Tab::Maps, Tab::MyBuild, Tab::Craft, Tab::Economy, Tab::Tools],
+        "Minha build depois de Mapas; o Craft depois dela; o PoB2 mora dentro da Minha build"
     );
     assert_eq!(Tab::HIDDEN, [Tab::Guides, Tab::Builds]);
+    assert_eq!(Tab::Pob.header(), Tab::MyBuild, "o atalho do comparador acende a Minha build");
+    assert!(Tab::NAV.iter().all(|tab| tab.header() == *tab));
     assert!(!Tab::catalog_shown(), "a Minha build não leva à aba Builds escondida");
     assert!(Tab::HIDDEN.iter().all(|tab| !Tab::NAV.contains(tab)));
     for lang in UiLang::ALL {
@@ -794,6 +797,81 @@ fn minha_build_e_builds_levam_uma_a_outra() {
     assert_eq!(app.tab, Tab::Settings);
     let _ = update(&mut app, Message::Settings(settings::Message::Back));
     assert_eq!(app.tab, Tab::MyBuild, "o Voltar das Configurações volta à Minha build");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// As três subabas da Minha build (18/12/2026) usam a mesma build: a seguida do PoB2 é a das contas; a colada, pelo XML
+/// guardado; a do planner não tem arquivo, e as contas pedem uma. Daí, os caminhos entre as subabas.
+#[test]
+fn as_subabas_da_minha_build_usam_a_build_seguida() {
+    let (mut app, dir) = app_de_teste("subabas-da-build");
+    let xml = include_str!("../../examples/dados/build-exemplo.xml");
+    let pasta = dir.join("pob");
+    let salvas = pasta.join("userdata/Path of Building (PoE2)/Builds");
+    std::fs::create_dir_all(&salvas).unwrap();
+    std::fs::write(pasta.join("Launch.lua"), "-- PoB2").unwrap();
+    for nome in ["Antiga", "Nova"] {
+        std::fs::write(salvas.join(format!("{nome}.xml")), xml).unwrap();
+    }
+    app.config.pob.pob_path = pasta.display().to_string();
+    let _ = update(&mut app, Message::Go(Tab::MyBuild));
+    assert_eq!(app.pob.compare.builds().len(), 2);
+    let da_lista = |app: &App, nome: &str| app.pob.compare.builds().iter().find(|b| b.path.ends_with(format!("{nome}.xml"))).unwrap().path.clone();
+
+    // Seguir a da pasta do PoB2: é ela nas contas, e a config guarda para quando nenhuma for seguida.
+    let antiga = da_lista(&app, "Antiga");
+    let _ = update(&mut app, Message::Mine(mine::Message::PickFile(antiga.clone())));
+    assert_eq!(app.pob.compare.build_path(), Some(antiga.as_path()));
+    assert_eq!(app.config.pob.build_path, antiga.to_string_lossy());
+    assert!(app.pob.compare.own_build());
+    let primeira = app.config.follow.active_id.clone();
+    let nova = da_lista(&app, "Nova");
+    let _ = update(&mut app, Message::Mine(mine::Message::PickFile(nova.clone())));
+    assert_eq!(app.pob.compare.build_path(), Some(nova.as_path()));
+    // De novo a primeira: a guardada volta, sem duplicar.
+    let _ = update(&mut app, Message::Mine(mine::Message::PickFile(antiga.clone())));
+    assert_eq!((app.config.follow.active_id.as_str(), app.my_build.saved.len()), (primeira.as_str(), 2));
+
+    // A colada: o PoB2 abre o XML que o Guia guardou.
+    let fonte = |kind, url: &str| gde_core::follow::Source { kind, url: url.into() };
+    let colada = app.my_build.import(xml, fonte(gde_core::follow::SourceKind::Paste, ""), None, 5.0).unwrap();
+    let _ = update(&mut app, Message::Mine(mine::Message::Follow(colada.clone())));
+    let guardado = app.my_build.pob_file(app.my_build.get(&colada).unwrap()).expect("o XML da colada");
+    assert_eq!(app.pob.compare.build_path(), Some(guardado.as_path()));
+
+    // A do planner não tem arquivo do PoB2 (aqui, sem o XML que o teste guardou): as contas pedem uma build, e a escolhida
+    // vale para elas.
+    let planner = fonte(gde_core::follow::SourceKind::Maxroll, "https://maxroll.gg/poe2/planner/x");
+    let planner = app.my_build.import(xml, planner, None, 6.0).unwrap();
+    std::fs::remove_file(app.my_build.pob_file(app.my_build.get(&planner).unwrap()).unwrap()).unwrap();
+    let _ = update(&mut app, Message::Mine(mine::Message::Follow(planner)));
+    assert!(app.pob.compare.build_path().is_none() && app.config.pob.build_path.is_empty());
+    let _ = update(&mut app, Message::Mine(mine::Message::Open(Some(pob::Sub::Compare))));
+    assert_eq!((app.tab, app.pob.sub()), (Tab::Pob, pob::Sub::Compare));
+    let _ = main_view(&app);
+    let escolhe = pob::Message::Compare(pob::compare::Message::PickBuild(nova.clone()));
+    let _ = update(&mut app, Message::Mine(mine::Message::Pob(escolhe)));
+    assert_eq!(app.pob.compare.build_path(), Some(nova.as_path()));
+    assert!(!app.pob.compare.own_build(), "a das contas não é a seguida");
+    let _ = main_view(&app);
+
+    // De um item das Etapas à busca, e ao Comparar com o slot à espera; e do Comparar de volta ao item.
+    let _ = update(&mut app, Message::Go(Tab::MyBuild));
+    let _ = update(&mut app, Message::Mine(mine::Message::Upgrade("Ring 1".into())));
+    assert_eq!((app.tab, app.pob.sub()), (Tab::Pob, pob::Sub::Upgrade));
+    let _ = update(&mut app, Message::Mine(mine::Message::TestHere("Ring 2".into())));
+    assert_eq!((app.tab, app.pob.sub()), (Tab::Pob, pob::Sub::Compare));
+    let _ = update(&mut app, Message::Pob(pob::Message::Compare(pob::compare::Message::Stage("Ring 2".into()))));
+    assert_eq!(app.tab, Tab::MyBuild);
+    let _ = main_view(&app);
+
+    // Parar de seguir no Comparar volta ao convite, e as contas voltam à build da config.
+    let _ = update(&mut app, Message::Mine(mine::Message::Open(Some(pob::Sub::Compare))));
+    let _ = update(&mut app, Message::Mine(mine::Message::Unfollow));
+    let _ = update(&mut app, Message::Mine(mine::Message::Unfollow));
+    assert_eq!(app.tab, Tab::MyBuild);
+    assert!(app.config.follow.active_id.is_empty());
+    assert_eq!(app.pob.compare.build_path(), Some(nova.as_path()));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -1,4 +1,4 @@
-# Comparador e busca de upgrades (aba PoB2)
+# Comparador e busca de upgrades (as subabas PoB2 da Minha build)
 
 O Guia usa o **Path of Building 2 que o jogador instalou** para duas coisas: dizer se um item do jogo melhora ou piora a
 build, e buscar no site de trade da GGG itens que melhoram um slot dela. Quem faz as contas é o próprio PoB2, rodando
@@ -15,14 +15,16 @@ código do PoB2 roda preso: [../SEGURANCA.md](../SEGURANCA.md), "O motor do PoB2
 
 ## Antes de usar
 
-Sem o PoB2, ou com ele mas sem build salva, a aba mostra só o **Antes de começar**: os três passos (instalar, salvar uma
-build, voltar), cada um no seu estado, o campo da pasta e, ao lado, o que a aba faz. Com o PoB2 e uma build, a aba vira
-uma **bancada**, no molde da do Craft (o canvas "PoB2 — nova versão, com o espaço do Upgrader", 10/12/2026): as duas
-subabas e o **Ajustes** numa linha; embaixo, a **faixa da build** numa linha só (o nome, a classe e o nível, o botão
-**Habilidade principal**, os números da build: DPS, EHP, Vida, Escudo de energia, Mana, Espírito, e o **Trocar build**);
-no meio, as três colunas da subaba aberta, que ocupam a altura da janela, cada uma rolando sozinha; e, no pé, as
-resistências (no máximo, ou quanto falta) e o estado do PoB2 (versão e se está aberto). O **Trocar build** abre por cima
-da bancada a lista das builds, com filtro pelo nome; um clique fora fecha.
+Desde 18/12/2026 o **Comparar** e a **Buscar upgrade** são subabas da **Minha build**, com a faixa e o **Trocar de build**
+dela ([minha-build.md](minha-build.md)); até então eram a aba PoB2. As contas usam a build seguida; a do planner do Maxroll,
+que não é uma build do PoB2, pede uma só para as contas.
+
+Sem o PoB2, ou com ele mas sem build salva, a subaba mostra só o **Antes de começar**: os três passos (instalar, salvar uma
+build, voltar), cada um no seu estado, o campo da pasta e, ao lado, o que as subabas fazem. Com o PoB2 e uma build, cada
+uma é uma **bancada**, no molde da do Craft: na faixa da build, o botão **Habilidade principal** e os números dela (DPS,
+EHP, Vida, Escudo de energia, Espírito e Mana, os que couberem na largura); no meio, três colunas que ocupam a altura da
+janela, cada uma rolando sozinha; e, no pé, as resistências (no máximo, ou quanto falta) e o estado do PoB2 (versão e se
+está aberto).
 
 **A habilidade principal.** O botão mostra a habilidade que entra no DPS da faixa, da comparação e da busca de upgrade.
 Ele abre a lista dos grupos de gemas da build (do conjunto de habilidades em uso), cada um com o DPS que o PoB2 calcula
@@ -35,12 +37,12 @@ II").
 
 1. **O PoB2 instalado.** No Linux, o Guia acha sozinho o Rusty Path of Building do Flathub (o "Path of Building" de lá) e o
    Rusty PoB comum. Outro PoB2 (o oficial pelo Wine, o portátil, um `git clone`) entra pelo campo **Pasta do PoB2** (no
-   "Antes de começar", ou em **Trocar build → Usar outra pasta**): a pasta onde fica a `Launch.lua`. O Guia foi testado
+   "Antes de começar", ou em **Trocar de build → Usar outra pasta**): a pasta onde fica a `Launch.lua`. O Guia foi testado
    com o PoB2 **0.23.1**, **0.24.0**, **0.25.0** e **0.26.0**; com outra versão, a faixa e o card avisam e pedem para
    conferir o número no PoB2. Sem PoB2 achado, o primeiro passo tem um botão que abre a página de onde baixá-lo (o
    Flathub no Linux, as Releases do PoB2 oficial no GitHub no Windows).
-2. **A build salva no PoB2** (Ctrl+S nele). O Guia abre na mais recente; **Trocar build** mostra as da pasta `Builds` do
-   PoB2, da mais recente para a mais antiga, com a data e a subpasta. Não precisa recarregar nada: antes de cada
+2. **A build salva no PoB2** (Ctrl+S nele). Sem build seguida, o comparador do jogo usa a mais recente; **Trocar de build** mostra as da
+   pasta `Builds` do PoB2, da mais recente para a mais antiga, com a data e a subpasta. Não precisa recarregar nada: antes de cada
    comparação o Guia confere a data do arquivo, e a build salva de novo vale na comparação seguinte. Depois de
    atualizar o PoB2, vale abrir a build nele e salvar de novo: os números da faixa são os gravados no arquivo, na
    versão em que ele foi salvo, e as comparações já usam a conta da versão nova.
@@ -59,7 +61,8 @@ Há três caminhos para a mesma conta:
 - **O popup da omnikey**, no grupo **Na sua build**: **Comparar no PoB2** mostra o card; **Buscar upgrade** abre a janela do
   Guia na subaba Buscar upgrade, com o slot do item. Em tela cheia sem bordas o jogo prende o mouse e os botões não recebem
   clique: o popup diz qual tecla usar.
-- **PoB2 → Comparar:** três colunas. À esquerda, **Testar um item**: o **Colar e comparar** lê a área de transferência
+- **Minha build → Comparar:** três colunas. Sem nada testado, a do meio conta de onde um item chega (o jogo, o Colar, o
+  "Testar outro item aqui" das Etapas e o "Abrir em Comparar" da busca). À esquerda, **Testar um item**: o **Colar e comparar** lê a área de transferência
   uma vez (pela janela do Guia) e já compara o item copiado no jogo, em inglês ou em português; **Ver ou escrever o texto**
   abre o campo do texto, para colar, corrigir ou escrever. Embaixo, os **últimos comparados** (cinco, só da sessão: somem
   quando o Guia fecha), com a figura, o slot recomendado, de onde vieram, a hora e o veredito; um clique volta a um deles
@@ -69,7 +72,7 @@ Há três caminhos para a mesma conta:
   o único que o PoB2 grava com faixa sai com a faixa). No pé, **Onde equipar**, com os slots onde ele cabe; trocar o slot
   troca o lado Sai. À direita, as abas **Veredito** (o veredito do card, o DPS e o EHP em destaque e o que mais muda)
   e **Diferenças** (a tabela inteira: antes → depois e a diferença), com o **Buscar upgrade para <slot>** no pé, que
-  leva o slot à outra subaba. A comparação feita no jogo aparece ali também.
+  leva o slot à outra subaba, e o **Ver <slot> em Etapas**. A comparação feita no jogo aparece ali também.
 
 As figuras dos itens vêm dos ícones que o Guia já traz (`assets/data/icons.json`): o único pelo nome, o raro e o normal
 pela base, o mágico pela base achada dentro do nome. Item sem figura conhecida fica sem ela.
@@ -135,7 +138,7 @@ no máximo aparece como tal ("continua no máximo"). No rodapé, a versão do Po
 
 ## Buscar upgrade
 
-Na subaba **PoB2 → Buscar upgrade**, o jogador escolhe o slot na coluna da esquerda, com os dez slots da build (cada um
+Na subaba **Minha build → Buscar upgrade**, o jogador escolhe o slot na coluna da esquerda, com os dez slots da build (cada um
 com o item que a build usa nele e a figura dele, lidos do conjunto de itens ativo da build salva), o preço máximo e quantas
 páginas ler no meio, e clica em **Buscar upgrades para <slot>**. À direita, os quatro passos da busca viram o progresso
 enquanto ela roda; **Filtros avançados** (os pesos e as opções) abrem no lugar deles. Os resultados ficam nas mesmas três

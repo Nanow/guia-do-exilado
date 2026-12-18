@@ -9,7 +9,8 @@ Estado do app em Rust em 02/12/2026. Detalhes por assunto: [builds.md](builds.md
 o log avançar o guia, o popup de item aparecer e uma passada por mapa bater com o log; o resto só foi visto em captura e nos
 testes. O que falta conferir jogando está em [../TESTES_PENDENTES.md](../TESTES_PENDENTES.md).
 
-As abas ficam no cabeçalho, nesta ordem: Campanha, Mapas, Minha build, Craft, PoB2, Economia e Ferramentas.
+As abas ficam no cabeçalho, nesta ordem: Campanha, Mapas, Minha build, Craft, Economia e Ferramentas.
+O PoB2, aba própria de 05/12 a 18/12/2026, foi para dentro da Minha build, a pedido.
 Guias está **oculta** desde 02/12/2026, a pedido do mantenedor: saiu do cabeçalho, mas o código, os dados e o que o
 jogador guardou ficaram (ver `Tab::HIDDEN` em `crates/gde-ui/src/app/mod.rs`). Builds saiu junto, voltou em 10/12/2026,
 com a Minha build, e está oculta de novo desde 18/12/2026 (vinha entre a Minha build e o Craft). A Regex, que vinha depois da Campanha, virou um item das Ferramentas em 10/12/2026, a pedido. À
@@ -57,23 +58,23 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
     a contagem. O detalhe dobrável mostra cada grupo como vai para o site.
 - **Guias** (`screens/guides/`, oculta): biblioteca com busca, assunto, dificuldade, favoritos, ler mais tarde e histórico; leitor com
   capítulos, a árvore de decisão e a oficina de craft. Ver [guias.md](guias.md).
-- **Minha build** (`screens/mine/`, desde 10/12/2026): a build que o jogador segue, em etapas por nível (blocos, gemas,
-  boneco do equipamento, pontos, notas), importada da pasta do PoB2, colada ou por link (inclusive do Maxroll), e o card
-  do Alt+B por cima do jogo. Ver [minha-build.md](minha-build.md).
-- **Builds** (`screens/builds/`): biblioteca de builds de criadores, com filtros, favoritas e página de detalhes com os
-  links do guia de cada build e o **Seguir**. Ver [builds.md](builds.md).
-- **Craft** (`screens/craft/`): a bancada de craft, aba própria desde 02/12/2026 (antes era *Craft (BETA)*, dentro das
-  Ferramentas). Os materiais à esquerda, o item no meio com a faixa "na mão", e à direita as abas Chances, Pool e Histórico;
-  o gasto embaixo. Ver [craft.md](craft.md).
-- **PoB2** (`screens/pob/`): o comparador com o Path of Building 2 que o jogador instalou, aba própria desde 05/12/2026
-  (antes era *PoB2 (Alpha)*, dentro das Ferramentas). Com o PoB2 e uma build, uma bancada como a do Craft (desde
-  10/12/2026): as subabas e o **Ajustes** (que abre Configurações → PoB2, onde se escolhe a pasta) numa linha, a faixa da
-  build com a **Habilidade principal** e o **Trocar build**, três colunas da altura da janela e as resistências no pé.
+- **Minha build** (`screens/mine/`, desde 10/12/2026; com o PoB2 dentro desde 18/12/2026): a build que o jogador segue, em
+  três subabas com a mesma faixa e um **Trocar de build** só. *Etapas*: a barra da etapa, as gemas com as notas e o
+  equipamento, de onde cada item leva à busca ou ao Comparar. Importada da pasta do PoB2, colada ou por link (inclusive do
+  Maxroll), com o card do Alt+B por cima do jogo. Ver [minha-build.md](minha-build.md).
+  As outras duas são do **PoB2** (`screens/pob/`), o comparador com o Path of Building 2 que o jogador instalou. Com o PoB2
+  e uma build, cada uma é uma bancada como a do Craft: a faixa com a **Habilidade principal** e os números da build, três
+  colunas da altura da janela e as resistências no pé.
   Subaba *Comparar*: "Testar um item" (o "Colar e comparar" e os últimos comparados), o item testado com o que sai da
   build, e o veredito com as diferenças. Subaba *Buscar upgrade*: os slots (com **I** e **II** para o conjunto de armas), os filtros (o preço máximo em Exaltado, Caos
   ou Divino, as páginas e os avançados), o que **o item precisa ter** (modificadores exigidos por slot, com um mínimo, e encaixes vazios), o
   que **não pode ter** e o passo a passo, que vira o progresso com Parar; nos resultados, os anúncios simulados na build e o
   escolhido, com o veredito, "Comprar por <preço>", "Abrir em Comparar" e "Copiar o item". Ver [comparador.md](comparador.md).
+- **Builds** (`screens/builds/`): biblioteca de builds de criadores, com filtros, favoritas e página de detalhes com os
+  links do guia de cada build e o **Seguir**. Ver [builds.md](builds.md).
+- **Craft** (`screens/craft/`): a bancada de craft, aba própria desde 02/12/2026 (antes era *Craft (BETA)*, dentro das
+  Ferramentas). Os materiais à esquerda, o item no meio com a faixa "na mão", e à direita as abas Chances, Pool e Histórico;
+  o gasto embaixo. Ver [craft.md](craft.md).
 - **Economia** (`screens/economy/`): preços do poe.ninja em 16 categorias (as duas da liga, Verisium e Forgemarks & Bloodmarks, desde 13/12/2026; as Tábuas, com uma linha por raridade, desde 16/12/2026), em Divine e Exalted, com cotações rápidas, busca,
   ordem por coluna, gráfico de 7 dias, painel de detalhes, conversor e "abrir no poe.ninja". Pede cada categoria uma vez e
   guarda por 30 min; não atualiza sozinha com a aba aberta, só ao voltar a ela com preços de 30 min ou mais, ou no botão
@@ -100,7 +101,7 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
 - **Preço** (sem aba própria): atalhos Ctrl+Alt+D (fecha sozinho) e Ctrl+D (fica na tela), a janela de preço por cima do jogo e
   os ajustes em Configurações → Preço e trade (a liga, em Configurações → Jogo). Ver [checagem-preco.md](checagem-preco.md).
 - **Configurações** (a engrenagem; `screens/settings/`, menu lateral): desde 09/12/2026 (canvas "Configurações —
-  reorganização"), **todo ajuste tem uma casa só**, aqui. As abas Campanha, Regex, Mapas, PoB2 e Ferramentas não têm mais
+  reorganização"), **todo ajuste tem uma casa só**, aqui. As abas Campanha, Regex, Mapas, Minha build e Ferramentas não têm mais
   ajuste próprio: no lugar, um botão **Ajustes** (a engrenagem) abre a seção da função com "‹ Voltar para {aba}" no alto
   (o caminho de volta some se o jogador sair por outro lugar); na Economia, "Mudar a sua liga…" no fim da lista "Ver liga"
   leva a Jogo. A busca em cima do menu (Ctrl+F; Esc limpa) acha a linha pelo rótulo ou pela explicação, sem acento, e abre

@@ -103,6 +103,26 @@ pub fn head(build: &FollowBuild, level: Option<u32>, acts: &BTreeMap<u32, u32>) 
     }
 }
 
+/// O caminho até a próxima etapa, para a barra da faixa: de qual para qual (a posição na lista inteira), quantos níveis
+/// faltam e quanto já andou (de 0 a 1).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Progress {
+    pub from: usize,
+    pub to: usize,
+    pub left: u32,
+    pub done: f32,
+}
+
+/// `None` sem nível lido, na última etapa ou com a atual sem nível de início.
+pub fn progress(build: &FollowBuild, level: Option<u32>, acts: &BTreeMap<u32, u32>) -> Option<Progress> {
+    let level = level?;
+    let from = current_stage_index(&build.stages, Some(level), acts)?;
+    let next = next_stage_start(&build.stages, Some(level), acts)?;
+    let to = build.stages.iter().position(|stage| !stage.skipped && stage_start(stage, acts) == Some(next))?;
+    let start = stage_start(&build.stages[from], acts).filter(|start| *start <= level)?;
+    Some(Progress { from, to, left: next - level, done: (level - start) as f32 / (next - start) as f32 })
+}
+
 /// Um item da etapa e se ele troca desde a anterior.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DollItem {
@@ -233,6 +253,20 @@ mod tests {
         let estado: Vec<(bool, bool)> = blocos.iter().map(|b| (b.done, b.current)).collect();
         assert_eq!(estado, [(true, false), (false, true), (false, false)]);
         assert!(tiles(&build(), None, &acts).iter().all(|b| !b.current && !b.done), "sem nível, ninguém está aqui");
+    }
+
+    #[test]
+    fn o_caminho_ate_a_proxima_etapa() {
+        let acts = BTreeMap::new();
+        assert_eq!(progress(&build(), Some(21), &acts), Some(Progress { from: 1, to: 2, left: 9, done: 0.5 }));
+        assert_eq!(progress(&build(), Some(12), &acts).map(|p| (p.left, p.done)), Some((18, 0.0)), "acabou de entrar");
+        assert_eq!(progress(&build(), Some(50), &acts), None, "na última não há próxima");
+        assert_eq!(progress(&build(), None, &acts), None);
+        let mut b = build();
+        b.stages[1].skipped = true;
+        assert_eq!(progress(&b, Some(21), &acts).map(|p| (p.from, p.to)), Some((0, 2)), "a pulada fica de fora");
+        b.stages[0].level = None;
+        assert_eq!(progress(&b, Some(21), &acts), None, "sem o nível em que a atual começa, não há de onde medir");
     }
 
     #[test]

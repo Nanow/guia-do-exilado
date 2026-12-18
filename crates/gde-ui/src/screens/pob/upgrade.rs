@@ -689,7 +689,14 @@ impl State {
         };
 
         let intro = dict.tp("pob.trade.intro", &[("build", scene.name.as_deref().unwrap_or("—"))]);
-        let mut body = Column::new().spacing(theme.px(18.0)).push(look::say(theme, intro, Fs::Md, tk::TEXT_2));
+        // Contra o que cada anúncio é comparado: o item da build salva, que pode não ser o da etapa.
+        let full = pob::slot_in_set(&self.slot, self.set(scene.build));
+        let worn = scene.build.summary.and_then(|summary| summary.item(&full)).filter(|_| self.item_name.is_none()).map(|worn| {
+            let name = if worn.name.is_empty() { worn.base.as_str() } else { worn.name.as_str() };
+            look::say(theme, dict.tp("pob.trade.against", &[("item", name)]), Fs::Sm, tk::MUTED)
+        });
+        let intro = column![look::say(theme, intro, Fs::Md, tk::TEXT_2)].push(worn).spacing(theme.px(4.0));
+        let mut body = Column::new().spacing(theme.px(18.0)).push(intro);
         if let Some(name) = &self.item_name {
             body = body.push(
                 row![

@@ -14,7 +14,8 @@ próprio, listado em "Onde está cada coisa".
    a transmissão no OBS, o selo da live e os endereços fixos do autor (Twitch, YouTube, Discord, GitHub, docs; o GitHub
    atual do projeto pode voltar desde 07/12/2026). **Guias está oculta** desde 02/12/2026, a pedido: fora do
    cabeçalho, com o código e os dados no lugar (`Tab::HIDDEN`). Builds saiu junto, voltou em 10/12/2026, com a aba
-   "Minha build" ao lado, e **saiu de novo em 18/12/2026**, a pedido (a Minha build ficou).
+   "Minha build" ao lado, e **saiu de novo em 18/12/2026**, a pedido (a Minha build ficou). No mesmo dia, o **PoB2 foi para
+   dentro da Minha build**: seis abas no cabeçalho.
 2. **Linux e, desde a 0.9.0, Windows em teste.** A camada do Windows entrou em 05/12/2026 e abre num Windows 11 com
    bandeja, foco, atalhos e overlays; com o jogo, só foi usada na tela de login e numa checagem de preço
    ([MIGRACAO_RUST.md](MIGRACAO_RUST.md), Fase 4). A 0.9.0 é a primeira Release com o `-portatil.exe` e o `-instalador.exe`;
@@ -116,6 +117,9 @@ foi conferido, em
   Ferramentas, em 10/12/2026). A árvore desenhada ficou para depois, a pedido.
   A tela, o card e o aviso no desenho dos canvas de 10/12/2026 entraram pelos PRs #84 e #85 e saíram na 0.9.10.
   Detalhes: [funcionalidades/minha-build.md](funcionalidades/minha-build.md).
+  **Minha build com o PoB2 dentro** (18/12/2026, pedido do mantenedor, canvas aprovado como desenhado): as subabas Etapas,
+  Comparar e Buscar upgrade, uma faixa e um "Trocar de build" para as três, a etapa numa barra de uma linha, e a build
+  colada valendo nas contas do PoB2. No ramo, sem PR; conferido por testes e capturas, não no jogo.
 - **Configurações reorganizadas** (canvas "Configurações — reorganização", 09/12/2026): no `main` pelo PR #70 e na
   0.9.5, com as decisões abertas do canvas tomadas pelo padrão dele, à espera do mantenedor: a liga mora em Jogo; o
   PoB2 tem seção própria; os nomes "Popup do item" e "Popup de waystone"; teclas só mudam em Atalhos (nas outras seções

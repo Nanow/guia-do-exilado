@@ -33,7 +33,7 @@ Two things, both can be turned off:
   or want, the property minimums, the league and the listing type) are sent to the GGG trade website, which answers with a
   search id; the app then opens that search page in your browser. One search per click, with the same rate limits as the
   price check.
-- **PoB2 → Search upgrade** (the Search upgrades button): the search criteria (the slot's item category, the ids of the
+- **My build → Find upgrades** (the Search upgrades button): the search criteria (the slot's item category, the ids of the
   modifiers your build gains the most from, the maximum price, and, with "Only what the build can use", your build's
   Strength, Dexterity, Intelligence and level as requirement limits) go to the GGG trade website; then up to 5 pages of
   10 listings are read, waiting whenever the site asks. **Buy for <price>** makes no request: it opens in your browser
@@ -83,18 +83,19 @@ the Guia window in the foreground: one read per click or key. In the optional ke
 reacts only to the shortcuts you configured, only with the game in the foreground, and never writes any key anywhere. It
 does not read game memory, inject code or capture the screen. See [SEGURANCA.md](SEGURANCA.md).
 
-When you open the PoB2 tab, the app looks for Path of Building 2 on this computer and reads only two things from
+When you open the My build tab, the app looks for Path of Building 2 on this computer and reads only two things from
 it: the start of its `manifest.xml` (the version) and the builds (`.xml`) in its `Builds` folder. It never opens PoB2's
 `Settings.xml`, which holds your login to the game's site, nor any other file of it, and it changes nothing there. If
 you type a folder in the **PoB2 folder** field, the same applies to that folder: the app checks that it has PoB2's
 `Launch.lua` and reads only the version and the builds.
 
-The engine that compares items with your build (the card over the game and the PoB2 tab) runs PoB2's own code in a separate process of
+The engine that compares items with your build (the card over the game and the Compare and Find upgrades subtabs) runs PoB2's own code in a separate process of
 the app. That code can read only PoB2's program files (its `.lua` and data files), never anything inside `userdata/` nor
 `Settings.xml`, and it cannot write, delete or rename files, run programs or use the network.
 
 **My build** keeps up to five imported builds in the `follow` folder inside the app's data folder (one `.json` each),
-with the level and the skipped stages you chose. A build picked from the PoB2 folder is read again from its `.xml` when
+with the level and the skipped stages you chose. For a build you pasted (or brought by a PoB2 code link), the code's own
+XML is kept next to it (`<id>.xml`), so that PoB2 can do the math with it; both go away when you delete the build. A build picked from the PoB2 folder is read again from its `.xml` when
 you open the My build tab or the card, if the file changed; nothing is written in PoB2's folder. When you follow (or
 refresh) a Maxroll build, the app also reads `Data/Gems.lua` from PoB2's program folder, only to name the gems (the
 planner carries just each gem's code).
@@ -129,7 +130,7 @@ Duas coisas, e as duas podem ser desligadas:
   waystone a evitar ou a querer, os mínimos das propriedades, a liga e o tipo de anúncio) vão para o site de trade da GGG,
   que responde com o id da busca; o app então abre a página dessa busca no navegador. Uma busca por clique, com os mesmos
   limites da checagem de preço.
-- **PoB2 → Buscar upgrade** (o botão Buscar upgrades): os critérios da busca (a categoria de item do slot, os ids dos
+- **Minha build → Buscar upgrade** (o botão Buscar upgrades): os critérios da busca (a categoria de item do slot, os ids dos
   modificadores com que a sua build mais ganha, os que você exigiu, com o mínimo de cada um, os que você proibiu, os
   encaixes, "sem espelhados", o preço máximo e, com "Só o que a build consegue usar", a Força, a Destreza, a Inteligência e
   o nível da build como limite de requisito) vão para o site de trade da GGG; depois, até 5 páginas de 10 anúncios são
@@ -180,17 +181,18 @@ do Guia na frente: uma leitura por clique ou tecla. No modo opcional de leitura 
 atalhos configurados, só com o jogo na frente, e nunca grava tecla nenhuma. Não lê a memória do jogo, não injeta código e
 não captura a tela. Ver [SEGURANCA.md](SEGURANCA.md).
 
-Ao abrir a aba PoB2, o app procura o Path of Building 2 neste computador e lê só duas coisas dele: o começo
+Ao abrir a aba Minha build, o app procura o Path of Building 2 neste computador e lê só duas coisas dele: o começo
 do `manifest.xml` (a versão) e as builds (`.xml`) da pasta `Builds`. Nunca abre o `Settings.xml` do PoB2, que guarda o seu
 login no site do jogo, nem outro arquivo dele, e não muda nada lá. Se você informar uma pasta no campo **Pasta do PoB2**,
 vale o mesmo para ela: o app confere se ali está a `Launch.lua` do PoB2 e lê só a versão e as builds.
 
-O motor que compara itens com a sua build (o card por cima do jogo e a aba PoB2) roda o código do próprio PoB2 num processo à parte do app.
+O motor que compara itens com a sua build (o card por cima do jogo, o Comparar e a Buscar upgrade) roda o código do próprio PoB2 num processo à parte do app.
 Esse código só lê os arquivos do programa do PoB2 (os `.lua` e os dados dele), nunca o que está em `userdata/` nem o
 `Settings.xml`, e não grava, não apaga, não renomeia arquivo, não roda programa e não usa a rede.
 
 A **Minha build** guarda até cinco builds importadas na pasta `follow`, dentro da pasta de dados do app (um `.json` cada),
-com o nível e as etapas puladas que você escolheu. A build escolhida na pasta do PoB2 é lida de novo do `.xml` dela
+com o nível e as etapas puladas que você escolheu. Da build colada (ou trazida por um link de código do PoB2) fica também o
+XML do próprio código (`<id>.xml`), para o PoB2 fazer as contas com ela; os dois saem quando você apaga a build. A escolhida na pasta do PoB2 é lida de novo do `.xml` dela
 quando você abre a aba Minha build ou o card, se o arquivo mudou; nada é gravado na pasta do PoB2. Ao seguir (ou
 atualizar) uma build do Maxroll, o app lê também o `Data/Gems.lua` da pasta do programa do PoB2, só para dar nome às
 gemas (o planner traz só o código de cada uma).

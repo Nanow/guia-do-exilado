@@ -5,7 +5,7 @@
 //! cargo run -p gde-ui --example guias -- /tmp/guias
 //! ```
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use iced::Size;
 
@@ -13,11 +13,26 @@ use gde_core::config::GameNames;
 use gde_core::{Dictionary, GameData, UiLang};
 use gde_ui::motion::Pace;
 use gde_ui::overlays::headless;
-use gde_ui::screens::{builds, guides, mine};
+use gde_ui::screens::{builds, guides, mine, pob};
 use gde_ui::theme::{self as tk, Theme};
 
 /// A build de exemplo das capturas da "Minha build".
 const SAMPLE: &str = include_str!("dados/build-exemplo.xml");
+
+/// Uma pasta com cara de PoB2 e três builds salvas, cada uma com a sua data.
+fn fake_pob(program: &Path) -> PathBuf {
+    let builds = program.join("userdata/Path of Building (PoE2)/Builds");
+    std::fs::create_dir_all(&builds).expect("a pasta das builds");
+    std::fs::write(program.join("Launch.lua"), "-- PoB2").expect("o Launch.lua");
+    std::fs::write(program.join("manifest.xml"), "<PoBVersion><Version number=\"0.26.0\"/>").expect("a versão");
+    for (name, hours) in [("Werewolf Oracle", 2_u64), ("Titan Boneshatter", 30), ("Spark Stormweaver v3", 200)] {
+        let file = builds.join(format!("{name}.xml"));
+        std::fs::write(&file, SAMPLE).expect("a build");
+        let when = std::time::SystemTime::now() - std::time::Duration::from_secs(hours * 3600);
+        std::fs::File::options().write(true).open(&file).and_then(|file| file.set_modified(when)).expect("a data da build");
+    }
+    program.to_path_buf()
+}
 
 fn main() {
     let dir = std::env::args().nth(1).map_or_else(|| std::env::temp_dir().join("guias"), PathBuf::from);
@@ -76,6 +91,21 @@ fn main() {
                 let mut desk = gde_ui::follow_desk::FollowDesk::open(&desk_dir, &gde_core::GameData::load().expect("os dados"));
                 let source = gde_core::follow::Source { kind: gde_core::follow::SourceKind::Pobbin, url: "https://pobb.in/exemplo".into() };
                 let followed = desk.import(SAMPLE, source, None, 0.0).expect("a build de exemplo entra");
+                // A do planner do Maxroll não tem arquivo do PoB2: as contas pedem uma.
+                let source = gde_core::follow::Source {
+                    kind: gde_core::follow::SourceKind::Maxroll,
+                    url: "https://maxroll.gg/poe2/planner/exemplo".into(),
+                };
+                let planner = desk.import(SAMPLE, source, None, 1.0).expect("a build de exemplo entra");
+                if let Some(file) = desk.get(&planner).and_then(|build| desk.pob_file(build)) {
+                    std::fs::remove_file(file).expect("o XML sai");
+                }
+                // O PoB2 de mentira, com três builds salvas; e nenhum.
+                let mut pob = pob::State::default();
+                pob.compare.scan(&fake_pob(&desk_dir.join("pob")).display().to_string());
+                // As contas de uma build sem arquivo do PoB2: o jogador ainda não escolheu uma para elas.
+                pob.set_basis(pob::compare::Basis::Picked, &config);
+                let sem_pob = pob::State::default();
                 let mut catalog = builds::State::default();
                 catalog.load_art_now();
                 // A aba Builds: a biblioteca, a página de uma build sem "Seguir" e a de uma com ele.
@@ -103,17 +133,21 @@ fn main() {
                 // A aba Minha build: o convite, a build seguida (no nível 20), um item aberto e o "Trocar de build".
                 for (name, follows, step) in [
                     ("minha-build-vazia", false, None),
+                    ("minha-build-sem-pob", false, None),
                     ("minha-build", true, None),
                     ("minha-build-item", true, Some(mine::Message::Slot("weapon".into()))),
                     ("minha-build-grupos", true, None),
                     ("minha-build-trocar", true, Some(mine::Message::Choose)),
+                    ("minha-build-lista", true, Some(mine::Message::Stages)),
+                    ("minha-build-contas", true, None),
+                    ("minha-build-sobre", true, Some(mine::Message::Pane(mine::Pane::About))),
                 ] {
                     if only.as_deref().is_some_and(|wanted| !name.starts_with(wanted)) {
                         continue;
                     }
                     let mut config = config.clone();
                     if follows {
-                        config.follow.active_id.clone_from(&followed);
+                        config.follow.active_id.clone_from(if name == "minha-build-contas" { &planner } else { &followed });
                     }
                     let mut state = mine::State::default();
                     if let Some(step) = step {
@@ -133,7 +167,9 @@ fn main() {
                         pace: Pace::POSED,
                         config: &config,
                         desk: &desk,
-                        pob_builds: &[],
+                        pob: if matches!(name, "minha-build-vazia" | "minha-build-trocar" | "minha-build-contas") { &pob } else { &sem_pob },
+                        sub: (name == "minha-build-contas").then_some(pob::Sub::Compare),
+                        closes_in: None,
                         level: Some(20),
                         art,
                         data: &data,

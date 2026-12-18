@@ -300,7 +300,9 @@ pub fn run() -> iced::Result {
             game: GameLink::new(),
             capture: Capture::from_env(snapshot.clone()),
         };
-        if app.tab == Tab::Pob {
+        // De que build são as contas, antes de o primeiro atalho do comparador chegar.
+        app.sync_basis();
+        if app.tab.header() == Tab::MyBuild {
             app.pob.opened(&app.config);
         }
 

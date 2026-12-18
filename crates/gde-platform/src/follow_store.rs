@@ -2,6 +2,10 @@
 //!
 //! Porte da parte de disco do `follow-store.cjs` (MIT). As regras do arquivo (o que entra, o que é recusado, quais
 //! apagar) são do `gde_core::follow::store`; aqui só se lê, grava e lista. Gravação atômica, como o `JsonStore`.
+//!
+//! Ao lado da build colada (por código, XML ou link de site de código) fica o texto dela, `<id>.xml`: é o que o PoB2 abre
+//! para fazer as contas do Comparar e da Buscar upgrade. A build da pasta do PoB2 é lida de lá mesmo, e a do planner do
+//! Maxroll não tem XML.
 
 use std::collections::hash_map::RandomState;
 use std::fs;
@@ -11,6 +15,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use gde_core::follow::store::{self, MAX_FILE_BYTES};
 use gde_core::follow::FollowBuild;
+use gde_core::pob::MAX_BUILD_BYTES;
 
 /// A pasta das builds seguidas.
 #[derive(Debug, Clone)]
@@ -32,6 +37,34 @@ impl FollowStore {
 
     fn file(&self, id: &str) -> PathBuf {
         self.dir.join(format!("{id}.json"))
+    }
+
+    fn xml_file(&self, id: &str) -> PathBuf {
+        self.dir.join(format!("{id}.xml"))
+    }
+
+    /// O XML guardado da build colada; `None` quando ela não tem (a da pasta do PoB2, a do Maxroll, a colada antes de
+    /// 18/12/2026).
+    pub fn xml(&self, id: &str) -> Option<PathBuf> {
+        (store::valid_id(id)).then(|| self.xml_file(id)).filter(|file| file.is_file())
+    }
+
+    /// Guarda o XML da build colada. `false` quando o id não serve, o texto é maior que o que se lê de volta ou o disco
+    /// recusou.
+    pub fn save_xml(&self, id: &str, xml: &str) -> bool {
+        store::valid_id(id) && xml.len() as u64 <= MAX_BUILD_BYTES && self.write(&self.xml_file(id), xml)
+    }
+
+    /// Grava de uma vez só: o arquivo nunca fica pela metade.
+    fn write(&self, file: &Path, text: &str) -> bool {
+        let mut tmp = file.as_os_str().to_owned();
+        tmp.push(".tmp");
+        let tmp = PathBuf::from(tmp);
+        if fs::create_dir_all(&self.dir).is_err() || fs::write(&tmp, text.as_bytes()).is_err() || fs::rename(&tmp, file).is_err() {
+            let _ = fs::remove_file(&tmp);
+            return false;
+        }
+        true
     }
 
     /// Um id novo, que ainda não está na pasta.
@@ -80,10 +113,7 @@ impl FollowStore {
     /// recusou.
     pub fn save(&self, build: &FollowBuild) -> bool {
         let Some(text) = store::to_json(build) else { return false };
-        let file = self.file(&build.id);
-        let tmp = file.with_extension("json.tmp");
-        if fs::create_dir_all(&self.dir).is_err() || fs::write(&tmp, text.as_bytes()).is_err() || fs::rename(&tmp, &file).is_err() {
-            let _ = fs::remove_file(&tmp);
+        if !self.write(&self.file(&build.id), &text) {
             return false;
         }
         let saved = self.list();
@@ -93,9 +123,10 @@ impl FollowStore {
         true
     }
 
-    /// Apaga uma build (a que não existe não é erro).
+    /// Apaga uma build e o XML dela (a que não existe não é erro).
     pub fn remove(&self, id: &str) {
         if store::valid_id(id) {
+            let _ = fs::remove_file(self.xml_file(id));
             let _ = fs::remove_file(self.file(id));
         }
     }
@@ -158,6 +189,31 @@ mod tests {
         assert!(loja.load("b5").is_none());
         let empty = FollowBuild { stages: Vec::new(), ..build("vazia") };
         assert!(!loja.save(&empty), "build sem etapa não é gravada");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// O XML da build colada mora ao lado dela, sai com ela (apagada ou por ser das mais antigas) e não vira uma build da
+    /// lista.
+    #[test]
+    fn o_xml_da_build_colada_sai_com_ela() {
+        let dir = pasta("xml");
+        let loja = FollowStore::new(&dir);
+        assert!(loja.save(&build("a")));
+        assert_eq!(loja.xml("a"), None, "sem XML, a build segue valendo para as etapas");
+        assert!(loja.save_xml("a", "<PathOfBuilding2/>"));
+        let file = loja.xml("a").expect("guardado");
+        assert_eq!(fs::read_to_string(&file).unwrap(), "<PathOfBuilding2/>");
+        assert_eq!(loja.list(), ["a"], "o XML não conta como build");
+        assert!(!loja.save_xml("../fora", "x"), "o id vira nome de arquivo");
+        assert_eq!(loja.xml("../fora"), None);
+        for n in 0..store::BUILDS_KEPT {
+            std::thread::sleep(std::time::Duration::from_millis(15));
+            assert!(loja.save(&build(&format!("b{n}"))));
+        }
+        assert!(!file.exists(), "a build mais antiga saiu, e o XML dela também");
+        assert!(loja.save_xml("b1", "x"));
+        loja.remove("b1");
+        assert_eq!(loja.xml("b1"), None);
         let _ = fs::remove_dir_all(&dir);
     }
 }

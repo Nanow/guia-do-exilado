@@ -6,7 +6,7 @@
 //! dados do jogo. A janela principal é dona disto mesmo com a aba fechada: o card e o aviso aparecem no jogo.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use gde_core::config::AppConfig;
@@ -142,6 +142,21 @@ impl FollowDesk {
         self.saved.iter().find(|build| build.id == id)
     }
 
+    /// O arquivo que o PoB2 abre para as contas desta build: o dela na pasta do PoB2, ou o XML guardado da colada. `None`
+    /// na do Maxroll (o planner não é uma build do PoB2) e na colada antes de o Guia guardar o XML. O arquivo do PoB2 pode
+    /// ter sumido desde então: quem usa confere.
+    pub fn pob_file(&self, build: &FollowBuild) -> Option<PathBuf> {
+        match &build.pob {
+            Some(link) => Some(PathBuf::from(&link.xml_path)),
+            None => self.store.xml(&build.id),
+        }
+    }
+
+    /// A build guardada que acompanha este arquivo da pasta do PoB2.
+    pub fn of_file(&self, path: &Path) -> Option<&FollowBuild> {
+        self.saved.iter().find(|build| build.pob.as_ref().is_some_and(|link| Path::new(&link.xml_path) == path))
+    }
+
     // ───────────────────────── o card e o aviso ─────────────────────────
 
     /// O card, se aberto e com a função ligada: os grupos abertos e fechados, as notas e a figura de cada item.
@@ -254,7 +269,13 @@ impl FollowDesk {
         let name = pob.as_ref().map(|link| link.profile_id.clone()).unwrap_or_default();
         let new = NewBuild { id: id.clone(), name, source, imported_at: now_ms, pob };
         let build = follow::build_from_pob_xml(xml, new).map_err(|_| ImportError::Invalid)?;
-        self.keep(build)
+        // A da pasta do PoB2 é lida de lá; a colada guarda o texto dela, para o PoB2 fazer as contas.
+        let pasted = build.pob.is_none();
+        let id = self.keep(build)?;
+        if pasted && !self.store.save_xml(&id, xml) {
+            self.note("minha build: não deu para guardar o XML da build colada (ela fica sem as contas do PoB2)");
+        }
+        Ok(id)
     }
 
     /// Guarda uma build nova do planner do Maxroll (o JSON dele) e a põe no topo. `url` é o link que fica na build (o
@@ -510,6 +531,32 @@ mod tests {
         let build = desk.get(&id).expect("guardada");
         assert_eq!(build.stages[1].groups[0].gems[0].name, "Fireball");
         assert!(build.stages[1].skipped, "a etapa pulada continua pulada");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A build colada guarda o texto dela, que o PoB2 abre nas contas; a da pasta do PoB2 é lida de lá, e a do Maxroll não
+    /// tem arquivo.
+    #[test]
+    fn de_onde_sai_o_arquivo_das_contas() {
+        let (mut desk, dir, _) = mesa("contas");
+        let source = Source { kind: follow::SourceKind::Paste, url: String::new() };
+        let colada = desk.import(XML, source, None, 1.0).unwrap();
+        let arquivo = desk.pob_file(desk.get(&colada).unwrap()).expect("o XML colado ficou guardado");
+        assert_eq!(std::fs::read_to_string(&arquivo).unwrap(), XML);
+
+        let do_pob = dir.join("Minha.xml");
+        std::fs::write(&do_pob, XML).unwrap();
+        let id = desk.import_file(&do_pob, 2.0).unwrap();
+        assert_eq!(desk.pob_file(desk.get(&id).unwrap()).as_deref(), Some(do_pob.as_path()));
+        assert_eq!(desk.of_file(&do_pob).map(|build| build.id.as_str()), Some(id.as_str()));
+        assert!(desk.of_file(&arquivo).is_none());
+
+        let url = "https://maxroll.gg/poe2/planner/abc".to_owned();
+        let maxroll = desk.import_planner(&planner("Arc"), url, &GemNames::default(), 3.0).unwrap();
+        assert_eq!(desk.pob_file(desk.get(&maxroll).unwrap()), None);
+
+        desk.remove(&colada);
+        assert!(!arquivo.exists(), "o XML sai com a build");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

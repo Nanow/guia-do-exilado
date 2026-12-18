@@ -1,4 +1,4 @@
-# Minha build (aba própria) e o card no jogo
+# Minha build (as Etapas, com o PoB2 dentro) e o card no jogo
 
 Desde 10/12/2026 (ramo `minha-build`). Porte em Rust da função `follow` do `upstream` 0.8.2 (zahduk/guia-do-exilado,
 MIT), com o código dele como especificação e a tela dele (aberta lado a lado) como modelo, desenhada com os tokens do
@@ -8,61 +8,76 @@ itens B1 a B3. **Nada foi usado dentro do jogo**: o que falta conferir está em
 
 ## O que o jogador vê
 
-**Minha build** é uma aba do cabeçalho, logo depois de Mapas. Até 18/12/2026 vinha logo antes de **Builds** (como no
-`upstream`), o catálogo de builds de criadores ([builds.md](builds.md)), com o **Seguir**; desde então a aba Builds está
-**oculta** de novo, e a Minha build não leva a ela (`Scene::catalog` em `screens/mine/`: com a aba de volta ao
-cabeçalho, o botão e o texto voltam sozinhos).
+**Minha build** é uma aba do cabeçalho, logo depois de Mapas. Desde 18/12/2026 (o canvas "Minha build com o PoB2 dentro")
+ela tem **três subabas**: **Etapas**, que é este documento, e, depois do rótulo **PoB2**, o **Comparar** e a **Buscar
+upgrade** ([comparador.md](comparador.md)), que até então eram a aba PoB2. Em cima das três, a mesma moldura
+(`screens/mine/frame.rs`):
 
-**Sem build seguida**, a aba mostra o convite e, ao lado, o **Como seguir uma build** (cinco passos):
+- **A linha das subabas**, com o **Ajustes** (Configurações › PoB2) na ponta. O **ponto** no Comparar diz que um item
+  chegou pela tecla do jogo e ainda não foi visto; abrir a subaba o apaga.
+- **A faixa da build:** a arte (a imagem de uma build do catálogo da mesma ascendência, senão da mesma classe; sem
+  nenhuma, o ícone da rota), a classe e a ascendência, o nome, de onde ela veio (a do PoB2, com a hora em que foi salva),
+  o **Atualizar** (só na build do Maxroll; ver abaixo) e o **Trocar de build**. À direita, nas Etapas, **Seu nível**,
+  **Etapa atual**, **Próxima etapa** e, se couber, a barra do caminho até ela ("faltam 4 níveis"); nas do PoB2, a
+  **Habilidade principal** e os números da build.
+- **O Trocar de build** é um só, e vale para as três subabas e para o card no jogo. Abre por cima da tela com o campo do
+  código ou do link, as builds da pasta do PoB2 (a mais recente primeiro, com filtro quando passam de oito e a marca
+  **seguindo**), as **outras builds guardadas** (com **Seguir** e **Apagar**; o Guia guarda as cinco mais novas), a pasta
+  do PoB2 com **Usar outra pasta**, e **Parar de seguir**, que pede um segundo clique. Um clique fora fecha.
+- **A linha do resultado**, quando há: buscando, importada, atualizada, nada mudou, ou o erro (com o × para fechar).
 
-- **Cole o código do Path of Building ou o link da build:** o código do PoB2 (o "Export" dele), o XML inteiro ou um
+**Uma build só.** A build seguida é a das contas do PoB2:
+
+| A build seguida veio | As contas do PoB2 usam |
+| --- | --- |
+| da pasta do PoB2 | o arquivo dela, que o Guia relê quando muda |
+| do código ou de um link de código | o XML que veio no código, guardado pelo Guia em `follow/<id>.xml` |
+| do planner do Maxroll | nenhuma: o Comparar e a Buscar upgrade explicam e pedem **uma build do PoB2 para as contas**. A faixa passa a mostrar "Contas com <build>" e o **Trocar** dela. As etapas continuam com o planner |
+
+A colada antes de 18/12/2026 não tem o XML guardado, e cai no caso do planner até ser colada de novo.
+
+**Sem build seguida**, a aba mostra o convite e, ao lado, o que cada subaba faz:
+
+- **Das suas builds no PoB2**, primeiro, porque são as que liberam as três subabas. Sem o PoB2, a caixa diz o que fica de
+  fora, com **Onde está o PoB2** (Configurações › PoB2) e **Baixar o PoB2**; com ele e sem build salva, diz como salvar.
+- **Ou cole o código do Path of Building ou o link da build:** o código do PoB2 (o "Export" dele), o XML inteiro ou um
   link de pobb.in, poe.ninja (`/pob/`), poe2db, pastebin, rentry ou do **Maxroll** (o código do PoB2 de lá, um planner
   `maxroll.gg/poe2/planner/<id>` ou um guia `maxroll.gg/poe2/build-guides/...`). **Seguir** (ou Enter) importa o que está
-  no campo; **Colar** lê a área de transferência uma vez e importa. As pílulas "Funciona com" mostram os sites. O link é
-  buscado uma vez, no clique (ver "Rede").
+  no campo; **Colar** lê a área de transferência uma vez e importa. O link é buscado uma vez, no clique (ver "Rede").
+- **Outras builds guardadas.**
 - **Ainda não tem uma build? Escolher na aba Builds** leva ao catálogo. Só aparece com a aba Builds no cabeçalho (oculta
-  desde 18/12/2026); sem ela, o primeiro passo do "Como seguir" também deixa de citar o "Seguir" da aba Builds.
-- **Das suas builds no PoB2:** as builds da pasta do PoB2 (a mesma lista da aba PoB2), com filtro quando passam de oito.
-  Um clique segue a build. Sem PoB2 achado, um link leva às Configurações › PoB2.
-- **Outras builds guardadas:** com **Seguir** e **Apagar**. O Guia guarda as cinco mais novas.
+  desde 18/12/2026, `Scene::catalog`).
 
-**Com build seguida:**
+O Comparar e a Buscar upgrade ficam apagados até haver uma build seguida. A exceção é o item que chega do jogo (o card ou
+o popup) sem build seguida: a subaba abre com a build que o comparador usaria, a faixa diz "Nenhuma build seguida" e
+oferece **Seguir esta build**.
 
-- **O cabeçalho:** a arte (a imagem de uma build do catálogo da mesma ascendência, senão da mesma classe; sem nenhuma,
-  o ícone da rota), inteira dentro da moldura, a classe e a ascendência, o nome, **Seu nível**, **Etapa atual**,
-  **Próxima etapa no nível**, de onde veio e quando foi importada, o link da página de onde veio (só o que a própria build
-  guarda, só `https`) e os botões **Atualizar** (só na build do Maxroll; ver abaixo), **Trocar de build** (abre o campo,
-  as builds do PoB2 e as guardadas) e **Parar de seguir** (pede um segundo clique: "Clique de novo para parar"). Embaixo
-  dos botões, o **card no jogo** numa linha: a tecla (`Alt+B`), **Mostrar o card** (abre o card sem o jogo, para ver como
-  fica e arrastá-lo antes de jogar) e **Ajustes** (Configurações › PoB2). Card desligado ou sem tecla: a linha diz.
-- **Os blocos das etapas**, em grade (quantos cabem na largura, de 180 em diante), **todos da mesma altura**: uma por
-  conjunto de gemas do PoB2 (ou por passo do planner do Maxroll, com o passo primeiro e o perfil em letra menor no que
-  sobra), na ordem dela. Cada um tem três linhas que não quebram: o título (cortado com "…" se não couber) e a marca
-  **você** na etapa do nível; o nível em que começa (ou **nível** com um campo pequeno, quando a build não diz o nível ou
-  o jogador escolheu um; vazio volta ao da build, Enter grava) e o **Pular** (a última etapa seguida não pode ser pulada; a
-  pulada fica apagada e diz "Pulada"); e o resumo em contadores com símbolo: na primeira, o total de habilidades e de
-  reforços; depois, o que entra (`+1`, `+5`) e quantas gemas saem, ou "nada muda". A legenda dos símbolos fica uma vez só,
-  acima dos blocos. A etapa atual tem a borda e o degradê cobre; a escolhida, a borda clara.
-- **A etapa escolhida** (a do nível, até o jogador clicar noutro bloco): o nome dela uma vez só, grande, com o que ela
-  tem ("10 habilidades · 31 reforços · 13 itens · 138 pontos de habilidade passiva"), e embaixo duas colunas (uma, na
-  janela estreita):
-  - **Gemas**, com quantos grupos e **Abrir todos / Fechar todos**: os grupos em grade, **cada um fechado na gema
-    principal** (a figura, o nome na cor do atributo, **NOVA**, quantos reforços e a seta); o clique abre os reforços.
-    Abertos ou fechados valem só enquanto o app está aberto (não vão para a config); build nova volta tudo fechado.
-    Depois, o "Grupo desligado pelo autor", as gemas que **saem** e as **Notas do autor** da etapa.
-  - **Equipamento**, com "N itens trocam": o boneco no arranjo do inventário do jogo (arma e mão secundária dos lados,
-    elmo, peitoral e cinto no meio, anéis dos lados do peitoral, amuleto ao lado do elmo, luvas e botas embaixo), **cada
-    item pela figura** (a do único pelo nome, senão a da base, como na aba PoB2), com a borda na cor da raridade; sem
-    figura, o símbolo do lugar e o começo do nome. O encaixe vazio mostra o nome do lugar. Embaixo, **Frascos · Patuás**
-    numa fileira de cinco (com os vazios). O item que troca nesta etapa tem a borda cobre. O clique num item mostra o que
-    ele tem (a figura, o nome na cor da raridade, o lugar, a raridade e a base, implícitos em azul, explícitos, ou "O autor
-    não colocou os atributos deste item").
-  - **Pontos de habilidade passiva**, no lugar da árvore desenhada do `upstream` (que fica para depois, pedido do
-    mantenedor de 10/12/2026): quantos pontos a mais nesta etapa e o total.
-- **Sobre a build:** as notas da build, na largura toda.
-- **No fim, o Como seguir uma build** numa faixa (os cinco passos lado a lado) e o link **Seguir outra build** (abre o
-  "Trocar de build").
-- **A faixa do resultado**, no alto: buscando, importada, atualizada, nada mudou, ou o erro (com o × para fechar).
+**As Etapas**, com a build seguida:
+
+- **A barra da etapa**, uma linha só: **‹ ›** andam pelas etapas seguidas (as puladas ficam de fora), o nome com a posição
+  e o nível em que ela começa, a marca **você** na etapa do nível (ou **Voltar à minha etapa**, noutra), o que entra e o
+  que sai em contadores com símbolo, o **Pular** e, na ponta, o **card no jogo**: a tecla (`Alt+B`) e **Mostrar o card**
+  (abre o card sem o jogo, para ver como fica e arrastá-lo antes de jogar). Build de **uma etapa só** (muitas builds do
+  PoB2 têm um conjunto de gemas) não tem setas, lista nem Pular: a barra diz "uma só: a build inteira".
+- **A lista das etapas**, no clique do nome: uma linha por conjunto de gemas do PoB2 (ou por passo do planner do Maxroll),
+  na ordem da build, com os contadores, o nível (ou um campo pequeno, quando a build não diz o nível ou o jogador escolheu
+  um; vazio volta ao da build, Enter grava) e o **Pular** (a última etapa seguida não pode ser pulada; a pulada fica
+  apagada e diz "Pulada").
+- **O painel das gemas**, com três vistas: **Gemas** (os grupos em grade, cada um fechado na gema principal: a figura, o
+  nome na cor do atributo, **NOVA**, quantos reforços e a seta; o clique abre os reforços, e **Abrir todos / Fechar todos**
+  vale para a etapa; depois, as gemas que **saem**), **Notas do autor** (só quando a etapa tem) e **Sobre a build** (de
+  onde veio, o link da página, só o que a própria build guarda e só `https`, e as notas da build inteira). Grupos abertos
+  valem só enquanto o app está aberto; build nova volta tudo fechado.
+- **O painel do equipamento**, com "N trocam": o boneco no arranjo do inventário do jogo, **cada item pela figura** (a do
+  único pelo nome, senão a da base), com a borda na cor da raridade e o ponto cobre no que troca na etapa; os frascos e
+  patuás numa fileira; os **pontos de habilidade passiva** da etapa, no lugar da árvore desenhada do `upstream` (que fica
+  para depois, pedido do mantenedor de 10/12/2026). O painel já abre com um item (o primeiro que troca), e o clique num
+  slot mostra o dele: a figura, o nome, a raridade e a base, os implícitos e os explícitos, ou "O autor não colocou os
+  atributos deste item".
+- No pé do equipamento, o que leva às contas com o slot já escolhido: **Buscar upgrade para <slot>** e **Testar outro item
+  aqui**, que abre o Comparar com o slot à espera do próximo item. Frascos e patuás ficam fora das contas do PoB2. A volta
+  é o **Ver <slot> em Etapas**, no veredito.
+- Na janela estreita (menos de 1000 de largura de desenho), um painel fica embaixo do outro e a página rola.
 
 **Atualizar (só a build do Maxroll):** busca o planner de novo e troca as etapas, guardando o nível escolhido e o "pular"
 de cada etapa (pela mesma etapa ou pelo mesmo título). Se nada mudou, diz. Um clique a cada 10 segundos. A build do PoB2
@@ -124,7 +139,8 @@ Maxroll não foi conferido com o nome. De um guia (`build-guides`), o Guia lê a
 | A pasta `follow/` em disco; o `Data/Gems.lua` do PoB2 (`read_gem_table`) | `crates/gde-platform/src/follow_store.rs`, `pob_paths.rs` |
 | O pedido ao site de código e ao Maxroll | `crates/gde-net/src/pob_code.rs` |
 | O estado do lado da interface (etapa vista, aviso, figuras das gemas, importar e atualizar o planner) | `crates/gde-ui/src/follow_desk.rs` |
-| A aba | `crates/gde-ui/src/screens/mine/mod.rs` (estado, cabeçalho, importar) e `parts.rs` (blocos, gemas, boneco, como seguir, card) |
+| A aba | `crates/gde-ui/src/screens/mine/`: `mod.rs` (estado, mensagens e a montagem), `frame.rs` (as subabas, a faixa, o Trocar de build, o convite e o painel das contas) e `parts.rs` (a barra e a lista das etapas, as gemas, o boneco) |
+| Qual build vale nas contas (`Basis`) | `crates/gde-ui/src/screens/pob/compare.rs`, ligada à seguida pelo `sync_basis` de `app/my_build.rs` |
 | O "Seguir" do catálogo e a arte da ascendência (`art_for`) | `crates/gde-ui/src/screens/builds/mod.rs` |
 | Os pedidos da aba na raiz (importar, Maxroll, atualizar, seguir, apagar, nível, pular) | `crates/gde-ui/src/app/my_build.rs` |
 | O desenho do card e do aviso por cima do jogo | `crates/gde-ui/src/overlays/widget_build.rs` |
@@ -133,7 +149,10 @@ Maxroll não foi conferido com o nome. De um guia (`build-guides`), o Guia lê a
 
 ## Decisões (10/12/2026, tomadas na migração, à espera do mantenedor)
 
-- **Aba própria, como no `upstream`:** "Minha build" no cabeçalho, logo antes de Builds (nove abas). A primeira versão
+- **O PoB2 dentro da Minha build** (18/12/2026, pedido do mantenedor; as dez decisões do canvas aprovadas como desenhadas):
+  seis abas no cabeçalho. `Tab::Pob` continua existindo por dentro, é para onde o card, o popup e as Configurações levam,
+  e acende a Minha build no cabeçalho (`Tab::header`).
+- **Aba própria, como no `upstream`:** "Minha build" no cabeçalho, logo antes de Builds (nove abas, na época). A primeira versão
   do porte usava uma subaba dentro de Builds; a comparação com o app do `upstream` aberto pediu a troca.
 - **Sites aceitos por link:** os de código do PoB2 (pobb.in, poe.ninja `/pob/`, poe2db, pastebin, rentry, maxroll) e o
   planner do Maxroll (`planners.maxroll.gg`), numa lista fechada própria (`gde_net::pob_code::ALLOWED_HOSTS`). Ficam de
@@ -145,7 +164,7 @@ Maxroll não foi conferido com o nome. De um guia (`build-guides`), o Guia lê a
 - **Resumo com os nomes do jogo encurtados:** "habilidades" e "reforços" (de "Gemas de Habilidade" e "Gemas de Reforço",
   `names-pt.json`), no idioma do jogo, marcados como termos do jogo; o `upstream` diz "skills" e "suportes".
 - **Uma build só:** seguir uma build da pasta do PoB2 também a escolhe no comparador (`pob.buildPath`), como no `upstream`.
-  A build colada não mexe no comparador (ele precisa do arquivo).
+  Desde 18/12/2026 a colada também vale nas contas, pelo XML que o Guia guarda dela, sem mexer no `pob.buildPath`.
 - **Q e E viraram clique** nas setas do card (no `upstream` a tecla chegava também ao jogo: duas ações por tecla).
 - **O arquivo do PoB2 é lido de novo** ao abrir a aba Minha build e ao abrir o card, se a data dele mudou (o `upstream`
   vigia o arquivo o tempo todo). O nível escolhido e as etapas puladas ficam.
@@ -167,7 +186,9 @@ em [PRIVACIDADE.md](../PRIVACIDADE.md) e [SEGURANCA.md](../SEGURANCA.md).
 ## Capturas
 
 `cargo run -p gde-ui --example guias -- <pasta>` desenha, com `GDE_SHOT=minha`, a aba vazia, com a build de exemplo
-(`crates/gde-ui/examples/dados/build-exemplo.xml`, própria), com um item aberto, com os grupos de gemas abertos e com o "Trocar de build"; com
+(`crates/gde-ui/examples/dados/build-exemplo.xml`, própria), com um item aberto, com os grupos de gemas
+abertos, com a lista das etapas, com o "Trocar de build", o convite sem o PoB2 e o painel que pede uma build para as
+contas; com
 `GDE_SHOT=build`, o catálogo e as páginas de build (com e sem o Seguir). `cargo run -p gde-ui --example ferramentas --
 <pasta>` desenha o card (`widget-build-*.png`) e o aviso (`widget-notice-*.png`), nos dois idiomas.
 

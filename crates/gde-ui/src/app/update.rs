@@ -136,6 +136,11 @@ pub(super) fn update(app: &mut App, message: Message) -> Task<Message> {
             Task::none()
         }
         Message::Go(tab) => {
+            // Entrando ou saindo do Comparar, o item que chegou pela tecla do jogo já foi visto (o ponto na subaba).
+            if (app.tab == Tab::Pob || tab == Tab::Pob) && app.pob.sub() == pob::Sub::Compare {
+                app.pob.compare.seen();
+            }
+            app.mine.close_popovers();
             if app.tab != tab {
                 app.tab = tab;
                 // A lista da rota nasce de novo, no topo: a etapa de agora volta a ser procurada.
@@ -149,9 +154,10 @@ pub(super) fn update(app: &mut App, message: Message) -> Task<Message> {
             // as ligas e os preços na primeira vez que abre (o `ngOnInit` do app em Electron).
             let opened = match tab {
                 Tab::Guides => app.tab_art(),
-                Tab::MyBuild => {
+                Tab::MyBuild | Tab::Pob => {
                     // A lista de builds do PoB2 (procurada de novo, pega a que o jogador acabou de salvar), a build
-                    // seguida lida de novo se o arquivo dela mudou e a imagem do catálogo do cabeçalho.
+                    // seguida lida de novo se o arquivo dela mudou e a imagem do catálogo na faixa.
+                    app.sync_basis();
                     app.pob.opened(&app.config);
                     app.my_build_opened();
                     app.tab_art()
@@ -160,10 +166,6 @@ pub(super) fn update(app: &mut App, message: Message) -> Task<Message> {
                 Tab::Economy => update(app, Message::Economy(economy::Message::Opened)),
                 Tab::Settings => {
                     app.scan_pob_for_settings();
-                    Task::none()
-                }
-                Tab::Pob => {
-                    app.pob.opened(&app.config);
                     Task::none()
                 }
                 // Como o `loadPrices()` do Craft de lá: na primeira vez que a bancada abre, as cotações do gasto; depois,
@@ -262,6 +264,8 @@ pub(super) fn update(app: &mut App, message: Message) -> Task<Message> {
             }
             Task::none()
         }
+        // O que veio de dentro das subabas do PoB2.
+        Message::Mine(mine::Message::Pob(message)) => update(app, Message::Pob(message)),
         Message::Mine(message) => {
             let action = app.mine.update(message);
             app.mine_action(action)
@@ -462,6 +466,11 @@ pub(super) fn update(app: &mut App, message: Message) -> Task<Message> {
                 // O Colar do "Testar um item": **uma** leitura da área de transferência pela janela do Guia, que está em foco
                 // porque o clique veio dela (como o Colar do Craft).
                 pob::Action::Settings => app.open_settings(settings::Origin::Pob),
+                pob::Action::Stage(slot) => {
+                    let go = update(app, Message::Go(Tab::MyBuild));
+                    app.mine.show_slot(&slot);
+                    go
+                }
                 pob::Action::Paste => iced::clipboard::read()
                     .map(|text| Message::Pob(pob::Message::Compare(pob::compare::Message::Pasted(text)))),
             };

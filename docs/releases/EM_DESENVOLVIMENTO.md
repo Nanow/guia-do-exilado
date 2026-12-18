@@ -6,6 +6,29 @@ Depois da [0.9.21](v0.9.21.md):
 
 ## Mudanças
 
+- **O PoB2 agora fica dentro da Minha build.** A aba tem três subabas, **Etapas**, **Comparar** e **Buscar upgrade**, com a
+  mesma faixa da build em cima e um **Trocar de build** só, que vale para as três e para o card no jogo. A aba PoB2 saiu do
+  cabeçalho; a tecla do comparador, o card e o popup do item continuam iguais e abrem a subaba certa.
+  - **Uma build só:** a build seguida é a das contas. A colada (ou trazida por um link de código) também vale: o Guia guarda
+    o texto dela na pasta de dados. Só o planner do Maxroll não serve para o PoB2, e o Comparar pede uma build para as contas.
+    Quem já seguia uma build colada precisa colar o código de novo uma vez.
+  - **As etapas ocupam uma linha**, com setas, a lista no clique e o "Voltar à minha etapa". Build de uma etapa só não mostra
+    nada disso. Embaixo, as gemas (com as notas do autor) e o equipamento lado a lado, sem rolar a página.
+  - **De um lado para o outro:** no item de um slot, **Buscar upgrade para <slot>** e **Testar outro item aqui**; no
+    veredito, **Ver <slot> em Etapas**. Um ponto no Comparar avisa que chegou item pela tecla do jogo.
+  - **Sem build seguida**, a tela começa pelas builds do seu PoB2, diz o que falta quando ele não está instalado e explica o
+    que cada subaba faz.
+
+  Conferido pelos testes, pelo clippy e por capturas das telas, **não dentro do jogo**.
+
+  *PoB2 now lives inside **My build**. The tab has three subtabs, **Stages**, **Compare** and **Find upgrades**, under the
+  same build strip, with a single **Change build** for all three and the in-game card. The PoB2 tab left the header; the
+  comparer key, the card and the item popup work as before and open the right subtab. The build you follow is the one used
+  in the math, including a pasted one (the Guide keeps its text in the data folder; if you already followed a pasted build,
+  paste its code once more); only a Maxroll planner can't be used by PoB2, and Compare asks for a build just for the math.
+  Stages take one line, with the gems and the equipment side by side below. From a slot's item you can search for an upgrade
+  or test another item, and the verdict links back to the stage. Checked by tests and screenshots, **not in-game**.*
+
 - **A aba Builds está oculta de novo**, a pedido do mantenedor (já tinha ficado de 02/12 a 10/12/2026). Sai do
   cabeçalho, mas o catálogo e as suas favoritas ficam guardados para quando ela voltar. A **Minha build** continua: sem a
   aba Builds, o convite perde o "Escolher na aba Builds" e o "Como seguir uma build" deixa de citá-la. Seguir pelo código

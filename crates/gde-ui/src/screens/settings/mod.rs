@@ -222,10 +222,9 @@ impl Origin {
             Self::Campaign => "nav.campaign",
             Self::Regex => "tools.tab.regex",
             Self::Maps => "nav.maps",
-            Self::Pob => "nav.pob",
+            Self::Pob | Self::MyBuild => "nav.myBuild",
             Self::Tools => "nav.tools",
             Self::Economy => "nav.economy",
-            Self::MyBuild => "nav.myBuild",
         }
     }
 }
@@ -468,7 +467,7 @@ impl State {
         let wanted = std::env::var("GDE_SECTION").unwrap_or_default();
         let section = Section::READY.into_iter().find(|section| section.name() == wanted).unwrap_or_default();
         let from = std::env::var("GDE_FROM").unwrap_or_default();
-        let back = [Origin::Campaign, Origin::Regex, Origin::Maps, Origin::Pob, Origin::Tools, Origin::Economy, Origin::MyBuild]
+        let back = [Origin::Campaign, Origin::Regex, Origin::Maps, Origin::MyBuild, Origin::Pob, Origin::Tools, Origin::Economy]
             .into_iter()
             .find(|origin| origin.tab_key().ends_with(from.as_str()) && !from.is_empty());
         let help = std::env::var("GDE_HELP").is_ok_and(|value| value == "1");

@@ -1,5 +1,5 @@
-//! Desenha a aba PoB2 inteira em PNG, **sem abrir janela, sem rede e sem o PoB2 de verdade**, nos dois idiomas: o
-//! "Antes de começar" (sem o PoB2 e sem build) e a bancada: a lista de builds e a das habilidades abertas, o Comparar
+//! Desenha as subabas do PoB2 dentro da Minha build em PNG, **sem abrir janela, sem rede e sem o PoB2 de verdade**, nos dois idiomas: o
+//! "Antes de começar" (sem o PoB2 e sem build) e a bancada: o Trocar de build e a lista das habilidades abertos, o Comparar
 //! vazio, com um veredito (e o histórico) e com as diferenças, e o Buscar upgrade nos filtros, nos filtros avançados,
 //! nos resultados e com modificadores exigidos (a lista do slot, os resultados e ninguém vendendo). O PoB2 é uma pasta de
 //! mentira, criada na pasta temporária, com uma build de itens inventados; o veredito é calculado pelas regras do Guia,
@@ -27,7 +27,9 @@ use gde_core::pob::verdict as pob_verdict;
 use gde_core::{Dictionary, GameData, UiLang};
 use gde_ui::comparator::{latest_tested, Outcome};
 use gde_ui::motion::Pace;
+use gde_ui::follow_desk::FollowDesk;
 use gde_ui::overlays::headless;
+use gde_ui::screens::mine;
 use gde_ui::screens::pob::{self, compare, upgrade};
 use gde_ui::theme::{self as tk, Theme};
 use gde_ui::upgrade_search::{Dropped, Found};
@@ -104,11 +106,30 @@ fn main() {
         config.hotkeys.pob_compare = "F7".into();
         let scale = config.app_scale() as f32;
         let dict = Dictionary::new(lang).with_game(names);
+        // A build da pasta de mentira, seguida: a faixa e as contas são as dela.
+        let mut desk = FollowDesk::open(&mesa.join(format!("guia-{}", lang.tag())), &data);
+        let seguida = com_build.join("userdata/Path of Building (PoE2)/Builds/Stormweaver Spark.xml");
+        config.follow.active_id = desk.import_file(&seguida, 1.0).expect("a build de mentira entra");
+        let tela = std::cell::RefCell::new(mine::State::default());
         let draw = |state: &pob::State, name: &str, height: f32, config: &gde_core::config::AppConfig| {
             let units = Size::new(1320.0 / scale, height / scale);
             let theme = Theme::for_width(units.width).at(scale);
-            let scene = pob::Scene { theme, dict, pace: Pace::POSED, config, closes_in: Some(4), data: &data };
-            save(&dir, &format!("{name}-{}", lang.tag()), state.view(scene), units, scale);
+            let scene = mine::Scene {
+                theme,
+                dict,
+                pace: Pace::POSED,
+                config,
+                desk: &desk,
+                pob: state,
+                sub: Some(state.sub()),
+                closes_in: Some(4),
+                level: Some(88),
+                art: None,
+                data: &data,
+                catalog: false,
+            };
+            let tela = tela.borrow();
+            save(&dir, &format!("{name}-{}", lang.tag()), tela.view(scene), units, scale);
         };
 
         // Antes de começar: sem o PoB2, e com o PoB2 mas sem build.
@@ -117,13 +138,24 @@ fn main() {
         sem.compare.scan(&sem_build.display().to_string());
         draw(&sem, "inicio-sem-build", 900.0, &config);
 
-        // A build escolhida: o Comparar vazio, e com a lista de builds aberta.
+        // A build seguida: o Comparar vazio, e com o Trocar de build aberto.
         let mut state = pob::State::default();
         state.compare.scan(&com_build.display().to_string());
+        state.set_basis(compare::Basis::Own { path: seguida.clone(), name: "Stormweaver Spark".into() }, &config);
         draw(&state, "comparar-vazio", ALTURA, &config);
-        let _ = state.compare.update(compare::Message::Picker, &mut config.pob);
-        draw(&state, "comparar-lista", ALTURA, &config);
-        let _ = state.compare.update(compare::Message::Picker, &mut config.pob);
+        tela.borrow_mut().update(mine::Message::Choose);
+        draw(&state, "comparar-trocar", ALTURA, &config);
+        tela.borrow_mut().close_popovers();
+
+        // "Testar outro item aqui", nas Etapas: o slot espera o próximo item.
+        state.test_slot("Ring 2");
+        draw(&state, "comparar-slot", ALTURA, &config);
+        let _ = state.compare.update(compare::Message::Unaim, &mut config.pob);
+
+        // Sem build seguida: o item chegou pelo card do jogo.
+        let mut sozinha = config.clone();
+        sozinha.follow.active_id.clear();
+        draw(&state, "comparar-sem-seguida", ALTURA, &sozinha);
 
         // A lista das habilidades, com o DPS de cada uma já calculado pelo PoB2 (aqui, inventado).
         let _ = state.compare.update(compare::Message::SkillMenu, &mut config.pob);

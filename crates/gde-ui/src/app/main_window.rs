@@ -121,7 +121,7 @@ impl App {
         match self.tab {
             Tab::Guides => self.guides.load_art(theme).map(Message::Guides),
             Tab::Builds => self.builds.load_art(theme).map(Message::Builds),
-            Tab::MyBuild => self.my_build_art(),
+            Tab::MyBuild | Tab::Pob => self.my_build_art(),
             _ => Task::none(),
         }
     }

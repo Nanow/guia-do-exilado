@@ -291,6 +291,7 @@ impl App {
                     }
                     self.comparator.card.close();
                     self.tab = Tab::Pob;
+                    self.mine.close_popovers();
                     self.pob.show(pob::Sub::Compare);
                     self.pob.opened(&self.config);
                     self.show()

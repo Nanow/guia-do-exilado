@@ -1,9 +1,12 @@
 # Aba Builds
 
-> **De volta ao cabeçalho desde 10/12/2026** (estava oculta desde 02/12/2026), logo depois da aba **Minha build** (a build
-> que o jogador segue, com o card do Alt+B: [minha-build.md](minha-build.md)). O cartão e a página de uma build cujo guia
-> o Guia sabe ler (hoje, a do Maxroll) ganham o botão **Seguir**, que leva a build à Minha build; nas outras, a página
-> explica como seguir colando o código do PoB2. `GDE_TAB=builds` abre a aba, e `GDE_TAB=myBuild`, a Minha build.
+> **Oculta de novo desde 18/12/2026**, a pedido do mantenedor: fora do cabeçalho, com o código, o catálogo e as favoritas
+> no lugar (`Tab::HIDDEN`). Já tinha ficado oculta de 02/12 a 10/12/2026; nesse meio, voltou logo depois da aba **Minha
+> build** (a build que o jogador segue, com o card do Alt+B: [minha-build.md](minha-build.md)), que continua no
+> cabeçalho e, com a aba escondida, não leva mais a ela. Voltar = devolver `Tab::Builds` ao `Tab::NAV`, depois da Minha
+> build. O cartão e a página de uma build cujo guia o Guia sabe ler (hoje, a do Maxroll) têm o botão **Seguir**, que leva
+> a build à Minha build; nas outras, a página explica como seguir colando o código do PoB2. `GDE_TAB=builds` ainda abre a
+> aba, e `GDE_TAB=myBuild`, a Minha build.
 
 Biblioteca visual de **builds de criadores de conteúdo**, na mesma filosofia da aba Guias: cartões, busca e poucos filtros. O Guia
 **não monta nem ensina a build** (sem árvore, equipamentos ou gemas): ele mostra o que o criador publicou e leva ao guia da build

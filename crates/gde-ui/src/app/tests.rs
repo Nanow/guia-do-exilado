@@ -735,25 +735,18 @@ fn os_ajustes_da_fase_1_vao_para_o_arquivo() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Guias saiu do cabeçalho em 02/12/2026, sem sumir do app: abre por dentro e guarda o que guardava. Builds saiu junto
-/// e voltou em 10/12/2026, no lugar de antes, com a "Minha build" (aba própria, como no `upstream`) logo antes dela. No
-/// mesmo dia a Regex saiu do cabeçalho para dentro das Ferramentas.
+/// Guias saiu do cabeçalho em 02/12/2026, sem sumir do app: abre por dentro e guarda o que guardava. Builds saiu junto,
+/// voltou em 10/12/2026 (com a "Minha build", aba própria como no `upstream`, logo antes dela) e saiu de novo em
+/// 18/12/2026. Em 10/12/2026 a Regex saiu do cabeçalho para dentro das Ferramentas.
 #[test]
-fn guias_fica_fora_do_cabecalho_e_builds_voltou() {
+fn guias_e_builds_ficam_fora_do_cabecalho() {
     assert_eq!(
         Tab::NAV,
-        [
-            Tab::Campaign,
-            Tab::Maps,
-            Tab::MyBuild,
-            Tab::Builds,
-            Tab::Craft,
-            Tab::Pob,
-            Tab::Economy,
-            Tab::Tools
-        ],
-        "Minha build e Builds depois de Mapas; o Craft depois delas; o PoB2 (C4), entre o Craft e a Economia"
+        [Tab::Campaign, Tab::Maps, Tab::MyBuild, Tab::Craft, Tab::Pob, Tab::Economy, Tab::Tools],
+        "Minha build depois de Mapas; o Craft depois dela; o PoB2 (C4), entre o Craft e a Economia"
     );
+    assert_eq!(Tab::HIDDEN, [Tab::Guides, Tab::Builds]);
+    assert!(!Tab::catalog_shown(), "a Minha build não leva à aba Builds escondida");
     assert!(Tab::HIDDEN.iter().all(|tab| !Tab::NAV.contains(tab)));
     for lang in UiLang::ALL {
         let dict = Dictionary::new(lang);
@@ -773,6 +766,7 @@ fn guias_fica_fora_do_cabecalho_e_builds_voltou() {
 
 /// A "Minha build" e a aba Builds conversam: o "Escolher na aba Builds" vai para o catálogo, o "Seguir" de uma build do
 /// catálogo vai para a Minha build (e pede a build ao site, fora da thread da interface), e o "Ajustes" volta para ela.
+/// Com a aba Builds escondida (18/12/2026), o botão não aparece, mas o caminho fica pronto para quando ela voltar.
 #[test]
 fn minha_build_e_builds_levam_uma_a_outra() {
     let (mut app, dir) = app_de_teste("minha-build");

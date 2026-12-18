@@ -118,6 +118,8 @@ follow.notes.build = About the build
 follow.how.title = How to follow a build
 follow.how.s1 = Pick the build
 follow.how.s1.d = With "Follow" in the Builds tab, from your PoB2 builds, or by pasting its code or link.
+# With the Builds tab out of the header (12/18/2026), the same step without it.
+follow.how.s1.noCatalog = From your PoB2 builds, or by pasting its code or link.
 follow.how.s2 = Look at each stage
 follow.how.s2.d = Click a block to see that phase's {game:gems}, items and notes.
 follow.how.s3 = Play as usual

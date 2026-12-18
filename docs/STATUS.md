@@ -13,8 +13,8 @@ próprio, listado em "Onde está cada coisa".
    checagem de preço e o atualizador da 0.6.0 foram portados, mais os pacotes Linux. Três funções ficaram fora de propósito:
    a transmissão no OBS, o selo da live e os endereços fixos do autor (Twitch, YouTube, Discord, GitHub, docs; o GitHub
    atual do projeto pode voltar desde 07/12/2026). **Guias está oculta** desde 02/12/2026, a pedido: fora do
-   cabeçalho, com o código e os dados no lugar (`Tab::HIDDEN`). Builds saiu junto e voltou em 10/12/2026, com a aba
-   "Minha build" ao lado.
+   cabeçalho, com o código e os dados no lugar (`Tab::HIDDEN`). Builds saiu junto, voltou em 10/12/2026, com a aba
+   "Minha build" ao lado, e **saiu de novo em 18/12/2026**, a pedido (a Minha build ficou).
 2. **Linux e, desde a 0.9.0, Windows em teste.** A camada do Windows entrou em 05/12/2026 e abre num Windows 11 com
    bandeja, foco, atalhos e overlays; com o jogo, só foi usada na tela de login e numa checagem de preço
    ([MIGRACAO_RUST.md](MIGRACAO_RUST.md), Fase 4). A 0.9.0 é a primeira Release com o `-portatil.exe` e o `-instalador.exe`;

@@ -146,24 +146,21 @@ pub enum Tab {
 }
 
 impl Tab {
-    /// As abas que aparecem no cabeçalho. Guias está em [`Tab::HIDDEN`]; Builds voltou em 10/12/2026, no lugar de antes
-    /// (depois de Mapas), com a "Minha build" logo antes dela, como no `upstream`. A Regex saiu em 10/12/2026, para dentro
-    /// das Ferramentas.
-    pub const NAV: [Self; 8] = [
-        Self::Campaign,
-        Self::Maps,
-        Self::MyBuild,
-        Self::Builds,
-        Self::Craft,
-        Self::Pob,
-        Self::Economy,
-        Self::Tools,
-    ];
+    /// As abas que aparecem no cabeçalho. Guias e Builds estão em [`Tab::HIDDEN`]. A Regex saiu em 10/12/2026, para
+    /// dentro das Ferramentas.
+    pub const NAV: [Self; 7] =
+        [Self::Campaign, Self::Maps, Self::MyBuild, Self::Craft, Self::Pob, Self::Economy, Self::Tools];
 
-    /// Abas ocultas a pedido do autor (02/12/2026): saem do cabeçalho, mas o código, os dados e o que o jogador
-    /// guardou (favoritos, guias lidos) ficam. Voltar = devolver a aba ao [`Tab::NAV`], na posição de antes
-    /// (Guias vinha depois de Mapas). O `GDE_TAB` ainda a abre, para captura e depuração.
-    pub const HIDDEN: [Self; 1] = [Self::Guides];
+    /// Abas ocultas a pedido do autor: saem do cabeçalho, mas o código, os dados e o que o jogador guardou (favoritos,
+    /// guias lidos) ficam. Guias saiu em 02/12/2026; Builds saiu junto, voltou em 10/12/2026 e saiu de novo em
+    /// 18/12/2026. Voltar = devolver a aba ao [`Tab::NAV`], na posição de antes (Guias vinha depois de Mapas; Builds,
+    /// logo depois da Minha build). O `GDE_TAB` ainda as abre, para captura e depuração.
+    pub const HIDDEN: [Self; 2] = [Self::Guides, Self::Builds];
+
+    /// A aba Builds está no cabeçalho? Sem ela, a Minha build não leva ao catálogo nem o cita no "Como seguir".
+    pub fn catalog_shown() -> bool {
+        Self::NAV.contains(&Self::Builds)
+    }
 
     pub fn label_key(self) -> &'static str {
         match self {

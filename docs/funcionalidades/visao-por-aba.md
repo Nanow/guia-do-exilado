@@ -9,10 +9,10 @@ Estado do app em Rust em 02/12/2026. Detalhes por assunto: [builds.md](builds.md
 o log avançar o guia, o popup de item aparecer e uma passada por mapa bater com o log; o resto só foi visto em captura e nos
 testes. O que falta conferir jogando está em [../TESTES_PENDENTES.md](../TESTES_PENDENTES.md).
 
-As abas ficam no cabeçalho, nesta ordem: Campanha, Mapas, Minha build, Builds, Craft, PoB2, Economia e Ferramentas.
+As abas ficam no cabeçalho, nesta ordem: Campanha, Mapas, Minha build, Craft, PoB2, Economia e Ferramentas.
 Guias está **oculta** desde 02/12/2026, a pedido do mantenedor: saiu do cabeçalho, mas o código, os dados e o que o
-jogador guardou ficaram (ver `Tab::HIDDEN` em `crates/gde-ui/src/app/mod.rs`). Builds saiu junto e voltou em 10/12/2026,
-com a Minha build. A Regex, que vinha depois da Campanha, virou um item das Ferramentas em 10/12/2026, a pedido. À
+jogador guardou ficaram (ver `Tab::HIDDEN` em `crates/gde-ui/src/app/mod.rs`). Builds saiu junto, voltou em 10/12/2026,
+com a Minha build, e está oculta de novo desde 18/12/2026 (vinha entre a Minha build e o Craft). A Regex, que vinha depois da Campanha, virou um item das Ferramentas em 10/12/2026, a pedido. À
 direita, o (!) quando
 há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões da janela. Cada tela é uma pasta em
 `crates/gde-ui/src/screens/`.

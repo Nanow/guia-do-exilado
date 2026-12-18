@@ -8,8 +8,10 @@ itens B1 a B3. **Nada foi usado dentro do jogo**: o que falta conferir está em
 
 ## O que o jogador vê
 
-**Minha build** é uma aba do cabeçalho, logo antes de **Builds** (como no `upstream`). A aba Builds voltou a ser só o
-catálogo de builds de criadores ([builds.md](builds.md)), agora com o **Seguir**.
+**Minha build** é uma aba do cabeçalho, logo depois de Mapas. Até 18/12/2026 vinha logo antes de **Builds** (como no
+`upstream`), o catálogo de builds de criadores ([builds.md](builds.md)), com o **Seguir**; desde então a aba Builds está
+**oculta** de novo, e a Minha build não leva a ela (`Scene::catalog` em `screens/mine/`: com a aba de volta ao
+cabeçalho, o botão e o texto voltam sozinhos).
 
 **Sem build seguida**, a aba mostra o convite e, ao lado, o **Como seguir uma build** (cinco passos):
 
@@ -18,7 +20,8 @@ catálogo de builds de criadores ([builds.md](builds.md)), agora com o **Seguir*
   `maxroll.gg/poe2/planner/<id>` ou um guia `maxroll.gg/poe2/build-guides/...`). **Seguir** (ou Enter) importa o que está
   no campo; **Colar** lê a área de transferência uma vez e importa. As pílulas "Funciona com" mostram os sites. O link é
   buscado uma vez, no clique (ver "Rede").
-- **Ainda não tem uma build? Escolher na aba Builds** leva ao catálogo.
+- **Ainda não tem uma build? Escolher na aba Builds** leva ao catálogo. Só aparece com a aba Builds no cabeçalho (oculta
+  desde 18/12/2026); sem ela, o primeiro passo do "Como seguir" também deixa de citar o "Seguir" da aba Builds.
 - **Das suas builds no PoB2:** as builds da pasta do PoB2 (a mesma lista da aba PoB2), com filtro quando passam de oito.
   Um clique segue a build. Sem PoB2 achado, um link leva às Configurações › PoB2.
 - **Outras builds guardadas:** com **Seguir** e **Apagar**. O Guia guarda as cinco mais novas.

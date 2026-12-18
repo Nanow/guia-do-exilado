@@ -137,6 +137,7 @@ fn main() {
                         level: Some(20),
                         art,
                         data: &data,
+                        catalog: gde_ui::app::Tab::catalog_shown(),
                     };
                     let (w, h, pixels) = headless::picture(state.view(scene), units, scale, tk::BG);
                     let file = dir.join(format!("{name}-{tag}.png"));

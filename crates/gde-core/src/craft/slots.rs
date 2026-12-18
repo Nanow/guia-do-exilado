@@ -1108,7 +1108,7 @@ mod testes {
 
     use super::*;
     use crate::craft::bench::{self, Bench, Rng};
-    use crate::craft::plan::{PriceBook, RecipeId, RecipeResult, RecipeSpec, SimOpts, Target, DEFAULT_OFF};
+    use crate::craft::plan::{PriceBook, RecipeId, RecipeResult, RecipeSpec, SimOpts, Target, DEFAULT_OFF, TEST_THREADS};
     use crate::craft::MatTier;
 
     fn tipo(data: &craft::CraftClassData, fam: &str) -> String {
@@ -1117,7 +1117,7 @@ mod testes {
     }
 
     fn plano(slug: &str, base: &str, alvos: &[(&str, Option<u32>)], off: &[&str]) -> Plan {
-        let data = craft::class_data(slug).expect("classe");
+        let data = craft::class_data_once(slug);
         let item = bench::fresh(&data, base, 82);
         let targets = alvos.iter().map(|(fam, tier)| Target::new(tipo(&data, fam), *tier)).collect();
         Plan::new(data, item, targets, PriceBook::default()).with_off(off.iter().copied())
@@ -1129,7 +1129,7 @@ mod testes {
     }
 
     fn rapido() -> SimOpts {
-        SimOpts { min_runs: 40, max_runs: 120, rel_error: 0.1, budget: Duration::from_secs(30), ..SimOpts::default() }
+        SimOpts { min_runs: 40, max_runs: 120, rel_error: 0.1, budget: Duration::from_secs(30), threads: TEST_THREADS, ..SimOpts::default() }
     }
 
     fn mede(plan: &Plan) -> RecipeResult {
@@ -1245,7 +1245,7 @@ mod testes {
     /// O item colado já raro: a receita continua dele sem tirar o que já serve, e o que já está no item vem marcado.
     #[test]
     fn o_item_colado_continua_sem_perder_o_que_serve() {
-        let data = craft::class_data("Rings").expect("anel");
+        let data = craft::class_data_once("Rings");
         let mut bench = Bench::with(data.clone(), 82);
         bench.pick_base("Ruby Ring");
         let mut rng = Rng::new(5);

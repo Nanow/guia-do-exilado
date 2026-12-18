@@ -1909,7 +1909,7 @@ fn main_path(model: &Model<'_>, grafo: &Graph, solved: &Solved, inicio: usize) -
 mod testes {
     use super::*;
     use crate::craft::bench::{self, Bench, Rng};
-    use crate::craft::plan::{PriceBook, Target};
+    use crate::craft::plan::{PriceBook, Target, TEST_THREADS};
     use crate::craft::prices::CraftPrices;
 
     fn precos(base: Option<f64>) -> PriceBook {
@@ -1949,7 +1949,14 @@ mod testes {
 
     fn rapido() -> OptOpts {
         OptOpts {
-            check: SimOpts { min_runs: 80, max_runs: 300, rel_error: 0.04, budget: Duration::from_secs(30), ..SimOpts::default() },
+            check: SimOpts {
+                min_runs: 80,
+                max_runs: 300,
+                rel_error: 0.04,
+                budget: Duration::from_secs(30),
+                threads: TEST_THREADS,
+                ..SimOpts::default()
+            },
             budget: Duration::from_secs(30),
             ..OptOpts::default()
         }
@@ -1999,7 +2006,7 @@ mod testes {
     /// de valor no grafo inteiro, com base de graça, barata e cara, no custo e nos passos. E os blocos só caem para trás.
     #[test]
     fn a_conta_em_blocos_bate_com_a_iteracao_de_valor() {
-        let data = craft::class_data("Bows").expect("arco");
+        let data = craft::class_data_once("Bows");
         let familias = ["LocalPhysicalDamagePercent", "Dexterity", "IncreasedAttackSpeed"];
         let cancel = AtomicBool::new(false);
         for base in [None, Some(0.5), Some(50.0)] {
@@ -2076,7 +2083,7 @@ mod testes {
                 ],
             };
             // As ações do modelo: 0 Transmutation (1), 1 Annulment (2), 2 base nova.
-            let data = craft::class_data("Bows").expect("arco");
+            let data = craft::class_data_once("Bows");
             let item = bench::fresh(&data, "Heavy Bow", 82);
             let plan = Plan::new(data.clone(), item, vec![Target::new(tipo(&data, "Dexterity"), None)], precos(None));
             let mut model = Model::new(&plan, &[MatTier::Normal]);
@@ -2112,7 +2119,7 @@ mod testes {
             index: estados.iter().enumerate().map(|(i, s)| (*s, i as u32)).collect(),
             acts: vec![vec![(0, saida.clone(), 0.0), (1, saida.clone(), 0.0), (2, saida, 0.0)], vec![]],
         };
-        let data = craft::class_data("Bows").expect("arco");
+        let data = craft::class_data_once("Bows");
         let item = bench::fresh(&data, "Heavy Bow", 82);
         let plan = Plan::new(data.clone(), item, vec![Target::new(tipo(&data, "Dexterity"), None)], precos(None));
         let mut model = Model::new(&plan, &[MatTier::Normal]);
@@ -2148,7 +2155,7 @@ mod testes {
             index: estados.iter().enumerate().map(|(i, s)| (*s, i as u32)).collect(),
             acts: vec![vec![(0, vec![(2, 0.1), (1, 0.9)], 0.0)], vec![(1, vec![(0, 1.0)], 0.0), (2, vec![(0, 1.0)], 0.0)], vec![]],
         };
-        let data = craft::class_data("Bows").expect("arco");
+        let data = craft::class_data_once("Bows");
         let item = bench::fresh(&data, "Heavy Bow", 82);
         let plan = Plan::new(data.clone(), item, vec![Target::new(tipo(&data, "Dexterity"), None)], precos(None));
         let mut model = Model::new(&plan, &[MatTier::Normal]);
@@ -2166,7 +2173,7 @@ mod testes {
     /// No arco de verdade, a estratégia achada chega ao item e o medido fica perto do calculado.
     #[test]
     fn o_melhor_caminho_no_arco_bate_com_a_simulacao() {
-        let data = craft::class_data("Bows").expect("arco");
+        let data = craft::class_data_once("Bows");
         let item = bench::fresh(&data, "Heavy Bow", 82);
         let alvos = vec![
             Target::new(tipo(&data, "LocalPhysicalDamagePercent"), Some(5)),
@@ -2198,7 +2205,7 @@ mod testes {
     /// o lista como sem cotação.
     #[test]
     fn o_desmarcado_fica_fora_e_o_sem_cotacao_entra() {
-        let data = craft::class_data("Bows").expect("arco");
+        let data = craft::class_data_once("Bows");
         let item = bench::fresh(&data, "Heavy Bow", 82);
         let alvos = vec![
             Target::new(tipo(&data, "LocalPhysicalDamagePercent"), Some(5)),
@@ -2236,7 +2243,7 @@ mod testes {
     /// O item raro colado: continuar e recomeçar têm custo, e o corrompido só recomeça.
     #[test]
     fn o_item_colado_continua_ou_recomeca() {
-        let data = craft::class_data("Bows").expect("arco");
+        let data = craft::class_data_once("Bows");
         let mut bench = Bench::with(data.clone(), 82);
         bench.pick_base("Heavy Bow");
         let mut rng = Rng::new(11);
@@ -2256,7 +2263,7 @@ mod testes {
     /// Um alvo que só a profanação dá: o otimizador usa o osso e a revelação, e a simulação chega.
     #[test]
     fn o_alvo_so_da_profanacao_tem_caminho() {
-        let data = craft::class_data("Bows").expect("arco");
+        let data = craft::class_data_once("Bows");
         let mut exclusivos: Vec<_> = crate::craft::plan::target_options(&data, 82)
             .into_iter()
             .filter(|o| o.desecrated && !o.currency && !o.essence && !o.perfect)
@@ -2305,7 +2312,7 @@ mod testes {
     }
 
     fn anel_de(familias: &[&str], off: &[&str]) -> Plan {
-        let data = craft::class_data("Rings").expect("anel");
+        let data = craft::class_data_once("Rings");
         let alvos = familias.iter().map(|f| Target::new(tipo(&data, f), None)).collect();
         let item = bench::fresh(&data, "Ruby Ring", 82);
         Plan::new(data, item, alvos, precos(None)).with_off(off.iter().copied())

@@ -419,6 +419,14 @@ pub struct SimOpts {
 /// O máximo de linhas da medição: mais que isso não encurta a conta o bastante para tomar o computador do jogador.
 pub const MAX_THREADS: usize = 8;
 
+/// As linhas de cada medição nos testes. O `cargo test` já roda um teste por núcleo; com cada simulação abrindo ainda os
+/// núcleos menos um, a bateria do `gde-core` tomava o processador inteiro. Medido no Windows em 18/12/2026, 16 núcleos,
+/// junto com as medições mais curtas dos testes do Planejador: com os núcleos menos um, ~125 s de processador em ~9 s;
+/// com 2 linhas, ~86 s no mesmo tempo; com 1, ~82 s, mas em ~13 s (o melhor caminho do arco vira o gargalo). O
+/// resultado é o mesmo com qualquer número de linhas: o `a_medicao_nao_depende_do_numero_de_linhas` confere com 1, 2 e 5.
+#[cfg(test)]
+pub(crate) const TEST_THREADS: usize = 2;
+
 /// Crafts de cada linha por lote da medição. Um lote roda inteiro antes de a conta olhar o erro: lote grande desperdiça
 /// crafts depois da parada, lote pequeno deixa linhas paradas esperando a mais lenta.
 const RUNS_PER_THREAD: u32 = 16;
@@ -1938,7 +1946,7 @@ mod testes {
     use crate::craft::currency;
 
     fn arco() -> CraftClassData {
-        craft::class_data("Bows").expect("arco")
+        craft::class_data_once("Bows")
     }
 
     fn tipo(data: &CraftClassData, fam: &str) -> String {
@@ -1983,8 +1991,24 @@ mod testes {
         bench::fresh(data, "Heavy Bow", ilvl)
     }
 
+    /// Com [`TEST_THREADS`] linhas, como toda medição dos testes.
     fn rapido() -> SimOpts {
-        SimOpts { min_runs: 60, max_runs: 300, rel_error: 0.05, budget: Duration::from_secs(20), screen_runs: 30, ..SimOpts::default() }
+        SimOpts {
+            min_runs: 60,
+            max_runs: 300,
+            rel_error: 0.05,
+            budget: Duration::from_secs(20),
+            screen_runs: 30,
+            threads: TEST_THREADS,
+            ..SimOpts::default()
+        }
+    }
+
+    /// Para os testes que conferem o que sai (se chega, que materiais usa, se aposta), e não a precisão da média. A
+    /// versão das moedas é escolhida como no [`rapido`], e os até 40 crafts são os primeiros dele: cada craft tem a sua
+    /// semente.
+    fn poucas() -> SimOpts {
+        SimOpts { min_runs: 20, max_runs: 40, ..rapido() }
     }
 
     #[test]
@@ -2085,7 +2109,8 @@ mod testes {
         let preco = plan.prices.of("Orb of Transmutation").expect("cotado");
         let esperado = preco / chance;
         let spec = RecipeSpec { id: RecipeId::Regal, restart: false, essence: None, homo: false };
-        let opts = SimOpts { min_runs: 2_000, max_runs: 2_000, budget: Duration::from_secs(60), ..SimOpts::default() };
+        let opts =
+            SimOpts { min_runs: 2_000, max_runs: 2_000, budget: Duration::from_secs(60), threads: TEST_THREADS, ..SimOpts::default() };
         let r = plan.measure(&SoTransmute { plan: &plan }, &spec, MatTier::Normal, &opts, &AtomicBool::new(false));
         let media = r.mean.expect("chegou");
         assert!((media - esperado).abs() / esperado < 0.08, "simulado {media}, conta {esperado}");
@@ -2145,7 +2170,7 @@ mod testes {
         assert!(specs.iter().any(|s| s.id == RecipeId::Regal));
         assert!(specs.iter().any(|s| s.id == RecipeId::Chaos));
         let mut resultados: Vec<RecipeResult> =
-            specs.iter().map(|spec| plan.simulate(spec, &rapido(), &AtomicBool::new(false))).collect();
+            specs.iter().map(|spec| plan.simulate(spec, &poucas(), &AtomicBool::new(false))).collect();
         for r in &resultados {
             assert!(r.complete(), "{:?} chegou em {}", r.spec.id, r.success());
             assert!(r.mean.expect("custo") > 0.0);
@@ -2166,11 +2191,11 @@ mod testes {
     /// Light, a receita por vaga fecha sempre e vem primeiro; sem ele, ela para e não fecha sempre.
     #[test]
     fn nenhuma_receita_aposta() {
-        let data = craft::class_data("Rings").expect("anel");
+        let data = craft::class_data_once("Rings");
         let alvos: Vec<Target> =
             ["IncreasedLife", "ColdResistance", "LightningResistance"].iter().map(|fam| Target::new(tipo(&data, fam), None)).collect();
         let item = bench::fresh(&data, "Ruby Ring", 82);
-        let opts = SimOpts { min_runs: 20, max_runs: 40, ..rapido() };
+        let opts = poucas();
         let mede = |off: Vec<&'static str>| {
             let plan = Plan::new(data.clone(), item.clone(), alvos.clone(), precos()).with_off(off);
             let (specs, _) = plan.recipes();
@@ -2198,7 +2223,7 @@ mod testes {
     /// não serve, e a troca deixa de ser aposta.
     #[test]
     fn a_perfect_no_fim_ganha_o_crystallisation() {
-        let data = craft::class_data("Rings").expect("anel");
+        let data = craft::class_data_once("Rings");
         let tipo_de = |fam: &str| {
             craft::mod_type(data.mods.iter().chain(&data.essences).find(|row| row.fam == fam).expect("família")).into_owned()
         };
@@ -2371,7 +2396,7 @@ mod testes {
         let (specs, _) = plan.recipes();
         assert!(specs.iter().any(|s| s.id == RecipeId::Chaos) && specs.iter().any(|s| s.id == RecipeId::Slots), "{specs:?}");
         for spec in &specs {
-            let r = plan.simulate(spec, &rapido(), &AtomicBool::new(false));
+            let r = plan.simulate(spec, &poucas(), &AtomicBool::new(false));
             if spec.id == RecipeId::Slots {
                 assert!(r.complete(), "chegou em {}", r.success());
             }

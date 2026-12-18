@@ -116,7 +116,10 @@ examina os executáveis novos); recompilar depois de mexer no `gde-core`, 14 a 2
 de 14 e de 8 s é espera, com o processador parado). A compilação chega a ~3 GB de memória (o `gde-ui` sozinho, ~1,8 GB).
 Teste que passa de 1 s é quase sempre simulação do Craft; se um novo passar disso, ver se ele repete trabalho caro (abrir
 os mesmos dados ou imagens a cada volta, sortear de novo com a mesma semente, rodar a conta do Planejador com os limites
-do jogador) antes de aceitar:
+do jogador) antes de aceitar. A simulação do Craft nos testes usa só 2 linhas (`TEST_THREADS`, em `craft::plan`), porque o
+`cargo test` já roda um teste por núcleo: com as linhas de fábrica, a bateria do `gde-core` tomava o processador inteiro
+(~125 s de processador em ~9 s; com 2, ~86 s no mesmo tempo, medido em 18/12/2026). Os dados de uma classe que vários
+testes usam vêm do `craft::class_data_once`. Para rodar:
 
 ```bash
 cargo test --workspace --tests

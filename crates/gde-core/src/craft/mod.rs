@@ -2385,6 +2385,15 @@ pub fn class_data(slug: &str) -> Option<CraftClassData> {
     Some(data)
 }
 
+/// Só nos testes: o [`class_data`] de uma classe lido uma vez por bateria e copiado para cada teste. Os testes do
+/// Planejador, do melhor caminho e da receita por vaga abriam o mesmo arco e o mesmo anel em quase todo teste.
+#[cfg(test)]
+pub(crate) fn class_data_once(slug: &str) -> CraftClassData {
+    static LIDAS: LazyLock<std::sync::Mutex<HashMap<String, CraftClassData>>> = LazyLock::new(Default::default);
+    let mut lidas = LIDAS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    lidas.entry(slug.to_owned()).or_insert_with(|| class_data(slug).expect("a classe abre")).clone()
+}
+
 /// O `ㅤ` (U+3164, o "preenchimento" invisível do coreano) que o poe2db põe em alguns textos em português (no começo de
 /// uma linha de runa, depois de uma quebra de linha), fora. Na tela ele não aparece, mas o desenho do texto ia buscar uma
 /// fonte coreana do sistema só para ele (a Malgun Gothic, no Windows: medido em 10/12/2026).

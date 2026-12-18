@@ -118,6 +118,8 @@ follow.notes.build = Sobre a build
 follow.how.title = Como seguir uma build
 follow.how.s1 = Escolha a build
 follow.how.s1.d = Pelo "Seguir" da aba Builds, de uma build do seu PoB2 ou colando o código ou o link.
+# Com a aba Builds fora do cabeçalho (18/12/2026), o mesmo passo sem ela.
+follow.how.s1.noCatalog = De uma build do seu PoB2 ou colando o código ou o link.
 follow.how.s2 = Veja cada etapa
 follow.how.s2.d = Clique num bloco para ver {game:gems}, itens e notas daquela fase.
 follow.how.s3 = Jogue normalmente

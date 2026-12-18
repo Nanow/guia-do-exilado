@@ -64,6 +64,7 @@ pub(super) fn main_view(app: &App) -> Element<'_, Message> {
                 level: app.char_level(),
                 art,
                 data: app.progress.view(&app.config).data,
+                catalog: Tab::catalog_shown(),
             };
             app.mine.view(scene).map(Message::Mine)
         }

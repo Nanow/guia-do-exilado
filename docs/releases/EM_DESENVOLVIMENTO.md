@@ -4,6 +4,20 @@ Notas do que já está no código mas ainda não saiu numa versão. Quando o man
 
 Depois da [0.9.21](v0.9.21.md):
 
+## Mudanças
+
+- **A aba Builds está oculta de novo**, a pedido do mantenedor (já tinha ficado de 02/12 a 10/12/2026). Sai do
+  cabeçalho, mas o catálogo e as suas favoritas ficam guardados para quando ela voltar. A **Minha build** continua: sem a
+  aba Builds, o convite perde o "Escolher na aba Builds" e o "Como seguir uma build" deixa de citá-la. Seguir pelo código
+  ou link colado, pelas builds do seu PoB2 ou pelas guardadas não muda. Conferido pelos testes, pelo clippy e pela
+  captura da tela, **não dentro do jogo**.
+
+  *The Builds tab is hidden again, at the maintainer's request (it already was from 12/02 to 12/10/2026). It leaves the
+  header, but the catalog and your favorites stay saved for when it comes back. **My build** stays: without the Builds
+  tab, its invite loses "Pick one in the Builds tab" and "How to follow a build" no longer mentions it. Following by a
+  pasted code or link, from your PoB2 builds or from the saved ones does not change. Checked by tests and screenshots,
+  **not in-game**.*
+
 ## Correções
 
 - **Quadrado preto por cima do jogo depois do popup do item ou do waystone** (Windows, e no Linux o caminho do X11): com

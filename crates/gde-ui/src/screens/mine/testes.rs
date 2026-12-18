@@ -40,7 +40,8 @@ const CHAVES: &[&str] = &[
     "follow.items.new", "follow.items.new.one",
     "follow.items.hint", "follow.items.noMods", "follow.tree.points", "follow.tree.points.one",
     "follow.tree.added", "follow.tree.added.one", "follow.tree.total", "follow.tree.total.one", "follow.notes.stage",
-    "follow.notes.build", "follow.how.title", "follow.how.s1", "follow.how.s1.d", "follow.how.s2", "follow.how.s2.d",
+    "follow.notes.build", "follow.how.title", "follow.how.s1", "follow.how.s1.d", "follow.how.s1.noCatalog",
+    "follow.how.s2", "follow.how.s2.d",
     "follow.how.s3", "follow.how.s3.d", "follow.how.s4", "follow.how.s4.d", "follow.how.s5", "follow.how.s5.d",
     "follow.how.noKey", "follow.card.inline", "follow.card.show", "follow.card.hide", "follow.noKey",
     "follow.off.settings", "follow.saved", "follow.follow", "follow.remove", "follow.kept", "set.gear",
@@ -54,6 +55,21 @@ fn todo_texto_da_tela_existe_nos_dois_idiomas() {
         for chave in CHAVES {
             assert!(dict.has(chave), "falta {chave} em {}", lang.tag());
         }
+    }
+}
+
+/// Com a aba Builds fora do cabeçalho (18/12/2026), o "Como seguir" não manda o jogador para ela; os outros passos não
+/// mudam.
+#[test]
+fn sem_a_aba_builds_o_como_seguir_nao_a_cita() {
+    for lang in UiLang::ALL {
+        let dict = Dictionary::new(lang);
+        assert!(parts::step_text(dict, 1, "Alt+B", true).contains("Builds"), "com a aba, o Seguir dela ({})", lang.tag());
+        assert!(!parts::step_text(dict, 1, "Alt+B", false).contains("Builds"), "sem a aba, nada dela ({})", lang.tag());
+        for step in 2..=5 {
+            assert_eq!(parts::step_text(dict, step, "Alt+B", false), parts::step_text(dict, step, "Alt+B", true));
+        }
+        assert!(parts::step_text(dict, 4, "Alt+B", false).contains("Alt+B"), "o atalho ainda entra no passo 4");
     }
 }
 
@@ -156,41 +172,42 @@ fn a_tela_monta_em_toda_vista() {
     for lang in UiLang::ALL {
         cfg.ui.lang = lang;
         let dict = Dictionary::new(lang);
-        for largura in [1600.0, 1200.0, 800.0] {
+        for (largura, catalog) in [(1600.0, true), (1600.0, false), (1200.0, false), (800.0, true)] {
             for level in [None, Some(1), Some(30), Some(100)] {
-                fn scene<'a>(largura: f32, dict: Dictionary, cfg: &'a AppConfig, desk: &'a FollowDesk, level: Option<u32>, data: &'a gde_core::GameData) -> Scene<'a> {
+                // Com e sem a aba Builds no cabeçalho: o convite e o "Como seguir" mudam com ela.
+                fn scene<'a>(largura: f32, dict: Dictionary, cfg: &'a AppConfig, desk: &'a FollowDesk, level: Option<u32>, data: &'a gde_core::GameData, catalog: bool) -> Scene<'a> {
                     let theme = Theme::for_width(largura);
-                    Scene { theme, dict, pace: Pace::STILL, config: cfg, desk, pob_builds: &[], level, art: None, data }
+                    Scene { theme, dict, pace: Pace::STILL, config: cfg, desk, pob_builds: &[], level, art: None, data, catalog }
                 }
                 // Sem build seguida: o convite.
                 cfg.follow.active_id = String::new();
                 let mut tela = State::default();
-                let _ = tela.view(scene(largura, dict, &cfg, &desk, level, &data));
+                let _ = tela.view(scene(largura, dict, &cfg, &desk, level, &data, catalog));
                 // Com ela: o cabeçalho, os blocos e a etapa do nível.
                 cfg.follow.active_id.clone_from(&id);
-                let _ = tela.view(scene(largura, dict, &cfg, &desk, level, &data));
+                let _ = tela.view(scene(largura, dict, &cfg, &desk, level, &data, catalog));
                 // Cada etapa escolhida, com cada item aberto, e o "Trocar" aberto.
                 tela.update(Message::Choose);
                 tela.update(Message::Unfollow);
                 for stage in &stages {
                     tela.update(Message::Pick(stage.clone()));
-                    let _ = tela.view(scene(largura, dict, &cfg, &desk, level, &data));
+                    let _ = tela.view(scene(largura, dict, &cfg, &desk, level, &data, catalog));
                     for slot in ["weapon", "body", "ring1", "amulet", "flask1"] {
                         tela.update(Message::Slot(slot.into()));
-                        let _ = tela.view(scene(largura, dict, &cfg, &desk, level, &data));
+                        let _ = tela.view(scene(largura, dict, &cfg, &desk, level, &data, catalog));
                     }
                     // Os grupos de gemas abertos, um a um e todos.
                     tela.update(Message::Group(stage.clone(), 0));
-                    let _ = tela.view(scene(largura, dict, &cfg, &desk, level, &data));
+                    let _ = tela.view(scene(largura, dict, &cfg, &desk, level, &data, catalog));
                     tela.update(Message::Groups(stage.clone(), 12));
-                    let _ = tela.view(scene(largura, dict, &cfg, &desk, level, &data));
+                    let _ = tela.view(scene(largura, dict, &cfg, &desk, level, &data, catalog));
                 }
                 // O card desligado e sem tecla.
                 cfg.follow.enabled = false;
-                let _ = tela.view(scene(largura, dict, &cfg, &desk, level, &data));
+                let _ = tela.view(scene(largura, dict, &cfg, &desk, level, &data, catalog));
                 cfg.follow.enabled = true;
                 cfg.hotkeys.follow_build = String::new();
-                let _ = tela.view(scene(largura, dict, &cfg, &desk, level, &data));
+                let _ = tela.view(scene(largura, dict, &cfg, &desk, level, &data, catalog));
                 cfg.hotkeys.follow_build = "Alt+B".into();
             }
         }

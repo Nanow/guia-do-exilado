@@ -820,8 +820,14 @@ pub(super) fn notes<'a>(theme: Theme, title: String, body: String) -> Element<'a
 
 // ───────────────────────── como seguir e o card ─────────────────────────
 
+/// O que fazer num passo do "Como seguir uma build". O primeiro cita o "Seguir" da aba Builds só com ela no cabeçalho.
+pub(super) fn step_text(dict: Dictionary, step: usize, key: &str, catalog: bool) -> String {
+    let id = if step == 1 && !catalog { "follow.how.s1.noCatalog".to_owned() } else { format!("follow.how.s{step}.d") };
+    dict.tp(&id, &[("key", key)])
+}
+
 /// Um passo do "Como seguir uma build": o número no selo, o nome e o que fazer.
-fn step<'a>(theme: Theme, dict: Dictionary, step: usize, key: &str) -> Element<'a, Message> {
+fn step<'a>(theme: Theme, dict: Dictionary, step: usize, key: &str, catalog: bool) -> Element<'a, Message> {
     let number = container(text(step.to_string()).font(tk::title_font()).size(theme.fs(Fs::Sm)).color(tk::FORGE_TEXT))
         .width(Length::Fixed(theme.px(24.0)))
         .height(Length::Fixed(theme.px(24.0)))
@@ -834,7 +840,7 @@ fn step<'a>(theme: Theme, dict: Dictionary, step: usize, key: &str) -> Element<'
         });
     let words = column![
         say(theme, dict.t(&format!("follow.how.s{step}")), Fs::Md, tk::TEXT),
-        say(theme, dict.tp(&format!("follow.how.s{step}.d"), &[("key", key)]), Fs::Sm, tk::MUTED),
+        say(theme, step_text(dict, step, key, catalog), Fs::Sm, tk::MUTED),
     ]
     .spacing(theme.px(2.0))
     .width(Length::Fill);
@@ -847,21 +853,21 @@ fn card_key(dict: Dictionary, config: &AppConfig) -> String {
 }
 
 /// O "Como seguir uma build" na coluna do lado, sem build seguida.
-pub(super) fn howto<'a>(theme: Theme, dict: Dictionary, config: &AppConfig) -> Element<'a, Message> {
+pub(super) fn howto<'a>(theme: Theme, dict: Dictionary, config: &AppConfig, catalog: bool) -> Element<'a, Message> {
     let key = card_key(dict, config);
     let mut list = Column::new().spacing(theme.px(10.0)).push(box_head(theme, dict.t("follow.how.title"), None));
     for number in 1..=5 {
         if number > 1 {
             list = list.push(widgets::hairline(tk::LINE));
         }
-        list = list.push(step(theme, dict, number, &key));
+        list = list.push(step(theme, dict, number, &key, catalog));
     }
     panel_box(theme, list)
 }
 
 /// O "Como seguir uma build" com uma build seguida: uma faixa no fim da página, os passos lado a lado, e o "Seguir
 /// outra build" (abre o "Trocar de build", onde estão o campo e as builds do PoB2).
-pub(super) fn howto_strip<'a>(theme: Theme, dict: Dictionary, config: &AppConfig) -> Element<'a, Message> {
+pub(super) fn howto_strip<'a>(theme: Theme, dict: Dictionary, config: &AppConfig, catalog: bool) -> Element<'a, Message> {
     let key = card_key(dict, config);
     let head = row![
         label(theme, &dict.t("follow.how.title"), tk::COPPER_2).width(Length::Fill),
@@ -877,7 +883,7 @@ pub(super) fn howto_strip<'a>(theme: Theme, dict: Dictionary, config: &AppConfig
     for chunk in numbers.chunks(cols) {
         let mut line = Row::new().spacing(gap);
         for number in chunk {
-            line = line.push(container(step(theme, dict, *number, &key)).width(Length::FillPortion(1)));
+            line = line.push(container(step(theme, dict, *number, &key, catalog)).width(Length::FillPortion(1)));
         }
         for _ in chunk.len()..cols {
             line = line.push(Space::new().width(Length::FillPortion(1)));

@@ -6,7 +6,8 @@
 //! etapa escolhida, com o nome uma vez só, em duas colunas: as gemas (cada grupo abre e fecha; "Abrir todos") e as notas
 //! dela; o equipamento (a figura de cada item; clique para ver o que ele tem) e os pontos de passiva. No fim, o "Como
 //! seguir uma build" numa faixa. O desenho é o do canvas "Minha build — layout arrumado" (10/12/2026). Sem build: o
-//! convite, o campo grande, as builds do PoB2 e as guardadas, e o caminho para a aba Builds.
+//! convite, o campo grande, as builds do PoB2 e as guardadas, e o caminho para a aba Builds (só com ela no cabeçalho:
+//! [`Scene::catalog`]).
 //!
 //! **Diferenças do `upstream`, de propósito:** a árvore desenhada fica para depois (pedido do mantenedor, 10/12/2026); no
 //! lugar dela, os pontos de passiva da etapa. As builds do Mobalytics e o personagem do poe.ninja ficam de fora
@@ -63,6 +64,9 @@ pub struct Scene<'s> {
     pub art: Option<&'s Picture>,
     /// Os dados do jogo: as figuras dos itens do equipamento.
     pub data: &'s GameData,
+    /// A aba Builds está no cabeçalho? Oculta (desde 18/12/2026), o convite não tem o "Escolher na aba Builds" e o "Como
+    /// seguir" não a cita: tudo volta sozinho quando ela voltar.
+    pub catalog: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -306,7 +310,7 @@ impl State {
     }
 
     pub fn view<'a>(&'a self, scene: Scene<'a>) -> Element<'a, Message> {
-        let Scene { theme, dict, config, desk, .. } = scene;
+        let Scene { theme, dict, config, desk, catalog, .. } = scene;
         let mut body = Column::new().spacing(theme.px(20.0));
         if let Some(banner) = self.banner(theme, dict) {
             body = body.push(banner);
@@ -319,10 +323,10 @@ impl State {
                 if self.choosing {
                     body = body.push(self.change(scene));
                 }
-                body = body.push(self.main(scene, build)).push(parts::howto_strip(theme, dict, config));
+                body = body.push(self.main(scene, build)).push(parts::howto_strip(theme, dict, config, catalog));
             }
             None => {
-                let side = parts::howto(theme, dict, config);
+                let side = parts::howto(theme, dict, config, catalog);
                 body = body.push(layout(theme, self.hero(scene), side));
             }
         }
@@ -573,19 +577,17 @@ impl State {
             say(theme, dict.t("follow.empty.text"), Fs::Lg, tk::TEXT_2),
         ]
         .spacing(theme.px(8.0));
-        let library = row![
-            say(theme, dict.t("follow.empty.or"), Fs::Md, tk::MUTED),
-            widgets::small_action_btn(theme, Icon::Library, dict.t("follow.empty.library"), Message::Library),
-        ]
-        .spacing(theme.px(12.0))
-        .align_y(Alignment::Center);
-        let mut column = Column::new()
-            .spacing(theme.px(20.0))
-            .push(invite)
-            .push(self.importer(scene))
-            .push(library)
-            .push(widgets::hairline(tk::LINE))
-            .push(self.pick(scene));
+        let mut column = Column::new().spacing(theme.px(20.0)).push(invite).push(self.importer(scene));
+        if scene.catalog {
+            let library = row![
+                say(theme, dict.t("follow.empty.or"), Fs::Md, tk::MUTED),
+                widgets::small_action_btn(theme, Icon::Library, dict.t("follow.empty.library"), Message::Library),
+            ]
+            .spacing(theme.px(12.0))
+            .align_y(Alignment::Center);
+            column = column.push(library);
+        }
+        column = column.push(widgets::hairline(tk::LINE)).push(self.pick(scene));
         if let Some(saved) = saved(scene) {
             column = column.push(widgets::hairline(tk::LINE)).push(saved);
         }

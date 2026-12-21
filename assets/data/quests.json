@@ -1,5 +1,5 @@
 {
- "_source": "Missões e recompensas de poe2db.tw (/us/Quest). Nomes em português: poe2db.tw (/pt/Quest), pareados pelo endereço de cada missão (11/12/2026).",
+ "_source": "Missões e recompensas de poe2db.tw (/us/Quest). Nomes em português: poe2db.tw (/pt/Quest), pareados pelo endereço de cada missão (21/12/2026).",
  "quests": [
   {
    "name": "Reaching Clearfell",
@@ -132,7 +132,7 @@
    "namePt": "Um Chamado às Armas",
    "act": "Act 1",
    "optional": false,
-   "reward": "Crimson Copper"
+   "reward": "Sanguar Resin"
   },
   {
    "name": "The Restless Dead",
@@ -145,7 +145,7 @@
    "namePt": "Forjado no Sangue",
    "act": "Act 1",
    "optional": false,
-   "reward": "Crimson Copper, Bone Wand"
+   "reward": "Sanguar Resin, Bone Wand"
   },
   {
    "name": "Prospero's Offer",

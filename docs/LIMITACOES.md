@@ -141,11 +141,13 @@ não vale no menu: só o mouse.
     e a `MapUrbanPark` como Riverhold. O que o jogo grava no `Client.txt` nesses casos não foi visto, e trocar o nome
     ou o chefe de um mapa que já aparece espera o mantenedor. Os três refúgios novos não entram: o Histórico não
     conta refúgio.
-  - **O prêmio de duas missões ainda diz Crimson Copper.** A 1.0.0c renomeou Crimson Copper, Crimson Leather e Crimson
-    Silver para Sanguar Resin, Sanguar Thread e Sanguar Oil. Na Economia eles já aparecem com o nome e a figura novos
-    (vêm do poe.ninja); no `quests.json`, o prêmio continua com o nome de antes, porque trocar o que já aparece espera
-    o mantenedor (o `missoes` do `gde-importar` já traz o nome novo do PoE2DB). O site de trade em português ainda diz
-    Cobre Carmesim.
+  - **Sanguar Resin aparece em inglês também com o jogo em português.** A 1.0.0c renomeou Crimson Copper, Crimson
+    Leather e Crimson Silver para Sanguar Resin, Sanguar Thread e Sanguar Oil. Na Economia eles aparecem com o nome e a
+    figura novos (vêm do poe.ninja), e o `quests.json` usa o nome novo desde 21/12/2026. Em português as fontes ainda
+    trazem o nome de antes (o site de trade e a página do PoE2DB dizem Cobre Carmesim, e o título da página
+    `pt/Sanguar_Resin` é o próprio endereço), então o nome em português não entrou: o `itens-de-recompensa` do
+    `gde-importar` o traz quando o PoE2DB o tiver. O prêmio das duas missões que dão o item (A Call to Arms e Forged in
+    Blood) não aparece em tela nenhuma: o guia só mostra o das missões da lista dele (`gde-importar/src/missoes.rs`).
   - **Dois textos do Craft em português seguem a página antiga do PoE2DB** (21/12/2026): os números da base
     Runemastered Studded Boots (o inglês já tem os da 1.0.0c) e a penalidade de velocidade "aumentada" do modificador
     profanado das espadas (em inglês, "reduced"). As 8 essências e as 5 ligas que as armadilhas ganharam também não

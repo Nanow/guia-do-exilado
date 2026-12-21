@@ -1104,6 +1104,10 @@ mod testes {
         assert_eq!((ballistics.kind, ballistics.attr), (GemKind::Support, GemAttr::Dex));
         // As da 1.0 do jogo (11/12/2026): entraram as dos Atos 5 e 6 e as da liga, e saíram as dos Interlúdios.
         assert_eq!(dados.quests.len(), 94);
+        // A 1.0.0c do jogo renomeou a Crimson Copper (PoE2DB, 21/12/2026). O guia não mostra o prêmio destas duas.
+        let premio = |missao: &str| dados.quests.iter().find(|q| q.name == missao).map(|q| q.reward.as_str());
+        assert_eq!(premio("A Call to Arms"), Some("Sanguar Resin"));
+        assert_eq!(premio("Forged in Blood"), Some("Sanguar Resin, Bone Wand"));
         // Os 114 de antes e os 9 que a 1.0.0c do jogo ligou (PoE2DB, 21/12/2026).
         assert_eq!(dados.atlas_maps.len(), 123);
         // Os 579 do poe.ninja e as 3 ligas, as 1.506 bases do Craft e os 1.581 do PoE2DB (comando `figuras`, 04/12/2026),

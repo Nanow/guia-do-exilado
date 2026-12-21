@@ -26,8 +26,8 @@ item, análise) e a faixa do gasto.
    linha, e os implícitos e o `Corrupted` não saíam. Na janela estreita, a frase embaixo do título some, para a bancada
    não perder altura.
 2. Na coluna da esquerda, escolhe o **tipo de material** na trilha de ícones (Moedas — o nome segue o idioma do jogo —,
-   Essências, Profanar, Ligas, Fluxes, Bloodmarks, Encaixes e Presságios; Ligas, Bloodmarks e Encaixes só nas classes que
-   têm) e o **material** na
+   Essências, Profanar, Ligas, Fluxes, Forgemarks, Bloodmarks, Encaixes e Presságios; Ligas, Forgemarks, Bloodmarks e
+   Encaixes só nas classes que têm) e o **material** na
    lista ao lado: um por linha, **já aberta** (desde 11/12/2026, a opção C do canvas "Craft — materiais com descrição e
    os perfeitos à vista"). A linha traz o ícone, o nome com o preço por unidade ao lado, **o que o material faz** numa
    frase curta e, na essência, na liga e no que se encaixa, o modificador garantido, em azul. Os níveis do mesmo material
@@ -353,6 +353,7 @@ Pool; e `bench-chances`, com um arco raro e o Exalted na mão.
 | Alloys (Temple) | raro: tira 1 e garante o modificador do Alloy para a classe (Adaptive, Celestial, Cyclonic, Expansive, Mystic, Prismatic, Protective, Runic, Sovereign, Swift, Transcendent, The Runebinder's e The Runefather's, conforme a classe) |
 | Flux | mágico ou raro: troca **todas** as resistências das outras famílias pela do flux — Blazing → Fire, Chilling → Cold, Crackling → Lightning, Void → Chaos —, cada uma no mesmo tier e com o valor na mesma posição da faixa, como diz o texto do jogo (PoE2DB: "Transforms all…"). A fraturada fica. O item pode sair com duas da mesma resistência, e já ter a de destino não impede; recusa só sem nada para trocar. Até 02/12/2026 trocava uma só e recusava quando o item já tinha a de destino. **Não conferido no jogo** |
 | Bloodvial (liga da 1.0; desde 14/12/2026) | item de nível 65 ou mais, com pelo menos um sufixo revelado e **nenhum modificador fraturado**: troca **o sufixo que o jogador escolher** por um Bloodmark da classe, no mesmo lugar, **já fraturado**. Cada classe tem os Bloodvials do tipo dela: **Komaki** nas armas, **Eldra** nas armaduras, **Rithva** no anel e no amuleto, **Sevira** no amuleto e no cinto (escudo, foco, aljava e cetro não têm Bloodmark). O Bloodmark respeita a família, como todo modificador, e todos os que cabem têm a mesma chance. Ver "O Bloodvial", abaixo |
+| Forgemarks (liga da 1.0; desde 21/12/2026) | item **sem modificador fraturado**: troca **o modificador que o jogador escolher**, de qualquer lado, por uma **marca**, e o item pode ter várias. O botão **Reforjar** troca cada marca por um modificador **fraturado** do mesmo lado, sorteado da pool do item (Greater: nível 35 ou mais; Perfect: 50 ou mais, com a exceção por tipo das moedas). As de **subir tier** (Sanguar Resin, Thread e Oil; item de nível até 35) marcam o modificador, e a reforja põe o tier de cima. Com marca à espera, só mais marcas e runas servem. Arma e aljava têm os Irons e a Resin; armadura, escudo, broquel, foco e cinto, os Hides e a Thread; anel e amuleto, os Golds e o Oil. Ver "Os Forgemarks", abaixo |
 | Encaixes (runas, núcleos d'alma, ídolos) | o item tem encaixes conforme a **base** (`craft::max_sockets`). Manda o implícito da base: **"Has 3 Sockets"** dá 3 (Runemastered Spiritbone Crown, elmo FOR/INT; Kalguuran Forgehammer e as Runeforged, maças de uma mão). A bijuteria que conta o soquetável como outra peça ("gains bonuses from Socketed Items as though it was…": **Corona Amulet** = elmo, **Grasping Ring** = luvas, **Stalking Belt** = botas) tem **1**, com os soquetáveis e os efeitos dessa peça (os do `Helmets_str`, `Gloves_str` e `Boots_str`, iguais nas seis combinações de atributo). As outras bases seguem a classe: Body Armours, Bows, Crossbows, Quarterstaves, Two Hand Maces, Staves e Talismans, 2; Shields, Helmets, Gloves, Boots, Bucklers, Foci, One Hand Maces, Spears, Wands e Sceptres, 1; Rings, Amulets, Belts e Quivers, nenhum. O item nasce com o máximo, a aba Encaixes só aparece na base que tem, e trocar a base troca os dois. O material ocupa um encaixe vazio e o efeito aparece no cartão; clicar no encaixe cheio (sem material na mão) tira o que está nele. Os efeitos por classe vêm do PoE2DB. Até 08/12/2026 o número era só o da classe (as bases com 3 ficavam com 1; as três bijuterias, sem nenhum). **Não conferidos no jogo:** os encaixes das 30 classes de 02/12/2026, o "1" das três bijuterias (o PoE2DB não diz quantos) e o efeito da runa nelas. A corrupção, que pode dar um encaixe a mais, não existe na bancada |
 | Presságios | **Vários ficam ativos ao mesmo tempo**, como no jogo (desde 02/12/2026; antes, um só, como no app em Electron). Cada moeda usa e gasta (entram no gasto) **só os presságios dela**; os de outra moeda continuam ativos, esperando a moeda deles (o Abyssal Echoes, por exemplo, atravessa a profanação e espera a revelação). Os efeitos se somam: Greater + Sinistral/Dextral Exaltation põe dois prefixos/sufixos; Greater + Homogenising põe dois, cada um com etiqueta que o item já tinha; Greater + Sinistral/Dextral Annulment tira dois do lado; Whittling + Erasure tira o de nível mais baixo daquele lado; Necromancy + lorde profana daquele lado e com aquele lorde. **Combinação inválida recusa a moeda** ("esta combinação de presságios não é válida") e nada é gasto: Sinistral com Dextral da mesma moeda; dois lordes; Putrefaction com Necromancy ou com lorde. **Sinistral / Dextral**: no Alchemy e no Exalted, só prefixo / só sufixo no que entra; no Chaos (Erasure) e no Annulment, no que sai. **Crystallisation** (Sinistral / Dextral, desde 11/12/2026): a Perfect Essence, a essência corrompida e o Alloy tiram só daquele lado (o texto do jogo fala das essências; as notas da 1.0 dizem que vale também com Alloys); a essência comum não tira nada e não gasta o presságio; sem modificador daquele lado a bancada recusa, e também com o lado do modificador garantido cheio e o presságio do outro lado (não conferido no jogo). **Whittling**: o Chaos tira o de menor nível (empate: sorteado entre eles). **Greater**: Exalted +2, Annulment −2 (falha se não couberem os dois). **Light**: o Annulment só tira profanado. **Homogenising**: o Exalted só põe modificador com etiqueta que o item já tinha antes da moeda; item sem etiqueta nenhuma sorteia da pool inteira. **Necromancy** Sinistral / Dextral: a profanação só em prefixo / sufixo. **Blackblooded / Liege / Sovereign** (Kurgal / Amanamu / Ulaman): pelo menos uma das opções da revelação é desse lorde, e os modificadores dos outros dois lordes não saem (sem modificador do lorde possível, só os comuns); só em armas e em Rings, Amulets e Belts. **Abyssal Echoes**: rerrola as opções da revelação uma vez (o botão aparece na revelação com ele entre os ativos; só ele é gasto). Fontes: poe2wiki (página Omen e a de cada presságio) e o simulador do Craft of Exile. **Putrefaction**: troca todos os modificadores por seis não revelados (três de cada lado) e **corrompe** o item; item corrompido recusa qualquer material, mas ainda revela |
 
@@ -487,10 +488,9 @@ calculadora em português do PoE2DB já traz a lista ("Marcas de Sangue", "+1 ao
 e o importador a deixa em inglês de propósito (`FONTES_EM_INGLES`, em `crates/gde-importar/src/craft.rs`): para tê-los
 em português, é esvaziar essa lista e reimportar. As armadilhas já estavam em português antes da regra e ficaram assim.
 
-**Fora:** o Planejador não usa Bloodvials; os Forgemarks (Irons, Hides, Golds e a Raw Bloodstone, que marcam um
-modificador para virar um fraturado comum) não são materiais da bancada; e o item **colado do jogo** que já tem um
-Bloodmark entra com essa linha como modificador desconhecido (ocupa a vaga e continua fraturado, mas a bancada não sabe
-que é um Bloodmark).
+**Fora:** o Planejador não usa Bloodvials; e o item **colado do jogo** que já tem um entra com essa linha como modificador desconhecido (ocupa a vaga e continua fraturado, mas a bancada não sabe que é um
+Bloodmark). Os Forgemarks, que marcam um modificador para virar um fraturado comum, têm aba própria desde 21/12/2026
+("Os Forgemarks", abaixo); o Bloodvial continua de um passo só.
 
 **Não conferido no jogo:** se o Bloodvial serve em item mágico (a bancada aceita qualquer item com sufixo), se o sufixo
 de essência ou o profanado revelado podem ser marcados (a bancada aceita), se a família vale para o Bloodmark como para
@@ -501,6 +501,61 @@ dá (`komaki`, `eldra`, `rithva`, `sevira`). O importador o tira da marca do con
 (`conquerors_karui_mod`, `..._ezomyte_mod`, `..._maraketh_mod`, `..._vampire_mod`, no campo `fossil_no`), pelo `Type` de
 cada Bloodvial no PoE2DB (`ConquerorsReforgeKarui` é o de Komaki, e assim por diante): `donos_do_bloodmark`, em
 `gde-importar/src/craft.rs`.
+
+## Os Forgemarks
+
+Os Forgemarks são materiais da liga da 1.0 do jogo, como os Bloodvials. Desde 21/12/2026 eles ficam na aba **Forgemarks**
+dos materiais ("Marcas da Forja" com o jogo em português), em todas as classes da bancada, com as moedas do lugar da peça
+(`craft::forgemark_materials`, `craft::mark_fit`):
+
+| Lugar | Marca (normal, Greater, Perfect) | Subir tier |
+| --- | --- | --- |
+| Arma e aljava | Crimson Iron, Sanguine Iron, Sovereign Iron | Sanguar Resin |
+| Armadura, escudo, broquel, foco e cinto | Scarlet Hide, Incurable Hide, Undying Hide | Sanguar Thread |
+| Anel e amuleto | Vermilion Gold, Auric Gold, Eternal Gold | Sanguar Oil |
+
+A Raw Bloodstone (a das joias) não entra: a bancada não tem joias. Na lista, as três marcas são uma linha com os chips de
+nível, e a de subir tier é outra.
+
+**Como se usa.** Com a moeda na mão, cada modificador que pode receber a marca vira um botão no cartão, dos dois lados,
+com o selo "trocar este" ("subir este" na de subir tier). Com um só, o clique no item vale por ele; com mais de um, o
+clique no item avisa "Clique no modificador que vai dar lugar à marca". A marca toma o lugar do modificador, com o texto
+oficial do jogo ("Greater Forgemark (Weapons)", "Marca da Forja Maior (Armas)", do site de trade, `explicit.forgemarked`)
+e o selo "à espera da reforja"; a de subir tier fica no próprio modificador, com o selo "sobe 1 tier na reforja". Com
+marca no item, o cartão ganha a faixa **Reforjar** (`Message::Reforge`, `Bench::reforge`, `craft::reforge`), que resolve
+todas as marcas de uma vez e vai para o histórico como "Reforja", sem entrar no gasto. A aba Chances mostra o que a
+reforja pode pôr (conta fechada, cada modificador marcável com a mesma parte); a de subir tier não tem conta. O
+Desfazer volta a marca e a reforja, um passo de cada vez.
+
+**A regra, e de onde ela vem** (PoE2DB, páginas Forgemarks e de cada moeda, e as notas da 1.0.0, lidas em 21/12/2026):
+
+- "Applies a Forgemark in place of a modifier of your choice": é o jogador quem escolhe, de qualquer lado. Não serve o
+  fraturado, o profanado por revelar nem o que já tem marca.
+- "When an item is Reforged, Forgemarks are transformed into random Fractured modifiers": a marca vira um fraturado da
+  pool comum do item. A Greater só dá modificador de nível 35 ou mais, e a Perfect, 50 ou mais, com a mesma exceção das
+  moedas Greater e Perfect (o tipo sem tier que chegue lá fica com o tier mais alto que o item pode ter).
+- "There is no limit to the number of Forgemarks an item can have, but items with a Fractured modifier cannot be
+  Forgemarked": várias marcas no mesmo item, e o item com fraturado recusa a moeda.
+- As de subir tier ("Apply an Upgrading Forgemark to a modifier"): na reforja, o modificador marcado sobe 1 tier. Só
+  servem em item de nível até 35 ("o item precisa de nível 35 ou menos").
+
+**O que a bancada supõe** (o PoE2DB não diz): o fraturado sai do mesmo lado do modificador que a marca tirou; o
+modificador que subiu de tier não fica fraturado e vai para o tier de cima do mesmo tipo, com valores novos, mesmo que o
+nível do item não chegue a ele; com marca à espera, as outras moedas são recusadas (só mais marcas e as runas servem),
+porque não se sabe o que fazem com ela; a reforja não custa nada; escudo, broquel e foco contam como armadura. Os pesos
+são os da pool comum.
+
+**Os nomes.** Desde 21/12/2026 o `names-pt.json` tem os nomes em português dos Irons, Hides e Golds e da Raw Bloodstone,
+pareados pelo id com o site de trade em português ("Ferro Carmesim", "Couro Escarlate", "Ouro Cinábrio"). As Sanguar
+Resin, Thread e Oil ficam em inglês: o site em português ainda as chama pelo nome antigo (Cobre, Couro e
+Prata Carmesim), e o importador as deixa de fora (`IDS_FORA`, em `crates/gde-importar/src/nomes.rs`). O preço
+vem da categoria Forgemarks do poe.ninja, que a bancada já pedia.
+
+**Fora:** o Planejador não usa Forgemarks (as contas param com marca à espera); o item **colado do jogo** com uma marca
+entra com a linha como modificador desconhecido; a Raw Bloodstone e as joias.
+
+**Não conferido no jogo:** tudo o que está em "O que a bancada supõe", se a marca serve em item mágico e no modificador
+de essência, se a família vale para o fraturado que a reforja põe, e o custo da reforja.
 
 ## Outras fontes (aba Outros)
 
@@ -689,6 +744,11 @@ não usa a marca `est` (a tela não avisa que a chance é estimada).
 | `o_bloodvial_da_a_mesma_chance_a_cada_bloodmark` | `gde-core/src/craft/odds.rs` | A conta fechada das Chances: no anel, 20% para cada um dos cinco |
 | `a_aba_dos_bloodvials_so_onde_ha_bloodmark` · `o_bloodvial_na_bancada_escolhe_o_sufixo` | `gde-core/src/craft/bench.rs` | A aba só nas classes com Bloodmark; a escolha entre os sufixos, o histórico, o Desfazer e o `(fractured)` no texto copiado |
 | `o_bloodvial_troca_o_sufixo_clicado` · `os_bloodmarks_ficam_em_ingles_com_o_jogo_em_portugues` | `gde-ui/src/screens/craft/mod.rs` | Com dois sufixos o clique no item só avisa e o clique no sufixo troca; com um, o clique no item vale; os nomes e os textos em inglês nos dois idiomas do jogo, e a pesquisa de materiais acha o Bloodvial |
+| `cada_classe_tem_os_forgemarks_do_lugar_dela` · `todo_forgemark_serve_na_classe_dele` | `gde-core/src/craft/mod.rs` | Irons e Resin em arma e aljava, Hides e Thread em armadura, escudo, broquel, foco e cinto, Golds e Oil em anel e amuleto; cada moeda serve em cada classe dela |
+| `a_forgemark_toma_o_lugar_do_modificador_escolhido` · `com_marca_a_espera_so_servem_forgemarks` · `a_reforja_troca_as_marcas_por_fraturados` · `a_marca_de_subir_tier_sobe_um_tier_na_reforja` · `a_forgemark_recusa_o_que_nao_pode_marcar` | `gde-core/src/craft/mod.rs` | A marca entra no lugar do escolhido, dos dois lados; com marca à espera, só mais marcas e runas; a reforja põe um fraturado do mesmo lado, de nível 35 ou mais na Greater; a de subir tier põe o tier de cima e recusa item acima do nível 35; recusa o item com fraturado, o fraturado, o por revelar e o já marcado |
+| `a_forgemark_mostra_o_que_a_reforja_pode_por` | `gde-core/src/craft/odds.rs` | A conta fechada das Chances com a moeda na mão |
+| `os_forgemarks_na_bancada_marcam_e_reforjam` | `gde-core/src/craft/bench.rs` | A ordem das abas, as duas linhas de moedas, a escolha, o texto da marca no cartão e no texto copiado, a reforja no histórico e fora do gasto, o Desfazer |
+| `a_forgemark_marca_o_clicado_e_o_reforjar_resolve` · `os_forgemarks_com_o_jogo_em_portugues` | `gde-ui/src/screens/craft/mod.rs` | O aviso com dois modificadores, a marca no clicado, o Chaos recusado com marca à espera, o Reforjar; os nomes em português (Ferro Carmesim; a Sanguar Resin em inglês), a aba "Marcas da Forja" e a pesquisa |
 | `o_bloodmark_guarda_o_dono_do_bloodvial` | `gde-importar/src/craft.rs` | O campo `vials` sai da marca do conquistador, só nas linhas de Bloodmark |
 | `a_pool_e_as_chances_dao_o_mesmo_numero` | `gde-core/src/craft/bench.rs` | No arco, a aba Pool e a aba Chances dão a mesma chance a cada tipo, com o Chaos (raro cheio, Erasure, Whittling) e com o Homogenising |
 | `o_que_o_material_pode_tirar` | `gde-core/src/craft/bench.rs` | O selo "pode sair": o Annulment marca todos; com o presságio de lado, só os daquele lado; o Chaos com o Whittling, só o de menor nível; o Exalted e o material que não serve agora, nenhum |
@@ -779,7 +839,8 @@ Continua: os Fluxes e os ossos não têm nome em português nos dados (ficam em 
 ## O que conferir no jogo
 
 Nenhuma regra da bancada foi conferida dentro do jogo. Em especial: o Bloodvial (ver "O Bloodvial": item mágico, sufixo
-de essência ou profanado, a família, a marca antes da reforja), o Flux, o Alchemy com presságio de lado, "1 profanado
+de essência ou profanado, a família, a marca antes da reforja), os Forgemarks (ver "Os Forgemarks": o lado do fraturado,
+o tier de cima, as outras moedas com marca à espera, o custo da reforja), o Flux, o Alchemy com presságio de lado, "1 profanado
 por item", a essência ou o Alloy num item que já tem modificador de criação, os encaixes do Corona Amulet, do Grasping
 Ring e do Stalking Belt, o nível mínimo das Greater e Perfect (a exceção por tipo e não por família; a recusa em item de
 nível baixo; se o osso Ancient também tem a exceção), o Putrefaction, as combinações de presságios (Sinistral com Dextral recusa a moeda ou desativa o anterior — as

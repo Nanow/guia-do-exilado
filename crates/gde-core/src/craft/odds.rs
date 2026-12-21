@@ -10,7 +10,8 @@
 //! - **Conta fechada** quando o material põe um modificador só: Transmutation, Augmentation, Regal, Exalted (um
 //!   presságio de lado e o Homogenising mudam a pool, sozinhos ou juntos, e a conta acompanha) e Chaos (cada
 //!   modificador que pode sair é uma parcela, com a pool que sobra depois dele; o lado do Erasure e o Whittling
-//!   valem juntos). O Bloodvial também: um Bloodmark da classe, cada um com a mesma chance.
+//!   valem juntos). O Bloodvial também: um Bloodmark da classe, cada um com a mesma chance. E a moeda de Forgemark:
+//!   o que a reforja pode pôr no lugar da marca (a de subir tier não tem chance a mostrar).
 //! - **Sorteio repetido** quando ele põe mais de um (Alchemy põe quatro; o Omen of Greater Exaltation, dois, com os
 //!   outros presságios ativos valendo para os dois): a ordem importa e a conta fechada não compensa. O próprio
 //!   [`craft::apply`] roda [`TRIALS`] vezes com um gerador fixo — o resultado é sempre o mesmo para o mesmo item, e o
@@ -243,6 +244,9 @@ fn exact_rows<'d>(
         Action::Exalt => single_add(&pool(item, data, opts(craft::side_of(omens)), tem(Effect::Homogenising))),
         Action::Chaos => chaos(item, data, mat, craft::side_of(omens), tem(Effect::Whittling)),
         Action::Bloodmark => bloodmark(item, data, mat),
+        // A marca de subir tier não sorteia nada: a reforja põe o tier de cima.
+        Action::Forgemark if mat.mark == Some(craft::Forgemark::Upgrading) => return None,
+        Action::Forgemark => forgemark(item, data, mat),
         _ => return None,
     };
     Some(linhas)
@@ -341,6 +345,23 @@ fn bloodmark<'d>(item: &CraftItem, data: &'d CraftClassData, mat: &Material) -> 
         let mut sem = item.clone();
         sem.mods.remove(posicao);
         let pool = craft::bloodforged_pool(&sem, data, dono);
+        linhas.extend(single_add(&pool).into_iter().map(|(linha, chance)| (linha, cada * chance)));
+    }
+    linhas
+}
+
+/// Moeda de Forgemark: o que a reforja põe no lugar da marca, um modificador do mesmo lado sorteado pelo peso, com o
+/// nível mínimo da marca ([`craft::reforge`]). Quem escolhe o modificador marcado é o jogador; a conta trata cada um
+/// que pode ser marcado como uma parcela igual, como a do Bloodvial. As marcas que já estão no item não entram na conta.
+fn forgemark<'d>(item: &CraftItem, data: &'d CraftClassData, mat: &Material) -> Vec<(&'d CraftRow, f64)> {
+    let Some(marca) = mat.mark else { return Vec::new() };
+    let alvos = craft::forgemark_targets(item, data, marca);
+    let cada = 1.0 / alvos.len().max(1) as f64;
+    let mut linhas = Vec::new();
+    for posicao in alvos {
+        let mut sem = item.clone();
+        let lado = sem.mods.remove(posicao).row.gen;
+        let pool = pool(&sem, data, PoolOpts { min_lvl: marca.min_lvl(), side: Some(lado), rarity: None }, false);
         linhas.extend(single_add(&pool).into_iter().map(|(linha, chance)| (linha, cada * chance)));
     }
     linhas
@@ -503,6 +524,7 @@ mod testes {
             altered: false,
             lord: None,
             min_lvl: 0,
+            forgemark: None,
         });
         item
     }
@@ -826,5 +848,26 @@ mod testes {
         let (_, acerto) = odds_for_targets(&item, &data, &material, &[], &alvo).expect("serve");
         assert!((acerto - 0.2).abs() < 1e-9);
         assert!(row_chances(&item, &data, &material, &[]).is_none());
+    }
+
+    /// A moeda de Forgemark tem conta fechada: o que a reforja pode pôr no lugar da marca, do lado do modificador
+    /// marcado e com o nível mínimo da marca. A de subir tier não tem chance a mostrar.
+    #[test]
+    fn a_forgemark_mostra_o_que_a_reforja_pode_por() {
+        let data = class_data_once("Rings").clone();
+        let materiais = craft::forgemark_materials(&data);
+        let mut item = novo(&data, 82);
+        item.rarity = Rarity::Rare;
+        let item = com(item, &data, "FireResistance");
+        let perfeita = materiais.iter().find(|m| m.mark == Some(craft::Forgemark::Perfect)).expect("Eternal Gold");
+        let odds = odds(&item, &data, perfeita, &[]).expect("serve num raro com modificador");
+        assert!(odds.exact);
+        assert!((soma(&odds) - 1.0).abs() < 1e-9, "soma {}", soma(&odds));
+        assert!(odds.families.iter().all(|familia| familia.gen == Side::Suffix), "a resistência é sufixo");
+        assert!(odds.families.iter().any(|familia| familia.fam == "FireResistance"), "a família que sai pode voltar");
+        assert!(row_chances(&item, &data, perfeita, &[]).is_some(), "a aba Pool mostra a conta da reforja");
+        let subir = materiais.iter().find(|m| m.mark == Some(craft::Forgemark::Upgrading)).expect("Sanguar Oil");
+        let baixo = CraftItem { ilvl: 30, ..item };
+        assert!(super::odds(&baixo, &data, subir, &[]).is_none());
     }
 }

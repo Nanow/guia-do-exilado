@@ -311,6 +311,7 @@ fn from_row(candidate: &Candidate<'_>, copied: &Copied) -> CraftMod {
         altered: false,
         lord: None,
         min_lvl: 0,
+        forgemark: None,
     }
 }
 
@@ -337,6 +338,7 @@ fn unknown_mod(copied: &Copied, n: usize, mods: &[CraftMod], rarity: Rarity) -> 
         altered: false,
         lord: None,
         min_lvl: 0,
+        forgemark: None,
     }
 }
 

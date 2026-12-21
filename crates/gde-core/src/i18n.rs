@@ -199,6 +199,9 @@ const GAME_WORDS: &[(&str, &str, &str)] = &[
     ("bloodmark", "Bloodmark", "Bloodmark"),
     ("bloodmarks", "Bloodmarks", "Bloodmarks"),
     ("bloodforged", "Bloodforged", "Bloodforged"),
+    // As moedas de Forgemark da mesma liga. Em português, "Marcas da Forja": o PoE2DB (/pt/Forgemarks) e o site de trade em
+    // português ("Marca da Forja (Armas)"), 21/12/2026.
+    ("forgemarks", "Forgemarks", "Marcas da Forja"),
     // As raridades, como o cliente em pt-BR escreve na linha "Raridade:" (`item/lang.rs`), e a essência (PoE2DB). O
     // planejador do Craft cita as três sozinhas ("Raro · 2 de 4 alvos"), sem frase que dependa do gênero.
     ("normal", "normal", "normal"),

@@ -2,7 +2,25 @@
 
 Notas do que já está no código mas ainda não saiu numa versão. Quando o mantenedor pedir a próxima versão, estas notas viram o `vX.Y.Z.md` e este arquivo é esvaziado.
 
-Depois da [0.9.23](v0.9.23.md), uma correção no Windows e uma troca só nos dados.
+Depois da [0.9.23](v0.9.23.md): **os Forgemarks na bancada do Craft**, uma correção no Windows e uma troca nos dados
+das missões. Os Forgemarks foram feitos pelo que o PoE2DB, o site de trade e o poe.ninja mostravam em 21/12/2026:
+**nada foi usado dentro do jogo ainda**.
+
+## Novo
+
+- **Forgemarks no Craft.** A bancada ganhou a aba Forgemarks ("Marcas da Forja" com o jogo em português), com as moedas
+  do lugar da peça: os Irons e a Sanguar Resin nas armas e na aljava, os Hides e a Sanguar Thread nas armaduras, nos
+  escudos, nos focos e no cinto, os Golds e o Sanguar Oil no anel e no amuleto. Com a moeda na mão, você clica no
+  modificador que vai dar lugar à marca, de qualquer lado, e pode marcar vários. O botão **Reforjar**, no item, troca
+  cada marca por um modificador fraturado do mesmo lado (de nível 35 ou mais com a Greater, 50 ou mais com a Perfect).
+  A Sanguar Resin, a Thread e o Oil marcam o modificador para subir 1 tier na reforja, em item de nível até 35. A aba
+  Chances mostra o que a reforja pode pôr, e o gasto mostra o preço do poe.ninja. Enquanto houver marca à espera, a
+  bancada só aceita mais marcas e runas: não se sabe o que as outras moedas fazem com ela. O lado do fraturado, a
+  reforja sem custo e o tier de cima sem fraturar são suposições, porque o PoE2DB não diz
+  ([funcionalidades/craft.md](../funcionalidades/craft.md), "Os Forgemarks").
+- **Nomes em português** dos nove Irons, Hides e Golds e da Raw Bloodstone ("Ferro Carmesim", "Couro Escarlate",
+  "Ouro Cinábrio"), do site de trade em português, no Craft, na checagem de preço e na Economia. A Sanguar Resin, a
+  Thread e o Oil continuam em inglês: o site em português ainda as chama pelo nome antigo.
 
 ## Correções
 
@@ -34,6 +52,9 @@ Depois da [0.9.23](v0.9.23.md), uma correção no Windows e uma troca só nos da
 
 ## Para quem mexe no código
 
+- **`names-pt.json`: 10 nomes novos**, os das moedas de Forgemark, do `nomes-do-cambio` do `gde-importar`. O
+  importador deixava a categoria Forgemarks inteira em inglês; agora deixa só os Bloodvials, o Bloodstone of Sevira e
+  as três Sanguar, que o site em português ainda chama pelo nome antigo (`IDS_FORA`, em `nomes.rs`).
 - **`quests.json`: Sanguar Resin no lugar de Crimson Copper** no prêmio de A Call to Arms e de Forged in Blood, como o
   PoE2DB passou a escrever depois da 1.0.0c do jogo (decisão do mantenedor, 21/12/2026). O arquivo é o que o `missoes`
   do `gde-importar` trouxe em 21/12/2026, e a próxima checagem deixa de apontar essa diferença. O guia não mostra o

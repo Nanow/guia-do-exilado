@@ -129,7 +129,14 @@ não vale no menu: só o mouse.
     de uma vez: no jogo são dois passos (marcar e reforjar), e não se sabe o que as outras moedas fazem com o item
     marcado. Todo Bloodmark tem a mesma chance, porque os pesos não são públicos. A regra vem do texto do PoE2DB, sem
     conferência no jogo (se serve em item mágico, se o sufixo de essência pode ser marcado). O Planejador não usa
-    Bloodvials, e os Forgemarks não são materiais da bancada.
+    Bloodvials.
+  - **Os Forgemarks na bancada do Craft** (desde 21/12/2026) seguem o texto do PoE2DB, sem conferência no jogo. A
+    bancada supõe o que ele não diz: o fraturado da reforja sai do mesmo lado do modificador marcado; o que sobe de tier
+    (Sanguar Resin, Thread e Oil) não fica fraturado e vai para o tier de cima mesmo acima do nível do item; com marca
+    à espera, as outras moedas são recusadas (só mais marcas e runas); a reforja não custa nada; escudo, broquel e foco
+    usam as moedas de armadura. A Raw Bloodstone não entra (a bancada não tem joias), e o Planejador para com marca à
+    espera. As três Sanguar ficam em inglês com o jogo em português: o site de trade em português ainda as chama de
+    Cobre, Couro e Prata Carmesim.
   - **Os Bloodmarks e os Bloodvials aparecem em inglês** também com o jogo em português, por enquanto (decisão de
     14/12/2026). Desde 16/12/2026 a calculadora em português do PoE2DB traz a lista, e dá para importá-la se a decisão
     mudar; até lá o importador os mantém em inglês (`FONTES_EM_INGLES`, em `gde-importar/src/craft.rs`). As armadilhas

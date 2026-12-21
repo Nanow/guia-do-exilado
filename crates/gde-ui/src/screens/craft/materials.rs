@@ -7,7 +7,7 @@ use iced::border::Radius;
 use iced::widget::{button, column, container, scrollable, text, Column, Row, Space};
 use iced::{Background, Border, Color, Element, Length, Padding};
 
-use gde_core::craft::{self, Action, MatTier, Material, Omen, OmenAction, OMENS};
+use gde_core::craft::{self, Action, Forgemark, MatTier, Material, Omen, OmenAction, OMENS};
 use gde_core::craft::bench::{self as craft_bench, Bench, MatGroup, MatTab};
 use gde_core::maps::profiles::fold;
 use gde_core::{Dictionary, GameView};
@@ -88,6 +88,18 @@ pub(super) fn desc(dict: Dictionary, view: GameView<'_>, mat: &Material) -> (Str
         Action::Flux => (dict.t(&format!("craft.desc.{}", mat.id.replace(':', "."))), None),
         // O nível mínimo aqui é o do item, e a frase já diz: não é o "só rola modificadores de nível..." das moedas.
         Action::Bloodmark => return (dict.tp("craft.desc.bloodmark", &[("n", &mat.min_lvl.to_string())]), None),
+        // O nível mínimo é o do modificador que a reforja põe; o máximo, o do item para a de subir tier.
+        Action::Forgemark => {
+            let phrase = match mat.mark {
+                Some(Forgemark::Upgrading) => {
+                    let max = mat.max_ilvl.unwrap_or(craft::UPGRADE_MAX_ILVL).to_string();
+                    dict.tp("craft.desc.forgemarkUp", &[("n", &max)])
+                }
+                _ if mat.min_lvl > 0 => dict.tp("craft.desc.forgemarkMin", &[("n", &mat.min_lvl.to_string())]),
+                _ => dict.t("craft.desc.forgemark"),
+            };
+            return (phrase, None);
+        }
         Action::Socket => {
             let effect = mat.socket.as_ref().map(|s| if lang == craft::ModLang::Pt && !s.pt.is_empty() { s.pt.clone() } else { s.en.clone() });
             (dict.t("craft.desc.socket"), effect)
@@ -362,6 +374,14 @@ fn entry<'a>(shelf: &Shelf<'_, '_>, group: &MatGroup, pref: Option<&Material>, d
     if on && mat.action == Action::Bloodmark {
         // O que a bancada simplifica: no jogo a marca e a reforja são dois passos, e os pesos não são públicos.
         notes.push(note(theme, dict.t("craft.bloodmark.more"), tk::MUTED));
+    } else if on && mat.action == Action::Forgemark {
+        // Como a marca espera a reforja, o que a bancada recusa enquanto isso e o que não foi conferido.
+        notes.push(note(theme, dict.t("craft.forgemark.more"), tk::MUTED));
+        if mat.mark == Some(Forgemark::Upgrading) {
+            notes.push(note(theme, dict.t("craft.forgemark.moreUp"), tk::MUTED));
+        } else if mat.min_lvl > 0 {
+            notes.push(note(theme, dict.t("craft.minLvlMore"), tk::MUTED));
+        }
     } else if on && mat.min_lvl > 0 {
         notes.push(note(theme, dict.t("craft.minLvlMore"), tk::MUTED));
     }

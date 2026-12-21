@@ -98,10 +98,11 @@ foi conferido, em
   PoE2DB os tiver inteiros; seis runas
   "Legacy of" sem efeito na fonte; os Bloodmarks em português (o PoE2DB já tem os textos; a decisão é do mantenedor) e o
   Bloodvial no Planejador.
-- **Decisões da checagem que esperam o mantenedor:** trocar Crimson Copper por Sanguar Resin no prêmio de duas missões
-  (o jogo renomeou em 17/12/2026); o que fazer com os dez mapas que o jogo desligou e apontou para outras áreas; e,
-  desde 16/12/2026, os Bloodmarks em português, o nome do chefe nos mapas em que o Exile-UI e o PoE2DB diferem, e tirar
-  da Regex os modificadores que saíram do jogo ([LIMITACOES.md](LIMITACOES.md), "Jogo e dados").
+- **Depois da 0.9.23, ainda sem versão (21/12/2026):** o `quests.json` com Sanguar Resin no prêmio de duas missões, no
+  lugar de Crimson Copper (decisão do mantenedor). Só o dado: o guia não mostra o prêmio dessas duas.
+- **Decisões da checagem que esperam o mantenedor:** o que fazer com os dez mapas que o jogo desligou e apontou para
+  outras áreas; e, desde 16/12/2026, os Bloodmarks em português, o nome do chefe nos mapas em que o Exile-UI e o PoE2DB
+  diferem, e tirar da Regex os modificadores que saíram do jogo ([LIMITACOES.md](LIMITACOES.md), "Jogo e dados").
 
 ## Decisões que esperam o mantenedor
 

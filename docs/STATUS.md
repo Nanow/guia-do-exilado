@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Última atualização: 21/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.22** (18/12/2026: tag `v0.9.22`,
+Última atualização: 21/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.23** (21/12/2026: tag `v0.9.23`,
 Release pelo `release.yml`; a primeira com o Windows foi a 0.9.0, em 06/12/2026, e a primeira do app em Rust, a 0.7.0, em
 03/12/2026).
 
@@ -38,7 +38,8 @@ próprio, listado em "Onde está cada coisa".
    com a busca de upgrades que exige, proíbe e escolhe o conjunto de armas, 1.824 (6 ignorados), na 0.9.19, com o lado
    Sai do Comparar corrigido, 1.825 (6 ignorados), na 0.9.20, com o preço dos únicos pelo poe.ninja e a busca de
    amuletos corrigida, 1.840 (6 ignorados), na 0.9.21, com o que saiu para a 1.0 do jogo até 16/12/2026, 1.853 (6
-   ignorados), e na 0.9.22, com o PoB2 dentro da Minha build, 1.860 (6 ignorados) e o clippy limpo, no Windows.
+   ignorados), na 0.9.22, com o PoB2 dentro da Minha build, 1.860 (6 ignorados), e na 0.9.23, com o que saiu até
+   21/12/2026, 1.863 (6 ignorados) e o clippy limpo, no Windows.
    **No GitHub, em 06/12/2026:** os workflows "Linux" e "Windows" passaram no `main` (clippy, testes e os pacotes; a
    primeira vez da camada do Windows compilada e testada num Linux, e a primeira do `windows.yml`), e de novo na tag
    `v0.9.0`.
@@ -87,8 +88,8 @@ foi conferido, em
   em português, 27 modificadores na regex de vendedor, 161 gemas, o chefe de 17 mapas, 3 runas e 5 figuras. As notas
   estão em [releases/v0.9.21.md](releases/v0.9.21.md). Conferida pelos testes, pelas capturas, pelos preços lidos do
   poe.ninja e no jogo, pelo mantenedor, em 16/12/2026.
-- **Checagem de 21/12/2026** (ainda sem versão; notas em [releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md)):
-  o que saiu desde 16/12/2026. O PoB2 0.27.0 conferido, os 9 mapas que a 1.0.0c do jogo ligou, o peso de verdade das
+- **Na 0.9.23 (21/12/2026, PR #134):** a checagem de 21/12/2026, com o que saiu desde 16/12/2026. As notas estão em
+  [releases/v0.9.23.md](releases/v0.9.23.md). O PoB2 0.27.0 conferido, os 9 mapas que a 1.0.0c do jogo ligou, o peso de verdade das
   adagas no Craft, 8 essências e 5 ligas nas armadilhas, três valores do Craft que a 1.0.0c mudou, a figura das três
   moedas renomeadas (Sanguar Resin, Thread e Oil) e 7 nomes em português. O Exile-UI 1.67.2 e o Exiled Exchange 2
   1.0.104 não trouxeram nada que entrasse. Conferida pelos testes, pelas capturas e pelo PoB2 instalado, não no jogo.

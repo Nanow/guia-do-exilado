@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Última atualização: 21/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.23** (21/12/2026: tag `v0.9.23`,
+Última atualização: 21/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.24** (21/12/2026: tag `v0.9.24`,
 Release pelo `release.yml`; a primeira com o Windows foi a 0.9.0, em 06/12/2026, e a primeira do app em Rust, a 0.7.0, em
 03/12/2026).
 
@@ -38,8 +38,9 @@ próprio, listado em "Onde está cada coisa".
    com a busca de upgrades que exige, proíbe e escolhe o conjunto de armas, 1.824 (6 ignorados), na 0.9.19, com o lado
    Sai do Comparar corrigido, 1.825 (6 ignorados), na 0.9.20, com o preço dos únicos pelo poe.ninja e a busca de
    amuletos corrigida, 1.840 (6 ignorados), na 0.9.21, com o que saiu para a 1.0 do jogo até 16/12/2026, 1.853 (6
-   ignorados), na 0.9.22, com o PoB2 dentro da Minha build, 1.860 (6 ignorados), e na 0.9.23, com o que saiu até
-   21/12/2026, 1.863 (6 ignorados) e o clippy limpo, no Windows.
+   ignorados), na 0.9.22, com o PoB2 dentro da Minha build, 1.860 (6 ignorados), na 0.9.23, com o que saiu até
+   21/12/2026, 1.863 (6 ignorados), e na 0.9.24, com os Forgemarks no Craft e a prévia do anúncio corrigida no Windows,
+   1.877 (6 ignorados) e o clippy limpo, no Windows.
    **No GitHub, em 06/12/2026:** os workflows "Linux" e "Windows" passaram no `main` (clippy, testes e os pacotes; a
    primeira vez da camada do Windows compilada e testada num Linux, e a primeira do `windows.yml`), e de novo na tag
    `v0.9.0`.
@@ -98,19 +99,27 @@ foi conferido, em
   PoE2DB os tiver inteiros; seis runas
   "Legacy of" sem efeito na fonte; os Bloodmarks em português (o PoE2DB já tem os textos; a decisão é do mantenedor) e o
   Bloodvial no Planejador.
-- **Depois da 0.9.23, ainda sem versão (21/12/2026):** o `quests.json` com Sanguar Resin no prêmio de duas missões, no
-  lugar de Crimson Copper (decisão do mantenedor). Só o dado: o guia não mostra o prêmio dessas duas. E, a pedido, **os
-  Forgemarks na bancada do Craft** (ramo `craft-forgemarks`, commit local): a aba Forgemarks com as moedas do lugar da
-  peça, a marca no modificador clicado e o botão Reforjar, que a troca por um fraturado; as três Sanguar sobem 1 tier.
-  Os Irons, Hides e Golds ganharam o nome em português ([funcionalidades/craft.md](funcionalidades/craft.md), "Os
-  Forgemarks"). Conferido pelos testes e pelas capturas do exemplo `craft`, não no jogo; o lado do fraturado, a
-  reforja sem custo e as outras moedas recusadas com marca à espera são suposições.
+- **Na 0.9.24 (21/12/2026, PRs #136, #137 e #138):** as notas estão em [releases/v0.9.24.md](releases/v0.9.24.md).
+  **Os Forgemarks na bancada do Craft**, a pedido: a aba Forgemarks com as moedas do lugar da peça, a marca no
+  modificador clicado e o botão Reforjar, que a troca por um fraturado; as três Sanguar sobem 1 tier. Os Irons, Hides e
+  Golds ganharam o nome em português ([funcionalidades/craft.md](funcionalidades/craft.md), "Os Forgemarks"). O lado
+  do fraturado, a reforja sem custo e as outras moedas recusadas com marca à espera são suposições. **O quadrado preto
+  no lugar da prévia do anúncio**, na janela de preço, corrigido no Windows: com o DirectX 12 ficavam pretas a janela
+  que deixa o clique passar e a janela vazia; o Guia agora declara ao Windows como ela se mistura e encobre a janela
+  sem nada a mostrar ([LIMITACOES.md](LIMITACOES.md), "Sistema"). E o `quests.json` com Sanguar Resin no prêmio de duas
+  missões, no lugar de Crimson Copper (decisão do mantenedor); só o dado: o guia não mostra o prêmio dessas duas.
+  Conferida pelos testes e pelas capturas (a prévia, no DirectX 12 e no Vulkan), não no jogo.
 - **Decisões da checagem que esperam o mantenedor:** o que fazer com os dez mapas que o jogo desligou e apontou para
   outras áreas; e, desde 16/12/2026, os Bloodmarks em português, o nome do chefe nos mapas em que o Exile-UI e o PoE2DB
   diferem, e tirar da Regex os modificadores que saíram do jogo ([LIMITACOES.md](LIMITACOES.md), "Jogo e dados").
 
 ## Decisões que esperam o mantenedor
 
+- **Transparência dos overlays no Windows** (21/12/2026): com o DirectX 12, o padrão lá desde a 0.9.9, a janela dos
+  overlays não tem transparência: os cantos arredondados saem com um cantinho preto e o fundo da janela de preço fica
+  sólido ([LIMITACOES.md](LIMITACOES.md), "Sistema"). Deixar assim, voltar o processo dos overlays para o Vulkan (cerca
+  de 35 MB a mais), ou mexer no `iced_wgpu` para ele abrir a janela pelo DirectComposition (uma dependência alterada
+  para manter)?
 - **`rustfmt`:** a CI do Linux instala o componente e nunca o roda, e o código não segue o formato dele (não há
   `rustfmt.toml`; o `cargo fmt --check` mexeria em quase todo arquivo). Adotar, com um `rustfmt.toml` de 120 colunas e um
   commit só de formatação, ou tirar da CI?

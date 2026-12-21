@@ -36,8 +36,9 @@ use crate::overlays::Spot;
 pub const IDLE: Duration = Duration::from_secs(5 * 60);
 /// As versões do PoB2 com que o Guia foi conferido: a 0.23.1 (a do Rusty PoB do Flathub, em 04/12/2026), a 0.24.0 (o
 /// PoB2 oficial no Windows, em 09/12/2026), a 0.25.0 (a da 1.0 do jogo, pelo código-fonte dela, no Windows, em
-/// 11/12/2026) e a 0.26.0 (o PoB2 oficial instalado no Windows, em 14/12/2026). A última é a que o aviso cita.
-pub const TESTED: &[&str] = &["0.23.1", "0.24.0", "0.25.0", "0.26.0"];
+/// 11/12/2026), a 0.26.0 (o PoB2 oficial instalado no Windows, em 14/12/2026) e a 0.27.0 (o mesmo, em 21/12/2026). A
+/// última é a que o aviso cita.
+pub const TESTED: &[&str] = &["0.23.1", "0.24.0", "0.25.0", "0.26.0", "0.27.0"];
 
 /// A versão do PoB2 está entre as conferidas?
 pub fn is_tested(version: Option<&str>) -> bool {

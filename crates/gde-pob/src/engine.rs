@@ -873,6 +873,11 @@ pub(crate) mod tests {
     /// arma, e o põe no fim da lista. A build salva numa versão anterior não tem os que os dados novos trouxeram (na
     /// 0.26.0, o Into the Shadows do Assassin e o Dagger Stab das adagas): a lista do motor fica maior que a da build,
     /// com os grupos gravados nos mesmos números.
+    ///
+    /// Na 0.27.0 aconteceu o contrário (medido em 21/12/2026 com duas builds salvas na 0.26.0): o PoB2 deixou de montar
+    /// alguns desses grupos (o Into the Shadows que vinha da árvore, o de um item) e os tira ao abrir a build, então a
+    /// lista do motor fica menor que a gravada e os grupos automáticos que vêm depois mudam de número. Este teste e o
+    /// dos conjuntos falham com essas builds, e passam com a build salva de novo na 0.27.0.
     #[test]
     #[ignore = "precisa de GDE_POB_DIR e GDE_POB_BUILD"]
     fn com_o_pob2_de_verdade_lista_as_habilidades() {

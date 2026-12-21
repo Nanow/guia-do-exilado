@@ -38,7 +38,7 @@ II").
 1. **O PoB2 instalado.** No Linux, o Guia acha sozinho o Rusty Path of Building do Flathub (o "Path of Building" de lá) e o
    Rusty PoB comum. Outro PoB2 (o oficial pelo Wine, o portátil, um `git clone`) entra pelo campo **Pasta do PoB2** (no
    "Antes de começar", ou em **Trocar de build → Usar outra pasta**): a pasta onde fica a `Launch.lua`. O Guia foi testado
-   com o PoB2 **0.23.1**, **0.24.0**, **0.25.0** e **0.26.0**; com outra versão, a faixa e o card avisam e pedem para
+   com o PoB2 **0.23.1**, **0.24.0**, **0.25.0**, **0.26.0** e **0.27.0**; com outra versão, a faixa e o card avisam e pedem para
    conferir o número no PoB2. Sem PoB2 achado, o primeiro passo tem um botão que abre a página de onde baixá-lo (o
    Flathub no Linux, as Releases do PoB2 oficial no GitHub no Windows).
 2. **A build salva no PoB2** (Ctrl+S nele). Sem build seguida, o comparador do jogo usa a mais recente; **Trocar de build** mostra as da

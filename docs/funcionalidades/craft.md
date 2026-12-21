@@ -642,7 +642,8 @@ importados antes dessa data ainda trazem o id antigo (`Dexterity1`). A regra de 
 arquivos do jogo: eles só dizem se o modificador pode sair em cada etiqueta de item. O PoE2DB publica o peso de verdade
 dos modificadores que já conhece (em texto, `"DropChance":"1000"`) e, para os que chegam num patch, só o "pode sair"
 (em número, `"DropChance":1`). Na 1.0 do jogo vieram assim o "more Spell Damage" da varinha, o nível de feitiço como
-prefixo, o crítico "increased" das armas e as classes novas inteiras: 799 dos 6.922 tiers. Gravados com peso 1, o Craft
+prefixo, o crítico "increased" das armas e as classes novas inteiras: 799 dos 6.922 tiers (642 desde 21/12/2026, quando
+o site publicou o peso dos 157 das adagas). Gravados com peso 1, o Craft
 diria que quase nunca saem. O importador, só nas linhas de peso provisório dos modificadores normais:
 
 1. **Tira a linha que não é da classe.** A página lista também o modificador que só "pode sair" pela etiqueta `default`:

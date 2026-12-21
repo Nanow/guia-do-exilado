@@ -1104,16 +1104,20 @@ mod testes {
         assert_eq!((ballistics.kind, ballistics.attr), (GemKind::Support, GemAttr::Dex));
         // As da 1.0 do jogo (11/12/2026): entraram as dos Atos 5 e 6 e as da liga, e saíram as dos Interlúdios.
         assert_eq!(dados.quests.len(), 94);
-        assert_eq!(dados.atlas_maps.len(), 114);
+        // Os 114 de antes e os 9 que a 1.0.0c do jogo ligou (PoE2DB, 21/12/2026).
+        assert_eq!(dados.atlas_maps.len(), 123);
         // Os 579 do poe.ninja e as 3 ligas, as 1.506 bases do Craft e os 1.581 do PoE2DB (comando `figuras`, 04/12/2026),
         // e os 304 da 1.0 do jogo (as bases novas do Craft e os itens novos do site de trade, 11/12/2026). Em
         // 14/12/2026, mais 3 do poe.ninja e 171 do comando `figuras`: os únicos e as gemas da 1.0 que o PoE2DB passou a
-        // ter, e as bases novas dos três escudos. Em 16/12/2026, mais 5 do comando `figuras`.
-        assert_eq!(dados.icons.len(), 4174);
+        // ter, e as bases novas dos três escudos. Em 16/12/2026, mais 5 do comando `figuras`. Em 21/12/2026, mais 3 do
+        // poe.ninja: as três moedas da liga que a 1.0.0c renomeou (Sanguar Resin, Thread e Oil).
+        assert_eq!(dados.icons.len(), 4177);
         // 66 do arquivo + as 6 propriedades do waystone.
         assert_eq!(dados.map_mods.len(), 72);
         assert_eq!(dados.bonuses_pt.len(), 30);
-        assert_eq!(dados.names.bases.len(), 2347);
+        // Em 21/12/2026, mais 7 que o PoE2DB passou a ter em português (seis gemas e uma runa).
+        assert_eq!(dados.names.bases.len(), 2354);
+        assert_eq!(dados.names.bases.get("Shield Throw").map(String::as_str), Some("Arremesso de Escudo"));
         // O script antigo guardava 253 bases com o link inteiro (`/pt/Herald of Blood`), e o app nunca as achava.
         assert!(dados.names.bases.keys().all(|nome| !nome.starts_with('/')));
         assert_eq!(dados.names.bases.get("Herald of Blood").map(String::as_str), Some("Arauto Sangrento"));
@@ -1153,6 +1157,13 @@ mod testes {
         assert_eq!(sem_chefe, ["Inferno", "Outlands", "The Monument", "Vaal Village"], "o PoE2DB não diz o deles");
         let academy = dados.atlas_maps.iter().find(|mapa| mapa.id == "academy").unwrap();
         assert_eq!(crate::maps::boss_label(&academy.boss), "Mortin, the Sworn Guardian");
+        // Os que a 1.0.0c do jogo ligou (17/12/2026): o id é o da área no log, sem o "Map" (`MapCabaret`).
+        let cabaret = crate::maps::map_key("MapCabaret").and_then(|id| dados.atlas_maps.iter().find(|mapa| mapa.id == id));
+        assert_eq!(cabaret.map(|mapa| crate::maps::boss_label(&mapa.boss)).as_deref(), Some("Valentino, the Bohemian"));
+        for novo in ["cloister", "domicile", "ghetto", "mausoleum", "mezzanine", "plaza", "septic", "wharf"] {
+            let mapa = dados.atlas_maps.iter().find(|mapa| mapa.id == novo).unwrap_or_else(|| panic!("falta o {novo}"));
+            assert!(!mapa.boss.is_empty(), "{novo}");
+        }
     }
 
     /// O tipo do passo é lido com folga (desconhecido vira `travel`), então a conferência de que o

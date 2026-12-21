@@ -8,12 +8,13 @@ use std::ptr;
 
 use windows_sys::core::BOOL;
 use windows_sys::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
+use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_CLOAK};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, FindWindowW, GetClassNameW, GetForegroundWindow, GetWindowLongW, GetWindowPlacement, GetWindowRect,
-    GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SetWindowLongW,
-    SetWindowPlacement, SetWindowPos, ShowWindow, GWL_EXSTYLE, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, SW_HIDE,
-    SW_SHOWMAXIMIZED, SW_SHOWMINIMIZED, SW_SHOWNOACTIVATE, WINDOWPLACEMENT, WPF_RESTORETOMAXIMIZED, WS_EX_LAYERED,
-    WS_EX_NOACTIVATE, WS_EX_TRANSPARENT,
+    GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
+    SetLayeredWindowAttributes, SetWindowLongW, SetWindowPlacement, SetWindowPos, ShowWindow, GWL_EXSTYLE, LWA_ALPHA,
+    SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, SW_HIDE, SW_SHOWMAXIMIZED, SW_SHOWMINIMIZED, SW_SHOWNOACTIVATE,
+    WINDOWPLACEMENT, WPF_RESTORETOMAXIMIZED, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TRANSPARENT,
 };
 
 /// Uma janela de primeiro nível. `handle` é o `HWND` como número, para atravessar threads.
@@ -163,9 +164,14 @@ fn set_ex_style(handle: isize, bits: u32, on: bool) -> bool {
 /// perde o direito de ser ativada (`WS_EX_NOACTIVATE`, o `focusable: false` da 0.6.0), o clique atravessa até a primeira
 /// medida, e ela aparece sem ser ativada (`SW_SHOWNOACTIVATE`). Quem chama a abriu escondida, ou o Windows já a teria
 /// ativado ao mostrar.
-pub fn show_overlay(handle: isize) -> bool {
-    if !set_ex_style(handle, WS_EX_NOACTIVATE | CLICK_THROUGH, true) {
+///
+/// `veiled`: ela nasce encoberta ([`set_veiled`]), e quem chama a descobre quando houver o que mostrar.
+pub fn show_overlay(handle: isize, veiled: bool) -> bool {
+    if !set_ex_style(handle, WS_EX_NOACTIVATE, true) || !set_click_through(handle, true) {
         return false;
+    }
+    if veiled {
+        set_veiled(handle, true);
     }
     // SAFETY: só muda a visibilidade de uma janela deste processo, sem ativá-la.
     unsafe { ShowWindow(hwnd(handle), SW_SHOWNOACTIVATE) };
@@ -173,8 +179,38 @@ pub fn show_overlay(handle: isize) -> bool {
 }
 
 /// O clique atravessa a janela até o jogo (`true`) ou para nela.
+///
+/// Atravessar pede a janela "em camadas" (`WS_EX_LAYERED`), e uma janela em camadas só é desenhada depois de dizer ao
+/// Windows como ela se mistura com o que está atrás: aqui, inteira e opaca. Sem isto, com o DirectX 12 (o padrão do Guia
+/// desde 10/12/2026), o Windows punha um retângulo preto no lugar do desenho: era a prévia do anúncio da janela de
+/// preço, que nunca recebe clique (visto em 21/12/2026). O Vulkan desenhava mesmo sem o aviso, e com ele continua
+/// transparente. O aviso se perde quando a janela deixa de ser em camadas, por isso vai a cada vez que ela volta a ser.
 pub fn set_click_through(handle: isize, through: bool) -> bool {
-    set_ex_style(handle, CLICK_THROUGH, through)
+    if !set_ex_style(handle, CLICK_THROUGH, through) {
+        return false;
+    }
+    if through {
+        // SAFETY: só diz como uma janela em camadas deste processo se mistura (opaca, sem cor de recorte); uma janela
+        // inválida faz a função falhar.
+        unsafe { SetLayeredWindowAttributes(hwnd(handle), 0, u8::MAX, LWA_ALPHA) };
+    }
+    true
+}
+
+/// Encobre (`true`) ou descobre a janela: encoberta, ela continua aberta, medindo e desenhando, e o Windows só não a
+/// põe na tela (`DWMWA_CLOAK`). `false` quando a janela não existe mais ou o Windows recusou.
+///
+/// É o lugar da transparência para a janela que não tem nada a mostrar (o popup à espera do tamanho, a prévia do
+/// anúncio sem linha sob o mouse): com o DirectX 12 a janela do iced não tem transparência, e o vazio dela é um
+/// retângulo preto por cima do jogo.
+pub fn set_veiled(handle: isize, veiled: bool) -> bool {
+    let value = BOOL::from(veiled);
+    // SAFETY: `value` é local e vive durante a chamada, com o tamanho informado; a função só lê dele e só muda um
+    // atributo de exibição de uma janela deste processo. Uma janela inválida faz a função falhar.
+    let result = unsafe {
+        DwmSetWindowAttribute(hwnd(handle), DWMWA_CLOAK as u32, ptr::from_ref(&value).cast(), size_of::<BOOL>() as u32)
+    };
+    result >= 0
 }
 
 /// Põe um overlay neste retângulo, em pixels de verdade, sem ativá-lo nem mudar a ordem das janelas. `false` quando a
@@ -292,7 +328,8 @@ mod tests {
     fn classe_que_nao_existe_nao_acha_janela() {
         assert_eq!(find_by_class("GuiaDoExiladoClasseQueNaoExiste"), None);
         assert_eq!(bounds(0), None, "janela nula não tem retângulo");
-        assert!(!show_overlay(0) && !set_click_through(0, true), "janela nula não muda");
+        assert!(!show_overlay(0, false) && !set_click_through(0, true), "janela nula não muda");
+        assert!(!set_veiled(0, true) && !set_veiled(0, false), "nem se encobre");
         assert!(!place_overlay(0, Bounds { x: 0, y: 0, width: 10, height: 10 }), "nem de lugar");
         assert_eq!(placement(0), None, "janela nula não tem lugar guardado");
         assert!(!restore_placement(0, Bounds { x: 0, y: 0, width: 10, height: 10 }), "nem volta a ele");

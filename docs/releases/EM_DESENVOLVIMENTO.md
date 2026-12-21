@@ -2,7 +2,35 @@
 
 Notas do que já está no código mas ainda não saiu numa versão. Quando o mantenedor pedir a próxima versão, estas notas viram o `vX.Y.Z.md` e este arquivo é esvaziado.
 
-Depois da [0.9.23](v0.9.23.md), uma troca só nos dados. **Nada muda nas telas.**
+Depois da [0.9.23](v0.9.23.md), uma correção no Windows e uma troca só nos dados.
+
+## Correções
+
+- **Quadrado preto no lugar da prévia do anúncio, na janela de preço** (só no Windows): passar o mouse no olho de um
+  anúncio (`Ctrl+D`, `Ctrl+Alt+D`) abria um retângulo preto ao lado da janela, em vez do item, e ele ficava ali até a
+  janela de preço fechar. Desde a 0.9.9 o Guia desenha no Windows pelo DirectX 12, e com ele duas coisas mudaram sem
+  ninguém notar: a janela que deixa o clique passar para o jogo (a prévia nunca recebe clique) só é desenhada pelo
+  Windows se o app declarar como ela se mistura com o que está atrás, e a janela dos overlays não tem transparência, de
+  modo que a que não desenha nada vira um retângulo preto. Agora o Guia faz essa declaração, e a janela sem nada a
+  mostrar fica encoberta até ter o que mostrar: a prévia sem o mouse num olho, e também os popups (o do item, os menus,
+  a janela de preço) no instante entre abrir e saber o tamanho. O quadrado preto corrigido na 0.9.22 era outra
+  janela vazia, uma que nascia sem dono: aquela é fechada, esta precisa continuar aberta e por isso fica encoberta.
+  Conferido no Windows fora do jogo, com a janela de preço de exemplo e capturas de tela, no DirectX 12 e no Vulkan;
+  **não dentro do jogo**.
+
+  *Black square instead of the listing preview in the price window (Windows only): hovering the eye of a listing
+  (`Ctrl+D`, `Ctrl+Alt+D`) opened a black rectangle next to the window instead of the item, and it stayed there until
+  the price window closed. Since 0.9.9 the Guide draws through DirectX 12 on Windows, where a click-through window is
+  only drawn once the app declares how it blends, and overlay windows have no transparency, so a window that draws
+  nothing is a black rectangle. The Guide now makes that declaration and keeps a window with nothing to show cloaked
+  until it has something: the preview with no eye under the mouse, and the popups (item, menus, price window) in the
+  instant between opening and knowing their size. Checked on Windows out of the game, on DirectX 12 and Vulkan;
+  **not in-game**.*
+
+- **O que continua diferente no Windows:** com o DirectX 12 os overlays não têm transparência. Os cantos arredondados
+  saem com um cantinho preto no lugar do recorte, e o fundo levemente translúcido da janela de preço fica sólido
+  ([LIMITACOES.md](../LIMITACOES.md), "Sistema"). Com `WGPU_BACKEND=vulkan` a transparência volta, ao custo da memória que o
+  DirectX 12 economizou.
 
 ## Para quem mexe no código
 

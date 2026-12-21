@@ -242,7 +242,13 @@ mod testes {
     }
 
     fn medida_de(key: u64, height: f32, window: f32) -> Report {
-        Report { height, window, key, hits: vec![iced::Rectangle { x: 10.0, y: 5.0, width: 20.0, height: 20.0 }] }
+        Report {
+            height,
+            window,
+            key,
+            hits: vec![iced::Rectangle { x: 10.0, y: 5.0, width: 20.0, height: 20.0 }],
+            hidden: false,
+        }
     }
 
     /// O popup aberto, medido e já no tamanho.

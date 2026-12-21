@@ -609,6 +609,9 @@ reais, e não no app.
    saem ao fechar. "Só Vulkan" abre a janela mais rápido (270 ms em vez de 450), sem ganho de memória. Falta conferir numa
    placa AMD e numa Intel, e o que acontece numa máquina sem DirectX 12 (pela regra do iced, cai no desenho em software).
    **Feito** (`ONLY_DX12`); quem pôs o `WGPU_BACKEND` continua com o seu.
+   **Um custo que só apareceu em 21/12/2026:** com o DirectX 12 a janela dos overlays não tem transparência (os cantos,
+   o fundo translúcido da janela de preço), e a que não desenha nada era um retângulo preto; a correção e o que sobrou
+   estão em [LIMITACOES.md](LIMITACOES.md), "Sistema".
 2. **A memória que fica depois de fechar a janela no Windows** (115 a 227 MB, contra 14 MB do próprio app) é do wgpu e
    do driver, e não do código do Guia. O item 1 diminui a sobra. Para tirá-la de vez, só desenhando a janela principal num
    processo à parte, como os overlays, que sai quando ela fecha: é uma reestruturação grande, e não vale antes de saber se

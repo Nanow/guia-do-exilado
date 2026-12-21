@@ -20,6 +20,12 @@
 //!   esquece em silêncio o fechar de uma janela que ainda não nasceu. Mostrar e esconder no mesmo instante deixava a
 //!   janela na tela, sem dono e preta (o popup de um waystone, em 18/12/2026). Ao terminar de abrir, o motor confere se
 //!   ainda é dono dela (`Stage::opened`) e, se não é, fecha;
+//! - **a janela sem nada a mostrar**, no Windows, fica encoberta ([`veil`]). Com o DirectX 12 (o padrão do Guia lá desde
+//!   10/12/2026) a janela do iced não tem transparência: o que o desenho deixa vazio sai preto. O popup escondido até
+//!   assentar e a prévia do anúncio sem linha sob o mouse seriam um retângulo preto por cima do jogo (a prévia, em
+//!   21/12/2026). Eles nascem encobertos, e o motor descobre cada um quando chega a medida do conteúdo já desenhado
+//!   (`Stage::curtain`), e encobre de novo quando ele volta a não ter o que mostrar. Fora do Windows nada disso
+//!   acontece: lá quem desenha não é o DirectX 12;
 //! - **o arrasto** do HUD e dos widgets, no Windows, não vem pela janela ([`POLL_DRAG`]): ela só recebe o mouse enquanto
 //!   ele está em cima dela, porque o Windows só deixa a janela da frente (o jogo) prender o mouse. Durante o arrasto o
 //!   motor pergunta ao sistema onde o mouse está e se o botão continua apertado ([`held`]), e o overlay vai junto, como
@@ -38,15 +44,42 @@ use super::stage::{scale, subscription, update, view, Message, Stage, Step, NAME
 use super::Engine;
 use crate::theme as tk;
 
-/// Os passos, na ordem em que foram pedidos. `place` diz, de cada janela, onde ela está e o zoom dela.
-pub(super) fn perform(steps: Vec<Step>, place: impl Fn(window::Id) -> (Option<Rect>, f32)) -> Task<Message> {
+/// O que um passo precisa saber da janela dele.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Place {
+    /// Onde ela está agora, já com o passo. `None`: o motor não é mais dono dela.
+    pub rect: Option<Rect>,
+    pub zoom: f32,
+    /// Ela nasce encoberta ([`veil`]): é das que abrem sem nada a mostrar (um popup, a prévia do anúncio).
+    pub veiled: bool,
+}
+
+/// Os passos, na ordem em que foram pedidos. `place` diz, de cada janela, onde ela está, o zoom dela e se nasce
+/// encoberta.
+pub(super) fn perform(steps: Vec<Step>, place: impl Fn(window::Id) -> Place) -> Task<Message> {
     steps
         .into_iter()
         .map(|step| {
-            let (rect, zoom) = step_id(&step).map_or((None, 1.0), &place);
-            task(step, rect, zoom)
+            let place = step_id(&step).map_or(Place { rect: None, zoom: 1.0, veiled: false }, &place);
+            task(step, place)
         })
         .fold(Task::none(), Task::chain)
+}
+
+/// Encobre ou descobre uma janela que já nasceu. Só no Windows: lá, com o DirectX 12, a janela do iced não tem
+/// transparência, e a que não desenha nada (o popup escondido até assentar, a prévia do anúncio sem linha sob o mouse)
+/// é um retângulo preto por cima do jogo (a prévia, em 21/12/2026). Encoberta, ela continua medindo e desenhando, e só
+/// não aparece. Nos outros sistemas quem desenha não é o DirectX 12, e isto não faz nada.
+pub(super) fn veil(id: window::Id, veiled: bool) -> Task<Message> {
+    #[cfg(target_os = "windows")]
+    {
+        native::veil(id, veiled)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (id, veiled);
+        Task::none()
+    }
 }
 
 const fn step_id(step: &Step) -> Option<window::Id> {
@@ -61,8 +94,9 @@ const fn step_id(step: &Step) -> Option<window::Id> {
     }
 }
 
-/// Um passo, para a janela que está em `rect` (o lugar de agora, já com o passo) e tem zoom `zoom`.
-fn task(step: Step, rect: Option<Rect>, zoom: f32) -> Task<Message> {
+/// Um passo, para a janela que está em `place.rect` (o lugar de agora, já com o passo) e tem zoom `place.zoom`.
+fn task(step: Step, place: Place) -> Task<Message> {
+    let Place { rect, zoom, veiled } = place;
     match step {
         Step::Anchor { .. } => Task::none(),
         Step::Open { id, size, keyboard, .. } => {
@@ -70,12 +104,14 @@ fn task(step: Step, rect: Option<Rect>, zoom: f32) -> Task<Message> {
             // No fim o motor fica sabendo que ela abriu: se o fechar veio antes, o iced o esqueceu (`Stage::opened`).
             let opened = Task::done(Message::Opened(id));
             // No Windows: vai ao lugar ainda escondida, e aparece sem tirar o foco do jogo, com o clique atravessando.
-            // O menu também: o `gain_focus` de lá manda um Alt ao jogo antes de trazer a janela para a frente.
+            // O menu também: o `gain_focus` de lá manda um Alt ao jogo antes de trazer a janela para a frente. A que
+            // abre sem nada a mostrar aparece encoberta, até o motor mandar descobrir ([`veil`]).
             #[cfg(target_os = "windows")]
-            return open.chain(native::place(id, rect)).chain(native::show_quietly(id)).chain(opened);
-            // Até a primeira medida nada aqui recebe clique.
+            return open.chain(native::place(id, rect)).chain(native::show_quietly(id, veiled)).chain(opened);
+            // Até a primeira medida nada aqui recebe clique. Nada nasce encoberto: aqui não é o DirectX 12 que desenha.
             #[cfg(not(target_os = "windows"))]
             {
+                let _ = veiled;
                 let through = click_through(id, true);
                 let focus = if keyboard { window::gain_focus(id) } else { Task::none() };
                 open.chain(through).chain(focus).chain(opened)
@@ -170,10 +206,16 @@ mod native {
         .discard()
     }
 
-    /// Mostra sem tirar o foco do jogo, com o clique atravessando até a primeira medida.
-    pub(super) fn show_quietly(id: window::Id) -> Task<Message> {
-        on_window(id, |janela| {
-            gde_win32::window::show_overlay(janela);
+    /// Mostra sem tirar o foco do jogo, com o clique atravessando até a primeira medida. `veiled`: encoberta.
+    pub(super) fn show_quietly(id: window::Id, veiled: bool) -> Task<Message> {
+        on_window(id, move |janela| {
+            gde_win32::window::show_overlay(janela, veiled);
+        })
+    }
+
+    pub(super) fn veil(id: window::Id, veiled: bool) -> Task<Message> {
+        on_window(id, move |janela| {
+            gde_win32::window::set_veiled(janela, veiled);
         })
     }
 

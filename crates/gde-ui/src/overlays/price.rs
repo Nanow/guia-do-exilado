@@ -2184,7 +2184,7 @@ pub(super) mod window {
         const JANELA: Rect = Rect { x: 1200, y: 6, width: 518, height: 900 };
 
         fn medida(key: u64, height: f32, window: f32) -> Report {
-            Report { height, window, key, hits: Vec::new() }
+            Report { height, window, key, hits: Vec::new(), hidden: false }
         }
 
         /// Uma superfície só, do primeiro olho até a janela de preço fechar: trocar de linha não cria outra.

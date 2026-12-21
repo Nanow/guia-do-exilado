@@ -378,6 +378,7 @@ mod testes {
             window: height,
             key: 0,
             hits: vec![iced::Rectangle { x: 10.0, y: 5.0, width: 20.0, height: 20.0 }],
+            hidden: false,
         }
     }
 

@@ -43,6 +43,9 @@ pub struct Report {
     pub key: u64,
     /// As partes que recebem clique, com a origem no canto de cima da janela.
     pub hits: Vec<Rectangle>,
+    /// O conteúdo foi medido sem ser desenhado ([`Measure::hidden`]). A primeira medida sem isto sai junto com o desenho
+    /// do conteúdo: é ela que diz que a janela já tem o que mostrar (`Stage::curtain`).
+    pub hidden: bool,
 }
 
 impl Report {
@@ -189,6 +192,7 @@ impl<M> Measure<'_, M> {
             window: layout.bounds().height,
             key: self.key,
             hits: hits.0,
+            hidden: self.hidden,
         })
     }
 }
@@ -339,6 +343,7 @@ mod testes {
             window: 257.0,
             key: 0,
             hits: vec![Rectangle { x: 1.2, y: 2.0, width: 10.1, height: 5.0 }],
+            hidden: false,
         };
         // 1,2 × 1,6 = 1,92 → 1; (1,2 + 10,1) × 1,6 = 18,08 → 19.
         assert_eq!(report.regions(1.6), vec![(1, 3, 18, 9)]);

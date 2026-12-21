@@ -16,6 +16,14 @@ O que o app em Rust não faz, ou faz pela metade, e por quê. O que ainda precis
   `debug.log` e abre os overlays como janelas comuns sempre por cima, pelo X11 (o XWayland, onde o jogo também roda). Sem a
   região de clique: com um botão à vista, a janela inteira recebe o clique. **Nunca foi testado no GNOME**; sem X11, não
   há overlays.
+- **Overlays sem transparência no Windows.** Desde a 0.9.9 o Guia desenha lá só pelo DirectX 12
+  ([OTIMIZACAO.md](OTIMIZACAO.md), a rodada do Windows), e o iced 0.14 abre a janela do DirectX 12 de um jeito que não
+  aceita transparência (o `wgpu` tem o outro jeito, pelo DirectComposition, mas o iced não deixa escolher). O que o
+  desenho deixa vazio sai preto: os cantos arredondados ganham um cantinho preto no lugar do recorte, e o fundo levemente
+  translúcido da janela de preço fica sólido. A janela que não desenha nada (um popup à espera do tamanho, a prévia do
+  anúncio sem o mouse num olho) seria um retângulo preto, e por isso fica encoberta até ter o que mostrar
+  (`overlays/windowed.rs`). Medido em 21/12/2026, numa NVIDIA: com `WGPU_BACKEND=vulkan` a transparência volta, ao custo
+  da memória que o DirectX 12 economizou (~35 MB no processo dos overlays).
 - **Sem bandeja no GNOME sem extensão** (AppIndicator). Sem bandeja, a janela abre à vista em vez de escondida, e o motivo
   vai para o `debug.log`.
 - **Sem XWayland, o app não sabe qual janela está na frente** e assume o jogo em foco (como o app no Windows fazia quando a

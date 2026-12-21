@@ -492,6 +492,8 @@ pub(super) struct Stage {
     tip_wanted: Option<usize>,
     /// Os widgets de alarme e de nota.
     widgets: Widgets,
+    /// As janelas que nascem encobertas (os popups e a prévia do anúncio) e já estão à mostra: ver [`Stage::curtain`].
+    unveiled: Vec<window::Id>,
 }
 
 impl Stage {
@@ -533,6 +535,58 @@ impl Stage {
             .or_else(|| self.tip.at(id).map(|shown| shown.rect))
             .or_else(|| self.widgets.at(id).map(|(_, shown)| shown.rect))
     }
+
+    /// O item da linha que a prévia do anúncio mostra agora. `None`: sem linha sob o mouse, ou a linha não tem prévia.
+    fn tip_item(&self) -> Option<&gde_core::price::tip::TipItem> {
+        let row = self.tip.shown.as_ref()?.row?;
+        self.price.shown.as_ref()?.frame.view.result.rows.get(row)?.tip.as_ref()
+    }
+
+    /// A janela `id` está sem nada a mostrar? É o popup (de item, de menu, de preço) escondido até assentar, e a prévia
+    /// do anúncio sem linha sob o mouse ou ainda medindo a linha nova. `None`: a janela não é das que se escondem (o
+    /// HUD e os widgets desenham desde o primeiro quadro) ou o motor não é mais dono dela.
+    ///
+    /// É a mesma conta do [`view`]: o que aqui é "sem nada a mostrar", lá não desenha.
+    fn blank(&self, id: window::Id) -> Option<bool> {
+        let popup = self
+            .item
+            .at(id)
+            .map(|shown| shown.settled)
+            .or_else(|| self.menu.at(id).map(|shown| shown.settled))
+            .or_else(|| self.price.at(id).map(|shown| shown.settled));
+        let tip = || self.tip.at(id).map(|shown| shown.settled && self.tip_item().is_some());
+        popup.or_else(tip).map(|shows| !shows)
+    }
+
+    /// A cortina da janela comum no Windows: o que encobrir e o que descobrir depois de uma mensagem, como
+    /// `(janela, encobrir?)`. Quem traduz é o [`windowed::veil`](super::windowed::veil).
+    ///
+    /// Lá a janela não tem transparência (`overlays/windowed.rs`), e a que não desenha nada é um retângulo preto por
+    /// cima do jogo. Por isso toda janela que pode ficar sem nada a mostrar ([`Stage::blank`]) nasce encoberta, e:
+    ///
+    /// - é **descoberta** quando chega dela a medida de um conteúdo já desenhado (`drawn`): a medida sai junto com o
+    ///   desenho, então a janela aparece com o conteúdo pronto, e nunca antes de nascer (o iced esqueceria o pedido);
+    /// - é **encoberta** de novo quando volta a não ter o que mostrar: outro item no mesmo popup, o mouse fora do olho.
+    ///
+    /// A janela que fechou só sai da lista: não há mais o que encobrir.
+    fn curtain(&mut self, drawn: Option<window::Id>) -> Vec<(window::Id, bool)> {
+        let mut changes = Vec::new();
+        let mut unveiled = std::mem::take(&mut self.unveiled);
+        unveiled.retain(|&id| match self.blank(id) {
+            Some(false) => true,
+            Some(true) => {
+                changes.push((id, true));
+                false
+            }
+            None => false,
+        });
+        if let Some(id) = drawn.filter(|id| self.blank(*id) == Some(false) && !unveiled.contains(id)) {
+            unveiled.push(id);
+            changes.push((id, false));
+        }
+        self.unveiled = unveiled;
+        changes
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -573,12 +627,17 @@ pub(super) enum Message {
 }
 
 /// Os passos, na ordem em que foram pedidos, pelo caminho em uso. A janela comum precisa, de cada janela, do lugar
-/// na tela e do zoom (o iced multiplica por ele o tamanho que recebe).
+/// na tela, do zoom (o iced multiplica por ele o tamanho que recebe) e de saber se ela nasce encoberta
+/// ([`Stage::curtain`]).
 fn perform(stage: &Stage, steps: Vec<Step>) -> Task<Message> {
     match stage.engine {
         #[cfg(target_os = "linux")]
         Engine::Layer => super::layer::perform(steps),
-        _ => super::windowed::perform(steps, |id| (stage.rect(id), scale(stage, id))),
+        _ => super::windowed::perform(steps, |id| super::windowed::Place {
+            rect: stage.rect(id),
+            zoom: scale(stage, id),
+            veiled: stage.blank(id).is_some(),
+        }),
     }
 }
 
@@ -759,6 +818,17 @@ impl Stage {
 }
 
 pub(super) fn update(stage: &mut Stage, message: Message) -> Task<Message> {
+    // A medida de um conteúdo já desenhado: a janela dela acabou de pôr na tela o que tem a mostrar.
+    let drawn = match &message {
+        Message::Measured(id, report) if !report.hidden => Some(*id),
+        _ => None,
+    };
+    let task = react(stage, message);
+    stage.curtain(drawn).into_iter().map(|(id, veiled)| super::windowed::veil(id, veiled)).fold(task, Task::chain)
+}
+
+/// O que cada mensagem faz. A cortina da janela comum vem depois, no [`update`].
+fn react(stage: &mut Stage, message: Message) -> Task<Message> {
     let (kind, steps) = match message {
         Message::Request(Request::Quit) => return iced::exit(),
         Message::Request(Request::Ping(number)) => {
@@ -1016,9 +1086,7 @@ pub(super) fn view(stage: &Stage, id: window::Id) -> Element<'_, Message> {
             .into();
     }
     if let Some(shown) = stage.tip.at(id) {
-        let Some(price) = &stage.price.shown else { return Space::new().into() };
-        let item = shown.row.and_then(|row| price.frame.view.result.rows.get(row)).and_then(|row| row.tip.as_ref());
-        let Some(item) = item else { return Space::new().into() };
+        let (Some(price), Some(item)) = (&stage.price.shown, stage.tip_item()) else { return Space::new().into() };
         let theme = theme_for(shown.rect, price.frame.zoom());
         return measure::measure(price::tip(theme, item), move |report| Message::Measured(id, report))
             .hidden(!shown.settled)
@@ -1190,6 +1258,7 @@ mod testes {
             window: height,
             key: 0,
             hits: vec![iced::Rectangle { x: 10.0, y: 5.0, width: 20.0, height: 20.0 }],
+            hidden: false,
         }
     }
 
@@ -1830,5 +1899,114 @@ mod testes {
         let olho = iced::Rectangle::new(iced::Point::new(0.0, 100.0), iced::Size::new(16.0, 20.0));
         let _ = update(&mut stage, Message::TipAt(3, Some(olho)));
         assert!((stage.price_pointer - 110.0).abs() < f32::EPSILON, "{}", stage.price_pointer);
+    }
+
+    /// A cortina da janela comum no Windows, onde a janela sem nada a mostrar seria um retângulo preto: o popup nasce
+    /// encoberto, só aparece com a medida do conteúdo já desenhado, e outro item na mesma janela o encobre de novo.
+    #[test]
+    fn o_popup_nasce_encoberto_e_aparece_com_o_conteudo_desenhado() {
+        let mut stage = Stage::default();
+        stage.hud.update(Some(quadro()));
+        let hud = stage.hud.shown.as_ref().unwrap().id;
+        assert_eq!(stage.blank(hud), None, "o HUD desenha desde o primeiro quadro: não nasce encoberto");
+
+        stage.item.update(Some(popup()));
+        let id = stage.item.shown.as_ref().unwrap().id;
+        assert_eq!(stage.blank(id), Some(true), "escondido até assentar");
+        assert!(stage.curtain(Some(id)).is_empty(), "o desenho que chegou era de antes: continua encoberto");
+        stage.item.measured(id, &Report { key: 1, ..medida(150.0) });
+        assert_eq!(stage.blank(id), Some(false));
+        assert!(stage.curtain(None).is_empty(), "assentou, mas o conteúdo ainda não foi desenhado");
+        assert_eq!(stage.curtain(Some(id)), vec![(id, false)], "desenhou: descobre");
+        assert!(stage.curtain(Some(id)).is_empty(), "uma vez só");
+
+        // Outro item na mesma janela: escondido de novo até a medida nova.
+        stage.item.update(Some(ItemFrame { serial: 2, ..popup() }));
+        assert_eq!(stage.item.shown.as_ref().unwrap().id, id, "a mesma janela");
+        assert_eq!(stage.curtain(None), vec![(id, true)], "sem nada a mostrar: encobre");
+        assert!(stage.curtain(None).is_empty());
+        stage.item.measured(id, &Report { key: 2, ..medida(150.0) });
+        assert_eq!(stage.curtain(Some(id)), vec![(id, false)]);
+
+        // Fechou: não há mais o que encobrir, e a lista não guarda a janela.
+        stage.item.update(None);
+        assert!(stage.curtain(None).is_empty());
+        assert!(stage.unveiled.is_empty());
+    }
+
+    /// Quem move a cortina é o `update`: a medida do conteúdo escondido não descobre a janela, a do desenhado descobre.
+    #[test]
+    fn a_medida_do_conteudo_desenhado_descobre_a_janela() {
+        let mut stage = Stage::default();
+        let _ = update(&mut stage, Message::Request(Request::Item(Some(Box::new(popup())))));
+        let id = stage.item.shown.as_ref().unwrap().id;
+        let _ = update(&mut stage, Message::Measured(id, Report { key: 1, hidden: true, ..medida(150.0) }));
+        assert!(stage.item.shown.as_ref().unwrap().settled, "a medida assentou a janela");
+        assert!(stage.unveiled.is_empty(), "mas veio sem desenho: continua encoberta");
+        let _ = update(&mut stage, Message::Measured(id, Report { key: 1, ..medida(150.0) }));
+        assert_eq!(stage.unveiled, vec![id]);
+        let _ = update(&mut stage, Message::Request(Request::Item(None)));
+        assert!(stage.unveiled.is_empty());
+    }
+
+    /// A prévia do anúncio da janela de preço fica de pé enquanto a janela de preço estiver à vista. Sem linha sob o
+    /// mouse ela não desenha nada: no Windows era um retângulo preto ao lado da janela (21/12/2026). Fica encoberta até
+    /// desenhar o item, e de novo quando o mouse sai do olho.
+    #[test]
+    fn a_previa_sem_linha_sob_o_mouse_fica_encoberta() {
+        let item = gde_core::price::tip::TipItem {
+            icon: String::new(),
+            title: vec!["Pain Guardian".into()],
+            rarity: Default::default(),
+            sections: Vec::new(),
+        };
+        let linha = price::RowView {
+            price: "40".into(),
+            currency: "Exalted Orb".into(),
+            icon: None,
+            presence: Default::default(),
+            instant: false,
+            count: 1,
+            level: None,
+            quality: None,
+            dps: None,
+            ilvl: None,
+            corrupted: false,
+            seller: None,
+            ago: String::new(),
+            tip: Some(item),
+        };
+        let mut frame = crate::overlays::price::testes::quadro();
+        frame.view.result.rows = vec![linha];
+        let mut stage = Stage::default();
+        let _ = update(&mut stage, Message::Request(Request::Price(Some(Box::new(frame)))));
+
+        // O mouse entrou no olho da linha: a prévia abre, ainda sem tamanho.
+        let olho = iced::Rectangle::new(iced::Point::new(0.0, 100.0), iced::Size::new(16.0, 20.0));
+        stage.tip_wanted = Some(0);
+        let _ = update(&mut stage, Message::TipAt(0, Some(olho)));
+        let id = stage.tip.shown.as_ref().expect("a prévia abriu").id;
+        assert_eq!(stage.blank(id), Some(true), "medindo: nasce encoberta");
+        let key = stage.tip.shown.as_ref().unwrap().key();
+        let medida = |hidden: bool| Report { height: 200.0, window: 200.0, key, hits: Vec::new(), hidden };
+        let _ = update(&mut stage, Message::Measured(id, medida(true)));
+        assert_eq!(stage.blank(id), Some(false), "assentou");
+        assert!(stage.unveiled.is_empty(), "o item ainda não foi desenhado");
+        let _ = update(&mut stage, Message::Measured(id, medida(false)));
+        assert_eq!(stage.unveiled, vec![id], "desenhou o item: aparece");
+
+        // O mouse saiu do olho: a janela fica, vazia, e some da tela.
+        let _ = update(&mut stage, Message::Price(price::Message::Tip(None)));
+        assert_eq!(stage.tip.shown.as_ref().map(|shown| shown.id), Some(id), "a mesma janela, de pé");
+        assert_eq!(stage.blank(id), Some(true));
+        assert!(stage.unveiled.is_empty(), "sem linha: encoberta");
+
+        // Voltou ao olho: mede de novo e só então reaparece.
+        stage.tip_wanted = Some(0);
+        let _ = update(&mut stage, Message::TipAt(0, Some(olho)));
+        assert!(stage.unveiled.is_empty());
+        let _ = update(&mut stage, Message::Measured(id, medida(true)));
+        let _ = update(&mut stage, Message::Measured(id, medida(false)));
+        assert_eq!(stage.unveiled, vec![id]);
     }
 }

@@ -81,8 +81,9 @@ não vale no menu: só o mouse.
     também o marca como "a confirmar". No HUD cabem dois opcionais por passo: o terceiro só aparece na aba Campanha.
     Os Seven Pillars e o único grátis do Elder Madox, que ficavam nos Interlúdios, não foram achados e saíram da lista
     de bônus.
-  - **O peso de 799 dos 6.922 tiers do Craft é estimado:** o PoE2DB ainda lista os modificadores novos da 1.0 (e as
-    classes novas inteiras: espadas, adagas, armadilhas) só com o "pode sair", sem o peso. O importador herda o peso do
+  - **O peso de 642 dos 6.922 tiers do Craft é estimado** (eram 799 até 21/12/2026, quando o PoE2DB publicou o peso
+    dos 157 das adagas): o PoE2DB ainda lista os modificadores novos da 1.0 (e duas
+    classes novas inteiras: espadas e armadilhas) só com o "pode sair", sem o peso. O importador herda o peso do
     modificador que foi trocado ou do mesmo modificador em outra classe, e a chance que a Bancada e o Planejador mostram
     para eles é aproximada; a tela ainda não avisa quais são ([funcionalidades/craft.md](funcionalidades/craft.md),
     "O peso provisório").
@@ -90,7 +91,8 @@ não vale no menu: só o mouse.
     1.0. Em 14/12/2026 o PoE2DB já tinha a calculadora de Tower Shields e de Targes, mas incompleta: a mesma lista nas
     duas classes, sem os modificadores de armadura e de atributo e sem peso. A de Crest Shields estava vazia. Por isso
     só as bases foram trocadas (`craft --so-bases`); os modificadores entram com `cargo run -p gde-importar -- craft
-    Tower_Shields Targes Crest_Shields` quando a calculadora estiver inteira.
+    Tower_Shields Targes Crest_Shields` quando a calculadora estiver inteira. Em 21/12/2026 a de Crest Shields já
+    existia, e as três continuavam incompletas do mesmo jeito (16 famílias de modificador, contra 20 a 22 no app).
   - **A lista de modificadores da regex de vendedor** (`assets/data/modificadores.tsv`) tem os modificadores novos da
     1.0 desde 16/12/2026 (27 linhas, das páginas de Craft do PoE2DB), com opção no gerador. Alguns que saíram do jogo
     continuam nela (a duração do atordoamento, o dano de armadilha, o dano de um elemento só na varinha, no cajado e
@@ -105,8 +107,9 @@ não vale no menu: só o mouse.
   - **As runas** (`augments.json`) são as da 1.0 desde 14/12/2026, do Exiled Exchange 2 1.0.101. Seis "Legacy of"
     (Elevore, Gatecrasher, Redbeak, Rondel de Ezo, The Fallen Formation e Wulfsbane) vêm de lá sem o filtro do site de
     trade e não aparecem no editor de runas da checagem de preço. As de Keeper of the Arc, Shiversting e Winter's Bite
-    ganharam o filtro no importador em 16/12/2026. Os valores não foram conferidos dentro do jogo.
-  - **13 itens da 1.0 ainda não têm figura** na janela de preço, porque o PoE2DB não a tinha em 16/12/2026: Blessed
+    ganharam o filtro no importador em 16/12/2026. O Exiled Exchange 2 1.0.104 (18/12/2026) não mudou nada nessa
+    lista. Os valores não foram conferidos dentro do jogo.
+  - **13 itens da 1.0 ainda não têm figura** na janela de preço, porque o PoE2DB não a tinha em 21/12/2026: Blessed
     Bonds, Caged Mammoth, Demigod's Virtue, Forbidden Gaze, Merit of Service, The Deepest Tower, The Road Warrior,
     Guiding Palm, The Dancing Dervish, Wylund's Stake, Forgotten By Time, a gema Unleash e um item que o
     site de trade lista como "INCOMPLETE".
@@ -122,12 +125,32 @@ não vale no menu: só o mouse.
   - **Os Bloodmarks e os Bloodvials aparecem em inglês** também com o jogo em português, por enquanto (decisão de
     14/12/2026). Desde 16/12/2026 a calculadora em português do PoE2DB traz a lista, e dá para importá-la se a decisão
     mudar; até lá o importador os mantém em inglês (`FONTES_EM_INGLES`, em `gde-importar/src/craft.rs`). As armadilhas
-    são a exceção: os Bloodmarks delas já estavam em português e ficaram assim. A habilidade que algumas bases concedem
+    são a exceção: os Bloodmarks delas já estavam em português e ficaram assim (desde 21/12/2026 o importador guarda
+    esse português ao reimportar a classe). A habilidade que algumas bases concedem
     ("Grants Skill: Parry") também aparece em inglês.
   - **Quatro mapas não têm o chefe escrito**: Outlands e The Monument (a página do PoE2DB não o diz), Inferno e Vaal
     Village (o PoE2DB os marca como não usados). Nos 17 que o Exile-UI não trazia, o nome é o do PoE2DB desde
     16/12/2026. Nos outros, o Exile-UI costuma dar o nome que o chefe tem na Campanha, que nem sempre é o que
     aparece no mapa.
+  - **Dez mapas que o jogo desligou continuam no registro com o nome de antes:** Abyss, Academy, Divine Heights,
+    Kingdom's Edge, Marooned, Overlook, Precipice, Suburb, Trail e Urban Park. A 1.0.0c do jogo (17/12/2026) ligou
+    nove mapas novos (Cabaret, Cloister, Domicile, Ghetto, Mausoleum, Mezzanine, Plaza, Septic e Wharf, no registro
+    desde 21/12/2026, com o chefe do PoE2DB) e apontou os outros para áreas que já existiam: no PoE2DB, a `MapAcademy`
+    agora aparece como Epitaph, a `MapDivineHeights` como Lofty Summit, a `MapMarooned` como Sandspit, a
+    `MapOverlook` como Vaal City, a `MapPrecipice` como Forge, a `MapSuburb` como Necropolis, a `MapTrail` como Creek
+    e a `MapUrbanPark` como Riverhold. O que o jogo grava no `Client.txt` nesses casos não foi visto, e trocar o nome
+    ou o chefe de um mapa que já aparece espera o mantenedor. Os três refúgios novos não entram: o Histórico não
+    conta refúgio.
+  - **O prêmio de duas missões ainda diz Crimson Copper.** A 1.0.0c renomeou Crimson Copper, Crimson Leather e Crimson
+    Silver para Sanguar Resin, Sanguar Thread e Sanguar Oil. Na Economia eles já aparecem com o nome e a figura novos
+    (vêm do poe.ninja); no `quests.json`, o prêmio continua com o nome de antes, porque trocar o que já aparece espera
+    o mantenedor (o `missoes` do `gde-importar` já traz o nome novo do PoE2DB). O site de trade em português ainda diz
+    Cobre Carmesim.
+  - **Dois textos do Craft em português seguem a página antiga do PoE2DB** (21/12/2026): os números da base
+    Runemastered Studded Boots (o inglês já tem os da 1.0.0c) e a penalidade de velocidade "aumentada" do modificador
+    profanado das espadas (em inglês, "reduced"). As 8 essências e as 5 ligas que as armadilhas ganharam também não
+    estão na página em português delas; como são as mesmas linhas das outras armas, o importador pôs o português que o
+    PoE2DB mostra na página dessas classes (`PortuguesDasOutras`, em `gde-importar/src/craft.rs`).
   - **O Flux** (uma resistência ao acaso, sem repetir) segue o texto do PoE2DB e as notas da 1.0.0, sem conferência no
     jogo.
 
@@ -135,15 +158,20 @@ não vale no menu: só o mouse.
 
 Como funciona: [funcionalidades/comparador.md](funcionalidades/comparador.md).
 
-- **Nunca foi usado dentro do jogo**, e foi testado só com o PoB2 **0.23.1**, **0.24.0**, **0.25.0** e **0.26.0** (a
-  0.25.0, a da 1.0 do jogo, pelo código-fonte dela e com uma build salva na 0.24.0; a 0.26.0, com o PoB2 instalado no
-  Windows e três builds, em 14/12/2026; com outra versão, o card avisa e pede para conferir o número no PoB2). Cada
+- **Nunca foi usado dentro do jogo**, e foi testado só com o PoB2 **0.23.1**, **0.24.0**, **0.25.0**, **0.26.0** e
+  **0.27.0** (a 0.25.0, a da 1.0 do jogo, pelo código-fonte dela e com uma build salva na 0.24.0; a 0.26.0, com o PoB2
+  instalado no Windows e três builds, em 14/12/2026; a 0.27.0, do mesmo jeito, em 21/12/2026, com uma build salva nela
+  e duas salvas na 0.26.0; com outra versão, o card avisa e pede para conferir o número no PoB2). Cada
   versão nova do PoB2 pode mudar o que o Guia usa por dentro: a 0.24.0 quebrou a comparação e a busca da 0.9.6.
 - **Depois de atualizar o PoB2, abra a build nele e salve de novo.** A faixa da build, no Comparar, mostra os números gravados no
   arquivo da build, que são os da versão em que ela foi salva; as comparações já saem pela conta da versão nova, e os
   dois podem diferir (com a 0.26.0, uma runa que dava 45 de vida passou a dar 60). A habilidade que a versão nova passou
   a montar sozinha (na 0.26.0, o Into the Shadows do Assassin e o ataque padrão das adagas) só entra na lista de
-  habilidades do Guia depois de a build ser salva de novo.
+  habilidades do Guia depois de a build ser salva de novo. A 0.27.0 fez o contrário: deixou de montar alguns desses
+  grupos (o Into the Shadows que vinha da árvore, o de alguns itens) e os tira ao abrir a build. Com a build salva
+  antes dela, as habilidades automáticas do fim da lista podem aparecer fora do lugar no Guia (repetidas, sem o DPS ou
+  com o conjunto de armas de outra) até a build ser salva de novo; as que o jogador montou ficam nos mesmos números.
+  Isso foi medido no motor, com duas builds salvas na 0.26.0, e não visto na janela.
 - **A busca de arma pede uma habilidade principal que use aquele conjunto de armas.** As contas do PoB2 são as da
   habilidade principal: se ela só usa o II, outra arma no I não muda nada, e o Guia avisa em vez de buscar. A comparação
   com o item copiado no jogo segue só no conjunto da habilidade principal, sem escolha.

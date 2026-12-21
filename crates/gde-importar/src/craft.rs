@@ -16,7 +16,8 @@
 //! (tier a tier: nível, peso, família, texto com faixas), as essências, os profanados, os soquetáveis e as outras
 //! fontes, e a lista de bases em HTML. A página em português (`/pt/Bows`) dá os textos traduzidos: as linhas são
 //! pareadas pela posição e conferidas pelo nível e pela família; a que não confere é procurada pela família, pelo lado,
-//! pelo nível e pelos números do texto (ver [`parear`]), e só a que não for achada fica sem português. As páginas
+//! pelo nível e pelos números do texto (ver [`parear`]), e só a que não for achada fica sem português (a essência e a
+//! liga ainda ganham o português que outra classe já tinha para a mesma linha: [`PortuguesDasOutras`]). As páginas
 //! ficam guardadas na pasta de `--cache` (sem ela, numa pasta temporária do sistema; nunca dentro do projeto) e há
 //! uma pausa de 1,5 s antes de cada pedido à rede. Fonte creditada no app e no NOTICE.md: PoE2DB (poe2db.tw). Os pesos
 //! são os do arquivo do jogo que o site publica.
@@ -355,11 +356,12 @@ pub fn importar(pastas: &Pastas, http: &Http, parametros: &[String]) -> Resultad
     }
     let cache = opcoes.cache.unwrap_or_else(|| std::env::temp_dir().join(CACHE_PADRAO));
     println!("páginas guardadas em {} (a que já está lá não é pedida de novo)", cache.display());
-    // Os pesos de antes são lidos agora, antes de qualquer arquivo ser trocado.
-    let de_antes = opcoes.pesos_de.clone().unwrap_or_else(|| {
-        pastas.ler(&format!("{PASTA}/index.json")).parent().map(Path::to_path_buf).unwrap_or_default()
-    });
-    let pesos = Pesos::ler(&de_antes);
+    // Os pesos e o português de antes são lidos agora, antes de qualquer arquivo ser trocado.
+    let pasta_de_antes = pastas.ler(&format!("{PASTA}/index.json")).parent().map(Path::to_path_buf).unwrap_or_default();
+    let de_antes = DeAntes {
+        pesos: Pesos::ler(opcoes.pesos_de.as_deref().unwrap_or(&pasta_de_antes)),
+        portugues: PortuguesDasOutras::ler(&pasta_de_antes),
+    };
     // Sempre na ordem da lista, como o índice.
     let pedida = |classe: &&Classe| opcoes.slugs.is_empty() || opcoes.slugs.iter().any(|slug| slug == classe.slug);
     let mut erros = 0;
@@ -367,7 +369,7 @@ pub fn importar(pastas: &Pastas, http: &Http, parametros: &[String]) -> Resultad
         let importada = if opcoes.so_bases {
             trocar_bases(classe, pastas, http, &cache, !opcoes.sem_imagens)
         } else {
-            importar_classe(classe, pastas, http, &cache, !opcoes.sem_imagens, &mut nomes, &pesos)
+            importar_classe(classe, pastas, http, &cache, !opcoes.sem_imagens, &mut nomes, &de_antes)
         };
         match importada {
             Ok(resumo) => println!("{resumo}"),
@@ -410,15 +412,17 @@ fn importar_classe(
     cache: &Path,
     com_figuras: bool,
     nomes: &mut NomesDasEtiquetas,
-    pesos: &Pesos,
+    de_todas: &DeAntes,
 ) -> Resultado<String> {
     let us = pagina(cache, http, "us", classe.slug)?;
     let pt = pagina(cache, http, "pt", classe.slug)?;
-    let mut montada = montar(classe, &us, &pt, nomes, pesos)?;
+    let mut montada = montar(classe, &us, &pt, nomes, &de_todas.pesos)?;
+    let de_outra_classe = de_todas.portugues.completar(&mut montada.dados);
     // O arquivo de antes (o da `--saida`, se já houver, ou o de `assets/`), lido antes de ser trocado.
     let de_antes = pastas.ler(&format!("{PASTA}/{}.json", classe.slug));
     let (sem_texto, sem_implicito) = if de_antes.exists() {
         let antes = ler_json(&de_antes)?;
+        portugues_de_antes_nas_fontes_em_ingles(&mut montada.dados.sources, &antes);
         (textos_de_antes(&mut montada.dados, &antes), implicitos_de_antes(&mut montada.dados.bases, &antes))
     } else {
         (0, 0)
@@ -437,7 +441,94 @@ fn importar_classe(
     if sem_implicito > 0 {
         resumo.push_str(&format!("\n  {}", aviso_dos_implicitos(sem_implicito)));
     }
+    if de_outra_classe > 0 {
+        resumo.push_str(&format!(
+            "\n  essências e ligas sem português na página, com o texto que outra classe já tinha: {de_outra_classe}"
+        ));
+    }
     Ok(resumo)
+}
+
+/// O que se lê dos arquivos de antes, de todas as classes, antes de qualquer um ser trocado.
+struct DeAntes {
+    pesos: Pesos,
+    portugues: PortuguesDasOutras,
+}
+
+/// O português que **outra classe** já tem para a mesma essência ou liga: o texto, pela linha de mesmo id e mesmo
+/// inglês, e o nome do material, pelo nome em inglês.
+///
+/// Visto em 21/12/2026: a 1.0.0c do jogo passou a aceitar nas armadilhas 8 essências e 5 ligas que outras armas já
+/// tinham. A página em inglês das armadilhas ganhou as 13 linhas, e a página em português ainda não. São os mesmos
+/// modificadores (o mesmo id, o mesmo texto em inglês), e o PoE2DB já os mostra em português na página das outras
+/// classes: é esse texto que entra, em vez de a linha ficar em inglês até a página mudar.
+#[derive(Debug, Default)]
+struct PortuguesDasOutras {
+    /// Por id e texto em inglês da linha.
+    textos: BTreeMap<(String, String), String>,
+    /// Por nome em inglês da essência ou da liga.
+    nomes: BTreeMap<String, String>,
+}
+
+impl PortuguesDasOutras {
+    /// Dos arquivos de classe de uma pasta, na ordem dos nomes. O que não abre fica de fora.
+    fn ler(pasta: &Path) -> Self {
+        let mut das_outras = Self::default();
+        let mut caminhos: Vec<PathBuf> = fs::read_dir(pasta)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entrada| entrada.path())
+            .filter(|caminho| caminho.extension().is_some_and(|extensao| extensao == "json"))
+            .filter(|caminho| caminho.file_stem().is_some_and(|nome| nome != "index"))
+            .collect();
+        caminhos.sort();
+        for caminho in caminhos {
+            if let Ok(arquivo) = ler_json(&caminho) {
+                das_outras.guardar(&arquivo);
+            }
+        }
+        das_outras
+    }
+
+    /// Guarda o que um arquivo de classe tem em português de verdade (não vazio e diferente do inglês). Vale o primeiro.
+    fn guardar(&mut self, arquivo: &Value) {
+        let linhas = ["essences", "alloys"].into_iter().filter_map(|lista| arquivo[lista].as_array()).flatten();
+        for linha in linhas {
+            let traduzido = |en: &str, pt: &Value| pt.as_str().filter(|pt| !pt.is_empty() && *pt != en).map(str::to_owned);
+            if let (Some(id), Some(en)) = (linha["id"].as_str(), linha["en"].as_str()) {
+                if let Some(pt) = traduzido(en, &linha["pt"]) {
+                    self.textos.entry((id.to_owned(), en.to_owned())).or_insert(pt);
+                }
+            }
+            if let Some(en) = linha["essence"]["en"].as_str() {
+                if let Some(pt) = traduzido(en, &linha["essence"]["pt"]) {
+                    self.nomes.entry(en.to_owned()).or_insert(pt);
+                }
+            }
+        }
+    }
+
+    /// Põe o português na essência e na liga que a classe trouxe sem ele; devolve quantas linhas ganharam o texto.
+    fn completar(&self, dados: &mut DadosDaClasse) -> usize {
+        let mut quantas = 0;
+        for linha in dados.essences.iter_mut().chain(&mut dados.alloys) {
+            if linha.pt.is_empty() {
+                if let Some(pt) = self.textos.get(&(linha.id.clone(), linha.en.clone())) {
+                    linha.pt.clone_from(pt);
+                    quantas += 1;
+                }
+            }
+            if let Some(nome) = linha.essencia.as_mut().map(|essencia| &mut essencia.essence) {
+                if nome.pt.is_empty() || nome.pt == nome.en {
+                    if let Some(pt) = self.nomes.get(&nome.en) {
+                        nome.pt.clone_from(pt);
+                    }
+                }
+            }
+        }
+        quantas
+    }
 }
 
 fn aviso_dos_implicitos(quantas: usize) -> String {
@@ -527,6 +618,48 @@ fn textos_de_antes(dados: &mut DadosDaClasse, antes: &Value) -> usize {
     for linha in linhas.filter(|linha| linha.en.is_empty()) {
         if let Some(texto) = de_antes.get(linha.id.as_str()) {
             linha.en = (*texto).to_owned();
+            quantas += 1;
+        }
+    }
+    quantas
+}
+
+/// A fonte de [`FONTES_EM_INGLES`] que o arquivo de antes já tinha em português continua como estava: o título, e o
+/// texto e o nome de cada linha que tem o mesmo id e o mesmo inglês. Devolve quantas linhas ficaram com o de antes.
+///
+/// É o caso das armadilhas: os Bloodmarks delas entraram em português antes de o mantenedor pedir os Bloodmarks em
+/// inglês (14/12/2026), e ficaram assim. Reimportar a classe (em 21/12/2026, pelas essências novas) não pode trocar
+/// isso sozinho: passar tudo para uma língua só é decisão de quem mantém o app.
+fn portugues_de_antes_nas_fontes_em_ingles(fontes: &mut [Fonte], antes: &Value) -> usize {
+    let em_ingles = |id: &str| FONTES.iter().any(|(chave, da_fonte)| *da_fonte == id && FONTES_EM_INGLES.contains(chave));
+    let mut quantas = 0;
+    for fonte in fontes.iter_mut().filter(|fonte| em_ingles(fonte.id)) {
+        let outras = antes["sources"].as_array().into_iter().flatten();
+        let Some(de_antes) = outras.into_iter().find(|outra| outra["id"].as_str() == Some(fonte.id)) else {
+            continue;
+        };
+        if let (Some(ingles), Some(portugues)) = (de_antes["title"]["en"].as_str(), de_antes["title"]["pt"].as_str()) {
+            if ingles == fonte.title.en && portugues != ingles && !portugues.is_empty() {
+                fonte.title.pt = portugues.to_owned();
+            }
+        }
+        for linha in &mut fonte.rows {
+            let mesma = |outra: &&Value| {
+                outra["id"].as_str() == Some(linha.id.as_str()) && outra["en"].as_str() == Some(linha.en.as_str())
+            };
+            let Some(outra) = de_antes["rows"].as_array().into_iter().flatten().find(mesma) else {
+                continue;
+            };
+            let Some(portugues) = outra["pt"].as_str().filter(|portugues| !portugues.is_empty() && *portugues != linha.en)
+            else {
+                continue;
+            };
+            linha.pt = portugues.to_owned();
+            if let (Some(nome), Some(traduzido)) = (linha.name.as_mut(), outra["name"].get("pt")) {
+                if outra["name"].get("en") == Some(&nome.en) && !traduzido.is_null() {
+                    nome.pt = traduzido.clone();
+                }
+            }
             quantas += 1;
         }
     }
@@ -690,7 +823,27 @@ fn texto(html: &str) -> String {
         "#39" => "'",
         _ => " ",
     });
-    ESPACOS.replace_all(&saida, " ").trim().to_owned()
+    faixas_em_ordem(ESPACOS.replace_all(&saida, " ").trim())
+}
+
+/// A faixa com o menor número primeiro: `(20—12)% reduced` vira `(12—20)% reduced`.
+///
+/// Em 21/12/2026 a página em inglês do PoE2DB passou a escrever do maior para o menor a faixa de 266 linhas (as de
+/// "reduced", que o jogo guarda com o sinal trocado); a página em português e os arquivos do app continuaram do menor
+/// para o maior. Sem isto, reimportar uma classe trocava o texto dessas linhas sem nada ter mudado no jogo.
+fn faixas_em_ordem(texto: &str) -> String {
+    static FAIXA: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\((-?\d+(?:\.\d+)?)—(-?\d+(?:\.\d+)?)\)").expect("padrão fixo"));
+    FAIXA
+        .replace_all(texto, |achado: &Captures| {
+            let numero = |i: usize| achado[i].parse::<f64>().unwrap_or(0.0);
+            if numero(1) > numero(2) {
+                format!("({}—{})", &achado[2], &achado[1])
+            } else {
+                achado[0].to_owned()
+            }
+        })
+        .into_owned()
 }
 
 /// O texto de um valor do `ModsView`: o que não veio é texto vazio.
@@ -1331,6 +1484,25 @@ mod testes {
         assert_eq!(texto_de(Some(&json!("<i>x</i>"))), "x");
     }
 
+    /// O PoE2DB em inglês passou a escrever a faixa de "reduced" do maior para o menor (21/12/2026): no arquivo ela
+    /// continua do menor para o maior, como na página em português e como já estava.
+    #[test]
+    fn a_faixa_sai_com_o_menor_numero_primeiro() {
+        let invertida = r#"<span class='mod-value'>(20<span class="ndash">—</span>12)</span>% reduced Slowing Potency of Debuffs on You"#;
+        assert_eq!(texto(invertida), "(12—20)% reduced Slowing Potency of Debuffs on You");
+        assert_eq!(texto("(24—26)% increased Movement Speed\n(15—10)% reduced"), "(24—26)% increased Movement Speed\n(10—15)% reduced");
+        assert_eq!(texto("Curse Skills have (30—-50)% reduced Skill Effect Duration"), "Curse Skills have (-50—30)% reduced Skill Effect Duration");
+        // A que já está em ordem, a negativa e a de casas decimais ficam como vieram.
+        for em_ordem in ["+(5—8) to Dexterity", "(-25—-15)% to all Elemental Resistances", "(0.5—1.25) Life Regeneration per second"] {
+            assert_eq!(texto(em_ordem), em_ordem);
+        }
+        assert_eq!(texto("(1.25—0.5) Life Regeneration per second"), "(0.5—1.25) Life Regeneration per second");
+        // Os números do pareamento saem na mesma ordem nas duas línguas.
+        let ingles = json!({"str": "(20—12)% reduced"});
+        let portugues = json!({"str": "Redução de (12—20)%"});
+        assert_eq!(numeros_do_texto(&ingles), numeros_do_texto(&portugues));
+    }
+
     #[test]
     fn o_nome_sai_de_dentro_do_link() {
         let essencia = json!(r#"<a class="item_currency" data-hover="?s=LZ4" href="Lesser_Essence_of_the_Infinite"><img src="x.webp" height="16" />Lesser Essence of the Infinite</a>"#);
@@ -1847,6 +2019,100 @@ mod testes {
         assert_eq!(montada.dados.sources[0].rows[0].en, "+(20—25) to maximum Mana");
         assert_eq!(montada.dados.essences[0].en, com_texto);
         assert_eq!(montada.dados.desecrated[0].en, "");
+    }
+
+    /// Os Bloodmarks ficam em inglês, menos onde o arquivo de antes já os tinha em português (as armadilhas): ali o
+    /// título, o texto e o nome continuam como estavam. A linha nova, a de texto mudado e as outras fontes não ganham nada.
+    #[test]
+    fn o_bloodmark_que_ja_estava_em_portugues_continua() {
+        let linha = |id: &str, en: &str| Linha {
+            id: id.to_owned(),
+            fam: "Familia".to_owned(),
+            lado: json!(2),
+            lvl: json!(65),
+            w: json!(1),
+            tags: Vec::new(),
+            en: en.to_owned(),
+            pt: String::new(),
+            name: Some(NomeDaLinha { en: json!("of Blood"), pt: json!("of Blood") }),
+            lord: None,
+            vials: vec!["komaki".to_owned()],
+            essencia: None,
+            est: false,
+        };
+        let titulo = || Bilingue { en: "Bloodmarks".to_owned(), pt: "Bloodmarks".to_owned() };
+        let mut fontes = vec![
+            Fonte { id: "corrupted", title: Bilingue { en: "Corrupted".to_owned(), pt: "Corrupted".to_owned() }, rows: vec![linha("c", "x")] },
+            Fonte {
+                id: "bloodmark",
+                title: titulo(),
+                rows: vec![linha("a", "Freeze can be Consumed"), linha("b", "Leech 30%"), linha("nova", "New line")],
+            },
+        ];
+        let antes = json!({"sources": [
+            {"id": "corrupted", "title": {"en": "Corrupted", "pt": "Corrompido"}, "rows": [{"id": "c", "en": "x", "pt": "xis"}]},
+            {"id": "bloodmark", "title": {"en": "Bloodmarks", "pt": "Marcas de Sangue"}, "rows": [
+                {"id": "a", "en": "Freeze can be Consumed", "pt": "O congelamento pode ser consumido", "name": {"en": "of Blood", "pt": "de Sangue"}},
+                {"id": "b", "en": "Leech 1%", "pt": "Drena 1%", "name": {"en": "of Blood", "pt": "de Sangue"}},
+            ]},
+        ]});
+        assert_eq!(portugues_de_antes_nas_fontes_em_ingles(&mut fontes, &antes), 1);
+        let bloodmarks = &fontes[1];
+        assert_eq!(bloodmarks.title.pt, "Marcas de Sangue");
+        assert_eq!(bloodmarks.rows[0].pt, "O congelamento pode ser consumido");
+        assert_eq!(bloodmarks.rows[0].name.as_ref().unwrap().pt, json!("de Sangue"));
+        assert_eq!(bloodmarks.rows[1].pt, "", "o inglês mudou: o português de antes não serve");
+        assert_eq!(bloodmarks.rows[2].pt, "", "linha nova fica em inglês");
+        assert_eq!((fontes[0].title.pt.as_str(), fontes[0].rows[0].pt.as_str()), ("Corrupted", ""), "só as fontes em inglês");
+        // Sem português no arquivo de antes (as outras classes), nada muda.
+        let mut em_ingles = vec![Fonte { id: "bloodmark", title: titulo(), rows: vec![linha("a", "Freeze can be Consumed")] }];
+        let antes = json!({"sources": [{"id": "bloodmark", "title": {"en": "Bloodmarks", "pt": "Bloodmarks"}, "rows": [
+            {"id": "a", "en": "Freeze can be Consumed", "pt": "", "name": {"en": "of Blood", "pt": "of Blood"}},
+        ]}]});
+        assert_eq!(portugues_de_antes_nas_fontes_em_ingles(&mut em_ingles, &antes), 0);
+        assert_eq!((em_ingles[0].title.pt.as_str(), em_ingles[0].rows[0].pt.as_str()), ("Bloodmarks", ""));
+    }
+
+    /// A essência e a liga que a página em português da classe ainda não tem ficam com o português que outra classe já
+    /// tinha para a mesma linha (mesmo id, mesmo inglês) e para o mesmo material. A que já veio traduzida não é mexida.
+    #[test]
+    fn a_essencia_sem_portugues_fica_com_o_de_outra_classe() {
+        let mut das_outras = PortuguesDasOutras::default();
+        das_outras.guardar(&json!({
+            "essences": [
+                {"id": "Strength2", "en": "+(9—12) to Strength", "pt": "outro texto, que não entra",
+                 "essence": {"en": "Lesser Essence of the Infinite", "pt": "outro nome, que não entra"}},
+                {"id": "sem tradução", "en": "x", "pt": "", "essence": {"en": "Essence of X", "pt": "Essence of X"}},
+            ],
+            "alloys": [
+                {"id": "AlloyChanceToChain1", "en": "Chain", "pt": "Propaga", "essence": {"en": "Mystic Alloy", "pt": "Liga Mística"}},
+                {"id": "AlloyChanceToChain1", "en": "Chain twice", "pt": "Propaga duas vezes", "essence": {"en": "Mystic Alloy", "pt": "segundo nome, que não entra"}},
+            ],
+            "mods": [{"id": "AlloyChanceToChain1", "en": "Chain", "pt": "de outra lista, que não entra"}],
+        }));
+        assert_eq!(das_outras.textos.len(), 3);
+        assert_eq!(das_outras.nomes.len(), 2);
+
+        let mut montada = classe_de_teste();
+        let liga = montada.dados.alloys.iter().position(|linha| linha.id == "AlloyChanceToChain1").expect("a liga de teste");
+        assert_eq!(montada.dados.alloys[liga].pt, "Propaga");
+        // Como a página em português das armadilhas em 21/12/2026: a linha sem texto e o nome em inglês.
+        montada.dados.alloys[liga].pt.clear();
+        let nome = &mut montada.dados.alloys[liga].essencia.as_mut().unwrap().essence;
+        nome.pt.clone_from(&nome.en);
+        assert_eq!(das_outras.completar(&mut montada.dados), 1);
+        assert_eq!(montada.dados.alloys[liga].pt, "Propaga");
+        assert_eq!(montada.dados.alloys[liga].essencia.as_ref().unwrap().essence.pt, "Liga Mística");
+        // A essência que a página trouxe em português fica com o da página.
+        assert_eq!(montada.dados.essences[0].pt, "+(9—12) à Força");
+        assert_eq!(montada.dados.essences[0].essencia.as_ref().unwrap().essence.pt, "Essência de Infinitude Inferior");
+        // O inglês mudou: o português de antes não serve, e a linha fica em inglês.
+        montada.dados.alloys[liga].pt.clear();
+        montada.dados.alloys[liga].en = "Chain three times".to_owned();
+        assert_eq!(das_outras.completar(&mut montada.dados), 0);
+        assert_eq!(montada.dados.alloys[liga].pt, "");
+        // Sem nada lido (a primeira importação, uma pasta vazia), nada muda.
+        assert_eq!(PortuguesDasOutras::ler(Path::new("pasta que não existe")).completar(&mut montada.dados), 0);
     }
 
     #[test]

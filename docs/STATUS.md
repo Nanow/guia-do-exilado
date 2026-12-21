@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Última atualização: 18/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.22** (18/12/2026: tag `v0.9.22`,
+Última atualização: 21/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.22** (18/12/2026: tag `v0.9.22`,
 Release pelo `release.yml`; a primeira com o Windows foi a 0.9.0, em 06/12/2026, e a primeira do app em Rust, a 0.7.0, em
 03/12/2026).
 
@@ -87,10 +87,20 @@ foi conferido, em
   em português, 27 modificadores na regex de vendedor, 161 gemas, o chefe de 17 mapas, 3 runas e 5 figuras. As notas
   estão em [releases/v0.9.21.md](releases/v0.9.21.md). Conferida pelos testes, pelas capturas, pelos preços lidos do
   poe.ninja e no jogo, pelo mantenedor, em 16/12/2026.
+- **Checagem de 21/12/2026** (ainda sem versão; notas em [releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md)):
+  o que saiu desde 16/12/2026. O PoB2 0.27.0 conferido, os 9 mapas que a 1.0.0c do jogo ligou, o peso de verdade das
+  adagas no Craft, 8 essências e 5 ligas nas armadilhas, três valores do Craft que a 1.0.0c mudou, a figura das três
+  moedas renomeadas (Sanguar Resin, Thread e Oil) e 7 nomes em português. O Exile-UI 1.67.2 e o Exiled Exchange 2
+  1.0.104 não trouxeram nada que entrasse. Conferida pelos testes, pelas capturas e pelo PoB2 instalado, não no jogo.
 - **Falta:** usar no jogo o que veio antes da 0.9.21; a ilustração dos Atos 5 e 6; as builds do catálogo para a 1.0; a missão da liga no
-  guia; os modificadores dos escudos do Craft e os pesos de verdade, quando o PoE2DB os tiver inteiros; seis runas
+  guia; os modificadores dos escudos do Craft e os pesos de verdade dos 642 tiers que ainda são estimados, quando o
+  PoE2DB os tiver inteiros; seis runas
   "Legacy of" sem efeito na fonte; os Bloodmarks em português (o PoE2DB já tem os textos; a decisão é do mantenedor) e o
   Bloodvial no Planejador.
+- **Decisões da checagem que esperam o mantenedor:** trocar Crimson Copper por Sanguar Resin no prêmio de duas missões
+  (o jogo renomeou em 17/12/2026); o que fazer com os dez mapas que o jogo desligou e apontou para outras áreas; e,
+  desde 16/12/2026, os Bloodmarks em português, o nome do chefe nos mapas em que o Exile-UI e o PoE2DB diferem, e tirar
+  da Regex os modificadores que saíram do jogo ([LIMITACOES.md](LIMITACOES.md), "Jogo e dados").
 
 ## Decisões que esperam o mantenedor
 
@@ -203,7 +213,9 @@ formato das telas ficou escrito. A CI por PR foi proposta e recusada. Detalhes e
   0.9.7 ([releases/v0.9.7.md](releases/v0.9.7.md)). A cada PoB2 novo: os testes `de_verdade` do `gde-pob` com ele, e a
   versão em `comparator::TESTED`. **A 0.26.0 (14/12/2026) foi conferida no mesmo dia**, com o PoB2 instalado no Windows
   e três builds: nada quebrou (a comparação, a lista de habilidades, a busca e a leitura de 35 itens reais iguais à
-  0.25.0), e ela entrou na lista. Os testes `de_verdade` pedem uma build salva na mesma versão do PoB2 (os dados novos
+  0.25.0), e ela entrou na lista. **A 0.27.0 (20/12/2026) foi conferida em 21/12/2026**, do mesmo jeito: com a build
+  salva nela, tudo igual à 0.26.0; com build salva antes, o PoB2 novo tira alguns grupos de habilidade automáticos e os
+  últimos da lista mudam de número até a build ser salva de novo. Os testes `de_verdade` pedem uma build salva na mesma versão do PoB2 (os dados novos
   mudam a conta: [LIMITACOES.md](LIMITACOES.md), "Comparador e busca de upgrades").
 - **Desempenho no Windows** (medido em 10/12/2026, na 0.9.8, sem o jogo e só numa placa NVIDIA): os números e onze pontos
   a melhorar em [OTIMIZACAO.md](OTIMIZACAO.md) ("Anotado em 10/12/2026"). Feitos no mesmo dia (no main pelos PRs

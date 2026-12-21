@@ -1,5 +1,5 @@
 {
- "_source": "Derivado do Exile-UI (MIT, (c) 2022 Lailloken): lista de mapas e chefes. Os 17 mapas que ele ainda não tem com chefe levam o nome do PoE2DB (Boss Fights, 16/12/2026). Sem imagens do jogo.",
+ "_source": "Derivado do Exile-UI (MIT, (c) 2022 Lailloken): lista de mapas e chefes. Os 17 mapas que ele ainda não tem com chefe levam o nome do PoE2DB (Boss Fights, 16/12/2026). Os 9 mapas ligados na 1.0.0c do jogo (Cabaret, Cloister, Domicile, Ghetto, Mausoleum, Mezzanine, Plaza, Septic e Wharf) vêm do PoE2DB, com o id e o chefe de lá (Waystones, 21/12/2026). Sem imagens do jogo.",
  "maps": [
   {
    "id": "abyss",
@@ -87,6 +87,11 @@
    "boss": "rootdredge"
   },
   {
+   "id": "cabaret",
+   "name": "Cabaret",
+   "boss": "valentino, the bohemian"
+  },
+  {
    "id": "caldera",
    "name": "Caldera",
    "boss": "blind beast"
@@ -125,6 +130,11 @@
    "id": "cliffside",
    "name": "Cliffside",
    "boss": "torvian"
+  },
+  {
+   "id": "cloister",
+   "name": "Cloister",
+   "boss": "remius, auria's chosen son"
   },
   {
    "id": "birdcolony",
@@ -197,6 +207,11 @@
    "boss": "trividon, the one-eyed"
   },
   {
+   "id": "domicile",
+   "name": "Domicile",
+   "boss": "netor, the gem-crusted"
+  },
+  {
    "id": "epitaph",
    "name": "Epitaph",
    "boss": "asinia"
@@ -220,6 +235,11 @@
    "id": "frozenfalls",
    "name": "Frozen Falls",
    "boss": "rakkar"
+  },
+  {
+   "id": "ghetto",
+   "name": "Ghetto",
+   "boss": "margot, the castrator"
   },
   {
    "id": "greenhouse",
@@ -282,9 +302,19 @@
    "boss": "tor gul"
   },
   {
+   "id": "mausoleum",
+   "name": "Mausoleum",
+   "boss": "core of the blight"
+  },
+  {
    "id": "mesa",
    "name": "Mesa",
    "boss": "karash"
+  },
+  {
+   "id": "mezzanine",
+   "name": "Mezzanine",
+   "boss": "acheron, priest of the damned"
   },
   {
    "id": "mineshaft",
@@ -355,6 +385,11 @@
    "id": "plantation",
    "name": "Plantation",
    "boss": "wulfric"
+  },
+  {
+   "id": "plaza",
+   "name": "Plaza",
+   "boss": "the heinous violation"
   },
   {
    "id": "port",
@@ -440,6 +475,11 @@
    "id": "seepage",
    "name": "Seepage",
    "boss": "rotten druid"
+  },
+  {
+   "id": "septic",
+   "name": "Septic",
+   "boss": "the rabid king"
   },
   {
    "id": "sinkhole",
@@ -560,6 +600,11 @@
    "id": "wetlands",
    "name": "Wetlands",
    "boss": "hyena"
+  },
+  {
+   "id": "wharf",
+   "name": "Wharf",
+   "boss": "raynor, the subjugator"
   },
   {
    "id": "willow",

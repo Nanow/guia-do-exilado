@@ -13,7 +13,8 @@ Nenhum código AutoHotkey foi copiado. Os arquivos `assets/data/areas.json` e
 `assets/data/map-mods.json` foram derivados de `map-info 2.txt` (comando `mods-de-mapa`; antes,
 `scripts/import-map-mods.mjs`). A lista de mapas e chefes de `assets/data/atlas-maps.json` também vem dos dados do
 Exile-UI (os 17 mapas da 1.0 do jogo, da versão 1.67.1, em 13/12/2026); o chefe de 17 mapas que ele não traz e as 161
-gemas da 1.0 que ele ainda não lista são do [PoE2DB](https://poe2db.tw/) (16/12/2026). Por isso, o aviso de copyright e a licença
+gemas da 1.0 que ele ainda não lista são do [PoE2DB](https://poe2db.tw/) (16/12/2026), e também os 9 mapas que a
+1.0.0c do jogo ligou, com o chefe de cada um (21/12/2026). Por isso, o aviso de copyright e a licença
 dele são reproduzidos abaixo:
 
 ```

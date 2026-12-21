@@ -99,7 +99,12 @@ foi conferido, em
   "Legacy of" sem efeito na fonte; os Bloodmarks em português (o PoE2DB já tem os textos; a decisão é do mantenedor) e o
   Bloodvial no Planejador.
 - **Depois da 0.9.23, ainda sem versão (21/12/2026):** o `quests.json` com Sanguar Resin no prêmio de duas missões, no
-  lugar de Crimson Copper (decisão do mantenedor). Só o dado: o guia não mostra o prêmio dessas duas.
+  lugar de Crimson Copper (decisão do mantenedor). Só o dado: o guia não mostra o prêmio dessas duas. E, a pedido, **os
+  Forgemarks na bancada do Craft** (ramo `craft-forgemarks`, commit local): a aba Forgemarks com as moedas do lugar da
+  peça, a marca no modificador clicado e o botão Reforjar, que a troca por um fraturado; as três Sanguar sobem 1 tier.
+  Os Irons, Hides e Golds ganharam o nome em português ([funcionalidades/craft.md](funcionalidades/craft.md), "Os
+  Forgemarks"). Conferido pelos testes e pelas capturas do exemplo `craft`, não no jogo; o lado do fraturado, a
+  reforja sem custo e as outras moedas recusadas com marca à espera são suposições.
 - **Decisões da checagem que esperam o mantenedor:** o que fazer com os dez mapas que o jogo desligou e apontou para
   outras áreas; e, desde 16/12/2026, os Bloodmarks em português, o nome do chefe nos mapas em que o Exile-UI e o PoE2DB
   diferem, e tirar da Regex os modificadores que saíram do jogo ([LIMITACOES.md](LIMITACOES.md), "Jogo e dados").

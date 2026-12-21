@@ -240,8 +240,10 @@ pub enum Message {
     /// O clique no item com o material na mão.
     Apply,
     /// O clique num modificador do item (pelo identificador), com o material que pede a escolha na mão: o sufixo que o
-    /// Bloodvial troca.
+    /// Bloodvial troca, o modificador que a moeda de Forgemark marca.
     ApplyOn(u64),
+    /// O "Reforjar" do item: as marcas de Forgemark viram o que prometem.
+    Reforge,
     Cancel,
     Undo,
     Unsocket(usize),
@@ -445,6 +447,16 @@ fn mod_lang(view: GameView<'_>) -> ModLang {
 /// O nome de um item do jogo no idioma do jogo (PoE2DB).
 fn shown(view: GameView<'_>, name: &str) -> String {
     view.game_name(name, Some(NameKind::Items))
+}
+
+/// O aviso de quem tem na mão um material que pede a escolha do modificador: o sufixo do Bloodvial, o modificador que
+/// a marca de Forgemark toma ou o que sobe de tier.
+fn pick_key(mat: &Material) -> &'static str {
+    match mat.mark {
+        Some(craft::Forgemark::Upgrading) => "craft.pickUpgrade",
+        Some(_) => "craft.pickMark",
+        None => "craft.pickSuffix",
+    }
 }
 
 /// O nome de um material no idioma do jogo. As ligas que o `names-pt.json` não tem (Protective Alloy, The Runebinder's
@@ -704,7 +716,8 @@ impl State {
         let item = &bench.item;
         // O fraturado entra na chave: o Fracturing (e o desfazer dele) muda o que o Chaos pode tirar sem trocar os
         // uids. Até 08/12/2026, depois do Ctrl+Z num Fracturing, as Chances do Chaos ficavam com o item de antes.
-        let uids: Vec<(u64, bool)> = item.mods.iter().map(|m| (m.uid, m.fractured)).collect();
+        // A marca de subir tier também: ela não troca o uid, e o modificador marcado deixa de ser alvo.
+        let uids: Vec<(u64, bool, bool)> = item.mods.iter().map(|m| (m.uid, m.fractured, m.forgemark.is_some())).collect();
         let selected = self.selected.as_deref().unwrap_or_default();
         format!(
             "{}|{}|{}|{:?}|{}|{uids:?}|{selected}|{:?}",
@@ -863,6 +876,7 @@ impl State {
             Message::Keep(keep) => self.keep = keep,
             Message::Apply => self.apply(None, dict, view, now),
             Message::ApplyOn(uid) => self.apply(Some(uid), dict, view, now),
+            Message::Reforge => self.reforge(dict, view, now),
             Message::Cancel => {
                 self.selected = None;
                 self.revealing = None;
@@ -964,7 +978,7 @@ impl State {
             // O material não pede escolha, ou não serve agora: a regra responde.
             (_, []) => None,
             _ => {
-                self.say(dict.t("craft.pickSuffix"), false, now);
+                self.say(dict.t(pick_key(&mat)), false, now);
                 return;
             }
         };
@@ -984,6 +998,13 @@ impl State {
                 self.fresh = applied.added.iter().map(|m| m.uid).collect();
                 self.flash_until = Some(now + FLASH);
                 let mut parts = vec![dict.tp("craft.applied", &[("name", &mat_name(view, &mat))])];
+                // A marca de subir tier fica no próprio modificador: nada entra nem sai, e é ele que acende.
+                if mat.mark == Some(craft::Forgemark::Upgrading) {
+                    if let Some(m) = target.and_then(|uid| bench.item.mods.iter().find(|m| m.uid == uid)) {
+                        self.flash = HashSet::from([m.uid]);
+                        parts.push(dict.tp("craft.markedUp", &[("mod", &craft::mod_text(m, lang))]));
+                    }
+                }
                 for m in &applied.removed {
                     parts.push(dict.tp("craft.removed", &[("mod", &craft::mod_text(m, lang))]));
                 }
@@ -1008,6 +1029,30 @@ impl State {
                 if !self.keep {
                     self.selected = None;
                 }
+                self.say(parts.join(" · "), true, now);
+            }
+        }
+    }
+
+    /// O "Reforjar" do item: cada marca de Forgemark vira o que promete, e o aviso diz o que entrou.
+    fn reforge(&mut self, dict: Dictionary, view: GameView<'_>, now: Instant) {
+        let Some(bench) = self.bench.as_mut() else { return };
+        let rng = &mut self.rng;
+        match bench.reforge(&mut || rng.next_f64()) {
+            Err(err) => {
+                let n = err.n.map(|n| n.to_string()).unwrap_or_default();
+                let why = dict.tp(err.key, &[("n", &n)]);
+                self.say(dict.tp("craft.blocked", &[("why", &why)]), false, now);
+            }
+            Ok(applied) => {
+                let lang = mod_lang(view);
+                self.revealing = None;
+                self.flash = applied.added.iter().map(|m| m.uid).collect();
+                self.fresh = self.flash.clone();
+                self.flash_until = Some(now + FLASH);
+                let mut parts = vec![dict.t("craft.reforged")];
+                parts.extend(applied.removed.iter().map(|m| dict.tp("craft.removed", &[("mod", &craft::mod_text(m, lang))])));
+                parts.extend(applied.added.iter().map(|m| dict.tp("craft.added", &[("mod", &craft::mod_text(m, lang))])));
                 self.say(parts.join(" · "), true, now);
             }
         }
@@ -2394,6 +2439,81 @@ mod testes {
         for busca in ["sevira", "bloodmark", "bloodvial"] {
             let achados = materials::search(bancada(&state), dict, view, &materials::words(busca));
             assert!(achados.iter().any(|achado| achado.tab == MatTab::Bloodmarks && achado.groups.len() == 1), "{busca}");
+        }
+    }
+
+    /// A moeda de Forgemark pede a escolha do modificador, dos dois lados; a marca fica no cartão até o Reforjar, que a
+    /// troca por um fraturado. Enquanto ela espera, as outras moedas recusam, e o aviso diz por quê.
+    #[test]
+    fn a_forgemark_marca_o_clicado_e_o_reforjar_resolve() {
+        let mut state = State::default();
+        manda(&mut state, Message::Class("Bows".into()));
+        assert!(bancada(&state).materials.tabs().contains(&MatTab::Forgemarks));
+        let linhas: Vec<String> = {
+            let mut familias = HashSet::new();
+            let pool = &bancada(&state).data.mods;
+            [craft::Side::Prefix, craft::Side::Suffix]
+                .into_iter()
+                .filter_map(|lado| {
+                    pool.iter()
+                        .find(|l| l.gen == lado && l.w > 0.0 && l.lvl <= 82 && familias.insert(l.fam.clone()))
+                        .map(|l| l.id.clone())
+                })
+                .collect()
+        };
+        for id in &linhas {
+            manda(&mut state, Message::AddMod(id.clone()));
+        }
+        let uids: Vec<u64> = bancada(&state).item.mods.iter().map(|m| m.uid).collect();
+        assert_eq!(uids.len(), 2, "{:?}", state.toast);
+
+        manda(&mut state, Message::Pick("forgemark:crimson-iron".into()));
+        manda(&mut state, Message::Apply);
+        assert!(state.toast.as_ref().is_some_and(|t| !t.ok && t.text == "Clique no modificador que vai dar lugar à marca"), "{:?}", state.toast);
+        manda(&mut state, Message::ApplyOn(uids[0]));
+        let item = &bancada(&state).item;
+        assert!(craft::is_mark_slot(&item.mods[0]) && item.mods[1].uid == uids[1], "o prefixo virou a marca");
+        let toast = state.toast.clone().expect("diz o que marcou");
+        assert!(toast.ok && toast.text.contains("Forgemark (Weapons)") && toast.text.contains("Removido"), "{}", toast.text);
+
+        // Com a marca à espera, o Chaos recusa; a reforja põe um fraturado no lugar.
+        manda(&mut state, Message::Pick("chaos".into()));
+        manda(&mut state, Message::Apply);
+        assert!(state.toast.as_ref().is_some_and(|t| !t.ok && t.text.contains("reforje o item antes")), "{:?}", state.toast);
+        manda(&mut state, Message::Cancel);
+        manda(&mut state, Message::Reforge);
+        let item = &bancada(&state).item;
+        assert!(!bancada(&state).forgemarks() && item.mods[0].fractured && item.mods[0].row.gen == craft::Side::Prefix);
+        assert!(state.flash.contains(&item.mods[0].uid), "o fraturado acende");
+        assert!(state.toast.as_ref().is_some_and(|t| t.ok && t.text.starts_with("Item reforjado · Adicionado")), "{:?}", state.toast);
+        assert_eq!(bancada(&state).history.last().map(|s| s.label.as_str()), Some("reforge"));
+        manda(&mut state, Message::Reforge);
+        assert!(state.toast.as_ref().is_some_and(|t| !t.ok && t.text.contains("não tem marca")), "{:?}", state.toast);
+    }
+
+    /// As moedas de Forgemark com o jogo em português: o nome oficial (Ferro Carmesim), a aba "Marcas da Forja", a marca
+    /// no cartão com o texto do jogo e a descrição com o nível de cada uma. A Sanguar Resin fica em inglês (o site em
+    /// português ainda a chama pelo nome antigo).
+    #[test]
+    fn os_forgemarks_com_o_jogo_em_portugues() {
+        let mut state = State::default();
+        manda(&mut state, Message::Class("Bows".into()));
+        let mat = |id: &str| bancada(&state).materials.find(id).cloned().expect(id);
+        let Scene { dict, view, .. } = cena(UiLang::PtBr, GameNames::Pt);
+        assert_eq!(mat_name(view, &mat("forgemark:crimson-iron")), "Ferro Carmesim");
+        assert_eq!(mat_name(view, &mat("forgemark:sovereign-iron")), "Ferro Soberano");
+        assert_eq!(mat_name(view, &mat("forgemark:sanguar-resin")), "Sanguar Resin");
+        assert_eq!(dict.t(MatTab::Forgemarks.label_key()), "Marcas da Forja");
+        let (frase, fixo) = materials::desc(dict, view, &mat("forgemark:sanguine-iron"));
+        assert!(frase.ends_with("fraturado de nível 35 ou mais.") && fixo.is_none(), "{frase}");
+        let (frase, _) = materials::desc(dict, view, &mat("forgemark:sanguar-resin"));
+        assert!(frase.ends_with("Só em itens de nível até 35."), "{frase}");
+        let ingles = cena(UiLang::En, GameNames::En);
+        assert_eq!(ingles.dict.t(MatTab::Forgemarks.label_key()), "Forgemarks");
+        // A pesquisa acha pelo nome do jogo e pelo inglês.
+        for busca in ["ferro", "sovereign", "marca"] {
+            let achados = materials::search(bancada(&state), dict, view, &materials::words(busca));
+            assert!(achados.iter().any(|achado| achado.tab == MatTab::Forgemarks), "{busca}");
         }
     }
 }

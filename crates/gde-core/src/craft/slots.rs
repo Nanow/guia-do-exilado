@@ -859,7 +859,7 @@ impl<'p> SlotPolicy<'p> {
         let inicio = self.look(&item);
         let mut sources: Vec<Source> = inicio.kept.iter().map(|&tem| if tem { Source::Have } else { Source::None }).collect();
         let mut steps: Vec<OutlineStep> = Vec::new();
-        if item.corrupted || item.mods.iter().any(|m| m.unrevealed) {
+        if item.corrupted || item.mods.iter().any(|m| m.unrevealed || m.forgemark.is_some()) {
             let uncovered = (0..n).filter(|&i| !inicio.kept[i]).collect();
             return Outline { sources, steps, uncovered, unlocks: Vec::new() };
         }
@@ -1073,7 +1073,7 @@ fn item_as(item: &CraftItem, rarity: Rarity) -> CraftItem {
 
 /// Um modificador do item de mentira do roteiro.
 fn ghost(row: CraftRow, src: ModSource) -> CraftMod {
-    CraftMod { uid: craft::new_uid(), row, vals: Vec::new(), src, fractured: false, unrevealed: false, altered: false, lord: None, min_lvl: 0 }
+    CraftMod { uid: craft::new_uid(), row, vals: Vec::new(), src, fractured: false, unrevealed: false, altered: false, lord: None, min_lvl: 0, forgemark: None }
 }
 
 /// Um modificador sem nome que não serve a alvo nenhum, no item de mentira. O nível dele é o mais alto possível: o

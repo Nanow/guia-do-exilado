@@ -6,11 +6,14 @@ use iced::border::Radius;
 use iced::widget::{button, column, container, row, text, tooltip, Column, Row, Space};
 use iced::{Background, Border, Color, Element, Length, Padding};
 
-use gde_core::craft::{ModSource, Rarity};
+use gde_core::craft::{Forgemark, ModSource, Rarity};
 use gde_core::craft::bench::{self as craft_bench, Bench, ItemView, ModLine, RevealOrigin};
 use gde_core::{Dictionary, GameView};
 
-use super::{badge, base_name, frame, line_text, mat_name, mod_lang, named_icon, note, panel_title, scroll, shown, tag_chips, tier_pill, Message, State};
+use super::{
+    badge, base_name, frame, line_text, mat_name, mod_lang, named_icon, note, panel_title, pick_key, scroll, shown, tag_chips, tier_pill,
+    Message, State,
+};
 use crate::theme::{self as tk, Fs, Theme};
 use crate::widgets::{self, Icon, Touch};
 
@@ -88,9 +91,11 @@ fn undo_btn<'a>(theme: Theme, dict: Dictionary, message: Option<Message>) -> Ele
 fn item<'a>(state: &'a State, bench: &Bench, card: &ItemView, theme: Theme, dict: Dictionary, view: GameView<'_>) -> Element<'a, Message> {
     let holding = state.selected.is_some();
     let lang = mod_lang(view);
-    // O material que troca o modificador que o jogador escolher (o Bloodvial e o sufixo): os que ele pode escolher.
-    let picks: Vec<u64> =
-        state.selected_material().map(|mat| craft_bench::pick_targets(&bench.item, &bench.data, &mat)).unwrap_or_default();
+    // O material que troca o modificador que o jogador escolher (o Bloodvial e o sufixo, a moeda de Forgemark e o
+    // modificador que ela marca): os que ele pode escolher.
+    let held = state.selected_material();
+    let picks: Vec<u64> = held.as_ref().map(|mat| craft_bench::pick_targets(&bench.item, &bench.data, mat)).unwrap_or_default();
+    let upgrading = held.as_ref().is_some_and(|mat| mat.mark == Some(Forgemark::Upgrading));
     let mut head = Column::new()
         .spacing(theme.px(2.0))
         .align_x(iced::Alignment::Center)
@@ -105,7 +110,11 @@ fn item<'a>(state: &'a State, bench: &Bench, card: &ItemView, theme: Theme, dict
     }
     head = head.push(note(theme, meta, if card.corrupted { tk::DANGER } else { tk::MUTED }));
     if holding {
-        head = head.push(badge(theme, dict.t(if picks.len() > 1 { "craft.pickSuffix" } else { "craft.clickToApply" }), tk::COPPER_2));
+        let key = match &held {
+            Some(mat) if picks.len() > 1 => pick_key(mat),
+            _ => "craft.clickToApply",
+        };
+        head = head.push(badge(theme, dict.t(key), tk::COPPER_2));
     }
 
     // A figura da base ao lado das propriedades, para os modificadores aparecerem sem rolar.
@@ -161,7 +170,7 @@ fn item<'a>(state: &'a State, bench: &Bench, card: &ItemView, theme: Theme, dict
             let pick = picks.contains(&line.uid).then_some(picks.len());
             // O único que o material pode trocar sai com certeza, como o único que o Chaos pode tirar.
             let risk = at_risk.contains(&line.uid).then_some(at_risk.len()).or(pick.filter(|n| *n == 1));
-            lines = lines.push(mod_line(state, bench, theme, dict, view, line, Marks { risk, pick }));
+            lines = lines.push(mod_line(state, bench, theme, dict, view, line, Marks { risk, pick, upgrading }));
             // A revelação abre logo embaixo do profanado que o jogador clicou, e não no fim do cartão, fora da vista.
             if let (Some(revealing), true) = (&state.revealing, line.unrevealed) {
                 lines = lines.push(reveal(state, bench, revealing, theme, dict, view));
@@ -173,6 +182,12 @@ fn item<'a>(state: &'a State, bench: &Bench, card: &ItemView, theme: Theme, dict
         if card.max == 0 {
             lines = lines.push(note(theme, dict.t("craft.noSlots"), tk::MUTED));
         }
+    }
+
+    // As marcas de Forgemark à espera: o botão que reforja o item, embaixo dos modificadores.
+    let marks = bench.item.mods.iter().filter(|m| m.forgemark.is_some()).count();
+    if marks > 0 {
+        lines = lines.push(widgets::hairline(tk::LINE)).push(reforge(theme, dict, marks));
     }
 
     let edge = if holding { tk::COPPER } else { tk::LINE_2 };
@@ -222,6 +237,23 @@ struct Marks {
     /// Entre quantos o jogador escolhe, quando este é um dos que o material troca (o Bloodvial e os sufixos): a linha
     /// vira o botão que aplica nela.
     pick: Option<usize>,
+    /// O material na mão é a marca de subir tier: a escolha sobe o modificador, não o troca.
+    upgrading: bool,
+}
+
+/// A faixa da reforja, no fim do cartão: quantas marcas esperam e o botão que as resolve.
+fn reforge<'a>(theme: Theme, dict: Dictionary, marks: usize) -> Element<'a, Message> {
+    let words = note(theme, dict.tp("craft.reforge.hint", &[("n", &marks.to_string())]), tk::TEXT_2);
+    let action = widgets::small_btn(theme, dict.t("craft.reforge"), Message::Reforge, true);
+    container(row![container(words).width(Length::Fill), action].spacing(theme.px(12.0)).align_y(iced::Alignment::Center))
+        .width(Length::Fill)
+        .padding(Padding::from([theme.px(8.0), theme.px(10.0)]))
+        .style(|_| container::Style {
+            background: Some(tk::vertical(tk::with_alpha(tk::COPPER, 0.14), tk::with_alpha(tk::COPPER, 0.04))),
+            border: Border { color: tk::COPPER, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
+            ..Default::default()
+        })
+        .into()
 }
 
 /// Uma linha de modificador do cartão.
@@ -234,7 +266,7 @@ fn mod_line<'a>(
     line: &ModLine,
     marks: Marks,
 ) -> Element<'a, Message> {
-    let Marks { risk, pick } = marks;
+    let Marks { risk, pick, upgrading } = marks;
     if line.unrevealed {
         // O profanado por revelar: clicar nele abre a revelação.
         let face = Row::new()
@@ -255,7 +287,11 @@ fn mod_line<'a>(
             .into();
     }
     let lit = state.flash.contains(&line.uid);
-    let ink = if line.fractured {
+    // A vaga de uma marca de Forgemark: o texto é o da marca, sem tier nem etiqueta, até a reforja.
+    let slot = line.forgemark.is_some_and(|mark| mark != Forgemark::Upgrading);
+    let ink = if slot {
+        tk::COPPER_2
+    } else if line.fractured {
         tk::EDGE
     } else {
         match line.origin {
@@ -276,7 +312,12 @@ fn mod_line<'a>(
         ModSource::Bloodforged => right = right.push(badge(theme, dict.t("craft.badge.bloodforged"), tk::EDGE)),
         ModSource::Explicit => {}
     }
-    if state.fresh.contains(&line.uid) {
+    match line.forgemark {
+        Some(Forgemark::Upgrading) => right = right.push(badge(theme, dict.t("craft.badge.markedUp"), tk::COPPER_2)),
+        Some(_) => right = right.push(badge(theme, dict.t("craft.badge.mark"), tk::COPPER_2)),
+        None => {}
+    }
+    if state.fresh.contains(&line.uid) && !slot {
         right = right.push(badge(theme, dict.t("craft.new"), tk::COPPER_2));
     }
     match risk {
@@ -285,7 +326,7 @@ fn mod_line<'a>(
         None => {}
     }
     if pick.is_some_and(|n| n > 1) {
-        right = right.push(badge(theme, dict.t("craft.badge.pick"), tk::COPPER_2));
+        right = right.push(badge(theme, dict.t(if upgrading { "craft.badge.pickUp" } else { "craft.badge.pick" }), tk::COPPER_2));
     }
     let (tier, tint) = if line.fractured { (format!("◆ T{}", line.tier), tk::EDGE) } else { (format!("T{}", line.tier), tk::COPPER_2) };
     let lang = mod_lang(view);
@@ -293,10 +334,12 @@ fn mod_line<'a>(
     // A faixa do tier ("Dano físico aumentado em (155—169)%") aparece com o mouse em cima do T.
     let range = source.map(|row| craft_bench::row_text(row, lang));
     let pill = tier_pill(theme, tier, tint);
-    right = right.push(match range {
-        Some(range) => tooltip(pill, widgets::tip(theme, range, 320.0), tooltip::Position::Top).gap(theme.px(4.0)).into(),
-        None => pill,
-    });
+    if !slot {
+        right = right.push(match range {
+            Some(range) => tooltip(pill, widgets::tip(theme, range, 320.0), tooltip::Position::Top).gap(theme.px(4.0)).into(),
+            None => pill,
+        });
+    }
     // O texto e, embaixo, as tags do modificador, cada uma na cor dela, como na pool.
     let mut words = Column::new()
         .spacing(theme.px(2.0))
@@ -412,7 +455,13 @@ fn hand<'a>(state: &'a State, bench: &Bench, theme: Theme, dict: Dictionary, vie
                 border: Border { color: tk::LINE_2, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
                 ..Default::default()
             });
-            let hint = if bench.unrevealed() { dict.t("craft.revealHint") } else { dict.t("craft.hint.pick") };
+            let hint = if bench.unrevealed() {
+                dict.t("craft.revealHint")
+            } else if bench.forgemarks() {
+                dict.t("craft.reforge.handHint")
+            } else {
+                dict.t("craft.hint.pick")
+            };
             row![empty, container(line_text(theme, hint, tk::MUTED)).width(Length::Fill)]
                 .spacing(theme.px(10.0))
                 .align_y(iced::Alignment::Center)

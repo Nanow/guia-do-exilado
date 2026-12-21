@@ -1,7 +1,8 @@
 //! Simulador de craft: as regras do PoE 2 sobre os dados do poe2db. As regras são as do patch 0.5.x com o que a 1.0
 //! mudou e já se conhece (11/12/2026): o Fracturing Orb pede quatro modificadores que possam ser fraturados, e o Flux
 //! troca uma resistência só. Desde 14/12/2026, também o Bloodvial da liga da 1.0, que troca um sufixo à escolha do
-//! jogador por um Bloodmark ([`Action::Bloodmark`]).
+//! jogador por um Bloodmark ([`Action::Bloodmark`]). Desde 21/12/2026, os Forgemarks: a moeda marca o modificador
+//! escolhido ([`Action::Forgemark`]) e a reforja resolve as marcas ([`reforge`]).
 //!
 //! Porte de `craft-types.ts`, `craft-engine.ts` e das consultas de `craft-data.service.ts`. Tudo
 //! aqui é função pura: o sorteio entra como parâmetro (`rnd`), então o teste manda a sequência que
@@ -233,6 +234,35 @@ pub struct CraftMod {
     pub lord: Option<String>,
     /// Profanado por revelar: nível mínimo das opções, o do osso usado (Ancient = 40; os outros, 0).
     pub min_lvl: u32,
+    /// Forgemark à espera da reforja ([`reforge`]). A normal, a Greater e a Perfect ocupam a vaga do modificador que
+    /// tiraram ([`is_mark_slot`]: a linha é o texto da marca); a de subir tier fica no próprio modificador.
+    pub forgemark: Option<Forgemark>,
+}
+
+/// A marca que uma moeda de Forgemark põe no item, e que a reforja na Forgemaster's Bench resolve (a liga da 1.0 do
+/// jogo; PoE2DB, página Forgemarks, 21/12/2026).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Forgemark {
+    /// Crimson Iron, Scarlet Hide, Vermilion Gold: a reforja põe no lugar um modificador fraturado da pool do item.
+    Normal,
+    /// Sanguine Iron, Incurable Hide, Auric Gold: o fraturado é de nível 35 ou mais.
+    Greater,
+    /// Sovereign Iron, Undying Hide, Eternal Gold: de nível 50 ou mais.
+    Perfect,
+    /// Sanguar Resin, Thread e Oil: o modificador fica, e a reforja sobe o tier dele em 1. Só em item de nível até 35.
+    Upgrading,
+}
+
+impl Forgemark {
+    /// O nível mínimo do modificador que a reforja põe ("Greater Forgemarks transform into Fractured Modifiers with a
+    /// Minimum Modifier Level of 35").
+    pub const fn min_lvl(self) -> u32 {
+        match self {
+            Self::Greater => 35,
+            Self::Perfect => 50,
+            Self::Normal | Self::Upgrading => 0,
+        }
+    }
 }
 
 /// O item em construção.
@@ -266,6 +296,8 @@ pub enum Action {
     Socket,
     /// Bloodvial: troca um sufixo, à escolha do jogador, por um Bloodmark da classe.
     Bloodmark,
+    /// Moeda de Forgemark: marca o modificador que o jogador escolhe, e a reforja ([`reforge`]) resolve a marca.
+    Forgemark,
 }
 
 /// Nível do material: Greater e Perfect só rolam modificadores a partir de certo nível.
@@ -307,6 +339,8 @@ pub struct Material {
     pub socket: Option<CraftSocket>,
     /// Bloodvial: o dono (`komaki`, `eldra`, `rithva`, `sevira`), que diz de quais Bloodmarks ele sorteia.
     pub vial: Option<&'static str>,
+    /// Moeda de Forgemark: a marca que ela põe.
+    pub mark: Option<Forgemark>,
 }
 
 impl Material {
@@ -323,6 +357,7 @@ impl Material {
             flux: None,
             socket: None,
             vial: None,
+            mark: None,
         }
     }
 }
@@ -761,6 +796,83 @@ pub fn bloodvial_materials(data: &CraftClassData) -> Vec<Material> {
             })
         })
         .collect()
+}
+
+/// Onde servem as moedas de Forgemark, pelo texto de cada uma no PoE2DB: "on a Weapon or Quiver" (os Irons e a
+/// Sanguar Resin), "on an Armour or Belt" (as Hides e a Sanguar Thread) e "on an Amulet or Ring" (os Golds e o
+/// Sanguar Oil). O Raw Bloodstone, das joias, fica de fora: a bancada não tem joias.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MarkFit {
+    Weapon,
+    Armour,
+    Jewellery,
+}
+
+/// Onde a classe entra nas moedas de Forgemark. Escudo, broquel e foco contam como armadura, como no site de trade (que
+/// os põe entre as armaduras); a aljava, como arma, porque a moeda diz "Weapon or Quiver". Não conferido no jogo.
+pub fn mark_fit(data: &CraftClassData) -> Option<MarkFit> {
+    match (data.group.as_str(), data.kind.as_str()) {
+        ("weapon", _) | (_, "quiver") => Some(MarkFit::Weapon),
+        ("armour", _) | (_, "shield" | "buckler" | "focus" | "belt") => Some(MarkFit::Armour),
+        (_, "ring" | "amulet") => Some(MarkFit::Jewellery),
+        _ => None,
+    }
+}
+
+/// As moedas de Forgemark de cada lugar: a normal, a Greater, a Perfect e a de subir tier (PoE2DB, 21/12/2026).
+const FORGEMARKS: [(MarkFit, [&str; 4]); 3] = [
+    (MarkFit::Weapon, ["Crimson Iron", "Sanguine Iron", "Sovereign Iron", "Sanguar Resin"]),
+    (MarkFit::Armour, ["Scarlet Hide", "Incurable Hide", "Undying Hide", "Sanguar Thread"]),
+    (MarkFit::Jewellery, ["Vermilion Gold", "Auric Gold", "Eternal Gold", "Sanguar Oil"]),
+];
+
+/// O nível máximo do item para a marca de subir tier ("cannot be used on items higher than item level 35").
+pub const UPGRADE_MAX_ILVL: u32 = 35;
+
+/// As moedas de Forgemark que servem na classe ([`mark_fit`]), da normal à Perfect e depois a de subir tier.
+pub fn forgemark_materials(data: &CraftClassData) -> Vec<Material> {
+    let Some(nomes) = mark_fit(data).and_then(|lugar| FORGEMARKS.iter().find(|(outro, _)| *outro == lugar)) else {
+        return Vec::new();
+    };
+    let marcas = [
+        (Forgemark::Normal, MatTier::Normal),
+        (Forgemark::Greater, MatTier::Greater),
+        (Forgemark::Perfect, MatTier::Perfect),
+        (Forgemark::Upgrading, MatTier::Normal),
+    ];
+    marcas
+        .iter()
+        .zip(nomes.1)
+        .map(|(&(marca, nivel), nome)| Material {
+            mark: Some(marca),
+            max_ilvl: (marca == Forgemark::Upgrading).then_some(UPGRADE_MAX_ILVL),
+            ..Material::simple(
+                &format!("forgemark:{}", nome.to_lowercase().replace(' ', "-")),
+                Action::Forgemark,
+                nome,
+                marca.min_lvl(),
+                nivel,
+            )
+        })
+        .collect()
+}
+
+/// O texto da marca no item, como o site de trade escreve nas duas línguas (`api/trade2/data/stats`, os
+/// `explicit.forgemarked`, 21/12/2026): "Greater Forgemark (Weapons)", "Marca da Forja Maior (Armas)". É texto do
+/// jogo, como o dos modificadores.
+pub fn mark_text(mark: Forgemark, fit: MarkFit) -> Bilingual {
+    let (en, pt) = match mark {
+        Forgemark::Normal => ("Forgemark", "Marca da Forja"),
+        Forgemark::Greater => ("Greater Forgemark", "Marca da Forja Maior"),
+        Forgemark::Perfect => ("Perfect Forgemark", "Marca da Forja Perfeita"),
+        Forgemark::Upgrading => ("Upgrading Forgemark", "Atualização de Marca da Forja"),
+    };
+    let (onde_en, onde_pt) = match fit {
+        MarkFit::Weapon => ("Weapons", "Armas"),
+        MarkFit::Armour => ("Armour", "Armaduras"),
+        MarkFit::Jewellery => ("Jewellery", "Pedrarias"),
+    };
+    Bilingual { en: format!("{en} ({onde_en})"), pt: format!("{pt} ({onde_pt})") }
 }
 
 /// A bijuteria que conta o soquetável como outra peça ("This item gains bonuses from Socketed Items as though it was a
@@ -1322,6 +1434,7 @@ fn make_mod(row: &CraftRow, rnd: &mut dyn FnMut() -> f64, src: ModSource) -> Cra
         altered: false,
         lord: None,
         min_lvl: 0,
+        forgemark: None,
     }
 }
 
@@ -1332,6 +1445,9 @@ fn make_mod(row: &CraftRow, rnd: &mut dyn FnMut() -> f64, src: ModSource) -> Cra
 pub fn add_manual(item: &CraftItem, row: &CraftRow, rnd: &mut dyn FnMut() -> f64) -> ApplyResult {
     if item.corrupted {
         return fail("craft.err.corrupted");
+    }
+    if has_forgemarks(item) {
+        return fail("craft.err.forgemarkPending");
     }
     if item.mods.iter().any(|modificador| modificador.row.fam == row.fam) {
         return fail("craft.err.sameFamily");
@@ -1489,6 +1605,110 @@ pub fn bloodmark_targets(item: &CraftItem) -> Vec<usize> {
         .collect()
 }
 
+/// A vaga de um Forgemark à espera da reforja: o lugar do modificador que a moeda tirou (a normal, a Greater e a
+/// Perfect). A linha é o texto da marca ([`mark_text`]), de família só dela.
+pub fn is_mark_slot(m: &CraftMod) -> bool {
+    m.forgemark.is_some_and(|marca| marca != Forgemark::Upgrading)
+}
+
+/// O item tem alguma marca de Forgemark à espera da reforja.
+pub fn has_forgemarks(item: &CraftItem) -> bool {
+    item.mods.iter().any(|m| m.forgemark.is_some())
+}
+
+/// O tier logo acima de `row` na classe, para a marca de subir tier: a linha do mesmo tipo ([`mod_type`]) que rola com
+/// moeda e tem o nível mais baixo entre as de nível maior que o dela. `None` quando ela já é o T1, ou quando o tipo não
+/// rola com moeda (o que só vem por essência ou profanação). O nível do item não conta: o PoE2DB só diz que a moeda
+/// não serve em item acima do nível 35.
+pub fn upgraded_row<'d>(data: &'d CraftClassData, row: &CraftRow) -> Option<&'d CraftRow> {
+    let tipo = mod_type(row);
+    data.mods
+        .iter()
+        .filter(|linha| linha.w > 0.0 && linha.lvl > row.lvl && linha.gen == row.gen && mod_type(linha) == tipo)
+        .min_by_key(|linha| linha.lvl)
+}
+
+/// Os modificadores (as posições em `item.mods`) que a moeda de Forgemark pode marcar: os revelados, não fraturados e
+/// ainda sem marca, dos dois lados ("in place of a modifier of your choice"). A de subir tier pede também um tier
+/// acima ([`upgraded_row`]).
+pub fn forgemark_targets(item: &CraftItem, data: &CraftClassData, mark: Forgemark) -> Vec<usize> {
+    item.mods
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| {
+            !m.unrevealed
+                && !m.fractured
+                && m.forgemark.is_none()
+                && (mark != Forgemark::Upgrading || upgraded_row(data, &m.row).is_some())
+        })
+        .map(|(posicao, _)| posicao)
+        .collect()
+}
+
+/// A vaga que a marca ocupa no lugar de um modificador do lado `gen`.
+fn mark_slot(gen: Side, mark: Forgemark, fit: MarkFit) -> CraftMod {
+    let uid = new_uid();
+    let texto = mark_text(mark, fit);
+    CraftMod {
+        uid,
+        row: CraftRow {
+            id: format!("forgemark-{uid}"),
+            fam: format!("__forgemark_{uid}"),
+            gen,
+            en: texto.en,
+            pt: texto.pt,
+            ..CraftRow::default()
+        },
+        vals: Vec::new(),
+        src: ModSource::Explicit,
+        fractured: false,
+        unrevealed: false,
+        altered: false,
+        lord: None,
+        min_lvl: 0,
+        forgemark: Some(mark),
+    }
+}
+
+/// A reforja na Forgemaster's Bench (a Reforging Bench do PoE2DB): cada marca à espera, na ordem do item, vira o que
+/// promete. A normal, a Greater e a Perfect viram um modificador fraturado do mesmo lado, sorteado pelo peso entre os
+/// que poderiam aparecer no item: pelo nível do item, de família que o item ainda não tem (nem a que outra marca
+/// acabou de trazer), com o nível mínimo da marca e a mesma exceção das moedas Greater e Perfect ([`eligible_rows`]).
+/// A de subir tier troca o modificador pelo tier de cima ([`upgraded_row`]), com valores novos.
+///
+/// O lado do modificador novo, a de subir tier não fraturar e a reforja não custar nada aqui são suposições: o PoE2DB
+/// não diz. Recusa o item sem marca.
+pub fn reforge(src: &CraftItem, data: &CraftClassData, rnd: &mut dyn FnMut() -> f64) -> ApplyResult {
+    if !has_forgemarks(src) {
+        return fail("craft.err.noForgemark");
+    }
+    let mut item = src.clone();
+    let mut added: Vec<CraftMod> = Vec::new();
+    let mut removed: Vec<CraftMod> = Vec::new();
+    for posicao in 0..item.mods.len() {
+        let Some(marca) = item.mods[posicao].forgemark else { continue };
+        let antigo = item.mods.remove(posicao);
+        let linha = if marca == Forgemark::Upgrading {
+            upgraded_row(data, &antigo.row)
+        } else {
+            let opts = PoolOpts { min_lvl: marca.min_lvl(), side: Some(antigo.row.gen), rarity: None };
+            pick_weighted(&eligible_rows(&item, data, opts), rnd)
+        };
+        let Some(linha) = linha else {
+            return fail("craft.err.noPool");
+        };
+        let mut novo = make_mod(linha, rnd, if marca == Forgemark::Upgrading { antigo.src } else { ModSource::Explicit });
+        novo.fractured = marca != Forgemark::Upgrading;
+        item.mods.insert(posicao, novo.clone());
+        // A vaga da marca não era um modificador: só o que subiu de tier sai de verdade.
+        if marca == Forgemark::Upgrading {
+            removed.push(antigo);
+        }
+        added.push(novo);
+    }
+    ApplyResult::Ok { item, added, removed, rerolled: false }
+}
+
 /// Os Bloodmarks que podem entrar em `item` (já sem o sufixo que sai) com o Bloodvial de `vial`: os da classe para esse
 /// dono, pelo nível do item e de família que o item ainda não tem. A linha sem família (a que concede uma habilidade)
 /// não disputa com nenhuma.
@@ -1538,6 +1758,7 @@ fn unrevealed(item: &mut CraftItem, gen: Side, min_lvl: u32) -> CraftMod {
         altered: false,
         lord: None,
         min_lvl,
+        forgemark: None,
     };
     item.mods.push(modificador.clone());
     modificador
@@ -1572,8 +1793,11 @@ pub fn apply(
 }
 
 /// Como [`apply`], com o modificador que o jogador escolheu (`target`, o identificador dele) para o material que pede
-/// a escolha: hoje, só o Bloodvial. Sem alvo, o Bloodvial sorteia entre os sufixos que pode trocar, cada um com a mesma
-/// chance: é o que as chances e o [`why_not`] usam. Os outros materiais ignoram o alvo.
+/// a escolha: o Bloodvial e as moedas de Forgemark. Sem alvo, eles sorteiam entre os modificadores que podem trocar ou
+/// marcar, cada um com a mesma chance: é o que as chances e o [`why_not`] usam. Os outros materiais ignoram o alvo.
+///
+/// Com marca de Forgemark à espera da reforja, só servem mais moedas de Forgemark e as runas: não se sabe o que as
+/// outras moedas fazem com o item marcado.
 pub fn apply_on(
     src: &CraftItem,
     data: &CraftClassData,
@@ -1593,6 +1817,9 @@ pub fn apply_on(
     }
     if src.corrupted {
         return fail("craft.err.corrupted");
+    }
+    if has_forgemarks(src) && !matches!(mat.action, Action::Forgemark | Action::Socket) {
+        return fail("craft.err.forgemarkPending");
     }
     // Moeda com nível mínimo (Greater/Perfect) não serve em item de nível abaixo dele (PoE2DB, Minimum Modifier
     // Level). O osso Ancient fica de fora: o piso dele vale para as opções da revelação, e o PoE2DB não diz se ele
@@ -1890,6 +2117,7 @@ pub fn apply_on(
                 altered: false,
                 lord: None,
                 min_lvl: 0,
+                forgemark: None,
             };
             item.mods[posicao] = novo.clone();
             removed.push(antigo);
@@ -2009,6 +2237,47 @@ pub fn apply_on(
             item.mods.insert(posicao, novo.clone());
             removed.push(antigo);
             added.push(novo);
+        }
+        Action::Forgemark => {
+            let (Some(marca), Some(lugar)) = (mat.mark, mark_fit(data)) else {
+                return fail("craft.err.noPool");
+            };
+            // "You cannot Forgemark an item that already has a Fractured Modifier" (PoE2DB). A de subir tier é um tipo
+            // de Forgemark, e a regra vale para ela também.
+            if src.mods.iter().any(|modificador| modificador.fractured) {
+                return fail("craft.err.alreadyFractured");
+            }
+            if let Some(max) = mat.max_ilvl.filter(|&max| src.ilvl > max) {
+                return fail_n("craft.err.maxIlvl", max);
+            }
+            let alvos = forgemark_targets(src, data, marca);
+            if alvos.is_empty() {
+                return fail(match marca {
+                    Forgemark::Upgrading => "craft.err.forgemarkNoUpgrade",
+                    _ if src.mods.is_empty() => "craft.err.noMods",
+                    _ => "craft.err.forgemarkNoTarget",
+                });
+            }
+            let posicao = match target {
+                Some(uid) => {
+                    let Some(posicao) = alvos.iter().copied().find(|&posicao| src.mods[posicao].uid == uid) else {
+                        return fail(if marca == Forgemark::Upgrading { "craft.err.forgemarkUpgradePick" } else { "craft.err.forgemarkPick" });
+                    };
+                    posicao
+                }
+                None => alvos[((rnd() * alvos.len() as f64).floor() as usize).min(alvos.len() - 1)],
+            };
+            if marca == Forgemark::Upgrading {
+                // A marca de subir tier fica no próprio modificador ("Apply an Upgrading Forgemark to a modifier").
+                item.mods[posicao].forgemark = Some(marca);
+            } else {
+                // As outras tomam o lugar dele ("Applies a Forgemark in place of a modifier of your choice").
+                let antigo = item.mods.remove(posicao);
+                let vaga = mark_slot(antigo.row.gen, marca, lugar);
+                item.mods.insert(posicao, vaga.clone());
+                removed.push(antigo);
+                added.push(vaga);
+            }
         }
     }
     ApplyResult::Ok {
@@ -2180,6 +2449,7 @@ pub fn reveal(
         altered: false,
         lord: None,
         min_lvl: 0,
+        forgemark: None,
     };
     item.mods[posicao] = modificador.clone();
     Some((item, modificador))
@@ -3585,6 +3855,7 @@ mod testes {
             altered: false,
             lord: None,
             min_lvl: 0,
+            forgemark: None,
         };
         let item = CraftItem {
             slug: "Rings".into(),
@@ -3871,6 +4142,7 @@ mod testes {
             altered: false,
             lord: None,
             min_lvl: 0,
+            forgemark: None,
         };
         assert_eq!(
             mod_text(&modificador, ModLang::En),
@@ -4096,6 +4368,7 @@ mod testes {
             altered: false,
             lord: None,
             min_lvl: 0,
+            forgemark: None,
         });
         let (grupos, _) = pool_groups(&item, &data, PoolOpts::default());
         let da_familia: Vec<&PoolGroup> = grupos.iter().filter(|grupo| grupo.fam == "IncreaseSocketedGemLevel").collect();
@@ -4244,6 +4517,7 @@ mod testes {
             altered: false,
             lord: None,
             min_lvl: 0,
+            forgemark: None,
         }
     }
 
@@ -4481,5 +4755,246 @@ mod testes {
         }
         // 40 classes com Bloodmark, e o amuleto tem dois Bloodvials.
         assert_eq!(usados, 41);
+    }
+
+    // ───────────────────────────── os Forgemarks ─────────────────────────────
+
+    fn forgemark(data: &CraftClassData, marca: Forgemark) -> Material {
+        forgemark_materials(data).into_iter().find(|material| material.mark == Some(marca)).expect("a moeda serve na classe")
+    }
+
+    /// Toda classe tem as quatro moedas de Forgemark do lugar dela, como o texto de cada uma diz: os Irons e a Sanguar
+    /// Resin em arma ou aljava, as Hides e a Sanguar Thread em armadura ou cinto (escudo, broquel e foco contam como
+    /// armadura), os Golds e o Sanguar Oil em amuleto ou anel.
+    #[test]
+    fn cada_classe_tem_os_forgemarks_do_lugar_dela() {
+        let armadura = ["Body_Armours", "Boots", "Gloves", "Helmets"];
+        for slug in class_slugs() {
+            let data = class_data_once(slug);
+            let esperado = match slug {
+                "Rings" | "Amulets" => ["Vermilion Gold", "Auric Gold", "Eternal Gold", "Sanguar Oil"],
+                "Belts" | "Tower_Shields" | "Targes" | "Crest_Shields" | "Bucklers" | "Foci" => {
+                    ["Scarlet Hide", "Incurable Hide", "Undying Hide", "Sanguar Thread"]
+                }
+                _ if armadura.iter().any(|tipo| slug.starts_with(tipo)) => {
+                    ["Scarlet Hide", "Incurable Hide", "Undying Hide", "Sanguar Thread"]
+                }
+                _ => ["Crimson Iron", "Sanguine Iron", "Sovereign Iron", "Sanguar Resin"],
+            };
+            let materiais = forgemark_materials(data);
+            let nomes: Vec<&str> = materiais.iter().map(|material| material.name.as_str()).collect();
+            assert_eq!(nomes, esperado, "{slug}");
+            let marcas: Vec<_> = materiais.iter().map(|material| (material.mark, material.min_lvl, material.max_ilvl)).collect();
+            assert_eq!(
+                marcas,
+                [
+                    (Some(Forgemark::Normal), 0, None),
+                    (Some(Forgemark::Greater), 35, None),
+                    (Some(Forgemark::Perfect), 50, None),
+                    (Some(Forgemark::Upgrading), 0, Some(35)),
+                ],
+                "{slug}"
+            );
+            assert!(materiais.iter().all(|material| material.action == Action::Forgemark && material.id.starts_with("forgemark:")));
+        }
+        assert_eq!(forgemark_materials(&anel())[0].id, "forgemark:vermilion-gold");
+    }
+
+    /// A moeda de Forgemark tira o modificador escolhido, de qualquer lado, e põe a marca na vaga dele, com o texto que o
+    /// jogo escreve nas duas línguas. Não há limite de marcas, mas a marca não se marca de novo.
+    #[test]
+    fn a_forgemark_toma_o_lugar_do_modificador_escolhido() {
+        let data = anel();
+        let item = raro_de(&data, 2, 2);
+        let material = forgemark(&data, Forgemark::Greater);
+        let mut rnd = lcg();
+        assert_eq!(forgemark_targets(&item, &data, Forgemark::Greater), [0, 1, 2, 3], "os dois lados");
+
+        let alvo = item.mods[0].uid;
+        let ApplyResult::Ok { item: marcado, added, removed, rerolled } = apply_on(&item, &data, &material, &[], Some(alvo), &mut rnd) else {
+            panic!("a moeda serve num raro");
+        };
+        assert!(!rerolled);
+        assert_eq!(removed.iter().map(|m| m.uid).collect::<Vec<_>>(), [alvo]);
+        let vaga = &marcado.mods[0];
+        assert_eq!(vaga.uid, added[0].uid, "entra no lugar do que saiu");
+        assert!(is_mark_slot(vaga) && vaga.forgemark == Some(Forgemark::Greater) && !vaga.fractured);
+        assert_eq!(vaga.row.gen, Side::Prefix, "fica do lado do que saiu");
+        assert_eq!(mod_text(vaga, ModLang::En), "Greater Forgemark (Jewellery)");
+        assert_eq!(mod_text(vaga, ModLang::Pt), "Marca da Forja Maior (Pedrarias)");
+        assert_eq!(&marcado.mods[1..], &item.mods[1..], "o resto não muda");
+        assert!(has_forgemarks(&marcado));
+
+        // Outra marca, no sufixo: a primeira já não é alvo.
+        assert_eq!(forgemark_targets(&marcado, &data, Forgemark::Normal), [1, 2, 3]);
+        let normal = forgemark(&data, Forgemark::Normal);
+        let ApplyResult::Ok { item: duas, .. } = apply_on(&marcado, &data, &normal, &[], Some(item.mods[3].uid), &mut rnd) else {
+            panic!("não há limite de marcas");
+        };
+        assert_eq!(duas.mods.iter().filter(|m| is_mark_slot(m)).count(), 2);
+        assert_eq!(mod_text(&duas.mods[3], ModLang::En), "Forgemark (Jewellery)");
+        assert_eq!(apply_on(&marcado, &data, &normal, &[], Some(vaga.uid), &mut rnd).key(), Some("craft.err.forgemarkPick"));
+
+        // Sem escolha (as chances e o "serve agora?"), qualquer um pode ser marcado.
+        let mut saiu: HashSet<u64> = HashSet::new();
+        for _ in 0..80 {
+            let ApplyResult::Ok { removed, .. } = apply(&item, &data, &normal, &[], &mut rnd) else { panic!("serve") };
+            saiu.insert(removed[0].uid);
+        }
+        assert_eq!(saiu.len(), 4);
+    }
+
+    /// Com marca à espera da reforja, só servem mais moedas de Forgemark e as runas: as outras moedas, o Bloodvial e o
+    /// "pôr no item" da Pool recusam, porque não se sabe o que fazem com o item marcado.
+    #[test]
+    fn com_marca_a_espera_so_servem_forgemarks() {
+        let data = anel();
+        let item = raro_de(&data, 2, 2);
+        let mut rnd = lcg();
+        let ApplyResult::Ok { item: marcado, .. } = apply(&item, &data, &forgemark(&data, Forgemark::Normal), &[], &mut rnd) else {
+            panic!("serve");
+        };
+        for id in ["chaos", "exalt", "annul", "divine", "fracture"] {
+            assert_eq!(apply(&marcado, &data, moeda(id), &[], &mut rnd).key(), Some("craft.err.forgemarkPending"), "{id}");
+        }
+        assert_eq!(apply(&marcado, &data, &bloodvial(&data, "rithva"), &[], &mut rnd).key(), Some("craft.err.forgemarkPending"));
+        let livre = data.mods.iter().find(|linha| linha.w > 0.0 && linha.lvl <= 82 && !marcado.mods.iter().any(|m| m.row.fam == linha.fam));
+        assert_eq!(add_manual(&marcado, livre.expect("uma linha livre"), &mut rnd).key(), Some("craft.err.forgemarkPending"));
+        assert!(apply(&marcado, &data, &forgemark(&data, Forgemark::Perfect), &[], &mut rnd).is_ok());
+    }
+
+    /// A reforja troca cada marca por um modificador fraturado do mesmo lado, de família que o item não tem, com o nível
+    /// mínimo da marca (ou o tier mais alto do tipo, quando nenhum chega lá). Depois o item tem fraturados e não aceita
+    /// marca nova.
+    #[test]
+    fn a_reforja_troca_as_marcas_por_fraturados() {
+        let data = anel();
+        let item = raro_de(&data, 2, 2);
+        let perfeita = forgemark(&data, Forgemark::Perfect);
+        let mut rnd = lcg();
+        assert_eq!(reforge(&item, &data, &mut rnd).key(), Some("craft.err.noForgemark"));
+        for _ in 0..40 {
+            let ApplyResult::Ok { item: um, .. } = apply_on(&item, &data, &perfeita, &[], Some(item.mods[1].uid), &mut rnd) else { panic!() };
+            let ApplyResult::Ok { item: marcado, .. } = apply_on(&um, &data, &perfeita, &[], Some(item.mods[2].uid), &mut rnd) else { panic!() };
+            let ApplyResult::Ok { item: depois, added, removed, rerolled } = reforge(&marcado, &data, &mut rnd) else {
+                panic!("a reforja serve no item marcado");
+            };
+            assert!(!rerolled && removed.is_empty(), "a vaga da marca não era um modificador");
+            assert_eq!(added.len(), 2);
+            assert!(!has_forgemarks(&depois));
+            assert_eq!(depois.mods.len(), 4);
+            for (posicao, lado) in [(1, Side::Prefix), (2, Side::Suffix)] {
+                let novo = &depois.mods[posicao];
+                assert!(novo.fractured && novo.forgemark.is_none() && novo.src == ModSource::Explicit);
+                assert_eq!(novo.row.gen, lado, "do lado da marca");
+                assert!(novo.row.w > 0.0 && novo.row.lvl <= item.ilvl);
+                let topo = data
+                    .mods
+                    .iter()
+                    .filter(|linha| linha.w > 0.0 && linha.lvl <= item.ilvl && mod_type(linha) == mod_type(&novo.row))
+                    .map(|linha| linha.lvl)
+                    .max()
+                    .unwrap_or_default();
+                assert!(novo.row.lvl >= 50 || (topo < 50 && novo.row.lvl == topo), "{} é de nível {}", novo.row.en, novo.row.lvl);
+            }
+            assert_eq!((depois.mods[0].uid, depois.mods[3].uid), (item.mods[0].uid, item.mods[3].uid), "o resto fica");
+            let familias: HashSet<&str> = depois.mods.iter().map(|m| m.row.fam.as_str()).collect();
+            assert_eq!(familias.len(), 4, "uma família por modificador");
+            assert_eq!(apply(&depois, &data, &perfeita, &[], &mut rnd).key(), Some("craft.err.alreadyFractured"));
+        }
+    }
+
+    /// A marca de subir tier fica no próprio modificador, e a reforja o troca pelo tier de cima, sem fraturar. Só em
+    /// item de nível até 35, e só no modificador que tem tier acima.
+    #[test]
+    fn a_marca_de_subir_tier_sobe_um_tier_na_reforja() {
+        let data = anel();
+        let tiers = tier_map(&data);
+        let subir = forgemark(&data, Forgemark::Upgrading);
+        let baixo = data
+            .mods
+            .iter()
+            .find(|linha| linha.w > 0.0 && linha.lvl <= 20 && upgraded_row(&data, linha).is_some())
+            .expect("o anel tem modificador de nível baixo com tier acima");
+        let item = CraftItem { ilvl: 30, rarity: Rarity::Magic, mods: vec![posto(baixo)], ..raro_de(&data, 0, 0) };
+        let mut rnd = lcg();
+        let ApplyResult::Ok { item: marcado, added, removed, .. } = apply(&item, &data, &subir, &[], &mut rnd) else {
+            panic!("serve num item de nível 30");
+        };
+        assert!(added.is_empty() && removed.is_empty());
+        assert_eq!(marcado.mods[0].uid, item.mods[0].uid, "o modificador fica");
+        assert_eq!(marcado.mods[0].forgemark, Some(Forgemark::Upgrading));
+        assert!(!is_mark_slot(&marcado.mods[0]) && has_forgemarks(&marcado));
+        assert!(why_not(&item, &data, &subir, &[]).is_none());
+        assert_eq!(odds_of_upgrade(&item, &data, &subir), None, "subir tier não tem chance a mostrar");
+
+        let ApplyResult::Ok { item: depois, added, removed, .. } = reforge(&marcado, &data, &mut rnd) else { panic!("reforja") };
+        let novo = &depois.mods[0];
+        assert_eq!(removed.iter().map(|m| m.uid).collect::<Vec<_>>(), [item.mods[0].uid]);
+        assert_eq!(added[0].uid, novo.uid);
+        assert_eq!(mod_type(&novo.row), mod_type(baixo));
+        assert_eq!(tier_of(&tiers, &novo.row) + 1, tier_of(&tiers, baixo), "um tier acima");
+        assert!(!novo.fractured && novo.forgemark.is_none());
+
+        // O T1 não sobe, e acima do nível 35 a moeda não serve.
+        let t1 = data
+            .mods
+            .iter()
+            .find(|linha| linha.w > 0.0 && upgraded_row(&data, linha).is_none() && linha.fam != baixo.fam)
+            .expect("um T1");
+        let so_t1 = CraftItem { mods: vec![posto(t1)], ..item.clone() };
+        assert_eq!(apply(&so_t1, &data, &subir, &[], &mut rnd).key(), Some("craft.err.forgemarkNoUpgrade"));
+        assert_eq!(apply_on(&item, &data, &subir, &[], Some(u64::MAX), &mut rnd).key(), Some("craft.err.forgemarkUpgradePick"));
+        let alto = CraftItem { ilvl: 36, ..item.clone() };
+        assert_eq!(apply(&alto, &data, &subir, &[], &mut rnd), ApplyResult::Err(ApplyError { key: "craft.err.maxIlvl", n: Some(35) }));
+        assert!(apply(&CraftItem { ilvl: 35, ..item }, &data, &subir, &[], &mut rnd).is_ok());
+    }
+
+    fn odds_of_upgrade(item: &CraftItem, data: &CraftClassData, mat: &Material) -> Option<f64> {
+        odds::odds_for_targets(item, data, mat, &[], &HashSet::new()).map(|(_, chance)| chance)
+    }
+
+    /// O que a moeda de Forgemark recusa: item sem modificador, item com fraturado, Greater e Perfect em item de nível
+    /// abaixo do mínimo, item corrompido.
+    #[test]
+    fn a_forgemark_recusa_o_que_nao_pode_marcar() {
+        let data = anel();
+        let normal = forgemark(&data, Forgemark::Normal);
+        let erro = |item: &CraftItem, material: &Material| apply(item, &data, material, &[], &mut lcg());
+        let item = raro_de(&data, 2, 2);
+        let vazio = CraftItem { rarity: Rarity::Normal, mods: Vec::new(), ..item.clone() };
+        assert_eq!(erro(&vazio, &normal).key(), Some("craft.err.noMods"));
+        let mut com_fraturado = item.clone();
+        com_fraturado.mods[0].fractured = true;
+        assert_eq!(erro(&com_fraturado, &normal).key(), Some("craft.err.alreadyFractured"));
+        let mut por_revelar = raro_de(&data, 1, 0);
+        por_revelar.mods[0].unrevealed = true;
+        assert_eq!(erro(&por_revelar, &normal).key(), Some("craft.err.forgemarkNoTarget"), "o profanado por revelar não é alvo");
+        let baixo = CraftItem { ilvl: 34, ..item.clone() };
+        assert_eq!(erro(&baixo, &forgemark(&data, Forgemark::Greater)), ApplyResult::Err(ApplyError { key: "craft.err.ilvlLow", n: Some(35) }));
+        assert!(erro(&baixo, &normal).is_ok());
+        assert_eq!(erro(&CraftItem { corrupted: true, ..item.clone() }, &normal).key(), Some("craft.err.corrupted"));
+        assert_eq!(erro(&item, &Material { mark: None, ..normal }).key(), Some("craft.err.noPool"));
+    }
+
+    /// Em toda classe, as três marcas servem num raro, e a reforja põe um fraturado com texto nas duas línguas.
+    #[test]
+    fn todo_forgemark_serve_na_classe_dele() {
+        let mut usados = 0;
+        for slug in class_slugs() {
+            let data = class_data_once(slug);
+            let mut rnd = lcg();
+            for material in forgemark_materials(data).into_iter().filter(|m| m.mark != Some(Forgemark::Upgrading)) {
+                let item = raro_de(data, 1, 1);
+                let ApplyResult::Ok { item: marcado, added, .. } = apply(&item, data, &material, &[], &mut rnd) else {
+                    panic!("{slug}: {} tem de servir", material.name);
+                };
+                assert!(!mod_text(&added[0], ModLang::Pt).is_empty() && mod_text(&added[0], ModLang::Pt) != mod_text(&added[0], ModLang::En));
+                let ApplyResult::Ok { item: depois, .. } = reforge(&marcado, data, &mut rnd) else { panic!("{slug}: a reforja serve") };
+                assert_eq!(depois.mods.iter().filter(|m| m.fractured).count(), 1, "{slug}");
+                usados += 1;
+            }
+        }
+        assert_eq!(usados, 3 * class_slugs().len());
     }
 }

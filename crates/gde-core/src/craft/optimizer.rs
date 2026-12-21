@@ -534,7 +534,8 @@ impl<'p> Model<'p> {
             dese: 0,
         };
         for m in &item.mods {
-            if m.unrevealed {
+            // O profanado por revelar e a marca de Forgemark à espera da reforja: o otimizador não sabe seguir daí.
+            if m.unrevealed || m.forgemark.is_some() {
                 return None;
             }
             let alvo = self.plan.target_of(m);

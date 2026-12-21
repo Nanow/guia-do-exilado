@@ -136,3 +136,29 @@ craft.badge.pick = trocar este
 craft.badge.bloodforged = {game:Bloodforged}
 craft.err.bloodmarkNoSuffix = precisa de um sufixo para trocar (revelado e não fraturado)
 craft.err.bloodmarkPick = este modificador não pode ser trocado: escolha um sufixo revelado e que não esteja fraturado
+
+# Craft: os Forgemarks da liga da 1.0 (21/12/2026). A moeda marca o modificador escolhido, e o botão Reforjar do item
+# resolve as marcas. "Marca" é palavra da interface; o nome do jogo só no rótulo da aba.
+craft.tab.forgemarks = {game:Forgemarks}
+craft.desc.forgemark = Troca o modificador que você escolher, de qualquer lado, por uma marca. Na reforja, a marca vira um modificador fraturado da pool do item.
+craft.desc.forgemarkMin = Troca o modificador que você escolher, de qualquer lado, por uma marca. Na reforja, a marca vira um modificador fraturado de nível {n} ou mais.
+craft.desc.forgemarkUp = Marca o modificador que você escolher: na reforja, ele sobe 1 tier. Só em itens de nível até {n}.
+craft.forgemark.more = No jogo, a marca fica à espera até você reforjar o item; aqui, use o botão Reforjar, no item. Não há limite de marcas, mas o item não pode ter modificador fraturado. Com marca à espera, a bancada só aceita mais marcas e {game:rune}s: não se sabe o que as outras moedas fazem com ela.
+craft.forgemark.moreUp = A reforja põe o tier de cima do mesmo modificador, com valores novos, e aqui ele não fica fraturado. Nada disso foi conferido no jogo.
+craft.pickMark = Clique no modificador que vai dar lugar à marca
+craft.pickUpgrade = Clique no modificador que vai subir de tier
+craft.badge.pickUp = subir este
+craft.badge.mark = à espera da reforja
+craft.badge.markedUp = sobe 1 tier na reforja
+craft.markedUp = Vai subir 1 tier na reforja: {mod}
+craft.reforge = Reforjar
+craft.reforge.hint = Marcas à espera: {n}. A reforja resolve todas de uma vez. Aqui ela não custa nada: o custo no jogo não foi conferido.
+craft.reforge.handHint = Há marca à espera da reforja: clique em Reforjar, no item.
+craft.reforged = Item reforjado
+craft.hist.reforge = Reforja
+craft.err.forgemarkPending = há marca à espera da reforja: reforje o item antes (não se sabe o que as outras moedas fazem com ela)
+craft.err.forgemarkPick = este modificador não pode receber a marca: escolha um revelado, não fraturado e ainda sem marca
+craft.err.forgemarkUpgradePick = este modificador não pode subir: escolha um sem marca e com tier acima
+craft.err.forgemarkNoUpgrade = nenhum modificador do item tem tier acima para subir
+craft.err.forgemarkNoTarget = nenhum modificador do item pode receber a marca (revelado, não fraturado e ainda sem marca)
+craft.err.noForgemark = o item não tem marca para reforjar

@@ -11,9 +11,9 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::craft::{
-    self, alloy_materials, bloodvial_materials, bone_materials, essence_materials, essence_type, max_sockets,
-    socket_materials, Action,
-    ApplyError, ApplyResult, CraftBase, CraftClassData, CraftItem, CraftMod, CraftRow, CraftSocket,
+    self, alloy_materials, bloodvial_materials, bone_materials, essence_materials, essence_type, forgemark_materials,
+    max_sockets, socket_materials, Action,
+    ApplyError, ApplyResult, CraftBase, CraftClassData, CraftItem, CraftMod, CraftRow, CraftSocket, Forgemark,
     MatTier, Material, ModLang, ModSource, Omen, PoolGroup, PoolOpts, Rarity, Side, TierMap, FLUXES, OMENS,
 };
 use super::odds::{self, Odds};
@@ -37,6 +37,8 @@ pub enum MatTab {
     Desecrate,
     Alloys,
     Fluxes,
+    /// As moedas de Forgemark da liga da 1.0 do jogo (os Irons, as Hides, os Golds e as de subir tier).
+    Forgemarks,
     /// Os Bloodvials da liga da 1.0 do jogo, nas classes que têm Bloodmarks.
     Bloodmarks,
     Sockets,
@@ -51,6 +53,7 @@ impl MatTab {
             Self::Desecrate => "craft.tab.desecrate",
             Self::Alloys => "craft.tab.alloys",
             Self::Fluxes => "craft.tab.fluxes",
+            Self::Forgemarks => "craft.tab.forgemarks",
             Self::Bloodmarks => "craft.tab.bloodmarks",
             Self::Sockets => "craft.tab.sockets",
             Self::Omens => "craft.tab.omens",
@@ -106,6 +109,8 @@ pub struct Materials {
     pub essences: Vec<Material>,
     pub bones: Vec<Material>,
     pub alloys: Vec<Material>,
+    /// As moedas de Forgemark que servem na classe ([`craft::forgemark_materials`]).
+    pub forgemarks: Vec<Material>,
     /// Os Bloodvials que servem na classe ([`craft::bloodvial_materials`]).
     pub bloodvials: Vec<Material>,
     /// Os soquetáveis e o máximo de soquetes dependem da **base** (ver [`craft::max_sockets`]).
@@ -119,6 +124,7 @@ impl Materials {
             essences: essence_materials(data),
             bones: bone_materials(data),
             alloys: alloy_materials(data),
+            forgemarks: forgemark_materials(data),
             bloodvials: bloodvial_materials(data),
             sockets: socket_materials(data, base),
             socket_max: max_sockets(data, base),
@@ -139,6 +145,7 @@ impl Materials {
             .chain(&self.alloys)
             .chain(&self.bones)
             .chain(FLUXES.iter())
+            .chain(&self.forgemarks)
             .chain(&self.bloodvials)
             .chain(&self.sockets)
     }
@@ -154,6 +161,9 @@ impl Materials {
             tabs.push(MatTab::Alloys);
         }
         tabs.push(MatTab::Fluxes);
+        if !self.forgemarks.is_empty() {
+            tabs.push(MatTab::Forgemarks);
+        }
         if !self.bloodvials.is_empty() {
             tabs.push(MatTab::Bloodmarks);
         }
@@ -173,6 +183,10 @@ impl Materials {
             MatTab::Desecrate => vec![MatGroup { key: "bones".into(), list: self.bones.clone() }],
             MatTab::Alloys => group_by(&self.alloys, |m| m.name.clone()),
             MatTab::Fluxes => FLUXES.iter().map(|m| MatGroup { key: m.id.clone(), list: vec![m.clone()] }).collect(),
+            // As três marcas numa linha (Normal, Greater, Perfect), e a de subir tier na dela.
+            MatTab::Forgemarks => {
+                group_by(&self.forgemarks, |m| if m.mark == Some(Forgemark::Upgrading) { m.id.clone() } else { "forgemark".into() })
+            }
             MatTab::Bloodmarks => {
                 self.bloodvials.iter().map(|m| MatGroup { key: m.id.clone(), list: vec![m.clone()] }).collect()
             }
@@ -197,6 +211,7 @@ impl Materials {
             MatTab::Desecrate => self.bones.get(1).map(|m| m.name.as_str()).into_iter().chain(["Preserved Rib"]).collect(),
             MatTab::Alloys => self.alloys.first().map(|m| m.name.as_str()).into_iter().collect(),
             MatTab::Fluxes => vec!["Blazing Flux"],
+            MatTab::Forgemarks => self.forgemarks.first().map(|m| m.name.as_str()).into_iter().collect(),
             MatTab::Bloodmarks => self.bloodvials.first().map(|m| m.name.as_str()).into_iter().collect(),
             MatTab::Sockets => [names(&self.sockets), vec!["Desert Rune"]].concat(),
             MatTab::Omens => vec!["Omen of Whittling"],
@@ -432,6 +447,24 @@ impl Bench {
         true
     }
 
+    /// Reforja o item na Forgemaster's Bench: as marcas de Forgemark viram o que prometem ([`craft::reforge`]). Entra no
+    /// histórico (`reforge`) e não no gasto: o custo da reforja no jogo não foi conferido.
+    pub fn reforge(&mut self, rnd: &mut dyn FnMut() -> f64) -> Result<Applied, ApplyError> {
+        match craft::reforge(&self.item, &self.data, rnd) {
+            ApplyResult::Err(err) => Err(err),
+            ApplyResult::Ok { item, added, removed, rerolled } => {
+                self.remember("reforge");
+                self.item = item;
+                Ok(Applied { added, removed, rerolled, omens: Vec::new() })
+            }
+        }
+    }
+
+    /// O item tem marca de Forgemark à espera da reforja.
+    pub fn forgemarks(&self) -> bool {
+        craft::has_forgemarks(&self.item)
+    }
+
     /// O primeiro profanado por revelar, se houver.
     pub fn unrevealed(&self) -> bool {
         craft::first_unrevealed(&self.item).is_some()
@@ -610,12 +643,18 @@ pub fn at_risk(item: &CraftItem, data: &CraftClassData, mat: &Material, omens: &
 }
 
 /// Os modificadores (pelo identificador) entre os quais o jogador escolhe ao usar o material: os sufixos que o Bloodvial
-/// pode trocar. Vazio para o material que não pede escolha, ou que não serve agora ([`craft::why_not`]).
+/// pode trocar e os modificadores que a moeda de Forgemark pode marcar. Vazio para o material que não pede escolha, ou
+/// que não serve agora ([`craft::why_not`]).
 pub fn pick_targets(item: &CraftItem, data: &CraftClassData, mat: &Material) -> Vec<u64> {
-    if mat.action != Action::Bloodmark || craft::why_not(item, data, mat, &[]).is_some() {
+    if craft::why_not(item, data, mat, &[]).is_some() {
         return Vec::new();
     }
-    craft::bloodmark_targets(item).into_iter().map(|k| item.mods[k].uid).collect()
+    let alvos = match (mat.action, mat.mark) {
+        (Action::Bloodmark, _) => craft::bloodmark_targets(item),
+        (Action::Forgemark, Some(mark)) => craft::forgemark_targets(item, data, mark),
+        _ => return Vec::new(),
+    };
+    alvos.into_iter().map(|k| item.mods[k].uid).collect()
 }
 
 /// O item normal, sem modificadores, de uma base e um nível (a base que não existe cai na primeira da classe). É o
@@ -648,6 +687,9 @@ pub struct ModLine {
     pub unrevealed: bool,
     pub origin: ModSource,
     pub lord: String,
+    /// A marca de Forgemark à espera da reforja. Com a normal, a Greater e a Perfect, a linha é a própria marca
+    /// ([`craft::is_mark_slot`]): o texto é o dela, e o tier não vale.
+    pub forgemark: Option<Forgemark>,
 }
 
 /// O item como a tela desenha.
@@ -685,6 +727,7 @@ pub fn item_view(item: &CraftItem, tiers: &TierMap, lang: ModLang) -> ItemView {
         unrevealed: m.unrevealed,
         origin: m.src,
         lord: m.row.lord.clone().unwrap_or_default(),
+        forgemark: m.forgemark,
     };
     let pre: Vec<ModLine> = item.mods.iter().filter(|m| m.row.gen == Side::Prefix).map(line).collect();
     let suf: Vec<ModLine> = item.mods.iter().filter(|m| m.row.gen == Side::Suffix).map(line).collect();
@@ -1612,5 +1655,55 @@ mod testes {
 
         assert!(bench.undo());
         assert_eq!(bench.item, antes);
+    }
+
+    /// Na bancada: a aba das moedas de Forgemark (as três marcas numa linha, a de subir tier na dela), a escolha entre os
+    /// modificadores, a marca no cartão e no texto copiado, a reforja no histórico (sem gasto) e o Desfazer.
+    #[test]
+    fn os_forgemarks_na_bancada_marcam_e_reforjam() {
+        let mut bench = Bench::open("Bows", 82).expect("Bows.json abre");
+        let abas = bench.materials.tabs();
+        let posicao = |aba: MatTab| abas.iter().position(|a| *a == aba);
+        assert!(posicao(MatTab::Fluxes) < posicao(MatTab::Forgemarks) && posicao(MatTab::Forgemarks) < posicao(MatTab::Omens));
+        let grupos = bench.materials.groups(MatTab::Forgemarks);
+        let linhas: Vec<Vec<&str>> = grupos.iter().map(|g| g.list.iter().map(|m| m.name.as_str()).collect()).collect();
+        assert_eq!(linhas, [vec!["Crimson Iron", "Sanguine Iron", "Sovereign Iron"], vec!["Sanguar Resin"]]);
+        assert_eq!(bench.materials.tab_icon_names(MatTab::Forgemarks), ["Crimson Iron"]);
+
+        let mut rnd = dado();
+        let ferro = bench.materials.find("forgemark:sanguine-iron").cloned().expect("o arco tem o Sanguine Iron");
+        assert!(pick_targets(&bench.item, &bench.data, &ferro).is_empty(), "item normal: não serve");
+        let alchemy = bench.materials.find("alchemy").cloned().expect("alchemy");
+        bench.apply(&alchemy, &[], &mut rnd).expect("a Alquimia serve no item normal");
+        let todos: Vec<u64> = bench.item.mods.iter().map(|m| m.uid).collect();
+        assert_eq!(pick_targets(&bench.item, &bench.data, &ferro), todos, "qualquer modificador, dos dois lados");
+
+        let antes = bench.item.clone();
+        let usado = bench.used.clone();
+        let alvo = todos[0];
+        let marcado = bench.apply_on(&ferro, &[], Some(alvo), &mut rnd).expect("o Sanguine Iron serve");
+        assert_eq!(marcado.removed[0].uid, alvo);
+        assert!(bench.forgemarks());
+        let cartao = item_view(&bench.item, &bench.tiers, ModLang::Pt);
+        let linha = cartao.pre.iter().chain(&cartao.suf).find(|l| l.uid == marcado.added[0].uid).expect("a marca está no cartão");
+        assert_eq!((linha.text.as_str(), linha.forgemark), ("Marca da Forja Maior (Armas)", Some(Forgemark::Greater)));
+        assert!(bench.copy_text().lines().any(|l| l == "Greater Forgemark (Weapons)"), "{}", bench.copy_text());
+        // Com marca à espera, as outras moedas não servem e nada mais é alvo da Alquimia.
+        assert!(craft::why_not(&bench.item, &bench.data, &alchemy, &[]).is_some());
+
+        let reforjado = bench.reforge(&mut rnd).expect("a reforja serve no item marcado");
+        assert_eq!(bench.history.last().map(|step| step.label.as_str()), Some("reforge"));
+        assert!(!bench.forgemarks() && reforjado.added.len() == 1 && reforjado.added[0].fractured);
+        assert_eq!(bench.used.len(), usado.len() + 1, "a reforja não entra no gasto, só o Sanguine Iron");
+        assert!(bench.reforge(&mut rnd).is_err(), "sem marca, nada a reforjar");
+        assert!(bench.undo() && bench.forgemarks());
+        assert!(bench.undo());
+        assert_eq!(bench.item, antes);
+
+        // Na aljava, os Irons; no cinto, as Hides.
+        let aljava = Bench::open("Quivers", 82).expect("Quivers.json abre");
+        assert!(aljava.materials.find("forgemark:crimson-iron").is_some());
+        let cinto = Bench::open("Belts", 82).expect("Belts.json abre");
+        assert!(cinto.materials.find("forgemark:scarlet-hide").is_some() && cinto.materials.find("forgemark:vermilion-gold").is_none());
     }
 }

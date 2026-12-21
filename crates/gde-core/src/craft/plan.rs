@@ -2539,6 +2539,7 @@ mod testes {
             altered: false,
             lord: None,
             min_lvl: 0,
+            forgemark: None,
         });
         let policy = RecipePolicy::of_spec(&plan, spec, MatTier::Normal);
         let Next::Use(mat, omens) = policy.next(&raro) else { panic!("um Exalted") };

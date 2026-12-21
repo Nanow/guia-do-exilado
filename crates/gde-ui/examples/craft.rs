@@ -4,7 +4,9 @@
 //! soquetes e o histórico. A cena `estreita` usa a janela mínima (1200 × 680). A cena `varinha` mostra a pool de uma
 //! varinha com os tipos da família `IncreaseSocketedGemLevel` (o nível dos feitiços, um por elemento) em linhas separadas
 //! e o Cold aberto; até a 1.0 do jogo o exemplo era o dano por tipo, que a varinha não tem mais. As cenas
-//! `bloodvial` e `bloodmark` mostram o amuleto com o Bloodvial na mão (cada sufixo é um botão) e depois da troca.
+//! `bloodvial` e `bloodmark` mostram o amuleto com o Bloodvial na mão (cada sufixo é um botão) e depois da troca. As
+//! cenas `forgemark`, `reforja` e `reforjado` mostram o amuleto com o Auric Gold na mão, a marca à espera com o botão
+//! Reforjar e o fraturado que a reforja pôs.
 //!
 //! ```bash
 //! cargo run -p gde-ui --example craft -- /tmp/craft
@@ -47,7 +49,42 @@ fn main() {
     let dir = std::env::args().nth(1).map_or_else(|| std::env::temp_dir().join("craft"), PathBuf::from);
     std::fs::create_dir_all(&dir).expect("a pasta das capturas");
     let data = GameData::load().expect("os dados embutidos");
-    let scenes: [(&str, Vec<craft::Message>); 17] = [
+    let scenes: [(&str, Vec<craft::Message>); 20] = [
+        // O Auric Gold na mão, num amuleto com dois sufixos: cada modificador é um botão, e o clique marca aquele.
+        (
+            "forgemark",
+            vec![
+                craft::Message::Class("Amulets".into()),
+                craft::Message::AddMod(sufixo("Amulets", "FireResistance")),
+                craft::Message::AddMod(sufixo("Amulets", "ColdResistance")),
+                craft::Message::Tab(MatTab::Forgemarks),
+                craft::Message::Pick("forgemark:auric-gold".into()),
+            ],
+        ),
+        // A marca à espera da reforja, com o botão Reforjar no fim do cartão.
+        (
+            "reforja",
+            vec![
+                craft::Message::Class("Amulets".into()),
+                craft::Message::AddMod(sufixo("Amulets", "FireResistance")),
+                craft::Message::Tab(MatTab::Forgemarks),
+                craft::Message::Pick("forgemark:eternal-gold".into()),
+                craft::Message::Apply,
+            ],
+        ),
+        // Depois da reforja: a marca virou um fraturado, e o histórico tem o passo.
+        (
+            "reforjado",
+            vec![
+                craft::Message::Class("Amulets".into()),
+                craft::Message::AddMod(sufixo("Amulets", "FireResistance")),
+                craft::Message::Tab(MatTab::Forgemarks),
+                craft::Message::Pick("forgemark:eternal-gold".into()),
+                craft::Message::Apply,
+                craft::Message::Reforge,
+                craft::Message::Pane(craft::Pane::History),
+            ],
+        ),
         // O Bloodvial na mão, num amuleto com dois sufixos: cada sufixo é um botão, e o clique troca aquele.
         (
             "bloodvial",
@@ -201,7 +238,7 @@ fn main() {
             // As cenas do Bloodvial usam uma janela mais alta, para os sufixos do cartão aparecerem sem rolar.
             let (width, height) = match *name {
                 "estreita" => (1200.0, 680.0),
-                "bloodvial" | "bloodmark" => (1320.0, 1080.0),
+                "bloodvial" | "bloodmark" | "forgemark" | "reforja" | "reforjado" => (1320.0, 1080.0),
                 _ => (1320.0, 820.0),
             };
             let units = Size::new(width / scale, (height - 100.0) / scale);

@@ -2178,7 +2178,7 @@ impl Planner {
                 }
             }
             // O planejador não usa estes materiais.
-            Action::Divine | Action::Fracture | Action::Flux | Action::Socket | Action::Bloodmark => String::new(),
+            Action::Divine | Action::Fracture | Action::Flux | Action::Socket | Action::Bloodmark | Action::Forgemark => String::new(),
         }
     }
 

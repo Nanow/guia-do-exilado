@@ -23,9 +23,13 @@ const POE2DB_US: &str = "https://poe2db.tw/us/";
 /// As moedas e os itens do câmbio no site oficial de trade, com os mesmos ids nas duas línguas.
 const CAMBIO_EN: &str = "https://www.pathofexile.com/api/trade2/data/static";
 const CAMBIO_PT: &str = "https://br.pathofexile.com/api/trade2/data/static";
-/// Os grupos do câmbio que ficam em inglês: os Bloodmarks e os Bloodvials, por decisão de quem mantém o app
-/// (14/12/2026, `docs/LIMITACOES.md`), e as Waystones, que a tela monta da base e do tier.
-const CAMBIO_FORA: [&str; 2] = ["Forgemarks", "Waystones"];
+/// Os grupos do câmbio que ficam em inglês: as Waystones, que a tela monta da base e do tier.
+const CAMBIO_FORA: [&str; 1] = ["Waystones"];
+/// Os itens do câmbio que ficam em inglês, pelo começo do id. Os Bloodvials e o Bloodstone of Sevira, por decisão de quem
+/// mantém o app (14/12/2026, `docs/LIMITACOES.md`). E a Sanguar Resin, a Thread e o Oil, que a 1.0.0c do jogo renomeou:
+/// em 21/12/2026 o site em português ainda os chamava pelo nome antigo (Cobre Carmesim). Até 21/12/2026 o grupo
+/// Forgemarks inteiro ficava de fora, e os Irons, as Hides e os Golds também saíam em inglês.
+const IDS_FORA: [&str; 5] = ["bloodvial-", "bloodstone-", "crimson-copper", "crimson-leather", "crimson-silver"];
 
 /// As páginas de categoria do poe2db cujo título é o nome da classe e cujos links são os itens.
 const CATEGORIAS: [&str; 44] = [
@@ -386,7 +390,7 @@ fn pares_do_cambio(ingles: &Value, portugues: &Value) -> Vec<(String, String)> {
             .filter(|(grupo, _)| !CAMBIO_FORA.contains(grupo))
             .flat_map(|(grupo, itens)| {
                 itens.iter().filter_map(move |item| {
-                    let id = item["id"].as_str().filter(|id| *id != "sep")?;
+                    let id = item["id"].as_str().filter(|id| *id != "sep" && !IDS_FORA.iter().any(|fora| id.starts_with(fora)))?;
                     Some(((grupo.to_owned(), id.to_owned()), item["text"].as_str()?.to_owned()))
                 })
             })
@@ -456,23 +460,28 @@ mod testes {
 
     #[test]
     fn o_cambio_se_pareia_pelo_id_e_deixa_os_bloodvials_em_ingles() {
-        let lista = |nomes: [&str; 4]| {
+        let lista = |nomes: [&str; 6]| {
             serde_json::json!({"result": [
                 {"id": "Fragments", "entries": [
                     {"id": "sep", "text": nomes[1]}, {"id": "breachstone", "text": nomes[0]},
                     {"id": "simulacrum", "text": "Simulacrum"}
                 ]},
                 {"id": "Expedition", "entries": [{"id": "void", "text": nomes[1]}, {"id": "so-em-ingles", "text": nomes[2]}]},
-                {"id": "Forgemarks", "entries": [{"id": "eldra", "text": nomes[3]}]}
+                {"id": "Forgemarks", "entries": [
+                    {"id": "crimson-iron", "text": nomes[4]}, {"id": "bloodvial-of-eldra", "text": nomes[3]},
+                    {"id": "crimson-copper", "text": nomes[5]}
+                ]}
             ]})
         };
-        let ingles = lista(["Breachstone", "Void Flux", "New Flux", "Bloodvial of Eldra"]);
-        let mut portugues = lista(["Pedra de Fenda", "Fluxo do Vazio", "", "Frasco de Sangue de Eldra"]);
+        let ingles = lista(["Breachstone", "Void Flux", "New Flux", "Bloodvial of Eldra", "Crimson Iron", "Sanguar Resin"]);
+        let mut portugues =
+            lista(["Pedra de Fenda", "Fluxo do Vazio", "", "Frasco de Sangue de Eldra", "Ferro Carmesim", "Cobre Carmesim"]);
         portugues["result"][1]["entries"].as_array_mut().unwrap().pop();
         let par = |a: &str, b: &str| (a.to_owned(), b.to_owned());
+        // Os Forgemarks entram; os Bloodvials (decisão de 14/12/2026) e a Sanguar Resin (nome antigo no site), não.
         assert_eq!(
             pares_do_cambio(&ingles, &portugues),
-            [par("Breachstone", "Pedra de Fenda"), par("Void Flux", "Fluxo do Vazio")]
+            [par("Breachstone", "Pedra de Fenda"), par("Void Flux", "Fluxo do Vazio"), par("Crimson Iron", "Ferro Carmesim")]
         );
     }
 

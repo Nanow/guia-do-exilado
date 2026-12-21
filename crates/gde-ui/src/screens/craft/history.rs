@@ -7,7 +7,7 @@
 use iced::widget::{column, container, text, Column, Row};
 use iced::{Element, Length, Padding};
 
-use gde_core::craft::{self, CraftItem, Rarity};
+use gde_core::craft::{self, CraftItem, CraftMod, Rarity};
 use gde_core::craft::bench::{Bench, Step};
 use gde_core::{Dictionary, GameView};
 
@@ -47,6 +47,7 @@ fn entry<'a>(step: &Step, after: &CraftItem, n: usize, last: bool, theme: Theme,
         "unsocket" => dict.t("craft.hist.unsocket"),
         "reveal" => dict.t("craft.reveal.title"),
         "manual" => dict.t("craft.hist.manual"),
+        "reforge" => dict.t("craft.hist.reforge"),
         material => shown(view, material),
     };
     let what = changes(&step.item, after, dict, view);
@@ -85,13 +86,23 @@ fn changes(before: &CraftItem, after: &CraftItem, dict: Dictionary, view: GameVi
         out.push(if m.unrevealed { dict.t("craft.addedUnrevealed") } else { dict.tp("craft.added", &[("mod", &craft::mod_text(m, lang))]) });
     }
     for m in before.mods.iter().filter(|m| !after.mods.iter().any(|a| a.uid == m.uid)) {
-        // O profanado revelado sai como "não revelado" e entra com o texto: só a entrada interessa.
-        if !m.unrevealed {
+        // O profanado revelado sai como "não revelado" e entra com o texto, e a vaga da marca de Forgemark vira o
+        // fraturado na reforja: só a entrada interessa.
+        if !m.unrevealed && !craft::is_mark_slot(m) {
             out.push(dict.tp("craft.removed", &[("mod", &craft::mod_text(m, lang))]));
         }
     }
     let same_mods = before.mods.len() == after.mods.len() && before.mods.iter().all(|b| after.mods.iter().any(|a| a.uid == b.uid));
-    if same_mods && before.mods != after.mods {
+    // A marca de subir tier fica no próprio modificador: os mesmos uids, e nada rolado de novo.
+    let marked: Vec<&CraftMod> = after
+        .mods
+        .iter()
+        .filter(|a| a.forgemark.is_some() && before.mods.iter().any(|b| b.uid == a.uid && b.forgemark.is_none()))
+        .collect();
+    for m in &marked {
+        out.push(dict.tp("craft.markedUp", &[("mod", &craft::mod_text(m, lang))]));
+    }
+    if same_mods && marked.is_empty() && before.mods != after.mods {
         let fractured = after.mods.iter().any(|a| a.fractured && before.mods.iter().any(|b| b.uid == a.uid && !b.fractured));
         out.push(dict.t(if fractured { "craft.fracturedMsg" } else { "craft.rerolled" }));
     }

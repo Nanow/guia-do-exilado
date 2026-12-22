@@ -109,6 +109,14 @@ foi conferido, em
   sem nada a mostrar ([LIMITACOES.md](LIMITACOES.md), "Sistema"). E o `quests.json` com Sanguar Resin no prêmio de duas
   missões, no lugar de Crimson Copper (decisão do mantenedor); só o dado: o guia não mostra o prêmio dessas duas.
   Conferida pelos testes e pelas capturas (a prévia, no DirectX 12 e no Vulkan), não no jogo.
+- **Depois da 0.9.24 (22/12/2026, no ramo, sem versão):** quatro regras da bancada do Craft corrigidas, achadas numa
+  comparação com o emulador do Craft of Exile (fechado: só segunda opinião) e confirmadas no PoE2DB: o **Alchemy no
+  item mágico**; o **Jawbone na aljava** (era o Rib); **profanar o item cheio** tira um modificador ao acaso (a
+  bancada recusava), e a Mark of the Abyssal Lord sai sempre; e o **limite de prefixos e sufixos pela base** (Dusk,
+  Gloam, Penumbra, Tenebrous, Lament, Portent, Absent, Twisted e Distorted), na bancada e no Planejador
+  ([funcionalidades/craft.md](funcionalidades/craft.md), "Regras implementadas"; as notas em
+  [releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md)). Conferidas só pelos testes; nada no jogo, e o
+  mágico dessas bases com 1 + 1 é suposição.
 - **Decisões da checagem que esperam o mantenedor:** o que fazer com os dez mapas que o jogo desligou e apontou para
   outras áreas; e, desde 16/12/2026, os Bloodmarks em português, o nome do chefe nos mapas em que o Exile-UI e o PoE2DB
   diferem, e tirar da Regex os modificadores que saíram do jogo ([LIMITACOES.md](LIMITACOES.md), "Jogo e dados").

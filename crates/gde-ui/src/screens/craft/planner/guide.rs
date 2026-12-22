@@ -313,8 +313,8 @@ impl Planner {
             body = body.push(container(note(theme, dict.tp(key, &[("class", &class)]), tk::WARN)).padding(Padding { top: theme.px(8.0), ..Padding::ZERO }));
         }
         let marked = self.marked_targets();
-        let max = craft::max_per_side(Rarity::Rare);
         for (side, title) in [(Side::Prefix, "craft.prefixes"), (Side::Suffix, "craft.suffixes")] {
+            let max = craft::side_cap(&item.base, side, Rarity::Rare);
             let mods: Vec<(usize, &CraftMod)> = item.mods.iter().enumerate().filter(|(_, m)| m.row.gen == side).collect();
             // Os alvos deste lado que ainda não estão no item.
             let wanted: Vec<usize> = (0..self.targets.len())

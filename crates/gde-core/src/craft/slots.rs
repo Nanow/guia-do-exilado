@@ -399,7 +399,9 @@ impl<'p> SlotPolicy<'p> {
         if !look.creation {
             for &i in faltam.iter().filter(|&&i| !look.locked[i]) {
                 let s = ix(self.side(i));
-                if rarity != Rarity::Rare && self.kit.essence[i].is_some() {
+                // A essência comum faz o mágico virar raro, e o modificador dela precisa caber no lado: na base comum
+                // sempre cabe; na de 1 prefixo ou 1 sufixo, não quando o lado já tem um.
+                if rarity != Rarity::Rare && self.kit.essence[i].is_some() && self.free(look)[s] > 0 {
                     opcoes.push(Some((i, false)));
                 } else if self.kit.perfect[i].is_some()
                     && (rarity != Rarity::Rare || look.kept_loose == 0 || look.kept_side[s] == 0 || self.crys_from_other(look, self.side(i)))
@@ -504,16 +506,17 @@ impl<'p> SlotPolicy<'p> {
         self.missing(look, side).into_iter().filter(|&i| self.plan.sources[i].currency && !look.locked[i]).collect()
     }
 
-    fn free(look: &Look) -> [usize; 2] {
-        let maximo = craft::max_per_side(Rarity::Rare);
-        [maximo.saturating_sub(look.count[0]), maximo.saturating_sub(look.count[1])]
+    /// As vagas de cada lado no item raro, pelo limite da base ([`craft::side_caps`]).
+    fn free(&self, look: &Look) -> [usize; 2] {
+        let limites = craft::side_caps(&self.plan.start.base, Rarity::Rare);
+        [limites[0].saturating_sub(look.count[0]), limites[1].saturating_sub(look.count[1])]
     }
 
     /// O Exalted do lado cai mesmo naquele lado: o outro está cheio, o presságio de lado está marcado ou o outro lado
     /// não precisa de mais nada (um modificador a mais lá não tira a vaga de ninguém).
     fn can_aim(&self, look: &Look, side: Side) -> bool {
         let outro = side.other();
-        Self::free(look)[ix(outro)] == 0 || self.kit.exalt_side[ix(side)] || self.missing(look, outro).is_empty()
+        self.free(look)[ix(outro)] == 0 || self.kit.exalt_side[ix(side)] || self.missing(look, outro).is_empty()
     }
 
     /// O lado tem laço: nenhum alvo nele, algum alvo de moeda para buscar e um jeito de desfazer o erro sem risco (o
@@ -528,7 +531,7 @@ impl<'p> SlotPolicy<'p> {
     /// Os presságios do Exalted do lado: o de lado, quando o outro lado tem vaga e ele está marcado.
     fn exalt_omens(&self, look: &Look, side: Side) -> Vec<&'static Omen> {
         let id = if side == Side::Prefix { "om-sin-exal" } else { "om-dex-exal" };
-        if Self::free(look)[ix(side.other())] > 0 && self.kit.exalt_side[ix(side)] { craft::omen(id).into_iter().collect() } else { Vec::new() }
+        if self.free(look)[ix(side.other())] > 0 && self.kit.exalt_side[ix(side)] { craft::omen(id).into_iter().collect() } else { Vec::new() }
     }
 
     /// Os presságios do Annulment que tira um modificador do lado sem arriscar alvo. `None` quando não há como.
@@ -551,7 +554,7 @@ impl<'p> SlotPolicy<'p> {
     /// (só lixo pode sair dali) e o lado do alvo tem vaga para o modificador garantido.
     fn crys_from_other(&self, look: &Look, side: Side) -> bool {
         let outro = side.other();
-        self.kit.crys[ix(outro)] && look.kept_side[ix(outro)] == 0 && Self::free(look)[ix(side)] > 0
+        self.kit.crys[ix(outro)] && look.kept_side[ix(outro)] == 0 && self.free(look)[ix(side)] > 0
     }
 
     /// Os presságios com que a Perfect Essence ou o Alloy do alvo troca só lixo: nenhum, quando tudo o que pode sair não
@@ -570,14 +573,14 @@ impl<'p> SlotPolicy<'p> {
         // O lado do alvo primeiro: a troca abre ali mesmo a vaga dele.
         [lado, lado.other()].into_iter().find_map(|de| {
             let omen = craft::omen(crys_id(de)).filter(|_| self.kit.crys[ix(de)])?;
-            ((de == lado || Self::free(look)[ix(lado)] > 0) && so_lixo(&[omen])).then(|| vec![omen])
+            ((de == lado || self.free(look)[ix(lado)] > 0) && so_lixo(&[omen])).then(|| vec![omen])
         })
     }
 
     /// O lado a encher de lixo para a troca garantida tirar dali: com o Crystallisation marcado, um lado sem alvo e sem
     /// lixo (um só basta: o presságio tira dele); sem o presságio, o lado do alvo, até encher.
     fn fill_side(&self, look: &Look, target: usize) -> Option<Side> {
-        let free = Self::free(look);
+        let free = self.free(look);
         let lado = self.side(target);
         let pode = |de: Side| look.kept_side[ix(de)] == 0 && free[ix(de)] > 0 && self.can_aim(look, de);
         let com_pressagio = |de: &Side| {
@@ -591,7 +594,7 @@ impl<'p> SlotPolicy<'p> {
     /// Whittling ou com os dois. Só quando o modificador novo não pode tirar a vaga de um alvo do outro lado.
     fn safe_swap(&self, item: &CraftItem, look: &Look, side: Side) -> Option<Vec<&'static Omen>> {
         let outro = side.other();
-        if Self::free(look)[ix(outro)] > 0 && !self.missing(look, outro).is_empty() {
+        if self.free(look)[ix(outro)] > 0 && !self.missing(look, outro).is_empty() {
             return None;
         }
         let erasure = if side == Side::Prefix { "om-sin-eras" } else { "om-dex-eras" };
@@ -660,7 +663,7 @@ impl<'p> SlotPolicy<'p> {
     fn bone_omens(&self, look: &Look, target: usize) -> Vec<&'static Omen> {
         let lado = self.side(target);
         let mut omens = Vec::new();
-        if Self::free(look)[ix(lado.other())] > 0 && self.kit.necro[ix(lado)] {
+        if self.free(look)[ix(lado.other())] > 0 && self.kit.necro[ix(lado)] {
             omens.extend(craft::omen(if lado == Side::Prefix { "om-sin-necro" } else { "om-dex-necro" }));
         }
         if let Some(lorde) = self.plan.lord_of(target) {
@@ -675,7 +678,7 @@ impl<'p> SlotPolicy<'p> {
     /// O passo da profanação de um alvo: o osso, quando o lado tem vaga; senão, abrir a vaga sem arriscar alvo.
     fn bone_move(&self, item: &CraftItem, look: &Look, target: usize, safe: bool) -> Option<Move> {
         let lado = self.side(target);
-        if Self::free(look)[ix(lado)] > 0 {
+        if self.free(look)[ix(lado)] > 0 {
             return Some(Move::Desecrate(target, safe));
         }
         self.safe_annul(item, look, lado).map(|_| Move::Clear(lado))
@@ -711,7 +714,7 @@ impl<'p> SlotPolicy<'p> {
     }
 
     fn decide_rare(&self, item: &CraftItem, look: &Look) -> Move {
-        let free = Self::free(look);
+        let free = self.free(look);
         // O profanado que não serviu sai com o Omen of Light: só ele pode sair.
         if look.dese == Dese::Junk && self.kit.light {
             return Move::Light;
@@ -871,7 +874,7 @@ impl<'p> SlotPolicy<'p> {
             let passo = self.decide(&item, &look);
             let Next::Use(mat, omens) = self.realize(&item, &look, &passo) else { break };
             let step = Step::Use { mat: mat.clone(), omens: omens.iter().map(|o| o.id).collect() };
-            let free = Self::free(&look);
+            let free = self.free(&look);
             let sem_volta = matches!(passo, Move::Last(_));
             let novo = |kind: StepKind, targets: Vec<usize>, chance: f64| OutlineStep {
                 kind,

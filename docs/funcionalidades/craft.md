@@ -669,6 +669,9 @@ O que ele faz:
    `ERRO <Slug>: ...`, o arquivo que já existia fica como estava e continua no índice, e o comando sai com erro no fim.
 6. No resumo de cada classe, diz quantos ids vieram do `Code` e quantos foram montados, e aponta as listas do `ModsView`
    que têm linhas e o importador não lê (em 11/12/2026, a `bonded`).
+   Os soquetáveis (runas, núcleos d'alma, ídolos) vinham numa lista só, `socketable`; desde 22/12/2026 o PoE2DB manda
+   uma por tipo (`Rune`, `SoulCore`, `UniqueRune`, `Idol`, `AbyssalEye`, `CongealedMist`). O importador lê toda lista
+   cujas linhas dizem `"type":"socketable"`, na ordem da página, e pareia o português lista a lista.
 7. A base que a página marca como fora do jogo (`[DNT-UNUSED] Unused Staff`) não entra. A base que a página em
    português manda sem o implícito fica com o implícito em português do arquivo de antes, se o nome e o implícito em
    inglês são os mesmos (em 14/12/2026 a página em português não listava a habilidade que a base concede, e o "Concede
@@ -685,7 +688,11 @@ app antigo, `git show 5968c5e:scripts/import-poe2db-craft.mjs`; as 13 classes qu
 passou a mandar ofuscado o `hover` de onde ele saía (`?s=LZ4...`); o importador não tenta decodificá-lo. Os arquivos
 importados antes dessa data ainda trazem o id antigo (`Dexterity1`). A regra de agora:
 
-- a linha que traz `Code` (as das essências e das ligas, e as de algumas fontes) usa o `Code`: `Strength2`;
+- a linha que traz `Code` usa o `Code`: `Strength2`. Até 21/12/2026 eram as das essências e das ligas e as de algumas
+  fontes; em 22/12/2026 o `Code` sumiu das páginas, e na próxima importação de cada classe essas linhas passam ao id
+  montado (`Essence:Strength:2:11`). O id só serve dentro do arquivo da classe (o app não o grava na config), então a
+  troca não muda nada para quem usa; o português que a essência pega de outra classe (`PortuguesDasOutras`) é achado
+  pelo nome do material e pelo texto em inglês, não pelo id;
 - as outras ganham um id montado, `<lista>:<família>:<gen>:<nível>`: a `<lista>` não aparece nos modificadores normais e é
   `Essence`, `Desecrated` ou o id da fonte (`corrupted`, `sacrifice`...) nas outras listas; a `<família>` é a primeira da
   linha (`x` se não houver); o `<gen>` é o lado que a página dá (1 prefixo, 2 sufixo); o `<nível>` é o nível de item que

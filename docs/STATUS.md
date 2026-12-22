@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Última atualização: 21/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.24** (21/12/2026: tag `v0.9.24`,
+Última atualização: 22/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.24** (21/12/2026: tag `v0.9.24`,
 Release pelo `release.yml`; a primeira com o Windows foi a 0.9.0, em 06/12/2026, e a primeira do app em Rust, a 0.7.0, em
 03/12/2026).
 
@@ -99,6 +99,18 @@ foi conferido, em
   PoE2DB os tiver inteiros; seis runas
   "Legacy of" sem efeito na fonte; os Bloodmarks em português (o PoE2DB já tem os textos; a decisão é do mantenedor) e o
   Bloodvial no Planejador.
+- **Depois da 0.9.24 (22/12/2026, sem versão):** a checagem de 22/12, no ramo `checagem-2026-12-22`: o importador do Craft
+  lê o formato novo do PoE2DB (soquetáveis numa lista por tipo, sem o `Code`), 23 soquetáveis a mais em 11 classes de
+  arma e 2 nomes em português ([releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md)). 1.878 testes (6
+  ignorados) e o clippy limpo, no Windows.
+- **Também depois da 0.9.24 (22/12/2026, sem versão):** quatro regras da bancada do Craft corrigidas, achadas numa
+  comparação com o emulador do Craft of Exile (fechado: só segunda opinião) e confirmadas no PoE2DB: o **Alchemy no
+  item mágico**; o **Jawbone na aljava** (era o Rib); **profanar o item cheio** tira um modificador ao acaso (a
+  bancada recusava), e a Mark of the Abyssal Lord sai sempre; e o **limite de prefixos e sufixos pela base** (Dusk,
+  Gloam, Penumbra, Tenebrous, Lament, Portent, Absent, Twisted e Distorted), na bancada e no Planejador
+  ([funcionalidades/craft.md](funcionalidades/craft.md), "Regras implementadas"; as notas em
+  [releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md)). Conferidas só pelos testes; nada no jogo, e o
+  mágico dessas bases com 1 + 1 é suposição.
 - **Na 0.9.24 (21/12/2026, PRs #136, #137 e #138):** as notas estão em [releases/v0.9.24.md](releases/v0.9.24.md).
   **Os Forgemarks na bancada do Craft**, a pedido: a aba Forgemarks com as moedas do lugar da peça, a marca no
   modificador clicado e o botão Reforjar, que a troca por um fraturado; as três Sanguar sobem 1 tier. Os Irons, Hides e
@@ -109,14 +121,6 @@ foi conferido, em
   sem nada a mostrar ([LIMITACOES.md](LIMITACOES.md), "Sistema"). E o `quests.json` com Sanguar Resin no prêmio de duas
   missões, no lugar de Crimson Copper (decisão do mantenedor); só o dado: o guia não mostra o prêmio dessas duas.
   Conferida pelos testes e pelas capturas (a prévia, no DirectX 12 e no Vulkan), não no jogo.
-- **Depois da 0.9.24 (22/12/2026, no ramo, sem versão):** quatro regras da bancada do Craft corrigidas, achadas numa
-  comparação com o emulador do Craft of Exile (fechado: só segunda opinião) e confirmadas no PoE2DB: o **Alchemy no
-  item mágico**; o **Jawbone na aljava** (era o Rib); **profanar o item cheio** tira um modificador ao acaso (a
-  bancada recusava), e a Mark of the Abyssal Lord sai sempre; e o **limite de prefixos e sufixos pela base** (Dusk,
-  Gloam, Penumbra, Tenebrous, Lament, Portent, Absent, Twisted e Distorted), na bancada e no Planejador
-  ([funcionalidades/craft.md](funcionalidades/craft.md), "Regras implementadas"; as notas em
-  [releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md)). Conferidas só pelos testes; nada no jogo, e o
-  mágico dessas bases com 1 + 1 é suposição.
 - **Decisões da checagem que esperam o mantenedor:** o que fazer com os dez mapas que o jogo desligou e apontou para
   outras áreas; e, desde 16/12/2026, os Bloodmarks em português, o nome do chefe nos mapas em que o Exile-UI e o PoE2DB
   diferem, e tirar da Regex os modificadores que saíram do jogo ([LIMITACOES.md](LIMITACOES.md), "Jogo e dados").

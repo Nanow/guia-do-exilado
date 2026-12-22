@@ -38,8 +38,9 @@
 //! `hover` ofuscado (`"hover":"?s=LZ4ujEwczH6dppHQ43lqeKNgyyzg%2BynDaE%3D"`): o id sairia ilegível e trocaria a cada
 //! mudança do site. Este importador **não tenta decodificar o `hover`**; o id sai do que a própria linha diz:
 //!
-//! - a linha que traz `Code` não vazio usa o `Code`: `Strength2`. Hoje são as das essências e das ligas e as de
-//!   algumas fontes (as do Thrud's Might, `destruction`);
+//! - a linha que traz `Code` não vazio usa o `Code`: `Strength2`. Até 21/12/2026 eram as das essências e das ligas e
+//!   as de algumas fontes (as do Thrud's Might, `destruction`); em 22/12/2026 o `Code` sumiu das páginas, e essas
+//!   linhas também ganham o id montado. O id só vale dentro do arquivo da classe: nada o grava na config;
 //! - as outras ganham um id montado, `<lista>:<família>:<gen>:<nível>`. A `<lista>` não aparece (nem os dois-pontos
 //!   dela) nos modificadores normais, e é `Essence`, `Desecrated` ou o id da fonte (`soul`, `corrupted`,
 //!   `sacrifice`...) nas outras listas; a `<família>` é a primeira de `ModFamilyList` (`x` se não houver); o `<gen>` é
@@ -464,7 +465,9 @@ struct DeAntes {
 /// classes: é esse texto que entra, em vez de a linha ficar em inglês até a página mudar.
 #[derive(Debug, Default)]
 struct PortuguesDasOutras {
-    /// Por id e texto em inglês da linha.
+    /// Pelo nome em inglês da essência ou da liga e pelo texto em inglês da linha. Até 21/12/2026 a chave era o id da
+    /// linha, que saía do `Code` do PoE2DB; em 22/12/2026 o `Code` sumiu das páginas e o id passou a ser montado, com
+    /// outra cara: o id de antes e o de agora não se encontram mais.
     textos: BTreeMap<(String, String), String>,
     /// Por nome em inglês da essência ou da liga.
     nomes: BTreeMap<String, String>,
@@ -496,9 +499,9 @@ impl PortuguesDasOutras {
         let linhas = ["essences", "alloys"].into_iter().filter_map(|lista| arquivo[lista].as_array()).flatten();
         for linha in linhas {
             let traduzido = |en: &str, pt: &Value| pt.as_str().filter(|pt| !pt.is_empty() && *pt != en).map(str::to_owned);
-            if let (Some(id), Some(en)) = (linha["id"].as_str(), linha["en"].as_str()) {
+            if let (Some(material), Some(en)) = (linha["essence"]["en"].as_str(), linha["en"].as_str()) {
                 if let Some(pt) = traduzido(en, &linha["pt"]) {
-                    self.textos.entry((id.to_owned(), en.to_owned())).or_insert(pt);
+                    self.textos.entry((material.to_owned(), en.to_owned())).or_insert(pt);
                 }
             }
             if let Some(en) = linha["essence"]["en"].as_str() {
@@ -513,8 +516,9 @@ impl PortuguesDasOutras {
     fn completar(&self, dados: &mut DadosDaClasse) -> usize {
         let mut quantas = 0;
         for linha in dados.essences.iter_mut().chain(&mut dados.alloys) {
+            let material = linha.essencia.as_ref().map(|essencia| essencia.essence.en.clone()).unwrap_or_default();
             if linha.pt.is_empty() {
-                if let Some(pt) = self.textos.get(&(linha.id.clone(), linha.en.clone())) {
+                if let Some(pt) = self.textos.get(&(material, linha.en.clone())) {
                     linha.pt.clone_from(pt);
                     quantas += 1;
                 }
@@ -797,7 +801,7 @@ fn montar(classe: &Classe, us: &str, pt: &str, nomes: &mut NomesDasEtiquetas, pe
         essences,
         alloys,
         desecrated,
-        sockets: soquetaveis(lista(&en, "socketable"), lista(&br, "socketable")),
+        sockets: soquetaveis(&en, &br),
         sources,
     };
     Ok(Montada { dados, figuras, ids, fora: listas_fora(&en), de_outra_classe, estimados })
@@ -933,15 +937,35 @@ fn lista<'a>(view: &'a Value, chave: &str) -> &'a [Value] {
 }
 
 fn listas_fora(view: &Value) -> Vec<(String, usize)> {
-    let lida = |chave: &str| LISTAS_LIDAS.contains(&chave) || FONTES.iter().any(|(da_fonte, _)| *da_fonte == chave);
+    let lida = |chave: &str, linhas: &[Value]| {
+        LISTAS_LIDAS.contains(&chave) || FONTES.iter().any(|(da_fonte, _)| *da_fonte == chave) || de_soquetaveis(linhas)
+    };
     view.as_object()
         .into_iter()
         .flatten()
         .filter_map(|(chave, valor)| {
-            let linhas = valor.as_array()?.len();
-            (linhas > 0 && !lida(chave)).then(|| (chave.clone(), linhas))
+            let linhas = valor.as_array()?;
+            (!linhas.is_empty() && !lida(chave, linhas)).then(|| (chave.clone(), linhas.len()))
         })
         .collect()
+}
+
+/// As listas de runas, núcleos d'alma, ídolos e o resto do que vai no soquete, na ordem da página, com o nome de cada
+/// uma. Até 21/12/2026 o PoE2DB mandava tudo em `socketable`; em 22/12/2026 passou a mandar uma lista por tipo
+/// (`Rune`, `SoulCore`, `UniqueRune`, `Idol`, `AbyssalEye`, `CongealedMist`...), com `"type":"socketable"` em cada
+/// linha. Vale o que a linha diz, para o tipo novo que aparecer depois entrar sozinho.
+fn listas_de_soquetaveis(view: &Value) -> Vec<(&str, &[Value])> {
+    view.as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(chave, valor)| Some((chave.as_str(), valor.as_array()?.as_slice())))
+        .filter(|(chave, linhas)| *chave == "socketable" || de_soquetaveis(linhas))
+        .collect()
+}
+
+/// A lista é de soquetáveis: a primeira linha diz `"type":"socketable"`.
+fn de_soquetaveis(linhas: &[Value]) -> bool {
+    linhas.first().and_then(|linha| linha.get("type")).and_then(Value::as_str) == Some("socketable")
 }
 
 // ─────────────────────────────── os ids ───────────────────────────────
@@ -1194,8 +1218,22 @@ fn juntar(
     linhas
 }
 
-/// Runas, núcleos d'alma e ídolos: o nome, a família e o texto.
-fn soquetaveis(en: &[Value], pt: &[Value]) -> Vec<Soquetavel> {
+/// Runas, núcleos d'alma e ídolos: o nome, a família e o texto. O português sai da lista de mesmo nome na página em
+/// português, pela posição; a lista que lá tem outro tamanho fica sem tradução (o nome e o texto em inglês).
+fn soquetaveis(en: &Value, br: &Value) -> Vec<Soquetavel> {
+    let traduzidas = listas_de_soquetaveis(br);
+    let mut saida = Vec::new();
+    for (chave, linhas) in listas_de_soquetaveis(en) {
+        let pt = traduzidas
+            .iter()
+            .find(|(outra, traduzidas)| *outra == chave && traduzidas.len() == linhas.len())
+            .map_or(&[][..], |(_, traduzidas)| *traduzidas);
+        saida.extend(soquetaveis_da_lista(linhas, pt));
+    }
+    saida
+}
+
+fn soquetaveis_da_lista(en: &[Value], pt: &[Value]) -> Vec<Soquetavel> {
     en.iter()
         .enumerate()
         .map(|(i, linha)| {
@@ -2074,7 +2112,8 @@ mod testes {
     }
 
     /// A essência e a liga que a página em português da classe ainda não tem ficam com o português que outra classe já
-    /// tinha para a mesma linha (mesmo id, mesmo inglês) e para o mesmo material. A que já veio traduzida não é mexida.
+    /// tinha para a mesma linha (o mesmo material e o mesmo inglês) e para o mesmo material. A que já veio traduzida
+    /// não é mexida.
     #[test]
     fn a_essencia_sem_portugues_fica_com_o_de_outra_classe() {
         let mut das_outras = PortuguesDasOutras::default();
@@ -2244,5 +2283,38 @@ mod testes {
         );
         assert_eq!(gravado, esperado);
         fs::remove_dir_all(raiz).unwrap();
+    }
+
+    #[test]
+    fn os_soquetaveis_numa_lista_por_tipo_como_o_poe2db_manda_desde_22_12() {
+        let link = |nome: &str| format!(r#"<a class="whiteitem SoulCore" data-hover="?s=LZ4" href="x">{nome}</a>"#);
+        let runa = |nome: &str, texto: &str| {
+            json!({"type": "socketable", "Type": "Rune", "Name": link(nome), "ModFamilyList": ["F"], "str": texto})
+        };
+        let nucleo =
+            |nome: &str| json!({"type": "socketable", "Type": "SoulCore", "Name": link(nome), "ModFamilyList": ["G"], "str": "x"});
+        let en = json!({
+            "normal": [],
+            "Rune": [runa("Desert Rune", "+12% to Fire Resistance"), runa("Glacial Rune", "+12% to Cold Resistance")],
+            "SoulCore": [nucleo("Soul Core of Atmohua"), nucleo("Soul Core of Cholotl")],
+            "bonded": [{"str": "a"}],
+        });
+        // Na página em português a lista dos núcleos tem outro tamanho: fica sem tradução, e os pares não se misturam.
+        let pt = json!({
+            "Rune": [runa("Runa do Deserto", "+12% de Resistência a Fogo"), runa("Runa Glacial", "+12% de Resistência a Frio")],
+            "SoulCore": [nucleo("Núcleo d'Alma de Atmohua")],
+        });
+        let lidos = soquetaveis(&en, &pt);
+        let nomes: Vec<_> = lidos.iter().map(|s| (s.name.en.as_str(), s.name.pt.as_str(), s.pt.as_str())).collect();
+        assert_eq!(
+            nomes,
+            [
+                ("Desert Rune", "Runa do Deserto", "+12% de Resistência a Fogo"),
+                ("Glacial Rune", "Runa Glacial", "+12% de Resistência a Frio"),
+                ("Soul Core of Atmohua", "Soul Core of Atmohua", ""),
+                ("Soul Core of Cholotl", "Soul Core of Cholotl", ""),
+            ]
+        );
+        assert_eq!(listas_fora(&en), [("bonded".to_owned(), 1)], "as listas de soquetáveis contam como lidas");
     }
 }

@@ -316,10 +316,10 @@ fn from_row(candidate: &Candidate<'_>, copied: &Copied) -> CraftMod {
 }
 
 /// O modificador que não bateu com os dados: ocupa a vaga do lado que o texto diz ou, sem lado, do que tiver vaga.
-fn unknown_mod(copied: &Copied, n: usize, mods: &[CraftMod], rarity: Rarity) -> CraftMod {
+fn unknown_mod(copied: &Copied, n: usize, mods: &[CraftMod], base: &CraftBase, rarity: Rarity) -> CraftMod {
     let lado = copied.side.unwrap_or_else(|| {
         let prefixos = mods.iter().filter(|m| m.row.gen == Side::Prefix).count();
-        if prefixos < craft::max_per_side(rarity) { Side::Prefix } else { Side::Suffix }
+        if prefixos < craft::side_cap(base, Side::Prefix, rarity) { Side::Prefix } else { Side::Suffix }
     });
     CraftMod {
         uid: craft::new_uid(),
@@ -396,7 +396,7 @@ pub fn read(raw: &str, names: &ReverseNames) -> Result<Pasted, PasteError> {
         // `#% increased Armour and Energy Shield`) vem em linhas soltas: primeiro tenta três juntas, depois duas.
         let maximo = if parsed.advanced { 1 } else { 3.min(explicitos.len() - i) };
         let vagas = [Side::Prefix, Side::Suffix].map(|lado| {
-            craft::max_per_side(rarity).saturating_sub(mods.iter().filter(|m| m.row.gen == lado).count())
+            craft::side_cap(&base, lado, rarity).saturating_sub(mods.iter().filter(|m| m.row.gen == lado).count())
         });
         let (mut copied, achado, usadas) = (1..=maximo)
             .rev()
@@ -411,7 +411,7 @@ pub fn read(raw: &str, names: &ReverseNames) -> Result<Pasted, PasteError> {
         match achado {
             Some(candidate) => mods.push(from_row(candidate, &copied)),
             None => {
-                mods.push(unknown_mod(&copied, unknown.len(), &mods, rarity));
+                mods.push(unknown_mod(&copied, unknown.len(), &mods, &base, rarity));
                 unknown.push(copied.text.clone());
             }
         }

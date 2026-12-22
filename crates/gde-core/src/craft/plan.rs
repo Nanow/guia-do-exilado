@@ -23,7 +23,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
-use crate::craft::{self, CraftClassData, CraftItem, CraftMod, CraftRow, MatTier, Material, ModSource, Omen, Rarity, Side, TierMap};
+use crate::craft::{self, CraftBase, CraftClassData, CraftItem, CraftMod, CraftRow, MatTier, Material, ModSource, Omen, Rarity, Side, TierMap};
 use super::bench::{self, Bench, Rng};
 use super::odds;
 use super::slots::{Outline, SlotPolicy};
@@ -190,8 +190,9 @@ pub struct Problem {
     pub n: Option<u32>,
 }
 
-/// A checagem do impossível, antes de simular (seção 4 do estudo). Vazio = dá para tentar.
-pub fn check(data: &CraftClassData, ilvl: u32, targets: &[Target]) -> Vec<Problem> {
+/// A checagem do impossível, antes de simular (seção 4 do estudo). Vazio = dá para tentar. `base` é a base do item: o
+/// implícito de algumas muda quantos prefixos e sufixos cabem ([`craft::side_cap`]).
+pub fn check(data: &CraftClassData, base: &CraftBase, ilvl: u32, targets: &[Target]) -> Vec<Problem> {
     let tiers = craft::tier_map(data);
     let mut problemas = Vec::new();
     let fontes: Vec<Sources> = targets.iter().map(|alvo| Sources::of(alvo, data, ilvl, &tiers)).collect();
@@ -216,8 +217,10 @@ pub fn check(data: &CraftClassData, ilvl: u32, targets: &[Target]) -> Vec<Proble
     }
     for lado in [Side::Prefix, Side::Suffix] {
         let do_lado: Vec<usize> = (0..targets.len()).filter(|&i| targets[i].side() == lado).collect();
-        if do_lado.len() > 3 {
-            problemas.push(Problem { key: "plan.check.sideFull", target: do_lado[3], other: None, n: Some(do_lado.len() as u32) });
+        // O número da mensagem é o limite do lado nesta base (3 na base comum).
+        let limite = craft::side_cap(base, lado, Rarity::Rare);
+        if let Some(&sobra) = do_lado.get(limite) {
+            problemas.push(Problem { key: "plan.check.sideFull", target: sobra, other: None, n: Some(limite as u32) });
         }
     }
     let criacao: Vec<usize> = (0..targets.len()).filter(|&i| fontes[i].creation_only()).collect();
@@ -1670,7 +1673,7 @@ impl<'p> RecipePolicy<'p> {
         if faltam.iter().any(|&i| look.blocker[i] == Some(true) || !self.plan.sources[i].currency) {
             return Some(self.give_up());
         }
-        let maximo = craft::max_per_side(item.rarity);
+        let limites = craft::side_caps(&item.base, item.rarity);
         let mut precisa = [0usize; 2];
         let mut bloqueado = [0usize; 2];
         for &i in &faltam {
@@ -1680,7 +1683,7 @@ impl<'p> RecipePolicy<'p> {
                 bloqueado[lado] += 1;
             }
         }
-        let livre = [maximo.saturating_sub(look.count[0]), maximo.saturating_sub(look.count[1])];
+        let livre = [limites[0].saturating_sub(look.count[0]), limites[1].saturating_sub(look.count[1])];
         let tirar = SIDES
             .iter()
             .copied()
@@ -1746,12 +1749,13 @@ impl<'p> RecipePolicy<'p> {
             Some(false) => return self.remove(item, look, lado),
             None => {}
         }
-        let maximo = craft::max_per_side(item.rarity);
-        if look.count[s] >= maximo {
+        // O lado do alvo cheio: o osso só entraria tirando um modificador ao acaso (ou nem entraria). Abre a vaga antes.
+        let limites = craft::side_caps(&item.base, item.rarity);
+        if look.count[s] >= limites[s] {
             return if look.junk[s] == 0 { self.give_up() } else { self.remove(item, look, lado) };
         }
         let mut omens = Vec::new();
-        if look.count[1 - s] < maximo {
+        if look.count[1 - s] < limites[1 - s] {
             omens.extend(self.omen_ok(if lado == Side::Prefix { "om-sin-necro" } else { "om-dex-necro" }));
         }
         if let Some(lorde) = self.plan.lord_of(d) {
@@ -2017,13 +2021,13 @@ mod testes {
         let fisico = tipo(&data, "LocalPhysicalDamagePercent");
         let destreza = tipo(&data, "Dexterity");
         // Mesma família.
-        let p = check(&data, 82, &[Target::new(&fisico, None), Target::new(&fisico, Some(1))]);
+        let p = check(&data, &data.bases[0], 82, &[Target::new(&fisico, None), Target::new(&fisico, Some(1))]);
         assert!(p.iter().any(|p| p.key == "plan.check.sameFamily" && p.target == 1 && p.other == Some(0)), "{p:?}");
         // Tier que pede nível maior: o T1 da destreza é de nível 74.
-        let p = check(&data, 40, &[Target::new(&destreza, Some(1))]);
+        let p = check(&data, &data.bases[0], 40, &[Target::new(&destreza, Some(1))]);
         assert!(p.iter().any(|p| p.key == "plan.check.tierIlvl" && p.n == Some(74)), "{p:?}");
         // Tipo que não existe.
-        let p = check(&data, 82, &[Target::new("Nada|1|nada", None)]);
+        let p = check(&data, &data.bases[0], 82, &[Target::new("Nada|1|nada", None)]);
         assert!(p.iter().any(|p| p.key == "plan.check.notAtIlvl"), "{p:?}");
         // Quatro do mesmo lado.
         let prefixos: Vec<Target> = target_options(&data, 82)
@@ -2040,10 +2044,62 @@ mod testes {
             .map(|o| Target::new(o.kind, None))
             .collect();
         assert_eq!(prefixos.len(), 4);
-        let p = check(&data, 82, &prefixos);
-        assert!(p.iter().any(|p| p.key == "plan.check.sideFull" && p.n == Some(4)), "{p:?}");
+        let p = check(&data, &data.bases[0], 82, &prefixos);
+        assert!(p.iter().any(|p| p.key == "plan.check.sideFull" && p.n == Some(3) && p.target == 3), "{p:?}");
         // Alvos possíveis: nada.
-        assert!(check(&data, 82, &[Target::new(&fisico, Some(1)), Target::new(&destreza, None)]).is_empty());
+        assert!(check(&data, &data.bases[0], 82, &[Target::new(&fisico, Some(1)), Target::new(&destreza, None)]).is_empty());
+    }
+
+    /// O limite de cada lado é o da base ([`craft::side_cap`]): no Dusk Ring cabem 4 prefixos e 2 sufixos.
+    #[test]
+    fn a_checagem_usa_o_limite_da_base() {
+        let data = craft::class_data_once("Rings").clone();
+        let base = |nome: &str| data.bases.iter().find(|b| b.name == nome).expect("a base");
+        let do_lado = |lado: Side, quantos: usize| -> Vec<Target> {
+            target_options(&data, 82)
+                .into_iter()
+                .filter(|o| o.side == lado && o.currency)
+                .fold(Vec::<TargetOption>::new(), |mut lista, o| {
+                    if !lista.iter().any(|x| x.fam == o.fam) {
+                        lista.push(o);
+                    }
+                    lista
+                })
+                .into_iter()
+                .take(quantos)
+                .map(|o| Target::new(o.kind, None))
+                .collect()
+        };
+        let quatro = do_lado(Side::Prefix, 4);
+        assert_eq!(quatro.len(), 4);
+        assert!(check(&data, base("Dusk Ring"), 82, &quatro).is_empty(), "quatro prefixos cabem no Dusk Ring");
+        let p = check(&data, base("Gloam Ring"), 82, &quatro);
+        assert!(p.iter().any(|p| p.key == "plan.check.sideFull" && p.n == Some(2) && p.target == 2), "{p:?}");
+        let tres = do_lado(Side::Suffix, 3);
+        let p = check(&data, base("Dusk Ring"), 82, &tres);
+        assert!(p.iter().any(|p| p.key == "plan.check.sideFull" && p.n == Some(2)), "{p:?}");
+        assert!(check(&data, base("Ruby Ring"), 82, &tres).is_empty());
+    }
+
+    /// Numa base com outro limite, as receitas seguem o limite dela: no Tenebrous Ring (1 prefixo e 5 sufixos) nenhuma
+    /// receita aposta nem se perde, e com o Omen of Light a receita por vaga chega.
+    #[test]
+    fn as_receitas_seguem_o_limite_da_base() {
+        let data = craft::class_data_once("Rings").clone();
+        let alvos: Vec<Target> =
+            ["IncreasedLife", "ColdResistance", "LightningResistance"].iter().map(|fam| Target::new(tipo(&data, fam), None)).collect();
+        let item = bench::fresh(&data, "Tenebrous Ring", 82);
+        assert_eq!(craft::side_caps(&item.base, Rarity::Rare), [1, 5]);
+        let off: Vec<&str> = DEFAULT_OFF.iter().copied().filter(|n| *n != "Omen of Light").collect();
+        let plan = Plan::new(data, item, alvos, precos()).with_off(off);
+        let (specs, _) = plan.recipes();
+        let resultados: Vec<RecipeResult> = specs.iter().map(|spec| plan.simulate(spec, &poucas(), &AtomicBool::new(false))).collect();
+        for r in &resultados {
+            assert_eq!(r.lost, 0.0, "{:?} perdeu alvo", r.spec.id);
+            assert!((r.success() + r.stopped - 1.0).abs() < 1e-9, "{:?}: chegou {} + parou {}", r.spec.id, r.success(), r.stopped);
+        }
+        let por_vaga = resultados.iter().find(|r| r.spec.id == RecipeId::Slots && !r.spec.restart).expect("a receita por vaga");
+        assert!(por_vaga.complete(), "chegou {}, parou {}", por_vaga.success(), por_vaga.stopped);
     }
 
     #[test]
@@ -2064,7 +2120,7 @@ mod testes {
                     lista
                 });
             if so_criacao.len() >= 2 {
-                let p = check(data, 82, &so_criacao[..2]);
+                let p = check(data, &data.bases[0], 82, &so_criacao[..2]);
                 assert!(p.iter().any(|p| p.key == "plan.check.twoCreation"), "{slug}: {p:?}");
                 return;
             }
@@ -2447,10 +2503,10 @@ mod testes {
         let exclusivos = so_da_profanacao(&data);
         let primeiro = exclusivos.first().expect("exclusivo de lorde");
         let segundo = exclusivos.iter().find(|o| o.fam != primeiro.fam).expect("outro exclusivo");
-        let p = check(&data, 82, &[Target::new(&primeiro.kind, None), Target::new(&segundo.kind, None)]);
+        let p = check(&data, &data.bases[0], 82, &[Target::new(&primeiro.kind, None), Target::new(&segundo.kind, None)]);
         assert!(p.iter().any(|p| p.key == "plan.check.twoDesecrated" && p.target == 1), "{p:?}");
         // Um só passa.
-        let p = check(&data, 82, &[Target::new(&primeiro.kind, None), Target::new(tipo(&data, "Dexterity"), None)]);
+        let p = check(&data, &data.bases[0], 82, &[Target::new(&primeiro.kind, None), Target::new(tipo(&data, "Dexterity"), None)]);
         assert!(p.iter().all(|p| p.key != "plan.check.twoDesecrated"), "{p:?}");
     }
 

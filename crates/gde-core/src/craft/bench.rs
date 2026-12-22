@@ -543,8 +543,11 @@ impl Bench {
         let adds = action.is_none_or(|a| {
             matches!(a, Action::Transmute | Action::Augment | Action::Regal | Action::Alchemy | Action::Chaos | Action::Exalt)
         });
+        // O Alchemy serve no normal e no mágico, e os modificadores do mágico não ficam (só o fraturado): a pool é a do
+        // item sem eles, já raro.
+        let alchemy = action == Some(Action::Alchemy) && self.item.rarity != Rarity::Rare;
         let rarity = match (self.item.rarity, action) {
-            (Rarity::Normal, Some(Action::Alchemy)) => Rarity::Rare,
+            (Rarity::Normal | Rarity::Magic, Some(Action::Alchemy)) => Rarity::Rare,
             (Rarity::Normal, _) => Rarity::Magic,
             (Rarity::Magic, Some(Action::Regal)) => Rarity::Rare,
             (rarity, _) => rarity,
@@ -556,7 +559,16 @@ impl Bench {
             _ => None,
         };
         let min_lvl = if adds { mat.map_or(0, |m| m.min_lvl) } else { 0 };
-        craft::pool_groups(&self.item, &self.data, PoolOpts { min_lvl, side, rarity: Some(rarity) })
+        let limpo: CraftItem;
+        let item = if alchemy {
+            let mut copia = self.item.clone();
+            copia.mods.retain(|m| m.fractured);
+            limpo = copia;
+            &limpo
+        } else {
+            &self.item
+        };
+        craft::pool_groups(item, &self.data, PoolOpts { min_lvl, side, rarity: Some(rarity) })
     }
 
     /// As chances do material escolhido (com os presságios ativos) no item de agora, e a de pelo menos um dos alvos
@@ -707,8 +719,8 @@ pub struct ItemView {
     pub suf: Vec<ModLine>,
     pub free_pre: usize,
     pub free_suf: usize,
-    /// Quantos cabem por lado nesta raridade.
-    pub max: usize,
+    /// Quantos cabem em cada lado (prefixos, sufixos) nesta raridade e nesta base ([`craft::side_caps`]).
+    pub max: [usize; 2],
     pub ilvl: u32,
     pub corrupted: bool,
     /// Um por soquete: a runa, ou vazio.
@@ -731,7 +743,7 @@ pub fn item_view(item: &CraftItem, tiers: &TierMap, lang: ModLang) -> ItemView {
     };
     let pre: Vec<ModLine> = item.mods.iter().filter(|m| m.row.gen == Side::Prefix).map(line).collect();
     let suf: Vec<ModLine> = item.mods.iter().filter(|m| m.row.gen == Side::Suffix).map(line).collect();
-    let max = craft::max_per_side(item.rarity);
+    let max = craft::side_caps(&item.base, item.rarity);
     let base = if pt && !item.base.pt.is_empty() { item.base.pt.clone() } else { item.base.name.clone() };
     let name = if item.rarity == Rarity::Magic {
         [pre.first().map(|m| m.name.as_str()), Some(base.as_str()), suf.first().map(|m| m.name.as_str())]
@@ -753,8 +765,8 @@ pub fn item_view(item: &CraftItem, tiers: &TierMap, lang: ModLang) -> ItemView {
         props: props.iter().filter(|p| !p.to_lowercase().contains("movement speed")).cloned().collect(),
         req: item.base.req.clone(),
         implicit: implicit.iter().filter(|l| !l.to_lowercase().contains("hidden")).map(|l| ranges(l)).collect(),
-        free_pre: max.saturating_sub(pre.len()),
-        free_suf: max.saturating_sub(suf.len()),
+        free_pre: max[0].saturating_sub(pre.len()),
+        free_suf: max[1].saturating_sub(suf.len()),
         pre,
         suf,
         max,
@@ -1458,16 +1470,45 @@ mod testes {
         assert_eq!(other_list(&bench.data, "zzz nada", ModLang::En), Vec::new());
     }
 
+    /// No mágico, o Alchemy troca os modificadores: a pool dele é a do item vazio, com as famílias que o mágico tem.
+    #[test]
+    fn a_pool_do_alchemy_no_magico_e_a_do_item_vazio() {
+        let mut bench = arco();
+        let mut rnd = dado();
+        let alchemy = craft::currency("alchemy").unwrap();
+        let vazio = bench.pool(Some(alchemy), &[]);
+        bench.apply(&craft::currency("transmute").unwrap().clone(), &[], &mut rnd).unwrap();
+        bench.apply(&craft::currency("augment").unwrap().clone(), &[], &mut rnd).unwrap();
+        assert_eq!((bench.item.rarity, bench.item.mods.len()), (Rarity::Magic, 2));
+        assert_eq!(bench.pool(Some(alchemy), &[]), vazio);
+        // E ele serve: o item vira raro com quatro modificadores.
+        bench.apply(&alchemy.clone(), &[], &mut rnd).unwrap();
+        assert_eq!((bench.item.rarity, bench.item.mods.len()), (Rarity::Rare, 4));
+    }
+
+    /// O cartão mostra as vagas pelo limite da base: o Dusk Ring raro tem 4 prefixos e 2 sufixos.
+    #[test]
+    fn o_cartao_segue_o_limite_da_base() {
+        let mut bench = Bench::open("Rings", 82).expect("Rings.json abre");
+        bench.pick_base("Dusk Ring");
+        let mut rnd = dado();
+        bench.apply(&craft::currency("alchemy").unwrap().clone(), &[], &mut rnd).unwrap();
+        let view = item_view(&bench.item, &bench.tiers, ModLang::En);
+        assert_eq!(view.max, [4, 2]);
+        assert_eq!((view.pre.len() + view.free_pre, view.suf.len() + view.free_suf), (4, 2));
+        assert_eq!(view.pre.len() + view.suf.len(), 4);
+    }
+
     #[test]
     fn o_cartao_do_item_e_o_texto_copiado() {
         let mut bench = arco();
         let mut rnd = dado();
         let view = item_view(&bench.item, &bench.tiers, ModLang::En);
-        assert_eq!((view.max, view.free_pre, view.free_suf), (0, 0, 0));
+        assert_eq!((view.max, view.free_pre, view.free_suf), ([0, 0], 0, 0));
         assert_eq!(view.sockets.len(), 2);
         bench.apply(&craft::currency("transmute").unwrap().clone(), &[], &mut rnd).unwrap();
         let view = item_view(&bench.item, &bench.tiers, ModLang::En);
-        assert_eq!(view.max, 1);
+        assert_eq!(view.max, [1, 1]);
         assert_eq!(view.pre.len() + view.suf.len(), 1);
         assert_eq!(view.free_pre + view.free_suf, 1);
         assert!(view.name.contains(&bench.item.base.name), "o mágico leva o nome do afixo e da base: {}", view.name);

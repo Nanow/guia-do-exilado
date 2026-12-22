@@ -103,6 +103,14 @@ foi conferido, em
   lê o formato novo do PoE2DB (soquetáveis numa lista por tipo, sem o `Code`), 23 soquetáveis a mais em 11 classes de
   arma e 2 nomes em português ([releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md)). 1.878 testes (6
   ignorados) e o clippy limpo, no Windows.
+- **Também depois da 0.9.24 (22/12/2026, sem versão):** quatro regras da bancada do Craft corrigidas, achadas numa
+  comparação com o emulador do Craft of Exile (fechado: só segunda opinião) e confirmadas no PoE2DB: o **Alchemy no
+  item mágico**; o **Jawbone na aljava** (era o Rib); **profanar o item cheio** tira um modificador ao acaso (a
+  bancada recusava), e a Mark of the Abyssal Lord sai sempre; e o **limite de prefixos e sufixos pela base** (Dusk,
+  Gloam, Penumbra, Tenebrous, Lament, Portent, Absent, Twisted e Distorted), na bancada e no Planejador
+  ([funcionalidades/craft.md](funcionalidades/craft.md), "Regras implementadas"; as notas em
+  [releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md)). Conferidas só pelos testes; nada no jogo, e o
+  mágico dessas bases com 1 + 1 é suposição.
 - **Na 0.9.24 (21/12/2026, PRs #136, #137 e #138):** as notas estão em [releases/v0.9.24.md](releases/v0.9.24.md).
   **Os Forgemarks na bancada do Craft**, a pedido: a aba Forgemarks com as moedas do lugar da peça, a marca no
   modificador clicado e o botão Reforjar, que a troca por um fraturado; as três Sanguar sobem 1 tier. Os Irons, Hides e

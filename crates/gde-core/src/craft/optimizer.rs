@@ -521,8 +521,8 @@ impl<'p> Model<'p> {
         State { lineage: 1, rarity: 0, tgt: [ABSENT; MAX_TARGETS], junk: [0; 2], creation: 0, dese: 0 }
     }
 
-    /// A situação de um item de verdade. `None` quando ela não cabe no modelo (mais de 3 de lixo num lado, ou um
-    /// profanado por revelar, por exemplo).
+    /// A situação de um item de verdade. `None` quando ela não cabe no modelo (mais lixo num lado do que o lado
+    /// aceita, ou um profanado por revelar, por exemplo).
     fn state_of(&self, item: &CraftItem) -> Option<State> {
         let colado = self.lineage && self.fixed_uids.iter().all(|uid| item.mods.iter().any(|m| m.uid == *uid));
         let mut estado = State {
@@ -562,7 +562,8 @@ impl<'p> Model<'p> {
                 };
             }
         }
-        (estado.junk[0] <= 3 && estado.junk[1] <= 3).then_some(estado)
+        let cabe = |lado: Side| usize::from(estado.junk[side_index(lado)]) <= self.cap(lado, Rarity::Rare);
+        (cabe(Side::Prefix) && cabe(Side::Suffix)).then_some(estado)
     }
 
     fn is_goal(&self, s: &State) -> bool {
@@ -584,6 +585,16 @@ impl<'p> Model<'p> {
         self.count(s, Side::Prefix) + self.count(s, Side::Suffix)
     }
 
+    /// Quantos modificadores cabem do lado, pela raridade e pela base do item ([`craft::side_cap`]).
+    fn cap(&self, side: Side, rarity: Rarity) -> usize {
+        craft::side_cap(&self.plan.start.base, side, rarity)
+    }
+
+    /// Quantos modificadores cabem no item raro (6 na base comum).
+    fn full(&self) -> usize {
+        craft::mods_cap(&self.plan.start.base, Rarity::Rare)
+    }
+
     /// Põe um modificador sorteado, só do lado `allowed` quando há um.
     fn add(&self, s: State, allowed: Option<Side>, min_lvl: u32) -> Vec<(State, f64)> {
         let Some(pool) = self.pools.get(&min_lvl) else { return Vec::new() };
@@ -597,10 +608,10 @@ impl<'p> Model<'p> {
 
     /// Põe um modificador sorteado da pool dada.
     fn add_from(&self, s: State, allowed: Option<Side>, pool: &Pool) -> Vec<(State, f64)> {
-        let maximo = craft::max_per_side(rarity_of(s.rarity));
+        let raridade = rarity_of(s.rarity);
         let mut saidas: Vec<(State, f64)> = Vec::new();
         for lado in [Side::Prefix, Side::Suffix] {
-            if allowed.is_some_and(|so| so != lado) || self.count(&s, lado) >= maximo {
+            if allowed.is_some_and(|so| so != lado) || self.count(&s, lado) >= self.cap(lado, raridade) {
                 continue;
             }
             let l = side_index(lado);
@@ -616,7 +627,7 @@ impl<'p> Model<'p> {
             let fixo = if s.lineage == 0 { self.fixed_junk[l] } else { 0 };
             let ocupado = f64::from(s.junk[l] + fixo) * pool.junk_avg[l];
             let lixo = (pool.junk[l] - ocupado).max(0.0);
-            if lixo > 0.0 && s.junk[l] < 3 {
+            if lixo > 0.0 && usize::from(s.junk[l]) < self.cap(lado, Rarity::Rare) {
                 let mut t = s;
                 t.junk[l] += 1;
                 saidas.push((t, lixo));
@@ -700,7 +711,7 @@ impl<'p> Model<'p> {
     /// Abyssal Echoes gasto). `None` quando ela não serve (ou é igual a outra mais simples).
     fn outcomes(&self, s: &State, a: &ActionDef) -> Option<(Vec<(State, f64)>, f64)> {
         let raridade = rarity_of(s.rarity);
-        let lado_livre = |lado: Side| self.count(s, lado) < craft::max_per_side(raridade);
+        let lado_livre = |lado: Side| self.count(s, lado) < self.cap(lado, raridade);
         let mut de_novo = 0.0;
         let saidas = match a.kind {
             Kind::Transmute if raridade == Rarity::Normal && self.total(s) == 0 => {
@@ -718,7 +729,7 @@ impl<'p> Model<'p> {
                 let mut t = *s;
                 t.rarity = rarity_code(Rarity::Rare);
                 let mut atual = vec![(t, 1.0)];
-                for _ in 0..4 {
+                for _ in 0..self.full().min(4) {
                     let mut proximo = Vec::new();
                     for (estado, p) in atual {
                         let adicoes = self.add(estado, None, a.min_lvl());
@@ -731,7 +742,7 @@ impl<'p> Model<'p> {
                 }
                 atual
             }
-            Kind::Exalt(lado) if raridade == Rarity::Rare && self.total(s) < 6 => {
+            Kind::Exalt(lado) if raridade == Rarity::Rare && self.total(s) < self.full() => {
                 // O presságio de lado só vale quando o outro lado também tem vaga (senão é o Exalted sozinho).
                 if let Some(lado) = lado {
                     if !lado_livre(lado) || !lado_livre(lado.other()) {
@@ -740,10 +751,10 @@ impl<'p> Model<'p> {
                 }
                 self.add(*s, lado, a.min_lvl())
             }
-            Kind::Exalt2(lado) if raridade == Rarity::Rare && self.total(s) + 2 <= 6 => {
+            Kind::Exalt2(lado) if raridade == Rarity::Rare && self.total(s) + 2 <= self.full() => {
                 // Com o lado: os dois cabem nele e o outro lado tem vaga (senão é o Greater sem o presságio de lado).
                 if let Some(lado) = lado {
-                    if self.count(s, lado) + 2 > craft::max_per_side(raridade) || !lado_livre(lado.other()) {
+                    if self.count(s, lado) + 2 > self.cap(lado, raridade) || !lado_livre(lado.other()) {
                         return None;
                     }
                 }
@@ -811,6 +822,11 @@ impl<'p> Model<'p> {
                 merge(tudo)
             }
             Kind::Essence(e) if raridade == Rarity::Magic && s.creation == 0 && s.tgt[e] == ABSENT => {
+                // O item vira raro e o modificador garantido precisa caber no lado dele: na base comum sempre cabe (o
+                // mágico tem no máximo 1 por lado), mas não na de 1 prefixo ou 1 sufixo ([`craft::side_cap`]).
+                if self.count(s, self.sides[e]) >= self.cap(self.sides[e], Rarity::Rare) {
+                    return None;
+                }
                 let mut t = *s;
                 t.rarity = rarity_code(Rarity::Rare);
                 t.tgt[e] = GOOD;
@@ -841,7 +857,7 @@ impl<'p> Model<'p> {
                         .collect(),
                 )
             }
-            Kind::ExaltHomo(lado) if raridade == Rarity::Rare && self.total(s) < 6 => {
+            Kind::ExaltHomo(lado) if raridade == Rarity::Rare && self.total(s) < self.full() => {
                 // Só no item sem lixo: o lixo tem etiquetas que a conta não conhece. Com fraturado que não é alvo, também
                 // não.
                 let fixo = s.lineage == 0 && self.fixed_junk != [0, 0];
@@ -2322,6 +2338,25 @@ mod testes {
         let alvos = familias.iter().map(|f| Target::new(tipo(&data, f), None)).collect();
         let item = bench::fresh(&data, "Ruby Ring", 82);
         Plan::new(data, item, alvos, precos(None)).with_off(off.iter().copied())
+    }
+
+    /// Numa base com outro limite de prefixos e sufixos, a conta usa o limite dela: no Tenebrous Ring (1 e 5) nenhuma
+    /// situação passa de 1 prefixo, e o caminho calculado fica perto do medido, como na base comum.
+    #[test]
+    fn o_melhor_caminho_segue_o_limite_da_base() {
+        let data = craft::class_data_once("Rings").clone();
+        let alvos = ["IncreasedLife", "ColdResistance", "LightningResistance"].iter().map(|f| Target::new(tipo(&data, f), None)).collect();
+        let item = bench::fresh(&data, "Tenebrous Ring", 82);
+        let plan = Plan::new(data, item, alvos, precos(None)).with_off(crate::craft::plan::DEFAULT_OFF.iter().copied());
+        let cancel = AtomicBool::new(false);
+        let model = Model::new(&plan, &[MatTier::Normal]);
+        let grafo = explore(&model, &[model.fresh_state()], &cancel).expect("grafo");
+        assert!(grafo.states.iter().all(|s| model.count(s, Side::Prefix) <= 1 && model.count(s, Side::Suffix) <= 5));
+        assert!(grafo.states.iter().any(|s| model.count(s, Side::Suffix) == 5), "o lado de 5 enche");
+        let melhor = best_path(&plan, &rapido(), &cancel).expect("caminho");
+        let medido = melhor.measured.as_ref().expect("conferido");
+        assert!(medido.complete(), "chegou em {}", medido.success());
+        assert!(melhor.gap().expect("os dois") < 0.3, "calculado {:?}, medido {:?}", melhor.calculated_moves(), medido.moves);
     }
 
     /// O caminho que poupa o item: cada alvo perdido pesa na conta, então ele perde menos alvos que o mais rápido (que

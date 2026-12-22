@@ -197,13 +197,59 @@ pub enum Rarity {
     Rare,
 }
 
-/// Quantos modificadores explícitos cabem por lado.
+/// Quantos modificadores explícitos cabem por lado numa base comum. O item de verdade pode ter outro limite, pelo
+/// implícito da base: ver [`side_cap`].
 pub const fn max_per_side(rarity: Rarity) -> usize {
     match rarity {
         Rarity::Normal => 0,
         Rarity::Magic => 1,
         Rarity::Rare => 3,
     }
+}
+
+/// Quanto o implícito da base muda o limite de um lado: "+1 Prefix Modifier allowed", "-2 Suffix Modifiers allowed".
+/// São os anéis e amuletos Dusk, Gloam, Penumbra e Tenebrous e os amuletos Lament, Portent, Absent, Twisted e
+/// Distorted (PoE2DB, a página de cada base).
+fn side_shift(base: &CraftBase, side: Side) -> isize {
+    let palavra = match side {
+        Side::Prefix => "Prefix",
+        Side::Suffix => "Suffix",
+    };
+    base.implicit
+        .iter()
+        .filter_map(|texto| {
+            let resto = texto.strip_suffix(" Modifiers allowed").or_else(|| texto.strip_suffix(" Modifier allowed"))?;
+            let (numero, lado) = resto.split_once(' ')?;
+            if lado != palavra {
+                return None;
+            }
+            numero.replace('\u{2212}', "-").parse::<isize>().ok()
+        })
+        .sum()
+}
+
+/// Quantos modificadores explícitos cabem deste lado num item desta base, na raridade dada: o limite da raridade
+/// ([`max_per_side`]) mais o que o implícito da base muda (o Dusk Ring raro tem 4 prefixos e 2 sufixos; o Absent
+/// Amulet, 2 e 2).
+///
+/// O implícito só vale no item **raro**: o mágico fica com 1 e 1 em toda base, como no Craft of Exile. O PoE2DB só
+/// traz o texto do implícito, e o mágico dessas bases não foi conferido no jogo.
+pub fn side_cap(base: &CraftBase, side: Side, rarity: Rarity) -> usize {
+    let padrao = max_per_side(rarity);
+    if rarity != Rarity::Rare {
+        return padrao;
+    }
+    padrao.saturating_add_signed(side_shift(base, side))
+}
+
+/// O limite dos dois lados ([`side_cap`]): prefixos e sufixos.
+pub fn side_caps(base: &CraftBase, rarity: Rarity) -> [usize; 2] {
+    [side_cap(base, Side::Prefix, rarity), side_cap(base, Side::Suffix, rarity)]
+}
+
+/// Quantos modificadores explícitos cabem no item ao todo: 6 no raro de base comum, 5 no Lament Amulet, 4 no Absent.
+pub fn mods_cap(base: &CraftBase, rarity: Rarity) -> usize {
+    side_caps(base, rarity).iter().sum()
 }
 
 /// De onde o modificador veio.
@@ -621,12 +667,13 @@ pub fn omen(id: &str) -> Option<&'static Omen> {
     OMENS.iter().find(|pressagio| pressagio.id == id)
 }
 
-/// Os ossos da profanação. O tipo depende da classe: bijuteria = Collarbone, arma = Jawbone,
-/// armadura = Rib.
+/// Os ossos da profanação. O tipo depende da classe, pelo texto de cada osso no PoE2DB: o Collarbone "Desecrates a
+/// Rare Amulet, Ring or Belt"; o Jawbone, "a Rare Weapon or Quiver"; o Rib, "a Rare Armour" (o escudo, o broquel e o
+/// foco entram aqui). Até 22/12/2026 a aljava usava o Rib.
 pub fn bone_materials(data: &CraftClassData) -> Vec<Material> {
-    let parte = match data.group.as_str() {
-        "jewellery" => "Collarbone",
-        "weapon" => "Jawbone",
+    let parte = match (data.group.as_str(), data.kind.as_str()) {
+        ("jewellery", _) => "Collarbone",
+        ("weapon", _) | (_, "quiver") => "Jawbone",
         _ => "Rib",
     };
     let mut out = vec![
@@ -1341,9 +1388,9 @@ fn count(item: &CraftItem, gen: Side) -> usize {
         .count()
 }
 
-/// Cabe mais um modificador deste lado, no limite da raridade dada?
+/// Cabe mais um modificador deste lado, no limite da raridade dada e da base do item ([`side_cap`])?
 pub fn slot_open(item: &CraftItem, gen: Side, rarity: Rarity) -> bool {
-    count(item, gen) < max_per_side(rarity)
+    count(item, gen) < side_cap(&item.base, gen, rarity)
 }
 
 /// O que restringe o sorteio agora.
@@ -1377,6 +1424,9 @@ pub fn eligible_rows<'d>(
         .map(|modificador| modificador.row.fam.as_str())
         .collect();
     let rarity = opts.rarity.unwrap_or(item.rarity);
+    // A vaga de cada lado, vista uma vez só: a conta lê o implícito da base.
+    let prefixo_aberto = slot_open(item, Side::Prefix, rarity);
+    let sufixo_aberto = slot_open(item, Side::Suffix, rarity);
     let linhas: Vec<&CraftRow> = data
         .mods
         .iter()
@@ -1385,7 +1435,10 @@ pub fn eligible_rows<'d>(
                 && linha.lvl <= item.ilvl
                 && !familias.contains(linha.fam.as_str())
                 && opts.side.is_none_or(|lado| linha.gen == lado)
-                && slot_open(item, linha.gen, rarity)
+                && match linha.gen {
+                    Side::Prefix => prefixo_aberto,
+                    Side::Suffix => sufixo_aberto,
+                }
         })
         .collect();
     if opts.min_lvl == 0 {
@@ -1458,7 +1511,7 @@ pub fn add_manual(item: &CraftItem, row: &CraftRow, rnd: &mut dyn FnMut() -> f64
     let cabe = |rarity: Rarity| {
         [Side::Prefix, Side::Suffix]
             .into_iter()
-            .all(|lado| count(item, lado) + usize::from(row.gen == lado) <= max_per_side(rarity))
+            .all(|lado| count(item, lado) + usize::from(row.gen == lado) <= side_cap(&item.base, lado, rarity))
     };
     let degraus: &[Rarity] = if item.rarity == Rarity::Rare { &[Rarity::Rare] } else { &[Rarity::Magic, Rarity::Rare] };
     let Some(rarity) = degraus.iter().copied().find(|rarity| cabe(*rarity)) else {
@@ -1538,9 +1591,10 @@ pub fn removable(item: &CraftItem, side: Option<Side>, lowest: bool, only_desecr
 }
 
 /// O que `mat` pode tirar do item com os presságios ativos (as posições em `item.mods`), cada um com a mesma chance:
-/// o Chaos (com o lado do Erasure e o Whittling), o Annulment (com o lado e o Omen of Light) e a essência que troca
+/// o Chaos (com o lado do Erasure e o Whittling), o Annulment (com o lado e o Omen of Light), a essência que troca
 /// (Perfect, corrompida ou Alloy: do lado do Crystallisation ativo; sem ele, do lado do modificador garantido quando
-/// ele está cheio). Vazio para o material que não tira nada. Não diz se o material serve agora: isso é do [`why_not`].
+/// ele está cheio) e o osso no item sem vaga ou com a marca do lorde ([`desecrate_slot`]). Vazio para o material que
+/// não tira nada. Não diz se o material serve agora: isso é do [`why_not`].
 pub fn removal_candidates(item: &CraftItem, mat: &Material, omens: &[&Omen]) -> Vec<usize> {
     let omens = omens_for(omens, mat);
     let side = side_of(&omens);
@@ -1554,8 +1608,68 @@ pub fn removal_candidates(item: &CraftItem, mat: &Material, omens: &[&Omen]) -> 
             }
             _ => Vec::new(),
         },
+        // Com o Omen of Putrefaction sai tudo, não um ao acaso.
+        Action::Desecrate if !has_effect(&omens, Effect::Putrefaction) => match desecrate_slot(item, side) {
+            DesecrateSlot::Replace(candidatos) => candidatos,
+            DesecrateSlot::Open(_) | DesecrateSlot::None(_) => Vec::new(),
+        },
         _ => Vec::new(),
     }
+}
+
+/// A família da "Mark of the Abyssal Lord", o modificador que a Essence of the Abyss garante (prefixo ou sufixo).
+const ABYSS_MARK_FAMILY: &str = "EssenceAbyss";
+
+/// Onde entra o modificador profanado ([`desecrate_slot`]).
+enum DesecrateSlot {
+    /// Há vaga: num destes lados, cada um com a mesma chance.
+    Open(Vec<Side>),
+    /// No lugar de um destes modificadores (as posições em `item.mods`), cada um com a mesma chance: ele sai e o
+    /// profanado entra do lado dele.
+    Replace(Vec<usize>),
+    /// O osso não serve agora: a chave do motivo.
+    None(&'static str),
+}
+
+/// Onde o osso põe o profanado num item raro, com o lado do Necromancy ativo (`side`). Pela página dos modificadores
+/// profanados no PoE2DB (lida em 22/12/2026):
+///
+/// - com a "Mark of the Abyssal Lord" no item, a marca sai sempre e o profanado entra no lugar dela (o texto fala num
+///   profanado "of a higher tier"; esse tier a bancada não modela). Como o texto diz "always", o Necromancy do outro
+///   lado não muda isso: não conferido no jogo;
+/// - com vaga, entra num lado com vaga (o do Necromancy, quando há um);
+/// - com o item cheio, um modificador ao acaso também sai ("If modifiers are full then a random modifier is also
+///   removed"), e o profanado entra do lado dele. Com o Necromancy, sai um do lado do presságio. Até 22/12/2026 a
+///   bancada recusava o osso no item cheio.
+///
+/// O que continua recusado: o Necromancy de um lado cheio num item que ainda tem vaga do outro lado. O texto só fala
+/// do item cheio, e o Craft of Exile tira um modificador daquele lado; não conferido no jogo.
+fn desecrate_slot(item: &CraftItem, side: Option<Side>) -> DesecrateSlot {
+    let marca = item.mods.iter().position(|m| m.row.fam == ABYSS_MARK_FAMILY && !m.fractured);
+    if let Some(marca) = marca {
+        return DesecrateSlot::Replace(vec![marca]);
+    }
+    let abertos: Vec<Side> = [Side::Prefix, Side::Suffix]
+        .into_iter()
+        .filter(|lado| slot_open(item, *lado, item.rarity) && side.is_none_or(|so| *lado == so))
+        .collect();
+    if !abertos.is_empty() {
+        return DesecrateSlot::Open(abertos);
+    }
+    let sem_vaga = match side {
+        Some(Side::Prefix) => "craft.err.noPrefix",
+        Some(Side::Suffix) => "craft.err.noSuffix",
+        None => "craft.err.full",
+    };
+    if item.mods.len() < mods_cap(&item.base, item.rarity) {
+        return DesecrateSlot::None(sem_vaga);
+    }
+    let candidatos = removable(item, side, false, false);
+    if candidatos.is_empty() {
+        // Só fraturados (ou a marca de um Forgemark) onde o profanado entraria: nada pode sair.
+        return DesecrateSlot::None(sem_vaga);
+    }
+    DesecrateSlot::Replace(candidatos)
 }
 
 /// A essência tira um modificador em vez de subir a raridade: Perfect, corrompida ou Alloy.
@@ -1869,13 +1983,23 @@ pub fn apply_on(
             added.push(modificador);
         }
         Action::Alchemy => {
-            if src.rarity != Rarity::Normal {
-                return fail("craft.err.needNormal");
+            // "Upgrades a Normal or Magic item to a Rare item with 4 random modifiers [...] Current modifiers are not
+            // retained" (PoE2DB, Orb of Alchemy, lido em 22/12/2026). Até esse dia a bancada só aceitava o item
+            // normal. O fraturado do mágico (o que a reforja de um Forgemark deixa) fica e conta entre os quatro: não
+            // conferido no jogo.
+            if src.rarity == Rarity::Rare {
+                return fail("craft.err.needNormalOrMagic");
             }
+            let (ficam, saem): (Vec<CraftMod>, Vec<CraftMod>) =
+                std::mem::take(&mut item.mods).into_iter().partition(|modificador| modificador.fractured);
+            item.mods = ficam;
+            removed.extend(saem);
             item.rarity = Rarity::Rare;
-            // Com presságio de lado: 3 do lado escolhido e 1 do outro (o raro aceita 3 por lado).
-            for passo in 0..4 {
-                let so = side.map(|lado| if passo < 3 { lado } else { lado.other() });
+            // Com presságio de lado: 3 do lado escolhido (ou quantos a base deixar: [`side_cap`]) e o resto do outro.
+            let teto = side.map(|lado| (lado, side_cap(&item.base, lado, Rarity::Rare).min(3)));
+            let quantos = mods_cap(&item.base, Rarity::Rare).min(4);
+            while item.mods.len() < quantos {
+                let so = teto.map(|(lado, teto)| if count(&item, lado) < teto { lado } else { lado.other() });
                 let Some(modificador) = add_random(&mut item, data, rnd, min, so, None) else {
                     return fail("craft.err.noPool");
                 };
@@ -1893,7 +2017,7 @@ pub fn apply_on(
             // Exaltation; o Craft of Exile também tira as etiquetas antes de sortear).
             let etiquetas: Option<HashSet<String>> = tem(Effect::Homogenising)
                 .then(|| src.mods.iter().flat_map(|modificador| modificador.row.tags.iter().cloned()).collect());
-            if item.mods.len() + quantos > 6 {
+            if item.mods.len() + quantos > mods_cap(&item.base, Rarity::Rare) {
                 return fail("craft.err.full");
             }
             for _ in 0..quantos {
@@ -2006,17 +2130,15 @@ pub fn apply_on(
                 return fail("craft.err.omenLord");
             }
             if tem(Effect::Putrefaction) {
-                // Troca tudo por até 6 não revelados e corrompe o item.
+                // Troca tudo por não revelados, até o limite de cada lado (6 na base comum), e corrompe o item.
                 item.mods.clear();
-                for gen in [
-                    Side::Prefix,
-                    Side::Suffix,
-                    Side::Prefix,
-                    Side::Suffix,
-                    Side::Prefix,
-                    Side::Suffix,
-                ] {
-                    added.push(unrevealed(&mut item, gen, min));
+                let limites = side_caps(&item.base, Rarity::Rare);
+                for volta in 0..limites[0].max(limites[1]) {
+                    for (lado, gen) in [Side::Prefix, Side::Suffix].into_iter().enumerate() {
+                        if volta < limites[lado] {
+                            added.push(unrevealed(&mut item, gen, min));
+                        }
+                    }
                 }
                 item.corrupted = true;
                 return ApplyResult::Ok {
@@ -2033,20 +2155,18 @@ pub fn apply_on(
             {
                 return fail("craft.err.hasDesecrated");
             }
-            let abertos: Vec<Side> = [Side::Prefix, Side::Suffix]
-                .into_iter()
-                .filter(|lado| {
-                    slot_open(&item, *lado, item.rarity) && side.is_none_or(|so| *lado == so)
-                })
-                .collect();
-            if abertos.is_empty() {
-                return fail(match side {
-                    Some(Side::Prefix) => "craft.err.noPrefix",
-                    Some(Side::Suffix) => "craft.err.noSuffix",
-                    None => "craft.err.full",
-                });
-            }
-            let gen = abertos[(rnd() * abertos.len() as f64).floor() as usize];
+            let gen = match desecrate_slot(src, side) {
+                DesecrateSlot::Open(abertos) => abertos[(rnd() * abertos.len() as f64).floor() as usize],
+                // O profanado toma o lugar de um modificador: a marca do lorde, ou um ao acaso no item cheio.
+                DesecrateSlot::Replace(candidatos) => {
+                    let escolhido = candidatos[(rnd() * candidatos.len() as f64).floor() as usize];
+                    let saiu = item.mods.remove(escolhido);
+                    let lado = saiu.row.gen;
+                    removed.push(saiu);
+                    lado
+                }
+                DesecrateSlot::None(motivo) => return fail(motivo),
+            };
             let mut novo = unrevealed(&mut item, gen, min);
             // Necromancy com presságio de lorde: o lado de um e o lorde do outro.
             if let Some(lorde) = lorde {
@@ -4996,5 +5116,266 @@ mod testes {
             }
         }
         assert_eq!(usados, 3 * class_slugs().len());
+    }
+
+    // ───────────────────── as regras conferidas no PoE2DB em 22/12/2026 ─────────────────────
+
+    /// O raro de nível 82 da base pedida, com os primeiros prefixos e sufixos da pool ([`raro_de`]).
+    fn raro_na_base(data: &CraftClassData, base: &str, prefixos: usize, sufixos: usize) -> CraftItem {
+        let base = data.bases.iter().find(|b| b.name == base).unwrap_or_else(|| panic!("{}: a base {base}", data.slug)).clone();
+        CraftItem { base, ..raro_de(data, prefixos, sufixos) }
+    }
+
+    fn lados(item: &CraftItem) -> [usize; 2] {
+        [do_lado(item, Side::Prefix), do_lado(item, Side::Suffix)]
+    }
+
+    fn preserved(data: &CraftClassData) -> Material {
+        bone_materials(data).into_iter().find(|osso| osso.name.starts_with("Preserved")).expect("todo grupo tem o Preserved")
+    }
+
+    /// O implícito da base muda quantos prefixos e sufixos cabem no raro; no mágico, 1 e 1 em toda base.
+    #[test]
+    fn o_limite_de_cada_lado_vem_do_implicito_da_base() {
+        let aneis = anel();
+        let amuletos = classe("Amulets");
+        let esperado: [(&CraftClassData, &str, [usize; 2]); 13] = [
+            (&aneis, "Dusk Ring", [4, 2]),
+            (&aneis, "Gloam Ring", [2, 4]),
+            (&aneis, "Penumbra Ring", [5, 1]),
+            (&aneis, "Tenebrous Ring", [1, 5]),
+            (&amuletos, "Dusk Amulet", [4, 2]),
+            (&amuletos, "Gloam Amulet", [2, 4]),
+            (&amuletos, "Penumbra Amulet", [5, 1]),
+            (&amuletos, "Tenebrous Amulet", [1, 5]),
+            (&amuletos, "Lament Amulet", [2, 3]),
+            (&amuletos, "Portent Amulet", [3, 2]),
+            (&amuletos, "Absent Amulet", [2, 2]),
+            (&amuletos, "Twisted Amulet", [2, 3]),
+            (&amuletos, "Distorted Amulet", [3, 2]),
+        ];
+        for (data, nome, raro) in esperado {
+            let base = data.bases.iter().find(|b| b.name == nome).unwrap_or_else(|| panic!("a base {nome}"));
+            assert_eq!(side_caps(base, Rarity::Rare), raro, "{nome}");
+            assert_eq!(side_caps(base, Rarity::Magic), [1, 1], "{nome}: o mágico não muda");
+            assert_eq!(side_caps(base, Rarity::Normal), [0, 0], "{nome}");
+            assert_eq!(mods_cap(base, Rarity::Rare), raro[0] + raro[1], "{nome}");
+        }
+        // Nas outras bases, 3 e 3. E todo implícito de limite dos dados foi entendido: se o PoE2DB trouxer um texto novo
+        // ("Modifier allowed" escrito de outro jeito), este teste acusa em vez de a base ficar com o limite errado.
+        let mut com_limite = 0;
+        for slug in class_slugs() {
+            for base in &class_data_once(slug).bases {
+                let textos = base.implicit.iter().filter(|texto| texto.contains("allowed")).count();
+                let mudam = [Side::Prefix, Side::Suffix].into_iter().filter(|lado| side_shift(base, *lado) != 0).count();
+                assert_eq!(textos, mudam, "{slug}: {} ({:?})", base.name, base.implicit);
+                if textos == 0 {
+                    assert_eq!(side_caps(base, Rarity::Rare), [3, 3], "{slug}: {}", base.name);
+                } else {
+                    com_limite += 1;
+                }
+            }
+        }
+        assert_eq!(com_limite, esperado.len(), "uma base nova com limite: acrescentar na lista acima");
+        // O sinal de menos tipográfico também vale.
+        let base = CraftBase { implicit: vec!["\u{2212}2 Suffix Modifiers allowed".into()], ..CraftBase::default() };
+        assert_eq!(side_caps(&base, Rarity::Rare), [3, 1]);
+    }
+
+    /// As moedas respeitam o limite da base: o mágico fica com 1 e 1, o Regal e o Exalted só põem onde cabe, o item
+    /// "cheio" é o do total da base e o Omen of Putrefaction enche até o limite de cada lado.
+    #[test]
+    fn as_moedas_enchem_ate_o_limite_da_base() {
+        let mut rnd = lcg();
+        let putrefacao = omen("om-putre").expect("o presságio existe");
+        for (slug, nome, limite) in [
+            ("Rings", "Penumbra Ring", [5, 1]),
+            ("Rings", "Tenebrous Ring", [1, 5]),
+            ("Amulets", "Absent Amulet", [2, 2]),
+            ("Amulets", "Lament Amulet", [2, 3]),
+        ] {
+            let data = classe(slug);
+            let normal = CraftItem { rarity: Rarity::Normal, ..raro_na_base(&data, nome, 0, 0) };
+            let magico = usar(&usar(&normal, &data, moeda("transmute"), &[], &mut rnd), &data, moeda("augment"), &[], &mut rnd);
+            assert_eq!(lados(&magico), [1, 1], "{nome}: o mágico");
+            let mut item = usar(&magico, &data, moeda("regal"), &[], &mut rnd);
+            loop {
+                assert!(lados(&item).iter().zip(limite).all(|(tem, cabe)| *tem <= cabe), "{nome}: {:?}", lados(&item));
+                match apply(&item, &data, moeda("exalt"), &[], &mut rnd) {
+                    ApplyResult::Ok { item: maior, .. } => item = maior,
+                    ApplyResult::Err(erro) => {
+                        assert_eq!(erro.key, "craft.err.full", "{nome}");
+                        break;
+                    }
+                }
+            }
+            assert_eq!(lados(&item), limite, "{nome}: cheio");
+            // O modificador posto à mão também para no limite do lado: o mágico vira raro só quando ele cabe no raro.
+            for (lado, erro) in [(Side::Prefix, "craft.err.noPrefix"), (Side::Suffix, "craft.err.noSuffix")] {
+                let outra = data
+                    .mods
+                    .iter()
+                    .find(|linha| linha.gen == lado && linha.w > 0.0 && linha.lvl <= 82 && item.mods.iter().all(|m| m.row.fam != linha.fam))
+                    .expect("outra família do lado");
+                assert_eq!(add_manual(&item, outra, &mut rnd).key(), Some(erro), "{nome}");
+                let no_magico = magico.mods.iter().all(|m| m.row.fam != outra.fam).then(|| add_manual(&magico, outra, &mut rnd));
+                if let Some(resultado) = no_magico {
+                    assert_eq!(resultado.is_ok(), limite[usize::from(lado == Side::Suffix)] >= 2, "{nome}: o segundo de {lado:?} no mágico");
+                }
+            }
+            let corrompido = usar(&raro_na_base(&data, nome, 1, 1), &data, &preserved(&data), &[putrefacao], &mut rnd);
+            assert_eq!(lados(&corrompido), limite, "{nome}: o Putrefaction");
+            assert!(corrompido.corrupted && corrompido.mods.iter().all(|m| m.unrevealed));
+        }
+    }
+
+    /// O Orb of Alchemy serve no item normal e no mágico ("Upgrades a Normal or Magic item to a Rare item with 4 random
+    /// modifiers"), e os modificadores do mágico não ficam.
+    #[test]
+    fn o_alchemy_serve_no_magico_e_troca_os_modificadores() {
+        let data = arco();
+        let mut rnd = lcg();
+        let um = usar(&novo_item(&data), &data, moeda("transmute"), &[], &mut rnd);
+        let magico = usar(&um, &data, moeda("augment"), &[], &mut rnd);
+        let antes: Vec<u64> = magico.mods.iter().map(|m| m.uid).collect();
+        let ApplyResult::Ok { item: raro, added, removed, .. } = apply(&magico, &data, moeda("alchemy"), &[], &mut rnd) else {
+            panic!("o Alchemy serve no mágico");
+        };
+        assert_eq!((raro.rarity, raro.mods.len(), added.len(), removed.len()), (Rarity::Rare, 4, 4, 2));
+        assert!(raro.mods.iter().all(|m| !antes.contains(&m.uid)), "os do mágico não ficam");
+        assert_eq!(removed.iter().map(|m| m.uid).collect::<Vec<_>>(), antes);
+        // No raro, não.
+        assert_eq!(apply(&raro, &data, moeda("alchemy"), &[], &mut rnd).key(), Some("craft.err.needNormalOrMagic"));
+        // Com o presságio de lado, também no mágico: 3 do lado e 1 do outro.
+        let sinistral = omen("om-sin-alch").expect("o presságio existe");
+        assert_eq!(lados(&usar(&magico, &data, moeda("alchemy"), &[sinistral], &mut rnd)), [3, 1]);
+        // Numa base de 1 prefixo, o presságio dos prefixos põe o único que cabe e o resto vai para os sufixos.
+        let aneis = anel();
+        let estreito = CraftItem { rarity: Rarity::Normal, ..raro_na_base(&aneis, "Tenebrous Ring", 0, 0) };
+        assert_eq!(lados(&usar(&estreito, &aneis, moeda("alchemy"), &[sinistral], &mut rnd)), [1, 3]);
+        // O fraturado do mágico (o que a reforja de um Forgemark deixa) fica e conta entre os quatro.
+        let mut preso = magico.clone();
+        preso.mods[0].fractured = true;
+        let fica = preso.mods[0].uid;
+        let ApplyResult::Ok { item: raro, removed, .. } = apply(&preso, &data, moeda("alchemy"), &[], &mut rnd) else {
+            panic!("o Alchemy serve no mágico com fraturado");
+        };
+        assert_eq!((raro.mods.len(), removed.len()), (4, 1));
+        assert!(raro.mods.iter().any(|m| m.uid == fica && m.fractured));
+    }
+
+    /// O osso de cada classe, pelo texto de cada um no PoE2DB: o Jawbone profana arma **ou aljava**; o Collarbone,
+    /// amuleto, anel ou cinto; o Rib, armadura (com o escudo, o broquel e o foco).
+    #[test]
+    fn o_osso_de_cada_classe() {
+        let osso = |slug: &str| preserved(class_data_once(slug)).name;
+        for slug in ["Quivers", "Bows", "Sceptres", "Wands"] {
+            assert_eq!(osso(slug), "Preserved Jawbone", "{slug}");
+        }
+        for slug in ["Rings", "Amulets", "Belts"] {
+            assert_eq!(osso(slug), "Preserved Collarbone", "{slug}");
+        }
+        for slug in ["Foci", "Bucklers", "Helmets_dex", "Tower_Shields"] {
+            assert_eq!(osso(slug), "Preserved Rib", "{slug}");
+        }
+        let nomes: Vec<String> = bone_materials(class_data_once("Quivers")).into_iter().map(|m| m.name).collect();
+        assert_eq!(nomes, ["Gnawed Jawbone", "Preserved Jawbone", "Ancient Jawbone"]);
+        // O presságio do lorde continua só em arma e bijuteria ("Weapon or Jewellery Desecration"): na aljava, não.
+        let aljava = classe("Quivers");
+        let lorde = omen("om-liege").expect("o presságio existe");
+        let mut rnd = lcg();
+        assert_eq!(apply(&raro_vazio(&aljava, 82), &aljava, &preserved(&aljava), &[lorde], &mut rnd).key(), Some("craft.err.omenLord"));
+        assert!(apply(&raro_vazio(&aljava, 82), &aljava, &preserved(&aljava), &[], &mut rnd).is_ok());
+    }
+
+    /// No item cheio, o osso tira um modificador ao acaso e o profanado entra do lado dele ("If modifiers are full then
+    /// a random modifier is also removed"). Com o Necromancy, sai do lado do presságio. O fraturado não sai.
+    #[test]
+    fn profanar_o_item_cheio_tira_um_modificador() {
+        let data = arco();
+        let osso = preserved(&data);
+        let mut rnd = lcg();
+        let cheio = raro_de(&data, 3, 3);
+        assert_eq!(removal_candidates(&cheio, &osso, &[]).len(), 6, "qualquer um pode sair");
+        let mut saiu = [0usize; 2];
+        for _ in 0..60 {
+            let ApplyResult::Ok { item, added, removed, .. } = apply(&cheio, &data, &osso, &[], &mut rnd) else {
+                panic!("o osso serve no item cheio");
+            };
+            assert_eq!((item.mods.len(), added.len(), removed.len()), (6, 1, 1));
+            assert_eq!(lados(&item), [3, 3]);
+            let novo = first_unrevealed(&item).expect("profanou");
+            assert_eq!(novo.row.gen, removed[0].row.gen, "entra do lado de quem saiu");
+            saiu[usize::from(removed[0].row.gen == Side::Suffix)] += 1;
+        }
+        assert!(saiu[0] > 0 && saiu[1] > 0, "sai dos dois lados: {saiu:?}");
+
+        // Com o Necromancy, sai um do lado dele.
+        for (id, lado) in [("om-sin-necro", Side::Prefix), ("om-dex-necro", Side::Suffix)] {
+            let necromancy = omen(id).expect("o presságio existe");
+            let podem = removal_candidates(&cheio, &osso, &[necromancy]);
+            assert_eq!(podem.len(), 3, "{id}");
+            assert!(podem.iter().all(|&k| cheio.mods[k].row.gen == lado), "{id}");
+            let ApplyResult::Ok { item, removed, .. } = apply(&cheio, &data, &osso, &[necromancy], &mut rnd) else {
+                panic!("o osso serve no item cheio com o {id}");
+            };
+            assert_eq!((removed[0].row.gen, first_unrevealed(&item).expect("profanou").row.gen), (lado, lado));
+        }
+
+        // O fraturado não sai: com os sufixos presos, só prefixo; com o Necromancy dos sufixos, o osso não serve.
+        let mut preso = cheio.clone();
+        for m in preso.mods.iter_mut().filter(|m| m.row.gen == Side::Suffix) {
+            m.fractured = true;
+        }
+        let podem = removal_candidates(&preso, &osso, &[]);
+        assert!(podem.len() == 3 && podem.iter().all(|&k| preso.mods[k].row.gen == Side::Prefix));
+        let dextral = omen("om-dex-necro").expect("o presságio existe");
+        assert_eq!(apply(&preso, &data, &osso, &[dextral], &mut rnd).key(), Some("craft.err.noSuffix"));
+
+        // Com vaga, nada sai. E o Necromancy do lado cheio, com vaga do outro, continua recusado.
+        let com_vaga = raro_de(&data, 3, 2);
+        assert!(removal_candidates(&com_vaga, &osso, &[]).is_empty());
+        let ApplyResult::Ok { item, removed, .. } = apply(&com_vaga, &data, &osso, &[], &mut rnd) else { panic!("há vaga") };
+        assert!(removed.is_empty() && lados(&item) == [3, 3]);
+        let sinistral = omen("om-sin-necro").expect("o presságio existe");
+        assert_eq!(apply(&com_vaga, &data, &osso, &[sinistral], &mut rnd).key(), Some("craft.err.noPrefix"));
+        assert!(removal_candidates(&com_vaga, &osso, &[sinistral]).is_empty());
+
+        // Cheio é o total da base: o Absent Amulet enche com 2 e 2.
+        let amuletos = classe("Amulets");
+        let pequeno = raro_na_base(&amuletos, "Absent Amulet", 2, 2);
+        assert_eq!(removal_candidates(&pequeno, &preserved(&amuletos), &[]).len(), 4);
+        // Um profanado por item continua valendo, cheio ou não.
+        let ApplyResult::Ok { item: profanado, .. } = apply(&cheio, &data, &osso, &[], &mut rnd) else { panic!("serve") };
+        assert_eq!(apply(&profanado, &data, &osso, &[], &mut rnd).key(), Some("craft.err.hasDesecrated"));
+        // Com o Omen of Putrefaction sai tudo: nenhum fica marcado como "pode sair".
+        assert!(removal_candidates(&cheio, &osso, &[omen("om-putre").expect("o presságio existe")]).is_empty());
+    }
+
+    /// O osso sempre tira a "Mark of the Abyssal Lord" (da Essence of the Abyss) e põe o profanado no lugar dela, com
+    /// ou sem vaga no item.
+    #[test]
+    fn profanar_tira_a_marca_do_lorde_abissal() {
+        let data = arco();
+        let osso = preserved(&data);
+        let mut rnd = lcg();
+        for lado in [Side::Prefix, Side::Suffix] {
+            let essencia = essence_materials(&data)
+                .into_iter()
+                .find(|m| m.name == "Essence of the Abyss" && m.row.as_ref().is_some_and(|linha| linha.gen == lado))
+                .expect("a Essence of the Abyss dos dois lados");
+            for (prefixos, sufixos) in [(2, 2), (3, 3)] {
+                let marcado = usar(&raro_de(&data, prefixos, sufixos), &data, &essencia, &[], &mut rnd);
+                let marca = marcado.mods.iter().position(|m| m.row.fam == ABYSS_MARK_FAMILY).expect("a marca");
+                assert_eq!(marcado.mods[marca].row.gen, lado);
+                assert_eq!(removal_candidates(&marcado, &osso, &[]), vec![marca], "só a marca sai");
+                let ApplyResult::Ok { item, removed, .. } = apply(&marcado, &data, &osso, &[], &mut rnd) else {
+                    panic!("o osso serve no item com a marca");
+                };
+                assert_eq!(removed.iter().map(|m| m.row.fam.as_str()).collect::<Vec<_>>(), [ABYSS_MARK_FAMILY]);
+                assert_eq!(first_unrevealed(&item).expect("profanou").row.gen, lado, "no lugar da marca");
+                assert_eq!(lados(&item), lados(&marcado));
+            }
+        }
     }
 }

@@ -161,11 +161,11 @@ fn item<'a>(state: &'a State, bench: &Bench, card: &ItemView, theme: Theme, dict
         .selected_material()
         .map(|mat| craft_bench::at_risk(&bench.item, &bench.data, &mat, &state.omens()))
         .unwrap_or_default();
-    for (head_key, free_key, mods, free) in [
-        ("craft.prefixHead", "craft.prefixFree", &card.pre, card.free_pre),
-        ("craft.suffixHead", "craft.suffixFree", &card.suf, card.free_suf),
+    for (head_key, free_key, mods, free, max) in [
+        ("craft.prefixHead", "craft.prefixFree", &card.pre, card.free_pre, card.max[0]),
+        ("craft.suffixHead", "craft.suffixFree", &card.suf, card.free_suf, card.max[1]),
     ] {
-        lines = lines.push(widgets::hairline(tk::LINE)).push(side_head(theme, dict, dict.t(head_key), mods.len(), card.max));
+        lines = lines.push(widgets::hairline(tk::LINE)).push(side_head(theme, dict, dict.t(head_key), mods.len(), max));
         for line in mods {
             let pick = picks.contains(&line.uid).then_some(picks.len());
             // O único que o material pode trocar sai com certeza, como o único que o Chaos pode tirar.
@@ -179,7 +179,7 @@ fn item<'a>(state: &'a State, bench: &Bench, card: &ItemView, theme: Theme, dict
         for _ in 0..free {
             lines = lines.push(free_slot(theme, dict.t(free_key)));
         }
-        if card.max == 0 {
+        if max == 0 {
             lines = lines.push(note(theme, dict.t("craft.noSlots"), tk::MUTED));
         }
     }

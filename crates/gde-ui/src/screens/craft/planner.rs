@@ -523,7 +523,7 @@ impl Planner {
     /// Um tipo que o item colado não tem, de uma família que ele não tem, num lado com lugar e que sai das moedas.
     fn missing_kind(&self) -> Option<String> {
         let item = &self.pasted.as_ref()?.item;
-        let room = |side: Side| item.mods.iter().filter(|m| m.row.gen == side).count() < craft::max_per_side(Rarity::Rare);
+        let room = |side: Side| item.mods.iter().filter(|m| m.row.gen == side).count() < craft::side_cap(&item.base, side, Rarity::Rare);
         self.options
             .iter()
             .find(|o| o.currency && room(o.side) && item.mods.iter().all(|m| m.row.fam != o.fam))
@@ -591,7 +591,7 @@ impl Planner {
     /// O que impede a conta (alvo impossível, família repetida...).
     fn problems(&self) -> Vec<craft_plan::Problem> {
         match &self.pasted {
-            Some(pasted) => craft_plan::check(&pasted.data, pasted.item.ilvl, &self.targets),
+            Some(pasted) => craft_plan::check(&pasted.data, &pasted.item.base, pasted.item.ilvl, &self.targets),
             None => Vec::new(),
         }
     }
@@ -873,9 +873,9 @@ impl Planner {
     /// Os modificadores do item colado, por lado: um clique pede o modificador como alvo.
     fn item_mods<'a>(&'a self, theme: Theme, dict: Dictionary, lang: craft::ModLang, pasted: &'a Pasted) -> Element<'a, Up> {
         let item = &pasted.item;
-        let max = craft::max_per_side(item.rarity);
         let mut list = Column::new();
         for (side, head) in [(Side::Prefix, "craft.prefixes"), (Side::Suffix, "craft.suffixes")] {
+            let max = craft::side_cap(&item.base, side, item.rarity);
             let mods: Vec<(usize, &CraftMod)> = item.mods.iter().enumerate().filter(|(_, m)| m.row.gen == side).collect();
             let count = dict.tp("plan.sideCount", &[("n", &mods.len().to_string()), ("max", &max.to_string())]);
             list = list.push(side_head(theme, dict.t(head), count));
@@ -940,8 +940,10 @@ impl Planner {
         if item.corrupted {
             notes.push(dict.t(if pasted.mirrored { "plan.mirrored" } else { "plan.corrupted" }));
         } else if item.rarity != Rarity::Normal {
-            let max = craft::max_per_side(Rarity::Rare);
-            let free = |side: Side| max.saturating_sub(item.mods.iter().filter(|m| m.row.gen == side).count()).to_string();
+            let free = |side: Side| {
+                let max = craft::side_cap(&item.base, side, Rarity::Rare);
+                max.saturating_sub(item.mods.iter().filter(|m| m.row.gen == side).count()).to_string()
+            };
             notes.push(format!(
                 "{} {}",
                 dict.tp("plan.freeNote", &[("p", &free(Side::Prefix)), ("s", &free(Side::Suffix))]),
@@ -980,7 +982,7 @@ impl Planner {
                 for side in [Side::Prefix, Side::Suffix] {
                     let rows: Vec<usize> = (0..self.targets.len()).filter(|&i| self.targets[i].side() == side).collect();
                     let head = if side == Side::Prefix { "craft.prefixes" } else { "craft.suffixes" };
-                    let max = craft::max_per_side(Rarity::Rare);
+                    let max = craft::side_cap(&pasted.item.base, side, Rarity::Rare);
                     let count = dict.tp("plan.sideCount", &[("n", &rows.len().to_string()), ("max", &max.to_string())]);
                     body = body.push(side_head(theme, dict.t(head), count));
                     if rows.is_empty() {

@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Última atualização: 21/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.24** (21/12/2026: tag `v0.9.24`,
+Última atualização: 22/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.24** (21/12/2026: tag `v0.9.24`,
 Release pelo `release.yml`; a primeira com o Windows foi a 0.9.0, em 06/12/2026, e a primeira do app em Rust, a 0.7.0, em
 03/12/2026).
 
@@ -99,6 +99,10 @@ foi conferido, em
   PoE2DB os tiver inteiros; seis runas
   "Legacy of" sem efeito na fonte; os Bloodmarks em português (o PoE2DB já tem os textos; a decisão é do mantenedor) e o
   Bloodvial no Planejador.
+- **Depois da 0.9.24 (22/12/2026, sem versão):** a checagem de 22/12, no ramo `checagem-2026-12-22`: o importador do Craft
+  lê o formato novo do PoE2DB (soquetáveis numa lista por tipo, sem o `Code`), 23 soquetáveis a mais em 11 classes de
+  arma e 2 nomes em português ([releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md)). 1.878 testes (6
+  ignorados) e o clippy limpo, no Windows.
 - **Na 0.9.24 (21/12/2026, PRs #136, #137 e #138):** as notas estão em [releases/v0.9.24.md](releases/v0.9.24.md).
   **Os Forgemarks na bancada do Craft**, a pedido: a aba Forgemarks com as moedas do lugar da peça, a marca no
   modificador clicado e o botão Reforjar, que a troca por um fraturado; as três Sanguar sobem 1 tier. Os Irons, Hides e

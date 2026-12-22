@@ -1119,8 +1119,9 @@ mod testes {
         // 66 do arquivo + as 6 propriedades do waystone.
         assert_eq!(dados.map_mods.len(), 72);
         assert_eq!(dados.bonuses_pt.len(), 30);
-        // Em 21/12/2026, mais 7 que o PoE2DB passou a ter em português (seis gemas e uma runa).
-        assert_eq!(dados.names.bases.len(), 2354);
+        // Em 21/12/2026, mais 7 que o PoE2DB passou a ter em português (seis gemas e uma runa), e em 22/12/2026, mais um
+        // (a gema Reflection).
+        assert_eq!(dados.names.bases.len(), 2355);
         assert_eq!(dados.names.bases.get("Shield Throw").map(String::as_str), Some("Arremesso de Escudo"));
         // O script antigo guardava 253 bases com o link inteiro (`/pt/Herald of Blood`), e o app nunca as achava.
         assert!(dados.names.bases.keys().all(|nome| !nome.starts_with('/')));

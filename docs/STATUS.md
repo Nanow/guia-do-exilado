@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Última atualização: 22/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.24** (21/12/2026: tag `v0.9.24`,
+Última atualização: 27/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.24** (21/12/2026: tag `v0.9.24`,
 Release pelo `release.yml`; a primeira com o Windows foi a 0.9.0, em 06/12/2026, e a primeira do app em Rust, a 0.7.0, em
 03/12/2026).
 
@@ -95,10 +95,11 @@ foi conferido, em
   moedas renomeadas (Sanguar Resin, Thread e Oil) e 7 nomes em português. O Exile-UI 1.67.2 e o Exiled Exchange 2
   1.0.104 não trouxeram nada que entrasse. Conferida pelos testes, pelas capturas e pelo PoB2 instalado, não no jogo.
 - **Falta:** usar no jogo o que veio antes da 0.9.21; a ilustração dos Atos 5 e 6; as builds do catálogo para a 1.0; a missão da liga no
-  guia; os modificadores dos escudos do Craft e os pesos de verdade dos 642 tiers que ainda são estimados, quando o
-  PoE2DB os tiver inteiros; seis runas
-  "Legacy of" sem efeito na fonte; os Bloodmarks em português (o PoE2DB já tem os textos; a decisão é do mantenedor) e o
-  Bloodvial no Planejador.
+  guia; os modificadores dos escudos do Craft e os pesos de verdade dos 644 tiers que ainda são estimados, quando o
+  PoE2DB os tiver inteiros; duas runas
+  "Legacy of" sem efeito na fonte (Ervig's Cane e Rondel de Ezo); os Bloodmarks em português (o PoE2DB já tem os
+  textos; a decisão é do mantenedor); o Bloodvial no Planejador; e a busca de upgrades de escudo com o PoB2 0.28, que
+  espera o PoB2 trazer de volta os pesos dos modificadores de escudo.
 - **Depois da 0.9.24 (22/12/2026, sem versão):** a checagem de 22/12, no ramo `checagem-2026-12-22`: o importador do Craft
   lê o formato novo do PoE2DB (soquetáveis numa lista por tipo, sem o `Code`), 23 soquetáveis a mais em 11 classes de
   arma e 2 nomes em português ([releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md)). 1.878 testes (6
@@ -111,6 +112,17 @@ foi conferido, em
   ([funcionalidades/craft.md](funcionalidades/craft.md), "Regras implementadas"; as notas em
   [releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md)). Conferidas só pelos testes; nada no jogo, e o
   mágico dessas bases com 1 + 1 é suposição.
+- **Depois da 0.9.24 (26/12/2026, sem versão):** a checagem de 26/12, no ramo `checagem-2026-12-26`, com a 1.0.1 do
+  jogo (23/12/2026), o PoB2 0.28 e o Exile-UI 1.67.3 ([releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md)).
+  **O PoB2 0.28.0 e o 0.28.1 conferidos**: a categoria do Targe, que eles mandam errada ao site, o Guia corrige; a busca
+  de upgrades de escudo espera o PoB2, que veio sem os pesos ([LIMITACOES.md](LIMITACOES.md), "Comparador e busca de
+  upgrades"). **O Craft reimportado**: os Bloodvials em escudo, broquel, foco e cetro (46 classes), 27 bases, duas
+  essências, o Bat Idol, o sufixo novo do cetro (também na regex de vendedor) e os valores da 1.0.1. **As runas do
+  Exiled Exchange 2 1.0.104**: 9 "Legacy of" a mais no editor de runas, e o tempo de três efeitos em segundos (a
+  fonte dá milissegundos). 2 gemas de suporte, 39 nomes em português e 5 corrigidos, 35 figuras e o chefe do
+  Mausoleum. O importador do Craft passou a guardar sozinho os modificadores dos três escudos e o português que a
+  página perdeu. Conferida pelos testes (1.893 passando, 6 ignorados, e o clippy limpo, no Windows), pelas capturas da
+  bancada, pelo PoB2 0.28.1 instalado e por buscas de verdade no site de trade; nada no jogo.
 - **Na 0.9.24 (21/12/2026, PRs #136, #137 e #138):** as notas estão em [releases/v0.9.24.md](releases/v0.9.24.md).
   **Os Forgemarks na bancada do Craft**, a pedido: a aba Forgemarks com as moedas do lugar da peça, a marca no
   modificador clicado e o botão Reforjar, que a troca por um fraturado; as três Sanguar sobem 1 tier. Os Irons, Hides e
@@ -122,8 +134,12 @@ foi conferido, em
   missões, no lugar de Crimson Copper (decisão do mantenedor); só o dado: o guia não mostra o prêmio dessas duas.
   Conferida pelos testes e pelas capturas (a prévia, no DirectX 12 e no Vulkan), não no jogo.
 - **Decisões da checagem que esperam o mantenedor:** o que fazer com os dez mapas que o jogo desligou e apontou para
-  outras áreas; e, desde 16/12/2026, os Bloodmarks em português, o nome do chefe nos mapas em que o Exile-UI e o PoE2DB
-  diferem, e tirar da Regex os modificadores que saíram do jogo ([LIMITACOES.md](LIMITACOES.md), "Jogo e dados").
+  outras áreas (em dois deles o Exile-UI 1.67.3 já fez a troca: a `trail` como Creek e a `kingdomsedge` como
+  Deserted); os níveis recomendados do Exile-UI (meio nível em dez áreas); e, desde 16/12/2026, os Bloodmarks em
+  português, o nome do chefe nos mapas em que o Exile-UI e o PoE2DB diferem, e tirar da Regex os modificadores que
+  saíram do jogo ([LIMITACOES.md](LIMITACOES.md), "Jogo e dados"). Desde 26/12/2026: usar na checagem de preço a
+  categoria de cada escudo (Tower Shield, Crest Shield, Targe) no lugar de "qualquer escudo"; e o nome das gemas de
+  suporte em português, que o app nunca teve (o PoE2DB tem o de 691; o app, o de 5).
 
 ## Decisões que esperam o mantenedor
 

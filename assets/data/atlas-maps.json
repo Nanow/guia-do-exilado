@@ -1,5 +1,5 @@
 {
- "_source": "Derivado do Exile-UI (MIT, (c) 2022 Lailloken): lista de mapas e chefes. Os 17 mapas que ele ainda não tem com chefe levam o nome do PoE2DB (Boss Fights, 16/12/2026). Os 9 mapas ligados na 1.0.0c do jogo (Cabaret, Cloister, Domicile, Ghetto, Mausoleum, Mezzanine, Plaza, Septic e Wharf) vêm do PoE2DB, com o id e o chefe de lá (Waystones, 21/12/2026). Sem imagens do jogo.",
+ "_source": "Derivado do Exile-UI (MIT, (c) 2022 Lailloken): lista de mapas e chefes. Os 17 mapas que ele ainda não tem com chefe levam o nome do PoE2DB (Boss Fights, 16/12/2026). Os 9 mapas ligados na 1.0.0c do jogo (Cabaret, Cloister, Domicile, Ghetto, Mausoleum, Mezzanine, Plaza, Septic e Wharf) vêm do PoE2DB, com o id e o chefe de lá (Waystones, 21/12/2026); o chefe do Mausoleum é o que a 1.0.1 do jogo deixou (Ravaging Blightfiend; notas da GGG e PoE2DB, 26/12/2026). Sem imagens do jogo.",
  "maps": [
   {
    "id": "abyss",
@@ -304,7 +304,7 @@
   {
    "id": "mausoleum",
    "name": "Mausoleum",
-   "boss": "core of the blight"
+   "boss": "ravaging blightfiend"
   },
   {
    "id": "mesa",

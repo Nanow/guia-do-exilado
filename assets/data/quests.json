@@ -1,5 +1,5 @@
 {
- "_source": "Missões e recompensas de poe2db.tw (/us/Quest). Nomes em português: poe2db.tw (/pt/Quest), pareados pelo endereço de cada missão (21/12/2026).",
+ "_source": "Missões e recompensas de poe2db.tw (/us/Quest). Nomes em português: poe2db.tw (/pt/Quest), pareados pelo endereço de cada missão (27/12/2026).",
  "quests": [
   {
    "name": "Reaching Clearfell",
@@ -552,6 +552,12 @@
   {
    "name": "Eternal Servants",
    "namePt": "Servos Eternos",
+   "act": "Act 5",
+   "optional": false
+  },
+  {
+   "name": "Gemling Orders",
+   "namePt": "Ordens dos Gemantes",
    "act": "Act 5",
    "optional": false
   },

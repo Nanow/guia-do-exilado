@@ -842,5 +842,10 @@ Sanctified"
         assert_eq!(class_of_category("weapon.warstaff"), Some("Quarterstaves"));
         assert_eq!(class_of_category("map.tablet"), Some("Tablet"), "a do jogo, no singular");
         assert_eq!(class_of_category("weapon.one"), None, "a categoria genérica do PoB2 não é classe");
+        // As de cada escudo, que a busca do PoB2 devolve da 0.28.0 em diante; a de todos continua.
+        assert_eq!(class_of_category("armour.towershield"), Some("Tower Shields"));
+        assert_eq!(class_of_category("armour.crestshield"), Some("Crest Shields"));
+        assert_eq!(class_of_category("armour.targe"), Some("Targes"));
+        assert_eq!(class_of_category("armour.shield"), Some("Shields"));
     }
 }

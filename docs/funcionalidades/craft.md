@@ -493,8 +493,10 @@ fraturado tem ◆ antes do tier. Todos mostram o tier (T1, T2...).
 ## O Bloodvial
 
 Os Bloodvials são materiais da liga da 1.0 do jogo. Desde 14/12/2026 eles ficam na aba **Bloodmarks** dos materiais, nas
-40 classes que têm Bloodmark (`craft::bloodvial_materials`); o amuleto tem dois (Rithva e Sevira), cada um com os
-Bloodmarks dele, e duas habilidades saem dos dois.
+46 classes que têm Bloodmark (`craft::bloodvial_materials`); o amuleto tem dois (Rithva e Sevira), cada um com os
+Bloodmarks dele, e duas habilidades saem dos dois. Eram 40 até 26/12/2026: a 1.0.1 do jogo deu Bloodmarks do
+Bloodvial of Eldra aos três escudos, ao broquel e ao foco, e o PoE2DB passou a listar os do cetro (do de Komaki). Só a
+aljava não tem.
 
 **Como se usa.** Com o Bloodvial na mão, cada sufixo que pode sair vira um botão no cartão do item, com o selo "trocar
 este": o clique troca aquele sufixo (`Message::ApplyOn`, `Bench::apply_on`, `craft::apply_on`). Com um sufixo só, o
@@ -582,8 +584,8 @@ são os da pool comum.
 
 **Os nomes.** Desde 21/12/2026 o `names-pt.json` tem os nomes em português dos Irons, Hides e Golds e da Raw Bloodstone,
 pareados pelo id com o site de trade em português ("Ferro Carmesim", "Couro Escarlate", "Ouro Cinábrio"). As Sanguar
-Resin, Thread e Oil ficam em inglês: o site em português ainda as chama pelo nome antigo (Cobre, Couro e
-Prata Carmesim), e o importador as deixa de fora (`IDS_FORA`, em `crates/gde-importar/src/nomes.rs`). O preço
+Resin, Thread e Oil ficaram em inglês até 26/12/2026, quando o site em português trocou o nome antigo (Cobre, Couro e
+Prata Carmesim) por Resina, Segmento e Óleo Sanguar, e o importador parou de deixá-las de fora. O preço
 vem da categoria Forgemarks do poe.ninja, que a bancada já pedia.
 
 **Fora:** o Planejador não usa Forgemarks (as contas param com marca à espera); o item **colado do jogo** com uma marca
@@ -597,10 +599,13 @@ de essência, se a família vale para o fraturado que a reforja põe, e o custo 
 Lista, com uma explicação, as fontes que o PoE2DB mostra para a classe e que o importador traz: as influências da liga
 (**Medved's Tending** = Soul, **Thrud's Might** = Destruction, **Uhtred's Sidereus** = Chronomancy, **Kolr's Hunt** = Marksman,
 **Katla's Gloom** = Decay, **Vorana's Carnage** = Berserking), **Otherworldly**, **The Genesis Tree** (Minion e Caster),
-**Corrupted** (implícitos da Vaal Orb), **Orb of Sacrifice** (implícitos aprimorados) e, desde 13/12/2026, **Bloodmarks**
-(o sufixo que um Bloodvial põe no lugar de outro, à escolha do jogador: Eldra em armadura, Komaki em arma, Rithva em
-amuleto ou anel, Sevira em amuleto ou cinto; 166 linhas, quase todas só em inglês, porque a página em português ainda
-não tem a lista). Elas só aparecem listadas: não se
+**Corrupted** (implícitos da Vaal Orb), **Orb of Sacrifice** (implícitos aprimorados; desde 26/12/2026 o PoE2DB dá o
+título pelo lugar da peça, com o nome do item de cada um: Yaomac's Orb of Sacrifice em arma, aljava e cetro, Kopec's em
+armadura, Kamasa's em bijuteria, e só "Orb of Sacrifice", sem português, nos três escudos, no broquel e no foco) e,
+desde 13/12/2026, **Bloodmarks**
+(o sufixo que um Bloodvial põe no lugar de outro, à escolha do jogador: Eldra em armadura, escudo, broquel e foco,
+Komaki em arma e cetro, Rithva em amuleto ou anel, Sevira em amuleto ou cinto; 187 linhas em 46 classes, em inglês por
+decisão de 14/12/2026). Elas só aparecem listadas: não se
 aplicam no simulador, **menos os Bloodmarks**, que desde 14/12/2026 entram pelo Bloodvial (ver "O Bloodvial"). O que se
 aplica: a pool Base (moedas), Profanados, Essências, Alloys, Flux, Bloodmarks, Encaixes e os Otherworldly
 (pelo Altered Collarbone). Os efeitos **Bonded** das runas não são importados. O que cada influência e a Árvore fazem **na
@@ -691,7 +696,11 @@ O que ele faz:
    outras fontes) e a lista de bases, no HTML. Junta inglês e português pela posição, conferindo família e nível; a linha
    que não confere procura o par pela chave (família, lado, nível e os números do texto) entre as linhas em português
    que sobraram, e só sem par fica sem português (em 13/12/2026 a página em português tinha linhas a mais em cada
-   classe, e só pela posição 248 modificadores perdiam a tradução). A fonte que a página em português não tem fica com
+   classe, e só pela posição 248 modificadores perdiam a tradução). A linha que a página em português manda **em
+   inglês** (ou sem texto) fica com o português do arquivo de antes, se o inglês é o mesmo (`portugues_de_antes`, desde
+   26/12/2026: depois da 1.0.1 do jogo, 24 linhas que já estavam traduzidas voltariam ao inglês, como a "Surpassing
+   chance to Pierce a target" dos arcos e o implícito de dois bordões); o resumo da classe diz quantas. A fonte que a
+   página em português não tem fica com
    o título em inglês, e a linha que a página em inglês manda sem texto fica com o texto em inglês do arquivo de antes
    (o resumo da classe diz quantas). Acha as bases das maças (`OneHandMacesItem`), que o script em Node do app antigo não
    achava.
@@ -716,6 +725,12 @@ O que ele faz:
    14/12/2026 eram os três escudos: a calculadora de Tower Shields e a de Targes traziam a mesma lista, sem os
    modificadores de armadura e de atributo e sem peso, e a de Crest Shields estava vazia; as bases das três páginas já
    eram as da 1.0.
+9. Desde 26/12/2026 os três escudos nem precisam do `--so-bases`: a classe que está em `MODIFICADORES_DE_ANTES`
+   (`craft.rs`) pega da página **tudo menos os modificadores** (as bases, as runas, as essências, os Bloodmarks, as
+   linhas do Orb of Sacrifice), e os modificadores ficam os do arquivo de antes. O resumo avisa e diz quantos tiers e
+   famílias a página tem contra os que ficaram (em 26/12/2026, 86 ou 87 tiers de 16 famílias na página, contra 123 a
+   134 tiers de 20 a 22 famílias no app). Quando a calculadora de uma delas estiver inteira, é tirar a classe da lista
+   e importar.
 
 O formato do arquivo é o do script em Python, campo a campo e na mesma ordem (ele já era o porte do importador em Node do
 app antigo, `git show 5968c5e:scripts/import-poe2db-craft.mjs`; as 13 classes que vieram de lá ainda têm o `lord` antes do
@@ -781,7 +796,7 @@ não usa a marca `est` (a tela não avisa que a chance é estimada).
 | `o_nivel_minimo_nao_tira_o_tipo_da_pool` · `moeda_com_nivel_minimo_recusa_item_de_nivel_baixo` | `gde-core/src/craft/mod.rs` | Com os mínimos 35, 44, 50 e 70, no arco e no anel, a pool tem os mesmos tipos que sem mínimo, e abaixo do mínimo só o tier mais alto do tipo (o Attack Speed do arco fica na Perfect Exalted, no nível 37); a Perfect Transmutation recusa item de nível 69 e serve no 70, e o osso Ancient não é recusado |
 | `os_soquetes_seguem_a_base` · `os_soquetes_trocam_com_a_base` | `gde-core/src/craft/mod.rs` · `craft/bench.rs` | As bases com "Has 3 Sockets" têm 3; Corona Amulet, Grasping Ring e Stalking Belt têm 1, com os soquetáveis do elmo, das luvas e das botas; as outras bases seguem a classe; trocar a base troca os encaixes e a aba |
 | `toda_aba_moeda_e_fluxo_tem_icone` | `gde-core/src/craft/bench.rs` | Toda aba de material da classe tem ícone, e os quatro Bloodvials também |
-| `cada_classe_tem_os_bloodvials_do_tipo_dela` · `no_amuleto_cada_bloodvial_da_os_bloodmarks_dele` · `todo_bloodvial_serve_na_classe_dele` | `gde-core/src/craft/mod.rs` | Komaki nas armas, Eldra nas armaduras, Rithva no anel e no amuleto, Sevira no amuleto e no cinto, nenhum em escudo, foco, aljava e cetro; toda linha de Bloodmark tem dono conhecido; no amuleto, cada Bloodvial só dá os dele |
+| `cada_classe_tem_os_bloodvials_do_tipo_dela` · `no_amuleto_cada_bloodvial_da_os_bloodmarks_dele` · `todo_bloodvial_serve_na_classe_dele` | `gde-core/src/craft/mod.rs` | Komaki nas armas e no cetro, Eldra nas armaduras, nos escudos, no broquel e no foco, Rithva no anel e no amuleto, Sevira no amuleto e no cinto, nenhum na aljava; toda linha de Bloodmark tem dono conhecido; no amuleto, cada Bloodvial só dá os dele |
 | `o_bloodvial_troca_o_sufixo_escolhido_por_um_bloodmark_fraturado` · `o_bloodvial_recusa_o_que_nao_pode_marcar` · `o_bloodmark_nao_repete_familia_do_item` | `gde-core/src/craft/mod.rs` | O sufixo escolhido sai e o Bloodmark entra no lugar dele, fraturado, sem mexer no resto; recusa o item sem sufixo, com fraturado, de nível abaixo de 65 e o corrompido; a família do item tira o Bloodmark da mesma família, a não ser que seja ela a que sai |
 | `o_bloodvial_da_a_mesma_chance_a_cada_bloodmark` | `gde-core/src/craft/odds.rs` | A conta fechada das Chances: no anel, 20% para cada um dos cinco |
 | `a_aba_dos_bloodvials_so_onde_ha_bloodmark` · `o_bloodvial_na_bancada_escolhe_o_sufixo` | `gde-core/src/craft/bench.rs` | A aba só nas classes com Bloodmark; a escolha entre os sufixos, o histórico, o Desfazer e o `(fractured)` no texto copiado |

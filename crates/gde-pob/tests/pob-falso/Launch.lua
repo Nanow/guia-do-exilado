@@ -65,7 +65,14 @@ local function inteligencia(texto)
 end
 
 -- A classe Item do PoB2: só o que a ponte e a busca olham.
-local CLASSES = { Helmets = "Helmet", Rings = "Ring", ["One Hand Maces"] = "Weapon", Foci = "Weapon 2", ["Life Flasks"] = "Flask" }
+local CLASSES = {
+	Helmets = "Helmet",
+	Rings = "Ring",
+	["One Hand Maces"] = "Weapon",
+	Foci = "Weapon 2",
+	Targes = "Weapon 2",
+	["Life Flasks"] = "Flask",
+}
 local function novoItem(raw)
 	local linhas = {}
 	for linha in raw:gmatch("[^\n]+") do
@@ -128,6 +135,11 @@ function Gerador:StartQuery(slot, options)
 	local categoria = CATEGORIAS[slot.slotName]
 	if not categoria then
 		return
+	end
+	-- O defeito da 0.28.0 e da 0.28.1 do PoB2: o Targe sai com a categoria do foco no site de trade.
+	local naMao = self.itemsTab.items[slot.selItemId]
+	if naMao and naMao.type == "Targes" then
+		categoria = { "armour.focus", "Targe" }
 	end
 	self.calcContext = {
 		slot = slot,

@@ -39,7 +39,8 @@ fn achadas_por(chave: &str) -> Vec<&'static GameMod> {
 #[test]
 fn a_lista_esta_inteira_e_nos_dois_idiomas() {
     let linhas = game_mods();
-    assert_eq!(linhas.len(), 162);
+    // 162 até 26/12/2026, quando entrou o sufixo do cetro da 1.0.1 do jogo (Puppet Master).
+    assert_eq!(linhas.len(), 163);
     let classes: BTreeSet<&str> = VENDOR_CLASSES.iter().flat_map(|g| g.options).map(|classe| classe.id).collect();
     for linha in linhas {
         assert!(!linha.en.is_empty() && !linha.pt.is_empty(), "{}", linha.en);

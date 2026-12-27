@@ -811,7 +811,7 @@ pub fn flux(id: &str) -> Option<&'static Material> {
 
 /// Os Bloodvials da liga da 1.0 do jogo e o dono de cada um, na ordem do site de trade. O texto de cada um no PoE2DB
 /// diz onde ele serve: o de Komaki em arma, o de Eldra em armadura, o de Rithva em amuleto ou anel e o de Sevira em
-/// amuleto ou cinto.
+/// amuleto ou cinto. A 1.0.1 do jogo (23/12/2026) deu Bloodmarks do de Eldra a escudo, broquel e foco.
 pub const BLOODVIALS: [(&str, &str); 4] = [
     ("komaki", "Bloodvial of Komaki"),
     ("eldra", "Bloodvial of Eldra"),
@@ -830,8 +830,9 @@ pub fn bloodmark_rows<'d>(data: &'d CraftClassData, vial: &str) -> Vec<&'d Craft
         .collect()
 }
 
-/// Os Bloodvials que servem na classe: os que têm algum Bloodmark nela. O amuleto tem dois (Rithva e Sevira), e
-/// escudo, foco, aljava e cetro não têm nenhum. O nível mínimo é o das linhas (65 em todas, em 14/12/2026).
+/// Os Bloodvials que servem na classe: os que têm algum Bloodmark nela. O amuleto tem dois (Rithva e Sevira), e a
+/// aljava não tem nenhum (escudo, broquel, foco e cetro também não tinham até a 1.0.1 do jogo). O nível mínimo é o das
+/// linhas (65 em todas, em 26/12/2026).
 pub fn bloodvial_materials(data: &CraftClassData) -> Vec<Material> {
     BLOODVIALS
         .iter()
@@ -4671,12 +4672,14 @@ mod testes {
     }
 
     /// Cada classe tem os Bloodvials do tipo dela, como o texto de cada um diz no jogo: o de Komaki em arma, o de Eldra
-    /// em armadura, o de Rithva em amuleto ou anel e o de Sevira em amuleto ou cinto. Escudo, foco, aljava e cetro não
-    /// têm Bloodmark. E toda linha de Bloodmark tem dono conhecido: sem dono, nenhum Bloodvial a daria.
+    /// em armadura, o de Rithva em amuleto ou anel e o de Sevira em amuleto ou cinto. Desde a 1.0.1 do jogo (PoE2DB,
+    /// 26/12/2026), o de Eldra também tem Bloodmarks em escudo, broquel e foco, e o cetro tem os do de Komaki: só a
+    /// aljava fica sem. E toda linha de Bloodmark tem dono conhecido: sem dono, nenhum Bloodvial a daria.
     #[test]
     fn cada_classe_tem_os_bloodvials_do_tipo_dela() {
-        let sem = ["Bucklers", "Foci", "Quivers", "Sceptres", "Tower_Shields", "Targes", "Crest_Shields"];
-        let de_armadura = ["Body_Armours", "Boots", "Gloves", "Helmets"];
+        let sem = ["Quivers"];
+        let de_armadura =
+            ["Body_Armours", "Boots", "Gloves", "Helmets", "Bucklers", "Foci", "Tower_Shields", "Targes", "Crest_Shields"];
         for slug in class_slugs() {
             let data = class_data_once(slug);
             let esperado: &[&str] = match slug {
@@ -4873,8 +4876,9 @@ mod testes {
                 usados += 1;
             }
         }
-        // 40 classes com Bloodmark, e o amuleto tem dois Bloodvials.
-        assert_eq!(usados, 41);
+        // 46 classes com Bloodmark (as 40 de antes e, desde a 1.0.1 do jogo, os três escudos, o broquel, o foco e o
+        // cetro), e o amuleto tem dois Bloodvials.
+        assert_eq!(usados, 47);
     }
 
     // ───────────────────────────── os Forgemarks ─────────────────────────────

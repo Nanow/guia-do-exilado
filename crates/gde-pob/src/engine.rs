@@ -1134,6 +1134,13 @@ pub(crate) mod tests {
         let foco = "Item Class: Foci\nRarity: Rare\nFoco Teste\nTwig Focus\n";
         let pesos = engine.trade_query("Weapon 1", Some(foco), &[], padrao).unwrap();
         assert_eq!((pesos.slot.as_str(), pesos.category.as_str()), ("Weapon 2", "armour.focus"), "só cabe na segunda mão");
+        // O Targe: a 0.28.0 e a 0.28.1 do PoB2 o mandam para a categoria dos focos; a resposta e o JSON da busca saem com
+        // a categoria dele no site.
+        let targe = "Item Class: Targes\nRarity: Rare\nTarge Teste\nHardwood Targe\n";
+        let pesos = engine.trade_query("Weapon 2", Some(targe), &[], padrao).unwrap();
+        assert_eq!((pesos.category.as_str(), pesos.pob_category.as_str()), ("armour.targe", "Targe"));
+        let na_busca = pesos.query.as_ref().and_then(|q| q.pointer("/query/filters/type_filters/filters/category/option"));
+        assert_eq!(na_busca.and_then(|v| v.as_str()), Some("armour.targe"), "a busca vai para os targes");
         assert_eq!(engine.trade_query("Weapon 1", Some(maca), &[], padrao).unwrap().slot, "Weapon 1", "cabe nas duas, nenhuma tem maça");
         engine.lua.load("build.itemsTab.slots['Weapon 2'].selItemId = 2").exec().unwrap();
         assert_eq!(engine.trade_query("Weapon 1", Some(maca), &[], padrao).unwrap().slot, "Weapon 2", "a mão que tem maça");

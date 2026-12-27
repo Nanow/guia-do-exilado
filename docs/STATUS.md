@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Última atualização: 27/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.24** (21/12/2026: tag `v0.9.24`,
+Última atualização: 27/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.25** (27/12/2026: tag `v0.9.25`,
 Release pelo `release.yml`; a primeira com o Windows foi a 0.9.0, em 06/12/2026, e a primeira do app em Rust, a 0.7.0, em
 03/12/2026).
 
@@ -39,8 +39,9 @@ próprio, listado em "Onde está cada coisa".
    Sai do Comparar corrigido, 1.825 (6 ignorados), na 0.9.20, com o preço dos únicos pelo poe.ninja e a busca de
    amuletos corrigida, 1.840 (6 ignorados), na 0.9.21, com o que saiu para a 1.0 do jogo até 16/12/2026, 1.853 (6
    ignorados), na 0.9.22, com o PoB2 dentro da Minha build, 1.860 (6 ignorados), na 0.9.23, com o que saiu até
-   21/12/2026, 1.863 (6 ignorados), e na 0.9.24, com os Forgemarks no Craft e a prévia do anúncio corrigida no Windows,
-   1.877 (6 ignorados) e o clippy limpo, no Windows.
+   21/12/2026, 1.863 (6 ignorados), na 0.9.24, com os Forgemarks no Craft e a prévia do anúncio corrigida no Windows,
+   1.877 (6 ignorados), e na 0.9.25, com a 1.0.1 do jogo, o PoB2 0.28 e quatro regras do Craft corrigidas, 1.893 (6
+   ignorados) e o clippy limpo, no Windows.
    **No GitHub, em 06/12/2026:** os workflows "Linux" e "Windows" passaram no `main` (clippy, testes e os pacotes; a
    primeira vez da camada do Windows compilada e testada num Linux, e a primeira do `windows.yml`), e de novo na tag
    `v0.9.0`.
@@ -100,20 +101,16 @@ foi conferido, em
   "Legacy of" sem efeito na fonte (Ervig's Cane e Rondel de Ezo); os Bloodmarks em português (o PoE2DB já tem os
   textos; a decisão é do mantenedor); o Bloodvial no Planejador; e a busca de upgrades de escudo com o PoB2 0.28, que
   espera o PoB2 trazer de volta os pesos dos modificadores de escudo.
-- **Depois da 0.9.24 (22/12/2026, sem versão):** a checagem de 22/12, no ramo `checagem-2026-12-22`: o importador do Craft
-  lê o formato novo do PoE2DB (soquetáveis numa lista por tipo, sem o `Code`), 23 soquetáveis a mais em 11 classes de
-  arma e 2 nomes em português ([releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md)). 1.878 testes (6
-  ignorados) e o clippy limpo, no Windows.
-- **Também depois da 0.9.24 (22/12/2026, sem versão):** quatro regras da bancada do Craft corrigidas, achadas numa
-  comparação com o emulador do Craft of Exile (fechado: só segunda opinião) e confirmadas no PoE2DB: o **Alchemy no
-  item mágico**; o **Jawbone na aljava** (era o Rib); **profanar o item cheio** tira um modificador ao acaso (a
-  bancada recusava), e a Mark of the Abyssal Lord sai sempre; e o **limite de prefixos e sufixos pela base** (Dusk,
-  Gloam, Penumbra, Tenebrous, Lament, Portent, Absent, Twisted e Distorted), na bancada e no Planejador
-  ([funcionalidades/craft.md](funcionalidades/craft.md), "Regras implementadas"; as notas em
-  [releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md)). Conferidas só pelos testes; nada no jogo, e o
-  mágico dessas bases com 1 + 1 é suposição.
-- **Depois da 0.9.24 (26/12/2026, sem versão):** a checagem de 26/12, no ramo `checagem-2026-12-26`, com a 1.0.1 do
-  jogo (23/12/2026), o PoB2 0.28 e o Exile-UI 1.67.3 ([releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md)).
+- **Na 0.9.25 (27/12/2026, PRs #140, #141 e #142):** as notas estão em [releases/v0.9.25.md](releases/v0.9.25.md).
+  **A checagem de 22/12**: o importador do Craft lê o formato novo do PoE2DB (soquetáveis numa lista por tipo, sem o
+  `Code`), 23 soquetáveis a mais em 11 classes de arma e 2 nomes em português. **Quatro regras da bancada do Craft
+  corrigidas**, achadas numa comparação com o emulador do Craft of Exile (fechado: só segunda opinião) e confirmadas
+  no PoE2DB: o Alchemy no item mágico; o Jawbone na aljava (era o Rib); profanar o item cheio tira um modificador ao
+  acaso (a bancada recusava), e a Mark of the Abyssal Lord sai sempre; e o limite de prefixos e sufixos pela base
+  (Dusk, Gloam, Penumbra, Tenebrous, Lament, Portent, Absent, Twisted e Distorted), na bancada e no Planejador
+  ([funcionalidades/craft.md](funcionalidades/craft.md), "Regras implementadas"). Conferidas só pelos testes, e o
+  mágico dessas bases com 1 + 1 é suposição. **A checagem de 26/12**, com a 1.0.1 do jogo (23/12/2026), o PoB2 0.28 e
+  o Exile-UI 1.67.3.
   **O PoB2 0.28.0 e o 0.28.1 conferidos**: a categoria do Targe, que eles mandam errada ao site, o Guia corrige; a busca
   de upgrades de escudo espera o PoB2, que veio sem os pesos ([LIMITACOES.md](LIMITACOES.md), "Comparador e busca de
   upgrades"). **O Craft reimportado**: os Bloodvials em escudo, broquel, foco e cetro (46 classes), 27 bases, duas

@@ -65,6 +65,10 @@ impl Pastas {
 const USER_AGENT: &str = "Mozilla/5.0 (compatible; guia-do-exilado-import; +https://github.com/Nanow/guia-do-exilado)";
 /// As páginas do poe2db passam de 400 KB; as listas do poe.ninja, de 1 MB. Folga grande, mas com teto.
 const LIMITE_DO_CORPO: u64 = 64 * 1024 * 1024;
+/// O tempo de um pedido inteiro, do envio ao fim do corpo. Eram 60 s até 26/12/2026, quando a página das gemas de
+/// suporte do poe2db (`/us/Support_Gems`) já tinha 3,8 MB e levava de 30 s a mais de um minuto para chegar: o comando
+/// `nomes` parava nela com "timeout: global", duas vezes seguidas.
+const TEMPO_DO_PEDIDO: Duration = Duration::from_secs(180);
 
 /// Um pedido por vez, bloqueante, como o `gde-net`. Quem chama faz a pausa entre pedidos (`pausa`).
 #[derive(Debug)]
@@ -76,7 +80,7 @@ impl Http {
     pub fn new() -> Self {
         let agente = ureq::Agent::config_builder()
             .user_agent(USER_AGENT)
-            .timeout_global(Some(Duration::from_secs(60)))
+            .timeout_global(Some(TEMPO_DO_PEDIDO))
             // Página que não existe (404) é resposta normal aqui: quem chama decide.
             .http_status_as_error(false)
             .build()

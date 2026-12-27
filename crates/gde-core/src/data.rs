@@ -1098,12 +1098,15 @@ mod testes {
     fn os_dados_embutidos_abrem() {
         let dados = dados();
         assert_eq!(dados.areas.len(), 101);
-        // As 898 do Exile-UI e as 161 da 1.0 do jogo que ele ainda não lista (PoE2DB, 16/12/2026).
-        assert_eq!(dados.gems.len(), 1059);
+        // As 898 do Exile-UI, as 161 da 1.0 do jogo que ele ainda não lista (PoE2DB, 16/12/2026) e as 2 de suporte da
+        // 1.0.1 (Scattered Fragments e Toxic Residue; PoE2DB, 26/12/2026).
+        assert_eq!(dados.gems.len(), 1061);
+        assert!(dados.gem("Scattered Fragments").is_some() && dados.gem("Toxic Residue").is_some());
         let ballistics = dados.gem("Ballistics").expect("uma das novas");
         assert_eq!((ballistics.kind, ballistics.attr), (GemKind::Support, GemAttr::Dex));
-        // As da 1.0 do jogo (11/12/2026): entraram as dos Atos 5 e 6 e as da liga, e saíram as dos Interlúdios.
-        assert_eq!(dados.quests.len(), 94);
+        // As da 1.0 do jogo (11/12/2026): entraram as dos Atos 5 e 6 e as da liga, e saíram as dos Interlúdios. Em
+        // 26/12/2026 o PoE2DB passou a listar a Gemling Orders, do Ato 5.
+        assert_eq!(dados.quests.len(), 95);
         // A 1.0.0c do jogo renomeou a Crimson Copper (PoE2DB, 21/12/2026). O guia não mostra o prêmio destas duas.
         let premio = |missao: &str| dados.quests.iter().find(|q| q.name == missao).map(|q| q.reward.as_str());
         assert_eq!(premio("A Call to Arms"), Some("Sanguar Resin"));
@@ -1114,14 +1117,19 @@ mod testes {
         // e os 304 da 1.0 do jogo (as bases novas do Craft e os itens novos do site de trade, 11/12/2026). Em
         // 14/12/2026, mais 3 do poe.ninja e 171 do comando `figuras`: os únicos e as gemas da 1.0 que o PoE2DB passou a
         // ter, e as bases novas dos três escudos. Em 16/12/2026, mais 5 do comando `figuras`. Em 21/12/2026, mais 3 do
-        // poe.ninja: as três moedas da liga que a 1.0.0c renomeou (Sanguar Resin, Thread e Oil).
-        assert_eq!(dados.icons.len(), 4177);
+        // poe.ninja: as três moedas da liga que a 1.0.0c renomeou (Sanguar Resin, Thread e Oil). Em 26/12/2026, mais 3
+        // do poe.ninja (as duas essências e o Bat Idol da 1.0.1) e 32 do comando `figuras` (as bases, os únicos e as
+        // gemas da 1.0.1).
+        assert_eq!(dados.icons.len(), 4212);
         // 66 do arquivo + as 6 propriedades do waystone.
         assert_eq!(dados.map_mods.len(), 72);
         assert_eq!(dados.bonuses_pt.len(), 30);
         // Em 21/12/2026, mais 7 que o PoE2DB passou a ter em português (seis gemas e uma runa), e em 22/12/2026, mais um
-        // (a gema Reflection).
-        assert_eq!(dados.names.bases.len(), 2355);
+        // (a gema Reflection). Em 26/12/2026, mais 28 (as bases e as duas gemas da 1.0.1 do jogo) e uma a menos: a
+        // "DNT-UNUSED Venerable Defender", que o jogo marca como fora de uso.
+        assert_eq!(dados.names.bases.len(), 2382);
+        // Cinco nomes que o PoE2DB e o site de trade em português passaram a escrever de outro jeito (26/12/2026).
+        assert_eq!(dados.names.bases.get("Sanctuary Sword").map(String::as_str), Some("Espada do Santuário"));
         assert_eq!(dados.names.bases.get("Shield Throw").map(String::as_str), Some("Arremesso de Escudo"));
         // O script antigo guardava 253 bases com o link inteiro (`/pt/Herald of Blood`), e o app nunca as achava.
         assert!(dados.names.bases.keys().all(|nome| !nome.starts_with('/')));
@@ -1169,6 +1177,10 @@ mod testes {
             let mapa = dados.atlas_maps.iter().find(|mapa| mapa.id == novo).unwrap_or_else(|| panic!("falta o {novo}"));
             assert!(!mapa.boss.is_empty(), "{novo}");
         }
+        // A 1.0.1 do jogo (23/12/2026) tirou do Mausoleum a parte do Blighted Core: a luta é direto com o Ravaging
+        // Blightfiend, e o PoE2DB passou a dizer isso (26/12/2026).
+        let mausoleum = dados.atlas_maps.iter().find(|mapa| mapa.id == "mausoleum").unwrap();
+        assert_eq!(crate::maps::boss_label(&mausoleum.boss), "Ravaging Blightfiend");
     }
 
     /// O tipo do passo é lido com folga (desconhecido vira `travel`), então a conferência de que o

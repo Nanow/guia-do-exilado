@@ -2492,8 +2492,8 @@ mod testes {
     }
 
     /// As moedas de Forgemark com o jogo em português: o nome oficial (Ferro Carmesim), a aba "Marcas da Forja", a marca
-    /// no cartão com o texto do jogo e a descrição com o nível de cada uma. A Sanguar Resin fica em inglês (o site em
-    /// português ainda a chama pelo nome antigo).
+    /// no cartão com o texto do jogo e a descrição com o nível de cada uma. A Sanguar Resin ficou em inglês até
+    /// 26/12/2026, quando o PoE2DB e o site de trade em português passaram a chamá-la de Resina Sanguar.
     #[test]
     fn os_forgemarks_com_o_jogo_em_portugues() {
         let mut state = State::default();
@@ -2502,7 +2502,7 @@ mod testes {
         let Scene { dict, view, .. } = cena(UiLang::PtBr, GameNames::Pt);
         assert_eq!(mat_name(view, &mat("forgemark:crimson-iron")), "Ferro Carmesim");
         assert_eq!(mat_name(view, &mat("forgemark:sovereign-iron")), "Ferro Soberano");
-        assert_eq!(mat_name(view, &mat("forgemark:sanguar-resin")), "Sanguar Resin");
+        assert_eq!(mat_name(view, &mat("forgemark:sanguar-resin")), "Resina Sanguar");
         assert_eq!(dict.t(MatTab::Forgemarks.label_key()), "Marcas da Forja");
         let (frase, fixo) = materials::desc(dict, view, &mat("forgemark:sanguine-iron"));
         assert!(frase.ends_with("fraturado de nível 35 ou mais.") && fixo.is_none(), "{frase}");

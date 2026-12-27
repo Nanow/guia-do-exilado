@@ -734,6 +734,8 @@ pub const VENDOR_GROUPS: &[VendorGroup] = &[
             o("darkness", "Maximum Darkness", "Máximo de Trevas", "m dark").on(DAGGERS),
             o("shade", "Shade Limit", "Limite de Penumbras", "shade").on(DAGGERS),
             o("traps", "Trap Limit", "Limite de armadilhas", "trap lim").on(TRAPS),
+            // O sufixo que a 1.0.1 do jogo deu ao cetro (PoE2DB, 26/12/2026).
+            o("puppet", "Puppet Master stack", "Instância de Mestre das Marionetes", "puppet").on(SCEPTRES),
         ],
     },
     VendorGroup {

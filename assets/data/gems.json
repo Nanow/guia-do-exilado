@@ -4982,6 +4982,12 @@
    "attr": "dex"
   },
   {
+   "name": "scattered fragments",
+   "type": "support",
+   "tier": 0,
+   "attr": "dex"
+  },
+  {
    "name": "scavenged plating",
    "type": "spirit",
    "tier": 4,
@@ -5837,6 +5843,12 @@
    "name": "toxic growth",
    "type": "skill",
    "tier": 5,
+   "attr": "dex"
+  },
+  {
+   "name": "toxic residue",
+   "type": "support",
+   "tier": 0,
    "attr": "dex"
   },
   {

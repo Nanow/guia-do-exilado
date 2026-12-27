@@ -17,7 +17,9 @@
 //! fontes, e a lista de bases em HTML. A página em português (`/pt/Bows`) dá os textos traduzidos: as linhas são
 //! pareadas pela posição e conferidas pelo nível e pela família; a que não confere é procurada pela família, pelo lado,
 //! pelo nível e pelos números do texto (ver [`parear`]), e só a que não for achada fica sem português (a essência e a
-//! liga ainda ganham o português que outra classe já tinha para a mesma linha: [`PortuguesDasOutras`]). As páginas
+//! liga ainda ganham o português que outra classe já tinha para a mesma linha: [`PortuguesDasOutras`]; e a linha que a
+//! página em português manda em inglês fica com o português do arquivo de antes: [`portugues_de_antes`]). Nas classes
+//! de [`MODIFICADORES_DE_ANTES`], os modificadores ficam os do arquivo de antes e o resto vem da página. As páginas
 //! ficam guardadas na pasta de `--cache` (sem ela, numa pasta temporária do sistema; nunca dentro do projeto) e há
 //! uma pausa de 1,5 s antes de cada pedido à rede. Fonte creditada no app e no NOTICE.md: PoE2DB (poe2db.tw). Os pesos
 //! são os do arquivo do jogo que o site publica.
@@ -58,7 +60,7 @@
 //! pelos dados de antes e a marca `"est":true`: as regras e o porquê estão em [`crate::pesos`]. Os dados de antes são
 //! os arquivos de `assets/data/craft/` como estão na hora (ou os da pasta de `--pesos-de`).
 
-use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -180,6 +182,16 @@ const FONTES: [(&str, &str); 12] = [
 /// por enquanto, e em 16/12/2026 o PoE2DB passou a ter a lista em português. Para traduzi-los, tirar o nome daqui e
 /// importar de novo.
 const FONTES_EM_INGLES: [&str; 1] = ["bloodmark"];
+
+/// As classes cuja calculadora o PoE2DB ainda não tem inteira: os modificadores (`mods`) ficam os do arquivo de antes, e
+/// o resto da classe (bases, essências, ligas, profanados, soquetáveis e outras fontes) vem da página.
+///
+/// São os três escudos que a 1.0 do jogo separou. Em 14/12/2026 a calculadora deles veio sem os modificadores de
+/// armadura e de atributo e sem peso, e só as bases foram trocadas ([`trocar_bases`]). Em 26/12/2026 a lista de
+/// modificadores continuava assim (16 famílias na página, contra 20 a 22 no arquivo), mas o resto das páginas já era o
+/// do jogo: as runas com os valores da 1.0 e os Bloodmarks do Bloodvial of Eldra, que a 1.0.1 deu aos escudos. O resumo
+/// da importação diz quantas famílias a página e o arquivo têm: tirar a classe daqui quando a página tiver as que faltam.
+const MODIFICADORES_DE_ANTES: [&str; 3] = ["Tower_Shields", "Targes", "Crest_Shields"];
 
 /// As listas do `ModsView` que viram `mods`, `essences`/`alloys`, `desecrated` e `sockets` (as das fontes estão em
 /// [`FONTES`]). Lista com linhas fora destas aparece no resumo da classe, para quem mantém o app saber que existe.
@@ -421,12 +433,20 @@ fn importar_classe(
     let de_outra_classe = de_todas.portugues.completar(&mut montada.dados);
     // O arquivo de antes (o da `--saida`, se já houver, ou o de `assets/`), lido antes de ser trocado.
     let de_antes = pastas.ler(&format!("{PASTA}/{}.json", classe.slug));
-    let (sem_texto, sem_implicito) = if de_antes.exists() {
+    let mut guardados = None;
+    let (sem_texto, sem_implicito, em_ingles) = if de_antes.exists() {
         let antes = ler_json(&de_antes)?;
         portugues_de_antes_nas_fontes_em_ingles(&mut montada.dados.sources, &antes);
-        (textos_de_antes(&mut montada.dados, &antes), implicitos_de_antes(&mut montada.dados.bases, &antes))
+        if MODIFICADORES_DE_ANTES.contains(&classe.slug) {
+            guardados = antes["mods"].as_array().cloned();
+        }
+        (
+            textos_de_antes(&mut montada.dados, &antes),
+            implicitos_de_antes(&mut montada.dados.bases, &antes),
+            portugues_de_antes(&mut montada.dados, &antes),
+        )
     } else {
-        (0, 0)
+        (0, 0, 0)
     };
     let mut baixadas = 0;
     if com_figuras {
@@ -434,8 +454,32 @@ fn importar_classe(
             baixadas += usize::from(baixar_figura(pastas, http, figura));
         }
     }
-    gravar_compacto(&pastas.gravar(&format!("{PASTA}/{}.json", classe.slug)), &montada.dados)?;
+    let destino = pastas.gravar(&format!("{PASTA}/{}.json", classe.slug));
+    let dos_guardados = match guardados {
+        Some(guardados) => {
+            let aviso = aviso_dos_modificadores_de_antes(&guardados, &montada.dados.mods);
+            // Os pesos estimados e os de outra classe eram dos modificadores da página, que não entram.
+            montada.estimados = [0; 4];
+            montada.de_outra_classe = 0;
+            let mut dados = serde_json::to_value(&montada.dados)?;
+            dados["mods"] = Value::Array(guardados);
+            gravar_compacto(&destino, &dados)?;
+            Some(aviso)
+        }
+        None => {
+            gravar_compacto(&destino, &montada.dados)?;
+            None
+        }
+    };
     let mut resumo = montada.resumo(baixadas);
+    if let Some(aviso) = dos_guardados {
+        resumo.push_str(&format!("\n  {aviso}"));
+    }
+    if em_ingles > 0 {
+        resumo.push_str(&format!(
+            "\n  em inglês na página em português, ficou o português do arquivo de antes: {em_ingles}"
+        ));
+    }
     if sem_texto > 0 {
         resumo.push_str(&format!("\n  sem texto em inglês na página, ficou o do arquivo de antes: {sem_texto}"));
     }
@@ -626,6 +670,103 @@ fn textos_de_antes(dados: &mut DadosDaClasse, antes: &Value) -> usize {
         }
     }
     quantas
+}
+
+/// A linha que a página em português manda em inglês (ou sem texto) fica com o português do arquivo de antes, se a lista
+/// e o inglês são os mesmos, e a função diz quantas foram. Vale para os modificadores, as essências, as ligas, os
+/// profanados, os soquetáveis, as outras fontes (menos as de [`FONTES_EM_INGLES`]) e o implícito das bases.
+///
+/// Visto em 26/12/2026, depois da 1.0.1 do jogo: a página em português passou a mostrar em inglês o "Surpassing chance
+/// to Pierce a target" (21 linhas, em dez classes) e o implícito "Fissures Branch an additional time" de dois bordões,
+/// que antes vinham traduzidos. O inglês das linhas era o mesmo de antes: reimportar as classes apagaria um português
+/// que o app já mostrava.
+fn portugues_de_antes(dados: &mut DadosDaClasse, antes: &Value) -> usize {
+    let traduzido = |en: &str, pt: &Value| pt.as_str().filter(|pt| !pt.is_empty() && *pt != en).map(str::to_owned);
+    let em_ingles = |id: &str| FONTES.iter().any(|(chave, da_fonte)| *da_fonte == id && FONTES_EM_INGLES.contains(chave));
+    // Pela lista e pelo texto em inglês. Vale o primeiro.
+    let mut de_antes: BTreeMap<(String, String), String> = BTreeMap::new();
+    let mut guardar = |lista: &str, linhas: &Value| {
+        for linha in linhas.as_array().into_iter().flatten() {
+            if let Some(en) = linha["en"].as_str() {
+                if let Some(pt) = traduzido(en, &linha["pt"]) {
+                    de_antes.entry((lista.to_owned(), en.to_owned())).or_insert(pt);
+                }
+            }
+        }
+    };
+    for lista in ["mods", "essences", "alloys", "desecrated", "sockets"] {
+        guardar(lista, &antes[lista]);
+    }
+    for fonte in antes["sources"].as_array().into_iter().flatten() {
+        if let Some(id) = fonte["id"].as_str().filter(|id| !em_ingles(id)) {
+            guardar(id, &fonte["rows"]);
+        }
+    }
+    let mut quantas = 0;
+    let mut completar = |lista: &str, en: &str, pt: &mut String| {
+        if pt.is_empty() || pt == en {
+            if let Some(de_antes) = de_antes.get(&(lista.to_owned(), en.to_owned())) {
+                pt.clone_from(de_antes);
+                quantas += 1;
+            }
+        }
+    };
+    let listas = [
+        ("mods", &mut dados.mods),
+        ("essences", &mut dados.essences),
+        ("alloys", &mut dados.alloys),
+        ("desecrated", &mut dados.desecrated),
+    ];
+    for (lista, linhas) in listas {
+        for linha in linhas.iter_mut() {
+            completar(lista, &linha.en, &mut linha.pt);
+        }
+    }
+    for soquetavel in &mut dados.sockets {
+        completar("sockets", &soquetavel.en, &mut soquetavel.pt);
+    }
+    for fonte in dados.sources.iter_mut().filter(|fonte| !em_ingles(fonte.id)) {
+        for linha in &mut fonte.rows {
+            completar(fonte.id, &linha.en, &mut linha.pt);
+        }
+    }
+    // O implícito da base, um a um: a página manda a lista inteira, com um deles em inglês.
+    let textos = |lista: &Value| -> Vec<String> {
+        lista.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect()
+    };
+    let mut das_bases: BTreeMap<(String, Vec<String>), Vec<String>> = BTreeMap::new();
+    for base in antes["bases"].as_array().into_iter().flatten() {
+        let (implicito, portugues) = (textos(&base["implicit"]), textos(&base["ptImplicit"]));
+        if !implicito.is_empty() && implicito.len() == portugues.len() {
+            das_bases.entry((base["name"].as_str().unwrap_or_default().to_owned(), implicito)).or_insert(portugues);
+        }
+    }
+    for base in dados.bases.iter_mut().filter(|base| base.pt_implicit.len() == base.implicit.len()) {
+        let Some(portugues) = das_bases.get(&(base.name.clone(), base.implicit.clone())) else {
+            continue;
+        };
+        for ((en, pt), de_antes) in base.implicit.iter().zip(&mut base.pt_implicit).zip(portugues) {
+            if pt == en && !de_antes.is_empty() && de_antes != en {
+                pt.clone_from(de_antes);
+                quantas += 1;
+            }
+        }
+    }
+    quantas
+}
+
+/// O aviso da classe de [`MODIFICADORES_DE_ANTES`]: quantos tiers e famílias o arquivo guarda e quantos a página tem.
+fn aviso_dos_modificadores_de_antes(guardados: &[Value], da_pagina: &[Linha]) -> String {
+    let do_arquivo: BTreeSet<&str> = guardados.iter().filter_map(|linha| linha["fam"].as_str()).collect();
+    let na_pagina: BTreeSet<&str> = da_pagina.iter().map(|linha| linha.fam.as_str()).collect();
+    format!(
+        "a calculadora da página está incompleta: os modificadores ficaram os do arquivo de antes ({} tiers de {} \
+         famílias; a página tem {} de {})",
+        guardados.len(),
+        do_arquivo.len(),
+        da_pagina.len(),
+        na_pagina.len()
+    )
 }
 
 /// A fonte de [`FONTES_EM_INGLES`] que o arquivo de antes já tinha em português continua como estava: o título, e o
@@ -2057,6 +2198,86 @@ mod testes {
         assert_eq!(montada.dados.sources[0].rows[0].en, "+(20—25) to maximum Mana");
         assert_eq!(montada.dados.essences[0].en, com_texto);
         assert_eq!(montada.dados.desecrated[0].en, "");
+    }
+
+    /// A linha que a página em português manda em inglês, ou sem texto, fica com o português do arquivo de antes se a
+    /// lista e o inglês são os mesmos. A que a página traduz não muda, a de inglês diferente fica em inglês, e os
+    /// Bloodmarks (em inglês por decisão) não entram na conta.
+    #[test]
+    fn linha_em_ingles_na_pagina_em_portugues_fica_com_o_portugues_de_antes() {
+        let mut montada = classe_de_teste();
+        let dados = &mut montada.dados;
+        let (normal, profanado, da_fonte) = (dados.mods[0].en.clone(), dados.desecrated[0].en.clone(), dados.sources[0].rows[0].en.clone());
+        let (essencia, traduzida) = (dados.essences[0].en.clone(), dados.essences[0].pt.clone());
+        let (runa, implicito) = (dados.sockets[0].en.clone(), dados.bases[0].implicit[0].clone());
+        dados.mods[0].pt.clone_from(&normal);
+        dados.desecrated[0].pt.clear();
+        dados.sources[0].rows[0].pt.clone_from(&da_fonte);
+        dados.sockets[0].pt.clone_from(&runa);
+        dados.bases[0].pt_implicit = vec![implicito.clone()];
+        dados.sources.push(Fonte {
+            id: "bloodmark",
+            title: Bilingue { en: "Bloodmarks".to_owned(), pt: "Bloodmarks".to_owned() },
+            rows: vec![Linha { en: "Grants Skill: Impurity".to_owned(), ..linha_vazia() }],
+        });
+        let antes = json!({
+            "bases": [{"name": dados.bases[0].name, "implicit": [implicito], "ptImplicit": ["o implícito de antes"]}],
+            "mods": [{"en": normal, "pt": "o normal de antes"}, {"en": "outro texto", "pt": "que não entra"}],
+            "essences": [{"en": essencia, "pt": "a essência de antes, que não entra"}],
+            // O mesmo inglês em outra lista não serve.
+            "alloys": [{"en": profanado, "pt": "de outra lista"}],
+            "desecrated": [{"en": profanado, "pt": "o profanado de antes"}],
+            "sockets": [{"en": runa, "pt": "a runa de antes"}],
+            "sources": [
+                {"id": "corrupted", "rows": [{"en": da_fonte, "pt": "o corrompido de antes"}]},
+                {"id": "bloodmark", "rows": [{"en": "Grants Skill: Impurity", "pt": "Concede Habilidade: Impureza"}]},
+            ],
+        });
+        assert_eq!(portugues_de_antes(dados, &antes), 5);
+        assert_eq!(dados.mods[0].pt, "o normal de antes");
+        assert_eq!(dados.desecrated[0].pt, "o profanado de antes");
+        assert_eq!(dados.sources[0].rows[0].pt, "o corrompido de antes");
+        assert_eq!(dados.sockets[0].pt, "a runa de antes");
+        assert_eq!(dados.bases[0].pt_implicit, ["o implícito de antes"]);
+        assert_eq!(dados.essences[0].pt, traduzida, "o que a página traduz não muda");
+        assert_eq!(dados.sources.last().unwrap().rows[0].pt, "", "os Bloodmarks ficam como a outra regra deixou");
+        // De novo: não há mais nada em inglês para completar. E o arquivo de antes em inglês não dá português.
+        assert_eq!(portugues_de_antes(dados, &antes), 0);
+        dados.mods[0].pt.clone_from(&normal);
+        assert_eq!(portugues_de_antes(dados, &json!({"mods": [{"en": normal, "pt": normal}, {"en": normal, "pt": ""}]})), 0);
+    }
+
+    /// Os três escudos ficam com os modificadores do arquivo de antes, e o aviso conta os tiers e as famílias dos dois
+    /// lados: é por ele que se vê quando a calculadora da página ficou inteira.
+    #[test]
+    fn o_aviso_dos_modificadores_de_antes_conta_tiers_e_familias() {
+        assert_eq!(MODIFICADORES_DE_ANTES, ["Tower_Shields", "Targes", "Crest_Shields"]);
+        assert!(MODIFICADORES_DE_ANTES.iter().all(|slug| CLASSES.iter().any(|classe| classe.slug == *slug)));
+        let guardados = [json!({"fam": "Strength"}), json!({"fam": "Strength"}), json!({"fam": "BaseLocalDefences"})];
+        let da_pagina = [Linha { fam: "Strength".to_owned(), ..linha_vazia() }];
+        assert_eq!(
+            aviso_dos_modificadores_de_antes(&guardados, &da_pagina),
+            "a calculadora da página está incompleta: os modificadores ficaram os do arquivo de antes (3 tiers de 2 \
+             famílias; a página tem 1 de 1)"
+        );
+    }
+
+    fn linha_vazia() -> Linha {
+        Linha {
+            id: String::new(),
+            fam: String::new(),
+            lado: json!(2),
+            lvl: json!(65),
+            w: json!(1),
+            tags: vec![],
+            en: String::new(),
+            pt: String::new(),
+            name: None,
+            lord: None,
+            vials: vec![],
+            essencia: None,
+            est: false,
+        }
     }
 
     /// Os Bloodmarks ficam em inglês, menos onde o arquivo de antes já os tinha em português (as armadilhas): ali o

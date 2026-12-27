@@ -29,6 +29,11 @@ local tradeTexts -- o id de cada modificador do site → o texto dele, de todo o
 -- fica sem uso. Ele só existe na memória.
 local CATEGORY_ALIASES = { ["weapon.flail"] = "Flail", ["Life Flask"] = "LifeFlask", ["Mana Flask"] = "ManaFlask" }
 
+-- A 0.28.0 e a 0.28.1 do PoB2 dividiram o escudo em quatro tipos e dão ao Targe a categoria do foco no site de trade
+-- (`getTradeCategory` devolve "armour.focus", "Targe"): a busca iria para os focos. A do site é "armour.targe". A troca
+-- só vale para esse par, fica na memória e deixa de ter uso quando o PoB2 corrigir.
+local SITE_CATEGORY_FIXES = { Targe = { wrong = "armour.focus", right = "armour.targe" } }
+
 local function finite(v)
 	return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
 end
@@ -186,6 +191,11 @@ local function runQuery(gen, slot, weights, opts)
 	local context = gen.calcContext
 	if not context.co then
 		return nil, "SLOT_UNSUPPORTED", "o PoB2 não monta busca para o slot " .. slot.slotName
+	end
+	-- Antes do `FinishQuery`, que põe a categoria no JSON da busca.
+	local fix = SITE_CATEGORY_FIXES[context.itemCategory]
+	if fix and context.itemCategoryQueryStr == fix.wrong then
+		context.itemCategoryQueryStr = fix.right
 	end
 	while coroutine.status(context.co) ~= "dead" do
 		local ok, err = coroutine.resume(context.co, gen)

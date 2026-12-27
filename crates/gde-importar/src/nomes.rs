@@ -26,10 +26,10 @@ const CAMBIO_PT: &str = "https://br.pathofexile.com/api/trade2/data/static";
 /// Os grupos do câmbio que ficam em inglês: as Waystones, que a tela monta da base e do tier.
 const CAMBIO_FORA: [&str; 1] = ["Waystones"];
 /// Os itens do câmbio que ficam em inglês, pelo começo do id. Os Bloodvials e o Bloodstone of Sevira, por decisão de quem
-/// mantém o app (14/12/2026, `docs/LIMITACOES.md`). E a Sanguar Resin, a Thread e o Oil, que a 1.0.0c do jogo renomeou:
-/// em 21/12/2026 o site em português ainda os chamava pelo nome antigo (Cobre Carmesim). Até 21/12/2026 o grupo
-/// Forgemarks inteiro ficava de fora, e os Irons, as Hides e os Golds também saíam em inglês.
-const IDS_FORA: [&str; 5] = ["bloodvial-", "bloodstone-", "crimson-copper", "crimson-leather", "crimson-silver"];
+/// mantém o app (14/12/2026, `docs/LIMITACOES.md`). Até 21/12/2026 o grupo Forgemarks inteiro ficava de fora, e até
+/// 26/12/2026, a Sanguar Resin, a Thread e o Oil (`crimson-copper`, `-leather` e `-silver`), que o site em português
+/// ainda chamava pelo nome de antes da 1.0.0c do jogo; o site trocou o id e o nome (`sanguar-resin`, Resina Sanguar).
+const IDS_FORA: [&str; 2] = ["bloodvial-", "bloodstone-"];
 
 /// As páginas de categoria do poe2db cujo título é o nome da classe e cujos links são os itens.
 const CATEGORIAS: [&str; 44] = [
@@ -205,13 +205,15 @@ impl Nomes {
 }
 
 /// Nome vazio ou com `_` é o endereço da página, não um nome (a página sem tradução mostra o endereço no título);
-/// `/` é endereço que escapou (`/pt/Shroud`); `DNT` ("do not translate") é item fora de uso no jogo.
+/// `/` é endereço que escapou (`/pt/Shroud`); `DNT` ("do not translate") é item fora de uso no jogo, e o título da
+/// página o traz sem os colchetes (`DNT-UNUSED Unused Staff`, que entrou assim até 26/12/2026).
 fn nome_aceitavel(nome: &str) -> bool {
     !nome.trim().is_empty()
         && !nome.contains('_')
         && !nome.contains('/')
         && !nome.contains("[DNT")
         && !nome.starts_with("DNT ")
+        && !nome.starts_with("DNT-")
 }
 
 /// O endereço do link sem a pasta do idioma: o poe2db escreve uns links relativos (`Shroud`) e outros com o caminho
@@ -449,6 +451,16 @@ fn ingles_do_endereco(endereco: &str) -> String {
 mod testes {
     use super::*;
 
+    /// O item que o jogo marca como fora de uso não é nome: nem com os colchetes, nem como o título da página o
+    /// escreve, sem eles.
+    #[test]
+    fn nome_de_item_fora_de_uso_nao_entra() {
+        assert!(!nome_aceitavel("[DNT-UNUSED] Unused Staff"));
+        assert!(!nome_aceitavel("DNT-UNUSED Unused Staff"));
+        assert!(!nome_aceitavel("DNT Not shown to players"));
+        assert!(nome_aceitavel("Runemastered Reckoner Jacket"));
+    }
+
     #[test]
     fn itens_das_recompensas() {
         assert_eq!(item_da_recompensa(" Uncut Skill Gem Level 5"), "Uncut Skill Gem");
@@ -469,19 +481,24 @@ mod testes {
                 {"id": "Expedition", "entries": [{"id": "void", "text": nomes[1]}, {"id": "so-em-ingles", "text": nomes[2]}]},
                 {"id": "Forgemarks", "entries": [
                     {"id": "crimson-iron", "text": nomes[4]}, {"id": "bloodvial-of-eldra", "text": nomes[3]},
-                    {"id": "crimson-copper", "text": nomes[5]}
+                    {"id": "sanguar-resin", "text": nomes[5]}
                 ]}
             ]})
         };
         let ingles = lista(["Breachstone", "Void Flux", "New Flux", "Bloodvial of Eldra", "Crimson Iron", "Sanguar Resin"]);
         let mut portugues =
-            lista(["Pedra de Fenda", "Fluxo do Vazio", "", "Frasco de Sangue de Eldra", "Ferro Carmesim", "Cobre Carmesim"]);
+            lista(["Pedra de Fenda", "Fluxo do Vazio", "", "Frasco de Sangue de Eldra", "Ferro Carmesim", "Resina Sanguar"]);
         portugues["result"][1]["entries"].as_array_mut().unwrap().pop();
         let par = |a: &str, b: &str| (a.to_owned(), b.to_owned());
-        // Os Forgemarks entram; os Bloodvials (decisão de 14/12/2026) e a Sanguar Resin (nome antigo no site), não.
+        // Os Forgemarks entram, a Sanguar Resin inclusive (desde 26/12/2026); os Bloodvials (decisão de 14/12/2026), não.
         assert_eq!(
             pares_do_cambio(&ingles, &portugues),
-            [par("Breachstone", "Pedra de Fenda"), par("Void Flux", "Fluxo do Vazio"), par("Crimson Iron", "Ferro Carmesim")]
+            [
+                par("Breachstone", "Pedra de Fenda"),
+                par("Void Flux", "Fluxo do Vazio"),
+                par("Crimson Iron", "Ferro Carmesim"),
+                par("Sanguar Resin", "Resina Sanguar")
+            ]
         );
     }
 

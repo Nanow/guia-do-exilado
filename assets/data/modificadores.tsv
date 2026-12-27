@@ -4,10 +4,12 @@ equipamentos em que ele existe e as opções do gerador de busca que o acham. Li
 Fonte: PoE2DB (poe2db.tw), as 52 páginas de equipamento em inglês e em português, lidas em 01/12/2026. Da 1.0 do jogo
 entraram, em 11/12/2026, os três escudos no lugar de "shields", o crítico das armas (que virou "increased" e chegou às
 luvas) e o "more Spell Damage" da varinha, do cajado e do foco; em 16/12/2026, os 27 modificadores novos das páginas de
-Craft do PoE2DB (`assets/data/craft`) e o dano adicionado das armadilhas. Os que saíram do jogo continuam aqui.
+Craft do PoE2DB (`assets/data/craft`) e o dano adicionado das armadilhas; em 26/12/2026, o sufixo do cetro que a 1.0.1
+do jogo trouxe (Puppet Master). Os que saíram do jogo continuam aqui.
 Conferido por crates/gde-core/tests/modificadores.rs. Modificador novo no jogo: a linha entra aqui e o teste cobra.
 # Life Regeneration per second	# de regeneração de vida por segundo	amulets,belts,body,boots,helmets,rings	recovery:lifereg
 # to # Physical Thorns damage	# a # de dano de espinhos físico	belts,body,bucklers,crests,targes,towers	defs:thorns
+#% Surpassing Chance to gain a Puppet Master stack whenever you use a Command Skill	#% de chance superior de ganhar 1 instância de Mestre das Marionetes sempre que você usar uma habilidade de comando	sceptres	mechanics:puppet
 #% Surpassing chance for Slam Skills you use yourself to cause an Aftershock	#% de chance superior de as habilidades de pancada usadas por você causarem um tremor secundário	maces1,maces2	mechanics:aftershock
 #% additional Physical Damage Reduction	#% de redução de dano físico adicional	towers	defs:physred
 #% chance for Spell Skills to fire # additional Projectiles	#% de chance de as habilidades de magia dispararem # projéteis adicionais	staves,wands	proj:spell

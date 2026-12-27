@@ -27,8 +27,9 @@ pub(crate) const CLASS_TO_CATEGORY: &[(&str, &str)] = &[
     ("Body Armours", "armour.chest"),
     ("Gloves", "armour.gloves"),
     ("Boots", "armour.boots"),
-    // Até a 0.5 havia uma classe só, `Shields`; a 1.0 a dividiu em três, e o site de trade continua com uma
-    // categoria para todas. `Shields` fica na frente: é o nome que [`class_of_category`] devolve para ela.
+    // Até a 0.5 havia uma classe só, `Shields`; a 1.0 a dividiu em três. A checagem de preço busca as três na
+    // categoria de todos os escudos; as que o site ganhou depois, uma para cada, estão em [`SHIELD_CATEGORIES`].
+    // `Shields` fica na frente: é o nome que [`class_of_category`] devolve para a de todos.
     ("Shields", "armour.shield"),
     ("Tower Shields", "armour.shield"),
     ("Crest Shields", "armour.shield"),
@@ -71,6 +72,12 @@ pub(crate) const CLASS_TO_CATEGORY: &[(&str, &str)] = &[
     ("Support Gems", "gem.supportgem"),
     ("Meta Gems", "gem.metagem"),
 ];
+
+/// As categorias de escudo que o site de trade ganhou depois da 1.0 (vistas em 26/12/2026). Só chegam ao Guia pelo
+/// PoB2: da 0.28.0 em diante, a busca de upgrades do escudo vai para a categoria do tipo dele. A checagem de preço não
+/// as usa.
+const SHIELD_CATEGORIES: &[(&str, &str)] =
+    &[("Tower Shields", "armour.towershield"), ("Crest Shields", "armour.crestshield"), ("Targes", "armour.targe")];
 
 /// Classe do item → tipo de equipamento usado nos dados de runas, quando o nome não é só o singular.
 const AUG_CATEGORY: &[(&str, &str)] = &[
@@ -121,7 +128,7 @@ const AUG_CLASSES: &[&str] = &[
 /// (`Helmets`). O contrário da tabela da checagem de preço; `None` para categoria que o jogo não tem como classe
 /// (`weapon.one`, `jewel.abyss`...).
 pub fn class_of_category(category: &str) -> Option<&'static str> {
-    CLASS_TO_CATEGORY.iter().find(|(_, categoria)| *categoria == category).map(|(classe, _)| *classe)
+    CLASS_TO_CATEGORY.iter().chain(SHIELD_CATEGORIES).find(|(_, categoria)| *categoria == category).map(|(classe, _)| *classe)
 }
 
 /// Se o efeito que os dados marcam com o tipo `marcado` vale na peça do tipo `category`. "Shield" era o escudo de

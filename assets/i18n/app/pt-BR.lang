@@ -173,3 +173,7 @@ regex.tb.s.uses = {game:Uses}: {n} ou mais
 regex.tb.s.atLeast2 = PELO MENOS 2 DOS MODIFICADORES
 regex.tb.s.avoid = EVITO
 regex.tb.noFilter = O site de trade não tem filtro para: {list}.
+
+# A tábua na checagem de preço.
+price.th.uses = {game:Uses}
+price.r.tablet = Só o que mais pesa no preço desta base sai marcado. O resto você marca à mão.

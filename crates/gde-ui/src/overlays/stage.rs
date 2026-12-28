@@ -1971,6 +1971,7 @@ mod testes {
             quality: None,
             dps: None,
             ilvl: None,
+            uses: None,
             corrupted: false,
             seller: None,
             ago: String::new(),

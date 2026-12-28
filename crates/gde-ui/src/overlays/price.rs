@@ -276,6 +276,8 @@ pub struct RowView {
     pub quality: Option<u32>,
     pub dps: Option<String>,
     pub ilvl: Option<u32>,
+    /// Tábua: as utilizações que restam, no lugar do nível do item.
+    pub uses: Option<u32>,
     pub corrupted: bool,
     /// O personagem (ou a conta), só com o ajuste "mostrar vendedor".
     pub seller: Option<String>,
@@ -399,6 +401,8 @@ pub struct ResultView {
     pub gem_cols: bool,
     pub dps_col: bool,
     pub ilvl_col: bool,
+    /// A coluna do nível do item mostra as utilizações (a busca é de tábua).
+    pub uses_col: bool,
     pub seller_col: bool,
     pub bulk: Vec<BulkView>,
     /// A busca terminou sem nada.
@@ -1720,7 +1724,7 @@ fn listing_head<'a>(theme: Theme, dict: Dictionary, result: &ResultView) -> Elem
         line = line.push(th("DPS".into(), 50.0));
     }
     if result.ilvl_col {
-        line = line.push(th(dict.t("price.ilvl"), ILVL_COL));
+        line = line.push(th(dict.t(if result.uses_col { "price.th.uses" } else { "price.ilvl" }), ILVL_COL));
     }
     if result.seller_col {
         line = line.push(say(theme, dict.t("price.th.seller"), Fs::Xs, tk::MUTED).width(Length::Fixed(100.0)));
@@ -1776,10 +1780,11 @@ fn listing_row<'a>(
         line = line.push(td(r.dps.clone().unwrap_or_default(), 50.0, tk::TEXT_2));
     }
     if result.ilvl_col {
+        let number = opt(if result.uses_col { r.uses } else { r.ilvl });
         let level: Element<'a, Message> = if r.corrupted {
             let red = dim(tk::DANGER, stale);
             container(
-                row![say(theme, opt(r.ilvl), Fs::Sm, red), say(theme, dict.t("price.corruptedShort"), Fs::Xs, red)]
+                row![say(theme, number, Fs::Sm, red), say(theme, dict.t("price.corruptedShort"), Fs::Xs, red)]
                     .spacing(4)
                     .align_y(Alignment::Center),
             )
@@ -1787,7 +1792,7 @@ fn listing_row<'a>(
             .align_x(Horizontal::Right)
             .into()
         } else {
-            td(opt(r.ilvl), ILVL_COL, tk::TEXT_2).into()
+            td(number, ILVL_COL, tk::TEXT_2).into()
         };
         line = line.push(level);
     }
@@ -2396,6 +2401,7 @@ pub(crate) mod testes {
             quality: None,
             dps: None,
             ilvl: Some(80),
+            uses: None,
             corrupted: false,
             seller: Some("Exilado".into()),
             ago: "há 2 h".into(),

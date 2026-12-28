@@ -17,6 +17,7 @@ use crate::economy::Kind;
 use crate::i18n::{Dictionary, UiLang};
 use crate::overlay::{Point, Rect};
 use crate::price::{Corrupted, ItemFilterState, NumFilter, PriceData, PriceMode, PricePlan, RarityOption};
+use crate::price::tablet;
 use crate::price::tip::{to_tip, TipItem};
 
 // ─────────────────────────── as moedas ───────────────────────────
@@ -220,6 +221,8 @@ pub struct ListingRow {
     pub account: String,
     pub ign: String,
     pub ilvl: Option<u32>,
+    /// Tábua: quantas utilizações restam.
+    pub uses: Option<u32>,
     pub level: Option<u32>,
     pub quality: Option<u32>,
     pub corrupted: bool,
@@ -279,6 +282,7 @@ pub fn to_rows(items: &[Value], data: &PriceData, values: &CurrencyValues) -> Ve
                 account: s_str(account, &["name"]).to_owned(),
                 ign: s_str(account, &["lastCharacterName"]).to_owned(),
                 ilvl: item.get("ilvl").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()),
+                uses: tablet::listing_uses(item),
                 level: prop("Level"),
                 quality: prop("Quality"),
                 corrupted: item.get("corrupted").and_then(Value::as_bool).unwrap_or(false),

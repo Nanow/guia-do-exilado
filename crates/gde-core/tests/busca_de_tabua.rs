@@ -6,6 +6,8 @@
 
 use gde_core::config::Listing;
 use gde_core::data::GameNames;
+use gde_core::item::parse_item;
+use gde_core::price::{build_plan, build_search_query, PriceData, RarityOption, RawStat, RawStatGroup};
 use gde_core::regex_tools::tablets::{search, tablets, trade, Mode, Rarity, Selection, StatLine};
 
 const EN: &str = include_str!("tabuas/en.txt");
@@ -230,4 +232,196 @@ fn a_busca_do_site_leva_as_mesmas_escolhas() {
     assert_eq!(busca.query["query"]["stats"][0]["filters"][0]["value"]["max"], -20);
     // Sem escolha, não há busca.
     assert!(trade(&Selection::default(), Listing::Any).is_empty());
+}
+
+// ─────────────────────────── a tábua na checagem de preço ───────────────────────────
+
+const SITE: &str = include_str!("tabuas/site.tsv");
+
+/// O recorte da lista de modificadores do site de trade só com o que é de tábua (grupo, id e texto, de 28/12/2026).
+fn site() -> PriceData {
+    let mut grupos: Vec<RawStatGroup> = Vec::new();
+    for linha in SITE.lines() {
+        let mut campos = linha.splitn(3, '\t');
+        let (Some(grupo), Some(id), Some(texto)) = (campos.next(), campos.next(), campos.next()) else { continue };
+        let entrada = RawStat { id: id.into(), text: texto.replace("\\n", "\n"), kind: grupo.into(), option: None };
+        match grupos.iter_mut().find(|g| g.id == grupo) {
+            Some(achado) => achado.entries.push(entrada),
+            None => grupos.push(RawStatGroup { id: grupo.into(), entries: vec![entrada] }),
+        }
+    }
+    PriceData::new(&grupos, &[], &[])
+}
+
+/// Uma tábua rara só com um modificador, como a cópia avançada do jogo a escreve.
+fn tabua(base: &str, lado: &str, linha: &str) -> String {
+    format!(
+        "Item Class: Tablet\nRarity: Rare\nTest Name\n{base}\n--------\nItem Level: 80\n--------\n\
+         {{ {lado} Modifier \"X\" (Tier: 1) }}\n{linha}\n--------\n"
+    )
+}
+
+/// O id que a checagem de preço deu ao único modificador da tábua.
+fn id_de(site: &PriceData, base: &str, lado: &str, linha: &str) -> String {
+    let item = parse_item(&tabua(base, lado, linha)).expect("é item");
+    let plano = build_plan(&item, site, 10.0);
+    let achados: Vec<&str> = plano.stats.iter().filter(|s| s.tag == "explicit").map(|s| s.trade_id.as_str()).collect();
+    assert_eq!(achados.len(), 1, "{base} | {linha}: {achados:?}, sem id {:?}", plano.unmatched);
+    achados[0].to_owned()
+}
+
+/// A lista do site escreve várias linhas de tábua só no singular (`Expeditions contain 1 Vaal Relic in Map`), e até
+/// 28/12/2026 a tábua com 2 caía em "linha não reconhecida". Aqui toda linha, em toda base e em toda forma, acha um
+/// id que vale para aquela base.
+#[test]
+fn toda_linha_de_tabua_acha_um_id_do_site_que_vale_para_a_base() {
+    let dados = tablets();
+    let site = site();
+    let mut vistas = 0;
+    for base in &dados.bases {
+        for line in dados.lines.iter().filter(|line| line.subs.contains(&base.sub)) {
+            let certos: Vec<&str> = dados
+                .trade_stats(&line.key)
+                .iter()
+                .filter(|stat| stat.types.is_empty() || stat.types.contains(&base.en))
+                .map(|stat| stat.id.as_str())
+                .collect();
+            let lado = if line.gen == 1 { "Prefix" } else { "Suffix" };
+            for forma in line.forms(GameNames::En) {
+                let escrita = forma.replace('#', &line.max_on(&[base.sub.as_str()]).to_string());
+                let achado = id_de(&site, &base.en, lado, &escrita);
+                assert!(certos.contains(&achado.as_str()), "{} | {escrita}: {achado}, e o certo é {certos:?}", base.en);
+                vistas += 1;
+            }
+        }
+    }
+    assert!(vistas > 300, "{vistas} linhas vistas");
+}
+
+/// Quatro linhas têm dois ids com o mesmo texto: o de todo tipo de tábua e o que só o Overseer Tablet tem (o sufixo
+/// dele, que rola até 2). Antes, o singular de qualquer tábua pegava o id do Overseer, e a busca não achava nada.
+#[test]
+fn a_linha_com_dois_ids_fica_com_o_do_tipo_da_tabua() {
+    let site = site();
+    let id = |base: &str, lado: &str, linha: &str| id_de(&site, base, lado, linha);
+    assert_eq!(id("Ritual Tablet", "Suffix", "Map contains an additional Strongbox"), "explicit.stat_3240183538");
+    assert_eq!(id("Overseer Tablet", "Suffix", "Map contains 2 additional Strongboxes"), "explicit.stat_3040603554");
+    assert_eq!(id("Ritual Tablet", "Prefix", "Map contains an additional Essence"), "explicit.stat_395808938");
+    assert_eq!(id("Overseer Tablet", "Prefix", "Map contains an additional Essence"), "explicit.stat_395808938");
+    assert_eq!(id("Overseer Tablet", "Suffix", "Map contains 2 additional Essences"), "explicit.stat_2162684861");
+    assert_eq!(id("Overseer Tablet", "Suffix", "Map contains 2 additional Azmeri Spirits"), "explicit.stat_775597083");
+    assert_eq!(id("Abyss Tablet", "Prefix", "Map contains 1 additional Azmeri Spirit"), "explicit.stat_358129101");
+    // Uma forma que a tabela não tem: a lista do site só a conhece com o id do Overseer, que aqui não serve.
+    assert_eq!(id("Abyss Tablet", "Prefix", "Map contains an additional Azmeri Spirit"), "explicit.stat_358129101");
+    assert_eq!(id("Overseer Tablet", "Suffix", "Map contains 2 additional Shrines"), "explicit.stat_3042527515");
+    assert_eq!(id("Temple Tablet", "Suffix", "Map contains an additional Shrine"), "explicit.stat_1468737867");
+}
+
+/// A tábua rara do jogo (a `Voidtouched Invocation` de `itens/`, a segunda de `tabuas/en.txt`): a busca é pela base,
+/// com as utilizações num filtro próprio, e só o modificador que pesa no preço sai marcado, no valor do item.
+#[test]
+fn a_tabua_rara_procura_pela_base_e_marca_so_o_que_pesa_no_preco() {
+    let texto = itens(EN)[1];
+    let item = parse_item(texto).expect("é item");
+    assert_eq!(item.name, "Voidtouched Invocation");
+    let mut plano = build_plan(&item, &site(), 10.0);
+    assert!(plano.unmatched.is_empty(), "{:?}", plano.unmatched);
+    assert_eq!(plano.base_type.as_deref(), Some("Ritual Tablet"));
+    assert!(plano.filters.by_base && plano.can_toggle_base);
+    assert_eq!((plano.filters.rarity_enabled, plano.filters.rarity), (true, RarityOption::NonUnique));
+    assert!(plano.fixed_range && plano.own_choice);
+    assert_eq!(plano.reason.as_deref(), Some("price.r.tablet"));
+
+    let marcados = |plano: &gde_core::price::PricePlan| -> Vec<(String, Option<f64>, Option<f64>)> {
+        plano.stats.iter().filter(|s| s.enabled).map(|s| (s.trade_id.clone(), s.min, s.max)).collect()
+    };
+    // As utilizações e o "adiar custa menos" (28% reduced): o único forte da lista do Ritual Tablet que ela tem.
+    let esperado = vec![
+        ("pseudo.pseudo_number_of_uses_remaining".to_owned(), Some(10.0), None),
+        ("explicit.stat_1345835998".to_owned(), Some(28.0), None),
+    ];
+    assert_eq!(marcados(&plano), esperado);
+    // O implícito fica à vista, desmarcado e sem número: a base e as utilizações já dizem o que ele diz.
+    let implicito = plano.stats.iter().find(|s| s.tag == "implicit").expect("o implícito aparece");
+    assert_eq!((implicito.enabled, implicito.min, implicito.max), (false, None, None));
+    // Os outros três modificadores aparecem desmarcados, no valor do item, sem a folga de 10%.
+    let raridade = plano.stats.iter().find(|s| s.trade_id == "explicit.stat_2306002879").expect("a raridade aparece");
+    assert_eq!((raridade.enabled, raridade.min), (false, Some(11.0)));
+    assert_eq!(plano.stats.iter().filter(|s| s.tag == "explicit").count(), 4);
+
+    // O Ctrl+Alt+D marca tudo nos outros itens; na tábua a escolha do plano fica.
+    plano.select_all();
+    assert_eq!(marcados(&plano), esperado);
+
+    let corpo = build_search_query(&plano, Listing::Securable, None);
+    let query = &corpo["query"];
+    assert_eq!(query["type"], "Ritual Tablet");
+    assert_eq!(query["filters"]["type_filters"]["filters"]["rarity"]["option"], "nonunique");
+    assert!(query["filters"]["type_filters"]["filters"].get("category").is_none());
+    let filtros = query["stats"][0]["filters"].as_array().expect("lista de filtros");
+    assert_eq!(filtros.len(), 2);
+    assert_eq!(filtros[0]["id"], "pseudo.pseudo_number_of_uses_remaining");
+    assert_eq!(filtros[0]["value"]["min"], 10);
+    // "28% reduced" é "-28% increased" no site: pelo menos 28 de redução vira no máximo -28.
+    assert_eq!(filtros[1]["id"], "explicit.stat_1345835998");
+    assert_eq!(filtros[1]["value"]["max"], -28);
+    assert!(filtros[1]["value"].get("min").is_none());
+}
+
+/// Todas as tábuas de `tabuas/en.txt`: nenhuma linha fica sem id, nunca mais de três modificadores marcados, e o
+/// implícito nunca entra.
+#[test]
+fn nas_tabuas_do_jogo_saem_no_maximo_tres_modificadores_marcados() {
+    let site = site();
+    let mut vistas = 0;
+    // Só as que estão como o jogo copia, com as seções separadas. A única fica de fora: os modificadores dela não são
+    // de tábua comum.
+    let copiadas = itens(EN).into_iter().filter(|texto| texto.contains("--------"));
+    for item in copiadas.map(|texto| parse_item(texto).expect("é item")).filter(|item| item.rarity != "Unique") {
+        vistas += 1;
+        let plano = build_plan(&item, &site, 10.0);
+        assert!(plano.unmatched.is_empty(), "{}: {:?}", item.name, plano.unmatched);
+        let marcados: Vec<&str> = plano.stats.iter().filter(|s| s.enabled && s.tag != "pseudo").map(|s| s.tag.as_str()).collect();
+        assert!(marcados.len() <= 3 && marcados.iter().all(|tag| *tag == "explicit"), "{}: {marcados:?}", item.name);
+        assert_eq!(plano.stats.first().map(|s| s.trade_id.as_str()), Some("pseudo.pseudo_number_of_uses_remaining"), "{}", item.name);
+    }
+    assert!(vistas >= 2, "{vistas} tábuas vistas");
+}
+
+/// A mágica traz os afixos no nome, que o site recusa como tipo; a normal e a não identificada ficam só na base e nas
+/// utilizações; a única não muda (o preço dela vem do poe.ninja).
+#[test]
+fn a_tabua_magica_a_normal_e_a_unica() {
+    let site = site();
+    let magica = parse_item(
+        "Item Class: Tablet\nRarity: Magic\nCollector's Overseer Tablet of Compartments\n--------\nItem Level: 80\n--------\n\
+         { Implicit Modifier }\nEmpowers the Map Boss of a Map\n10 uses remaining\n--------\n\
+         { Prefix Modifier \"Collector's\" (Tier: 1) }\n9(8-12)% increased Rarity of Items found in Map\n\
+         { Suffix Modifier \"of Compartments\" (Tier: 1) }\nMap contains 2 additional Strongboxes\n--------\n",
+    )
+    .expect("é item");
+    let plano = build_plan(&magica, &site, 10.0);
+    assert_eq!(plano.base_type.as_deref(), Some("Overseer Tablet"));
+    assert!(plano.filters.by_base);
+    // Os dois estão entre os fortes do Overseer Tablet; as Strongboxes ficam com o id que só ele tem.
+    let marcados: Vec<&str> = plano.stats.iter().filter(|s| s.enabled).map(|s| s.trade_id.as_str()).collect();
+    assert_eq!(marcados, ["pseudo.pseudo_number_of_uses_remaining", "explicit.stat_2306002879", "explicit.stat_3040603554"]);
+
+    let normal = parse_item(
+        "Item Class: Tablet\nRarity: Normal\nBreach Tablet\n--------\nItem Level: 78\n--------\n\
+         { Implicit Modifier }\nAdds a Breach to a Map\n7 uses remaining\n--------\n",
+    )
+    .expect("é item");
+    let plano = build_plan(&normal, &site, 10.0);
+    assert_eq!(plano.base_type.as_deref(), Some("Breach Tablet"));
+    assert_eq!((plano.filters.by_base, plano.filters.rarity_enabled, plano.filters.rarity), (true, true, RarityOption::Normal));
+    assert!(!plano.own_choice && plano.reason.is_none());
+    let marcados: Vec<(&str, Option<f64>)> = plano.stats.iter().filter(|s| s.enabled).map(|s| (s.trade_id.as_str(), s.min)).collect();
+    assert_eq!(marcados, [("pseudo.pseudo_number_of_uses_remaining", Some(7.0))]);
+
+    let unica = parse_item(include_str!("itens/tablet-unica-freedom-of-faith.txt")).expect("é item");
+    let plano = build_plan(&unica, &site, 10.0);
+    assert!(plano.unique.is_some() && plano.category.is_none());
+    assert!(!plano.fixed_range && !plano.own_choice);
+    assert!(plano.stats.iter().all(|s| s.tag != "pseudo"), "a única não ganha o filtro das utilizações");
 }

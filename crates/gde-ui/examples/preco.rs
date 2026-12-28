@@ -31,12 +31,15 @@ const MOEDA: &str = include_str!("../../gde-core/tests/itens/moeda-swift-alloy.t
 const GEMA: &str = include_str!("../../gde-core/tests/itens/gema-herald-of-ice.txt");
 const ELMO: &str = include_str!("../../gde-core/tests/itens/elmo-unico-ironride.txt");
 const CINTO: &str = "Item Class: Belts\nRarity: Unique\nHeavy Belt\n--------\nItem Level: 82\n--------\nUnidentified\n";
+const TABUA: &str = include_str!("../../gde-core/tests/itens/tablet-rara-voidtouched-invocation.txt");
 
 /// O site de mentira.
 struct Site {
     limite: bool,
     /// Preços longos (milhar, decimal), para ver se o número cabe na coluna.
     caros: bool,
+    /// Os anúncios são de tábua: trazem as utilizações no implícito.
+    tabua: bool,
 }
 
 impl TradeApi for Site {
@@ -53,7 +56,10 @@ impl TradeApi for Site {
                 { "id": "explicit.regen", "text": "# Life Regeneration per second", "type": "explicit" },
                 { "id": "explicit.attrreq", "text": "#% reduced Attribute Requirements", "type": "explicit" }
             ]}, { "id": "implicit", "entries": [
-                { "id": "implicit.rech", "text": "#% increased Energy Shield Recharge Rate", "type": "implicit" }
+                { "id": "implicit.rech", "text": "#% increased Energy Shield Recharge Rate", "type": "implicit" },
+                { "id": "implicit.stat_3166002380", "text": "Adds Ritual Altars to a Map \n# use remaining", "type": "implicit" }
+            ]}, { "id": "pseudo", "entries": [
+                { "id": "pseudo.pseudo_number_of_uses_remaining", "text": "# uses remaining (Tablets)", "type": "pseudo" }
             ]}, { "id": "crafted", "entries": [
                 { "id": "crafted.critred", "text": "Hits against you have #% reduced Critical Damage Bonus", "type": "crafted" }
             ]}, { "id": "desecrated", "entries": [
@@ -99,6 +105,14 @@ impl TradeApi for Site {
                 } else {
                     ((1 + i / 4) as f64, "divine")
                 };
+                let tabua = json!({
+                    "name": "Godless Summons", "typeLine": "Ritual Tablet", "frameType": 2, "ilvl": 79 + (i % 3),
+                    "implicitMods": [{ "description": format!("Adds [ContainsRitual|Ritual Altars] to a Map \n{} uses remaining", 10 + i % 3) }],
+                    "explicitMods": [
+                        { "description": "10% increased [Rarity] of Items found in Map", "mods": [{ "tier": "P1" }] },
+                        { "description": "Deferring Favours at [ContainsRitual|Ritual Altars] in Map costs 29% reduced Tribute", "mods": [{ "tier": "S1" }] }
+                    ]
+                });
                 json!({
                     "id": id,
                     "listing": {
@@ -108,7 +122,7 @@ impl TradeApi for Site {
                         "account": { "name": format!("Exilado{i}"), "lastCharacterName": format!("Bruxa_{i}"),
                                      "online": if i % 4 == 3 { Value::Null } else if i % 5 == 0 { json!({ "status": "afk" }) } else { json!({}) } }
                     },
-                    "item": {
+                    "item": if self.tabua { tabua } else { json!({
                         "name": "Pain Guardian", "typeLine": "Sacramental Robe", "frameType": 2, "ilvl": 79 + (i % 4),
                         "corrupted": i == 4,
                         "properties": [{ "name": "Energy Shield", "values": [["612", 1]], "displayMode": 0 }],
@@ -119,7 +133,7 @@ impl TradeApi for Site {
                             { "description": "+46 to maximum Life", "mods": [{ "tier": "P1" }] },
                             { "description": "+38% to [Resistances|Cold Resistance]", "mods": [{ "tier": "S2" }] }
                         ]
-                    }
+                    }) }
                 })
             })
             .collect())
@@ -201,7 +215,7 @@ fn main() {
             let cfg = gde_core::config::prepare(None, lang).config;
             let spot = Spot { monitor: String::new(), screen, scale: 1.0, cursor: Point { x: screen.width - 300, y: 500 } };
             let shot = |name: &str, texto: &str, locked: bool, limite: bool, mexe: &[PriceCommand], cfg: &AppConfig| {
-                let site = Site { limite, caros: name == "precos-longos" };
+                let site = Site { limite, caros: name == "precos-longos", tabua: name.starts_with("tabua") };
                 let mut state = State::default();
                 let ask = Ask { text: texto.into(), locked, spot: spot.clone(), blocked: false };
                 state.start(ask, cfg, &ReverseNames::default(), Instant::now());
@@ -230,6 +244,9 @@ fn main() {
             shot("raro-jogo-pt", ARMADURA, false, false, &[PriceCommand::Drop(Dropdown::Currency)], &jogo_pt);
             shot("cambio-jogo-pt", MOEDA, false, false, &[], &jogo_pt);
             shot("gema", GEMA, false, false, &[PriceCommand::Collapse], &cfg);
+            // A tábua: a base, as utilizações e só o que pesa no preço marcado; a coluna do nível vira a das utilizações.
+            shot("tabua", TABUA, false, false, &[], &cfg);
+            shot("tabua-jogo-pt", TABUA, true, false, &[], &jogo_pt);
             // O editor de runas fica nos filtros: no único, só no Ctrl+D (o Ctrl+Alt+D mostra o poe.ninja).
             shot("runas", ELMO, true, false, &[PriceCommand::AugToggle, PriceCommand::AugPick(2)], &cfg);
             // O único pelo poe.ninja: no Ctrl+Alt+D, o preço em destaque; no Ctrl+D, em cima dos filtros.

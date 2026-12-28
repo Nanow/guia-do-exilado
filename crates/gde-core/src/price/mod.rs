@@ -8,6 +8,7 @@
 //! índices; nada neste módulo busca nada.
 
 pub mod check;
+pub mod tablet;
 pub mod tip;
 
 use std::collections::HashMap;
@@ -399,14 +400,23 @@ pub struct PricePlan {
     /// Chave do dicionário com o motivo; `reason_arg` entra no lugar de `{cls}`.
     pub reason: Option<String>,
     pub reason_arg: Option<String>,
+    /// Os valores vão exatos, sem a folga das Configurações (a tábua).
+    pub fixed_range: bool,
+    /// O plano escolheu o que sai marcado (na tábua, os modificadores que mais pesam no preço): o
+    /// [`Self::select_all`] não mexe.
+    pub own_choice: bool,
 }
 
 impl PricePlan {
     /// Marca todas as linhas que a janela mostra: pseudo-mods, propriedades e modificadores. É como o atalho
     /// `priceCheck` (Ctrl+Alt+D) abre, a pedido do mantenedor (03/12/2026); o `priceLocked` fica com a escolha do
     /// [`build_plan`]. As escondidas ficam de fora: já entram somadas num pseudo-mod, ou não dizem nada do preço (os
-    /// modificadores do waystone).
+    /// modificadores do waystone). Na tábua em que o plano escolheu ([`Self::own_choice`]) a escolha fica: com todo
+    /// modificador marcado, no valor exato, a busca quase nunca acha outra igual.
     pub fn select_all(&mut self) {
+        if self.own_choice {
+            return;
+        }
         for stat in self.stats.iter_mut().filter(|stat| !stat.hidden) {
             stat.enabled = true;
         }
@@ -1513,6 +1523,8 @@ pub fn build_plan(item: &ParsedItem, data: &PriceData, range: f64) -> PricePlan 
         unmatched: Vec::new(),
         reason: None,
         reason_arg: None,
+        fixed_range: false,
+        own_choice: false,
     };
 
     // Moeda, fragmento, essência…: vai para o mercado de câmbio.
@@ -1579,6 +1591,14 @@ pub fn build_plan(item: &ParsedItem, data: &PriceData, range: f64) -> PricePlan 
 
     let e_unico = rarity == "Unique";
     let e_waystone = plan.category.as_deref() == Some("map.waystone");
+    // A tábua única não muda: o preço dela continua vindo do poe.ninja.
+    let e_tablet = plan.category.as_deref() == Some(tablet::CATEGORY) && !e_unico;
+    if e_tablet {
+        // A mágica traz os afixos no nome, e o site só aceita a base como tipo.
+        if let Some(base) = tablet::known_base(item) {
+            plan.base_type = Some(base.to_string());
+        }
+    }
     // O waystone de hoje não tem mais a linha `Waystone Tier:`: o tier só aparece no nome da base
     // (`Waystone (Tier 15)`). O app em Electron só olha a propriedade, então num waystone atual o tier se
     // perde — e tier é o que mais mexe no preço de um waystone. A reserva pelo nome é a mesma regra
@@ -1617,6 +1637,12 @@ pub fn build_plan(item: &ParsedItem, data: &PriceData, range: f64) -> PricePlan 
         plan.category = None;
     } else if rarity == "Normal" {
         plan.filters.by_base = true;
+    } else if e_tablet && plan.base_type.is_some() {
+        // Como no Exiled Exchange 2: a base da tábua já traz o implícito dela, então a busca é pela base. Com a
+        // raridade, a tábua única da mesma base (a `Freedom of Faith` é um `Ritual Tablet`) fica de fora.
+        plan.filters.by_base = true;
+        plan.filters.rarity_enabled = true;
+        plan.filters.rarity = RarityOption::NonUnique;
     }
 
     if e_waystone {
@@ -1698,6 +1724,10 @@ pub fn build_plan(item: &ParsedItem, data: &PriceData, range: f64) -> PricePlan 
             let mut parts = modificador.lines[linha].clone();
             let mut text = line_text(&parts);
             linha += 1;
+            // A linha das utilizações sozinha não é modificador: vira o filtro próprio, mais abaixo.
+            if e_tablet && tablet::is_uses_line(&text) {
+                continue;
+            }
             if let Some(opcao) = data.option_stat(&text, &tipos) {
                 stats.push(StatFilter {
                     key: format!("opt:{text}"),
@@ -1714,7 +1744,20 @@ pub fn build_plan(item: &ParsedItem, data: &PriceData, range: f64) -> PricePlan 
                 });
                 continue;
             }
-            let mut achado = data.match_line(&text, &tipos, prefer);
+            // A tábua tem tabela própria: a lista do site escreve várias linhas dela só no singular, e a que ela
+            // acha pode ser de outro tipo de tábua.
+            let mut achado = if e_tablet {
+                let base = plan.base_type.as_deref().unwrap_or_default();
+                tablet::match_line(&text, base, modificador.kind == ModKind::Prefix).or_else(|| {
+                    let mut do_site = data.match_line(&text, &tipos, prefer)?;
+                    if let Some(certo) = tablet::id_for_base(&do_site.hit.id, base) {
+                        do_site.hit.id = certo.to_string();
+                    }
+                    Some(do_site)
+                })
+            } else {
+                data.match_line(&text, &tipos, prefer)
+            };
             // Frase do site com quebra de linha (`Adds Ritual Altars to a Map` + `# uses remaining`): o item a copia em
             // duas linhas, e só as duas juntas acham.
             if achado.is_none() && linha < modificador.lines.len() {
@@ -1728,12 +1771,19 @@ pub fn build_plan(item: &ParsedItem, data: &PriceData, range: f64) -> PricePlan 
                 }
             }
             let Some(achado) = achado else {
-                unmatched.push(text);
+                // O implícito da tábua que o site não reconhece não faz falta: a base já diz o que ele diz.
+                if !(e_tablet && modificador.kind == ModKind::Implicit) {
+                    unmatched.push(text);
+                }
                 continue;
             };
             let valor = value_of(&achado.values);
             let (min, max) = match valor {
                 None => (None, None),
+                // O implícito da tábua só repete a base e as utilizações, que têm filtro próprio.
+                Some(_) if e_tablet && achado.hit.kind == "implicit" => (None, None),
+                // A tábua vai no valor do item, sem folga para baixo (como no Exiled Exchange 2).
+                Some(valor) if e_tablet => (Some(valor), None),
                 Some(valor) => {
                     let (min, max) = with_range(valor, range, bounds(&parts));
                     (Some(min), max)
@@ -1762,8 +1812,9 @@ pub fn build_plan(item: &ParsedItem, data: &PriceData, range: f64) -> PricePlan 
         }
     }
 
-    // Únicos não usam pseudo-mods (o preço depende de cada mod); waystones só usam propriedades.
-    let pseudo = if e_waystone || e_unico {
+    // Únicos não usam pseudo-mods (o preço depende de cada mod); waystones só usam propriedades; a tábua não tem
+    // vida nem resistência para somar.
+    let pseudo = if e_waystone || e_unico || e_tablet {
         Vec::new()
     } else {
         pseudo_filters(&mut stats, range)
@@ -1776,6 +1827,20 @@ pub fn build_plan(item: &ParsedItem, data: &PriceData, range: f64) -> PricePlan 
     plan.stats = pseudo;
     plan.stats.extend(props);
     plan.stats.extend(stats);
+
+    if e_tablet {
+        plan.fixed_range = true;
+        // Só quando o site conhece o filtro: um id desconhecido derruba a busca inteira.
+        let conhecido = data.stat_id(tablet::USES_KEY, &["pseudo"]).is_some();
+        if let Some(usos) = tablet::uses_of(item).filter(|_| conhecido) {
+            plan.stats.insert(0, tablet::uses_filter(usos));
+        }
+        let base = plan.base_type.clone().unwrap_or_default();
+        if !item.unidentified && rarity != "Normal" && tablet::check_mods(&mut plan.stats, &base) {
+            plan.own_choice = true;
+            plan.reason = Some("price.r.tablet".to_string());
+        }
+    }
 
     // Único com poucos mods: todos marcados, porque é deles que vem o preço.
     if e_unico {

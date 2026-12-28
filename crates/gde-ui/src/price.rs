@@ -1083,6 +1083,7 @@ impl State {
             result.gem_cols = plan.gem.is_some();
             result.dps_col = check.rows.iter().any(|r| r.dps.is_some_and(|d| d > 0.0));
             result.ilvl_col = !plan.is_waystone;
+            result.uses_col = plan.category.as_deref() == Some(price::tablet::CATEGORY);
             result.seller_col = config.price.show_seller;
             result.rows = check
                 .rows
@@ -1098,6 +1099,7 @@ impl State {
                     quality: r.quality,
                     dps: r.dps.filter(|d| *d > 0.0).map(|d| check::num(d, lang)),
                     ilvl: r.ilvl,
+                    uses: r.uses,
                     corrupted: r.corrupted,
                     seller: config.price.show_seller.then(|| if r.ign.is_empty() { r.account.clone() } else { r.ign.clone() }),
                     ago: check::ago(dict, now_ms, r.indexed),
@@ -1195,6 +1197,7 @@ fn tag_key(tag: &str) -> Option<&'static str> {
 
 /// Um filtro mexido pelo jogador. Mexer no número liga o filtro, como no app em Electron.
 fn edit(plan: &mut PricePlan, command: PriceCommand, item_rarity: &str, range: f64) {
+    let fixed = plan.fixed_range;
     let f = &mut plan.filters;
     match command {
         PriceCommand::ToggleStat(i) => {
@@ -1205,7 +1208,8 @@ fn edit(plan: &mut PricePlan, command: PriceCommand, item_rarity: &str, range: f
         PriceCommand::ResetRange(i) => {
             if let Some(stat) = plan.stats.get_mut(i) {
                 if let Some(valor) = stat.value {
-                    let (min, max) = price::with_range(valor, range, None);
+                    // A tábua volta ao valor do item, sem a folga.
+                    let (min, max) = if fixed { (valor, None) } else { price::with_range(valor, range, None) };
                     (stat.min, stat.max) = (Some(min), max);
                 }
             }
@@ -2770,6 +2774,8 @@ mod testes {
             "price.sanctifiedAny", "price.th.level", "price.th.quality", "price.ilvl", "price.currencyLabel",
             "price.listedLabel", "price.listing", "price.instant", "price.corruptedShort", "price.corrupted",
             "price.status.online", "price.status.afk", "price.status.offline", "price.results",
+            // A tábua (28/12/2026).
+            "price.th.uses", "price.r.tablet",
         ];
         for lang in UiLang::ALL {
             let dict = Dictionary::new(lang);

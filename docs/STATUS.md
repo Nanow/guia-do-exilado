@@ -303,7 +303,7 @@ formato das telas ficou escrito. A CI por PR foi proposta e recusada. Detalhes e
   ([funcionalidades/checagem-preco.md](funcionalidades/checagem-preco.md), "Quantidade de prefixos e de sufixos").
   Conferida pelos testes, pela captura e por buscas de verdade, não no jogo. **Depois da 0.9.26** (28/12/2026, a
   pedido): no `Ctrl+Alt+D` os dois chips vêm marcados, com o resto do "tudo marcado"; no `Ctrl+D` seguem desligados.
-  Conferido pelos testes do `gde-core`; os do `gde-ui` e o `clippy` ainda não rodaram, e nada no jogo
+  Conferido pelos testes e pela captura da janela, não no jogo
   ([releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md)).
 - Profit Calculator (hoje "em breve" em Ferramentas), o resto do Craft e as próximas fases da checagem de preço.
 

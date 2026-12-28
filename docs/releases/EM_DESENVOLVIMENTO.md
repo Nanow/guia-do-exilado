@@ -3,9 +3,10 @@
 Notas do que já está no código mas ainda não saiu numa versão. Quando o mantenedor pedir a próxima versão, estas notas viram o `vX.Y.Z.md` e este arquivo é esvaziado.
 
 Depois da [0.9.26](v0.9.26.md): na checagem de preço, o `Ctrl+Alt+D` passa a abrir com a **quantidade de prefixos e de
-sufixos** marcada (28/12/2026, a pedido do mantenedor). Conferido pelos testes do `gde-core` (908 passaram). **Não foi
-conferido:** os testes do `gde-ui` (um deles mudou e ainda não rodou) e o `clippy`, a janela aberta (nem por captura),
-uma busca de verdade no site com tudo marcado, e **nada dentro do jogo**.
+sufixos** marcada (28/12/2026, a pedido do mantenedor). Conferido pelos testes do `gde-core` e do `gde-ui`, pelo
+`clippy` e pelas capturas `raro` (o `Ctrl+Alt+D`, com os dois chips marcados) e `raro-vendedor-travada` (o `Ctrl+D`,
+com os dois desligados) do exemplo `preco`. **Não foi conferido:** uma busca de verdade no site com tudo marcado, e
+**nada dentro do jogo**.
 
 ## Mudou
 

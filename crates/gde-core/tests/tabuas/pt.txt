@@ -1,0 +1,69 @@
+Classe do Item: Tábua
+Raridade: Raro
+EmblemaAntigo
+Tábua do Supervisor
+--------
+Nível do Item: 81
+--------
+{ Modificador Implícito }
+Fortalece o chefe de mapa de um mapa
+Restam 8 utilizações
+--------
+{ Modificador de Prefixo "Sobejante"(Nível: 1) }
+Mapa tem a Raridade de monstro aumentada em 17(15-20)%
+{ Modificador de Prefixo "Cristalizado"(Nível: 1) }
+Mapa contém 1 essência adicional — Valor não escalável
+{ Modificador de Sufixo "da Conquista"(Nível: 1) }
+Chefes de mapas concedem experiência aumentada em 67(40-80)%
+{ Modificador de Sufixo "dos Compartimentos"(Nível: 1) }
+Mapa contém 2(1-2) caixas-forte adicionais — Valor não escalável
+{ Modificador de Sufixo "do Tesouro"(Nível: 1) }
+Raridade de itens largados por chefes de mapas aumentada em 54(35-60)%
+--------
+Pode ser usado em um Dispositivo de Mapas pessoal para adicionar modificadores em um Mapa.
+--------
+Corrompido
+=====
+Classe do Item: Tábua
+Raridade: Raro
+Julgamento Celestial
+Tábua de Ritual
+--------
+Nível do Item: 80
+--------
+{ Modificador Implícito }
+Adiciona Altares Ritualísticos a um mapa
+Restam 10 utilizações
+--------
+{ Modificador de Prefixo "Abastado"(Nível: 1) }
+Ouro encontrado no mapa aumentado em 32(25-35)%
+{ Modificador de Prefixo "(Desafiador)"(Nível: 1) }
+Monstros têm a efetividade aumentada em 10(10-15)%
+{ Modificador de Sufixo "do Sacrifício"(Nível: 1) }
+Monstros sacrificados em Altares Ritualísticos no mapa concedem 30(18-30)% a mais de tributo
+{ Modificador de Sufixo "do Dogma"(Nível: 1) }
+Favores recriados em Altares Ritualísticos no mapa têm o custo de tributo reduzido em 27(30-20)%
+--------
+Pode ser usada em um Dispositivo de Mapas pessoal para adicionar modificadores em um mapa.
+=====
+Classe do Item: Tábua
+Raridade: Único
+Liberdade da Fé
+Tábua de Ritual
+--------
+Nível do Item: 80
+--------
+{ Modificador Implícito }
+Adiciona Altares Ritualísticos a um mapa
+Restam 5 utilizações
+--------
+{ Modificador Único }
+Favores em Altares Ritualísticos na área têm um custo de tributo aumentado em 14(10-15)%
+{ Modificador Único }
+Pode recriar favores em Altares Ritualísticos em seus mapas o dobro de vezes — Valor não escalável
+--------
+Quando a escuridão chega, rogamos pela luz.
+Quando a escuridão é tudo que existe,
+rogamos pela morte.
+--------
+Pode ser usada em um Dispositivo de Mapas pessoal para adicionar modificadores em um mapa.

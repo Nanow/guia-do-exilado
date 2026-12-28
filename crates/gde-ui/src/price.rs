@@ -24,7 +24,7 @@ use gde_core::data::{GameData, GameView, NameKind, ReverseNames};
 use gde_core::item::{parse_item, ParsedItem};
 use gde_core::item::lang::{self as item_lang, NameGroup, PtDicts, StatGroup, StatTexts};
 use gde_core::price::{
-    self, AffixCount, Listing, ModGroup, PriceData, PriceMode, PricePlan, RawItemGroup, RawStatGroup, RawStaticGroup,
+    self, AffixCount, LevelCol, Listing, ModGroup, PriceData, PriceMode, PricePlan, RawItemGroup, RawStatGroup, RawStaticGroup,
     StatFilter, StatKind,
 };
 use gde_core::price::check::{
@@ -1082,7 +1082,9 @@ impl State {
             }
             result.gem_cols = plan.gem.is_some();
             result.dps_col = check.rows.iter().any(|r| r.dps.is_some_and(|d| d > 0.0));
-            result.ilvl_col = !plan.is_waystone;
+            result.ilvl_col = plan.level_col != LevelCol::Hidden;
+            result.uses_col = plan.level_col == LevelCol::Uses;
+            let uses_col = result.uses_col;
             result.seller_col = config.price.show_seller;
             result.rows = check
                 .rows
@@ -1097,7 +1099,7 @@ impl State {
                     level: r.level,
                     quality: r.quality,
                     dps: r.dps.filter(|d| *d > 0.0).map(|d| check::num(d, lang)),
-                    ilvl: r.ilvl,
+                    ilvl: if uses_col { r.uses } else { r.ilvl },
                     corrupted: r.corrupted,
                     seller: config.price.show_seller.then(|| if r.ign.is_empty() { r.account.clone() } else { r.ign.clone() }),
                     ago: check::ago(dict, now_ms, r.indexed),
@@ -2806,6 +2808,8 @@ mod testes {
             "price.sanctifiedAny", "price.th.level", "price.th.quality", "price.ilvl", "price.currencyLabel",
             "price.listedLabel", "price.listing", "price.instant", "price.corruptedShort", "price.corrupted",
             "price.status.online", "price.status.afk", "price.status.offline", "price.results",
+            // A tábua (28/12/2026).
+            "price.th.uses", "price.r.tablet",
         ];
         for lang in UiLang::ALL {
             let dict = Dictionary::new(lang);

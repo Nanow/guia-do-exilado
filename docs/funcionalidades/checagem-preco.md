@@ -270,6 +270,38 @@ Vêm marcados só:
   nome, que é a própria base; sem o "Superior" (e o "Exceptional", que vem do `upstream` e não foi conferido no jogo)
   da frente. Antes a busca caía na categoria e achava anúncios de qualquer base.
 
+### A tábua (tablet)
+
+Desde 28/12/2026 (regras do último commit MIT do `upstream`, `tablet-mods.ts` e `create-stat-filters.ts`; em
+`gde-core/src/price/tablet.rs`), a tábua **mágica e a rara** têm regra própria. A única não muda (nome e base, como todo
+único), e a normal já era procurada pela base.
+
+- **A busca é pela base** (`Ritual Tablet`, `Overseer Tablet`…), tirada do nome do item, com a raridade "Qualquer
+  Não-Único" ligada, para a única da mesma base não entrar.
+- **As utilizações** (`10 uses remaining`) viram um filtro próprio, marcado, com o número do item como mínimo
+  (`pseudo.pseudo_number_of_uses_remaining`). O implícito ("Adds Ritual Altars to a Map") aparece **desmarcado e sem
+  valor**: toda tábua daquela base o tem.
+- **Só o que mais pesa no preço sai marcado, até três modificadores** (`MAX_MODS`). Cada base tem uma lista de
+  modificadores "fortes", em ordem, e uma de reserva; os fortes do item entram na ordem da lista até três, e a reserva
+  só entra quando o item não tem nenhum forte. As listas são opinião do `upstream`, com os preços de 22/12/2026; quando
+  a liga mudar, troca-se a tabela `WORTH`. Item sem nenhum modificador da lista: nada marcado, e o jogador escolhe. Uma
+  frase no alto da janela diz que a escolha é essa.
+- **Vale nos dois atalhos.** O Ctrl+Alt+D não marca tudo na tábua (`PricePlan::own_choice`): marcar os três ou quatro
+  modificadores de uma tábua rara quase nunca acha anúncio.
+- **O valor vai como está no item**, só com o mínimo, sem a Folga dos filtros e sem máximo. Um "28% reduced" do item
+  vai ao site como "no máximo −28" no filtro "increased", como em qualquer linha invertida.
+- **O id de cada linha vem da tabela do app**, antes da lista do site (`tablet::match_line`). A lista do site escreve
+  várias linhas de tábua só no singular ou com o "1" escrito, e quatro delas (Shrines, Strongboxes, Essences, Azmeri
+  Spirits) têm **dois ids com o mesmo texto**, um que só rola no Overseer Tablet e outro das demais: a tabela diz qual
+  vale para a base. Sem a cópia avançada (Ctrl+Alt+C) o item não diz se a linha é prefixo ou sufixo, e no Overseer
+  Tablet, onde essas linhas rolam dos dois lados, vale a do sufixo.
+- **Na lista de anúncios**, a coluna do nível do item dá lugar às **utilizações** de cada anúncio, lidas do implícito
+  dele ("…\n10 uses remaining"); o anúncio que não trouxer o número fica com a célula vazia. Quem decide é o plano
+  (`PricePlan::level_col`), não a janela.
+
+**Diferenças do `upstream`:** lá a regra dos fortes só vale para a rara (aqui, também para a mágica), e o item sem nenhum
+modificador da lista sai com todos marcados (aqui, com nenhum).
+
 O mínimo de cada filtro fica abaixo do valor do item, pela **Folga dos filtros** (Configurações → Preço; 10% de fábrica, de 0 a
 30%). Com a faixa do tier conhecida, desce uma fração da faixa, sem passar do mínimo do tier.
 
@@ -369,6 +401,7 @@ site de verdade.**
 | O aperto, a cópia e a leitura | `crates/gde-ui/src/ingame.rs` (`price_check`), `crates/gde-ui/src/app/trade.rs` (`price_key`, `price_tick`) |
 | A tecla ao jogo, a área de transferência, o modificador segurado | `crates/gde-platform/src/linux/keyboard.rs` e `windows/keyboard.rs`, `clipboard.rs`, `linux/mod.rs` e `windows/mod.rs` |
 | Do item à busca: filtros, pseudo-mods, corpo da busca | `crates/gde-core/src/price/mod.rs` (porte de `price-build.ts` e `price-data.service.ts`) |
+| A tábua: a base, as utilizações, o id de cada linha e o que sai marcado | `crates/gde-core/src/price/tablet.rs` (os dados, em `assets/data/tablets.json`; os testes com a lista do site, em `crates/gde-core/tests/busca_de_tabua.rs`) |
 | O resultado: linhas, câmbio, poe.ninja, estimativa, quando a janela some | `crates/gde-core/src/price/check.rs` (porte de `price.service.ts`, `price-check.component.ts` e do `priceTick()`) |
 | A prévia do anúncio | `crates/gde-core/src/price/tip.rs` (porte de `price-tip.ts`) |
 | A sequência: o que pedir, em que ordem | `crates/gde-ui/src/price.rs` |

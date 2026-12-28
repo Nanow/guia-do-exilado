@@ -468,10 +468,8 @@ fn as_notas_dos_mapas_gravam_e_a_busca_fica_no_arquivo_dela() {
 fn o_trade_dos_mapas_copia_a_busca_da_aba() {
     let (mut app, dir) = app_de_teste("trade-mapas-regex");
     app.tab = Tab::Maps;
-    let data = app.progress.data();
     let da_aba =
-        gde_core::maps::search_by(&data.map_mods, data.map_tokens(), &app.config.map_info, app.map_log.search())
-            .text;
+        gde_core::maps::search_for(app.progress.view(&app.config), &app.config.map_info, app.map_log.search()).text;
     assert!(!da_aba.is_empty(), "os perfis padrão já marcam modificadores");
     assert_eq!(app.map_trade_regex(), Some(da_aba));
 

@@ -192,6 +192,11 @@ impl State {
         self.regex.tick(now);
     }
 
+    /// O pedido da busca de tábuas ao site de trade: a raiz avisa que mandou e, depois, como foi.
+    pub fn regex_trade(&mut self) -> &mut crate::screens::site::Trade {
+        self.regex.trade()
+    }
+
     /// A raiz tentou copiar o que a Regex pediu: ela conta ao jogador se deu certo.
     pub fn copied(&mut self, done: bool, dict: Dictionary, now: Instant) {
         self.regex.copied(done, dict, now);

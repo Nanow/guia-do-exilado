@@ -82,7 +82,6 @@ timer.saveFail = Não deu para salvar o CSV: {error}
 timer.reason.endgame = fora da campanha
 camp.perf.empty = Sem tempos ainda. O cronômetro começa sozinho ao entrar em The Riverbank, ou no botão Iniciar.
 # Mapas.
-mp.q.englishOnly = A busca só funciona com o jogo em inglês.
 
 # Termos do jogo ({game:...}): seguem o idioma do jogo, não o da interface. Ver i18n.rs, GAME_WORDS.
 camp.cat.spirit = {game:Spirit}
@@ -94,7 +93,7 @@ craft.err.socketsFull = todos os {game:sockets} estão ocupados (clique no {game
 map.enabled = Mostrar ao copiar {game:waystones}
 map.legacyHint = Mods que não rolam mais em {game:waystones} da versão atual (conferido no poe2db e no site de trade). Ficam fora da busca.
 map.overlay = Overlay de {game:waystone}
-map.preset.currency = Modelo: Currency (raridade, quantidade, {game:pack size})
+map.preset.currency = Modelo: Currency ({game:item rarity}, {game:monster rarity}, {game:pack size})
 map.preset.rares = Modelo: Raros ({game:monster rarity}, {game:pack size})
 map.preset.sustain = Modelo: Sustain (chance de {game:waystones}, {game:pack size})
 map.regex.hint = No stash ou no vendedor: Ctrl+F e cole. O que não bate a busca fica apagado. Confira no jogo na primeira vez.
@@ -109,3 +108,70 @@ menu.keySelect = Selecionar
 menu.keyMove = Mover
 menu.keyUse = Usar
 menu.keyClose = Fechar
+# Mapas › Buscar (28/12/2026): a busca do baú e a do site de trade, lado a lado. Antes a subaba se chamava RegEx.
+mp.q.chest = No baú
+mp.q.chest.d = Para colar na busca do baú ou do vendedor.
+mp.q.lang.pt = Busca em português: é o idioma do jogo escolhido nas Configurações.
+mp.q.lang.en = Busca em inglês: é o idioma do jogo escolhido nas Configurações.
+mp.q.cut = Não coube tudo nas {n} letras do campo do jogo. Ficaram de fora: {list}. Suba as caveiras de "Excluir a partir de" ou marque "Busca mais curta".
+mp.q.short = Busca mais curta
+mp.q.short.d = Arredonda cada mínimo para a dezena de baixo (45% vira 40%). Marca um pouco mais do que o pedido e gasta menos letras. O aviso no item usa o mesmo número.
+mp.q.save = Salvar em Meus RegEx
+mp.q.saveFav = Salvar e pôr no {key}
+mp.q.saveName = Mapas: {risk} + {farm}
+mp.q.saveCategory = Mapas
+mp.q.saved = Salva em Ferramentas › Regex › Meus RegEx, como "{name}".
+mp.q.savedFav = Está no menu rápido ({key}), na posição {n}.
+mp.q.savedAlready = Essa busca já está em Meus RegEx, como "{name}".
+mp.site.title = No site de trade
+mp.site.d = As mesmas escolhas, sem o limite de letras do campo do jogo, e com os filtros que só o site tem.
+mp.site.to = a
+mp.site.priceMax = Preço até
+mp.site.priceMin = Preço a partir de
+mp.site.priceOrder = O preço máximo está abaixo do mínimo: só o mínimo vai ao site.
+mp.site.more = Mais filtros
+mp.site.more.n = Mais filtros · {n}
+mp.site.rarity = Raridade
+mp.site.rarity.any = Qualquer
+mp.site.rarity.normal = {game:Normal}
+mp.site.rarity.magic = {game:Magic}
+mp.site.rarity.rare = {game:Rare}
+mp.site.corrupted = Corrompido
+mp.site.delirious = Delirantes
+mp.site.sanctified = Santificado
+mp.site.flag.any = Qualquer
+mp.site.flag.yes = Sim
+mp.site.flag.no = Não
+mp.site.nothing = Ligue um critério acima ou um filtro do site para buscar.
+mp.site.opens = Abre no seu navegador e copia a busca do baú, para marcar o que chegar.
+mp.site.g.filters = Filtros do site
+map.type.abyss = Abismo
+
+# ── Ferramentas › Regex › Criar Regex: as tábuas (28/12/2026) ──
+regex.kind.gear = Equipamentos
+regex.kind.tablets = {game:Tablets}
+regex.tb.type = Tipo
+regex.tb.anyType = Qualquer tipo
+regex.tb.rarity = Raridade
+regex.tb.uses = Mínimo de {game:uses}
+regex.tb.atLeast2 = pelo menos 2
+regex.tb.atLeast2.d = No baú, "pelo menos 2" vale como "qualquer um": a busca do jogo não sabe contar. No site de trade, o número conta.
+regex.tb.legend.want = toque no nome: quero
+regex.tb.legend.avoid = no sinal: evito
+regex.tb.everywhere = Em todos os tipos
+regex.tb.pickType = Escolha um tipo para ver também os modificadores que só ele tem.
+regex.tb.avoided = evito
+regex.tb.upTo = até {n}
+regex.tb.min = mín.
+regex.tb.orMore = {n} ou mais
+regex.tb.avoid.on = Evitar: a busca deixa de fora o item que tem este modificador
+regex.tb.avoid.off = Deixar de evitar
+regex.tb.s.uses = {game:Uses}: {n} ou mais
+regex.tb.s.atLeast2 = PELO MENOS 2 DOS MODIFICADORES
+regex.tb.s.avoid = EVITO
+regex.tb.noFilter = O site de trade não tem filtro para: {list}.
+regex.tb.cut = Ficaram de fora da busca ({n}): {list}.
+
+# A tábua na checagem de preço.
+price.th.uses = {game:Uses}
+price.r.tablet = Só o que mais pesa no preço desta base sai marcado. O resto você marca à mão.

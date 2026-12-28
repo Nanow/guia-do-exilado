@@ -38,7 +38,7 @@ fn main() {
                 saved.fav = Some(true);
             }
             let view = GameView { data: &data, lang, names: config.ui.game_names };
-            for section in ["create", "demo", "library", "saved", "edit"] {
+            for section in ["create", "demo", "tablets", "library", "saved", "edit"] {
                 std::env::set_var("GDE_SECTION", section);
                 let state = tools::State::from_env(&config);
                 let scale = config.app_scale() as f32;

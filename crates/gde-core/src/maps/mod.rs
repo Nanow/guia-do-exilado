@@ -3,6 +3,9 @@
 //! Porte de `map-mods-pt.ts`, `map-parser.ts`, `map-info.service.ts` e `map-regex.ts`.
 
 pub mod profiles;
+pub mod tokens;
+
+pub use tokens::build_map_tokens;
 
 use std::sync::OnceLock;
 
@@ -54,9 +57,14 @@ pub const DEFAULT_RANKS: &[(&str, i64)] = &[("000", 3), ("048", 4)];
 /// tier 15, apareceram todos estes e nenhum outro. O `013` ("Rare Monsters have # additional Modifier"), o `045`
 /// ("Monsters fire # additional Projectiles") e o `046` ("Monsters have #% increased Area of Effect") saíram daqui: o
 /// poe2db ainda os lista, mas nenhuma pedra-guia anunciada na liga os tinha (nem como profanado ou fraturado).
+///
+/// Os `301` a `317` são os modificadores abissais (profanados), que o PoE2DB lista à parte ("Desecrated Waystone Mods")
+/// e o site de trade guarda no grupo `desecrated`. Entraram em 28/12/2026; nesse dia o site não tinha nenhuma
+/// pedra-guia anunciada com eles, nem na liga nem na Standard.
 pub const CURRENT_WAYSTONE_MODS: &[&str] = &[
     "026", "027", "028", "029", "030", "031", "032", "033", "034", "035", "036", "037", "038", "039", "040", "041",
     "042", "043", "044", "047", "048", "049", "050", "051", "052", "053", "054", "055", "056", "057", "058", "059",
+    "301", "302", "303", "304", "305", "306", "307", "308", "309", "310", "311", "312", "313", "314", "315", "316", "317",
 ];
 
 /// Propriedades do waystone tratadas como itens de interesse (estrela + valor mínimo).
@@ -68,6 +76,10 @@ pub const PROP_MODS: &[(&str, &str)] = &[
     ("p-waystones", "waystones"),
     ("p-effectiveness", "effectiveness"),
 ];
+
+/// Propriedades que as pedras-guia de hoje não mostram mais: ficam só para os itens antigos e os perfis guardados, e
+/// não entram na busca. Hoje é a "Item Quantity".
+pub const LEGACY_PROPS: &[&str] = &["quantity"];
 
 /// Nota que o modificador tem antes de o jogador mexer.
 pub fn default_rank(id: &str) -> i64 {
@@ -84,8 +96,9 @@ pub fn all_defs(from_file: Vec<MapModDef>) -> Vec<MapModDef> {
         id: (*id).to_string(),
         kind: MapModType::Props,
         patterns: Vec::new(),
+        pt_patterns: Vec::new(),
         prop: Some((*chave).to_string()),
-        legacy: false,
+        legacy: LEGACY_PROPS.contains(chave),
     });
     let mods = from_file.into_iter().map(|mut def| {
         // O `000` é o "mods desconhecidos", que não é de versão nenhuma.
@@ -105,9 +118,10 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 
 use crate::config;
-use crate::data::{AtlasMap, GameNames, GameView};
-use crate::regex_tools::SEARCH_LIMIT;
+use crate::data::{AtlasMap, GameData, GameNames, GameView};
 use crate::item::{ModKind, ModPart, ParsedItem};
+pub use crate::price::{PriceUnit, SiteRarity};
+use crate::regex_tools::SEARCH_LIMIT;
 
 /// Caveiras na interface: 0 sem caveira, 1 = ☠ (atenção, nota 2), 2 = ☠☠ (perigoso, nota 3),
 /// 3 = ☠☠☠ (evitar, nota 4). A nota 1 ("tranquilo") não ganha caveira.
@@ -423,7 +437,7 @@ pub fn read_waystone(item: &ParsedItem, cfg: &config::MapInfo, view: GameView<'_
     // overlay como modificador desejado.
     let mut extras: Vec<MapModHit> = Vec::new();
     for linha in &mut info.summary {
-        let Some(busca) = PROP_SEARCH.iter().find(|busca| busca.label == linha.prop) else {
+        let Some(busca) = PropSearch::of_label(&linha.prop) else {
             continue;
         };
         let id = format!("p-{}", busca.key);
@@ -439,7 +453,7 @@ pub fn read_waystone(item: &ParsedItem, cfg: &config::MapInfo, view: GameView<'_
             .collect::<String>()
             .parse()
             .unwrap_or(0);
-        linha.ok = valor >= minimo.max(1);
+        linha.ok = valor >= effective_min(minimo, cfg.round_mins);
         if estrela > 0 && linha.ok {
             extras.push(MapModHit {
                 id: id.clone(),
@@ -457,226 +471,146 @@ pub fn read_waystone(item: &ParsedItem, cfg: &config::MapInfo, view: GameView<'_
 
 // ─────────────────────── busca de waystone ───────────────────────
 
-/// Texto que aparece em (quase) todo waystone e que um trecho de busca não pode acertar por engano.
-const COMMON: &[&str] = &[
-    "waystone tier",
-    "waystone drop chance",
-    "item quantity",
-    "item rarity",
-    "monster pack size",
-    "monster rarity",
-    "monster effectiveness",
-    "revives available",
-    "item level",
-    "corrupted",
-    "unidentified",
-    "waystone",
-    "can be used in a map device",
-    "allowing you to enter a map",
-    // Linhas extras que os mods atuais trazem (poe2db, Waystones).
-    "# more waystones found in area",
-    "# more rarity of items found in this area",
-    "# more pack size",
-    "# more magic and rare monsters",
-    "rare monsters have # more chance of monster modifiers",
-    "monsters have # more effectiveness",
-    "# increased rare monsters",
-    "# increased waystones found in area",
-];
-
-/// O texto do padrão em minúsculas, com espaço simples.
-fn plain(pattern: &str) -> String {
-    ESPACOS.replace_all(&pattern.to_lowercase(), " ").trim().to_string()
-}
-
-/// Trechos sem número: o trecho de busca não pode atravessar o `#`.
-fn segments(line: &str) -> Vec<String> {
-    line.split('#')
-        .map(|parte| parte.trim().to_string())
-        .filter(|parte| !parte.is_empty())
-        .collect()
-}
-
-static TRECHO_VALIDO: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^[a-z][a-z' ]*[a-z]$").expect("padrão fixo"));
-
-/// O trecho curto que identifica cada modificador na busca do jogo.
-///
-/// Para cada modificador escolhe o menor trecho do texto em inglês que **não** aparece em nenhum
-/// outro modificador, nem nas linhas que todo waystone tem. Modificador sem trecho único fica de
-/// fora da busca.
-pub fn build_map_tokens(defs: &[MapModDef]) -> HashMap<String, String> {
-    let textos: Vec<(String, Vec<String>)> = defs
-        .iter()
-        .map(|def| {
-            let linhas: Vec<String> = def
-                .patterns
-                .iter()
-                .flat_map(|padrao| padrao.iter().map(|parte| plain(parte)))
-                .collect();
-            (def.id.clone(), linhas)
-        })
-        .collect();
-
-    let mut out = HashMap::new();
-    for (id, linhas) in &textos {
-        if linhas.is_empty() {
-            continue;
-        }
-        // O que o trecho não pode acertar: o texto dos outros mods e as linhas comuns.
-        let proibidos: Vec<String> = textos
-            .iter()
-            .filter(|(outro, _)| outro != id)
-            .flat_map(|(_, linhas)| linhas.iter().cloned())
-            .chain(COMMON.iter().map(|texto| (*texto).to_string()))
-            .map(|texto| texto.replace('#', " "))
-            .collect();
-
-        let segmentos_por_linha: Vec<Vec<String>> =
-            linhas.iter().map(|linha| segments(linha)).collect();
-        let serve = |trecho: &str| {
-            TRECHO_VALIDO.is_match(trecho)
-                // Precisa aparecer em TODAS as variações do modificador.
-                && segmentos_por_linha
-                    .iter()
-                    .all(|segmentos| segmentos.iter().any(|seg| seg.contains(trecho)))
-                && !proibidos.iter().any(|proibido| proibido.contains(trecho))
-        };
-
-        let segmentos = segments(&linhas[0]);
-        let escolher = |com_espaco: bool| -> String {
-            for tamanho in 3..=24usize {
-                for segmento in &segmentos {
-                    let letras: Vec<char> = segmento.chars().collect();
-                    if letras.len() < tamanho {
-                        continue;
-                    }
-                    for inicio in 0..=(letras.len() - tamanho) {
-                        let trecho: String =
-                            letras[inicio..inicio + tamanho].iter().collect();
-                        if !com_espaco && trecho.contains(' ') {
-                            continue;
-                        }
-                        if serve(&trecho) {
-                            return trecho;
-                        }
-                    }
-                }
-            }
-            String::new()
-        };
-
-        // Primeiro um pedaço de palavra (`enf`); se não houver, aceita atravessar espaço (`re ch`).
-        let melhor = {
-            let sem_espaco = escolher(false);
-            if sem_espaco.is_empty() {
-                escolher(true)
-            } else {
-                sem_espaco
-            }
-        };
-        if !melhor.is_empty() {
-            out.insert(id.clone(), melhor);
-        }
-    }
-    out
-}
-
 /// Uma propriedade do waystone que aceita valor mínimo na busca.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PropSearch {
     pub key: &'static str,
     /// Rótulo no item copiado.
     pub label: &'static str,
-    /// Começo do termo da busca.
+    /// Começo do termo da busca, com o jogo em inglês e em português. É curto de propósito: o `.*` chega até o
+    /// número porque o jogo testa uma linha de cada vez.
     pub prefix: &'static str,
+    pub pt_prefix: &'static str,
     /// O filtro de fim de jogo do site de trade (`map_filters`, em `/api/trade2/data/filters`). `None`: o site não
     /// tem (o "Item Quantity", que as pedras-guia de hoje não têm mais).
     pub trade: Option<&'static str>,
 }
 
+impl PropSearch {
+    /// A propriedade pelo rótulo do item. O jogo de hoje escreve `Pack Size`; as cópias antigas e as traduzidas do
+    /// português trazem `Monster Pack Size`.
+    pub fn of_label(label: &str) -> Option<&'static Self> {
+        let label = if label == "Pack Size" { "Monster Pack Size" } else { label };
+        PROP_SEARCH.iter().find(|busca| busca.label == label)
+    }
+
+    fn of_key(key: &str) -> Option<&'static Self> {
+        PROP_SEARCH.iter().find(|busca| busca.key == key)
+    }
+
+    const fn prefix_in(&self, names: GameNames) -> &'static str {
+        match names {
+            GameNames::En => self.prefix,
+            GameNames::Pt => self.pt_prefix,
+        }
+    }
+}
+
 /// As propriedades que podem ter mínimo.
 pub const PROP_SEARCH: &[PropSearch] = &[
-    PropSearch { key: "rarity", label: "Item Rarity", prefix: r"em rarity: \+?", trade: Some("map_iir") },
-    PropSearch { key: "quantity", label: "Item Quantity", prefix: r"tity: \+?", trade: None },
-    PropSearch { key: "pack", label: "Monster Pack Size", prefix: r"ck size: \+?", trade: Some("map_packsize") },
+    PropSearch {
+        key: "rarity",
+        label: "Item Rarity",
+        prefix: "m rar.*",
+        pt_prefix: "raridade de itens: .*",
+        trade: Some("map_iir"),
+    },
+    PropSearch {
+        key: "quantity",
+        label: "Item Quantity",
+        prefix: "tity: .*",
+        pt_prefix: "quantidade de itens: .*",
+        trade: None,
+    },
+    PropSearch {
+        key: "pack",
+        label: "Monster Pack Size",
+        prefix: "k s.*",
+        pt_prefix: "grupos de monstros: .*",
+        trade: Some("map_packsize"),
+    },
     PropSearch {
         key: "monsterRarity",
         label: "Monster Rarity",
-        prefix: r"er rarity: \+?",
+        prefix: "r rar.*",
+        pt_prefix: "raridade de monstros: .*",
         trade: Some("map_rare_monsters"),
     },
-    PropSearch { key: "waystones", label: "Waystone Drop Chance", prefix: r"op chance: \+?", trade: Some("map_bonus") },
+    PropSearch {
+        key: "waystones",
+        label: "Waystone Drop Chance",
+        prefix: "p c.*",
+        pt_prefix: "o de pedra-guia: .*",
+        trade: Some("map_bonus"),
+    },
     PropSearch {
         key: "effectiveness",
         label: "Monster Effectiveness",
-        prefix: r"ness: \+?",
+        prefix: "r ef.*",
+        pt_prefix: "efetividade dos? monstros?: .*",
         trade: Some("map_magic_monsters"),
     },
 ];
 
-/// Expressão para inteiros maiores ou iguais a `n`, de 1 a 199, aceitando três dígitos:
-/// `45` → `(4[5-9]|[5-9]\d|\d{3})`.
-pub fn at_least_num(n: i64) -> String {
+/// O mínimo que a busca usa de verdade, e o card do waystone compara com o mesmo número: de 1 a 199 e, com a "busca
+/// mais curta" ligada, arredondado para a dezena de baixo (45 vira 40).
+pub fn effective_min(n: i64, round: bool) -> i64 {
     let n = n.clamp(1, 199);
-    let mut partes: Vec<String> = Vec::new();
-    if n < 100 {
-        let (dezena, unidade) = (n / 10, n % 10);
-        if dezena == 0 {
-            partes.push(if unidade == 1 {
-                "[1-9]".to_string()
-            } else {
-                format!("[{unidade}-9]")
-            });
-            partes.push(r"[1-9]\d".to_string());
-        } else {
-            partes.push(match unidade {
-                0 => format!(r"{dezena}\d"),
-                9 => format!("{dezena}9"),
-                _ => format!("{dezena}[{unidade}-9]"),
-            });
-            if dezena < 9 {
-                partes.push(if dezena + 1 == 9 {
-                    r"9\d".to_string()
-                } else {
-                    format!(r"[{}-9]\d", dezena + 1)
-                });
-            }
-        }
-        partes.push(r"\d{3}".to_string());
+    if round && n >= 10 {
+        n - n % 10
     } else {
-        let resto = n - 100;
-        let (dezena, unidade) = (resto / 10, resto % 10);
-        partes.push(match unidade {
-            0 => format!(r"1{dezena}\d"),
-            9 => format!("1{dezena}9"),
-            _ => format!("1{dezena}[{unidade}-9]"),
-        });
-        if dezena < 9 {
-            partes.push(if dezena + 1 == 9 {
-                r"19\d".to_string()
-            } else {
-                format!(r"1[{}-9]\d", dezena + 1)
-            });
-        }
-        partes.push(r"[2-9]\d\d".to_string());
-    }
-    if partes.len() == 1 {
-        partes.remove(0)
-    } else {
-        format!("({})", partes.join("|"))
+        n
     }
 }
 
-/// Termo de busca de uma propriedade com mínimo: `"em rarity: \+?(5\d|[6-9]\d|\d{3})%"`.
-pub fn min_term(key: &str, min: i64) -> String {
-    let Some(busca) = PROP_SEARCH.iter().find(|busca| busca.key == key) else {
-        return String::new();
-    };
-    if min <= 0 {
-        return String::new();
+/// `[a-b]`, ou só o algarismo quando os dois são o mesmo.
+fn digits(from: i64, to: i64) -> String {
+    if from == to {
+        from.to_string()
+    } else {
+        format!("[{from}-{to}]")
     }
-    format!("\"{}{}%\"", busca.prefix, at_least_num(min))
+}
+
+/// Expressão para inteiros maiores ou iguais a `n`, de 1 a 199: `25` → `(2[5-9]|[3-9].|\d..)`.
+///
+/// Feita para vir depois de um `.*` e antes do `%`: o primeiro caractere é sempre um algarismo, para o `+` do item
+/// (`+25%`) não passar por um.
+pub fn at_least_num(n: i64, round: bool) -> String {
+    let n = effective_min(n, round);
+    if n < 10 {
+        return format!(r"({}|\d..?)", digits(n, 9));
+    }
+    let (dezena, unidade) = ((n % 100) / 10, n % 10);
+    if n < 100 {
+        let mut partes = vec![if unidade == 0 {
+            format!("{}.", digits(dezena, 9))
+        } else {
+            format!("{dezena}{}", digits(unidade, 9))
+        }];
+        if unidade != 0 && dezena < 9 {
+            partes.push(format!("{}.", digits(dezena + 1, 9)));
+        }
+        partes.push(r"\d..".to_owned());
+        return format!("({})", partes.join("|"));
+    }
+    if n == 100 {
+        return "[1-9]..".to_owned();
+    }
+    let cabeca = if unidade == 0 {
+        format!("1{}.", digits(dezena, 9))
+    } else if dezena < 9 {
+        format!("1({dezena}{}|{}.)", digits(unidade, 9), digits(dezena + 1, 9))
+    } else {
+        format!("19{}", digits(unidade, 9))
+    };
+    format!("({cabeca}|[2-9]..)")
+}
+
+/// O trecho de busca de uma propriedade com valor a partir de `min`: `m rar.*(5[3-9]|[6-9].|\d..)%`. Sem mínimo,
+/// qualquer valor positivo serve; com `round`, o mínimo desce para a dezena.
+pub fn prop_term(busca: &PropSearch, min: i64, round: bool, names: GameNames) -> String {
+    format!("{}{}%", busca.prefix_in(names), at_least_num(min.max(1), round))
 }
 
 /// Como combinar os modificadores desejados.
@@ -699,8 +633,6 @@ pub struct MapSearchInput {
     /// Ids desejados, do mais interessante para o menos.
     pub want: Vec<String>,
     pub find_mode: FindMode,
-    /// Mínimo de cada propriedade.
-    pub mins: HashMap<String, i64>,
     pub use_avoid: bool,
     pub use_find: bool,
 }
@@ -716,43 +648,83 @@ pub struct MapSearch {
     pub no_token: Vec<String>,
     /// Ids que não couberam no limite do campo.
     pub cut: Vec<String>,
-    pub mins_used: Vec<String>,
+}
+
+/// Junta as opções do "pelo menos um". Mínimos com o mesmo número dividem o número:
+/// `m rar.*N%|r ef.*N%` vira `(m rar|r ef).*N%`.
+fn join_any(parts: &[String]) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let mut por_numero: Vec<(&str, Vec<&str>)> = Vec::new();
+    for parte in parts {
+        match parte.split_once(".*") {
+            Some((cabeca, numero))
+                if !cabeca.is_empty() && !cabeca.contains(['|', '(', ')']) && numero.len() > 1 && numero.ends_with('%') =>
+            {
+                match por_numero.iter_mut().find(|(igual, _)| *igual == numero) {
+                    Some((_, cabecas)) => cabecas.push(cabeca),
+                    None => por_numero.push((numero, vec![cabeca])),
+                }
+            }
+            _ => out.push(parte.clone()),
+        }
+    }
+    for (numero, cabecas) in por_numero {
+        out.push(match cabecas[..] {
+            [uma] => format!("{uma}.*{numero}"),
+            _ => format!("({}).*{numero}", cabecas.join("|")),
+        });
+    }
+    out.join("|")
 }
 
 /// Monta a busca de waystones.
-pub fn build_map_search(
-    input: &MapSearchInput,
-    tokens: &HashMap<String, String>,
-) -> MapSearch {
+///
+/// **O que o jogador procura reserva o seu espaço**, e só então entra o que ele evita, até onde couber: numa lista
+/// longa de evitar, quem fica de fora são os mais leves (a lista vem do mais perigoso para o menos), e não tudo o que
+/// ele procura. As propriedades com mínimo chegam aqui como trechos, pelos `tokens` ([`search_tokens`]).
+pub fn build_map_search(input: &MapSearchInput, tokens: &HashMap<String, String>) -> MapSearch {
     let mut res = MapSearch::default();
     let mut terms: Vec<String> = Vec::new();
+    // O campo do jogo conta como o `search_len`.
     let tamanho = |terms: &[String], extra: &[String]| -> usize {
-        terms
-            .iter()
-            .chain(extra)
-            .filter(|termo| !termo.is_empty())
-            .cloned()
-            .collect::<Vec<_>>()
-            .join(" ")
-            .len()
+        let juntos: Vec<&str> =
+            terms.iter().chain(extra).map(String::as_str).filter(|termo| !termo.is_empty()).collect();
+        crate::regex_tools::saved::search_len(&juntos.join(" "))
     };
 
-    // Mínimos primeiro: são curtos e o jogador escolheu um a um.
-    if input.use_find {
-        for busca in PROP_SEARCH {
-            let termo = min_term(busca.key, input.mins.get(busca.key).copied().unwrap_or(0));
-            if termo.is_empty() {
-                continue;
-            }
-            if tamanho(&terms, std::slice::from_ref(&termo)) > SEARCH_LIMIT {
-                continue;
-            }
-            terms.push(termo);
-            res.mins_used.push(busca.key.to_string());
+
+    // Encontrar: `a|b` (pelo menos um) ou `"a" "b"` (todos).
+    let termos_de = |partes: &[String]| -> Vec<String> {
+        if input.find_mode == FindMode::All {
+            partes.iter().map(|parte| format!("\"{parte}\"")).collect()
+        } else if partes.is_empty() {
+            Vec::new()
+        } else {
+            vec![format!("\"{}\"", join_any(partes))]
         }
+    };
+    let mut procurar: Vec<String> = Vec::new();
+    let (mut sem_trecho, mut cortados) = (Vec::new(), Vec::new());
+    if input.use_find {
+        let mut partes: Vec<String> = Vec::new();
+        for id in &input.want {
+            let Some(trecho) = tokens.get(id) else {
+                sem_trecho.push(id.clone());
+                continue;
+            };
+            let mut tentativa = partes.clone();
+            tentativa.push(trecho.clone());
+            if tamanho(&terms, &termos_de(&tentativa)) > SEARCH_LIMIT {
+                cortados.push(id.clone());
+                continue;
+            }
+            partes.push(trecho.clone());
+            res.want_used.push(id.clone());
+        }
+        procurar = termos_de(&partes);
     }
 
-    // Evitar: um termo só, `!a|b|c`.
+    // Evitar: um termo só, `!a|b|c`, no espaço que sobrou.
     if input.use_avoid {
         let mut partes: Vec<String> = Vec::new();
         for id in &input.avoid {
@@ -762,8 +734,9 @@ pub fn build_map_search(
             };
             let mut tentativa = partes.clone();
             tentativa.push(trecho.clone());
-            let proximo = format!("\"!{}\"", tentativa.join("|"));
-            if tamanho(&terms, &[proximo]) > SEARCH_LIMIT {
+            let mut extra = vec![format!("\"!{}\"", tentativa.join("|"))];
+            extra.extend(procurar.iter().cloned());
+            if tamanho(&terms, &extra) > SEARCH_LIMIT {
                 res.cut.push(id.clone());
                 continue;
             }
@@ -774,40 +747,10 @@ pub fn build_map_search(
             terms.push(format!("\"!{}\"", partes.join("|")));
         }
     }
-
-    // Encontrar: `a|b` (pelo menos um) ou `"a" "b"` (todos).
-    if input.use_find {
-        let mut partes: Vec<String> = Vec::new();
-        for id in &input.want {
-            let Some(trecho) = tokens.get(id) else {
-                res.no_token.push(id.clone());
-                continue;
-            };
-            let mut tentativa = partes.clone();
-            tentativa.push(trecho.clone());
-            let extra: Vec<String> = if input.find_mode == FindMode::All {
-                tentativa
-                    .iter()
-                    .map(|parte| format!("\"{parte}\""))
-                    .collect()
-            } else {
-                vec![format!("\"{}\"", tentativa.join("|"))]
-            };
-            if tamanho(&terms, &extra) > SEARCH_LIMIT {
-                res.cut.push(id.clone());
-                continue;
-            }
-            partes.push(trecho.clone());
-            res.want_used.push(id.clone());
-        }
-        if !partes.is_empty() {
-            if input.find_mode == FindMode::All {
-                terms.extend(partes.iter().map(|parte| format!("\"{parte}\"")));
-            } else {
-                terms.push(format!("\"{}\"", partes.join("|")));
-            }
-        }
-    }
+    terms.extend(procurar);
+    // Na lista de avisos, o que se evita vem antes: é o que mais importa não perder de vista.
+    res.no_token.extend(sem_trecho);
+    res.cut.extend(cortados);
 
     res.text = terms.join(" ");
     res
@@ -815,26 +758,129 @@ pub fn build_map_search(
 
 /// Os trechos de busca mais as propriedades com estrela, que viram "valor maior ou igual ao mínimo".
 ///
-/// Sem mínimo, qualquer valor positivo serve.
+/// Sem mínimo, qualquer valor positivo serve. `base` tem de ser a do mesmo idioma (`names`).
 pub fn search_tokens(
     base: &HashMap<String, String>,
     cfg: &config::MapInfo,
+    names: GameNames,
 ) -> HashMap<String, String> {
     let mut tokens = base.clone();
     for (id, chave) in PROP_MODS {
-        let Some(busca) = PROP_SEARCH.iter().find(|busca| busca.key == *chave) else {
+        let Some(busca) = PropSearch::of_key(chave) else {
             continue;
         };
-        let minimo = cfg.mins.get(*chave).copied().unwrap_or(0).max(1);
-        tokens.insert(
-            (*id).to_string(),
-            format!("{}{}%", busca.prefix, at_least_num(minimo)),
-        );
+        let minimo = cfg.mins.get(*chave).copied().unwrap_or(0);
+        tokens.insert((*id).to_string(), prop_term(busca, minimo, cfg.round_mins, names));
     }
     tokens
 }
 
-/// As opções da busca de waystones: dois critérios independentes.
+/// Sim, não ou tanto faz: os filtros do site de trade que só têm esses três estados.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Flag {
+    #[default]
+    Any,
+    Yes,
+    No,
+}
+
+lenient_enum!(Flag, [("any", Flag::Any), ("yes", Flag::Yes), ("no", Flag::No)]);
+
+impl Flag {
+    pub const ALL: [Self; 3] = [Self::Any, Self::Yes, Self::No];
+
+    /// A opção do filtro no site. `None`: tanto faz, o filtro não vai.
+    const fn option(self) -> Option<&'static str> {
+        match self {
+            Self::Any => None,
+            Self::Yes => Some("true"),
+            Self::No => Some("false"),
+        }
+    }
+}
+
+
+/// O menor e o maior tier de pedra-guia.
+pub const TIER_MIN: i64 = 1;
+pub const TIER_MAX: i64 = 16;
+
+/// "Players in Area are #% Delirious": o encantamento que a Destilação deixa na pedra-guia (`/api/trade2/data/stats`,
+/// grupo `enchant`, conferido em 28/12/2026).
+pub const DELIRIOUS_STAT: &str = "enchant.stat_1715784068";
+
+/// Os filtros que só a busca do site de trade tem: a regex do baú não sabe de tier, raridade nem preço.
+///
+/// Conferidos em `/api/trade2/data/filters` em 28/12/2026: `map_tier`, `rarity`, `corrupted`, `sanctified` e `price`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SiteFilters {
+    pub tier_min: i64,
+    pub tier_max: i64,
+    pub rarity: SiteRarity,
+    pub corrupted: Flag,
+    pub delirious: Flag,
+    pub sanctified: Flag,
+    /// Zero: sem limite.
+    pub price_min: i64,
+    pub price_max: i64,
+    pub coin: PriceUnit,
+}
+
+impl Default for SiteFilters {
+    fn default() -> Self {
+        Self {
+            tier_min: TIER_MIN,
+            tier_max: TIER_MAX,
+            rarity: SiteRarity::Any,
+            corrupted: Flag::Any,
+            delirious: Flag::Any,
+            sanctified: Flag::Any,
+            price_min: 0,
+            price_max: 0,
+            coin: PriceUnit::Exalted,
+        }
+    }
+}
+
+impl SiteFilters {
+    /// Valor estranho no arquivo cai no mais próximo que faz sentido; o tier mínimo nunca passa do máximo. O preço
+    /// fica como foi digitado (quem escreve "50" passa pelo "5"): o máximo menor que o mínimo só não vai ao site
+    /// ([`Self::price_cap`]).
+    pub fn sane(self) -> Self {
+        let tier_min = self.tier_min.clamp(TIER_MIN, TIER_MAX);
+        Self {
+            tier_min,
+            tier_max: self.tier_max.clamp(tier_min, TIER_MAX),
+            price_min: self.price_min.clamp(0, MAX_PRICE),
+            price_max: self.price_max.clamp(0, MAX_PRICE),
+            ..self
+        }
+    }
+
+    /// O preço máximo que vai ao site: zero quando não há, ou quando ele é menor que o mínimo.
+    pub fn price_cap(self) -> i64 {
+        if self.price_max >= self.price_min { self.price_max } else { 0 }
+    }
+
+    /// Algum filtro ligado? A moeda sozinha não conta: sem preço, ela não vai ao site.
+    pub fn any(self) -> bool {
+        self != Self { coin: self.coin, ..Self::default() }
+    }
+
+    /// Quantos filtros estão ligados, para a tela resumir.
+    pub fn count(self) -> usize {
+        usize::from(self.tier_min > TIER_MIN || self.tier_max < TIER_MAX)
+            + usize::from(self.rarity != SiteRarity::Any)
+            + [self.corrupted, self.delirious, self.sanctified].iter().filter(|flag| **flag != Flag::Any).count()
+            + usize::from(self.price_min > 0 || self.price_max > 0)
+    }
+}
+
+/// O maior preço que o campo aceita.
+pub const MAX_PRICE: i64 = 99_999;
+
+/// As opções da busca de waystones: dois critérios independentes, e os filtros que só o site tem.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SearchOptions {
@@ -846,44 +892,49 @@ pub struct SearchOptions {
     pub min_stars: i64,
     /// Todos os procurados, e não pelo menos um.
     pub all: bool,
+    pub site: SiteFilters,
 }
 
 impl Default for SearchOptions {
     fn default() -> Self {
-        Self { avoid: true, avoid_skulls: 3, find: true, min_stars: 1, all: false }
+        Self { avoid: true, avoid_skulls: 3, find: true, min_stars: 1, all: false, site: SiteFilters::default() }
     }
 }
 
 impl SearchOptions {
     /// Valor estranho no arquivo cai no mais próximo que a tela sabe mostrar.
     pub fn sane(self) -> Self {
-        Self { avoid_skulls: self.avoid_skulls.clamp(1, 3), min_stars: self.min_stars.clamp(1, 3), ..self }
+        Self {
+            avoid_skulls: self.avoid_skulls.clamp(1, 3),
+            min_stars: self.min_stars.clamp(1, 3),
+            site: self.site.sane(),
+            ..self
+        }
     }
 }
 
 /// Monta a busca a partir das notas e do interesse do jogador.
 ///
-/// `base` são os trechos de [`build_map_tokens`], que não mudam: quem chama os guarda
-/// ([`crate::GameData::map_tokens`]). Mods de versões antigas ficam de fora: economizam os 250 caracteres.
-pub fn search_by(
-    defs: &[MapModDef],
-    base: &HashMap<String, String>,
-    cfg: &config::MapInfo,
-    options: SearchOptions,
-) -> MapSearch {
+/// Sai no idioma `names`, com os trechos que os dados guardam para ele ([`crate::GameData::map_tokens`]). Mods de
+/// versões antigas ficam de fora: economizam os 250 caracteres.
+pub fn search_by(data: &GameData, cfg: &config::MapInfo, options: SearchOptions, names: GameNames) -> MapSearch {
     let SearchOptions { avoid, find, all, .. } = options;
-    let (a_evitar, desejados) = chosen(defs, cfg, options);
+    let (a_evitar, desejados) = chosen(&data.map_mods, cfg, options);
     build_map_search(
         &MapSearchInput {
             avoid: a_evitar.into_iter().map(|def| def.id.clone()).collect(),
             want: desejados.into_iter().map(|def| def.id.clone()).collect(),
             find_mode: if all { FindMode::All } else { FindMode::Any },
-            mins: HashMap::new(),
             use_avoid: avoid,
             use_find: find,
         },
-        &search_tokens(base, cfg),
+        &search_tokens(data.map_tokens(names), cfg, names),
     )
+}
+
+/// A busca do baú no idioma em que o jogo está: o atalho de [`search_by`] para quem tem os dados à mão.
+pub fn search_for(view: GameView<'_>, cfg: &config::MapInfo, options: SearchOptions) -> MapSearch {
+    search_by(view.data, cfg, options, view.names)
 }
 
 /// O que entra na busca, nas duas formas (a regex e a do site de trade): os modificadores a evitar, do mais perigoso
@@ -923,6 +974,11 @@ fn chosen<'d>(
 /// linhas (031, 039) leva o filtro da primeira: as duas vêm sempre juntas. O 057 ("less Cooldown Recovery Rate") é o
 /// "more Cooldown Recovery Rate" do site, com valor negativo. Em 06/12/2026, na Runes of Aldur (0.5), cada um destes
 /// apareceu com o mesmo id e o mesmo texto nos anúncios de pedras-guia (os `hash` dos `explicitMods`).
+///
+/// Os abissais (`301` a `317`) ficam no grupo `desecrated`, casados pelo texto em 28/12/2026. Também levam o filtro da
+/// primeira linha, que nenhum outro modificador tem (a última do `304` é a do `302`, e por isso não serve). O `310`
+/// ("always have Rewards") é o "twice as likely to have Rewards" do site, e o `314` ("less Movement and Skill Speed"),
+/// o "more" com valor negativo.
 pub const TRADE_STATS: &[(&str, &str)] = &[
     ("026", "explicit.stat_92381065"),
     ("027", "explicit.stat_211727"),
@@ -956,6 +1012,23 @@ pub const TRADE_STATS: &[(&str, &str)] = &[
     ("057", "explicit.stat_941368244"),
     ("058", "explicit.stat_337935900"),
     ("059", "explicit.stat_3796523155"),
+    ("301", "desecrated.stat_2975078312"),
+    ("302", "desecrated.stat_3490187949"),
+    ("303", "desecrated.stat_944630113"),
+    ("304", "desecrated.stat_243380454"),
+    ("305", "desecrated.stat_2399592398"),
+    ("306", "desecrated.stat_1827854662"),
+    ("307", "desecrated.stat_4157613372"),
+    ("308", "desecrated.stat_2278777540"),
+    ("309", "desecrated.stat_360553763"),
+    ("310", "desecrated.stat_4256531808"),
+    ("311", "desecrated.stat_1168851547"),
+    ("312", "desecrated.stat_1266185101"),
+    ("313", "desecrated.stat_2408625104"),
+    ("314", "desecrated.stat_4274247770"),
+    ("315", "desecrated.stat_1751584857"),
+    ("316", "desecrated.stat_436406826"),
+    ("317", "desecrated.stat_3190283174"),
 ];
 
 /// A categoria das pedras-guia no site (`type_filters` → `category`).
@@ -969,7 +1042,7 @@ pub fn trade_stat(id: &str) -> Option<&'static str> {
 /// O filtro de fim de jogo de uma propriedade da pedra-guia (`p-rarity` → `map_iir`), e a chave dela nos mínimos.
 fn prop_trade(id: &str) -> Option<(&'static str, &'static str)> {
     let (_, key) = PROP_MODS.iter().find(|(prop_id, _)| *prop_id == id)?;
-    let busca = PROP_SEARCH.iter().find(|busca| busca.key == *key)?;
+    let busca = PropSearch::of_key(key)?;
     Some((busca.key, busca.trade?))
 }
 
@@ -1001,12 +1074,14 @@ pub struct MapTrade {
     pub left_out: Vec<String>,
     /// Todos os procurados, e não pelo menos um.
     pub all: bool,
+    /// Os filtros que só o site tem.
+    pub site: SiteFilters,
 }
 
 impl MapTrade {
     /// Nada para buscar: sem isso, o site devolveria todas as pedras-guia.
     pub fn is_empty(&self) -> bool {
-        self.avoided.is_empty() && self.wanted.is_empty() && self.mins.is_empty()
+        self.avoided.is_empty() && self.wanted.is_empty() && self.mins.is_empty() && !self.site.any()
     }
 }
 
@@ -1019,7 +1094,7 @@ pub fn trade_search_by(
     listing: config::Listing,
 ) -> MapTrade {
     let (a_evitar, desejados) = chosen(defs, cfg, options);
-    let mut out = MapTrade { all: options.all, ..MapTrade::default() };
+    let mut out = MapTrade { all: options.all, site: options.site.sane(), ..MapTrade::default() };
     if options.avoid {
         for def in a_evitar {
             let lista = if trade_stat(&def.id).is_some() { &mut out.avoided } else { &mut out.left_out };
@@ -1031,7 +1106,8 @@ pub fn trade_search_by(
             if def.prop.is_some() {
                 match prop_trade(&def.id) {
                     Some((key, _)) => {
-                        let minimo = cfg.mins.get(key).copied().unwrap_or(0).max(1);
+                        // O mesmo mínimo da regex: com a busca mais curta, arredondado para baixo.
+                        let minimo = effective_min(cfg.mins.get(key).copied().unwrap_or(0), cfg.round_mins);
                         out.mins.push((def.id.clone(), minimo));
                     }
                     None => out.left_out.push(def.id.clone()),
@@ -1060,26 +1136,74 @@ pub fn trade_search_by(
 fn trade_query(trade: &MapTrade, listing: config::Listing) -> serde_json::Value {
     use serde_json::{json, Map, Value};
     let filtro = |id: &String| json!({ "id": trade_stat(id), "disabled": false });
+    let delirio = || json!({ "id": DELIRIOUS_STAT, "disabled": false });
+    let site = trade.site;
     let procurados: Vec<Value> = trade.wanted.iter().map(filtro).collect();
-    let mut stats = vec![json!({ "type": "and", "filters": if trade.all { procurados.clone() } else { Vec::new() } })];
-    if !trade.avoided.is_empty() {
-        stats.push(json!({ "type": "not", "filters": trade.avoided.iter().map(filtro).collect::<Vec<_>>() }));
+    let mut exigidos = if trade.all { procurados.clone() } else { Vec::new() };
+    if site.delirious == Flag::Yes {
+        exigidos.push(delirio());
+    }
+    let mut stats = vec![json!({ "type": "and", "filters": exigidos })];
+    let mut proibidos: Vec<Value> = trade.avoided.iter().map(filtro).collect();
+    if site.delirious == Flag::No {
+        proibidos.push(delirio());
+    }
+    if !proibidos.is_empty() {
+        stats.push(json!({ "type": "not", "filters": proibidos }));
     }
     if !trade.all && !procurados.is_empty() {
         stats.push(json!({ "type": "count", "value": { "min": 1 }, "filters": procurados }));
     }
+
     let mut filters = Map::new();
-    filters.insert("type_filters".into(), json!({ "filters": { "category": { "option": TRADE_CATEGORY } } }));
-    if !trade.mins.is_empty() {
-        let minimos: Map<String, Value> = trade
-            .mins
-            .iter()
-            .filter_map(|(id, minimo)| prop_trade(id).map(|(_, chave)| (chave.to_owned(), json!({ "min": minimo }))))
-            .collect();
+    let mut tipo = Map::new();
+    tipo.insert("category".into(), json!({ "option": TRADE_CATEGORY }));
+    if let Some(raridade) = site.rarity.option() {
+        tipo.insert("rarity".into(), json!({ "option": raridade }));
+    }
+    filters.insert("type_filters".into(), json!({ "filters": tipo }));
+
+    let mut do_mapa: Map<String, Value> = trade
+        .mins
+        .iter()
+        .filter_map(|(id, minimo)| prop_trade(id).map(|(_, chave)| (chave.to_owned(), json!({ "min": minimo }))))
+        .collect();
+    let mut tier = Map::new();
+    if site.tier_min > TIER_MIN {
+        tier.insert("min".into(), json!(site.tier_min));
+    }
+    if site.tier_max < TIER_MAX {
+        tier.insert("max".into(), json!(site.tier_max));
+    }
+    if !tier.is_empty() {
+        do_mapa.insert("map_tier".into(), Value::Object(tier));
+    }
+    if !do_mapa.is_empty() {
         // O site aplica os mínimos mesmo sem o `disabled`, mas a página desenha o grupo desligado, e uma nova busca
         // feita lá os perderia (conferido em 04/12/2026).
-        filters.insert("map_filters".into(), json!({ "disabled": false, "filters": minimos }));
+        filters.insert("map_filters".into(), json!({ "disabled": false, "filters": do_mapa }));
     }
+
+    let outros: Map<String, Value> = [("corrupted", site.corrupted), ("sanctified", site.sanctified)]
+        .into_iter()
+        .filter_map(|(chave, estado)| estado.option().map(|opcao| (chave.to_owned(), json!({ "option": opcao }))))
+        .collect();
+    if !outros.is_empty() {
+        filters.insert("misc_filters".into(), json!({ "disabled": false, "filters": outros }));
+    }
+
+    if site.price_min > 0 || site.price_cap() > 0 {
+        let mut preco = Map::new();
+        preco.insert("option".into(), json!(site.coin.option()));
+        if site.price_min > 0 {
+            preco.insert("min".into(), json!(site.price_min));
+        }
+        if site.price_cap() > 0 {
+            preco.insert("max".into(), json!(site.price_cap()));
+        }
+        filters.insert("trade_filters".into(), json!({ "disabled": false, "filters": { "price": preco } }));
+    }
+
     json!({
         "query": { "status": { "option": listing.option() }, "stats": stats, "filters": filters },
         "sort": { "price": "asc" },
@@ -1101,7 +1225,8 @@ pub struct FarmPreset {
 pub const FARM_PRESETS: &[FarmPreset] = &[
     FarmPreset {
         id: "currency",
-        interest: &[("p-quantity", 3), ("p-rarity", 2), ("p-monsterRarity", 2)],
+        // Até 28/12/2026 levava a "Item Quantity" com três estrelas, que as pedras-guia de hoje não têm mais.
+        interest: &[("p-rarity", 3), ("p-monsterRarity", 2), ("p-pack", 2)],
         mins: &[],
     },
     FarmPreset {
@@ -1122,12 +1247,14 @@ pub const FARM_PRESETS: &[FarmPreset] = &[
     },
 ];
 
-/// Qual modelo o perfil de farm atual segue, ou `custom` se foi mexido.
+/// Qual modelo o perfil de farm atual segue, ou `custom` se foi mexido. Estrela em propriedade antiga (a "Item
+/// Quantity" que o perfil de fábrica traz) não conta: ela não entra em busca nenhuma.
 pub fn farm_preset_id(cfg: &config::MapInfo) -> &'static str {
+    let antiga = |id: &str| PROP_MODS.iter().any(|(prop, chave)| *prop == id && LEGACY_PROPS.contains(chave));
     let marcados: Vec<(&str, i64)> = cfg
         .interest
         .iter()
-        .filter(|(_, estrelas)| **estrelas > 0)
+        .filter(|(id, estrelas)| **estrelas > 0 && !antiga(id))
         .map(|(id, estrelas)| (id.as_str(), *estrelas))
         .collect();
     for modelo in FARM_PRESETS {
@@ -1359,7 +1486,7 @@ mod testes {
     use super::*;
 
     fn opcoes(avoid: bool, avoid_skulls: i64, find: bool, min_stars: i64, all: bool) -> SearchOptions {
-        SearchOptions { avoid, avoid_skulls, find, min_stars, all }
+        SearchOptions { avoid, avoid_skulls, find, min_stars, all, site: SiteFilters::default() }
     }
     use crate::data::{GameData, UiLang};
     use crate::item::parse_item;
@@ -1386,8 +1513,10 @@ Players are periodically Cursed with Temporal Chains
 { Suffix Modifier \"of Nothing\" (Tier: 1) }
 Algo que o app não conhece de 7%";
 
-    fn dados() -> GameData {
-        GameData::load().expect("dados embutidos")
+    /// Lidos uma vez para todos os testes: os trechos de busca ficam guardados neles.
+    fn dados() -> &'static GameData {
+        static DADOS: LazyLock<GameData> = LazyLock::new(|| GameData::load().expect("dados embutidos"));
+        &DADOS
     }
 
     fn sem_nota(_id: &str) -> i64 {
@@ -1676,104 +1805,124 @@ Players are periodically Cursed with Temporal Chains";
         assert_eq!(dano.interest, 2);
     }
 
-    // ── trechos de busca ──
-
-    /// Quase todo modificador atual ganha um trecho. Os que não ganham são os que têm o texto
-    /// inteiro contido no de outro modificador — procurar por eles acertaria o outro também.
-    ///
-    /// Hoje é um: o `031` (crítico dos monstros) tem duas linhas cujo texto comum já aparece no `058`. Até 06/12/2026
-    /// eram dois: o `013` ("Rare Monsters have # additional Modifier"), que cabe dentro do `205` e do `206`, saiu dos
-    /// atuais. Se o `map-mods.json` for gerado de novo e esta lista mudar, vale conferir a busca.
-    #[test]
-    fn quase_todo_mod_atual_ganha_um_trecho_de_busca() {
-        let dados = dados();
-        let tokens = build_map_tokens(&dados.map_mods);
-        let atuais: Vec<&MapModDef> = dados
-            .map_mods
-            .iter()
-            .filter(|def| def.id != "000" && !def.legacy && def.prop.is_none())
-            .collect();
-        assert!(atuais.len() > 30, "são {} mods atuais", atuais.len());
-        let sem_trecho: Vec<&str> = atuais
-            .iter()
-            .filter(|def| !tokens.contains_key(&def.id))
-            .map(|def| def.id.as_str())
-            .collect();
-        assert_eq!(sem_trecho, vec!["031"]);
-    }
-
-    /// Modificador sem trecho não entra na busca, e o app avisa quais foram.
-    #[test]
-    fn mod_sem_trecho_e_avisado_na_busca_de_verdade() {
-        let dados = dados();
-        let mut cfg = config::MapInfo::default();
-        // Marca o 031, que não tem trecho único.
-        cfg.interest.insert("031".into(), 3);
-        let busca = search_by(&dados.map_mods, dados.map_tokens(), &cfg, opcoes(false, 3, true, 3, false));
-        assert!(busca.no_token.contains(&"031".to_string()));
-    }
-
-    /// O trecho de um mod não pode aparecer no texto de outro, senão a busca acerta o errado.
-    #[test]
-    fn o_trecho_de_busca_e_unico() {
-        let dados = dados();
-        let tokens = build_map_tokens(&dados.map_mods);
-        for (id, trecho) in &tokens {
-            for def in &dados.map_mods {
-                if def.id == *id {
-                    continue;
-                }
-                for padrao in &def.patterns {
-                    for parte in padrao {
-                        let texto = parte.to_lowercase().replace('#', " ");
-                        assert!(
-                            !texto.contains(trecho.as_str()),
-                            "o trecho {trecho:?} do mod {id} aparece no mod {}",
-                            def.id
-                        );
-                    }
-                }
-            }
-        }
-    }
+    // ── os mínimos das propriedades ──
 
     #[test]
-    fn maior_ou_igual_a_com_tres_digitos() {
-        assert_eq!(at_least_num(0), r"([1-9]|[1-9]\d|\d{3})", "o mínimo é 1");
-        assert_eq!(at_least_num(1), r"([1-9]|[1-9]\d|\d{3})");
-        assert_eq!(at_least_num(45), r"(4[5-9]|[5-9]\d|\d{3})");
-        assert_eq!(at_least_num(50), r"(5\d|[6-9]\d|\d{3})");
-        assert_eq!(at_least_num(99), r"(99|\d{3})");
-        assert_eq!(at_least_num(100), r"(10\d|1[1-9]\d|[2-9]\d\d)");
-        assert_eq!(at_least_num(145), r"(14[5-9]|1[5-9]\d|[2-9]\d\d)");
+    fn maior_ou_igual_a_sai_curto() {
+        assert_eq!(at_least_num(0, false), r"([1-9]|\d..?)", "o mínimo é 1");
+        assert_eq!(at_least_num(1, false), r"([1-9]|\d..?)");
+        assert_eq!(at_least_num(7, false), r"([7-9]|\d..?)");
+        assert_eq!(at_least_num(9, false), r"(9|\d..?)");
+        assert_eq!(at_least_num(25, false), r"(2[5-9]|[3-9].|\d..)");
+        assert_eq!(at_least_num(50, false), r"([5-9].|\d..)");
+        assert_eq!(at_least_num(95, false), r"(9[5-9]|\d..)");
+        assert_eq!(at_least_num(99, false), r"(99|\d..)");
+        assert_eq!(at_least_num(100, false), "[1-9]..");
+        assert_eq!(at_least_num(145, false), r"(1(4[5-9]|[5-9].)|[2-9]..)");
+        assert_eq!(at_least_num(150, false), r"(1[5-9].|[2-9]..)");
+        assert_eq!(at_least_num(195, false), r"(19[5-9]|[2-9]..)");
         // Passa de 199 e é limitado a 199, que vira um padrão exato.
-        assert_eq!(at_least_num(500), r"(199|[2-9]\d\d)");
+        assert_eq!(at_least_num(500, false), r"(199|[2-9]..)");
+        // A busca mais curta arredonda para a dezena de baixo; abaixo de 10 não há o que arredondar.
+        assert_eq!(at_least_num(45, true), at_least_num(40, false));
+        assert_eq!(at_least_num(145, true), at_least_num(140, false));
+        assert_eq!(at_least_num(7, true), at_least_num(7, false));
+        assert_eq!(effective_min(45, true), 40);
+        assert_eq!(effective_min(45, false), 45);
+        assert_eq!(effective_min(0, true), 1);
+        assert_eq!(effective_min(500, true), 190);
     }
 
+    /// A expressão vai depois do `.*` do prefixo e antes do `%`, numa linha como a do item (`Item Rarity: +45%
+    /// (augmented)`): casa de `n` para cima, e o `+` nunca passa por algarismo.
     #[test]
-    fn as_faixas_de_tres_digitos_casam_o_que_deviam() {
-        for minimo in [1i64, 5, 45, 50, 99, 100, 145, 199] {
-            let padrao = at_least_num(minimo);
-            let expressao =
-                regex::Regex::new(&format!("^(?:{padrao})$")).expect("padrão válido");
-            for numero in 1..=999i64 {
-                assert_eq!(
-                    expressao.is_match(&numero.to_string()),
-                    numero >= minimo,
-                    "mínimo {minimo} com {numero} (padrão {padrao})"
-                );
+    fn o_minimo_casa_do_numero_para_cima_e_so() {
+        for arredondar in [false, true] {
+            for minimo in 1..=199i64 {
+                let padrao = at_least_num(minimo, arredondar);
+                let expressao = regex::Regex::new(&format!("m rar.*{padrao}%")).expect("padrão válido");
+                let de_verdade = effective_min(minimo, arredondar);
+                for valor in (1..=220i64).chain([250, 300, 999]) {
+                    let linha = format!("item rarity: +{valor}% (augmented)");
+                    assert_eq!(
+                        expressao.is_match(&linha),
+                        valor >= de_verdade,
+                        "mínimo {minimo} (arredondar: {arredondar}) com {valor}: {padrao}"
+                    );
+                }
             }
         }
     }
 
     #[test]
-    fn o_termo_do_minimo_sai_pronto() {
-        assert_eq!(
-            min_term("rarity", 50),
-            r#""em rarity: \+?(5\d|[6-9]\d|\d{3})%""#
-        );
-        assert_eq!(min_term("rarity", 0), "", "sem mínimo, sem termo");
-        assert_eq!(min_term("naoexiste", 50), "");
+    fn o_trecho_da_propriedade_com_minimo_sai_pronto() {
+        let raridade = PropSearch::of_key("rarity").expect("a propriedade existe");
+        assert_eq!(prop_term(raridade, 53, false, GameNames::En), r"m rar.*(5[3-9]|[6-9].|\d..)%");
+        assert_eq!(prop_term(raridade, 53, false, GameNames::Pt), r"raridade de itens: .*(5[3-9]|[6-9].|\d..)%");
+        assert_eq!(prop_term(raridade, 53, true, GameNames::En), r"m rar.*([5-9].|\d..)%", "arredondado: de 50 para cima");
+        let qualquer = prop_term(raridade, 1, false, GameNames::En);
+        assert_eq!(prop_term(raridade, 0, false, GameNames::En), qualquer, "sem mínimo: qualquer valor positivo");
+        assert!(PropSearch::of_key("naoexiste").is_none());
+    }
+
+    /// Cada prefixo acerta só a linha da sua propriedade, nos dois idiomas e nas duas formas do "Pack Size".
+    #[test]
+    fn o_prefixo_de_cada_propriedade_so_acerta_a_linha_dela() {
+        let en = [
+            ("rarity", "Item Rarity: +16% (augmented)"),
+            ("quantity", "Item Quantity: +16% (augmented)"),
+            ("pack", "Pack Size: +16% (augmented)"),
+            ("pack", "Monster Pack Size: +16% (augmented)"),
+            ("monsterRarity", "Monster Rarity: +16% (augmented)"),
+            ("waystones", "Waystone Drop Chance: +16% (augmented)"),
+            ("effectiveness", "Monster Effectiveness: +16% (augmented)"),
+        ];
+        let pt = [
+            ("rarity", "Raridade de Itens: +16% (augmented)"),
+            ("quantity", "Quantidade de Itens: +16% (augmented)"),
+            ("pack", "Tamanho de Grupos de Monstros: +16% (augmented)"),
+            ("monsterRarity", "Raridade de Monstros: +16% (augmented)"),
+            ("waystones", "Chance de obtenção de Pedra-guia: +16% (augmented)"),
+            ("effectiveness", "Efetividade do Monstro: +16% (augmented)"),
+            ("effectiveness", "Efetividade dos Monstros: +16% (augmented)"),
+        ];
+        for (names, linhas) in [(GameNames::En, &en), (GameNames::Pt, &pt)] {
+            for busca in PROP_SEARCH {
+                let termo = prop_term(busca, 10, false, names);
+                let expressao = regex::Regex::new(&termo).expect("padrão válido");
+                for (chave, linha) in linhas {
+                    assert_eq!(
+                        expressao.is_match(&linha.to_lowercase()),
+                        *chave == busca.key,
+                        "{termo} com {linha}"
+                    );
+                }
+            }
+        }
+        // E o rótulo do item acha a propriedade nas duas formas.
+        assert_eq!(PropSearch::of_label("Pack Size").map(|busca| busca.key), Some("pack"));
+        assert_eq!(PropSearch::of_label("Monster Pack Size").map(|busca| busca.key), Some("pack"));
+        assert!(PropSearch::of_label("Revives Available").is_none());
+    }
+
+    /// O `Pack Size` das pedras-guia de hoje (sem o `Monster` na frente) também conta para a estrela e o mínimo.
+    #[test]
+    fn o_pack_size_de_hoje_bate_o_minimo() {
+        let dados = dados();
+        let texto = WAYSTONE.replace("Monster Pack Size: +12%", "Pack Size: +12%");
+        let item = parse_item(&texto).expect("é um item");
+        let mut cfg = config::MapInfo::default();
+        cfg.interest.insert("p-pack".into(), 2);
+        cfg.mins.insert("pack".into(), 10);
+        let info = read_waystone(&item, &cfg, dados.view(UiLang::PtBr, GameNames::En));
+        assert!(info.mods.iter().any(|hit| hit.id == "p-pack"), "{:?}", info.mods);
+        cfg.mins.insert("pack".into(), 15);
+        let info = read_waystone(&item, &cfg, dados.view(UiLang::PtBr, GameNames::En));
+        assert!(!info.mods.iter().any(|hit| hit.id == "p-pack"));
+        // Com a busca mais curta, 15 vale por 10: a busca acende a pedra-guia, e o card concorda com ela.
+        cfg.round_mins = true;
+        let info = read_waystone(&item, &cfg, dados.view(UiLang::PtBr, GameNames::En));
+        assert!(info.mods.iter().any(|hit| hit.id == "p-pack"));
     }
 
     // ── a busca ──
@@ -1841,21 +1990,21 @@ Players are periodically Cursed with Temporal Chains";
         assert_eq!(busca.no_token, vec!["nao-tem", "tambem-nao"]);
     }
 
+
+    /// Evitar vem antes no texto, mas quem escolhe o espaço primeiro é o que o jogador procura.
     #[test]
-    fn o_minimo_entra_antes_dos_mods() {
+    fn evitar_e_procurar_saem_nessa_ordem() {
         let busca = build_map_search(
             &MapSearchInput {
-                want: vec!["a".into()],
-                mins: [("rarity".to_string(), 50i64)].into_iter().collect(),
-                find_mode: FindMode::Any,
+                avoid: vec!["b".into()],
+                want: vec!["a".into(), "c".into()],
+                use_avoid: true,
                 use_find: true,
                 ..MapSearchInput::default()
             },
             &tokens_de_teste(),
         );
-        assert!(busca.text.starts_with(r#""em rarity: "#), "{}", busca.text);
-        assert!(busca.text.ends_with("\"enf\""), "{}", busca.text);
-        assert_eq!(busca.mins_used, vec!["rarity"]);
+        assert_eq!(busca.text, "\"!temp\" \"enf|rari\"");
     }
 
     #[test]
@@ -1879,27 +2028,87 @@ Players are periodically Cursed with Temporal Chains";
         assert_eq!(busca.avoid_used.len() + busca.cut.len(), 40);
     }
 
+    /// Com a lista de evitar longa demais, quem fica de fora são os últimos dela (os mais leves), e o que o jogador
+    /// procura continua inteiro na busca. Antes era o contrário: o evitar enchia o campo e o procurado sumia.
+    #[test]
+    fn o_procurado_reserva_o_espaco_antes_do_evitar() {
+        let mut tokens: HashMap<String, String> = (0..40)
+            .map(|i| (format!("m{i:02}"), format!("trecho longo numero {i:03}")))
+            .collect();
+        tokens.insert("quero".into(), "ouro".into());
+        let busca = build_map_search(
+            &MapSearchInput {
+                avoid: (0..40).map(|i| format!("m{i:02}")).collect(),
+                want: vec!["quero".into()],
+                use_avoid: true,
+                use_find: true,
+                ..MapSearchInput::default()
+            },
+            &tokens,
+        );
+        assert!(busca.text.ends_with(" \"ouro\""), "{}", busca.text);
+        assert_eq!(busca.want_used, ["quero"]);
+        assert!(busca.text.chars().count() <= SEARCH_LIMIT);
+        // Os que couberam são os primeiros da lista, em ordem; os cortados, os últimos.
+        let usados = busca.avoid_used.len();
+        assert!(usados > 3 && usados < 40, "{usados}");
+        assert_eq!(busca.avoid_used, (0..usados).map(|i| format!("m{i:02}")).collect::<Vec<_>>());
+        assert_eq!(busca.cut, (usados..40).map(|i| format!("m{i:02}")).collect::<Vec<_>>());
+    }
+
+    /// No "pelo menos um", dois mínimos com o mesmo número dividem o número; com números diferentes, cada um leva o
+    /// seu; e modificador comum entra antes, como sempre.
+    #[test]
+    fn minimos_iguais_dividem_o_numero() {
+        let partes = |lista: &[&str]| lista.iter().map(|parte| (*parte).to_owned()).collect::<Vec<_>>();
+        assert_eq!(join_any(&partes(&["m rar.*(1|\\d..?)%", "r ef.*(1|\\d..?)%"])), "(m rar|r ef).*(1|\\d..?)%");
+        assert_eq!(
+            join_any(&partes(&["m rar.*([4-9].|\\d..)%", "enf", "r ef.*(1|\\d..?)%", "k s.*([4-9].|\\d..)%"])),
+            "enf|(m rar|k s).*([4-9].|\\d..)%|r ef.*(1|\\d..?)%"
+        );
+        assert_eq!(join_any(&partes(&["enf", "temp"])), "enf|temp");
+        assert_eq!(join_any(&[]), "");
+    }
+
     #[test]
     fn a_busca_a_partir_das_notas_do_jogador() {
         let dados = dados();
         let cfg = config::MapInfo::default();
         // Temporal Chains já vem com nota 4, e a raridade já vem com estrela.
 
-        let so_evitar = search_by(&dados.map_mods, dados.map_tokens(), &cfg, opcoes(true, 3, false, 1, false));
+        let so_evitar = search_by(dados, &cfg, opcoes(true, 3, false, 1, false), GameNames::En);
         assert!(so_evitar.text.starts_with("\"!"), "{}", so_evitar.text);
         assert!(so_evitar.avoid_used.contains(&"048".to_string()));
         assert!(so_evitar.want_used.is_empty());
 
-        let so_encontrar = search_by(&dados.map_mods, dados.map_tokens(), &cfg, opcoes(false, 3, true, 1, false));
+        let so_encontrar = search_by(dados, &cfg, opcoes(false, 3, true, 1, false), GameNames::En);
         assert!(!so_encontrar.text.contains("\"!"), "{}", so_encontrar.text);
         assert!(so_encontrar.want_used.contains(&"p-rarity".to_string()));
 
-        let os_dois = search_by(&dados.map_mods, dados.map_tokens(), &cfg, opcoes(true, 3, true, 1, false));
+        let os_dois = search_by(dados, &cfg, opcoes(true, 3, true, 1, false), GameNames::En);
         assert!(os_dois.text.contains("\"!"));
         assert!(os_dois.text.len() <= SEARCH_LIMIT);
         // Sem nenhum dos dois, não sai busca.
-        let nada = search_by(&dados.map_mods, dados.map_tokens(), &cfg, opcoes(false, 3, false, 1, false));
+        let nada = search_by(dados, &cfg, opcoes(false, 3, false, 1, false), GameNames::En);
         assert_eq!(nada.text, "");
+    }
+
+    /// A busca de fábrica, nos dois idiomas do jogo: Grilhões Temporais fora, e uma das duas propriedades do perfil
+    /// de fábrica com qualquer valor. Se este texto mudar, vale conferir a busca dentro do jogo.
+    #[test]
+    fn a_busca_de_fabrica_nos_dois_idiomas() {
+        let dados = dados();
+        let cfg = config::MapInfo::default();
+        let em_ingles = search_for(dados.view(UiLang::PtBr, GameNames::En), &cfg, SearchOptions::default());
+        assert_eq!(em_ingles.text, r#""!mpo" "(m rar|r rar).*([1-9]|\d..?)%""#);
+        let em_portugues = search_for(dados.view(UiLang::PtBr, GameNames::Pt), &cfg, SearchOptions::default());
+        assert_eq!(
+            em_portugues.text,
+            r#""!gril" "(raridade de itens: |raridade de monstros: ).*([1-9]|\d..?)%""#
+        );
+        assert_eq!(em_ingles.avoid_used, em_portugues.avoid_used);
+        // A "Item Quantity" do perfil de fábrica tem três estrelas e fica de fora: é propriedade antiga.
+        assert_eq!(em_ingles.want_used, ["p-rarity", "p-monsterRarity"]);
     }
 
     /// A propriedade com estrela entra com o mínimo que o jogador pôs.
@@ -1907,24 +2116,38 @@ Players are periodically Cursed with Temporal Chains";
     fn a_propriedade_entra_na_busca_com_o_minimo() {
         let dados = dados();
         let mut cfg = config::MapInfo::default();
-        cfg.mins.insert("rarity".into(), 50);
-        let tokens = search_tokens(dados.map_tokens(), &cfg);
-        assert_eq!(
-            tokens.get("p-rarity").map(String::as_str),
-            Some(r"em rarity: \+?(5\d|[6-9]\d|\d{3})%")
-        );
+        cfg.mins.insert("rarity".into(), 55);
+        let tokens = search_tokens(dados.map_tokens(GameNames::En), &cfg, GameNames::En);
+        assert_eq!(tokens.get("p-rarity").map(String::as_str), Some(r"m rar.*(5[5-9]|[6-9].|\d..)%"));
         // Sem mínimo, qualquer valor positivo serve.
-        let tokens = search_tokens(dados.map_tokens(), &config::MapInfo::default());
-        assert_eq!(
-            tokens.get("p-quantity").map(String::as_str),
-            Some(r"tity: \+?([1-9]|[1-9]\d|\d{3})%")
-        );
+        assert_eq!(tokens.get("p-pack").map(String::as_str), Some(r"k s.*([1-9]|\d..?)%"));
+        // Com a busca mais curta, o mínimo desce para a dezena.
+        cfg.round_mins = true;
+        let tokens = search_tokens(dados.map_tokens(GameNames::Pt), &cfg, GameNames::Pt);
+        assert_eq!(tokens.get("p-rarity").map(String::as_str), Some(r"raridade de itens: .*([5-9].|\d..)%"));
+    }
+
+    /// A "Item Quantity" saiu das pedras-guia: é propriedade antiga, não entra na busca nem no site, mesmo com a
+    /// estrela que os perfis guardados antes de 28/12/2026 trazem.
+    #[test]
+    fn a_item_quantity_antiga_fica_fora_da_busca() {
+        let dados = dados();
+        let quantidade = dados.map_mods.iter().find(|def| def.id == "p-quantity").expect("a propriedade existe");
+        assert!(quantidade.legacy);
+        assert!(dados.map_mods.iter().filter(|def| def.prop.is_some() && def.legacy).count() == 1);
+        let mut cfg = config::MapInfo::default();
+        cfg.interest.clear();
+        cfg.interest.insert("p-quantity".into(), 3);
+        let busca = search_for(dados.view(UiLang::PtBr, GameNames::En), &cfg, opcoes(false, 3, true, 1, false));
+        assert_eq!(busca.text, "");
+        let site = trade_search_by(&dados.map_mods, &cfg, opcoes(false, 3, true, 1, false), config::Listing::default());
+        assert!(site.is_empty() && site.left_out.is_empty());
     }
 
     // ── a mesma busca, no site de trade ──
 
     /// A config do exemplo da tela: o perfil de risco com Grilhões Temporais (☠☠☠) e os desconhecidos (☠☠), e o de
-    /// farm "Currency" com a raridade a partir de 40% e uma estrela nos monstros raros com modificador extra.
+    /// farm "Currency" com a raridade a partir de 40% e uma estrela nos monstros evasivos.
     fn cfg_do_exemplo() -> config::MapInfo {
         let mut cfg = config::MapInfo::default();
         cfg.mins.insert("rarity".into(), 40);
@@ -1932,12 +2155,16 @@ Players are periodically Cursed with Temporal Chains";
         cfg
     }
 
-    /// Todo modificador das pedras-guia de hoje tem filtro no site, e só eles.
+    /// Todo modificador das pedras-guia de hoje tem filtro no site, e só eles: os comuns no grupo `explicit`, os
+    /// abissais no `desecrated`.
     #[test]
     fn todo_modificador_atual_tem_filtro_no_site() {
+        let dados = dados();
         for id in CURRENT_WAYSTONE_MODS {
             let stat = trade_stat(id).unwrap_or_else(|| panic!("{id} sem filtro no site"));
-            let numero = stat.strip_prefix("explicit.stat_").unwrap_or_else(|| panic!("{stat}"));
+            let abissal = dados.map_mods.iter().any(|def| def.id == *id && def.kind == MapModType::Abyss);
+            let grupo = if abissal { "desecrated.stat_" } else { "explicit.stat_" };
+            let numero = stat.strip_prefix(grupo).unwrap_or_else(|| panic!("{id}: {stat} fora do grupo {grupo}"));
             assert!(!numero.is_empty() && numero.chars().all(|c| c.is_ascii_digit()), "{stat}");
         }
         assert_eq!(TRADE_STATS.len(), CURRENT_WAYSTONE_MODS.len());
@@ -1948,6 +2175,7 @@ Players are periodically Cursed with Temporal Chains";
         // Só o "Item Quantity", que o jogo de hoje não tem, fica sem filtro de fim de jogo.
         let sem: Vec<&str> = PROP_SEARCH.iter().filter(|busca| busca.trade.is_none()).map(|busca| busca.key).collect();
         assert_eq!(sem, ["quantity"]);
+        assert_eq!(dados.map_mods.iter().filter(|def| def.kind == MapModType::Abyss).count(), 17);
     }
 
     /// As duas buscas escolhem os mesmos modificadores, em qualquer combinação de opções.
@@ -1957,14 +2185,16 @@ Players are periodically Cursed with Temporal Chains";
         let dados = dados();
         let mut cfg = cfg_do_exemplo();
         cfg.ranks.insert("029".into(), 2);
+        cfg.ranks.insert("304".into(), 4);
         cfg.interest.insert("p-pack".into(), 3);
+        cfg.interest.insert("302".into(), 2);
         for avoid in [false, true] {
             for find in [false, true] {
                 for skulls in 1..=3 {
                     for stars in 1..=3 {
                         for all in [false, true] {
                             let opcoes = opcoes(avoid, skulls, find, stars, all);
-                            let regex = search_by(&dados.map_mods, dados.map_tokens(), &cfg, opcoes);
+                            let regex = search_by(dados, &cfg, opcoes, GameNames::En);
                             let site = trade_search_by(&dados.map_mods, &cfg, opcoes, config::Listing::default());
                             let da_regex: BTreeSet<&String> = regex
                                 .avoid_used
@@ -1995,7 +2225,7 @@ Players are periodically Cursed with Temporal Chains";
         }
     }
 
-    /// O exemplo da tela, com as opções de fábrica da aba RegEx (a partir de ☠☠☠, ★ ou mais, pelo menos um).
+    /// O exemplo da tela, com as opções de fábrica da aba Buscar (a partir de ☠☠☠, ★ ou mais, pelo menos um).
     #[test]
     fn o_exemplo_da_tela_no_site() {
         let dados = dados();
@@ -2004,12 +2234,16 @@ Players are periodically Cursed with Temporal Chains";
         assert_eq!(site.wanted, ["035"]);
         assert!(site.mins.is_empty() && site.required.is_empty());
         assert_eq!(site.or_out, [("p-rarity".to_string(), 40), ("p-monsterRarity".to_string(), 1)]);
-        assert_eq!(site.left_out, ["p-quantity"]);
+        // A "Item Quantity" do perfil de fábrica nem chega ao site: é propriedade antiga.
+        assert!(site.left_out.is_empty());
 
         let q = &site.query["query"];
         assert_eq!(q["status"]["option"], "securable");
         assert_eq!(q["filters"]["type_filters"]["filters"]["category"]["option"], "map.waystone");
-        assert!(q["filters"].get("map_filters").is_none());
+        assert!(q["filters"]["type_filters"]["filters"].get("rarity").is_none());
+        for grupo in ["map_filters", "misc_filters", "trade_filters"] {
+            assert!(q["filters"].get(grupo).is_none(), "{grupo} só vai com filtro ligado");
+        }
         let grupos = q["stats"].as_array().expect("os grupos");
         assert_eq!(grupos[0]["type"], "and");
         assert_eq!(grupos[0]["filters"].as_array().map(Vec::len), Some(0));
@@ -2049,14 +2283,18 @@ Players are periodically Cursed with Temporal Chains";
         cfg.interest.clear();
         cfg.interest.insert("p-pack".into(), 2);
         cfg.interest.insert("p-waystones".into(), 2);
-        cfg.mins.insert("waystones".into(), 50);
+        cfg.mins.insert("waystones".into(), 55);
         let site = trade_search_by(&dados.map_mods, &cfg, SearchOptions::default(), config::Listing::default());
         assert!(site.wanted.is_empty() && site.or_out.is_empty());
         assert_eq!(site.mins.len(), 2);
         assert_eq!(site.required.len(), 2);
         let filtros = &site.query["query"]["filters"]["map_filters"]["filters"];
         assert_eq!(filtros["map_packsize"]["min"], 1);
-        assert_eq!(filtros["map_bonus"]["min"], 50);
+        assert_eq!(filtros["map_bonus"]["min"], 55);
+        // Com a busca mais curta, o site pede o mesmo mínimo que a regex: a dezena de baixo.
+        cfg.round_mins = true;
+        let site = trade_search_by(&dados.map_mods, &cfg, SearchOptions::default(), config::Listing::default());
+        assert_eq!(site.query["query"]["filters"]["map_filters"]["filters"]["map_bonus"]["min"], 50);
     }
 
     /// Uma propriedade sozinha no "pelo menos um" continua com o mesmo sentido: não há "ou" para perder.
@@ -2073,7 +2311,7 @@ Players are periodically Cursed with Temporal Chains";
         assert_eq!(site.query["query"]["filters"]["map_filters"]["filters"]["map_packsize"]["min"], 1);
     }
 
-    /// Sem critério ligado, não há busca, como na regex.
+    /// Sem critério ligado e sem filtro do site, não há busca, como na regex.
     #[test]
     fn sem_criterio_nao_ha_busca_no_site() {
         let dados = dados();
@@ -2083,12 +2321,132 @@ Players are periodically Cursed with Temporal Chains";
         assert!(site.query.is_null());
     }
 
+    /// Os abissais vão ao site pelo grupo `desecrated`, no "Não" e na "Contagem", como os outros.
+    #[test]
+    fn os_abissais_vao_ao_site_pelo_grupo_dos_profanados() {
+        let dados = dados();
+        let mut cfg = config::MapInfo::default();
+        cfg.interest.clear();
+        cfg.ranks.insert("048".into(), 0);
+        cfg.ranks.insert("304".into(), 4);
+        cfg.interest.insert("302".into(), 2);
+        let site = trade_search_by(&dados.map_mods, &cfg, SearchOptions::default(), config::Listing::default());
+        assert_eq!((site.avoided.as_slice(), site.wanted.as_slice()), (&["304".to_string()][..], &["302".to_string()][..]));
+        let grupos = site.query["query"]["stats"].as_array().expect("os grupos");
+        // O 304 leva a linha que só ele tem, e não a "additional Abysses", que é a do 302.
+        assert_eq!(grupos[1]["filters"][0]["id"], "desecrated.stat_243380454");
+        assert_eq!(grupos[2]["filters"][0]["id"], "desecrated.stat_3490187949");
+    }
+
+    /// Os filtros que só o site tem: tier, raridade, corrompida, santificada, Delírio e preço.
+    #[test]
+    fn os_filtros_do_site_entram_na_busca() {
+        let dados = dados();
+        let site = SiteFilters {
+            tier_min: 15,
+            tier_max: 16,
+            rarity: SiteRarity::Rare,
+            corrupted: Flag::No,
+            delirious: Flag::No,
+            sanctified: Flag::Yes,
+            price_min: 0,
+            price_max: 5,
+            coin: PriceUnit::Chaos,
+        };
+        assert!(site.any());
+        assert_eq!(site.count(), 6);
+        let opcoes = SearchOptions { site, ..SearchOptions::default() };
+        let busca = trade_search_by(&dados.map_mods, &cfg_do_exemplo(), opcoes, config::Listing::default());
+        let q = &busca.query["query"];
+        assert_eq!(q["filters"]["type_filters"]["filters"]["rarity"]["option"], "rare");
+        // Máximo 16 é o teto: só o mínimo vai.
+        assert_eq!(q["filters"]["map_filters"]["filters"]["map_tier"], serde_json::json!({ "min": 15 }));
+        assert_eq!(q["filters"]["misc_filters"]["filters"]["corrupted"]["option"], "false");
+        assert_eq!(q["filters"]["misc_filters"]["filters"]["sanctified"]["option"], "true");
+        assert_eq!(
+            q["filters"]["trade_filters"]["filters"]["price"],
+            serde_json::json!({ "option": "chaos", "max": 5 })
+        );
+        // "Sem Delírio" entra no grupo "Não", junto dos modificadores a evitar.
+        let grupos = q["stats"].as_array().expect("os grupos");
+        assert_eq!(grupos[1]["type"], "not");
+        assert_eq!(grupos[1]["filters"][1]["id"], DELIRIOUS_STAT);
+
+        // "Com Delírio" entra no grupo "E", que existe mesmo sem o "todos".
+        let com = SearchOptions { site: SiteFilters { delirious: Flag::Yes, ..SiteFilters::default() }, ..opcoes };
+        let busca = trade_search_by(&dados.map_mods, &cfg_do_exemplo(), com, config::Listing::default());
+        let grupos = busca.query["query"]["stats"].as_array().expect("os grupos");
+        assert_eq!(grupos[0]["type"], "and");
+        assert_eq!(grupos[0]["filters"][0]["id"], DELIRIOUS_STAT);
+    }
+
+    /// Só com filtro do site (nada a evitar nem a procurar) a busca do site existe: "pedras-guia raras de tier 15".
+    #[test]
+    fn so_com_filtro_do_site_ja_ha_busca() {
+        let dados = dados();
+        let opcoes = SearchOptions {
+            avoid: false,
+            find: false,
+            site: SiteFilters { tier_min: 15, ..SiteFilters::default() },
+            ..SearchOptions::default()
+        };
+        let busca = trade_search_by(&dados.map_mods, &cfg_do_exemplo(), opcoes, config::Listing::default());
+        assert!(!busca.is_empty());
+        assert_eq!(busca.query["query"]["filters"]["map_filters"]["filters"]["map_tier"]["min"], 15);
+        // A moeda sozinha não é filtro.
+        let so_moeda = SiteFilters { coin: PriceUnit::Divine, ..SiteFilters::default() };
+        assert!(!so_moeda.any());
+        assert_eq!(so_moeda.count(), 0);
+    }
+
+    /// O que vem do arquivo é acertado: tier dentro de 1 a 16, mínimo abaixo do máximo, preço sem negativo.
+    #[test]
+    fn os_filtros_do_site_estranhos_sao_acertados() {
+        let estranho =
+            SiteFilters { tier_min: 20, tier_max: 3, price_min: 50, price_max: 10, ..SiteFilters::default() }.sane();
+        assert_eq!((estranho.tier_min, estranho.tier_max), (16, 16));
+        // O máximo menor que o mínimo fica como foi digitado, e só não vai ao site.
+        assert_eq!((estranho.price_min, estranho.price_max, estranho.price_cap()), (50, 10, 0));
+        let dados = GameData::load().expect("dados");
+        let opcoes = SearchOptions { site: estranho, ..SearchOptions::default() };
+        let busca = trade_search_by(&dados.map_mods, &cfg_do_exemplo(), opcoes, config::Listing::default());
+        assert_eq!(
+            busca.query["query"]["filters"]["trade_filters"]["filters"]["price"],
+            serde_json::json!({ "option": "exalted", "min": 50 })
+        );
+        let negativo = SiteFilters { tier_min: -4, price_min: -1, price_max: -9, ..SiteFilters::default() }.sane();
+        assert_eq!((negativo.tier_min, negativo.price_min, negativo.price_max), (1, 0, 0));
+        // Valor desconhecido no arquivo cai no padrão, e o resto das opções continua valendo.
+        let lido: SearchOptions = serde_json::from_value(serde_json::json!({
+            "avoidSkulls": 2,
+            "site": { "rarity": "lendária", "corrupted": "no", "coin": "divine", "tierMin": 14 },
+        }))
+        .expect("as opções leem");
+        assert_eq!(lido.avoid_skulls, 2);
+        assert_eq!(lido.site.rarity, SiteRarity::Any);
+        assert_eq!(lido.site.corrupted, Flag::No);
+        assert_eq!(lido.site.coin, PriceUnit::Divine);
+        assert_eq!(lido.site.tier_min, 14);
+        // E o que o app grava, ele lê de volta igual.
+        let gravado = serde_json::to_value(lido).expect("as opções gravam");
+        assert_eq!(serde_json::from_value::<SearchOptions>(gravado).expect("e leem"), lido);
+    }
+
     // ── modelos de farm ──
 
     #[test]
     fn o_modelo_de_farm_e_reconhecido() {
-        // A config padrão já vem com o modelo de moedas.
+        // A config padrão traz as estrelas de fábrica da 0.6.0 (com a "Item Quantity"), que não são mais as do
+        // modelo de moedas de hoje.
         let mut cfg = config::MapInfo::default();
+        assert_eq!(farm_preset_id(&cfg), "custom");
+
+        // Com as estrelas do modelo, ele é reconhecido, e a estrela antiga na "Item Quantity" não atrapalha.
+        let moedas = FARM_PRESETS.iter().find(|modelo| modelo.id == "currency").expect("o modelo existe");
+        assert_eq!(moedas.interest, [("p-rarity", 3), ("p-monsterRarity", 2), ("p-pack", 2)]);
+        cfg.interest = moedas.interest.iter().map(|(id, estrelas)| ((*id).to_string(), *estrelas)).collect();
+        assert_eq!(farm_preset_id(&cfg), "currency");
+        cfg.interest.insert("p-quantity".into(), 3);
         assert_eq!(farm_preset_id(&cfg), "currency");
 
         // Uma estrela a mais e já não é o modelo.

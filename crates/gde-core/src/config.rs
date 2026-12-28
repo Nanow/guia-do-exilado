@@ -516,6 +516,11 @@ pub struct MapInfo {
     pub compact: bool,
     /// Esconde os modificadores neutros (nota 0) na lista completa.
     pub hide_neutral: bool,
+    /// "Busca mais curta": os mínimos das propriedades valem pela dezena de baixo (45 vira 40), na busca e no card.
+    /// Chave só do porte: o app em Electron não a lê, e o `merge` dele devolve a chave intacta ao regravar. Só vai para
+    /// o arquivo quando o jogador liga.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub round_mins: bool,
     pub profile: String,
     pub profiles: BTreeMap<String, MapProfile>,
     /// Interesse para o farm: 1 a 3 estrelas (ausente = sem interesse).
@@ -539,9 +544,13 @@ impl Default for MapInfo {
             hidden: BTreeMap::new(),
             compact: true,
             hide_neutral: false,
+            round_mins: false,
             profile: "Padrão".into(),
             profiles: BTreeMap::new(),
             interest: BTreeMap::from([
+                // As estrelas de fábrica da 0.6.0, que junta o que está gravado com este padrão: mudá-las aqui
+                // mexeria no perfil de quem já usa o app. A "Item Quantity" saiu das pedras-guia e não entra mais na
+                // busca; o modelo "Currency" de hoje está em `maps::FARM_PRESETS`.
                 ("p-quantity".to_owned(), 3),
                 ("p-rarity".to_owned(), 2),
                 ("p-monsterRarity".to_owned(), 2),

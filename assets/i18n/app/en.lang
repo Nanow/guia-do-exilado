@@ -76,7 +76,6 @@ timer.saveFail = Could not save the CSV: {error}
 timer.reason.endgame = outside the campaign
 camp.perf.empty = No times yet. The timer starts by itself when you enter The Riverbank, or with the Start button.
 # Maps.
-mp.q.englishOnly = The search only works with the game in English.
 
 # Game terms ({game:...}): they follow the game language, not the interface language. See i18n.rs, GAME_WORDS.
 camp.cat.spirit = {game:Spirit}
@@ -88,7 +87,7 @@ craft.err.socketsFull = all {game:sockets} are full (click a {game:socket} to re
 map.enabled = Show when copying {game:waystones}
 map.legacyHint = Mods that no longer roll on current {game:waystones} (checked on poe2db and on the trade site). Left out of the search.
 map.overlay = {game:Waystone} overlay
-map.preset.currency = Template: Currency (rarity, quantity, {game:pack size})
+map.preset.currency = Template: Currency ({game:item rarity}, {game:monster rarity}, {game:pack size})
 map.preset.rares = Template: Rares ({game:monster rarity}, {game:pack size})
 map.preset.sustain = Template: Sustain ({game:waystone} chance, {game:pack size})
 map.regex.hint = In the stash or vendor: Ctrl+F and paste. Whatever does not match gets dimmed. Double-check in game the first time.
@@ -103,3 +102,70 @@ menu.keySelect = Select
 menu.keyMove = Move
 menu.keyUse = Use
 menu.keyClose = Close
+# Maps › Search (28/12/2026): the stash search and the trade site search, side by side. The subtab used to be RegEx.
+mp.q.chest = In the stash
+mp.q.chest.d = To paste into the stash or vendor search.
+mp.q.lang.pt = Search in Portuguese: it is the game language chosen in Settings.
+mp.q.lang.en = Search in English: it is the game language chosen in Settings.
+mp.q.cut = Not everything fit in the {n} characters of the game's search box. Left out: {list}. Raise the skulls in "Exclude from" or tick "Shorter search".
+mp.q.short = Shorter search
+mp.q.short.d = Rounds each minimum down to the ten below (45% becomes 40%). Highlights a little more than asked and spends fewer characters. The notice on the item uses the same number.
+mp.q.save = Save to My RegEx
+mp.q.saveFav = Save and add to {key}
+mp.q.saveName = Maps: {risk} + {farm}
+mp.q.saveCategory = Maps
+mp.q.saved = Saved in Tools › Regex › My RegEx, as "{name}".
+mp.q.savedFav = It is in the quick menu ({key}), at position {n}.
+mp.q.savedAlready = This search is already in My RegEx, as "{name}".
+mp.site.title = On the trade site
+mp.site.d = The same choices, without the game's search box limit, and with the filters only the site has.
+mp.site.to = to
+mp.site.priceMax = Price up to
+mp.site.priceMin = Price from
+mp.site.priceOrder = The maximum price is below the minimum: only the minimum goes to the site.
+mp.site.more = More filters
+mp.site.more.n = More filters · {n}
+mp.site.rarity = Rarity
+mp.site.rarity.any = Any
+mp.site.rarity.normal = {game:Normal}
+mp.site.rarity.magic = {game:Magic}
+mp.site.rarity.rare = {game:Rare}
+mp.site.corrupted = Corrupted
+mp.site.delirious = Delirious
+mp.site.sanctified = Sanctified
+mp.site.flag.any = Any
+mp.site.flag.yes = Yes
+mp.site.flag.no = No
+mp.site.nothing = Turn on a criterion above or a site filter to search.
+mp.site.opens = Opens in your browser and copies the stash search, to highlight what arrives.
+mp.site.g.filters = Site filters
+map.type.abyss = Abyss
+
+# ── Tools › Regex › Create Regex: tablets (28/12/2026) ──
+regex.kind.gear = Equipment
+regex.kind.tablets = {game:Tablets}
+regex.tb.type = Type
+regex.tb.anyType = Any type
+regex.tb.rarity = Rarity
+regex.tb.uses = Minimum {game:uses}
+regex.tb.atLeast2 = at least 2
+regex.tb.atLeast2.d = In the stash, "at least 2" works like "any": the game's search can't count. On the trade site, the number counts.
+regex.tb.legend.want = tap the name: want
+regex.tb.legend.avoid = on the sign: avoid
+regex.tb.everywhere = On every type
+regex.tb.pickType = Pick a type to also see the modifiers only it has.
+regex.tb.avoided = avoid
+regex.tb.upTo = up to {n}
+regex.tb.min = min
+regex.tb.orMore = {n} or more
+regex.tb.avoid.on = Avoid: the search leaves out the item that has this modifier
+regex.tb.avoid.off = Stop avoiding
+regex.tb.s.uses = {game:Uses}: {n} or more
+regex.tb.s.atLeast2 = AT LEAST 2 OF THE MODIFIERS
+regex.tb.s.avoid = AVOID
+regex.tb.noFilter = The trade site has no filter for: {list}.
+regex.tb.cut = Left out of the search ({n}): {list}.
+
+# The tablet in the price check.
+price.th.uses = {game:Uses}
+price.r.tablet = Only what weighs most on this base's price starts checked. Check the rest yourself.

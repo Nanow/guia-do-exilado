@@ -226,7 +226,7 @@ impl CopiedItem {
 /// O jogador pediu alguma coisa desta propriedade (estrela ou mínimo)? Só então faz sentido apagá-la por
 /// não chegar lá.
 fn misses(cfg: &AppConfig, prop: &str) -> bool {
-    maps::PROP_SEARCH.iter().find(|search| search.label == prop).is_some_and(|search| {
+    maps::PropSearch::of_label(prop).is_some_and(|search| {
         maps::interest(&cfg.map_info, &format!("p-{}", search.key)) > 0
             || cfg.map_info.mins.get(search.key).copied().unwrap_or(0) > 0
     })

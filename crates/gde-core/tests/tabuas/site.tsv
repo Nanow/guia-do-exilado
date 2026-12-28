@@ -1,0 +1,142 @@
+pseudo	pseudo.pseudo_number_of_uses_remaining	# uses remaining (Tablets)
+explicit	explicit.stat_1276056105	#% increased Gold found in this Area (Gold Piles)
+explicit	explicit.stat_1276056105	#% increased Gold found in Map (Gold Piles)
+explicit	explicit.stat_57434274	#% increased Experience gain
+explicit	explicit.stat_57434274	#% increased Experience gain in Map
+explicit	explicit.stat_2306002879	#% increased Rarity of Items found in Map
+explicit	explicit.stat_2777224821	#% increased Quantity of Waystones found in Map
+explicit	explicit.stat_3793155082	Map has #% increased number of Rare Monsters
+explicit	explicit.stat_3873704640	Map has #% increased Magic Monsters
+explicit	explicit.stat_2065500219	Monsters have #% increased Effectiveness
+explicit	explicit.stat_689816330	Area has #% increased chance to contain Shrines
+explicit	explicit.stat_689816330	Map has #% increased chance to contain Shrines
+explicit	explicit.stat_2017682521	#% increased Pack Size in Map
+explicit	explicit.stat_4142653832	Map has #% increased Monster Rarity
+explicit	explicit.stat_1825943485	Area has #% increased chance to contain Essences
+explicit	explicit.stat_1825943485	Map has #% increased chance to contain Essences
+explicit	explicit.stat_4279535856	Area has #% increased chance to contain Strongboxes
+explicit	explicit.stat_4279535856	Map has #% increased chance to contain Strongboxes
+explicit	explicit.stat_231864447	Area contains an additional Rare Chest
+explicit	explicit.stat_231864447	Map contains an additional Rare Chest
+explicit	explicit.stat_1210760818	Breaches have #% increased Monster density
+explicit	explicit.stat_1210760818	Breaches in Map have #% increased Pack Size
+explicit	explicit.stat_3520418269	Monsters from Verisium Remnants drop #% increased Verisium
+explicit	explicit.stat_3240183538	Area contains an additional Strongbox
+explicit	explicit.stat_3240183538	Map contains # additional Strongboxes
+explicit	explicit.stat_3039133122	#% increased Expedition Explosive Area of Effect in Map
+explicit	explicit.stat_1640965354	Area contains #% increased number of Runic Monster Markers
+explicit	explicit.stat_1640965354	Map contains #% increased number of Runic Monster Markers
+explicit	explicit.stat_1468737867	Area contains an additional Shrine
+explicit	explicit.stat_1468737867	Map contains an additional Shrine
+explicit	explicit.stat_395808938	Area contains an additional Essence
+explicit	explicit.stat_395808938	Map contains an additional Essence
+explicit	explicit.stat_3815617979	Area has #% increased chance to contain Azmeri Spirits
+explicit	explicit.stat_3815617979	Map has #% increased chance to contain Azmeri Spirits
+explicit	explicit.stat_267210597	Area has #% increased chance to contain a Summoning Circle
+explicit	explicit.stat_267210597	Map has #% increased chance to contain a Summoning Circle
+explicit	explicit.stat_3119172063	#% increased Quantity of Items dropped by Map Bosses
+explicit	explicit.stat_4255069232	#% increased Rarity of Items dropped by Map Bosses
+explicit	explicit.stat_3860150265	Map Bosses grant #% increased Experience
+explicit	explicit.stat_3836551197	#% increased Stack size of Simulacrum Splinters found in Area
+explicit	explicit.stat_3836551197	#% increased Stack size of Simulacrum Splinters found in Map
+explicit	explicit.stat_3962960008	Delirium Encounters in Area are #% more likely to spawn Unique Bosses
+explicit	explicit.stat_3962960008	Delirium Encounters in Map are #% more likely to spawn Unique Bosses
+explicit	explicit.stat_1769611692	Delirium Fog in Area applies #% increased Deliriousness to Players
+explicit	explicit.stat_1769611692	Delirium Fog in Map applies #% increased Deliriousness to Players
+explicit	explicit.stat_3465791711	Delirium Monsters in Area have #% increased Pack Size
+explicit	explicit.stat_3465791711	Delirium Monsters in Map have #% increased Pack Size
+explicit	explicit.stat_2282052746	Rerolling Favours at Ritual Altars in Area costs #% increased Tribute
+explicit	explicit.stat_2282052746	Rerolling Favours at Ritual Altars in Map costs #% increased Tribute
+explicit	explicit.stat_358129101	Area contains # additional Azmeri Spirit
+explicit	explicit.stat_358129101	Map contains # additional Azmeri Spirit
+explicit	explicit.stat_1352729973	Area has #% increased chance to contain Rogue Exiles
+explicit	explicit.stat_1352729973	Map has #% increased chance to contain Rogue Exiles
+explicit	explicit.stat_159726667	Monsters Sacrificed at Ritual Altars in Area grant #% increased Tribute
+explicit	explicit.stat_159726667	Monsters Sacrificed at Ritual Altars in Map grant #% increased Tribute
+explicit	explicit.stat_779964546	Expeditions have +#% Surpassing chance to Duplicate Runic Monsters in Map
+explicit	explicit.stat_1457896329	#% increased Quantity of Waystones dropped by Map Bosses
+explicit	explicit.stat_2905096233	#% increased Expedition Monster Rarity in Map
+explicit	explicit.stat_2839545956	Area contains a Summoning Circle
+explicit	explicit.stat_2839545956	Map contains an additional Summoning Circle
+explicit	explicit.stat_3762913035	Unstable Breaches in Map spawn an additional Rare Monster when Stabilised
+explicit	explicit.stat_2852112245	Expeditions contain 1 Vaal Relic in Map
+explicit	explicit.stat_181823691	Expeditions contain 1 buried Strongbox in Map
+explicit	explicit.stat_3350944114	Delirium Fog in Area dissipates #% faster
+explicit	explicit.stat_3350944114	Delirium Fog in Map dissipates #% faster
+explicit	explicit.stat_4219853180	Ritual Favours in Area have #% increased chance to be Omens
+explicit	explicit.stat_4219853180	Ritual Favours in Map have #% increased chance to be Omens
+explicit	explicit.stat_472809816	#% increased Quantity of Wombgifts found in Map
+explicit	explicit.stat_243380454	# additional Rare Monsters are spawned from Abysses
+explicit	explicit.stat_243380454	# additional Rare Monsters are spawned from Abysses in Map
+explicit	explicit.stat_3963944561	The first unearthed Runic Monster will be a Rare Monster in Map
+explicit	explicit.stat_1083387327	#% increased Quantity of Expedition Logbooks dropped by Runic Monsters
+explicit	explicit.stat_1083387327	#% increased Quantity of Expedition Logbooks dropped by Runic Monsters in Map
+explicit	explicit.stat_551040294	Delirium Fog in Area spawns #% increased Fracturing Mirrors
+explicit	explicit.stat_551040294	Delirium Fog in Map spawns #% increased Fracturing Mirrors
+explicit	explicit.stat_1345835998	Deferring Favours at Ritual Altars in Area costs #% increased Tribute
+explicit	explicit.stat_1345835998	Deferring Favours at Ritual Altars in Map costs #% increased Tribute
+explicit	explicit.stat_28208665	Favours Deferred at Ritual Altars in Area reappear #% sooner
+explicit	explicit.stat_28208665	Favours Deferred at Ritual Altars in Map reappear #% sooner
+explicit	explicit.stat_1031644647	Revived Monsters from Ritual Altars in Area have #% increased chance to be Magic
+explicit	explicit.stat_1031644647	Revived Monsters from Ritual Altars in Map have #% increased chance to be Magic
+explicit	explicit.stat_2895378479	#% increased Effectiveness of Rare Breach Monsters in Map
+explicit	explicit.stat_1183698646	Expeditions contain 1 Additional Boss encased in ice in Map
+explicit	explicit.stat_3550168289	Area is inhabited by # additional Rogue Exile
+explicit	explicit.stat_3550168289	Map is inhabited by # additional Rogue Exile
+explicit	explicit.stat_2789248444	#% increased chance for Abyssal monsters in Map to have Abyssal Modifiers
+explicit	explicit.stat_3371085671	Unique Monsters have # additional Rare Modifier
+explicit	explicit.stat_2778285247	#% increased Quantity of Hiveblood found in Map
+explicit	explicit.stat_944630113	Abysses spawn #% increased Monsters
+explicit	explicit.stat_944630113	Abysses in Map spawn #% increased Monsters
+explicit	explicit.stat_1710200734	#% increased chance for Desecrated Currency from Abysses in Map
+explicit	explicit.stat_2722831300	Abysses in Area have #% increased chance to lead to an Abyssal Depths
+explicit	explicit.stat_2722831300	Abysses in Map have #% increased chance to lead to an Abyssal Depths
+explicit	explicit.stat_588512487	Map has # additional random Modifier
+explicit	explicit.stat_4256531808	Abyss Pits in Area are twice as likely to have Rewards
+explicit	explicit.stat_4256531808	Abyss Pits in Map are twice as likely to have Rewards
+explicit	explicit.stat_3653794255	Expeditions have +#% Surpassing chance to contain an additional Verisium Remnant
+explicit	explicit.stat_1359775981	#% chance for an extra packs of Monsters around Vaal Beacons in Map
+explicit	explicit.stat_890040946	#% increased Pack Size for Monsters around Vaal Beacons in Map
+explicit	explicit.stat_2323782229	Slaying Rare Monsters in Area pauses the Delirium Mirror Timer for 1 second
+explicit	explicit.stat_2323782229	Slaying Rare Monsters in Map pauses the Delirium Mirror Timer for 1 second
+explicit	explicit.stat_2889272422	Wombgifts have #% chance to drop one Level higher in Map
+explicit	explicit.stat_632698321	#% increased chance Vaal Beacons summon additional Monsters in Map
+explicit	explicit.stat_3979184174	Revived Monsters from Ritual Altars in Area have #% increased chance to be Rare
+explicit	explicit.stat_3979184174	Revived Monsters from Ritual Altars in Map have #% increased chance to be Rare
+explicit	explicit.stat_3871299443	Verisium Remnants have +#% chance to add an additional Runic Modifier in Map
+explicit	explicit.stat_2890355696	Area has #% chance to contain four additional Abysses
+explicit	explicit.stat_2890355696	Map has #% chance to contain four additional Abysses
+explicit	explicit.stat_1109460697	Expeditions contain 1 Additional Verisium Sentry in Map
+explicit	explicit.stat_937291386	Favours Rerolled at Ritual Altars in Area have #% chance to cost no Tribute
+explicit	explicit.stat_937291386	Favours Rerolled at Ritual Altars in Map have #% chance to cost no Tribute
+explicit	explicit.stat_664606484	Abyssal Monsters have #% increased Effectiveness for each closed Pit, up to 100%
+explicit	explicit.stat_3937291366	#% chance to add a Vaal Beacon Unique Monster to the Map
+explicit	explicit.stat_2433436306	Unstable Breaches in Map have #% increased chance to contain Vruun, Marshal of Xesht
+explicit	explicit.stat_2514439422	#% increased chance Vaal Beacon Chests are Rare in Map
+explicit	explicit.stat_3040603554	Areas with Powerful Map Bosses contain an additional Strongbox
+explicit	explicit.stat_3040603554	Map contains an additional Strongbox
+explicit	explicit.stat_3042527515	Areas with Map Powerful Map Bosses contain an additional Shrine
+explicit	explicit.stat_3042527515	Map contains an additional Shrine
+explicit	explicit.stat_2162684861	Areas with Powerful Map Bosses contain an additional Essence
+explicit	explicit.stat_2162684861	Map contains an additional Essence
+explicit	explicit.stat_1070816711	Area contains an additional Abyss
+explicit	explicit.stat_1070816711	Map contains an additional Abyss
+explicit	explicit.stat_3294218801	# extra pack of Monsters around Vaal Beacons in Map
+explicit	explicit.stat_900933517	Delirium Fog in Map spawns #% increased Mirror Shards
+explicit	explicit.stat_1940774881	#% chance to gain an additional Crystal from Vaal Beacons in Map
+explicit	explicit.stat_3226351972	Delirium Fog in Area lasts # additional seconds before dissipating
+explicit	explicit.stat_3226351972	Delirium Fog in Map lasts # additional seconds before dissipating
+explicit	explicit.stat_120737942	Ritual Altars in Area allow rerolling Favours an additional time
+explicit	explicit.stat_120737942	Ritual Altars in Map allow rerolling Favours an additional time
+explicit	explicit.stat_775597083	Areas with Powerful Map Bosses contain an additional Azmeri Spirit
+explicit	explicit.stat_775597083	Map contains an additional Azmeri Spirit
+explicit	explicit.stat_1174954559	Delirium Fog in Area lasts # additional seconds before dissipating
+explicit	explicit.stat_1174954559	Delirium Fog in Map lasts # additional seconds before dissipating
+implicit	implicit.stat_4041853756	Adds Irradiated to a Map \n# use remaining
+implicit	implicit.stat_2219129443	Adds an Otherworldy Breach to a Map \n# use remaining
+implicit	implicit.stat_1714888636	Adds a Kalguuran Expedition to a Map \n# use remaining
+implicit	implicit.stat_3376302538	Empowers the Map Boss of a Map \n# use remaining
+implicit	implicit.stat_3879011313	Adds a Mirror of Delirium to a Map \n# use remaining
+implicit	implicit.stat_3166002380	Adds Ritual Altars to a Map \n# use remaining
+implicit	implicit.stat_2369421690	Adds Abysses to a Map \n# use remaining
+implicit	implicit.stat_3035440454	Adds Vaal Beacons to a Map \n# use remaining

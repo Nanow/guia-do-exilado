@@ -126,8 +126,9 @@ Duas coisas, e as duas podem ser desligadas:
   espera passar de 1,5 segundo, o app avisa em vez de enfileirar. Num **item único**, o app lê do poe.ninja aquele tipo de
   único (armas, armaduras, acessórios…), mandando só a liga e o tipo; no atalho que fecha sozinho (Ctrl+Alt+D) esse preço é
   a resposta, e nada vai ao site de trade a não ser que você aperte Pesquisar.
-- **Mapas → Meus critérios → Buscar no site de trade** (um clique): os critérios da busca (os ids dos modificadores de
-  waystone a evitar ou a querer, os mínimos das propriedades, a liga e o tipo de anúncio) vão para o site de trade da GGG,
+- **Mapas → Buscar → Buscar no site de trade** e **Ferramentas → Regex → Criar Regex → Tábuas → Buscar no site de
+  trade** (um clique): os critérios da busca (os ids dos modificadores de waystone ou de tábua a evitar ou a querer, os
+  mínimos, os filtros do site que a tela oferece — preço, raridade, corrompido —, a liga e o tipo de anúncio) vão para o site de trade da GGG,
   que responde com o id da busca; o app então abre a página dessa busca no navegador. Uma busca por clique, com os mesmos
   limites da checagem de preço.
 - **Minha build → Buscar upgrade** (o botão Buscar upgrades): os critérios da busca (a categoria de item do slot, os ids dos

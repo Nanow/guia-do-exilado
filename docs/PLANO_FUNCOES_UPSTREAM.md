@@ -14,6 +14,8 @@ que vale trazer para o app em Rust, por onde entra, o que bate nas regras do pro
   toda a `docs/`.
 - Lido em 09/12/2026 no commit `3889790` (a 0.8.1 com o README novo), numa cópia fora do repositório. Nenhum código dele
   foi rodado.
+- **Desde 26/12/2026 o `upstream` não é mais MIT.** O último commit sob a MIT é o `305b480`: só se traz coisa dele para
+  trás, com crédito no NOTICE. A busca de mapas e as tábuas de 28/12/2026 vieram desse commit.
 - **Nenhuma função lê a tela, faz OCR ou lê a memória do jogo.** Procurado por `desktopCapturer`, `getDisplayMedia`,
   `tesseract`, `BitBlt`, `PrintWindow` e `GetPixel`: o único `capturePage` fotografa as janelas do próprio app. O
   ExileLens listado no NOTICE dele vem da PR #2 do comparador ([PLANO_COMPARADOR_POB2.md](PLANO_COMPARADOR_POB2.md)) e
@@ -39,7 +41,7 @@ Tamanho, como nos outros planos: **P** 1 a 3 dias · **M** 4 a 8 · **G** 9 a 15
 | A3 | Figura dos itens de recompensa na campanha | P | Depois da 1.0 |
 | A4 | Preços no baú (segurar F7) | M | Sem atrito; dados do Exile-UI |
 | A5 | Runeshape com preço (Alt+R) | P a M | Esperar a 1.0: a mecânica é da liga 0.5 |
-| A6 | Regex e trade das tábuas (tablets) | M a G | Depois da 1.0; sem os dados do poe.re |
+| A6 | Regex e trade das tábuas (tablets) | M a G | **Feito em 28/12/2026**, sem os dados do poe.re |
 | A7 | Layouts das áreas (Alt+L) | M | Licença das imagens incerta; campanha muda na 1.0 |
 | B1 | Ler a build inteira do PoB2 (gemas, árvores, conjuntos) e o código colado | P a M | Feito (10/12/2026) |
 | B2 | "Minha build": seguir uma build com etapas por nível | M | Feito (10/12/2026); decisões tomadas, à espera |
@@ -185,6 +187,11 @@ embutidas (o `upstream` pede ao `web.poecdn.com`, host que não está na lista).
 `gde-core/src/maps/mod.rs` (ou um módulo novo) e em `screens/regex`. **Os dados não podem vir do poe.re:** o `upstream`
 completa a regex de tábuas, relíquias, joias, frascos e charms com o JSON do poe.re, que é **AGPL-3.0** (conferido no
 GitHub em 09/12/2026). Refazer do PoE2DB. Depois da 1.0.
+**Feito em 28/12/2026**, a pedido, junto com a busca de mapas refeita e a tábua na checagem de preço: as regras em
+`gde-core/src/regex_tools/tablets.rs` e `gde-core/src/price/tablet.rs`, a tela em `screens/tools/regex/tablets.rs`. Só
+as tábuas; relíquias, joias, frascos e charms continuam de fora. O `tablet.json` dele vem do PoE2DB, mas dez pontos
+eram completados com o poe.re (o singular de nove linhas e a linha da raridade dos monstros da Expedition): esses foram
+refeitos pela lista oficial do site de trade, e nada do poe.re entrou (`NOTICE.md`).
 
 **A7. Layouts das áreas** (Alt+L). O desenho das variantes do mapa da área atual por cima do jogo (a área vem do
 `Client.txt`; a variante, o jogador escolhe numa árvore). No `upstream`: 301 SVG de 61 áreas (atos 1 a 4), 5,8 MB,

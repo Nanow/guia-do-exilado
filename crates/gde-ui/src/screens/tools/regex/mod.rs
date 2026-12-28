@@ -6,6 +6,7 @@
 //! | Arquivo | Vista |
 //! | --- | --- |
 //! | `create` | Criar Regex: equipamentos, modificadores e o resumo |
+//! | `tablets` | Criar Regex › Tábuas: o tipo, os modificadores e o resumo, com a busca no site de trade |
 //! | `library` | Biblioteca de buscas prontas |
 //! | `saved` | Meus RegEx: o acesso rápido e as demais |
 //!
@@ -15,6 +16,7 @@
 mod create;
 mod library;
 mod saved;
+mod tablets;
 
 use std::hash::{BuildHasher, Hasher};
 use std::time::{Duration, Instant};
@@ -72,6 +74,8 @@ pub enum Action {
     Save,
     /// Ponha este texto na área de transferência, e conte se deu certo ([`State::copied`]).
     Copy(String),
+    /// Mande esta busca de tábuas ao site de trade e abra o resultado no navegador ([`State::trade`] guarda como foi).
+    Trade(serde_json::Value),
     /// Abra as Configurações › Regex (o menu rápido e a tecla). Quem pede é o "Ajustes" do menu das Ferramentas.
     Settings,
 }
@@ -109,7 +113,7 @@ pub struct State {
 }
 
 /// Um id que nenhuma outra busca tem, na forma que o app em Electron usa (`crypto.randomUUID`).
-fn new_id() -> String {
+pub(crate) fn new_id() -> String {
     let random = || {
         // O sorteio da biblioteca padrão, semeado pelo sistema a cada chamada.
         std::collections::hash_map::RandomState::new().build_hasher().finish()
@@ -127,7 +131,7 @@ fn new_id() -> String {
 
 impl State {
     /// O estado de partida. `GDE_SECTION` abre direto uma vista (`library`, `saved`), o editor
-    /// (`edit`) ou uma seleção de exemplo (`demo`). Só serve ao modo captura.
+    /// (`edit`) ou uma seleção de exemplo (`demo`, e `tablets` para as tábuas). Só serve ao modo captura.
     pub fn from_env(config: &AppConfig) -> Self {
         let wanted = std::env::var("GDE_SECTION").unwrap_or_default();
         let view = match wanted.as_str() {
@@ -140,9 +144,15 @@ impl State {
         match wanted.as_str() {
             "edit" => state.saved.demo(config),
             "demo" => state.create.demo(),
+            "tablets" => state.create.demo_tablets(),
             _ => {}
         }
         state
+    }
+
+    /// O pedido da busca de tábuas ao site de trade: a raiz avisa que mandou e, depois, como foi.
+    pub fn trade(&mut self) -> &mut crate::screens::site::Trade {
+        self.create.trade()
     }
 
     /// O vendedor da Campanha e a dica do HUD trazem para as buscas guardadas.
@@ -244,7 +254,7 @@ fn say<'a>(theme: Theme, content: impl text::IntoFragment<'a>, size: Fs, color: 
 }
 
 /// Quantos caracteres a busca tem, dos que cabem no campo do jogo.
-fn count<'a>(theme: Theme, len: usize) -> text::Text<'a> {
+pub(crate) fn count<'a>(theme: Theme, len: usize) -> text::Text<'a> {
     let limit = gde_core::regex_tools::SEARCH_LIMIT;
     let color = if len > limit { tk::DANGER } else { tk::MUTED };
     say(theme, format!("{len}/{limit}"), Fs::Sm, color)
@@ -329,6 +339,15 @@ mod testes {
         "regex.delete", "regex.saved.empty", "regex.saved.exported", "regex.saved.imported",
         "regex.saved.importBad", "settings.quick", "fs.quick.d", "settings.quickFavs", "fs.quickFavs.d",
         "settings.quickClose", "settings.quickRemember", "fs.quickPaste", "fs.quickPaste.d", "fs.quickKey",
+        // As tábuas, dentro da Criar Regex.
+        "regex.kind.gear", "regex.kind.tablets", "regex.tb.type", "regex.tb.anyType", "regex.tb.rarity",
+        "regex.tb.uses", "regex.tb.atLeast2", "regex.tb.atLeast2.d", "regex.tb.legend.want",
+        "regex.tb.legend.avoid", "regex.tb.everywhere", "regex.tb.pickType", "regex.tb.avoided", "regex.tb.upTo",
+        "regex.tb.min", "regex.tb.orMore", "regex.tb.avoid.on", "regex.tb.avoid.off", "regex.tb.s.uses",
+        "regex.tb.s.atLeast2", "regex.tb.s.avoid", "regex.tb.noFilter", "regex.tb.cut", "mp.q.lang.pt",
+        "mp.q.lang.en", "mp.site.rarity.any", "mp.site.rarity.normal", "mp.site.rarity.magic", "mp.site.rarity.rare",
+        "mp.trade.open", "mp.trade.opening", "mp.trade.retry", "mp.trade.wait", "mp.trade.sending", "mp.trade.opened",
+        "mp.trade.meta",
     ];
 
     #[test]

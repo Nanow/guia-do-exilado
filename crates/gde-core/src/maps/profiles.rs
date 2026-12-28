@@ -417,7 +417,9 @@ mod testes {
         assert_eq!(tudo.len(), data.map_mods.len());
         assert!(novo.windows(2).all(|pair| fold(&pair[0].label) <= fold(&pair[1].label)));
         assert!(novo.iter().all(|entry| !entry.label.is_empty()), "todos têm nome");
-        assert_eq!(novo.iter().filter(|entry| entry.prop.is_some()).count(), PROP_MODS.len());
+        // A "Item Quantity" é propriedade antiga: só aparece com as de versões antigas.
+        assert_eq!(novo.iter().filter(|entry| entry.prop.is_some()).count(), PROP_MODS.len() - maps::LEGACY_PROPS.len());
+        assert_eq!(tudo.iter().filter(|entry| entry.prop.is_some()).count(), PROP_MODS.len());
     }
 
     #[test]

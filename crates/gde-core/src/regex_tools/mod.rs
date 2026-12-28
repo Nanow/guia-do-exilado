@@ -12,6 +12,7 @@
 
 pub mod library;
 pub mod saved;
+pub mod tablets;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
@@ -22,6 +23,66 @@ use crate::item::lang::strip_accents;
 
 /// Quantos caracteres cabem no campo de busca do jogo.
 pub const SEARCH_LIMIT: usize = 250;
+
+/// O menor trecho que vale procurar: em português, com o `.` no lugar do acento, três letras acertam texto demais.
+pub(crate) const fn min_token_len(names: GameNames) -> usize {
+    match names {
+        GameNames::Pt => 4,
+        GameNames::En => 3,
+    }
+}
+
+/// O texto como a busca do jogo o compara: minúsculas, um espaço só entre as palavras.
+pub(crate) fn clean(line: &str) -> String {
+    line.to_lowercase().split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// As moedas de uma nota de preço (`Note: ~b/o 10 divine`), como o site de trade as escreve.
+const NOTE_CURRENCIES: &[&str] = &[
+    "divine",
+    "exalted",
+    "chaos",
+    "regal",
+    "annul",
+    "vaal",
+    "alch",
+    "chance",
+    "aug",
+    "transmute",
+    "mirror",
+    "gcp",
+    "wisdom",
+    "artificers",
+    "whetstone",
+    "scrap",
+    "etcher",
+    "bauble",
+    "fracturing-orb",
+    "hinekoras-lock",
+    "greater-exalted-orb",
+    "perfect-exalted-orb",
+    "greater-chaos-orb",
+    "perfect-chaos-orb",
+    "greater-regal-orb",
+    "perfect-regal-orb",
+    "greater-orb-of-augmentation",
+    "perfect-orb-of-augmentation",
+    "greater-orb-of-transmutation",
+    "perfect-orb-of-transmutation",
+    "lesser-jewellers-orb",
+    "greater-jewellers-orb",
+    "perfect-jewellers-orb",
+];
+
+/// As notas de preço que um item à venda pode trazer, com `#` no lugar do número. A busca do jogo lê a nota como
+/// qualquer outra linha: nenhum trecho de busca pode acertá-la.
+pub fn price_notes(names: GameNames) -> Vec<String> {
+    let label = if names == GameNames::Pt { "nota" } else { "note" };
+    ["~b/o", "~price"]
+        .iter()
+        .flat_map(|kind| NOTE_CURRENCIES.iter().map(move |coin| format!("{label}: {kind} # {coin}")))
+        .collect()
+}
 
 // ─────────────────────────── buscas por nome de gema ───────────────────────────
 

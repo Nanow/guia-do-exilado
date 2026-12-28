@@ -1402,6 +1402,13 @@ fn field_skin(touch: Touch, focused: bool) -> (Background, Border) {
     )
 }
 
+/// O número que foi digitado num campo: só os algarismos, até `max_len` deles. Sem nenhum, zero. O teto de cada campo
+/// é de quem chama.
+pub fn digits(text: &str, max_len: usize) -> i64 {
+    let digits: String = text.chars().filter(char::is_ascii_digit).take(max_len).collect();
+    digits.parse().unwrap_or(0)
+}
+
 /// Campo de uma linha (`input` do design system).
 pub fn field<'a, M: Clone + 'a>(
     theme: Theme,

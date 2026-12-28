@@ -229,6 +229,11 @@ const GAME_WORDS: &[(&str, &str, &str)] = &[
     ("monster rarity", "monster rarity", "raridade de monstros"),
     ("monster effectiveness", "monster effectiveness", "efetividade do monstro"),
     ("revives", "revives", "renascimentos"),
+    // As tábuas (Ferramentas › Regex): a classe do item ("Item Class: Tablet" = "Classe do Item: Tábua") e a linha
+    // "# uses remaining" = "Restam # utilizações", como o cliente escreve.
+    ("tablet", "tablet", "tábua"),
+    ("tablets", "tablets", "tábuas"),
+    ("uses", "uses", "utilizações"),
     // O resumo da build do PoB2 (Ferramentas → PoB2 upgrades), encurtado dos modificadores oficiais
     // (`modificadores.tsv`): "+# to maximum Energy Shield" = "+# de escudo de energia máximo", "+#% to Fire Resistance" =
     // "+#% à resistência a dano de fogo" (frio, elétrico, caos), "Minions have ..." = "... dos lacaios ...".

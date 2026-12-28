@@ -1,4 +1,7 @@
-//! Criar Regex: tudo à vista em três colunas — equipamentos, modificadores e o resumo com a busca pronta.
+//! Criar Regex: tudo à vista em três colunas — o que buscar, os modificadores e o resumo com a busca pronta.
+//!
+//! O que buscar são os equipamentos do vendedor (este arquivo) ou as tábuas ([`super::tablets`]); as duas vistas
+//! dividem o pé do resumo (a busca gerada, o nome, a estrela, copiar e salvar).
 
 use std::time::{Duration, Instant};
 
@@ -12,12 +15,12 @@ use gde_core::regex_tools::{
 use gde_core::regex_tools::saved as regex_saved;
 use gde_core::Dictionary;
 
-use super::{count, gutter, label, new_id, say, side_panel, upright, Action, Desk, Scene};
+use super::{count, gutter, label, new_id, say, side_panel, tablets, upright, Action, Desk, Scene};
 use crate::theme::{self as tk, Fs, Theme};
 use crate::widgets::{self, Icon};
 
 /// Quanto o botão mostra que fez o que foi pedido.
-const DONE: Duration = Duration::from_millis(1800);
+pub(super) const DONE: Duration = Duration::from_millis(1800);
 
 /// As velocidades de movimento que o jogo dá às botas, com 0 para qualquer uma.
 const MOVE: [i64; 7] = [0, 10, 15, 20, 25, 30, 35];
@@ -26,10 +29,22 @@ const MOVE: [i64; 7] = [0, 10, 15, 20, 25, 30, 35];
 const MAX_LEVEL: i64 = 99;
 
 /// O nome mais comprido que se pode dar a uma busca.
-const MAX_NAME: usize = 80;
+pub(super) const MAX_NAME: usize = 80;
+
+/// O que a busca procura.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Kind {
+    /// Os equipamentos do vendedor.
+    #[default]
+    Gear,
+    /// As tábuas do baú.
+    Tablets,
+}
 
 #[derive(Debug, Clone)]
 pub enum Message {
+    Kind(Kind),
+    Tablets(tablets::Message),
     Class(&'static str),
     /// Grupo e opção.
     Pick(&'static str, &'static str),
@@ -48,7 +63,7 @@ pub enum Message {
 
 /// O botão que acabou de responder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Done {
+pub(super) enum Done {
     Copy,
     Save,
     Fav,
@@ -56,6 +71,8 @@ enum Done {
 
 #[derive(Debug, Default)]
 pub struct State {
+    kind: Kind,
+    tablets: tablets::State,
     sel: VendorSelection,
     query: String,
     name: String,
@@ -64,8 +81,7 @@ pub struct State {
 
 /// Só os algarismos, até o limite.
 fn number(text: &str) -> i64 {
-    let digits: String = text.chars().filter(char::is_ascii_digit).take(4).collect();
-    digits.parse().unwrap_or(0).min(MAX_LEVEL)
+    widgets::digits(text, 4).min(MAX_LEVEL)
 }
 
 impl State {
@@ -86,8 +102,20 @@ impl State {
         &self.sel
     }
 
+    /// Uma busca de tábuas de exemplo, para a captura.
+    pub fn demo_tablets(&mut self) {
+        self.kind = Kind::Tablets;
+        self.tablets.demo();
+    }
+
+    /// A raiz mandou a busca de tábuas ao site de trade, e depois conta como foi.
+    pub fn trade(&mut self) -> &mut crate::screens::site::Trade {
+        self.tablets.trade()
+    }
+
     /// Abre com os critérios de uma busca da biblioteca.
     pub fn load(&mut self, selection: VendorSelection) {
+        self.kind = Kind::Gear;
         self.sel = VendorSelection { mod_mode: self.sel.mod_mode, ..selection };
         self.name.clear();
         self.query.clear();
@@ -95,18 +123,25 @@ impl State {
 
     pub fn tick(&mut self, now: Instant) {
         self.done.take_if(|(_, until)| now >= *until);
+        self.tablets.tick(now);
     }
 
     pub fn copied(&mut self, now: Instant) {
-        self.done = Some((Done::Copy, now + DONE));
+        match self.kind {
+            Kind::Gear => self.done = Some((Done::Copy, now + DONE)),
+            Kind::Tablets => self.tablets.copied(now),
+        }
     }
 
+    #[cfg(test)]
     fn is_done(&self, which: Done) -> bool {
         self.done.is_some_and(|(done, _)| done == which)
     }
 
     pub(super) fn update(&mut self, message: Message, desk: &mut Desk<'_>) -> Action {
         match message {
+            Message::Kind(kind) => self.kind = kind,
+            Message::Tablets(message) => return self.tablets.update(message, desk),
             Message::Class(id) => self.sel.toggle_class(id),
             Message::Pick(group, id) => self.sel.toggle_option(group, id),
             Message::Group(id) => {
@@ -150,10 +185,11 @@ impl State {
     }
 
     pub fn view<'a>(&'a self, scene: Scene<'a>) -> Element<'a, Message> {
+        if self.kind == Kind::Tablets {
+            return self.tablets.view(scene);
+        }
         let theme = scene.theme;
-        // Com pouco lugar, quem aperta são as pontas: a coluna do meio é a que tem mais o que ler.
-        let t = ((theme.room() - 0.7) / 0.3).clamp(0.0, 1.0);
-        let (left, right) = (270.0 + 60.0 * t, 290.0 + 70.0 * t);
+        let (left, right) = sides(theme);
         row![
             container(self.equipment(scene)).width(Length::Fixed(theme.px(left))),
             upright(),
@@ -170,7 +206,10 @@ impl State {
     fn equipment<'a>(&self, scene: Scene<'_>) -> Element<'a, Message> {
         let Scene { theme, dict, .. } = scene;
         let names = scene.names();
-        let mut list = Column::new().spacing(theme.px(18.0)).push(heading(theme, dict.t("regex.sec.equip")));
+        let mut list = Column::new()
+            .spacing(theme.px(18.0))
+            .push(kinds(theme, dict, Kind::Gear))
+            .push(heading(theme, dict.t("regex.sec.equip")));
         for group in VENDOR_CLASSES {
             let options = group.options.iter().fold(Row::new().spacing(theme.px(8.0)), |options, option| {
                 let on = self.sel.has_class(option.id);
@@ -373,57 +412,85 @@ impl State {
             list = list.push(picked(theme, name, remove));
         }
 
-        // A busca e os botões ficam sempre à vista, por mais comprida que a lista fique. O quadro tem altura
-        // limite pelo mesmo motivo: uma busca enorme rola dentro dele.
-        let code = widgets::code_box(theme, ready.then_some(result.text.as_str()), dict.t("regex.rxPlaceholder"));
-        let mut rx = column![
-            row![
-                container(label(theme, &dict.t("regex.genRegex"))).width(Length::Fill),
-                count(theme, regex_saved::search_len(&result.text)),
-            ]
-            .align_y(Alignment::Center),
-            container(scrollable(code).direction(widgets::slim_bar()).style(widgets::slim_rail))
-                .max_height(theme.px(112.0)),
-        ]
-        .spacing(theme.px(6.0));
+        let mut rx = generated(theme, dict, &result.text);
         if result.over {
             rx = rx.push(say(theme, dict.t("regex.tooLong"), Fs::Sm, tk::EDGE));
         }
-
+        let keep = Keep {
+            name: &self.name,
+            suggested: self.sel.suggested_name(names, &dict),
+            done: self.done.map(|(done, _)| done),
+            on_name: Message::Name,
+            copy: Message::Copy,
+            save: |fav| Message::Save { fav },
+        };
         column![
             head,
             container(body_of(theme, list, Padding { right: theme.px(8.0), ..Padding::ZERO })).height(Length::Fill),
             rx,
-            self.buttons(theme, dict, ready, &self.sel.suggested_name(names, &dict)),
+            keep.view(theme, dict, ready),
         ]
         .spacing(theme.px(12.0))
         .into()
     }
+}
 
-    /// O nome, a estrela, copiar e salvar.
-    fn buttons<'a>(
-        &self,
-        theme: Theme,
-        dict: Dictionary,
-        ready: bool,
-        suggested: &str,
-    ) -> Element<'a, Message> {
+/// A largura da coluna da esquerda e a do resumo. Com pouco lugar, quem aperta são as pontas: a coluna do meio é a
+/// que tem mais o que ler.
+pub(super) fn sides(theme: Theme) -> (f32, f32) {
+    let t = ((theme.room() - 0.7) / 0.3).clamp(0.0, 1.0);
+    (270.0 + 60.0 * t, 290.0 + 70.0 * t)
+}
+
+/// "Equipamentos" ou "Tábuas": o que a busca procura, no alto da primeira coluna.
+pub(super) fn kinds<'a>(theme: Theme, dict: Dictionary, now: Kind) -> Element<'a, Message> {
+    let all = [(Kind::Gear, "regex.kind.gear"), (Kind::Tablets, "regex.kind.tablets")];
+    let options = all.iter().map(|(kind, key)| (dict.t(key), Message::Kind(*kind))).collect();
+    widgets::filter_pills(theme, options, all.iter().position(|(kind, _)| *kind == now))
+}
+
+/// A busca gerada, com a conta dos caracteres. O quadro tem altura limite: uma busca enorme rola dentro dele, e os
+/// botões ficam sempre à vista.
+pub(super) fn generated<'a>(theme: Theme, dict: Dictionary, text: &str) -> Column<'a, Message> {
+    let code = widgets::code_box(theme, (!text.is_empty()).then_some(text), dict.t("regex.rxPlaceholder"));
+    column![
+        row![
+            container(label(theme, &dict.t("regex.genRegex"))).width(Length::Fill),
+            count(theme, regex_saved::search_len(text)),
+        ]
+        .align_y(Alignment::Center),
+        container(scrollable(code).direction(widgets::slim_bar()).style(widgets::slim_rail)).max_height(theme.px(112.0)),
+    ]
+    .spacing(theme.px(6.0))
+}
+
+/// O pé do resumo: o nome, a estrela, copiar e salvar.
+pub(super) struct Keep<'s> {
+    pub name: &'s str,
+    /// O nome que vale se o jogador não escrever outro: aparece no campo vazio.
+    pub suggested: String,
+    /// O botão que acabou de responder.
+    pub done: Option<Done>,
+    pub on_name: fn(String) -> Message,
+    pub copy: Message,
+    pub save: fn(bool) -> Message,
+}
+
+impl Keep<'_> {
+    pub(super) fn view<'a>(self, theme: Theme, dict: Dictionary, ready: bool) -> Element<'a, Message> {
         let face = |which: Done, icon: Icon, key: &str, done: &str| {
-            if self.is_done(which) { (Icon::Check, dict.t(done)) } else { (icon, dict.t(key)) }
+            if self.done == Some(which) { (Icon::Check, dict.t(done)) } else { (icon, dict.t(key)) }
         };
         let (icon, name) = face(Done::Copy, Icon::Copy, "regex.copy", "regex.copiedBtn");
-        let copy = widgets::wide_btn(theme, icon, name, ready.then_some(Message::Copy), true);
+        let copy = widgets::wide_btn(theme, icon, name, ready.then_some(self.copy), true);
         let (icon, name) = face(Done::Save, Icon::Bookmark, "regex.saved.save", "regex.savedBtn");
-        let save = widgets::wide_btn(theme, icon, name, ready.then_some(Message::Save { fav: false }), false);
+        let save = widgets::wide_btn(theme, icon, name, ready.then_some((self.save)(false)), false);
 
-        // O nome sugerido aparece no campo vazio: é o que vale se o jogador não escrever outro.
-        let placeholder = if suggested.is_empty() { dict.t("regex.saved.name") } else { suggested.to_owned() };
-        let field = widgets::field(theme, &placeholder, &self.name, Message::Name)
-            .on_submit(Message::Save { fav: false });
+        let placeholder = if self.suggested.is_empty() { dict.t("regex.saved.name") } else { self.suggested };
+        let field = widgets::field(theme, &placeholder, self.name, self.on_name).on_submit((self.save)(false));
         let (icon, tint) =
-            if self.is_done(Done::Fav) { (Icon::StarFull, tk::EDGE) } else { (Icon::Star, tk::TEXT_2) };
-        let fav = ready.then_some(Message::Save { fav: true });
-        let fav = widgets::tool(theme, icon, tint, dict.t("regex.saveFav"), fav);
+            if self.done == Some(Done::Fav) { (Icon::StarFull, tk::EDGE) } else { (Icon::Star, tk::TEXT_2) };
+        let fav = widgets::tool(theme, icon, tint, dict.t("regex.saveFav"), ready.then_some((self.save)(true)));
         let half = |content| container(content).width(Length::FillPortion(1));
         column![
             row![container(field).width(Length::Fill), fav].spacing(theme.px(8.0)).align_y(Alignment::Center),
@@ -435,12 +502,12 @@ impl State {
 }
 
 /// Título de coluna.
-fn heading<'a>(theme: Theme, title: String) -> Element<'a, Message> {
+pub(super) fn heading<'a>(theme: Theme, title: String) -> Element<'a, Message> {
     iced::widget::text(title).font(tk::title_font()).size(theme.fs(Fs::Lg)).color(tk::TITLE).into()
 }
 
 /// Uma coluna que rola, com folga em cima e embaixo.
-fn column_of<'a>(theme: Theme, content: Column<'a, Message>, inset: Padding) -> Element<'a, Message> {
+pub(super) fn column_of<'a>(theme: Theme, content: Column<'a, Message>, inset: Padding) -> Element<'a, Message> {
     let padded = container(content)
         .width(Length::Fill)
         .padding(Padding { top: theme.px(22.0), bottom: theme.px(24.0), ..inset });
@@ -448,7 +515,7 @@ fn column_of<'a>(theme: Theme, content: Column<'a, Message>, inset: Padding) -> 
 }
 
 /// O mesmo, para quando já há um cabeçalho fixo em cima.
-fn body_of<'a>(theme: Theme, content: Column<'a, Message>, inset: Padding) -> Element<'a, Message> {
+pub(super) fn body_of<'a>(theme: Theme, content: Column<'a, Message>, inset: Padding) -> Element<'a, Message> {
     scrolled(container(content).width(Length::Fill).padding(Padding { bottom: theme.px(24.0), ..inset }))
 }
 
@@ -462,7 +529,7 @@ fn scrolled<'a>(content: container::Container<'a, Message>) -> Element<'a, Messa
 }
 
 /// Uma escolha no resumo, com o X que a tira.
-fn picked<'a>(theme: Theme, name: String, remove: Message) -> Element<'a, Message> {
+pub(super) fn picked<'a>(theme: Theme, name: String, remove: Message) -> Element<'a, Message> {
     let side = iced::Size::new(theme.px(28.0), theme.px(28.0));
     row![
         widgets::glyph(theme, Icon::Check, theme.px(14.0), tk::COPPER),

@@ -17,4 +17,5 @@ pub mod maps;
 pub mod mine;
 pub mod pob;
 pub mod settings;
+pub mod site;
 pub mod tools;

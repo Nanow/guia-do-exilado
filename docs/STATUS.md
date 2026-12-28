@@ -301,7 +301,10 @@ formato das telas ficou escrito. A CI por PR foi proposta e recusada. Detalhes e
   [releases/v0.9.26.md](releases/v0.9.26.md)): dois chips na janela do `Ctrl+D` e do
   `Ctrl+Alt+D`, com o número do item e desligados; "nenhum prefixo" vai ao site num grupo "não"
   ([funcionalidades/checagem-preco.md](funcionalidades/checagem-preco.md), "Quantidade de prefixos e de sufixos").
-  Conferida pelos testes, pela captura e por buscas de verdade, não no jogo.
+  Conferida pelos testes, pela captura e por buscas de verdade, não no jogo. **Depois da 0.9.26** (28/12/2026, a
+  pedido): no `Ctrl+Alt+D` os dois chips vêm marcados, com o resto do "tudo marcado"; no `Ctrl+D` seguem desligados.
+  Conferido pelos testes do `gde-core`; os do `gde-ui` e o `clippy` ainda não rodaram, e nada no jogo
+  ([releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md)).
 - Profit Calculator (hoje "em breve" em Ferramentas), o resto do Craft e as próximas fases da checagem de preço.
 
 ## Onde está cada coisa

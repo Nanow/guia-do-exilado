@@ -51,6 +51,11 @@ próprio, listado em "Onde está cada coisa".
    escolheu: faixa debaixo do cabeçalho, selo no cabeçalho depois do "Depois", e ponto, dica e item de menu na bandeja;
    sem notificação do sistema e sem nada por cima do jogo. As notas e o que não foi conferido (a bandeja no Linux, o
    item do menu, uma atualização de verdade) estão em [releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md).
+   **No mesmo dia, a busca de mapas refeita e as tábuas** (canvas "Mapas e tábuas"; regras do último commit MIT do
+   `upstream`, o `305b480`): Mapas › Buscar (era "RegEx") com a busca do baú no idioma do jogo, sem acertar nome nem
+   nota de preço, a "Busca mais curta", o salvar no F6 e os filtros do site de trade; os 17 modificadores abissais; as
+   tábuas na Criar Regex (Ferramentas › Regex), com a mesma busca no site; e a tábua na checagem de preço (pela base,
+   com as utilizações e só o que pesa no preço marcado). Nada disso foi testado dentro do jogo; as notas dizem o resto.
 
 ## PoE2 1.0 (11/12/2026)
 

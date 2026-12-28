@@ -120,6 +120,24 @@ escolhido pelo jogador, as gemas novas e as que saem, o formato do arquivo de ca
 o código colado do PoB2 e os endereços "crus" dos sites de código. As builds de exemplo dos testes e os textos são
 próprios; as teclas Q e E do card viraram clique.
 
+Do **último commit sob a licença MIT** do `upstream` (`305b480`, de 26/12/2026; dali em diante o projeto de lá deixou de
+ser MIT, e nada posterior foi trazido) vieram, em 28/12/2026, reescritas em Rust com o código de lá como especificação:
+- **a busca de mapas**: a conferência de cada trecho contra os nomes das pedras-guia e as notas de preço, a busca em
+  português e os filtros do site de trade (`crates/gde-core/src/maps/`), com os nomes das pedras-guia
+  (`assets/data/waystone-nomes.tsv`), os trechos em português e os 17 modificadores abissais
+  (`assets/data/map-mods.json`; lá, os textos em português vêm da lista do site de trade) e as pedras-guia dos testes
+  (`crates/gde-core/tests/pedras-guia/`);
+- **as tábuas**: a busca do baú e a do site (`mod-regex.ts`, `mod-search.ts` e `mod-trade.ts` de lá, em
+  `crates/gde-core/src/regex_tools/tablets.rs`), os dados (`tablet.json` de lá, que os tira do PoE2DB, em
+  `assets/data/tablets.json`), a lista dos modificadores que pesam no preço de cada base (`tablet-mods.ts`, em
+  `crates/gde-core/src/price/tablet.rs`) e as tábuas dos testes (`crates/gde-core/tests/tabuas/`).
+
+O arquivo de tábuas de lá é completado, pelo script dele, com dados do [poe.re](https://github.com/veiset/poe.re), que
+é **AGPL-3.0**: o singular de nove linhas e a linha da raridade dos monstros da Expedition. **Nada disso foi usado.**
+Esses dez pontos foram refeitos pela lista oficial de modificadores do site de trade da GGG (em inglês e em português,
+pelo mesmo id) e, o lado e a faixa da linha que faltava, por anúncios do próprio site, em 28/12/2026. Os ids do site de
+trade de cada linha vêm da mesma lista.
+
 No Linux, o PoB2 que o Guia acha sozinho é o do [Rusty Path of Building](https://github.com/meehl/rusty-path-of-building)
 (MIT), que roda o PoB2 fora do Windows e é o "Path of Building" do Flathub. Nenhum código dele foi copiado: o Guia só
 sabe onde ele instala o PoB2 e onde guarda as builds.

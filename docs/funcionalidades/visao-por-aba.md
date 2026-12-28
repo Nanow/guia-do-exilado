@@ -35,11 +35,19 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
   dono; numa run mais velha, recomeça. Uma run sem dono ganha o personagem que passar do nível 2. A run interrompida vai
   para o histórico (não vira recorde), e a nova aproveita até 10 min já jogados desde a volta à primeira área.
 - **Mapas** (`screens/maps/`): *Meus critérios* (3 caveiras de perigo, 3 estrelas de interesse, mínimos e o catálogo de
-  modificadores; no topo, **Buscar no site de trade**), *RegEx* (a busca de waystones para o baú), *Perfis* (de risco e de
+  modificadores), *Buscar* (até 28/12/2026, "RegEx": a busca de waystones para o baú e a do site de trade, lado a lado), *Perfis* (de risco e de
   farm: criar, trocar, renomear, apagar, exportar e importar), *Histórico* (tempo, melhor tempo e mortes por mapa, pelo
   `Client.txt`) e o botão **Ajustes**, que abre Configurações → Itens e waystones (os dois popups e a omnikey).
-  - **Buscar no site de trade** (04/12/2026, canvas "Mapas — buscar no site de trade", proposta A): monta a busca de
-    waystones (`map.waystone`) com as mesmas escolhas da aba RegEx (evitar, caveiras, querer, estrelas e "todos"; as duas
+  - **Buscar** (28/12/2026, canvas "Mapas e tábuas"; regras do último commit MIT do `upstream`): a busca do baú sai no
+    **idioma do jogo** (inglês ou português), e cada trecho é conferido contra os nomes das waystones e as notas de preço
+    (`gde-core/src/maps/tokens.rs`), para não marcar a waystone errada. "Busca mais curta" (`mapInfo.roundMins`) arredonda
+    os mínimos para a dezena de baixo; quando nem assim cabe nas 250 letras, a tela diz o que ficou de fora. A busca pode
+    ser salva em Meus RegEx e no menu rápido (F6). Do lado do site, além das escolhas de Meus critérios: preço mínimo e
+    máximo, raridade, corrompido, delirantes e santificado (`SiteFilters`). Item Quantity saiu da busca (as waystones de
+    hoje não têm a linha), e o catálogo ganhou os 17 modificadores abissais (nenhum anúncio com eles em 28/12/2026).
+  - **Buscar no site de trade** (04/12/2026, canvas "Mapas — buscar no site de trade", proposta A; o botão ficava em Meus
+    critérios até 28/12/2026): monta a busca de
+    waystones (`map.waystone`) com as mesmas escolhas da busca do baú (evitar, caveiras, querer, estrelas e "todos"; as duas
     saem do mesmo `chosen` do `gde-core/src/maps/mod.rs`), pede ao site (`POST /api/trade2/search/poe2/<liga>`) e abre a página
     no navegador. Evitar vira um grupo "não"; querer vira "e" (com "todos") ou "contagem, no mínimo 1"; os mínimos viram os
     filtros de mapa do site (o grupo Endgame Filters, mandado ligado: sem o `"disabled": false` o site aplica o mínimo, mas
@@ -93,11 +101,19 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
   No fim do menu, **Ajustes** abre Configurações → Ferramentas (o som, o volume e o widget dos alarmes, e as teclas), ou
   Configurações → Regex com a Regex aberta.
   - **Regex:** três vistas no alto do conteúdo, ao lado do menu: *Criar Regex* (tudo à vista em três colunas:
-    equipamentos, modificadores e o resumo com a busca pronta, até 250 caracteres por parte), *Biblioteca* (buscas prontas
+    equipamentos, modificadores e o resumo com a busca pronta, até 250 caracteres por parte; desde 28/12/2026, duas
+    pílulas no alto, Equipamentos e **Tábuas**), *Biblioteca* (buscas prontas
     para a campanha) e *Meus RegEx* (o acesso rápido, na ordem do menu F6, e as demais). O **Ajustes** do menu abre
     Configurações → Regex (só favoritas, fechar depois de escolher, lembrar a última, colar na busca do vendedor), e o
     "‹ Voltar para Regex" de lá reabre o item. O "Abrir Regex" do vendedor, na Campanha, leva a *Meus RegEx*. As buscas
-    só funcionam com o cliente do jogo em inglês.
+    de equipamento só funcionam com o cliente do jogo em inglês.
+    - **Tábuas** (`screens/tools/regex/tablets.rs`; regras em `gde-core/src/regex_tools/tablets.rs`, dados em
+      `assets/data/tablets.json`): o tipo (um ou vários), a raridade, o mínimo de utilizações, e os modificadores em
+      três estados: nada, **quero** (toque no nome, com mínimo no número) e **evito** (no sinal). O "quero" vale como
+      todos, qualquer um ou pelo menos 2 (no baú, "pelo menos 2" vale como "qualquer um": a busca do jogo não conta). A
+      busca sai no idioma do jogo, cabe nas 250 letras ou diz o que não coube, e vai para Meus RegEx e para o F6.
+      **Buscar no site de trade** monta a mesma busca (`map.tablet`, grupos "e", "contagem" e "não", as utilizações em
+      `pseudo.pseudo_number_of_uses_remaining`) e abre a página no navegador; a tela avisa do que o site não tem filtro.
 - **Preço** (sem aba própria): atalhos Ctrl+Alt+D (fecha sozinho) e Ctrl+D (fica na tela), a janela de preço por cima do jogo e
   os ajustes em Configurações → Preço e trade (a liga, em Configurações → Jogo). Ver [checagem-preco.md](checagem-preco.md).
 - **Configurações** (a engrenagem; `screens/settings/`, menu lateral): desde 09/12/2026 (canvas "Configurações —

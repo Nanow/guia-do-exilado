@@ -45,7 +45,9 @@ fn main() {
         if !told && started.elapsed() >= PLAIN {
             // A cor do ponto é a do tema, como no app: a camada de sistema não tem cores.
             let [red, green, blue, _] = tk::EMBER.into_rgba8();
-            tray.set_update(Some(TrayUpdate { version: VERSION.into(), dot: [red, green, blue] }));
+            // Pelo contrato, como o app chama: a bandeja do Linux tem também um `set_update` próprio, e com o método
+            // direto a importação do contrato sobraria lá (o clippy do Linux recusa).
+            TrayIcon::set_update(&tray, Some(TrayUpdate { version: VERSION.into(), dot: [red, green, blue] }));
             println!("aviso ligado: ponto no ícone, dica com a versão e o item no alto do menu");
             told = true;
         }

@@ -369,7 +369,9 @@ impl State {
         let mut rx = generated(theme, dict, &result.text);
         if !result.cut.is_empty() {
             let cut = result.cut.iter().map(|key| name_of(key)).collect::<Vec<_>>().join("; ");
-            rx = rx.push(site::flag(theme, Icon::Danger, tk::WARN, dict.tp("map.regex.skipped", &[("list", &cut)])));
+            // Quantos ficaram de fora vem na frente: o aviso tem altura limite, e a lista pode continuar por baixo.
+            let words = dict.tp("regex.tb.cut", &[("n", &result.cut.len().to_string()), ("list", &cut)]);
+            rx = rx.push(site::long_flag(theme, Icon::Danger, tk::WARN, words));
         }
         let keep = Keep {
             name: &self.name,
@@ -389,7 +391,7 @@ impl State {
             .spacing(theme.px(6.0));
         if !trade.skipped.is_empty() {
             let skipped = trade.skipped.iter().map(|key| name_of(key)).collect::<Vec<_>>().join("; ");
-            site = site.push(site::flag(theme, Icon::Danger, tk::WARN, dict.tp("regex.tb.noFilter", &[("list", &skipped)])));
+            site = site.push(site::long_flag(theme, Icon::Danger, tk::WARN, dict.tp("regex.tb.noFilter", &[("list", &skipped)])));
         }
         if self.trade != Trade::Idle {
             site = site.push(self.trade.line(theme, dict, String::new()));

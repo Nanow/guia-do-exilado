@@ -164,6 +164,7 @@ regex.tb.s.uses = {game:Uses}: {n} or more
 regex.tb.s.atLeast2 = AT LEAST 2 OF THE MODIFIERS
 regex.tb.s.avoid = AVOID
 regex.tb.noFilter = The trade site has no filter for: {list}.
+regex.tb.cut = Left out of the search ({n}): {list}.
 
 # The tablet in the price check.
 price.th.uses = {game:Uses}

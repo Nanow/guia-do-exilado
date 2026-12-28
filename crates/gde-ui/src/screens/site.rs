@@ -6,7 +6,7 @@
 
 use std::time::{Duration, Instant};
 
-use iced::widget::{container, row, text};
+use iced::widget::{container, row, scrollable, text};
 use iced::{Color, Element, Length, Padding};
 
 use gde_core::config::AppConfig;
@@ -102,6 +102,15 @@ pub fn flag<'a, M: 'a>(theme: Theme, icon: Icon, tint: Color, words: String) -> 
     ]
     .spacing(theme.px(8.0))
     .into()
+}
+
+/// Um aviso que pode sair comprido (uma lista de nomes): tem altura limite e rola por dentro, para não empurrar para
+/// fora da janela os botões que vêm depois dele.
+pub fn long_flag<'a, M: 'a>(theme: Theme, icon: Icon, tint: Color, words: String) -> Element<'a, M> {
+    let inner = container(flag(theme, icon, tint, words)).padding(Padding { right: theme.px(10.0), ..Padding::ZERO });
+    container(scrollable(inner).direction(widgets::slim_bar()).style(widgets::slim_rail))
+        .max_height(theme.px(62.0))
+        .into()
 }
 
 /// O nome de uma raridade no filtro do site.

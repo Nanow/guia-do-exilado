@@ -344,7 +344,7 @@ mod testes {
         "regex.tb.uses", "regex.tb.atLeast2", "regex.tb.atLeast2.d", "regex.tb.legend.want",
         "regex.tb.legend.avoid", "regex.tb.everywhere", "regex.tb.pickType", "regex.tb.avoided", "regex.tb.upTo",
         "regex.tb.min", "regex.tb.orMore", "regex.tb.avoid.on", "regex.tb.avoid.off", "regex.tb.s.uses",
-        "regex.tb.s.atLeast2", "regex.tb.s.avoid", "regex.tb.noFilter", "map.regex.skipped", "mp.q.lang.pt",
+        "regex.tb.s.atLeast2", "regex.tb.s.avoid", "regex.tb.noFilter", "regex.tb.cut", "mp.q.lang.pt",
         "mp.q.lang.en", "mp.site.rarity.any", "mp.site.rarity.normal", "mp.site.rarity.magic", "mp.site.rarity.rare",
         "mp.trade.open", "mp.trade.opening", "mp.trade.retry", "mp.trade.wait", "mp.trade.sending", "mp.trade.opened",
         "mp.trade.meta",

@@ -45,7 +45,9 @@ fn roomy(theme: Theme) -> f32 {
 /// Cabeçalho: marca, abas, Ajuda, engrenagem e os botões da janela. O estandarte não está aqui: ele fica
 /// por cima de tudo ([`banner_layer`]). `help_open` acende o botão da Ajuda enquanto ela está aberta; `alert` é o texto
 /// do aviso vermelho (!) — atalho que não funciona, jogo não encontrado —, que leva às Configurações → Atalhos. `maximized`
-/// troca o quadrado do botão de maximizar pelo de voltar ao tamanho de antes.
+/// troca o quadrado do botão de maximizar pelo de voltar ao tamanho de antes. `seal` é o selo da versão nova (a faixa de
+/// aviso recolhida, [`crate::updates::State::seal`]), que entra na frente dos botões.
+#[expect(clippy::too_many_arguments, reason = "cada argumento é uma parte do cabeçalho, ou o estado de uma")]
 pub fn topbar<'a>(
     theme: Theme,
     dict: Dictionary,
@@ -53,6 +55,7 @@ pub fn topbar<'a>(
     current: Tab,
     help_open: bool,
     alert: Option<String>,
+    seal: Option<Element<'a, Message>>,
     maximized: bool,
 ) -> Element<'a, Message> {
     let tabs = Tab::NAV
@@ -73,7 +76,7 @@ pub fn topbar<'a>(
     .width(Length::Fill)
     .height(Length::Fill)
     .align_y(iced::Alignment::Center);
-    let line = row![left, window_tools(theme, dict, pace, current, help_open, alert, maximized)]
+    let line = row![left, window_tools(theme, dict, pace, current, help_open, alert, seal, maximized)]
         .height(Length::Fixed(theme.px(HEADER)))
         .align_y(iced::Alignment::Center)
         .padding(Padding { top: 0.0, right: theme.px(motion::lerp(4.0, 16.0, roomy(theme))), bottom: 0.0, left: 0.0 });
@@ -340,7 +343,14 @@ fn nav_item<'a>(theme: Theme, label: String, tab: Tab, active: bool) -> Element<
         .into()
 }
 
-/// `.tools` — a Ajuda, a engrenagem das Configurações e os botões da janela.
+/// O cabeçalho está apertado demais para o selo da versão nova por extenso: fica só a marca, e a dica diz o resto.
+/// Por extenso ele só cabe com folga na janela padrão ou maior.
+pub fn seal_compact(theme: Theme) -> bool {
+    roomy(theme) < 1.0
+}
+
+/// `.tools` — o selo da versão nova, a Ajuda, a engrenagem das Configurações e os botões da janela.
+#[expect(clippy::too_many_arguments, reason = "cada argumento é um botão do cabeçalho, ou o estado de um")]
 fn window_tools<'a>(
     theme: Theme,
     dict: Dictionary,
@@ -348,6 +358,7 @@ fn window_tools<'a>(
     current: Tab,
     help_open: bool,
     alert: Option<String>,
+    seal: Option<Element<'a, Message>>,
     maximized: bool,
 ) -> Element<'a, Message> {
     let in_settings = current == Tab::Settings;
@@ -393,7 +404,13 @@ fn window_tools<'a>(
     } else {
         (widgets::Icon::Maximize, dict.t("win.maximize"))
     };
+    // O selo fica um pouco afastado dos botões: é um aviso, não mais um deles.
+    let seal: Element<'a, Message> = match seal {
+        Some(seal) => container(seal).padding(Padding { right: theme.px(motion::lerp(2.0, 8.0, roomy(theme))), ..Padding::ZERO }).into(),
+        None => Space::new().width(0).height(0).into(),
+    };
     row![
+        seal,
         alert,
         help,
         motion::marker(pace, look, in_settings.then_some(0), row![gear]),
@@ -419,8 +436,6 @@ pub struct SystemStatus<'a> {
     pub poe_focused: bool,
     /// Janela do jogo aberta, mesmo sem foco. `None` = não deu para consultar.
     pub game_open: Option<bool>,
-    /// A versão nova que o atualizador achou ("Nova versão 0.7.0" na barra, que leva às Configurações).
-    pub update: Option<&'a str>,
 }
 
 /// `.statusbar` — estado da leitura do log, do jogo, versão e assinatura.
@@ -465,20 +480,7 @@ pub fn statusbar<'a>(
     }
     let (dot, chave) = game_state(status);
     line = line.push(dot_item(theme, pace, dot, dict.t(chave))).push(Space::new().width(Length::Fill));
-    // Versão nova: um aviso discreto, que leva às Configurações (onde fica o cartão do atualizador).
-    if let Some(version) = status.update {
-        let update = dict.tp("update.available", &[("v", version)]);
-        line = line.push(
-            button(text(update).font(tk::body_font()).size(theme.fs(Fs::Sm)))
-                .padding(0)
-                .on_press(Message::Go(Tab::Settings))
-                .style(|_, status| button::Style {
-                    background: None,
-                    text_color: if widgets::Touch::of(status).lit() { tk::EMBER } else { tk::COPPER_2 },
-                    ..Default::default()
-                }),
-        );
-    }
+    // A versão nova não mora mais aqui (era um texto pequeno, que passava batido): é a faixa debaixo do cabeçalho.
     line = line
         .push(small(theme, dict.t("app.by"), tk::MUTED))
         .push(small(theme, format!("v{version}"), tk::MUTED));

@@ -176,8 +176,14 @@ topo com as teclas à vista.
   `guia-do-exilado --acao <id>`; o app não lê o teclado. No outro, o app lê o teclado (evdev), só com o jogo em foco. As teclas
   da configuração (F3, F5, F6, Ctrl+D...) só chegam ao app no segundo modo, ou depois de registradas no desktop.
 - **Segurar ESC abre o Guia** por cima do jogo (Configurações → Geral), só no modo que lê o teclado.
-- **Atualizador:** lê as Releases deste repositório; só o AppImage se troca sozinho, os outros pacotes só avisam. A barra de
-  estado mostra quando há versão nova.
+- **Atualizador:** lê as Releases deste repositório; o AppImage e os dois `.exe` do Windows se trocam sozinhos, os outros
+  pacotes só avisam. **O aviso de versão nova** (desde 28/12/2026; antes era um texto pequeno na barra de estado) é uma
+  **faixa debaixo do cabeçalho**, em todas as abas: a versão, as novidades (o parágrafo das notas no idioma da interface)
+  e o botão que cabe agora ("Atualizar agora", o progresso, "Reiniciar agora" ou "Tentar de novo"); quem instalou por
+  pacote lê por onde a versão chega, sem botão. O **"Depois"** recolhe a faixa num **selo no cabeçalho**, e ela só abre
+  sozinha de novo quando sair outra versão (a versão deixada para depois fica na config, em `updates.dismissedVersion`).
+  Com o Guia fechado na bandeja, o **ícone ganha um ponto**, a dica diz a versão e o menu ganha o "Atualizar para a X",
+  que abre o Guia com a faixa. Por cima do jogo não aparece nada, e nada é instalado sem o jogador clicar.
 
 ## O que o app em Electron tinha e o app em Rust não tem
 
@@ -202,4 +208,5 @@ Decisões do autor de 30/11/2026, salvo onde diz outra data:
   `notes`, `trades`...) e `GDE_HELP=1` abre a Ajuda. Use sempre o `GDE_USER_DATA`, para não mexer na config de verdade.
 - `cargo run -p gde-ui --example <nome> -- <pasta>` desenha uma parte em PNG, sem janela e sem rede: `hud`, `popups`, `regex`,
   `campanha` (menos a Progressão), `mapas`, `guias` (Guias e Builds), `economia`, `ferramentas`, `craft`, `configuracoes`,
-  `preco`, `atualizador`.
+  `preco`, `atualizador` (a faixa, o selo e o cartão do aviso de versão nova, em cada fase). À parte, o
+  `cargo run -p gde-ui --example bandeja` põe o ícone na bandeja de verdade com esse aviso, por 60 s.

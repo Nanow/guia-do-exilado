@@ -96,6 +96,7 @@ fn tray_up<T: TrayIcon + 'static>(
                         let outside = match request {
                             TrayRequest::Toggle => Outside::Toggle,
                             TrayRequest::Show => Outside::Show,
+                            TrayRequest::Update => Outside::ShowUpdate,
                             TrayRequest::Quit => Outside::Quit,
                         };
                         if sender.send(outside).is_err() {

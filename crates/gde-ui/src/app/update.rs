@@ -357,11 +357,24 @@ pub(super) fn update(app: &mut App, message: Message) -> Task<Message> {
                 };
                 app.log.line(&format!("atualização: v{} — {found}", system::version()));
             }
-            match app.updates.update(message) {
+            let before = app.updates.newer().map(str::to_owned);
+            let task = match app.updates.update(message) {
                 updates::Action::None => Task::none(),
                 updates::Action::Run(task) => task.map(Message::Updates),
                 updates::Action::Quit => app.quit("atualização instalada: o AppImage novo abre em seguida"),
+                // O "Depois" vale até sair outra versão, também entre uma abertura e outra do app.
+                updates::Action::Remember(version) => {
+                    app.config.updates.dismissed_version = version;
+                    app.save();
+                    Task::none()
+                }
+            };
+            // A bandeja acompanha: o ponto no ícone, a dica e o item do menu. Só quando a versão muda, e não a cada
+            // pedaço do download.
+            if app.updates.newer() != before.as_deref() {
+                app.tell_tray();
             }
+            task
         }
         Message::Campaign(message) => {
             let agora = now_ms();
@@ -403,6 +416,11 @@ pub(super) fn update(app: &mut App, message: Message) -> Task<Message> {
             app.follow()
         }
         Message::Outside(Outside::Show) => app.show(),
+        Message::Outside(Outside::ShowUpdate) => {
+            // A decisão continua do jogador: o item da bandeja só traz a faixa de volta, com o botão dela.
+            let _ = app.updates.update(updates::Message::Reopen);
+            app.show()
+        }
         Message::Outside(Outside::Toggle) => {
             // Minimizada conta como escondida: quem clica no ícone quer vê-la.
             if app.window.visible && !app.window.minimized {

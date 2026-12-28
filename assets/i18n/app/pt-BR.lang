@@ -3,6 +3,8 @@
 tray.open = Abrir o Guia
 tray.quit = Sair
 tray.tip = Guia do Exilado — companheiro do Path of Exile 2
+tray.tipUpdate = Guia do Exilado — nova versão {v}
+tray.update = Atualizar para a {v}
 win.minimize = Minimizar
 win.maximize = Maximizar
 win.restore = Restaurar

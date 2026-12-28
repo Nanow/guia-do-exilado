@@ -29,6 +29,18 @@ use gde_core::UiLang;
 pub trait TrayIcon: Send {
     /// Troca o idioma do menu (Configurações → Idioma).
     fn set_lang(&self, lang: UiLang);
+
+    /// A versão nova que o atualizador achou, ou `None` quando não há mais: o ícone ganha (ou perde) o ponto, a dica
+    /// passa a dizer a versão e o menu ganha o item que abre o Guia com o aviso.
+    fn set_update(&self, update: Option<TrayUpdate>);
+}
+
+/// A versão nova, como o ícone da bandeja precisa dela.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrayUpdate {
+    pub version: String,
+    /// A cor do ponto no canto do ícone (vermelho, verde, azul). Vem do tema da interface: esta camada não tem cores.
+    pub dot: [u8; 3],
 }
 
 /// O que o jogador pediu pelo ícone da bandeja, igual nos dois sistemas.
@@ -38,6 +50,8 @@ pub enum TrayRequest {
     Toggle,
     /// "Abrir o Guia".
     Show,
+    /// "Atualizar para a X": abre o Guia com o aviso da versão nova à vista. Quem decide instalar é o jogador, lá.
+    Update,
     /// "Sair" — fecha o app de verdade (fechar no X só esconde).
     Quit,
 }

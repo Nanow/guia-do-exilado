@@ -359,6 +359,11 @@ impl Default for Macros {
 #[serde(rename_all = "camelCase", default)]
 pub struct Updates {
     pub auto_check: bool,
+    /// A versão cujo aviso o jogador deixou para depois ("Depois", na faixa da versão nova): a faixa só abre sozinha
+    /// de novo quando sair outra. Vazio = nenhuma, e aí a chave nem vai para o arquivo. É só deste app: a 0.6.0 não
+    /// a conhece.
+    #[serde(skip_serializing_if = "String::is_empty", deserialize_with = "tolerant::text")]
+    pub dismissed_version: String,
     /// Chaves que este app não conhece: voltam para o arquivo como estavam.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -366,7 +371,7 @@ pub struct Updates {
 
 impl Default for Updates {
     fn default() -> Self {
-        Self { auto_check: true, extra: Map::new() }
+        Self { auto_check: true, dismissed_version: String::new(), extra: Map::new() }
     }
 }
 
@@ -1161,6 +1166,14 @@ mod tolerant {
         Ok(int(&Value::deserialize(from)?).unwrap_or_default())
     }
 
+    /// Campo de texto: o que não for texto cai no vazio (o padrão de quem o usa).
+    pub(super) fn text<'de, D: Deserializer<'de>>(from: D) -> Result<String, D::Error> {
+        Ok(match Value::deserialize(from)? {
+            Value::String(text) => text,
+            _ => String::new(),
+        })
+    }
+
     /// Campo inteiro opcional: o que não for número fica ausente.
     pub(super) fn optional_number<'de, D, T>(from: D) -> Result<Option<T>, D::Error>
     where
@@ -1738,6 +1751,27 @@ mod tests {
         let mut escolhida = AppConfig::default();
         escolhida.hotkeys.linux_mode = Some(LinuxHotkeys::Evdev);
         assert_eq!(serde_json::to_value(&escolhida).unwrap()["hotkeys"]["linuxMode"], "evdev");
+    }
+
+    /// A versão que o jogador deixou para depois (o "Depois" da faixa de aviso) só vai para o arquivo quando existe: até
+    /// ele clicar, o `config.json` sai igual ao de antes. Valor estranho cai no vazio, sem levar o resto da seção.
+    #[test]
+    fn a_versao_deixada_para_depois_so_vai_para_o_arquivo_quando_existe() {
+        let limpa = AppConfig::default();
+        assert!(serde_json::to_value(&limpa).unwrap()["updates"].get("dismissedVersion").is_none());
+        let com = |valor: serde_json::Value| {
+            let stored = json!({
+                "version": 8, "ui": { "lang": "en" }, "regex": { "seeded": true },
+                "updates": { "autoCheck": false, "dismissedVersion": valor },
+            });
+            prepare(Some(&stored), UiLang::En).config.updates
+        };
+        assert_eq!(com(json!("0.9.26")).dismissed_version, "0.9.26");
+        assert_eq!(com(json!(7)).dismissed_version, "", "valor estranho cai no vazio");
+        assert!(!com(json!(7)).auto_check, "e o resto da seção fica como estava");
+        let mut guardada = AppConfig::default();
+        guardada.updates.dismissed_version = "0.9.26".into();
+        assert_eq!(serde_json::to_value(&guardada).unwrap()["updates"]["dismissedVersion"], "0.9.26");
     }
 
     /// Risco 9 do plano, fechado nas sete seções que faltavam: o que este app não conhece **dentro** de `log`,

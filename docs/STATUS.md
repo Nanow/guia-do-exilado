@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Última atualização: 28/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.25** (27/12/2026: tag `v0.9.25`,
+Última atualização: 28/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.26** (28/12/2026: tag `v0.9.26`,
 Release pelo `release.yml`; a primeira com o Windows foi a 0.9.0, em 06/12/2026, e a primeira do app em Rust, a 0.7.0, em
 03/12/2026).
 
@@ -40,17 +40,18 @@ próprio, listado em "Onde está cada coisa".
    amuletos corrigida, 1.840 (6 ignorados), na 0.9.21, com o que saiu para a 1.0 do jogo até 16/12/2026, 1.853 (6
    ignorados), na 0.9.22, com o PoB2 dentro da Minha build, 1.860 (6 ignorados), na 0.9.23, com o que saiu até
    21/12/2026, 1.863 (6 ignorados), na 0.9.24, com os Forgemarks no Craft e a prévia do anúncio corrigida no Windows,
-   1.877 (6 ignorados), e na 0.9.25, com a 1.0.1 do jogo, o PoB2 0.28 e quatro regras do Craft corrigidas, 1.893 (6
-   ignorados) e o clippy limpo, no Windows.
+   1.877 (6 ignorados), na 0.9.25, com a 1.0.1 do jogo, o PoB2 0.28 e quatro regras do Craft corrigidas, 1.893 (6
+   ignorados), e na 0.9.26, com a busca de mapas refeita, as tábuas e o aviso de versão nova, 1.958 (6 ignorados) e o
+   clippy limpo, no Windows.
    **No GitHub, em 06/12/2026:** os workflows "Linux" e "Windows" passaram no `main` (clippy, testes e os pacotes; a
    primeira vez da camada do Windows compilada e testada num Linux, e a primeira do `windows.yml`), e de novo na tag
    `v0.9.0`.
 5. **Mantido por Nanow desde 02/12/2026**, em `github.com/Nanow/guia-do-exilado`. O atualizador lê as Releases daqui, e não
    as do app 0.6.0 em Electron: publicar aqui não afeta quem usa aquele app no Windows. Subir só quando o mantenedor mandar.
-6. **Depois da 0.9.25, ainda sem versão (28/12/2026):** o aviso de versão nova refeito, pelo desenho que o mantenedor
+6. **Na 0.9.26 (28/12/2026, PRs #144, #145 e #146):** o aviso de versão nova refeito, pelo desenho que o mantenedor
    escolheu: faixa debaixo do cabeçalho, selo no cabeçalho depois do "Depois", e ponto, dica e item de menu na bandeja;
    sem notificação do sistema e sem nada por cima do jogo. As notas e o que não foi conferido (a bandeja no Linux, o
-   item do menu, uma atualização de verdade) estão em [releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md).
+   item do menu, uma atualização de verdade) estão em [releases/v0.9.26.md](releases/v0.9.26.md).
    **No mesmo dia, a busca de mapas refeita e as tábuas** (canvas "Mapas e tábuas"; regras do último commit MIT do
    `upstream`, o `305b480`): Mapas › Buscar (era "RegEx") com a busca do baú no idioma do jogo, sem acertar nome nem
    nota de preço, a "Busca mais curta", o salvar no F6 e os filtros do site de trade; os 17 modificadores abissais; as
@@ -296,8 +297,8 @@ formato das telas ficou escrito. A CI por PR foi proposta e recusada. Detalhes e
   mostra o preço do poe.ninja sem buscar no site, e o `Ctrl+D` busca com esse preço em cima; na busca de upgrades,
   amuleto, anel, cinto e aljava voltam a achar anúncios, e a busca exige o atributo que o item de hoje garante.
   Conferida pelos testes, pelas capturas e por buscas de verdade, não no jogo.
-- **A quantidade de prefixos e de sufixos na checagem de preço** (28/12/2026, a pedido; ainda sem versão,
-  [releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md)): dois chips na janela do `Ctrl+D` e do
+- **A quantidade de prefixos e de sufixos na checagem de preço** (28/12/2026, a pedido; saiu na 0.9.26,
+  [releases/v0.9.26.md](releases/v0.9.26.md)): dois chips na janela do `Ctrl+D` e do
   `Ctrl+Alt+D`, com o número do item e desligados; "nenhum prefixo" vai ao site num grupo "não"
   ([funcionalidades/checagem-preco.md](funcionalidades/checagem-preco.md), "Quantidade de prefixos e de sufixos").
   Conferida pelos testes, pela captura e por buscas de verdade, não no jogo.

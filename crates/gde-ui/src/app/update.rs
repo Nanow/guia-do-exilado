@@ -256,6 +256,10 @@ pub(super) fn update(app: &mut App, message: Message) -> Task<Message> {
             app.map_trade_done(answer);
             Task::none()
         }
+        Message::TabletTrade(answer) => {
+            app.tablet_trade_done(answer);
+            Task::none()
+        }
         Message::Guides(message) => {
             match app.guides.update(message, &mut app.config) {
                 guides::Action::None => {}
@@ -311,6 +315,7 @@ pub(super) fn update(app: &mut App, message: Message) -> Task<Message> {
                     app.sync_hud();
                 }
                 tools::Action::Regex(tools::regex::Action::Copy(text)) => return app.copy(text),
+                tools::Action::Regex(tools::regex::Action::Trade(query)) => return app.tablet_trade(query),
                 tools::Action::Regex(tools::regex::Action::Settings) => return app.open_settings(settings::Origin::Regex),
             }
             Task::none()

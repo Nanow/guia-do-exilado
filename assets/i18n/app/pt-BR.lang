@@ -149,3 +149,27 @@ mp.site.g.filters = Filtros do site
 mp.trade.g.required.d = Na busca do baú, essas propriedades entram no "pelo menos um". O site não junta duas propriedades num "ou".
 mp.trade.g.orOut.d = Na busca do baú, entram no "pelo menos um" com os modificadores. O site não junta os dois num "ou", e exigir a propriedade esconderia o que tem só o modificador. Com "Todos os modificadores procurados", elas entram.
 map.type.abyss = Abismo
+
+# ── Ferramentas › Regex › Criar Regex: as tábuas (28/12/2026) ──
+regex.kind.gear = Equipamentos
+regex.kind.tablets = {game:Tablets}
+regex.tb.type = Tipo
+regex.tb.anyType = Qualquer tipo
+regex.tb.rarity = Raridade
+regex.tb.uses = Mínimo de {game:uses}
+regex.tb.atLeast2 = pelo menos 2
+regex.tb.atLeast2.d = No baú, "pelo menos 2" vale como "qualquer um": a busca do jogo não sabe contar. No site de trade, o número conta.
+regex.tb.legend.want = toque no nome: quero
+regex.tb.legend.avoid = no sinal: evito
+regex.tb.everywhere = Em todos os tipos
+regex.tb.pickType = Escolha um tipo para ver também os modificadores que só ele tem.
+regex.tb.avoided = evito
+regex.tb.upTo = até {n}
+regex.tb.min = mín.
+regex.tb.orMore = {n} ou mais
+regex.tb.avoid.on = Evitar: a busca deixa de fora o item que tem este modificador
+regex.tb.avoid.off = Deixar de evitar
+regex.tb.s.uses = {game:Uses}: {n} ou mais
+regex.tb.s.atLeast2 = PELO MENOS 2 DOS MODIFICADORES
+regex.tb.s.avoid = EVITO
+regex.tb.noFilter = O site de trade não tem filtro para: {list}.

@@ -407,6 +407,8 @@ pub enum Message {
     UpgradeDone(Option<Box<crate::upgrade_search::Outcome>>),
     /// A busca de pedras-guia da aba Mapas voltou do site de trade: o endereço para abrir, ou o erro.
     MapTrade(Result<String, gde_net::NetError>),
+    /// A busca de tábuas (Ferramentas › Regex) voltou do site de trade: o endereço para abrir, ou o erro.
+    TabletTrade(Result<String, gde_net::NetError>),
     /// Mensagem do atualizador.
     Updates(updates::Message),
     /// Pulso da camada de sistema: foco do jogo e leitura do `Client.txt`.

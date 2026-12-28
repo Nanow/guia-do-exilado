@@ -88,23 +88,63 @@ impl App {
             None => Task::none(),
         };
         self.maps.trade_sent();
+        Task::batch([copy, self.site_search(trade.query, Message::MapTrade)])
+    }
+
+    /// Manda uma busca pronta ao site de trade, numa thread; o endereço do resultado (ou o erro) volta em `done`.
+    fn site_search(
+        &self,
+        query: serde_json::Value,
+        done: fn(Result<String, gde_net::NetError>) -> Message,
+    ) -> Task<Message> {
         let league = self.config.price.league.trim().to_owned();
         let api = std::sync::Arc::clone(&self.net);
-        let search = crate::net_task::blocking(
+        crate::net_task::blocking(
             move || {
                 let league = if league.is_empty() { api.leagues()?.suggested } else { league };
-                let found = api.search(&league, &trade.query)?;
+                let found = api.search(&league, &query)?;
                 let url = gde_core::price::check::trade_url(&league, &found.id);
                 if url.is_empty() {
                     return Err(gde_net::NetError::new(gde_net::NetErrorKind::Parse));
                 }
                 Ok(url)
             },
-            |answer| {
-                Message::MapTrade(answer.unwrap_or_else(|| Err(gde_net::NetError::new(gde_net::NetErrorKind::Parse))))
+            move |answer| done(answer.unwrap_or_else(|| Err(gde_net::NetError::new(gde_net::NetErrorKind::Parse)))),
+        )
+    }
+
+    /// A resposta do site: abre o navegador. Devolve o que a tela mostra quando não deu: a frase do erro e, se o site
+    /// disse, em quantos segundos dá para tentar de novo. `what` é o nome da busca no registro.
+    fn site_open(&self, answer: Result<String, gde_net::NetError>, what: &str) -> Result<(), (String, Option<u64>)> {
+        match answer {
+            Ok(url) => match system::open_url(&url) {
+                Ok(()) => {
+                    self.log.line(&format!("{what} aberta no site de trade"));
+                    Ok(())
+                }
+                Err(err) => {
+                    self.log.line(&format!("não deu para abrir o site de trade: {err}"));
+                    Err((self.dict.t("mp.trade.noBrowser"), None))
+                }
             },
-        );
-        Task::batch([copy, search])
+            Err(err) => {
+                self.log.line(&format!("{what} no site de trade falhou: {:?}", err.kind));
+                Err((crate::net_text::error_text(self.dict, &err), err.retry))
+            }
+        }
+    }
+
+    // ── a busca de tábuas no site de trade (Ferramentas › Regex) ──
+
+    /// Manda ao site a busca que a tela das tábuas montou; a resposta volta como `TabletTrade`.
+    pub(super) fn tablet_trade(&mut self, query: serde_json::Value) -> Task<Message> {
+        self.tools.regex_trade().sent();
+        self.site_search(query, Message::TabletTrade)
+    }
+
+    pub(super) fn tablet_trade_done(&mut self, answer: Result<String, gde_net::NetError>) {
+        let outcome = self.site_open(answer, "busca de tábuas");
+        self.tools.regex_trade().done(outcome, Instant::now());
     }
 
     /// A busca da aba Mapas (a mesma da subaba Busca), quando há uma e ela cabe no campo do jogo.
@@ -125,22 +165,7 @@ impl App {
 
     /// A resposta do site: abre o navegador e conta à aba Mapas como foi.
     pub(super) fn map_trade_done(&mut self, answer: Result<String, gde_net::NetError>) {
-        let outcome = match answer {
-            Ok(url) => match system::open_url(&url) {
-                Ok(()) => {
-                    self.log.line("busca de pedras-guia aberta no site de trade");
-                    Ok(())
-                }
-                Err(err) => {
-                    self.log.line(&format!("não deu para abrir o site de trade: {err}"));
-                    Err((self.dict.t("mp.trade.noBrowser"), None))
-                }
-            },
-            Err(err) => {
-                self.log.line(&format!("busca de pedras-guia no site de trade falhou: {:?}", err.kind));
-                Err((crate::net_text::error_text(self.dict, &err), err.retry))
-            }
-        };
+        let outcome = self.site_open(answer, "busca de pedras-guia");
         self.maps.trade_done(outcome, Instant::now());
     }
 }

@@ -12,6 +12,7 @@
 
 pub mod library;
 pub mod saved;
+pub mod tablets;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;

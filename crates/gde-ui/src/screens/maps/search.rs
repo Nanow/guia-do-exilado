@@ -20,6 +20,7 @@ use gde_core::Dictionary;
 
 use super::criteria::names;
 use super::{fold_btn, kind_icon, page, profile_label, profile_select, say, two, Action, Desk, Message as Root, Scene};
+use crate::screens::site::{self, Trade};
 use crate::screens::tools::regex::new_id;
 use crate::theme::{self as tk, Fs, Theme};
 use crate::widgets::{self, Icon, Touch};
@@ -54,18 +55,6 @@ pub enum Message {
     Trade,
 }
 
-/// O botão do site de trade: o que aconteceu no último clique.
-#[derive(Debug, Default, Clone, PartialEq)]
-pub(super) enum Trade {
-    #[default]
-    Idle,
-    /// O pedido saiu e a resposta não voltou.
-    Opening,
-    /// Abriu no navegador. A linha que diz isso some sozinha, neste instante.
-    Opened(Instant),
-    /// Não deu. Quando o site pediu para esperar, `wait` diz até quando: o botão fica apagado até lá.
-    Failed { text: String, wait: Option<Instant> },
-}
 
 #[derive(Debug, Default)]
 pub struct State {
@@ -102,13 +91,7 @@ impl State {
 
     /// O que é passageiro no botão do site some na hora marcada.
     pub(super) fn tick(&mut self, now: Instant) {
-        let over = match &self.trade {
-            Trade::Opened(until) | Trade::Failed { wait: Some(until), .. } => now >= *until,
-            _ => false,
-        };
-        if over {
-            self.trade = Trade::Idle;
-        }
+        self.trade.tick(now);
     }
 
     /// O que a raiz faz, e o aviso que a tela mostra.
@@ -144,7 +127,7 @@ impl State {
                 Action::None
             }
             // Um pedido por vez: o botão já fica apagado, mas um clique duplo não manda dois.
-            Message::Trade if self.trade == Trade::Opening => Action::None,
+            Message::Trade if self.trade.is_opening() => Action::None,
             Message::Trade => Action::Trade,
         };
         (action, None)
@@ -285,21 +268,12 @@ impl State {
             card = card.push(say(theme, dict.t("mp.site.priceOrder"), Fs::Sm, tk::WARN));
         }
 
-        let flag = |icon: Icon, tint: iced::Color, words: String| -> Element<'a, Root> {
-            row![
-                container(widgets::glyph(theme, icon, theme.px(15.0), tint))
-                    .padding(Padding { top: theme.px(3.0), ..Padding::ZERO }),
-                say(theme, words, Fs::Sm, tint).width(Length::Fill),
-            ]
-            .spacing(theme.px(8.0))
-            .into()
-        };
         if trade.is_empty() {
             card = card.push(say(theme, dict.t("mp.site.nothing"), Fs::Sm, tk::MUTED));
         } else {
             let warning = warning(scene, &trade);
             if !warning.is_empty() {
-                card = card.push(flag(Icon::Danger, tk::WARN, warning));
+                card = card.push(site::flag(theme, Icon::Danger, tk::WARN, warning));
             }
             card = card.push(fold_btn(theme, Icon::Search, dict.t("mp.trade.detail"), self.detail, msg(Message::Detail)));
             if self.detail {
@@ -307,39 +281,13 @@ impl State {
             }
         }
 
-        let now = Instant::now();
-        // Segundos até poder tentar de novo, arredondados para cima: "0 s" com o botão apagado seria mentira.
-        let waiting = match &self.trade {
-            Trade::Failed { wait: Some(until), .. } if *until > now => {
-                Some(until.duration_since(now).as_millis().div_ceil(1000))
-            }
-            _ => None,
-        };
-        let press = (!trade.is_empty()).then(|| msg(Message::Trade));
-        let (icon, words, press) = match (&self.trade, waiting) {
-            (Trade::Opening, _) => (Icon::Timer, dict.t("mp.trade.opening"), None),
-            (_, Some(seconds)) => (Icon::Globe, dict.tp("mp.trade.wait", &[("n", &seconds.to_string())]), None),
-            (Trade::Failed { wait: None, .. }, _) => (Icon::Globe, dict.t("mp.trade.retry"), press),
-            _ => (Icon::Globe, dict.t("mp.trade.open"), press),
-        };
-        card = card.push(Space::new().height(theme.px(2.0))).push(
-            row![widgets::forge_action_btn(theme, icon, words, press)].align_y(Alignment::Center),
-        );
-        match &self.trade {
-            Trade::Idle => card = card.push(say(theme, dict.t("mp.site.opens"), Fs::Sm, tk::MUTED)),
-            Trade::Opening => card = card.push(say(theme, dict.t("mp.trade.sending"), Fs::Sm, tk::MUTED)),
-            Trade::Opened(_) => card = card.push(flag(Icon::Check, tk::OK, dict.t("mp.trade.opened"))),
-            Trade::Failed { text, wait } => {
-                let tint = if wait.is_some() { tk::WARN } else { tk::DANGER };
-                card = card.push(flag(Icon::Danger, tint, text.clone()));
-            }
-        }
-        let league = Some(config.price.league.trim())
-            .filter(|league| !league.is_empty())
-            .map_or_else(|| dict.t("set.price.league.auto"), str::to_owned);
-        let listing = dict.t(&format!("price.listing.{}", config.price.listing.option()));
-        let meta = dict.tp("mp.trade.meta", &[("league", &league), ("listing", &listing)]);
-        self::card(card.push(say(theme, meta, Fs::Sm, tk::MUTED)))
+        let (icon, words, ready) = self.trade.face(dict, Instant::now(), !trade.is_empty());
+        let press = ready.then(|| msg(Message::Trade));
+        card = card
+            .push(Space::new().height(theme.px(2.0)))
+            .push(row![widgets::forge_action_btn(theme, icon, words, press)].align_y(Alignment::Center))
+            .push(self.trade.line(theme, dict, dict.t("mp.site.opens")));
+        self::card(card.push(say(theme, site::meta(config, dict), Fs::Sm, tk::MUTED)))
     }
 }
 

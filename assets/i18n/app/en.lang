@@ -143,3 +143,27 @@ mp.site.g.filters = Site filters
 mp.trade.g.required.d = In the stash search, these properties are part of the "at least one". The site does not join two properties in an "or".
 mp.trade.g.orOut.d = In the stash search, they are part of the "at least one" along with the modifiers. The site does not join the two in an "or", and requiring the property would hide what has only the modifier. With "All the wanted modifiers", they go in.
 map.type.abyss = Abyss
+
+# ── Tools › Regex › Create Regex: tablets (28/12/2026) ──
+regex.kind.gear = Equipment
+regex.kind.tablets = {game:Tablets}
+regex.tb.type = Type
+regex.tb.anyType = Any type
+regex.tb.rarity = Rarity
+regex.tb.uses = Minimum {game:uses}
+regex.tb.atLeast2 = at least 2
+regex.tb.atLeast2.d = In the stash, "at least 2" works like "any": the game's search can't count. On the trade site, the number counts.
+regex.tb.legend.want = tap the name: want
+regex.tb.legend.avoid = on the sign: avoid
+regex.tb.everywhere = On every type
+regex.tb.pickType = Pick a type to also see the modifiers only it has.
+regex.tb.avoided = avoid
+regex.tb.upTo = up to {n}
+regex.tb.min = min
+regex.tb.orMore = {n} or more
+regex.tb.avoid.on = Avoid: the search leaves out the item that has this modifier
+regex.tb.avoid.off = Stop avoiding
+regex.tb.s.uses = {game:Uses}: {n} or more
+regex.tb.s.atLeast2 = AT LEAST 2 OF THE MODIFIERS
+regex.tb.s.avoid = AVOID
+regex.tb.noFilter = The trade site has no filter for: {list}.

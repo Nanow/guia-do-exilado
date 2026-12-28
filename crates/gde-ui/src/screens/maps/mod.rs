@@ -160,18 +160,13 @@ impl State {
 
     /// A raiz mandou a busca ao site de trade: o botão espera a resposta.
     pub fn trade_sent(&mut self) {
-        self.search.trade = search::Trade::Opening;
+        self.search.trade.sent();
     }
 
     /// A busca abriu no navegador (`Ok`) ou não: a frase do erro e, quando o site disse, em quantos segundos dá para
     /// tentar de novo.
     pub fn trade_done(&mut self, outcome: Result<(), (String, Option<u64>)>, now: Instant) {
-        self.search.trade = match outcome {
-            Ok(()) => search::Trade::Opened(now + NOTICE),
-            Err((text, wait)) => {
-                search::Trade::Failed { text, wait: wait.map(|seconds| now + Duration::from_secs(seconds)) }
-            }
-        };
+        self.search.trade.done(outcome, now);
     }
 
     fn say(&mut self, text: String, now: Instant) {

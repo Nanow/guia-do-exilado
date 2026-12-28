@@ -633,6 +633,10 @@ pub enum NumKey {
     Tier,
     Sockets,
     ReqLevel,
+    /// Quantos prefixos o anúncio tem (mínimo e máximo).
+    Prefixes,
+    /// Quantos sufixos.
+    Suffixes,
 }
 
 impl NumKey {
@@ -644,6 +648,8 @@ impl NumKey {
             Self::Tier => "price.tier",
             Self::Sockets => "price.sockets",
             Self::ReqLevel => "price.reqLevel",
+            Self::Prefixes => "price.prefixes",
+            Self::Suffixes => "price.suffixes",
         }
     }
 
@@ -655,6 +661,8 @@ impl NumKey {
             Self::Tier => filters.tier,
             Self::Sockets => filters.sockets,
             Self::ReqLevel => filters.req_level,
+            Self::Prefixes => filters.prefixes,
+            Self::Suffixes => filters.suffixes,
         }
     }
 
@@ -666,6 +674,8 @@ impl NumKey {
             Self::Tier => &mut filters.tier,
             Self::Sockets => &mut filters.sockets,
             Self::ReqLevel => &mut filters.req_level,
+            Self::Prefixes => &mut filters.prefixes,
+            Self::Suffixes => &mut filters.suffixes,
         }
     }
 }
@@ -705,6 +715,12 @@ pub fn num_chips(plan: &PricePlan) -> Vec<NumChip> {
     }
     if f.req_level.max.is_some_and(|r| r != 0.0) && plan.gem.is_none() && plan.unique.is_none() && !plan.is_waystone {
         out.push(chip(NumKey::ReqLevel, true));
+    }
+    // A quantidade de prefixos e de sufixos, quando o texto do item a diz. O waystone fica de fora: os modificadores
+    // dele não entram na busca.
+    if plan.affixes.known() && plan.unique.is_none() && plan.gem.is_none() && !plan.is_waystone {
+        out.push(chip(NumKey::Prefixes, false));
+        out.push(chip(NumKey::Suffixes, false));
     }
     out
 }
@@ -1293,10 +1309,24 @@ mod testes {
         let chaves: Vec<NumKey> = num_chips(&gema).iter().map(|c| c.key).collect();
         assert_eq!(chaves, [NumKey::GemLevel, NumKey::Quality]);
         assert!(!show_flags(&gema) && show_flags(&plano));
-        let mut mapa = PricePlan { is_waystone: true, ..plano };
+        let mut mapa = PricePlan { is_waystone: true, ..plano.clone() };
         mapa.filters.tier.min = Some(15.0);
         let chaves: Vec<NumKey> = num_chips(&mapa).iter().map(|c| c.key).collect();
         assert_eq!(chaves, [NumKey::Tier, NumKey::Quality]);
+
+        // A quantidade de prefixos e de sufixos: só com a contagem conhecida, com mínimo e máximo, e nunca no único,
+        // na gema nem no waystone. Um lado vazio (0 prefixos) não tira o chip.
+        let afixos = crate::price::AffixCount { prefixes: 0, suffixes: 2, max: 3 };
+        let contado = PricePlan { affixes: afixos, ..plano };
+        let chips = num_chips(&contado);
+        let chaves: Vec<NumKey> = chips.iter().map(|c| c.key).collect();
+        assert_eq!(chaves, [NumKey::Ilvl, NumKey::Quality, NumKey::ReqLevel, NumKey::Prefixes, NumKey::Suffixes]);
+        assert!(chips[3..].iter().all(|c| c.max && !c.max_only));
+        let fora = |plano: PricePlan| !num_chips(&plano).iter().any(|c| matches!(c.key, NumKey::Prefixes | NumKey::Suffixes));
+        assert!(fora(PricePlan { is_waystone: true, ..contado.clone() }));
+        assert!(fora(PricePlan { gem: Some("Fireball".into()), ..contado.clone() }));
+        assert!(fora(PricePlan { unique: Some(crate::price::UniqueName::default()), ..contado.clone() }));
+        assert!(fora(PricePlan { affixes: crate::price::AffixCount { prefixes: 0, suffixes: 0, max: 3 }, ..contado }));
     }
 
     #[test]

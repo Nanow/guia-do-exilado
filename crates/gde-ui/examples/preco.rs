@@ -15,6 +15,7 @@ use serde_json::{json, Value};
 use gde_core::config::AppConfig;
 use gde_core::data::ReverseNames;
 use gde_core::overlay::{Overlay, Point, Screen};
+use gde_core::price::check::NumKey;
 use gde_core::UiLang;
 use gde_net::{
     ExchangeResult, Leagues, NetError, NetErrorKind, NinjaLine, NinjaPrices, NinjaUnique, NinjaUniques, SearchResult, TradeApi,
@@ -220,6 +221,12 @@ fn main() {
             // O campo do primeiro mínimo aberto, com um número digitado.
             let digita = [PriceCommand::Edit(Target::StatMin(0)), PriceCommand::Type(TypeKey::Digit(5))];
             shot("raro-digitando", ARMADURA, true, false, &digita, &cfg);
+            // A quantidade de prefixos e de sufixos: um chip marcado, e o outro ligado pela roda no mínimo.
+            let afixos = [
+                PriceCommand::ToggleNum(NumKey::Prefixes),
+                PriceCommand::Nudge(Target::NumMin(NumKey::Suffixes), -1),
+            ];
+            shot("raro-afixos", ARMADURA, true, false, &afixos, &cfg);
             shot("raro-mexido", ARMADURA, false, false, &[PriceCommand::ShowHidden, PriceCommand::ToggleStat(0), PriceCommand::Rarity], &cfg);
             shot("limite", ARMADURA, false, true, &[], &cfg);
             shot("precos-longos", ARMADURA, false, false, &[], &cfg);

@@ -2462,6 +2462,42 @@ mod testes {
         assert_eq!(chip.min, Some(0.0));
     }
 
+    /// A quantidade de prefixos e de sufixos: dois chips com o número do item no mínimo e no máximo, desligados nas
+    /// duas janelas (o "tudo marcado" do Ctrl+Alt+D é dos modificadores). Ligados, entram na busca seguinte.
+    #[test]
+    fn a_quantidade_de_prefixos_e_sufixos_e_uma_opcao() {
+        let cfg = config();
+        for locked in [false, true] {
+            let (site, mut state) = (Site::com(1), State::default());
+            abre(&mut state, &site, &cfg, ARMADURA, locked);
+            let chips = quadro(&state, &cfg).plan.unwrap().chips;
+            for key in [NumKey::Prefixes, NumKey::Suffixes] {
+                let chip = chips.iter().find(|c| c.key == key).unwrap_or_else(|| panic!("{key:?} em {chips:?}"));
+                assert_eq!((chip.enabled, chip.min, chip.max), (false, Some(3.0), Some(3.0)), "{key:?}");
+                assert!(chip.show_min && chip.show_max);
+            }
+        }
+
+        let (site, mut state) = (Site::com(1), State::default());
+        abre(&mut state, &site, &cfg, ARMADURA, true);
+        let primeira = site.pedidos().iter().find(|p| p.starts_with("busca")).cloned().unwrap();
+        let na_primeira: usize = primeira.rsplit(' ').next().unwrap().parse().unwrap();
+        let antes = site.pedidos().len();
+        // Marcar os prefixos; nos sufixos, a roda no mínimo liga o chip ("2 ou 3 sufixos").
+        state.update(Message::Command(PriceCommand::ToggleNum(NumKey::Prefixes)), &cfg);
+        state.update(Message::Command(PriceCommand::Nudge(Target::NumMin(NumKey::Suffixes), -1)), &cfg);
+        let v = quadro(&state, &cfg);
+        assert!(v.result.dirty && state.take_jobs().is_empty(), "mexer no chip não busca");
+        let chips = v.plan.unwrap().chips;
+        let sufixos = chips.iter().find(|c| c.key == NumKey::Suffixes).unwrap();
+        assert_eq!((sufixos.enabled, sufixos.min, sufixos.max), (true, Some(2.0), Some(3.0)));
+
+        let efeitos = state.update(Message::Command(PriceCommand::Search), &cfg);
+        roda(&mut state, &site, &cfg, efeitos);
+        let busca = &site.pedidos()[antes];
+        assert!(busca.ends_with(&format!(" {}", na_primeira + 2)), "a busca leva as duas contagens: {busca} × {primeira}");
+    }
+
     fn tecla(state: &mut State, cfg: &AppConfig, teclas: &[TypeKey]) {
         for tecla in teclas {
             state.update(Message::Command(PriceCommand::Type(*tecla)), cfg);

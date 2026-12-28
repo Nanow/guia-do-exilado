@@ -28,3 +28,7 @@ update.how.loose = Running outside a package: the app only checks for a new vers
 update.restart = Restart now
 update.ready = Version {v} installed. Restart the Guide to use it.
 update.installError = Could not update: {e}
+# The new-version strip (below the header) and the seal it folds into.
+update.later = Later
+update.retry = Try again
+update.seal = Update

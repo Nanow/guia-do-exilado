@@ -92,7 +92,7 @@ fn version<'a>(scene: Scene<'a>) -> Element<'a, Message> {
 /// atualizador (docs/MIGRACAO_RUST.md, "Fora do escopo").
 fn update_slot<'a>(scene: Scene<'a>) -> Element<'a, Message> {
     match scene.facts.updates {
-        Some(updates) => updates.view(scene.theme, scene.dict).map(Message::Updates),
+        Some(updates) => updates.view(scene.theme, scene.dict, scene.pace).map(Message::Updates),
         None => column![Space::new().height(0)].into(),
     }
 }

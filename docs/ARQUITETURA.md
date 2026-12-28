@@ -127,7 +127,8 @@ pasta e link (`open`, chamado pelo `programs` de cada sistema).
 | `pob_paths` | Onde está o PoB2 instalado (Flatpak, pasta comum, a pasta que o jogador escolheu), a pasta das builds dele e o `Data/Gems.lua` (os nomes das gemas, para a build do Maxroll na "Minha build"). Nunca abre o `Settings.xml` |
 | `follow_store` | As builds da "Minha build" na pasta `follow/` dos dados (um `.json` cada, as cinco mais novas, e o `.xml` das coladas) e a data do arquivo do PoB2, para ler de novo quando ele muda |
 | `instance` | Uma instância só; a segunda abertura e o `--acao` avisam a primeira. O canal é o `local_socket` do `interprocess`: socket do namespace abstrato no Linux, named pipe no Windows |
-| `linux/tray` · `windows/tray` | Ícone na bandeja (StatusNotifierItem no Linux; `tray-icon` no Windows, numa thread própria) |
+| `linux/tray` · `windows/tray` | Ícone na bandeja (StatusNotifierItem no Linux; `tray-icon` no Windows, numa thread própria). Com versão nova, o ícone leva um ponto, a dica diz a versão e o menu ganha o item que abre o Guia com o aviso |
+| `tray_mark` | O ponto de aviso pintado no ícone da bandeja: conta de pixel, igual nos dois sistemas. A cor vem da interface |
 | `store` · `paths` · `log` · `exports` · `local_time` · `sound` · `system` | JSON na pasta de dados, as pastas (no Windows, também a da 0.6.0, se for a que existe), o `debug.log`, o CSV das campanhas, a hora local (pelo `jiff`), o som do alarme e leituras do ambiente |
 | `linux/programs` · `windows/programs` | Os programas do sistema que o Guia chama: o que abre endereço e pasta (o crate `open`: `xdg-open` e os parecidos no Linux, `ShellExecuteW` no Windows) e o som (no Windows, `PlaySound`) |
 | `unported` | O `os` de onde não há porte (fora do Linux e do Windows): as mesmas funções, que recusam sem derrubar o app (menos abrir pasta e link, que o `open` já faz) |
@@ -177,13 +178,13 @@ testes e para depurar. Com o PoB2 de mentira de `crates/gde-pob/tests/pob-falso/
 | --- | --- |
 | `app/` | A raiz: junta tudo, em `iced::daemon`. Não sabe em qual sistema está. `mod.rs` tem as mensagens, o estado (`App`) e o que é de todas as telas; o resto, um arquivo por assunto: `update.rs` (o `update` da raiz), `view.rs`, `start.rs` (a abertura e as assinaturas), `main_window.rs` (a janela principal), `game.rs` (o pulso, o `Client.txt` e as ações no jogo), `overlay_sync.rs` (os retratos mandados aos overlays), `trade.rs` (a checagem de preço e o site de trade), `pob_engine.rs` (o comparador com o PoB2), `my_build.rs` (os pedidos da "Minha build": importar, o Maxroll, atualizar, seguir, apagar) e `tests.rs`. Os campos do `App` vão agrupados do mesmo jeito (`MainWindow`, `GameLink`, `OverlaySync`, `ComparatorLink`, `Capture`), cada grupo no arquivo que cuida dele |
 | `machine.rs` | A camada de sistema desta máquina: bandeja, plataforma, overlays, instância única e o que só um sistema tem |
-| `shell.rs` | O quadro da janela: cabeçalho com a marca e as abas, barra de estado embaixo |
+| `shell.rs` | O quadro da janela: cabeçalho com a marca, as abas e o selo da versão nova, barra de estado embaixo |
 | `screens/` | Uma pasta por aba: `campaign`, `maps`, `guides`, `builds` (o catálogo, com o "Seguir"), `mine` (a "Minha build", aba própria desde 10/12/2026: a moldura das três subabas e as Etapas), `craft` (a bancada, aba própria desde 02/12/2026, e a subaba Planejador, desde 08/12/2026), `pob` (as subabas Comparar e Buscar upgrade, desenhadas dentro da `mine` desde 18/12/2026), `economy`, `tools` (macros, `regex` — aba própria até 10/12/2026 —, alarmes, notas, trocas), `settings`, mais `help` e `coming_soon` |
 | `overlays/` | Os overlays: `hud`, `item` (popup de item e waystone), `macros`, `quick` (menu rápido de regex), `price` (janela de preço e prévia), `pob_card` (o card do comparador, no lugar da janela de preço), `widget_alarm`, `widget_note` e `widget_build` (o card da "Minha build" e o aviso de etapa nova); `process` (o lado do app), `stage` (o motor do processo dos overlays), `layer` e `windowed` (os dois caminhos das janelas), `wire` (a conversa), `measure` (onde cada um recebe clique) |
 | `ingame.rs` | O que o jogador faz dentro do jogo: copiar um item, abrir um menu, mandar uma macro, procurar no vendedor |
 | `progress.rs` · `map_log.rs` · `tools_desk.rs` | Os arquivos do jogador: `state.json`, `mapas.json`, `ferramentas.json` |
 | `follow_desk.rs` | A "Minha build" do lado da interface: as builds guardadas, a etapa vista no card, o aviso de etapa nova (8 s) e as figuras das gemas |
-| `price.rs` · `updates.rs` | A checagem de preço e o atualizador do lado da interface |
+| `price.rs` · `updates.rs` | A checagem de preço e o atualizador do lado da interface. O `updates.rs` desenha o aviso de versão nova: a faixa debaixo do cabeçalho, o selo em que ela se recolhe e o cartão do Sobre |
 | `comparator.rs` · `upgrade_search.rs` | O comparador com o PoB2: o motor dividido entre as threads, o card e as frases do veredito; a busca de upgrades rodando numa thread (PoB2, site, PoB2) |
 | `theme.rs` · `widgets.rs` | O design system: cores, escala de texto, fontes e os componentes |
 | `motion.rs` · `ornaments.rs` | O movimento e os enfeites desenhados |
@@ -283,7 +284,7 @@ cargo test -p gde-importar                   # o importador, contra os dados de 
 | Variável | Para quê |
 | --- | --- |
 | `GDE_USER_DATA` | Troca a pasta de dados, para não mexer na config de verdade |
-| `GDE_SNAPSHOT_DIR` + `GDE_TAB` | Modo captura: abre a aba, salva um PNG e fecha. `GDE_SECTION` escolhe a subtela; `GDE_SNAPSHOT_FRAME` e `GDE_SNAPSHOT_STEP`, o quadro |
+| `GDE_SNAPSHOT_DIR` + `GDE_TAB` | Modo captura: abre a aba, salva um PNG e fecha. `GDE_SECTION` escolhe a subtela; `GDE_SNAPSHOT_FRAME` e `GDE_SNAPSHOT_STEP`, o quadro. `GDE_UPDATE=<versão>` põe uma versão nova de mentira, sem rede, para capturar o aviso: `GDE_UPDATE_PHASE` (`available`, `notes`, `downloading`, `ready`, `failed`), `GDE_UPDATE_LATER=1` (a faixa recolhida no selo), `GDE_UPDATE_NOTES=<arquivo>` (as notas) e `GDE_UPDATE_INSTALL=package` ou `loose` |
 | `GDE_MOTION` | `live`, `subtle` ou `off`: força o ritmo das animações, para medir e capturar |
 | `GDE_AMBIENTE=0` | Desliga a escolha do driver de vídeo na abertura (Linux) |
 | `WGPU_BACKEND` | Do wgpu: quais interfaces gráficas usar. Definida, o Guia não a troca; sem ela, no Windows, vai `dx12` (o OpenGL travava o Guia na troca do idioma do teclado; o Vulkan deixava o driver dele carregado depois de a janela fechar, desde 10/12/2026) |
@@ -294,7 +295,9 @@ Cada parte tem um exemplo que desenha em PNG, sem janela e sem rede (`cargo run 
 `atualizador` e `pob_upgrade` (a subaba Buscar upgrade, com anúncios de exemplo). O `cargo run -p gde-pob --example avaliar -- <pasta do PoB2> <build.xml> <item.txt>` compara um item com
 uma build pelo PoB2 instalado (`--processo <executável>` passa pelo processo à parte, como o app), e o `cargo run -p gde-ui --example buscar_upgrade -- <pasta do PoB2> <build.xml> Helmet` faz a busca de upgrades de ponta a ponta, **com pedidos de verdade ao site**. O `overlays` abre o processo dos overlays de verdade, com um HUD de exemplo, pelo caminho do sistema ou pela
 janela comum (`-- janela`). A camada de sistema tem três para conferir com o jogo rodando: `cargo run -p gde-platform --example log`,
-`foco -- 60` e `atalhos -- 120`. O `cargo run -p gde-net --example sonda_rede` **faz pedidos de verdade**.
+`foco -- 60` e `atalhos -- 120`. O `cargo run -p gde-ui --example bandeja` põe o ícone na bandeja de verdade com o
+aviso de versão nova (o ponto, a dica e o item do menu), sem abrir o app e sem rede: é como conferir a bandeja no Linux
+e no Windows sem esperar uma versão sair. O `cargo run -p gde-net --example sonda_rede` **faz pedidos de verdade**.
 
 ## Pacotes e CI
 

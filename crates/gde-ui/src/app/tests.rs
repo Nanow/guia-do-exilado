@@ -937,6 +937,7 @@ struct Bandeja;
 
 impl TrayIcon for Bandeja {
     fn set_lang(&self, _: UiLang) {}
+    fn set_update(&self, _: Option<gde_platform::platform::TrayUpdate>) {}
 }
 
 /// O app com a janela principal à vista e o ícone na bandeja.
@@ -1876,14 +1877,48 @@ fn abrir_a_economia_pede_as_ligas_uma_vez() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Versão nova achada: a barra de estado mostra o aviso.
+/// Um ícone de bandeja que anota o que lhe contam da versão nova.
+struct BandejaAtenta(std::sync::Arc<Mutex<Vec<Option<String>>>>);
+
+impl TrayIcon for BandejaAtenta {
+    fn set_lang(&self, _: UiLang) {}
+    fn set_update(&self, update: Option<gde_platform::platform::TrayUpdate>) {
+        self.0.lock().unwrap().push(update.map(|update| update.version));
+    }
+}
+
+/// Versão nova achada: a faixa abre e a bandeja fica sabendo, uma vez por versão. O "Depois" recolhe a faixa e vai para
+/// a config, para valer na próxima abertura; o item da bandeja a traz de volta, com a janela.
 #[test]
-fn versao_nova_aparece_na_barra_de_estado() {
+fn versao_nova_abre_a_faixa_avisa_a_bandeja_e_o_depois_fica_guardado() {
     let (mut app, dir) = app_de_teste("atualizacao");
-    assert_eq!(system_status(&app).update, None);
-    let release = gde_net::updater::Release { version: "9.9.9".into(), notes: String::new(), assets: vec![] };
-    let _ = update(&mut app, Message::Updates(updates::Message::Checked(Ok(Some(release)))));
-    assert_eq!(system_status(&app).update, Some("9.9.9"));
+    let contado = std::sync::Arc::new(Mutex::new(Vec::new()));
+    app.tray = Some(Box::new(BandejaAtenta(std::sync::Arc::clone(&contado))));
+    assert_eq!(app.updates.newer(), None);
+    let achada = || {
+        let release = gde_net::updater::Release { version: "9.9.9".into(), notes: String::new(), assets: vec![] };
+        Message::Updates(updates::Message::Checked(Ok(Some(release))))
+    };
+    let _ = update(&mut app, achada());
+    assert_eq!(app.updates.newer(), Some("9.9.9"));
+    assert!(!app.updates.later(), "a faixa abre");
+    let _ = update(&mut app, achada());
+    assert_eq!(*contado.lock().unwrap(), [Some("9.9.9".to_owned())], "a bandeja ouve uma vez por versão");
+
+    let _ = update(&mut app, Message::Updates(updates::Message::Later));
+    assert!(app.updates.later(), "o Depois recolhe a faixa no selo");
+    assert_eq!(app.config.updates.dismissed_version, "9.9.9");
+    let gravado: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(app.store.path()).unwrap()).unwrap();
+    assert_eq!(gravado["updates"]["dismissedVersion"], "9.9.9", "e fica no config.json");
+
+    let _ = update(&mut app, Message::Outside(Outside::ShowUpdate));
+    assert!(!app.updates.later(), "o item da bandeja traz a faixa de volta");
+    assert!(app.window.visible, "e mostra a janela");
+    assert!(!app.quitting, "sem instalar nem sair: a decisão é do jogador, na faixa");
+
+    let _ = update(&mut app, Message::Updates(updates::Message::Checked(Ok(None))));
+    assert_eq!(contado.lock().unwrap().last(), Some(&None), "em dia, o ícone volta ao normal");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

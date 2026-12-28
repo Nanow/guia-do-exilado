@@ -213,6 +213,8 @@ pub enum Outside {
     Toggle,
     Show,
     Quit,
+    /// "Atualizar para a X" no menu da bandeja: abre o Guia com a faixa da versão nova à vista. Não instala nada.
+    ShowUpdate,
     /// Liga e desliga o HUD (o atalho `toggleHud`).
     ToggleHud,
     /// Copia o item debaixo do mouse (o atalho `omnikey`).
@@ -244,10 +246,11 @@ pub enum Outside {
 
 impl Outside {
     /// Todos os pedidos, para o teste da saída conseguir percorrê-los.
-    pub const ALL: [Self; 32] = [
+    pub const ALL: [Self; 33] = [
         Self::Toggle,
         Self::Show,
         Self::Quit,
+        Self::ShowUpdate,
         Self::ToggleHud,
         Self::Omnikey,
         Self::Hideout,
@@ -317,6 +320,7 @@ impl Outside {
             Self::Quit => true,
             Self::Toggle
             | Self::Show
+            | Self::ShowUpdate
             | Self::ToggleHud
             | Self::Omnikey
             | Self::Hideout
@@ -513,6 +517,17 @@ impl App {
         }
         self.log.line(&format!("idioma da interface: {}", lang.tag()));
         self.save();
+    }
+
+    /// Conta à bandeja a versão nova que o atualizador achou (ou que ela não existe mais): o ponto no ícone, a dica e o
+    /// item do menu. A cor do ponto sai do tema; a camada de sistema não tem cores.
+    fn tell_tray(&self) {
+        let Some(tray) = &self.tray else { return };
+        let [red, green, blue, _] = tk::EMBER.into_rgba8();
+        tray.set_update(self.updates.newer().map(|version| gde_platform::platform::TrayUpdate {
+            version: version.to_owned(),
+            dot: [red, green, blue],
+        }));
     }
 
     /// Registra de novo os atalhos da config na camada de sistema e conta às Configurações o que valeu. Chamado na

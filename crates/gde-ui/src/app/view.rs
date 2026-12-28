@@ -95,8 +95,13 @@ pub(super) fn main_view(app: &App) -> Element<'_, Message> {
 
     // O cabeçalho é uma camada por cima do conteúdo, e não a primeira linha dele: o losango da aba
     // aberta passa da borda, e o fundo das telas o cobriria pela metade.
-    let layout = Column::new()
-        .push(shell::topbar_space(theme))
+    // Versão nova: a faixa de aviso entra entre o cabeçalho e o conteúdo, em todas as abas, e o conteúdo desce. Quando
+    // o jogador a recolhe ("Depois"), ela vira o selo do cabeçalho.
+    let mut layout = Column::new().push(shell::topbar_space(theme));
+    if let Some(strip) = app.updates.banner(theme, dict, pace) {
+        layout = layout.push(strip.map(Message::Updates));
+    }
+    let layout = layout
         .push(container(content).height(Length::Fill))
         .push(shell::statusbar(theme, dict, pace, system::version(), system_status(app)));
 
@@ -109,6 +114,7 @@ pub(super) fn main_view(app: &App) -> Element<'_, Message> {
             app.tab.header(),
             app.settings.help_open(),
             app.settings.problem(&app.config, app.game.open).map(|key| dict.t(key)),
+            app.updates.seal(theme, dict, pace, shell::seal_compact(theme)).map(|seal| seal.map(Message::Updates)),
             app.window.maximized,
         ),
         shell::banner_layer(theme, pace),
@@ -142,7 +148,6 @@ pub(super) fn system_status(app: &App) -> shell::SystemStatus<'_> {
         focus_available: app.game.foreground.available,
         poe_focused: app.game.foreground.available && app.game.foreground.poe_focused,
         game_open: app.game.open,
-        update: app.updates.newer(),
     }
 }
 

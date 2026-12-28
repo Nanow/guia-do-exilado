@@ -124,6 +124,8 @@ O que acontece a cada aperto:
 - **Chips:** nível do item, qualidade, encaixes, nível exigido (só o máximo), nível da gema e tier do waystone, conforme o
   item. Fora de únicos, gemas e waystones, também a raridade (desligada → a do item → qualquer não único), "sem espelhados" e
   "sem santificados". E quantos filtros estão marcados.
+- **Quantidade de prefixos e de sufixos** (desde 28/12/2026): dois chips, "Prefixos" e "Sufixos", lado a lado, no fim da
+  grade. Ver "Quantidade de prefixos e de sufixos", abaixo.
 - **Único não identificado:** a lista "Qual único?" traz os únicos daquela base; escolher um busca na hora.
 - **Simular qualidade:** recalcula a defesa e o dano físico para outra qualidade.
 - **Editor de runas:** simula encaixar runa, núcleo d'alma ou ídolo nos encaixes vazios. Sem busca por texto (a janela não
@@ -213,6 +215,35 @@ edição dos valores".
   `unico-nao-identificado`, `unico-escolhido`), com o endereço e o formato lidos do poe.ninja de verdade em 15/12/2026.
   **Nada usado no jogo.**
 
+## Quantidade de prefixos e de sufixos
+
+Desde 28/12/2026, a pedido do mantenedor: "na busca `Ctrl+D` e `Ctrl+Alt+D`, a opção de quantidade de sufixos e
+prefixos do item na hora de buscar".
+
+- **O que aparece:** dois chips no fim da grade dos números do item, **Prefixos** e **Sufixos**, cada um com mínimo e
+  máximo. Os dois vêm com o número do item ("3 – 3", "1 – 1") e **desligados, nas duas janelas**: o "tudo marcado" do
+  `Ctrl+Alt+D` é dos modificadores, não dos chips. Marcar a caixinha pede anúncios com a mesma quantidade do item; a
+  roda, o − e o +, o botão direito e (no `Ctrl+D`) o clique para digitar mudam os números, como nos outros chips.
+- **Quando aparecem:** em item mágico ou raro com o lado de algum modificador conhecido (o cabeçalho do `Ctrl+Alt+C`).
+  Não aparecem em único, gema, waystone, item normal, item não identificado nem com o texto básico
+  (`AffixCount::known`, `check::num_chips`). Um lado vazio não tira o chip: o item com 0 prefixos mostra "0 – 0".
+- **Como vai ao site:** pelos pseudo-mods `pseudo.pseudo_number_of_prefix_mods` ("# Prefix Modifiers") e
+  `pseudo.pseudo_number_of_suffix_mods` ("# Suffix Modifiers"), na lista de modificadores da busca
+  (`affix_count`, em `gde-core/src/price/mod.rs`).
+  - Com mínimo de 1 ou mais: `{ "min": 2, "max": 2 }` no grupo de sempre.
+  - **Sem mínimo, ou com mínimo 0**: o máximo vai ao contrário, num grupo "não" do site. "No máximo 1" vira "não ter 2
+    ou mais"; "nenhum" (0 – 0) vira "não ter 1 ou mais". O motivo: para o site, o item **sem nenhum** prefixo não tem o
+    pseudo-mod, e pedir "máximo 0" na lista de sempre devolve 0 anúncios.
+  - Número quebrado: o mínimo sobe e o máximo desce para o inteiro.
+- **O que o site conta:** profanado, trincado e refinado entram na contagem, como no Guia (o cabeçalho
+  `{ Desecrated Prefix Modifier … }` conta como prefixo).
+- **Conferido** em 28/12/2026 com buscas de verdade no site (peitorais raros, liga Conquerors of Wraeclast): "3 – 3"
+  de prefixos com "1 – 1" de sufixos devolveu só anúncios com 3 e 1; "máximo 0" de prefixos na lista de sempre devolveu
+  0 anúncios, e o grupo "não" devolveu 45, os que foram olhados sem prefixo nenhum; "não ter 2 ou mais" devolveu
+  anúncios com 1 prefixo. Pelos testes e pela captura `raro-afixos` do exemplo `preco`. **Nada usado no jogo.**
+- **Não feito:** as vagas vazias ("# Empty Prefix Modifiers"), que dependem do limite da base; o modificador profanado
+  ainda não revelado, que o site conta à parte ("# Unrevealed Prefix Modifiers") e não foi visto num item copiado.
+
 ## Mods marcados por padrão
 
 Depende do atalho (decisão do mantenedor, 03/12/2026; as teclas trocaram de lugar em 09/12/2026):
@@ -220,7 +251,7 @@ Depende do atalho (decisão do mantenedor, 03/12/2026; as teclas trocaram de lug
 - **Ctrl+Alt+D** (`priceCheck`, a janela que fecha sozinha): **tudo o que a janela mostra vem marcado**, ou seja, pseudo-mods,
   propriedades e modificadores (`PricePlan::select_all`). Só os **Ocultos** ficam desmarcados: os mods que já entraram
   na soma de um pseudo-mod (marcá-los repetiria a mesma exigência) e os mods do waystone. Os outros filtros (raridade,
-  nível do item, qualidade, encaixes, corrompido) seguem a regra de baixo.
+  nível do item, qualidade, encaixes, corrompido, quantidade de prefixos e de sufixos) seguem a regra de baixo.
 - **Ctrl+D** (`priceLocked`, sem fechar sozinha): a escolha de sempre, descrita abaixo.
 
 A escolha do Ctrl+D segue o modelo do Exiled Exchange 2, com a mesma regra da 0.6.0: **nenhum modificador vem marcado.**

@@ -1236,11 +1236,22 @@ fn filters<'a>(theme: Theme, dict: Dictionary, plan: &'a PlanView, keys: Keys<'_
     if plan.flags {
         cells.push((rarity_cell(theme, dict, plan), false));
     }
-    for chip in &plan.chips {
+    let (affixes, chips): (Vec<&ChipView>, Vec<&ChipView>) =
+        plan.chips.iter().partition(|chip| matches!(chip.key, NumKey::Prefixes | NumKey::Suffixes));
+    for chip in chips {
         cells.push((chip_cell(theme, dict, chip, keys), false));
     }
     if let Some((value, original)) = plan.quality {
         cells.push((quality_cell(theme, dict, value, original, keys), original.is_some()));
+    }
+    // A quantidade de prefixos e de sufixos fecha a grade, logo acima dos modificadores: os dois lado a lado, numa
+    // linha só deles.
+    match affixes.as_slice() {
+        [prefixes, suffixes] => {
+            let pair = row![chip_cell(theme, dict, prefixes, keys), chip_cell(theme, dict, suffixes, keys)].spacing(6);
+            cells.push((pair.into(), true));
+        }
+        alone => cells.extend(alone.iter().map(|chip| (chip_cell(theme, dict, chip, keys), false))),
     }
     if !cells.is_empty() {
         col = col.push(grid(cells));

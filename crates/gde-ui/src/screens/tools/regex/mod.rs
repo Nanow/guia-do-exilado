@@ -109,7 +109,7 @@ pub struct State {
 }
 
 /// Um id que nenhuma outra busca tem, na forma que o app em Electron usa (`crypto.randomUUID`).
-fn new_id() -> String {
+pub(crate) fn new_id() -> String {
     let random = || {
         // O sorteio da biblioteca padrão, semeado pelo sistema a cada chamada.
         std::collections::hash_map::RandomState::new().build_hasher().finish()

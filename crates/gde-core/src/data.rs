@@ -323,6 +323,8 @@ pub enum MapModType {
     Bosses,
     #[default]
     Area,
+    /// Modificador abissal (profanado): o site de trade o guarda no grupo `desecrated`, não no `explicit`.
+    Abyss,
 }
 
 lenient_enum!(MapModType, [
@@ -331,6 +333,7 @@ lenient_enum!(MapModType, [
     ("monsters", MapModType::Monsters),
     ("bosses", MapModType::Bosses),
     ("area", MapModType::Area),
+    ("abyss", MapModType::Abyss),
 ]);
 
 /// Definição de um modificador de mapa (`map-mods.json` + as propriedades do waystone).
@@ -342,6 +345,8 @@ pub struct MapModDef {
     pub kind: MapModType,
     /// Cada padrão é um conjunto de linhas que precisam aparecer todas no modificador.
     pub patterns: Vec<Vec<String>>,
+    /// O mesmo texto no jogo em português, para a busca do baú. Vazio: modificador antigo, sem tradução.
+    pub pt_patterns: Vec<Vec<String>>,
     /// Propriedade do waystone (`rarity`, `pack`…) em vez de modificador.
     pub prop: Option<String>,
     /// Mod que não rola mais nos waystones atuais.
@@ -580,8 +585,8 @@ pub struct GameData {
     areas_by_id: HashMap<String, usize>,
     /// Pares inglês → português do maior para o menor, para traduzir o texto livre do guia.
     pt_pairs: Vec<(String, String)>,
-    /// Ver [`GameData::map_tokens`].
-    map_tokens: OnceLock<HashMap<String, String>>,
+    /// Ver [`GameData::map_tokens`]: um por idioma do jogo.
+    map_tokens: [OnceLock<HashMap<String, String>>; 2],
     /// Ver [`Localized`].
     localized: Localized,
 }
@@ -624,15 +629,16 @@ impl GameData {
             bonuses_pt: bonuses.items,
             areas_by_id,
             pt_pairs,
-            map_tokens: OnceLock::new(),
+            map_tokens: [OnceLock::new(), OnceLock::new()],
             localized: Localized::default(),
         })
     }
 
-    /// O trecho que identifica cada modificador de mapa na busca do jogo. Montado na primeira vez que alguém
-    /// pede, e uma vez só: leva uns 2 ms, e a tela o usa a cada desenho.
-    pub fn map_tokens(&self) -> &HashMap<String, String> {
-        self.map_tokens.get_or_init(|| crate::maps::build_map_tokens(&self.map_mods))
+    /// O trecho que identifica cada modificador de mapa na busca do jogo, no idioma em que o jogo está. Montado na
+    /// primeira vez que alguém pede, e uma vez só por idioma: a tela o usa a cada desenho.
+    pub fn map_tokens(&self, names: GameNames) -> &HashMap<String, String> {
+        let slot = usize::from(names == GameNames::Pt);
+        self.map_tokens[slot].get_or_init(|| crate::maps::build_map_tokens(&self.map_mods, names))
     }
 
     /// Os dados com um idioma escolhido.
@@ -1121,8 +1127,8 @@ mod testes {
         // do poe.ninja (as duas essências e o Bat Idol da 1.0.1) e 32 do comando `figuras` (as bases, os únicos e as
         // gemas da 1.0.1).
         assert_eq!(dados.icons.len(), 4212);
-        // 66 do arquivo + as 6 propriedades do waystone.
-        assert_eq!(dados.map_mods.len(), 72);
+        // 83 do arquivo (66 e, desde 28/12/2026, os 17 abissais) + as 6 propriedades do waystone.
+        assert_eq!(dados.map_mods.len(), 89);
         assert_eq!(dados.bonuses_pt.len(), 30);
         // Em 21/12/2026, mais 7 que o PoE2DB passou a ter em português (seis gemas e uma runa), e em 22/12/2026, mais um
         // (a gema Reflection). Em 26/12/2026, mais 28 (as bases e as duas gemas da 1.0.1 do jogo) e uma a menos: a

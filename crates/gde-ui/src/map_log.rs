@@ -204,7 +204,8 @@ mod tests {
         let mesa = Mesa::nova("busca");
         let mut log = mesa.abre();
         log.set_search(SearchOptions { avoid: false, avoid_skulls: 9, min_stars: -1, all: true, ..Default::default() });
-        let esperado = SearchOptions { avoid: false, avoid_skulls: 3, find: true, min_stars: 1, all: true };
+        let esperado =
+            SearchOptions { avoid: false, avoid_skulls: 3, find: true, min_stars: 1, all: true, ..Default::default() };
         assert_eq!(log.search(), esperado);
         assert_eq!(mesa.abre().search(), esperado);
     }

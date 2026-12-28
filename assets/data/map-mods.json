@@ -31,6 +31,11 @@
     [
      "# increased Gold found in this Area"
     ]
+   ],
+   "ptPatterns": [
+    [
+     "Ouro encontrado nesta área aumentado em #%"
+    ]
    ]
   },
   {
@@ -39,6 +44,11 @@
    "patterns": [
     [
      "# increased Experience gain"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Ganho de experiência aumentado em #%"
     ]
    ]
   },
@@ -57,6 +67,11 @@
    "patterns": [
     [
      "# increased number of Monster Packs"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Quantidade de grupos de monstros aumentada em #%"
     ]
    ]
   },
@@ -109,6 +124,11 @@
     [
      "# increased Magic Pack Size"
     ]
+   ],
+   "ptPatterns": [
+    [
+     "Tamanho de grupos mágicos aumentado em #%"
+    ]
    ]
   },
   {
@@ -117,6 +137,11 @@
    "patterns": [
     [
      "Rare Monsters have # additional Modifier"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros raros têm # modificador adicional"
     ]
    ]
   },
@@ -154,6 +179,11 @@
     [
      "Area contains # additional packs of Undead"
     ]
+   ],
+   "ptPatterns": [
+    [
+     "Área contém # grupos de Mortos-vivos adicionais"
+    ]
    ]
   },
   {
@@ -162,6 +192,11 @@
    "patterns": [
     [
      "Area contains # additional packs of Beasts"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Área contém # grupos de Feras adicionais"
     ]
    ]
   },
@@ -172,6 +207,11 @@
     [
      "Area contains # additional packs of Ezomyte Monsters"
     ]
+   ],
+   "ptPatterns": [
+    [
+     "Área contém # grupos de Monstros Ezomytas adicionais"
+    ]
    ]
   },
   {
@@ -180,6 +220,11 @@
    "patterns": [
     [
      "Area contains # additional packs of Faridun Monsters"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Área contém # grupos de Monstros Faridunianos adicionais"
     ]
    ]
   },
@@ -190,6 +235,11 @@
     [
      "Area contains # additional packs of Vaal Monsters"
     ]
+   ],
+   "ptPatterns": [
+    [
+     "Área contém # grupos de Monstros Vaal adicionais"
+    ]
    ]
   },
   {
@@ -198,6 +248,11 @@
    "patterns": [
     [
      "Area contains # additional packs of Iron Guards"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Área contém # grupos de Guardas de Ferro adicionais"
     ]
    ]
   },
@@ -208,6 +263,11 @@
     [
      "Area contains # additional packs of Plagued Monsters"
     ]
+   ],
+   "ptPatterns": [
+    [
+     "Área contém # grupos de Monstros Empestados adicionais"
+    ]
    ]
   },
   {
@@ -216,6 +276,11 @@
    "patterns": [
     [
      "Area contains # additional packs of Transcended Monsters"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Área contém # grupos de Monstros Transcendentais adicionais"
     ]
    ]
   },
@@ -226,6 +291,11 @@
     [
      "Area contains # additional packs of Bramble Monsters"
     ]
+   ],
+   "ptPatterns": [
+    [
+     "Área contém # grupos de Monstros Espinhosos adicionais"
+    ]
    ]
   },
   {
@@ -234,6 +304,11 @@
    "patterns": [
     [
      "Monsters deal # of Damage as Extra Fire"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros causam #% do dano como dano de fogo adicional"
     ]
    ]
   },
@@ -244,6 +319,11 @@
     [
      "Monsters deal # of Damage as Extra Cold"
     ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros causam #% do dano como dano de frio adicional"
+    ]
    ]
   },
   {
@@ -252,6 +332,11 @@
    "patterns": [
     [
      "Monsters deal # of Damage as Extra Lightning"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros causam #% do dano como dano elétrico adicional"
     ]
    ]
   },
@@ -262,6 +347,11 @@
     [
      "# increased Monster Damage"
     ]
+   ],
+   "ptPatterns": [
+    [
+     "Dano de monstro aumentado em #%"
+    ]
    ]
   },
   {
@@ -270,6 +360,11 @@
    "patterns": [
     [
      "Monsters have # increased Attack, Cast and Movement Speed"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros têm a velocidade de ataque, de conjuração e de movimento aumentada em #%"
     ]
    ]
   },
@@ -281,6 +376,12 @@
      "Monsters have # increased Critical Hit Chance",
      "Monsters have # Critical Damage Bonus"
     ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros têm uma chance de golpe crítico aumentada em #%",
+     "#% ao bônus de dano crítico de monstros"
+    ]
    ]
   },
   {
@@ -289,6 +390,11 @@
    "patterns": [
     [
      "# more Monster Life"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "+#% de vida de monstro"
     ]
    ]
   },
@@ -299,6 +405,11 @@
     [
      "# Monster Elemental Resistances"
     ]
+   ],
+   "ptPatterns": [
+    [
+     "+#% de resistências elementais para monstros"
+    ]
    ]
   },
   {
@@ -307,6 +418,11 @@
    "patterns": [
     [
      "Monsters are Armoured"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros são blindados"
     ]
    ]
   },
@@ -317,6 +433,11 @@
     [
      "Monsters are Evasive"
     ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros são evasivos"
+    ]
    ]
   },
   {
@@ -325,6 +446,11 @@
    "patterns": [
     [
      "Monsters gain # of Maximum Life as Extra Maximum Energy Shield"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros ganham #% de vida máxima como escudo de energia máximo adicional"
     ]
    ]
   },
@@ -335,6 +461,11 @@
     [
      "Monsters have # chance to Poison on Hit"
     ]
+   ],
+   "ptPatterns": [
+    [
+     "Monsters have #% chance to Poison on Hit"
+    ]
    ]
   },
   {
@@ -343,6 +474,11 @@
    "patterns": [
     [
      "Monsters have # chance to inflict Bleeding on Hit"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros têm #% de chance de infligir sangramento ao atingir"
     ]
    ]
   },
@@ -354,6 +490,12 @@
      "Monsters have # increased Ailment Threshold",
      "Monsters have # increased Stun Threshold"
     ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros têm a resistência-limite a afecções aumentada em #%",
+     "Monstros têm a resistência-limite a atordoamento aumentada em #%"
+    ]
    ]
   },
   {
@@ -362,6 +504,11 @@
    "patterns": [
     [
      "Monsters Break Armour equal to # of Physical Damage dealt"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros quebram a armadura equivalente a #% do dano físico causado"
     ]
    ]
   },
@@ -372,6 +519,11 @@
     [
      "Monsters have # increased Accuracy Rating"
     ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros têm a precisão aumentada em #%"
+    ]
    ]
   },
   {
@@ -381,6 +533,11 @@
     [
      "Monsters deal # of Damage as Extra Chaos"
     ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros causam #% do dano como dano de caos adicional"
+    ]
    ]
   },
   {
@@ -389,6 +546,11 @@
    "patterns": [
     [
      "Monsters have # increased Stun Buildup"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros têm o acúmulo de atordoamento aumentado em #%"
     ]
    ]
   },
@@ -402,6 +564,14 @@
     [
      "Monster have # increased Elemental Ailment Application"
     ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros têm a aplicação de afecção elemental aumentada em #%"
+    ],
+    [
+     "Monstros têm a aplicação de afecção elemental aumentada em #%"
+    ]
    ]
   },
   {
@@ -410,6 +580,11 @@
    "patterns": [
     [
      "Monsters fire # additional Projectiles"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros disparam # projéteis adicionais"
     ]
    ]
   },
@@ -420,6 +595,11 @@
     [
      "Monsters have # increased Area of Effect"
     ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros têm a área de efeito aumentada em #%"
+    ]
    ]
   },
   {
@@ -428,6 +608,11 @@
    "patterns": [
     [
      "Players are periodically Cursed with Enfeeble"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Jogadores são periodicamente amaldiçoados com Enfraquecimento"
     ]
    ]
   },
@@ -438,6 +623,11 @@
     [
      "Players are periodically Cursed with Temporal Chains"
     ]
+   ],
+   "ptPatterns": [
+    [
+     "Jogadores são periodicamente amaldiçoados com Grilhões Temporais"
+    ]
    ]
   },
   {
@@ -446,6 +636,11 @@
    "patterns": [
     [
      "Players are periodically Cursed with Elemental Weakness"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Jogadores são periodicamente amaldiçoados com fraqueza elemental"
     ]
    ]
   },
@@ -456,6 +651,11 @@
     [
      "Area has patches of Ignited Ground"
     ]
+   ],
+   "ptPatterns": [
+    [
+     "Área tem trechos de chão incendiado"
+    ]
    ]
   },
   {
@@ -464,6 +664,11 @@
    "patterns": [
     [
      "Area has patches of Chilled Ground"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Área tem trechos de chão congelado"
     ]
    ]
   },
@@ -474,6 +679,11 @@
     [
      "Area has patches of Shocked Ground"
     ]
+   ],
+   "ptPatterns": [
+    [
+     "Área tem trechos de chão eletrificado"
+    ]
    ]
   },
   {
@@ -482,6 +692,11 @@
    "patterns": [
     [
      "Monster Damage Penetrates # Elemental Resistances"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Dano dos monstros ignora #% das resistências elementais"
     ]
    ]
   },
@@ -492,6 +707,11 @@
     [
      "# maximum Player Resistances"
     ]
+   ],
+   "ptPatterns": [
+    [
+     "#% de resistências máximas do jogador"
+    ]
    ]
   },
   {
@@ -500,6 +720,11 @@
    "patterns": [
     [
      "Players gain # reduced Flask Charges"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Jogadores ganham #% menos cargas de frasco"
     ]
    ]
   },
@@ -510,6 +735,11 @@
     [
      "Players have # less Recovery Rate of Life and Energy Shield"
     ]
+   ],
+   "ptPatterns": [
+    [
+     "Jogadores têm -#% de recuperação de vida e de escudo de energia"
+    ]
    ]
   },
   {
@@ -518,6 +748,11 @@
    "patterns": [
     [
      "Players have # less Cooldown Recovery Rate"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Jogadores têm -#% de velocidade de recarga"
     ]
    ]
   },
@@ -528,6 +763,11 @@
     [
      "Monsters take # reduced Extra Damage from Critical Hits"
     ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros sofrem dano adicional de golpes críticos reduzido em #"
+    ]
    ]
   },
   {
@@ -536,6 +776,11 @@
    "patterns": [
     [
      "less effect of Curses on Monsters"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "-#% de efeito de maldições em monstros"
     ]
    ]
   },
@@ -546,6 +791,11 @@
     [
      "Monsters have # chance to steal Power, Frenzy and Endurance charges on Hit"
     ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros têm #% de chance de roubar cargas de frenesi, poder e tolerância ao atingir"
+    ]
    ]
   },
   {
@@ -554,6 +804,11 @@
    "patterns": [
     [
      "Players in Area are # Delirious"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Jogadores na área são #% delirantes"
     ]
    ]
   },
@@ -601,6 +856,331 @@
      "Unique Monsters have # additional Modifier"
     ]
    ]
+  },
+  {
+   "id": "301",
+   "type": "abyss",
+   "patterns": [
+    [
+     "Abyssal Monsters grant # increased Experience"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros abissais concedem experiência aumentada em #%"
+    ]
+   ]
+  },
+  {
+   "id": "302",
+   "type": "abyss",
+   "patterns": [
+    [
+     "Area contains # additional Abysses"
+    ],
+    [
+     "Map contains # additional Abysses"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Área contém # Abismos adicionais"
+    ],
+    [
+     "Mapa contém # Abismos adicionais"
+    ]
+   ]
+  },
+  {
+   "id": "303",
+   "type": "abyss",
+   "patterns": [
+    [
+     "Abysses spawn # increased Monsters"
+    ],
+    [
+     "Abysses in Map spawn # increased Monsters"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Abismos têm a geração de monstros aumentada em #%"
+    ],
+    [
+     "Abismos no mapa têm a geração de monstros aumentada em #%"
+    ]
+   ]
+  },
+  {
+   "id": "304",
+   "type": "abyss",
+   "patterns": [
+    [
+     "# additional Rare Monsters are spawned from Abysses",
+     "Area is overrun by the Abyssal",
+     "Area contains # additional Abysses"
+    ],
+    [
+     "# additional Rare Monsters are spawned from Abysses",
+     "Map is overrun by the Abyssal",
+     "Map contains # additional Abysses"
+    ],
+    [
+     "# additional Rare Monsters are spawned from Abysses in Map",
+     "Map is overrun by the Abyssal",
+     "Map contains # additional Abysses"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Mais # monstros raros adicionais são gerados dos Abismos",
+     "Área está infestada pelos Abissais",
+     "Área contém # Abismos adicionais"
+    ],
+    [
+     "Mais # monstros raros adicionais são gerados dos Abismos no mapa",
+     "Mapa está infestado pelos abissais",
+     "Mapa contém # Abismos adicionais"
+    ]
+   ]
+  },
+  {
+   "id": "305",
+   "type": "abyss",
+   "patterns": [
+    [
+     "Abysses lead to an Abyssal Boss"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Abismos levam a um Chefe Abissal"
+    ]
+   ]
+  },
+  {
+   "id": "306",
+   "type": "abyss",
+   "patterns": [
+    [
+     "Area contains # additional Incubator Queens"
+    ],
+    [
+     "Map contains # additional Incubator Queens"
+    ],
+    [
+     "Area contains an additional Incubator Queen"
+    ],
+    [
+     "Map contains an additional Incubator Queen"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Área contém # Rainha Incubadora adicional"
+    ],
+    [
+     "Área contém # Rainhas Incubadoras adicionais"
+    ]
+   ]
+  },
+  {
+   "id": "307",
+   "type": "abyss",
+   "patterns": [
+    [
+     "Abyss Pits have # chance to spawn all Monsters as at least Magic",
+     "Abyss Cracks have # chance to spawn all Monsters as at least Magic"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Fossos Abissais têm #% de chance de gerar todos os monstros como mágicos ou mais fortes",
+     "Fissuras Abissais têm #% de chance de gerar todos os monstros como mágicos ou mais fortes"
+    ]
+   ]
+  },
+  {
+   "id": "308",
+   "type": "abyss",
+   "patterns": [
+    [
+     "Abysses lead to an Abyssal Depths"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Abismos levam a uma Profundeza Abissal"
+    ]
+   ]
+  },
+  {
+   "id": "309",
+   "type": "abyss",
+   "patterns": [
+    [
+     "Abyssal Monsters have increased Difficulty and Reward for each closed Pit"
+    ],
+    [
+     "Abyssal Monsters in Map have increased Difficulty and Reward for each closed Pit"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros abissais têm a dificuldade e a recompensa aumentadas para cada fosso fechado"
+    ],
+    [
+     "Monstros abissais no mapa têm a dificuldade e a recompensa aumentadas para cada fosso fechado"
+    ]
+   ]
+  },
+  {
+   "id": "310",
+   "type": "abyss",
+   "patterns": [
+    [
+     "Abyss Pits in Area always have Rewards"
+    ],
+    [
+     "Abyss Pits in Map always have Rewards"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Fossos Abissais na área sempre têm recompensas"
+    ]
+   ]
+  },
+  {
+   "id": "311",
+   "type": "abyss",
+   "patterns": [
+    [
+     "Natural Rare Monsters in Area have # extra Abyssal Modifiers"
+    ],
+    [
+     "Natural Rare Monsters in Map have # extra Abyssal Modifiers"
+    ],
+    [
+     "Natural Rare Monsters in Area have # extra Abyssal Modifier"
+    ],
+    [
+     "Natural Rare Monsters in Map have # extra Abyssal Modifier"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros raros naturais na área têm # modificador abissal adicional"
+    ],
+    [
+     "Monstros raros naturais na área têm # modificadores abissais adicionais"
+    ]
+   ]
+  },
+  {
+   "id": "312",
+   "type": "abyss",
+   "patterns": [
+    [
+     "Natural Rare Monsters in Area Eat the Souls of slain Monsters in their Presence",
+     "Players steal the Eaten Souls of Slain Rare Monsters in Area"
+    ],
+    [
+     "Natural Rare Monsters in Map Eat the Souls of slain Monsters in their Presence",
+     "Players steal the Eaten Souls of Slain Rare Monsters in Map"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros raros naturais na área devoram a alma dos monstros mortos na presença deles",
+     "Jogadores roubam as almas devoradas de monstros raros mortos na área"
+    ]
+   ]
+  },
+  {
+   "id": "313",
+   "type": "abyss",
+   "patterns": [
+    [
+     "Players and their Minions deal no damage for # out of every # seconds"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Jogadores e seus lacaios não causam dano por # segundos a cada # segundos"
+    ]
+   ]
+  },
+  {
+   "id": "314",
+   "type": "abyss",
+   "patterns": [
+    [
+     "Players have # less Movement and Skill Speed for each time they've used a Skill Recently"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Jogadores têm -#% de velocidade de habilidade e de movimento a cada vez que usaram uma habilidade recentemente"
+    ]
+   ]
+  },
+  {
+   "id": "315",
+   "type": "abyss",
+   "patterns": [
+    [
+     "Monsters inflict # Grasping Vines on Hit"
+    ],
+    [
+     "Monsters inflict # Grasping Vine on Hit"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros infligem # Vinha Constringente ao atingir"
+    ],
+    [
+     "Monstros infligem # Vinhas Constringentes ao atingir"
+    ]
+   ]
+  },
+  {
+   "id": "316",
+   "type": "abyss",
+   "patterns": [
+    [
+     "Players are Marked for Death for # seconds",
+     "after killing a Rare or Unique monster"
+    ],
+    [
+     "Players are Marked for Death for # seconds after killing a Rare or Unique monster"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Jogadores recebem Sentença de Morte por # segundos",
+     "após matarem um monstro raro ou único"
+    ]
+   ]
+  },
+  {
+   "id": "317",
+   "type": "abyss",
+   "patterns": [
+    [
+     "Area has patches of Mana Siphoning Ground"
+    ],
+    [
+     "Map has patches of Mana Siphoning Ground"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Área tem trechos de chão de sifão de mana"
+    ]
+   ]
   }
- ]
+ ],
+ "_sourcePt": "ptPatterns: texto em português dos modificadores, do site de trade br.pathofexile.com (mesmos ids do inglês)."
 }

@@ -30,7 +30,11 @@ fn main() {
             "at": 1_796_160_000_000_i64 - dias * 86_400_000, "secs": secs, "deaths": deaths })
     };
     JsonStore::new(&temp, "mapas")
-        .write(&serde_json::json!({ "runs": [run(9, 68, 412, 1), run(4, 75, 251, 0), run(2, 79, 305, 2), run(0, 80, 188, 0)] }))
+        .write(&serde_json::json!({
+            "runs": [run(9, 68, 412, 1), run(4, 75, 251, 0), run(2, 79, 305, 2), run(0, 80, 188, 0)],
+            // Os filtros que só o site tem, para a vista Buscar mostrar um de cada.
+            "search": { "avoidSkulls": 2, "site": { "tierMin": 15, "priceMax": 5, "corrupted": "no" } },
+        }))
         .expect("as passadas de exemplo");
     let log = MapLog::open(JsonStore::new(&temp, "mapas"));
 
@@ -38,7 +42,7 @@ fn main() {
         for lang in UiLang::ALL {
             let mut config = gde_core::config::prepare(None, lang).config;
             let names = if lang == UiLang::PtBr { GameNames::Pt } else { GameNames::En };
-            for (id, level) in [("010", 3), ("011", 2), ("012", 1), ("016", 2)] {
+            for (id, level) in [("058", 3), ("049", 2), ("026", 1), ("313", 2)] {
                 map_profiles::click_skull(&mut config.map_info, id, level);
             }
             map_profiles::set_min(&mut config.map_info, "rarity", 40);

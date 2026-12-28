@@ -6,8 +6,8 @@
 //!
 //! | Arquivo | Vista |
 //! | --- | --- |
-//! | `criteria` | Meus critérios: o que evitar, o que procurar, o catálogo e o botão do site de trade |
-//! | `search` | RegEx: a busca de waystones para o baú |
+//! | `criteria` | Meus critérios: o que evitar, o que procurar e o catálogo |
+//! | `search` | Buscar: a busca de pedras-guia, para o baú e para o site de trade |
 //! | `profiles` | Perfis de risco e de farm |
 //! | `atlas` | Histórico: tempo e mortes por mapa |
 //!
@@ -129,13 +129,13 @@ pub struct State {
 
 impl State {
     /// O estado de partida. `GDE_SECTION` abre direto uma vista (`search`, `profiles`, `atlas`, `settings`) ou um
-    /// pedaço aberto dela (`catalog`, `picker`, `site`, `details`, `manage`). Só serve ao modo captura.
+    /// pedaço aberto dela (`catalog`, `picker`, `details` ou `site`, `manage`). Só serve ao modo captura.
     pub fn from_env() -> Self {
         let wanted = std::env::var("GDE_SECTION").unwrap_or_default();
         let mut state = Self::default();
         match wanted.as_str() {
             "search" => state.view = View::Search,
-            "details" => {
+            "details" | "site" => {
                 state.view = View::Search;
                 state.search.demo();
             }
@@ -147,7 +147,6 @@ impl State {
             "atlas" => state.view = View::Atlas,
             "catalog" => state.criteria.demo(false),
             "picker" => state.criteria.demo(true),
-            "site" => state.criteria.demo_site(),
             _ => {}
         }
         state
@@ -156,21 +155,21 @@ impl State {
     /// O relógio da raiz: o que é passageiro some.
     pub fn tick(&mut self, now: Instant) {
         self.notice.take_if(|(_, until)| now >= *until);
-        self.criteria.tick(now);
+        self.search.tick(now);
     }
 
     /// A raiz mandou a busca ao site de trade: o botão espera a resposta.
     pub fn trade_sent(&mut self) {
-        self.criteria.trade = criteria::Trade::Opening;
+        self.search.trade = search::Trade::Opening;
     }
 
     /// A busca abriu no navegador (`Ok`) ou não: a frase do erro e, quando o site disse, em quantos segundos dá para
     /// tentar de novo.
     pub fn trade_done(&mut self, outcome: Result<(), (String, Option<u64>)>, now: Instant) {
-        self.criteria.trade = match outcome {
-            Ok(()) => criteria::Trade::Opened(now + NOTICE),
+        self.search.trade = match outcome {
+            Ok(()) => search::Trade::Opened(now + NOTICE),
             Err((text, wait)) => {
-                criteria::Trade::Failed { text, wait: wait.map(|seconds| now + Duration::from_secs(seconds)) }
+                search::Trade::Failed { text, wait: wait.map(|seconds| now + Duration::from_secs(seconds)) }
             }
         };
     }
@@ -213,7 +212,13 @@ impl State {
                 if map_profiles::switch(&mut desk.config.map_info, kind, &name) { Action::Save } else { Action::None }
             }
             Message::Criteria(message) => self.criteria.update(message, &mut desk),
-            Message::Search(message) => self.search.update(message, &desk),
+            Message::Search(message) => {
+                let (action, notice) = self.search.update(message, &mut desk);
+                if let Some(notice) = notice {
+                    self.say(notice, Instant::now());
+                }
+                action
+            }
             Message::Profiles(message) => {
                 let (action, notice) = self.profiles.update(message, &mut desk);
                 if let Some(notice) = notice {
@@ -472,7 +477,16 @@ mod testes {
         "mp.crit.none.want", "mp.crit.neutral", "mp.crit.catalog", "mp.add", "mp.remove", "mp.minpct",
         "mp.pick.search", "mp.pick.none", "mp.q.avoid", "mp.q.avoid.d", "mp.q.from", "mp.q.find", "mp.q.find.d",
         "mp.q.min", "mp.q.any", "mp.q.all", "mp.q.none.avoid", "mp.q.none.want", "mp.q.result", "mp.q.r.none",
-        "mp.q.r.avoid", "mp.q.r.any", "mp.q.r.all", "mp.q.details", "mp.q.copy", "map.regex.nothing",
+        "mp.q.r.avoid", "mp.q.r.any", "mp.q.r.all", "mp.q.copy", "map.regex.nothing", "mp.q.chest", "mp.q.chest.d",
+        "mp.q.lang.pt", "mp.q.lang.en", "mp.q.cut", "mp.q.short", "mp.q.short.d", "mp.q.save", "mp.q.saveFav",
+        "mp.q.saveName", "mp.q.saveCategory", "mp.q.saved", "mp.q.savedFav", "mp.q.savedAlready", "mp.site.title",
+        "mp.site.d", "mp.site.to", "mp.site.priceMax", "mp.site.priceMin", "mp.site.priceOrder", "mp.site.more",
+        "mp.site.more.n", "mp.site.rarity", "mp.site.rarity.any", "mp.site.rarity.normal", "mp.site.rarity.magic",
+        "mp.site.rarity.rare", "mp.site.corrupted", "mp.site.delirious", "mp.site.sanctified", "mp.site.flag.any",
+        "mp.site.flag.yes", "mp.site.flag.no", "mp.site.nothing", "mp.site.opens", "mp.site.g.filters",
+        "price.tierShort", "pob.trade.unit.exalted", "pob.trade.unit.chaos", "pob.trade.unit.divine",
+        "mp.trade.open", "mp.trade.opening", "mp.trade.retry", "mp.trade.wait", "mp.trade.sending", "mp.trade.opened",
+        "mp.trade.detail", "mp.trade.meta", "mp.trade.and", "map.type.abyss",
         "map.regex.skipped", "map.regex.hint", "map.filter", "map.legacy", "map.legacyHint", "map.all",
         "map.type.props", "map.type.player", "map.type.monsters", "map.type.bosses", "map.type.area",
         "map.noMatch", "map.hiddenMod", "map.shownMod", "map.profile.builds", "map.profile.farms",
@@ -487,7 +501,7 @@ mod testes {
         "atlas.search", "atlas.follow", "atlas.here", "atlas.none", "atlas.map", "atlas.noBoss", "atlas.yours",
         "atlas.minLevel", "atlas.all", "atlas.runs", "atlas.avg", "atlas.best", "atlas.deathRate",
         "atlas.areaLevel", "atlas.noRuns", "atlas.note", "atlas.clear", "atlas.clearConfirm", "common.ok",
-        "tools.cancel", "regex.copied", "regex.copyFail", "mp.q.englishOnly", "set.ovKeys.d",
+        "tools.cancel", "regex.copied", "regex.copyFail", "set.ovKeys.d",
     ];
 
     #[test]

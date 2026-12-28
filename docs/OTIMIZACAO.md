@@ -479,7 +479,7 @@ glibc. O `.rpm` e o AppImage não foram gerados (faltam as ferramentas nesta má
 - **O relógio de 40 ms** só existe com algo em andamento por cima do jogo: uma cópia esperada, um popup ou menu à vista,
   uma macro ou busca a caminho, a janela de preço aberta (o `QUICK` de `app/mod.rs` e a assinatura em `app/start.rs`; `ingame.rs:219`).
 - **O atualizador** confere 8 s depois de abrir e a cada 6 h, se a checagem estiver ligada
-  (`crates/gde-ui/src/updates.rs:23` e `:25`; `app/start.rs`).
+  (`crates/gde-ui/src/updates.rs:31` e `:33`; `app/start.rs`).
 - **Atalhos no modo evdev:** a leitura é bloqueante (a linha dorme até o kernel ter evento) e a lista de teclados é refeita
   a cada 2 s (`crates/gde-platform/src/linux/hotkeys.rs:48` e `:388`). No modo atalho do sistema, o padrão, não há linha
   nenhuma lendo teclado.

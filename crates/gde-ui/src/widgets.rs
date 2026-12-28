@@ -175,9 +175,19 @@ pub fn btn<'a, M: Clone + 'a>(
     message: M,
     primary: bool,
 ) -> button::Button<'a, M> {
+    btn_maybe(theme, label, Some(message), primary)
+}
+
+/// O mesmo, desligado quando não há o que fazer.
+pub fn btn_maybe<'a, M: Clone + 'a>(
+    theme: Theme,
+    label: String,
+    message: Option<M>,
+    primary: bool,
+) -> button::Button<'a, M> {
     button(text(label).font(tk::body_font()).size(theme.fs(Fs::Md)))
         .padding(Padding::from([theme.px(12.0), theme.px(22.0)]))
-        .on_press(message)
+        .on_press_maybe(message)
         .style(move |_, status| {
             let touch = Touch::of(status);
             if primary { primary_skin(touch) } else { surface_skin(touch) }
@@ -360,13 +370,23 @@ pub fn small_btn_maybe<'a, M: Clone + 'a>(
     primary: bool,
 ) -> Element<'a, M> {
     button(text(label).font(tk::body_font()).size(theme.fs(Fs::Md)))
-        .padding(Padding::from([theme.px(6.0), theme.px(18.0)]))
+        .padding(Padding::from([theme.px(SMALL_BTN_PAD), theme.px(18.0)]))
         .on_press_maybe(message)
         .style(move |_, status| {
             let touch = Touch::of(status);
             if primary { primary_skin(touch) } else { surface_skin(touch) }
         })
         .into()
+}
+
+/// O respiro de cima e de baixo do [`small_btn`].
+const SMALL_BTN_PAD: f32 = 6.0;
+
+/// A altura que um [`small_btn`] ocupa: a linha do texto mais o respiro. Para quem guarda o lugar dele numa fila que
+/// nem sempre o tem, e não quer a fila mudando de altura.
+pub fn small_btn_height(theme: Theme) -> f32 {
+    let line = text::LineHeight::default().to_absolute(theme.fs(Fs::Md).into());
+    line.0 + 2.0 * theme.px(SMALL_BTN_PAD)
 }
 
 /// A barra de rolagem fina das listas: aparece sem roubar lugar do conteúdo.
@@ -1680,6 +1700,63 @@ pub fn accent_link<'a, M: Clone + 'a>(theme: Theme, label: String, message: M) -
             ..Default::default()
         })
         .into()
+}
+
+/// O [`accent_link`] de um trecho que abre e fecha ("Novidades", na faixa de aviso da versão nova): a seta diz para
+/// que lado ele vai.
+pub fn fold_link<'a, M: Clone + 'a>(theme: Theme, label: String, open: bool, message: M) -> Element<'a, M> {
+    let arrow = if open { Icon::ChevronUp } else { Icon::ChevronDown };
+    let face = row![text(label).font(tk::body_font()).size(theme.fs(Fs::Sm)), glyph(theme, arrow, theme.px(14.0), tk::COPPER_2)]
+        .spacing(theme.px(6.0))
+        .align_y(iced::Alignment::Center);
+    button(face)
+        .padding(0)
+        .on_press(message)
+        .style(|_, status| button::Style {
+            background: None,
+            text_color: if Touch::of(status).lit() { tk::EMBER } else { tk::COPPER_2 },
+            ..Default::default()
+        })
+        .into()
+}
+
+/// O selo do cabeçalho: uma pílula com a pele do botão principal, para o aviso que não pode passar batido (a versão
+/// nova, com a faixa recolhida). O conteúdo é de quem chama; `compact` é só a marca, quando o cabeçalho está apertado.
+pub fn seal_btn<'a, M: Clone + 'a>(
+    theme: Theme,
+    face: impl Into<Element<'a, M>>,
+    message: M,
+    compact: bool,
+) -> Element<'a, M> {
+    let inset = theme.px(if compact { 9.0 } else { 14.0 });
+    button(container(face).height(Length::Fill).align_y(iced::alignment::Vertical::Center))
+        .height(Length::Fixed(theme.px(32.0)))
+        .padding(Padding::from([0.0, inset]))
+        .on_press(message)
+        .style(|_, status| {
+            let skin = primary_skin(Touch::of(status));
+            button::Style { border: Border { radius: Radius::new(tk::RADIUS_PILL), ..skin.border }, ..skin }
+        })
+        .into()
+}
+
+/// Uma barrinha de progresso da largura de quem a contém: o trilho e o metal que enche. `done` vai de 0 a 1.
+pub fn meter<'a, M: 'a>(theme: Theme, done: f32) -> Element<'a, M> {
+    let filled = (done.clamp(0.0, 1.0) * 1000.0).round() as u16;
+    let part = |portion: u16, background: Background| {
+        container(Space::new().width(Length::Fill).height(Length::Fill))
+            .width(Length::FillPortion(portion))
+            .height(Length::Fill)
+            .style(move |_| container::Style { background: Some(background), ..Default::default() })
+    };
+    let mut bar = Row::new().width(Length::Fill).height(Length::Fixed(theme.px(3.0)));
+    if filled > 0 {
+        bar = bar.push(part(filled, tk::horizontal(&[(0.0, tk::COPPER), (1.0, tk::EMBER)])));
+    }
+    if filled < 1000 {
+        bar = bar.push(part(1000 - filled, Background::Color(tk::with_alpha(tk::COPPER_DIM, 0.45))));
+    }
+    bar.into()
 }
 
 /// O "Ajustes" de uma aba: a engrenagem e o nome, sem moldura, na altura das subabas. Abre a seção da função nas

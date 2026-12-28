@@ -684,6 +684,52 @@ pub fn pulse<'a, M: 'a>(theme: Theme, pace: Pace, color: Color, lit: bool) -> El
         .into()
 }
 
+// ───────────────────────── o losango aceso ─────────────────────────
+
+/// O losango da marca aceso: o sinal de novidade (a versão nova, na faixa de aviso e no selo do cabeçalho). Respira
+/// como o ponto de estado; com as animações discretas ou desligadas fica aceso, parado.
+#[derive(Debug)]
+struct Gem {
+    pace: Pace,
+    color: Color,
+    half: f32,
+}
+
+#[derive(Debug, Default)]
+struct GemState(Breath);
+
+impl Ornament for Gem {
+    type State = GemState;
+
+    fn step(&self, state: &mut GemState, event: &Event, _bounds: Rectangle, _cursor: mouse::Cursor) -> Next {
+        state.0.step(event, self.pace.ambient)
+    }
+
+    fn spill(&self, _bounds: Rectangle) -> f32 {
+        1.6 * self.half
+    }
+
+    fn paint(&self, state: &GemState, frame: &mut Frame, bounds: Rectangle) {
+        let center = middle(bounds);
+        let beat = match self.pace.ambient {
+            Ambient::Hidden => 0.5,
+            Ambient::Frozen | Ambient::Live => 0.5 + 0.5 * (TAU * state.0.at() / 3.2).sin(),
+        };
+        let reach = motion::lerp(1.6, 2.4, beat) * self.half;
+        glow(frame, center, reach, self.color, motion::lerp(0.35, 0.7, beat));
+        frame.fill(&diamond_path(center, self.half), self.color);
+    }
+}
+
+/// O losango aceso, com `half` (em pixels do desenho) do centro a cada ponta.
+pub fn gem<'a, M: 'a>(theme: Theme, pace: Pace, color: Color, half: f32) -> Element<'a, M> {
+    let half = theme.px(half);
+    Canvas::new(Drawn(Gem { pace, color, half }))
+        .width(Length::Fixed(half * 2.0))
+        .height(Length::Fixed(half * 2.0))
+        .into()
+}
+
 // ───────────────────────── a chave liga/desliga ─────────────────────────
 
 /// O interruptor: trilho em pílula e o losango da marca como pino, que rola e acende.

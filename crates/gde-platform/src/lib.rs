@@ -28,6 +28,9 @@ pub mod poe_paths;
 pub mod sound;
 pub mod store;
 pub mod system;
+/// O ponto de aviso no ícone da bandeja. Só onde há bandeja (é quem traz o `image`).
+#[cfg(any(target_os = "linux", windows))]
+pub mod tray_mark;
 pub mod vk;
 
 /// A implementação Linux do [`platform::Platform`], da bandeja e das funções de [`os`].

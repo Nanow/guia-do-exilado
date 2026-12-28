@@ -279,7 +279,12 @@ pub fn run() -> iced::Result {
             pob: pob::State::from_env(),
             comparator: ComparatorLink::default(),
             net: std::sync::Arc::clone(&net),
-            updates: updates::State::new(gde_net::updater::Updater::new(system::version())),
+            // No modo captura, a `GDE_UPDATE` põe uma versão nova de mentira, sem rede.
+            updates: snapshot
+                .as_ref()
+                .and_then(|_| updates::State::posed(system::version()))
+                .unwrap_or_else(|| updates::State::new(gde_net::updater::Updater::new(system::version())))
+                .remembering(&config.updates.dismissed_version),
             map_log,
             desk,
             my_build,

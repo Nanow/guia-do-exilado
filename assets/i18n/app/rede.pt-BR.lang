@@ -28,3 +28,7 @@ update.how.loose = Rodando fora de um pacote: o app só verifica se há versão 
 update.restart = Reiniciar agora
 update.ready = Versão {v} instalada. Reinicie o Guia para usar.
 update.installError = Não foi possível atualizar: {e}
+# A faixa de aviso da versão nova (debaixo do cabeçalho) e o selo em que ela se recolhe.
+update.later = Depois
+update.retry = Tentar de novo
+update.seal = Atualizar

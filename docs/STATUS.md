@@ -47,6 +47,10 @@ próprio, listado em "Onde está cada coisa".
    `v0.9.0`.
 5. **Mantido por Nanow desde 02/12/2026**, em `github.com/Nanow/guia-do-exilado`. O atualizador lê as Releases daqui, e não
    as do app 0.6.0 em Electron: publicar aqui não afeta quem usa aquele app no Windows. Subir só quando o mantenedor mandar.
+6. **Depois da 0.9.25, ainda sem versão (28/12/2026):** o aviso de versão nova refeito, pelo desenho que o mantenedor
+   escolheu: faixa debaixo do cabeçalho, selo no cabeçalho depois do "Depois", e ponto, dica e item de menu na bandeja;
+   sem notificação do sistema e sem nada por cima do jogo. As notas e o que não foi conferido (a bandeja no Linux, o
+   item do menu, uma atualização de verdade) estão em [releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md).
 
 ## PoE2 1.0 (11/12/2026)
 

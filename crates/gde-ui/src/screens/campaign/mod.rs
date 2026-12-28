@@ -392,6 +392,10 @@ impl State {
                 (1.0, tk::with_alpha(tk::BG, 0.82)),
             ],
         ));
+        // A ilustração cobre a caixa (`Cover`) e sobra para fora dela. Quem corta a sobra é o renderizador, e o desenho
+        // sem placa de vídeo (tiny-skia) só corta por camada: sem esta, a ilustração saía por cima do que fica acima
+        // da aba (a faixa de aviso da versão nova). O `stack` com recorte desenha o segundo filho em camada própria.
+        let picture = stack![fill(), picture].clip(true).width(Length::Fill).height(Length::Fill);
         let layers = stack![
             picture,
             ornaments::torch(pace),

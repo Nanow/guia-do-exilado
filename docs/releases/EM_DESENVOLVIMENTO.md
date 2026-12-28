@@ -11,10 +11,15 @@ do jogo**.
 No mesmo dia, a pedido, **a busca de mapas refeita e as tábuas** (canvas "Mapas e tábuas", pelas propostas dele): a
 busca de pedras-guia corrigida e em português, os filtros do site de trade, as tábuas na Criar Regex e na checagem de
 preço. Conferido pelos testes (inclusive contra pedras-guia e tábuas copiadas do jogo, em inglês e em português) e
-pelas capturas das telas no Windows. **Não foi conferido:** nada dentro do jogo (nenhuma busca foi colada no baú, nem
-em inglês nem em português); nenhuma busca de tábuas ou de mapas com os filtros novos foi aberta pelo app no site de
-trade (os ids foram conferidos contra a lista do site de 28/12/2026, e duas buscas de tábua feitas à mão na API dele
-devolveram anúncios); a janela de preço da tábua só foi vista em captura, com um site de mentira.
+pelas capturas das telas no Windows, e por nove buscas montadas pelo código do app e enviadas à API do site de trade em
+28/12/2026 (quatro de tábuas, três da checagem de preço de tábua e duas de mapas): o site aceitou todas, e os anúncios
+lidos de três delas batiam com o pedido. **Não foi conferido:** nada dentro do jogo (nenhuma busca foi colada no baú,
+nem em inglês nem em português, e as âncoras de começo e fim de linha que alguns trechos usam vêm da versão de origem,
+sem teste nosso no jogo); o botão "Buscar no site de trade" não foi clicado no app aberto (o endereço que ele abre no
+navegador não foi visto); a janela de preço da tábua só foi vista em captura, com um site de mentira.
+
+No mesmo dia, a **quantidade de prefixos e de sufixos** na checagem de preço. Conferida pelos testes, pela captura da
+janela e por buscas de verdade no site de trade, em 28/12/2026. **Nada foi conferido dentro do jogo.**
 
 ## Novo
 
@@ -63,6 +68,19 @@ devolveram anúncios); a janela de preço da tábua só foi vista em captura, co
 - **O cartão de Configurações → Sobre** segue o mesmo desenho e ganhou o "Tentar de novo".
 - Como antes: nada é baixado nem instalado sem o jogador clicar, e **nada aparece por cima do jogo**. Não há
   notificação do sistema.
+- **Checagem de preço: a quantidade de prefixos e de sufixos do item como filtro** (`Ctrl+D` e `Ctrl+Alt+D`). Dois
+  chips novos na grade dos números do item, **Prefixos** e **Sufixos**, lado a lado, cada um com mínimo e máximo. Vêm
+  com a quantidade do item nos dois campos e desligados: marcar pede anúncios com a mesma quantidade (por exemplo, 3
+  prefixos e 1 sufixo, para achar itens com os mesmos lugares livres). Os números mudam pela roda, pelo − e +, pelo
+  botão direito e, no `Ctrl+D`, digitando. "0 – 0" procura item sem nenhum prefixo (ou sufixo). Aparecem em item
+  mágico e raro; não em único, gema, waystone, item normal nem item não identificado. Profanado, trincado e refinado
+  entram na conta, como no site.
+
+  *Price check: the item's number of prefixes and suffixes as a filter (Ctrl+D and Ctrl+Alt+D). Two new chips in the
+  item numbers grid, Prefixes and Suffixes, each with a minimum and a maximum. They start at the item's own count and
+  switched off: ticking one asks for listings with the same count (for example 3 prefixes and 1 suffix, to find items
+  with the same open slots). "0 – 0" searches for items with no prefix (or suffix) at all. Shown on magic and rare
+  items; not on uniques, gems, waystones, normal or unidentified items.*
 
 ## Corrigido (o aviso de versão nova)
 
@@ -94,3 +112,9 @@ devolveram anúncios); a janela de preço da tábua só foi vista em captura, co
   mostra na coluna do nível (o nível do item, as utilizações da tábua, ou nada). As notas de preço que nenhum trecho
   pode acertar (`regex_tools::price_notes`) valem para mapas e tábuas. "Guardar sem repetir" é regra do núcleo
   (`config::Regex::keep`), usada pela subaba Buscar dos mapas.
+- A busca da quantidade de prefixos e de sufixos usa os pseudo-mods "# Prefix Modifiers" e "# Suffix Modifiers" do site
+  de trade. Para o site, o item sem nenhum prefixo não tem esse número, e "no máximo 0" na lista de sempre devolve 0
+  anúncios: sem um mínimo de 1 ou mais, o Guia manda o máximo ao contrário, num grupo "não" ("nenhum" vira "não ter 1
+  ou mais"). Detalhes em [funcionalidades/checagem-preco.md](../funcionalidades/checagem-preco.md), "Quantidade de
+  prefixos e de sufixos".
+- Textos novos nos dois idiomas: `price.prefixes` e `price.suffixes`. O exemplo `preco` ganhou a captura `raro-afixos`.

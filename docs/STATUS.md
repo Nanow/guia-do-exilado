@@ -296,6 +296,11 @@ formato das telas ficou escrito. A CI por PR foi proposta e recusada. Detalhes e
   mostra o preço do poe.ninja sem buscar no site, e o `Ctrl+D` busca com esse preço em cima; na busca de upgrades,
   amuleto, anel, cinto e aljava voltam a achar anúncios, e a busca exige o atributo que o item de hoje garante.
   Conferida pelos testes, pelas capturas e por buscas de verdade, não no jogo.
+- **A quantidade de prefixos e de sufixos na checagem de preço** (28/12/2026, a pedido; ainda sem versão,
+  [releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md)): dois chips na janela do `Ctrl+D` e do
+  `Ctrl+Alt+D`, com o número do item e desligados; "nenhum prefixo" vai ao site num grupo "não"
+  ([funcionalidades/checagem-preco.md](funcionalidades/checagem-preco.md), "Quantidade de prefixos e de sufixos").
+  Conferida pelos testes, pela captura e por buscas de verdade, não no jogo.
 - Profit Calculator (hoje "em breve" em Ferramentas), o resto do Craft e as próximas fases da checagem de preço.
 
 ## Onde está cada coisa

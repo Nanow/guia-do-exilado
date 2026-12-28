@@ -160,6 +160,9 @@ pub fn aug_category_of(item_class: &str) -> Option<String> {
 const PSEUDO_ELE: &str = "pseudo.pseudo_total_elemental_resistance";
 const PSEUDO_CHAOS: &str = "pseudo.pseudo_total_chaos_resistance";
 const PSEUDO_LIFE: &str = "pseudo.pseudo_total_life";
+/// Quantos prefixos e quantos sufixos o item tem: os pseudo-mods "# Prefix Modifiers" e "# Suffix Modifiers" do site.
+const PSEUDO_PREFIXES: &str = "pseudo.pseudo_number_of_prefix_mods";
+const PSEUDO_SUFFIXES: &str = "pseudo.pseudo_number_of_suffix_mods";
 
 /// Linhas de resistência e quanto cada uma soma em elemental e em caos.
 const RES: &[(&str, f64, f64)] = &[
@@ -222,6 +225,14 @@ pub struct AffixCount {
     pub suffixes: usize,
     /// 3 no raro, 1 no mágico, 0 no resto.
     pub max: usize,
+}
+
+impl AffixCount {
+    /// O texto do item disse de que lado é cada modificador (o cabeçalho do Ctrl+Alt+C), e a raridade tem prefixo e
+    /// sufixo. Sem isso (texto básico, item não identificado, normal, único) a contagem não quer dizer nada.
+    pub const fn known(self) -> bool {
+        self.max > 0 && self.prefixes + self.suffixes > 0
+    }
 }
 
 /// Um filtro da busca, do jeito que a janela de preço mostra.
@@ -383,6 +394,11 @@ pub struct ItemFilterState {
     pub sockets: NumFilter,
     /// Nível exigido (só o máximo conta).
     pub req_level: NumFilter,
+    /// Quantos prefixos o anúncio pode ter. Vem desligado, com o mínimo e o máximo no número do item; o zero conta
+    /// ("nenhum prefixo"). Só quando a contagem é conhecida ([`AffixCount::known`]).
+    pub prefixes: NumFilter,
+    /// O mesmo para os sufixos.
+    pub suffixes: NumFilter,
     pub corrupted: Corrupted,
     pub no_mirrored: bool,
     pub no_sanctified: bool,
@@ -1572,6 +1588,8 @@ pub fn build_plan(item: &ParsedItem, data: &PriceData, range: f64) -> PricePlan 
                 min: None,
                 max: item.level_req.map(f64::from),
             },
+            prefixes: NumFilter::default(),
+            suffixes: NumFilter::default(),
             corrupted: Corrupted::Any,
             no_mirrored: matches!(rarity.as_str(), "Normal" | "Magic" | "Rare"),
             no_sanctified: matches!(rarity.as_str(), "Normal" | "Magic" | "Rare"),
@@ -1596,6 +1614,17 @@ pub fn build_plan(item: &ParsedItem, data: &PriceData, range: f64) -> PricePlan 
         level_col: LevelCol::ItemLevel,
         own_choice: false,
     };
+    // A quantidade de prefixos e de sufixos, para quem quiser exigi-la (pedido do mantenedor, 28/12/2026): o número
+    // do item no mínimo e no máximo, desligado.
+    if plan.affixes.known() {
+        let exato = |quantos: usize| NumFilter {
+            enabled: false,
+            min: Some(quantos as f64),
+            max: Some(quantos as f64),
+        };
+        plan.filters.prefixes = exato(item.prefixes);
+        plan.filters.suffixes = exato(item.suffixes);
+    }
 
     // Moeda, fragmento, essência…: vai para o mercado de câmbio.
     let moeda = (!item.name.is_empty())
@@ -2094,14 +2123,53 @@ pub fn build_search_query(
         }
     }
 
+    // A quantidade de prefixos e de sufixos. Com mínimo, entra na lista de sempre; só com máximo, num grupo "não".
+    let mut proibidos: Vec<Value> = Vec::new();
+    for (id, filtro) in [(PSEUDO_PREFIXES, &f.prefixes), (PSEUDO_SUFFIXES, &f.suffixes)] {
+        match affix_count(id, filtro) {
+            Some((Lado::Exigir, filtro)) => lista_de_stats.push(filtro),
+            Some((Lado::Proibir, filtro)) => proibidos.push(filtro),
+            None => {}
+        }
+    }
+    let mut grupos = vec![json!({ "type": "and", "filters": lista_de_stats })];
+    if !proibidos.is_empty() {
+        grupos.push(json!({ "type": "not", "filters": proibidos }));
+    }
+
     query.insert("status".into(), json!({ "option": listing.option() }));
-    query.insert(
-        "stats".into(),
-        json!([{ "type": "and", "filters": lista_de_stats }]),
-    );
+    query.insert("stats".into(), Value::Array(grupos));
     query.insert("filters".into(), Value::Object(filters));
 
     json!({ "query": Value::Object(query), "sort": { "price": "asc" } })
+}
+
+/// Em que grupo da busca o filtro entra: no "e" (o anúncio tem de ter) ou no "não" (não pode ter).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Lado {
+    Exigir,
+    Proibir,
+}
+
+/// O filtro de quantidade de prefixos (ou de sufixos) como o site entende.
+///
+/// Para o site, o item **sem nenhum** prefixo não tem o pseudo-mod "# Prefix Modifiers": pedir "no máximo 0" (ou "no
+/// máximo 1") na lista de sempre deixa esses itens de fora (conferido em 28/12/2026: "máximo 0" devolveu 0 anúncios).
+/// Por isso, sem um mínimo de 1 ou mais, o máximo vira o contrário num grupo "não": "no máximo 1" é "não ter 2 ou
+/// mais", e "nenhum" é "não ter 1 ou mais", que aceita o item sem o pseudo-mod.
+fn affix_count(id: &str, filtro: &NumFilter) -> Option<(Lado, Value)> {
+    if !filtro.enabled {
+        return None;
+    }
+    let min = filtro.min.map(f64::ceil).filter(|min| *min >= 1.0);
+    let max = filtro.max.map(|max| max.floor().max(0.0));
+    let (lado, valor) = match (min, max) {
+        (Some(min), Some(max)) => (Lado::Exigir, json!({ "min": number(min), "max": number(max) })),
+        (Some(min), None) => (Lado::Exigir, json!({ "min": number(min) })),
+        (None, Some(max)) => (Lado::Proibir, json!({ "min": number(max + 1.0) })),
+        (None, None) => return None,
+    };
+    Some((lado, json!({ "id": id, "value": valor, "disabled": false })))
 }
 
 /// Corpo do `POST /api/trade2/exchange` (mercado de câmbio).
@@ -2843,6 +2911,93 @@ Item Level: 50
             corpo["query"]["filters"]["type_filters"]["filters"]["ilvl"]["min"],
             80
         );
+    }
+
+    /// Um raro com 2 prefixos e 1 sufixo, no texto do Ctrl+Alt+C.
+    const DOIS_E_UM: &str = "\
+Item Class: Body Armours
+Rarity: Rare
+Nome
+Advanced Vest
+--------
+Energy Shield: 100
+--------
+Item Level: 80
+--------
+{ Prefix Modifier \"Hale\" (Tier: 2) — Life }
++80(70-89) to maximum Life
+{ Prefix Modifier \"Dois\" (Tier: 1) — Life, Attribute }
++30(25-35) to maximum Life
+{ Suffix Modifier \"of the Kiln\" (Tier: 3) — Elemental, Fire, Resistance }
++40(36-40)% to Fire Resistance";
+
+    /// A quantidade de prefixos e de sufixos vem com o número do item nos dois campos, desligada; sem o cabeçalho do
+    /// Ctrl+Alt+C o lado não é conhecido, e o filtro não existe.
+    #[test]
+    fn a_quantidade_de_prefixos_e_sufixos_vem_do_item_e_desligada() {
+        let plan = build_plan(&parse_item(DOIS_E_UM).expect("é um item"), &dados(), FOLGA);
+        assert!(plan.affixes.known());
+        assert_eq!(plan.filters.prefixes, NumFilter { enabled: false, min: Some(2.0), max: Some(2.0) });
+        assert_eq!(plan.filters.suffixes, NumFilter { enabled: false, min: Some(1.0), max: Some(1.0) });
+        // Desligada, não muda o corpo da busca; nem o "marcar tudo" do Ctrl+Alt+D a liga.
+        let mut tudo = plan.clone();
+        tudo.select_all();
+        assert!(!tudo.filters.prefixes.enabled && !tudo.filters.suffixes.enabled);
+        let corpo = build_search_query(&tudo, Listing::Securable, None);
+        assert_eq!(corpo["query"]["stats"].as_array().map(Vec::len), Some(1));
+        assert!(!corpo.to_string().contains("pseudo_number_of"), "{corpo}");
+
+        let basico = build_plan(&parse_item(ARMADURA).expect("é um item"), &dados(), FOLGA);
+        assert!(!basico.affixes.known());
+        assert_eq!((basico.filters.prefixes, basico.filters.suffixes), (NumFilter::default(), NumFilter::default()));
+    }
+
+    /// Ligada, a quantidade vai como o pseudo-mod do site. O item sem nenhum prefixo não tem o pseudo-mod: "nenhum" e
+    /// "no máximo N" vão num grupo "não" (não ter N + 1 ou mais), que aceita esse item.
+    #[test]
+    fn a_quantidade_de_prefixos_e_sufixos_no_corpo_da_busca() {
+        let mut plan = build_plan(&parse_item(DOIS_E_UM).expect("é um item"), &dados(), FOLGA);
+        let antes = build_search_query(&plan, Listing::Securable, None)["query"]["stats"][0]["filters"]
+            .as_array()
+            .map_or(0, Vec::len);
+        plan.filters.prefixes.enabled = true;
+        plan.filters.suffixes.enabled = true;
+        let corpo = build_search_query(&plan, Listing::Securable, None);
+        let grupos = corpo["query"]["stats"].as_array().expect("os grupos");
+        assert_eq!(grupos.len(), 1, "com mínimo, tudo no grupo de sempre: {corpo}");
+        let lista = grupos[0]["filters"].as_array().expect("a lista");
+        assert_eq!(lista.len(), antes + 2);
+        assert_eq!(
+            lista[antes],
+            json!({ "id": "pseudo.pseudo_number_of_prefix_mods", "value": { "min": 2, "max": 2 }, "disabled": false })
+        );
+        assert_eq!(
+            lista[antes + 1],
+            json!({ "id": "pseudo.pseudo_number_of_suffix_mods", "value": { "min": 1, "max": 1 }, "disabled": false })
+        );
+
+        // Nenhum prefixo (0 a 0) e no máximo 2 sufixos (sem mínimo): os dois no grupo "não".
+        plan.filters.prefixes = NumFilter { enabled: true, min: Some(0.0), max: Some(0.0) };
+        plan.filters.suffixes = NumFilter { enabled: true, min: None, max: Some(2.0) };
+        let corpo = build_search_query(&plan, Listing::Securable, None);
+        let grupos = corpo["query"]["stats"].as_array().expect("os grupos");
+        assert_eq!(grupos[0]["filters"].as_array().map(Vec::len), Some(antes));
+        assert_eq!(
+            grupos[1],
+            json!({ "type": "not", "filters": [
+                { "id": "pseudo.pseudo_number_of_prefix_mods", "value": { "min": 1 }, "disabled": false },
+                { "id": "pseudo.pseudo_number_of_suffix_mods", "value": { "min": 3 }, "disabled": false },
+            ]})
+        );
+
+        // Só o mínimo: "2 ou mais". Sem número nenhum, o filtro ligado não manda nada.
+        plan.filters.prefixes = NumFilter { enabled: true, min: Some(2.0), max: None };
+        plan.filters.suffixes = NumFilter { enabled: true, min: None, max: None };
+        let corpo = build_search_query(&plan, Listing::Securable, None);
+        let grupos = corpo["query"]["stats"].as_array().expect("os grupos");
+        assert_eq!(grupos.len(), 1);
+        assert_eq!(grupos[0]["filters"][antes]["value"], json!({ "min": 2 }));
+        assert_eq!(grupos[0]["filters"].as_array().map(Vec::len), Some(antes + 1));
     }
 
     #[test]

@@ -89,3 +89,8 @@ devolveram anúncios); a janela de preço da tábua só foi vista em captura, co
 - A config **não mudou de formato**. `mapInfo.roundMins` ("Busca mais curta") só é gravada quando ligada. O perfil de
   fábrica continua o da 0.6.0.
 - Capturas: `cargo run -p gde-ui --example regex` ganhou a seção `tablets`, e o `--example preco`, a tábua.
+- O que as três buscas do site passaram a dividir: `price::SiteRarity` (a raridade do filtro) e `price::PriceUnit` (a
+  moeda do preço) servem aos mapas, às tábuas e ao "Buscar upgrade"; `price::LevelCol` diz o que a lista de anúncios
+  mostra na coluna do nível (o nível do item, as utilizações da tábua, ou nada). As notas de preço que nenhum trecho
+  pode acertar (`regex_tools::price_notes`) valem para mapas e tábuas. "Guardar sem repetir" é regra do núcleo
+  (`config::Regex::keep`), usada pela subaba Buscar dos mapas.

@@ -45,6 +45,26 @@ impl SavedString {
     }
 }
 
+/// O que aconteceu ao guardar uma busca ([`Regex::keep`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Kept {
+    /// Entrou, no começo da lista.
+    Added,
+    /// Já estava guardada e ganhou o lugar no menu rápido.
+    Promoted,
+    /// Já estava guardada, com este nome, fora do menu rápido: nada mudou.
+    Already(String),
+    /// Já estava no menu rápido: nada mudou.
+    AlreadyQuick,
+}
+
+impl Kept {
+    /// A lista mudou?
+    pub const fn changed(&self) -> bool {
+        matches!(self, Self::Added | Self::Promoted)
+    }
+}
+
 /// O que o jogador digitou e escolheu para filtrar a lista.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SavedFilter {
@@ -117,6 +137,23 @@ impl Regex {
             ..SavedString::default()
         };
         self.saved.insert(0, saved);
+    }
+
+    /// Guarda uma busca sem repetir: a que já está lá com o mesmo texto só ganha o lugar no menu rápido, se foi isso
+    /// que o jogador pediu.
+    pub fn keep(&mut self, id: String, name: &str, category: &str, text: &str, fav: bool) -> Kept {
+        match self.saved.iter_mut().find(|saved| saved.variants.iter().any(|variant| variant == text)) {
+            Some(saved) if saved.is_quick() => Kept::AlreadyQuick,
+            Some(saved) if fav => {
+                saved.fav = Some(true);
+                Kept::Promoted
+            }
+            Some(saved) => Kept::Already(saved.name.clone()),
+            None => {
+                self.add(id, name, category, text, fav);
+                Kept::Added
+            }
+        }
     }
 
     pub fn toggle_fav(&mut self, id: &str) {
@@ -325,6 +362,35 @@ mod testes {
 
     fn filtro(query: &str, category: &str) -> SavedFilter {
         SavedFilter { query: query.into(), category: category.into() }
+    }
+
+    /// Guardar sem repetir: a busca que já está lá não entra de novo; no máximo ganha o lugar no menu rápido.
+    #[test]
+    fn a_mesma_busca_nao_entra_duas_vezes() {
+        let mut regex = colecao();
+        assert_eq!(regex.keep("n".into(), "Nova", "Mapas", "\"novo\"", false), Kept::Added);
+        assert_eq!(ids(&regex), "nabcde", "a nova entra no começo");
+        assert!(Kept::Added.changed() && Kept::Promoted.changed());
+
+        // De novo, sem pedir o menu: nada muda, e a resposta diz com que nome ela está guardada.
+        let igual = regex.keep("x".into(), "Outro nome", "Mapas", "\"novo\"", false);
+        assert_eq!(igual, Kept::Already("Nova".into()));
+        assert!(!igual.changed());
+        assert_eq!(ids(&regex), "nabcde");
+
+        // Pedindo o menu, a que já estava ganha o lugar, com o nome que tinha.
+        assert_eq!(regex.keep("y".into(), "Outro nome", "Mapas", "\"novo\"", true), Kept::Promoted);
+        assert_eq!(ids(&regex), "nabcde");
+        assert_eq!((regex.saved[0].name.as_str(), regex.saved[0].is_quick()), ("Nova", true));
+        assert_eq!(regex.fav_place("\"novo\""), Some(0));
+
+        // Já no menu: nada muda, peça o que pedir. Vale também para o texto que é uma das variantes da busca.
+        for fav in [false, true] {
+            let no_menu = regex.keep("z".into(), "Mais um", "Mapas", "\"mana\"", fav);
+            assert_eq!(no_menu, Kept::AlreadyQuick);
+            assert!(!no_menu.changed());
+        }
+        assert_eq!(ids(&regex), "nabcde");
     }
 
     #[test]

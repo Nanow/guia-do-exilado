@@ -109,7 +109,6 @@ menu.keyMove = Mover
 menu.keyUse = Usar
 menu.keyClose = Fechar
 # Mapas › Buscar (28/12/2026): a busca do baú e a do site de trade, lado a lado. Antes a subaba se chamava RegEx.
-mp.tab.search = Buscar
 mp.q.chest = No baú
 mp.q.chest.d = Para colar na busca do baú ou do vendedor.
 mp.q.lang.pt = Busca em português: é o idioma do jogo escolhido nas Configurações.
@@ -146,8 +145,6 @@ mp.site.flag.no = Não
 mp.site.nothing = Ligue um critério acima ou um filtro do site para buscar.
 mp.site.opens = Abre no seu navegador e copia a busca do baú, para marcar o que chegar.
 mp.site.g.filters = Filtros do site
-mp.trade.g.required.d = Na busca do baú, essas propriedades entram no "pelo menos um". O site não junta duas propriedades num "ou".
-mp.trade.g.orOut.d = Na busca do baú, entram no "pelo menos um" com os modificadores. O site não junta os dois num "ou", e exigir a propriedade esconderia o que tem só o modificador. Com "Todos os modificadores procurados", elas entram.
 map.type.abyss = Abismo
 
 # ── Ferramentas › Regex › Criar Regex: as tábuas (28/12/2026) ──

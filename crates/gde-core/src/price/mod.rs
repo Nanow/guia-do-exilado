@@ -294,6 +294,64 @@ impl RarityOption {
     }
 }
 
+/// A raridade que uma tela de busca no site oferece para o que não é único (pedras-guia, tábuas): qualquer, ou uma só.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SiteRarity {
+    #[default]
+    Any,
+    Normal,
+    Magic,
+    Rare,
+}
+
+lenient_enum!(SiteRarity, [
+    ("any", SiteRarity::Any),
+    ("normal", SiteRarity::Normal),
+    ("magic", SiteRarity::Magic),
+    ("rare", SiteRarity::Rare),
+]);
+
+impl SiteRarity {
+    pub const ALL: [Self; 4] = [Self::Any, Self::Normal, Self::Magic, Self::Rare];
+
+    /// A opção do filtro no site. `None`: qualquer, o filtro não vai.
+    pub const fn option(self) -> Option<&'static str> {
+        match self {
+            Self::Any => None,
+            Self::Normal => Some("normal"),
+            Self::Magic => Some("magic"),
+            Self::Rare => Some("rare"),
+        }
+    }
+}
+
+/// A moeda de um preço no site de trade.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PriceUnit {
+    #[default]
+    Exalted,
+    Divine,
+    Chaos,
+}
+
+lenient_enum!(PriceUnit, [("exalted", PriceUnit::Exalted), ("chaos", PriceUnit::Chaos), ("divine", PriceUnit::Divine)]);
+
+impl PriceUnit {
+    pub const ALL: [Self; 3] = [Self::Exalted, Self::Chaos, Self::Divine];
+
+    /// O id da moeda no site (o `option` do filtro de preço). Com a moeda escolhida, o site só traz anúncio com preço
+    /// nela (a lista dele tem à parte o "Exalted Orb Equivalent", que converte as outras).
+    pub const fn option(self) -> &'static str {
+        match self {
+            Self::Exalted => "exalted",
+            Self::Divine => "divine",
+            Self::Chaos => "chaos",
+        }
+    }
+}
+
 /// Há quanto tempo o anúncio foi publicado.
 pub const LISTED_OPTIONS: &[&str] = &[
     "", "1day", "3days", "1week", "2weeks", "1month", "2months",
@@ -341,6 +399,18 @@ pub enum PriceMode {
     Search,
     /// O site não tem categoria para esta classe de item.
     Unsupported,
+}
+
+/// O número de cada anúncio na coluna do nível.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum LevelCol {
+    /// O nível do item.
+    #[default]
+    ItemLevel,
+    /// As utilizações que restam: é o que muda o preço de uma tábua.
+    Uses,
+    /// Nenhum: a pedra-guia já diz o tier no nome.
+    Hidden,
 }
 
 /// Moeda ou fragmento do mercado de câmbio.
@@ -400,8 +470,8 @@ pub struct PricePlan {
     /// Chave do dicionário com o motivo; `reason_arg` entra no lugar de `{cls}`.
     pub reason: Option<String>,
     pub reason_arg: Option<String>,
-    /// Os valores vão exatos, sem a folga das Configurações (a tábua).
-    pub fixed_range: bool,
+    /// O número que a lista de anúncios mostra na coluna do nível.
+    pub level_col: LevelCol,
     /// O plano escolheu o que sai marcado (na tábua, os modificadores que mais pesam no preço): o
     /// [`Self::select_all`] não mexe.
     pub own_choice: bool,
@@ -1523,7 +1593,7 @@ pub fn build_plan(item: &ParsedItem, data: &PriceData, range: f64) -> PricePlan 
         unmatched: Vec::new(),
         reason: None,
         reason_arg: None,
-        fixed_range: false,
+        level_col: LevelCol::ItemLevel,
         own_choice: false,
     };
 
@@ -1647,6 +1717,7 @@ pub fn build_plan(item: &ParsedItem, data: &PriceData, range: f64) -> PricePlan 
 
     if e_waystone {
         plan.is_waystone = true;
+        plan.level_col = LevelCol::Hidden;
         plan.title = match tier {
             Some(tier) => format!("Waystone (Tier {})", number_text(tier)),
             None => "Waystone".to_string(),
@@ -1829,11 +1900,10 @@ pub fn build_plan(item: &ParsedItem, data: &PriceData, range: f64) -> PricePlan 
     plan.stats.extend(stats);
 
     if e_tablet {
-        plan.fixed_range = true;
-        // Só quando o site conhece o filtro: um id desconhecido derruba a busca inteira.
-        let conhecido = data.stat_id(tablet::USES_KEY, &["pseudo"]).is_some();
-        if let Some(usos) = tablet::uses_of(item).filter(|_| conhecido) {
-            plan.stats.insert(0, tablet::uses_filter(usos));
+        plan.level_col = LevelCol::Uses;
+        // O id é o da lista do site: sem ele o filtro não entra, porque um id desconhecido derruba a busca inteira.
+        if let (Some(usos), Some(filtro)) = (tablet::uses_of(item), data.stat_id(tablet::USES_KEY, &["pseudo"])) {
+            plan.stats.insert(0, tablet::uses_filter(usos, filtro));
         }
         let base = plan.base_type.clone().unwrap_or_default();
         if !item.unidentified && rarity != "Normal" && tablet::check_mods(&mut plan.stats, &base) {

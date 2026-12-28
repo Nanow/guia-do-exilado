@@ -149,18 +149,11 @@ impl App {
 
     /// A busca da aba Mapas (a mesma da subaba Busca), quando há uma e ela cabe no campo do jogo.
     pub(super) fn map_trade_regex(&self) -> Option<String> {
-        let data = self.progress.data();
         // No idioma em que o jogo está: é lá que a busca vai ser colada.
-        let names = self.config.ui.game_names;
-        let text = gde_core::maps::search_by(
-            &data.map_mods,
-            data.map_tokens(names),
-            &self.config.map_info,
-            self.map_log.search(),
-            names,
-        )
-        .text;
-        (!text.is_empty() && text.chars().count() <= gde_core::regex_tools::SEARCH_LIMIT).then_some(text)
+        let view = self.progress.view(&self.config);
+        let text = gde_core::maps::search_for(view, &self.config.map_info, self.map_log.search()).text;
+        let fits = gde_core::regex_tools::saved::search_len(&text) <= gde_core::regex_tools::SEARCH_LIMIT;
+        (!text.is_empty() && fits).then_some(text)
     }
 
     /// A resposta do site: abre o navegador e conta à aba Mapas como foi.

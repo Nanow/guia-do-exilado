@@ -257,16 +257,16 @@ Desde 28/12/2026 (regras do último commit MIT do `upstream`, `tablet-mods.ts` e
   frase no alto da janela diz que a escolha é essa.
 - **Vale nos dois atalhos.** O Ctrl+Alt+D não marca tudo na tábua (`PricePlan::own_choice`): marcar os três ou quatro
   modificadores de uma tábua rara quase nunca acha anúncio.
-- **O valor vai como está no item**, só com o mínimo, sem a Folga dos filtros e sem máximo (`PricePlan::fixed_range`; o
-  botão de voltar ao padrão volta a esse valor). Um "28% reduced" do item vai ao site como "no máximo −28" no filtro
-  "increased", como em qualquer linha invertida.
+- **O valor vai como está no item**, só com o mínimo, sem a Folga dos filtros e sem máximo. Um "28% reduced" do item
+  vai ao site como "no máximo −28" no filtro "increased", como em qualquer linha invertida.
 - **O id de cada linha vem da tabela do app**, antes da lista do site (`tablet::match_line`). A lista do site escreve
   várias linhas de tábua só no singular ou com o "1" escrito, e quatro delas (Shrines, Strongboxes, Essences, Azmeri
   Spirits) têm **dois ids com o mesmo texto**, um que só rola no Overseer Tablet e outro das demais: a tabela diz qual
   vale para a base. Sem a cópia avançada (Ctrl+Alt+C) o item não diz se a linha é prefixo ou sufixo, e no Overseer
   Tablet, onde essas linhas rolam dos dois lados, vale a do sufixo.
 - **Na lista de anúncios**, a coluna do nível do item dá lugar às **utilizações** de cada anúncio, lidas do implícito
-  dele ("…\n10 uses remaining"); o anúncio que não trouxer o número fica com a célula vazia.
+  dele ("…\n10 uses remaining"); o anúncio que não trouxer o número fica com a célula vazia. Quem decide é o plano
+  (`PricePlan::level_col`), não a janela.
 
 **Diferenças do `upstream`:** lá a regra dos fortes só vale para a rara (aqui, também para a mágica), e o item sem nenhum
 modificador da lista sai com todos marcados (aqui, com nenhum).

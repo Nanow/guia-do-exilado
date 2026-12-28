@@ -275,9 +275,8 @@ pub struct RowView {
     pub level: Option<u32>,
     pub quality: Option<u32>,
     pub dps: Option<String>,
+    /// O número da coluna do nível: o nível do item ou, na tábua, as utilizações que restam.
     pub ilvl: Option<u32>,
-    /// Tábua: as utilizações que restam, no lugar do nível do item.
-    pub uses: Option<u32>,
     pub corrupted: bool,
     /// O personagem (ou a conta), só com o ajuste "mostrar vendedor".
     pub seller: Option<String>,
@@ -401,7 +400,7 @@ pub struct ResultView {
     pub gem_cols: bool,
     pub dps_col: bool,
     pub ilvl_col: bool,
-    /// A coluna do nível do item mostra as utilizações (a busca é de tábua).
+    /// A coluna do nível mostra as utilizações (a busca é de tábua): muda o título dela.
     pub uses_col: bool,
     pub seller_col: bool,
     pub bulk: Vec<BulkView>,
@@ -1780,7 +1779,7 @@ fn listing_row<'a>(
         line = line.push(td(r.dps.clone().unwrap_or_default(), 50.0, tk::TEXT_2));
     }
     if result.ilvl_col {
-        let number = opt(if result.uses_col { r.uses } else { r.ilvl });
+        let number = opt(r.ilvl);
         let level: Element<'a, Message> = if r.corrupted {
             let red = dim(tk::DANGER, stale);
             container(
@@ -2401,7 +2400,6 @@ pub(crate) mod testes {
             quality: None,
             dps: None,
             ilvl: Some(80),
-            uses: None,
             corrupted: false,
             seller: Some("Exilado".into()),
             ago: "há 2 h".into(),

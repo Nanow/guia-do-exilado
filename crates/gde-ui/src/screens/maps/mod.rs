@@ -471,7 +471,7 @@ mod testes {
         "mp.build", "mp.farm", "mp.crit.sub", "mp.crit.danger", "mp.crit.want", "mp.crit.none.danger",
         "mp.crit.none.want", "mp.crit.neutral", "mp.crit.catalog", "mp.add", "mp.remove", "mp.minpct",
         "mp.pick.search", "mp.pick.none", "mp.q.avoid", "mp.q.avoid.d", "mp.q.from", "mp.q.find", "mp.q.find.d",
-        "mp.q.min", "mp.q.any", "mp.q.all", "mp.q.none.avoid", "mp.q.none.want", "mp.q.result", "mp.q.r.none",
+        "mp.q.min", "mp.q.any", "mp.q.all", "mp.q.none.avoid", "mp.q.none.want", "mp.q.r.none",
         "mp.q.r.avoid", "mp.q.r.any", "mp.q.r.all", "mp.q.copy", "map.regex.nothing", "mp.q.chest", "mp.q.chest.d",
         "mp.q.lang.pt", "mp.q.lang.en", "mp.q.cut", "mp.q.short", "mp.q.short.d", "mp.q.save", "mp.q.saveFav",
         "mp.q.saveName", "mp.q.saveCategory", "mp.q.saved", "mp.q.savedFav", "mp.q.savedAlready", "mp.site.title",

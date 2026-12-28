@@ -4,30 +4,20 @@
 //! As tábuas de `tabuas/` vêm dos exemplos e dos testes do Guia do Exilado de origem (commit `305b480`, de 26/12/2026,
 //! licença MIT) e de `itens/` deste projeto.
 
+mod comum;
+
+use std::sync::LazyLock;
+
+use comum::{itens, linhas};
 use gde_core::config::Listing;
 use gde_core::data::GameNames;
 use gde_core::item::parse_item;
-use gde_core::price::{build_plan, build_search_query, PriceData, RarityOption, RawStat, RawStatGroup};
+use gde_core::price::{build_plan, build_search_query, LevelCol, PriceData, RarityOption, RawStat, RawStatGroup};
 use gde_core::regex_tools::tablets::{search, tablets, trade, Mode, Rarity, Selection, StatLine};
 
 const EN: &str = include_str!("tabuas/en.txt");
 const PT: &str = include_str!("tabuas/pt.txt");
 
-fn itens(texto: &str) -> Vec<&str> {
-    texto.split("=====").map(str::trim).filter(|item| !item.is_empty()).collect()
-}
-
-/// As linhas do item como o jogo as mostra: sem o cabeçalho de cada modificador (`{ Prefix Modifier … }`), sem a
-/// faixa de valores (`(12-14)`) e sem o aviso do fim da linha (`— Unscalable Value`), que só a cópia avançada traz.
-fn linhas(item: &str) -> Vec<String> {
-    let faixa = regex::Regex::new(r"\(-?\d+(?:\.\d+)?[-–]-?\d+(?:\.\d+)?\)").expect("padrão fixo");
-    item.lines()
-        .map(str::trim)
-        .filter(|linha| !linha.is_empty() && !linha.starts_with('{') && !linha.starts_with("----"))
-        .map(|linha| linha.split(" — ").next().unwrap_or(linha))
-        .map(|linha| faixa.replace_all(linha, "").to_lowercase())
-        .collect()
-}
 
 /// A busca do jogo: cada termo entre aspas precisa acertar alguma linha do item; o que começa com `!`, nenhuma.
 fn acende(busca: &str, do_item: &[String]) -> bool {
@@ -42,7 +32,8 @@ fn acende(busca: &str, do_item: &[String]) -> bool {
 
 /// O valor do modificador no item, se ele tem a linha (em qualquer forma: plural, singular).
 fn valor(line: &StatLine, names: GameNames, do_item: &[String]) -> Option<f64> {
-    let numero = regex::Regex::new(r"\d+(?:\.\d+)?").expect("padrão fixo");
+    static NUMERO: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"\d+(?:\.\d+)?").expect("padrão fixo"));
+    let numero = &*NUMERO;
     let formas = line.forms(names);
     do_item.iter().find_map(|linha| {
         // O singular vem escrito sem número ("an additional Shrine") ou com o 1 no texto ("1 essência adicional").
@@ -329,7 +320,8 @@ fn a_tabua_rara_procura_pela_base_e_marca_so_o_que_pesa_no_preco() {
     assert_eq!(plano.base_type.as_deref(), Some("Ritual Tablet"));
     assert!(plano.filters.by_base && plano.can_toggle_base);
     assert_eq!((plano.filters.rarity_enabled, plano.filters.rarity), (true, RarityOption::NonUnique));
-    assert!(plano.fixed_range && plano.own_choice);
+    assert!(plano.own_choice);
+    assert_eq!(plano.level_col, LevelCol::Uses, "na lista de anúncios, as utilizações no lugar do nível do item");
     assert_eq!(plano.reason.as_deref(), Some("price.r.tablet"));
 
     let marcados = |plano: &gde_core::price::PricePlan| -> Vec<(String, Option<f64>, Option<f64>)> {
@@ -422,6 +414,7 @@ fn a_tabua_magica_a_normal_e_a_unica() {
     let unica = parse_item(include_str!("itens/tablet-unica-freedom-of-faith.txt")).expect("é item");
     let plano = build_plan(&unica, &site, 10.0);
     assert!(plano.unique.is_some() && plano.category.is_none());
-    assert!(!plano.fixed_range && !plano.own_choice);
+    assert!(!plano.own_choice);
+    assert_eq!(plano.level_col, LevelCol::ItemLevel);
     assert!(plano.stats.iter().all(|s| s.tag != "pseudo"), "a única não ganha o filtro das utilizações");
 }

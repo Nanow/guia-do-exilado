@@ -208,27 +208,7 @@ impl Sort {
 }
 
 /// A moeda do preço máximo.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum PriceUnit {
-    #[default]
-    Exalted,
-    Divine,
-    Chaos,
-}
-
-impl PriceUnit {
-    pub const ALL: [Self; 3] = [Self::Exalted, Self::Chaos, Self::Divine];
-
-    /// O id da moeda no site (o `option` do filtro de preço). Com a moeda escolhida, o site só traz anúncio com preço
-    /// nela (a lista dele tem à parte o "Exalted Orb Equivalent", que converte as outras).
-    pub const fn option(self) -> &'static str {
-        match self {
-            Self::Exalted => "exalted",
-            Self::Divine => "divine",
-            Self::Chaos => "chaos",
-        }
-    }
-}
+pub use crate::price::PriceUnit;
 
 /// Um modificador que o item precisa ter, ou não pode ter, já como o filtro do site ([`super::wanted::on_site`]).
 #[derive(Debug, Clone, PartialEq, Default)]

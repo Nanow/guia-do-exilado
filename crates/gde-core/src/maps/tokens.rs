@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use crate::data::{GameNames, MapModDef};
+use crate::regex_tools::{clean, min_token_len, price_notes};
 
 /// Texto que aparece em (quase) toda pedra-guia e que um trecho de busca não pode acertar por engano.
 const COMMON: &[&str] = &[
@@ -72,53 +73,6 @@ const COMMON_PT: &[&str] = &[
     "monstros raros",
 ];
 
-/// As moedas de uma nota de preço (`Note: ~b/o 10 divine`), como o site de trade as escreve.
-const NOTE_CURRENCIES: &[&str] = &[
-    "divine",
-    "exalted",
-    "chaos",
-    "regal",
-    "annul",
-    "vaal",
-    "alch",
-    "chance",
-    "aug",
-    "transmute",
-    "mirror",
-    "gcp",
-    "wisdom",
-    "artificers",
-    "whetstone",
-    "scrap",
-    "etcher",
-    "bauble",
-    "fracturing-orb",
-    "hinekoras-lock",
-    "greater-exalted-orb",
-    "perfect-exalted-orb",
-    "greater-chaos-orb",
-    "perfect-chaos-orb",
-    "greater-regal-orb",
-    "perfect-regal-orb",
-    "greater-orb-of-augmentation",
-    "perfect-orb-of-augmentation",
-    "greater-orb-of-transmutation",
-    "perfect-orb-of-transmutation",
-    "lesser-jewellers-orb",
-    "greater-jewellers-orb",
-    "perfect-jewellers-orb",
-];
-
-/// As notas de preço que um item à venda pode trazer, com `#` no lugar do número. A busca do jogo lê a nota como
-/// qualquer outra linha.
-pub fn price_notes(names: GameNames) -> Vec<String> {
-    let label = if names == GameNames::Pt { "nota" } else { "note" };
-    ["~b/o", "~price"]
-        .iter()
-        .flat_map(|kind| NOTE_CURRENCIES.iter().map(move |coin| format!("{label}: {kind} # {coin}")))
-        .collect()
-}
-
 const NAMES: &str = include_str!("../../../../assets/data/waystone-nomes.tsv");
 
 /// Os nomes que uma pedra-guia pode ter (`assets/data/waystone-nomes.tsv`), em minúsculas.
@@ -166,10 +120,6 @@ pub fn waystone_names() -> &'static WaystoneNames {
     })
 }
 
-/// O texto do padrão em minúsculas, com espaço simples.
-fn plain(pattern: &str) -> String {
-    pattern.to_lowercase().split_whitespace().collect::<Vec<_>>().join(" ")
-}
 
 /// Os pedaços sem número: o trecho de busca não pode atravessar o `#`.
 fn segments(line: &str) -> Vec<Vec<char>> {
@@ -188,7 +138,7 @@ fn texts<'d>(defs: &'d [MapModDef], names: GameNames) -> Vec<Texts<'d>> {
         .map(|def| {
             let padroes = if names == GameNames::Pt { &def.pt_patterns } else { &def.patterns };
             let variants: Vec<Vec<String>> =
-                padroes.iter().map(|padrao| padrao.iter().map(|linha| plain(linha)).collect()).collect();
+                padroes.iter().map(|padrao| padrao.iter().map(|linha| clean(linha)).collect()).collect();
             let lines = variants.iter().flatten().cloned().collect();
             Texts { id: &def.id, variants, lines }
         })
@@ -265,7 +215,8 @@ fn hits_name_pt(trecho: &[char]) -> bool {
     false
 }
 
-/// Só o número separa o "Rare Monsters have 1 additional Modifier" das outras linhas de monstro raro.
+/// Só o número separa o "Rare Monsters have 1 additional Modifier" das outras linhas de monstro raro. O `013` não
+/// rola na versão atual do jogo e por isso não chega a nenhuma busca: o trecho fica para quando voltar.
 const EN_FIXED: &[(&str, &str)] = &[("013", r"re monsters have \d a")];
 
 /// As regras de um idioma: o tamanho mínimo do trecho, o que o trecho pode ter e o nome que ele não pode acertar.
@@ -318,7 +269,7 @@ impl Rules {
 /// não houver, aceita atravessar um espaço (`re ch`). Modificador sem trecho único fica de fora da busca, e a tela
 /// avisa.
 pub fn build_map_tokens(defs: &[MapModDef], names: GameNames) -> HashMap<String, String> {
-    let regras = Rules { names, min_len: if names == GameNames::Pt { 4 } else { 3 } };
+    let regras = Rules { names, min_len: min_token_len(names) };
     let todos = texts(defs, names);
     let mut out = HashMap::new();
     for proprio in &todos {
@@ -418,9 +369,12 @@ pub fn token_hits(token: &str, line: &str) -> bool {
 mod testes {
     use super::*;
     use crate::data::GameData;
+    use std::sync::LazyLock;
 
-    fn dados() -> GameData {
-        GameData::load().expect("dados embutidos")
+    /// Lidos uma vez para todos os testes: os trechos de busca ficam guardados neles.
+    fn dados() -> &'static GameData {
+        static DADOS: LazyLock<GameData> = LazyLock::new(|| GameData::load().expect("dados embutidos"));
+        &DADOS
     }
 
     const IDIOMAS: [GameNames; 2] = [GameNames::En, GameNames::Pt];

@@ -28,6 +28,8 @@ pub enum Message {
     Base(&'static str),
     Rarity(Rarity),
     Uses(i64),
+    /// Um passo no mínimo de utilizações: para cima (`true`) ou para baixo.
+    StepUses(bool),
     Mode(Mode),
     Want(&'static str),
     Avoid(&'static str),
@@ -51,20 +53,6 @@ pub struct State {
     trade: Trade,
 }
 
-/// Só os algarismos do que foi digitado. O limite de cada modificador é a regra que põe.
-fn number(text: &str) -> i64 {
-    let digits: String = text.chars().filter(char::is_ascii_digit).take(4).collect();
-    digits.parse().unwrap_or(0)
-}
-
-const fn rarity_key(rarity: Rarity) -> &'static str {
-    match rarity {
-        Rarity::Any => "mp.site.rarity.any",
-        Rarity::Normal => "mp.site.rarity.normal",
-        Rarity::Magic => "mp.site.rarity.magic",
-        Rarity::Rare => "mp.site.rarity.rare",
-    }
-}
 
 const fn mode_key(mode: Mode) -> &'static str {
     match mode {
@@ -122,18 +110,19 @@ impl State {
         match message {
             Message::Base(en) => self.sel.toggle_base(en),
             Message::Rarity(rarity) => self.sel.rarity = rarity,
-            Message::Uses(uses) => self.sel.min_uses = uses.clamp(0, MAX_USES),
+            Message::Uses(uses) => self.sel.set_min_uses(uses),
+            Message::StepUses(up) => self.sel.step_uses(up),
             Message::Mode(mode) => self.sel.mode = mode,
             Message::Want(key) => self.sel.toggle_want(key),
             Message::Avoid(key) => self.sel.toggle_avoid(key),
-            Message::Min(key, text) => self.sel.set_min(key, number(&text)),
+            // O limite de cada modificador é a regra que põe.
+            Message::Min(key, text) => self.sel.set_min(key, widgets::digits(&text, 4)),
             Message::Query(text) => self.query = text,
             Message::Name(text) => self.name = text.chars().take(MAX_NAME).collect(),
             Message::Clear => self.sel.clear(),
             Message::Copy => {
-                let text = rules::search(&self.sel, desk.config.ui.game_names).text;
-                if !text.is_empty() {
-                    return Action::Copy(text);
+                if let Some(text) = rules::search(&self.sel, desk.config.ui.game_names).usable() {
+                    return Action::Copy(text.to_owned());
                 }
             }
             Message::Save { fav } => return self.save(fav, desk),
@@ -152,13 +141,12 @@ impl State {
     /// Guarda a busca em Meus RegEx, com o nome digitado ou o sugerido. A seleção fica.
     fn save(&mut self, fav: bool, desk: &mut Desk<'_>) -> Action {
         let names = desk.config.ui.game_names;
-        let text = rules::search(&self.sel, names).text;
-        if text.is_empty() {
-            return Action::None;
-        }
+        let found = rules::search(&self.sel, names);
+        let Some(text) = found.usable() else { return Action::None };
         let typed = self.name.trim();
         let name = if typed.is_empty() { suggested(&self.sel, names, desk.dict) } else { typed.to_owned() };
-        desk.config.regex.add(new_id(), &name, &desk.dict.t("regex.kind.tablets"), &text, fav);
+        // Como nos equipamentos: aqui o jogador dá o nome, e cada nome guardado é uma entrada.
+        desk.config.regex.add(new_id(), &name, &desk.dict.t("regex.kind.tablets"), text, fav);
         self.done = Some((if fav { Done::Fav } else { Done::Save }, desk.now + DONE));
         Action::Save
     }
@@ -193,13 +181,13 @@ impl State {
         });
         let rarities = Rarity::ALL.iter().fold(picks(), |rarities, rarity| {
             let on = self.sel.rarity == *rarity;
-            rarities.push(widgets::pick(theme, dict.t(rarity_key(*rarity)), on, false, Root::Tablets(Message::Rarity(*rarity))))
+            rarities.push(widgets::pick(theme, dict.t(site::rarity_key(*rarity)), on, false, Root::Tablets(Message::Rarity(*rarity))))
         });
         // Toda tábua tem pelo menos uma utilização: o mínimo começa em duas.
         let uses = self.sel.min_uses;
         let shown = if uses > 1 { uses.to_string() } else { "—".to_owned() };
-        let down = (uses > 1).then(|| Root::Tablets(Message::Uses(if uses > 2 { uses - 1 } else { 0 })));
-        let up = (uses < MAX_USES).then(|| Root::Tablets(Message::Uses(uses.max(1) + 1)));
+        let down = (uses > 1).then_some(Root::Tablets(Message::StepUses(false)));
+        let up = (uses < MAX_USES).then_some(Root::Tablets(Message::StepUses(true)));
         let lang = if names == GameNames::Pt { "mp.q.lang.pt" } else { "mp.q.lang.en" };
         let list = Column::new()
             .spacing(theme.px(18.0))
@@ -256,7 +244,7 @@ impl State {
                 return None;
             }
             shown += lines.len();
-            let rows = lines.iter().fold(Column::new(), |rows, (line, max)| rows.push(self.line(scene, line, *max)));
+            let rows = lines.iter().fold(Column::new(), |rows, (line, _)| rows.push(self.line(scene, line)));
             Some(column![say(theme, title, Fs::Sm, tk::COPPER_2), widgets::hairline(tk::LINE), rows].spacing(theme.px(6.0)))
         };
         for base in data.bases.iter().filter(|base| self.sel.has_base(&base.en)) {
@@ -284,15 +272,17 @@ impl State {
     }
 
     /// Uma linha da lista: o nome com a caixa de querer, o mínimo de quem foi pedido e, na ponta, o sinal de evitar.
-    fn line<'a>(&self, scene: Scene<'_>, line: &'static StatLine, max: i64) -> Element<'a, Root> {
+    fn line<'a>(&self, scene: Scene<'_>, line: &'static StatLine) -> Element<'a, Root> {
         let Scene { theme, dict, .. } = scene;
         let key = line.key.as_str();
         let (want, avoid) = (self.sel.wants(key), self.sel.avoids(key));
         let (ink, sign) = if avoid { (tk::MUTED, tk::DANGER) } else { (tk::TEXT_2, tk::MUTED) };
+        // Até quanto dá para pedir nos tipos escolhidos; zero, a linha não aceita mínimo aqui.
+        let cap = self.sel.min_cap(line);
         let tail = if avoid {
             Some(dict.t("regex.tb.avoided"))
         } else {
-            (line.has_min() && max > 1).then(|| dict.tp("regex.tb.upTo", &[("n", &max.to_string())]))
+            (cap > 0).then(|| dict.tp("regex.tb.upTo", &[("n", &cap.to_string())]))
         };
         let tail = tail.map(|words| {
             let tint = if avoid { tk::DANGER } else { tk::MUTED };
@@ -301,8 +291,8 @@ impl State {
         let name = line.text(scene.names()).to_owned();
         let check = widgets::check_line(theme, None, name, tail, want, false, ink, Some(Root::Tablets(Message::Want(key))));
         let mut cells = Row::new().spacing(theme.px(6.0)).align_y(Alignment::Center).push(check);
-        if want && line.has_min() && max > 1 {
-            let min = self.sel.min_of(key);
+        if want && cap > 0 {
+            let min = self.sel.min_for(line);
             let shown = if min > 0 { min.to_string() } else { String::new() };
             let field = widgets::field(theme, &dict.t("regex.tb.min"), &shown, move |text| Root::Tablets(Message::Min(key, text)))
                 .width(Length::Fixed(theme.px(64.0)))
@@ -322,7 +312,7 @@ impl State {
         let names = scene.names();
         let data = tablets();
         let result = rules::search(&self.sel, names);
-        let ready = !result.text.is_empty();
+        let ready = result.usable().is_some();
 
         let mut head = Row::new()
             .align_y(Alignment::Center)
@@ -344,7 +334,7 @@ impl State {
 
         let mut props: Vec<(String, Message)> = Vec::new();
         if self.sel.rarity != Rarity::Any {
-            props.push((dict.t(rarity_key(self.sel.rarity)), Message::Rarity(Rarity::Any)));
+            props.push((dict.t(site::rarity_key(self.sel.rarity)), Message::Rarity(Rarity::Any)));
         }
         if self.sel.min_uses > 1 {
             props.push((dict.tp("regex.tb.s.uses", &[("n", &self.sel.min_uses.to_string())]), Message::Uses(0)));
@@ -365,10 +355,9 @@ impl State {
         if self.sel.want.is_empty() {
             list = list.push(none("regex.s.noMods"));
         }
-        for (key, min) in &self.sel.want {
-            let Some(line) = data.line(key) else { continue };
-            let min = if line.has_min() { *min } else { 0 };
-            list = list.push(picked(theme, with_min(dict, line.text(names), min), Root::Tablets(Message::Want(&line.key))));
+        for line in self.sel.want.iter().filter_map(|(key, _)| data.line(key)) {
+            let name = with_min(dict, line.text(names), self.sel.min_for(line));
+            list = list.push(picked(theme, name, Root::Tablets(Message::Want(&line.key))));
         }
         if !self.sel.avoid.is_empty() {
             list = list.push(gap()).push(label(theme, &dict.t("regex.tb.s.avoid")));

@@ -103,7 +103,6 @@ menu.keyMove = Move
 menu.keyUse = Use
 menu.keyClose = Close
 # Maps › Search (28/12/2026): the stash search and the trade site search, side by side. The subtab used to be RegEx.
-mp.tab.search = Search
 mp.q.chest = In the stash
 mp.q.chest.d = To paste into the stash or vendor search.
 mp.q.lang.pt = Search in Portuguese: it is the game language chosen in Settings.
@@ -140,8 +139,6 @@ mp.site.flag.no = No
 mp.site.nothing = Turn on a criterion above or a site filter to search.
 mp.site.opens = Opens in your browser and copies the stash search, to highlight what arrives.
 mp.site.g.filters = Site filters
-mp.trade.g.required.d = In the stash search, these properties are part of the "at least one". The site does not join two properties in an "or".
-mp.trade.g.orOut.d = In the stash search, they are part of the "at least one" along with the modifiers. The site does not join the two in an "or", and requiring the property would hide what has only the modifier. With "All the wanted modifiers", they go in.
 map.type.abyss = Abyss
 
 # ── Tools › Regex › Create Regex: tablets (28/12/2026) ──

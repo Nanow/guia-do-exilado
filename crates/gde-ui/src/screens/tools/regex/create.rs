@@ -81,8 +81,7 @@ pub struct State {
 
 /// Só os algarismos, até o limite.
 fn number(text: &str) -> i64 {
-    let digits: String = text.chars().filter(char::is_ascii_digit).take(4).collect();
-    digits.parse().unwrap_or(0).min(MAX_LEVEL)
+    widgets::digits(text, 4).min(MAX_LEVEL)
 }
 
 impl State {

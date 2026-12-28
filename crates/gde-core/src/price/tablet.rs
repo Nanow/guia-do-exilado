@@ -14,13 +14,11 @@ use serde_json::Value;
 use super::{normalize_stat, LineMatch, StatFilter, StatHit, StatKind};
 use crate::config::GameNames;
 use crate::item::ParsedItem;
-use crate::regex_tools::tablets::{tablets, StatLine, TradeStat};
+pub use crate::regex_tools::tablets::CATEGORY;
+use crate::regex_tools::tablets::{tablets, StatLine};
 
-/// A categoria da tábua no site.
-pub const CATEGORY: &str = "map.tablet";
-/// O filtro do site para as utilizações que restam (`# uses remaining (Tablets)`).
-pub const USES_STAT: &str = "pseudo.pseudo_number_of_uses_remaining";
-/// A chave do mesmo filtro na lista de modificadores do site, como o [`super::normalize_stat`] a escreve.
+/// A chave do filtro das utilizações (`# uses remaining (Tablets)`) na lista de modificadores do site, como o
+/// [`super::normalize_stat`] a escreve. O id vem da lista: um id que o site não conhece derruba a busca inteira.
 pub const USES_KEY: &str = "# uses remaining (tablets)";
 /// Quantos modificadores saem marcados, no máximo.
 pub const MAX_MODS: usize = 3;
@@ -213,10 +211,8 @@ static FORMS: LazyLock<HashMap<String, &'static StatLine>> = LazyLock::new(|| {
 pub(super) fn match_line(text: &str, base: &str, prefix: bool) -> Option<LineMatch> {
     let (chave, values) = normalize_stat(text);
     let line = FORMS.get(&chave)?;
-    let cabe = |stat: &&TradeStat| stat.types.is_empty() || stat.types.iter().any(|tipo| tipo == base);
-    let so_deste_tipo = |stat: &&TradeStat| stat.types.len() == 1;
-    let candidatos = || tablets().trade_stats(&line.key).iter().filter(cabe);
-    let stat = candidatos().find(|stat| so_deste_tipo(stat) != prefix).or_else(|| candidatos().next())?;
+    let candidatos = || tablets().trade_stats(&line.key).iter().filter(|stat| stat.fits(base));
+    let stat = candidatos().find(|stat| (stat.types.len() == 1) != prefix).or_else(|| candidatos().next())?;
     let kind = stat.id.split('.').next().unwrap_or("explicit").to_string();
     Some(LineMatch { hit: StatHit { id: stat.id.clone(), text: line.key.clone(), kind }, values, negated: stat.neg })
 }
@@ -225,12 +221,11 @@ pub(super) fn match_line(text: &str, base: &str, prefix: bool) -> Option<LineMat
 /// (o do `Overseer Tablet` numa `Ritual Tablet`): devolve o irmão que vale para a base. `None`: o id serve como está.
 pub(super) fn id_for_base(id: &str, base: &str) -> Option<&'static str> {
     let dados = tablets();
-    let cabe = |stat: &&TradeStat| stat.types.is_empty() || stat.types.iter().any(|tipo| tipo == base);
     let irmaos = dados.lines.iter().map(|line| dados.trade_stats(&line.key)).find(|stats| stats.iter().any(|stat| stat.id == id))?;
-    if irmaos.iter().filter(|stat| stat.id == id).any(|stat| cabe(&stat)) {
+    if irmaos.iter().any(|stat| stat.id == id && stat.fits(base)) {
         return None;
     }
-    irmaos.iter().find(cabe).map(|stat| stat.id.as_str())
+    irmaos.iter().find(|stat| stat.fits(base)).map(|stat| stat.id.as_str())
 }
 
 static USES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)(\d+) uses? remaining").expect("padrão fixo"));
@@ -258,15 +253,15 @@ pub fn listing_uses(item: &Value) -> Option<u32> {
     })
 }
 
-/// O filtro das utilizações, já marcado, com as do item como mínimo: uma tábua com 3 usos não vale o mesmo que uma
-/// com 10.
-pub(super) fn uses_filter(uses: u32) -> StatFilter {
+/// O filtro das utilizações (`hit`, como a lista do site o conhece), já marcado, com as do item como mínimo: uma
+/// tábua com 3 usos não vale o mesmo que uma com 10.
+pub(super) fn uses_filter(uses: u32, hit: &StatHit) -> StatFilter {
     let valor = f64::from(uses);
     StatFilter {
-        key: USES_STAT.to_string(),
+        key: hit.id.clone(),
         kind: StatKind::Stat,
-        trade_id: USES_STAT.to_string(),
-        tag: "pseudo".to_string(),
+        trade_id: hit.id.clone(),
+        tag: hit.kind.clone(),
         text: format!("{uses} uses remaining (Tablets)"),
         value: Some(valor),
         enabled: true,
@@ -307,6 +302,7 @@ pub(super) fn check_mods(stats: &mut [StatFilter], base: &str) -> bool {
 #[cfg(test)]
 mod testes {
     use super::*;
+    use crate::regex_tools::tablets::USES_STAT;
 
     fn filtro(id: &str) -> StatFilter {
         StatFilter { trade_id: id.to_string(), tag: "explicit".to_string(), ..StatFilter::default() }
@@ -378,8 +374,9 @@ mod testes {
     fn o_implicito_e_as_utilizacoes_nao_entram_na_conta() {
         let mut implicito = filtro("implicit.stat_3166002380");
         implicito.tag = "implicit".to_string();
-        let mut usos = uses_filter(10);
-        usos.enabled = true;
+        let do_site = StatHit { id: USES_STAT.to_string(), text: "# uses remaining (Tablets)".to_string(), kind: "pseudo".to_string() };
+        let usos = uses_filter(10, &do_site);
+        assert!(usos.enabled);
         let mut stats = vec![usos, implicito, filtro("explicit.stat_1345835998")];
         assert!(check_mods(&mut stats, "Ritual Tablet"));
         assert_eq!(marcados(&stats), [USES_STAT, "explicit.stat_1345835998"]);

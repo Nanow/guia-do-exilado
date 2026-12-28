@@ -254,7 +254,7 @@ fn say<'a>(theme: Theme, content: impl text::IntoFragment<'a>, size: Fs, color: 
 }
 
 /// Quantos caracteres a busca tem, dos que cabem no campo do jogo.
-fn count<'a>(theme: Theme, len: usize) -> text::Text<'a> {
+pub(crate) fn count<'a>(theme: Theme, len: usize) -> text::Text<'a> {
     let limit = gde_core::regex_tools::SEARCH_LIMIT;
     let color = if len > limit { tk::DANGER } else { tk::MUTED };
     say(theme, format!("{len}/{limit}"), Fs::Sm, color)

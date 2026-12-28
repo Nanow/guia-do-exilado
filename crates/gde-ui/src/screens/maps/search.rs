@@ -12,16 +12,17 @@ use iced::{Alignment, Background, Border, Element, Length, Padding};
 use gde_core::config::GameNames;
 use gde_core::maps::profiles::{self as map_profiles, Entry, Kind};
 use gde_core::maps::{
-    self, mod_label, Flag, MapSearch, MapTrade, PriceCoin, SearchOptions, SiteFilters, WaystoneRarity, MAX_PRICE,
+    self, mod_label, Flag, MapSearch, MapTrade, PriceUnit, SearchOptions, SiteFilters, SiteRarity, MAX_PRICE,
     TIER_MAX, TIER_MIN,
 };
-use gde_core::regex_tools::{saved as regex_saved, SEARCH_LIMIT};
+use gde_core::regex_tools::saved::{self as regex_saved, Kept};
+use gde_core::regex_tools::SEARCH_LIMIT;
 use gde_core::Dictionary;
 
 use super::criteria::names;
 use super::{fold_btn, kind_icon, page, profile_label, profile_select, say, two, Action, Desk, Message as Root, Scene};
 use crate::screens::site::{self, Trade};
-use crate::screens::tools::regex::new_id;
+use crate::screens::tools::regex::{count as regex_count, new_id};
 use crate::theme::{self as tk, Fs, Theme};
 use crate::widgets::{self, Icon, Touch};
 
@@ -42,8 +43,8 @@ pub enum Message {
     Tier { min: i64, max: i64 },
     PriceMin(String),
     PriceMax(String),
-    Coin(PriceCoin),
-    Rarity(WaystoneRarity),
+    Coin(PriceUnit),
+    Rarity(SiteRarity),
     Corrupted(Flag),
     Delirious(Flag),
     Sanctified(Flag),
@@ -71,8 +72,7 @@ fn built(scene: Scene<'_>) -> MapSearch {
 
 /// Só os algarismos de um preço, até o teto do campo.
 fn price(typed: &str) -> i64 {
-    let digits: String = typed.chars().filter(char::is_ascii_digit).take(5).collect();
-    digits.parse().unwrap_or(0).min(MAX_PRICE)
+    widgets::digits(typed, 5).min(MAX_PRICE)
 }
 
 /// O nome com que a busca entra em Meus RegEx: os dois perfis de que ela saiu.
@@ -145,26 +145,16 @@ impl State {
             let place = regex.fav_place(text).map_or(0, |place| place + 1).to_string();
             dict.tp("mp.q.savedFav", &[("key", &key), ("n", &place)])
         };
+        let name = saved_name(desk);
         let regex = &mut desk.config.regex;
-        let same = regex.saved.iter().find(|saved| saved.variants.iter().any(|variant| variant == text));
-        match same.map(|saved| (saved.id.clone(), saved.name.clone(), saved.is_quick())) {
-            Some((_, _, true)) => (Action::None, Some(placed(regex))),
-            Some((id, _, false)) if fav => {
-                regex.toggle_fav(&id);
-                (Action::Save, Some(placed(&desk.config.regex)))
-            }
-            Some((_, name, false)) => (Action::None, Some(dict.tp("mp.q.savedAlready", &[("name", &name)]))),
-            None => {
-                let name = saved_name(desk);
-                desk.config.regex.add(new_id(), &name, &dict.t("mp.q.saveCategory"), text, fav);
-                let notice = if fav {
-                    placed(&desk.config.regex)
-                } else {
-                    dict.tp("mp.q.saved", &[("name", &desk.config.regex.saved[0].name)])
-                };
-                (Action::Save, Some(notice))
-            }
-        }
+        let kept = regex.keep(new_id(), &name, &dict.t("mp.q.saveCategory"), text, fav);
+        let action = if kept.changed() { Action::Save } else { Action::None };
+        let notice = match kept {
+            Kept::Already(name) => dict.tp("mp.q.savedAlready", &[("name", &name)]),
+            Kept::Added if !fav => dict.tp("mp.q.saved", &[("name", &regex.saved[0].name)]),
+            Kept::Added | Kept::Promoted | Kept::AlreadyQuick => placed(regex),
+        };
+        (action, Some(notice))
     }
 
     pub(super) fn view<'a>(&'a self, scene: Scene<'a>) -> Element<'a, Root> {
@@ -205,8 +195,8 @@ impl State {
             .width(Length::Fixed(theme.px(86.0)))
             .into()
         };
-        let coins: Vec<(String, PriceCoin)> =
-            PriceCoin::ALL.iter().map(|coin| (dict.t(&format!("pob.trade.unit.{}", coin.option())), *coin)).collect();
+        let coins: Vec<(String, PriceUnit)> =
+            PriceUnit::ALL.iter().map(|coin| (dict.t(&format!("pob.trade.unit.{}", coin.option())), *coin)).collect();
 
         // O tier anda de um em um: o mínimo não passa do máximo.
         let step = |value: i64, low: i64, high: i64, to: fn(i64, SiteFilters) -> Message| {
@@ -245,9 +235,9 @@ impl State {
         };
         card = card.push(fold_btn(theme, Icon::Sliders, more, self.more, msg(Message::More)));
         if self.more {
-            let rarities: Vec<(String, WaystoneRarity)> = WaystoneRarity::ALL
+            let rarities: Vec<(String, SiteRarity)> = SiteRarity::ALL
                 .iter()
-                .map(|rarity| (dict.t(&format!("mp.site.rarity.{}", rarity_key(*rarity))), *rarity))
+                .map(|rarity| (dict.t(site::rarity_key(*rarity)), *rarity))
                 .collect();
             let flags = |now: Flag, to: fn(Flag) -> Message| -> Element<'a, Root> {
                 let options =
@@ -291,14 +281,6 @@ impl State {
     }
 }
 
-const fn rarity_key(rarity: WaystoneRarity) -> &'static str {
-    match rarity {
-        WaystoneRarity::Any => "any",
-        WaystoneRarity::Normal => "normal",
-        WaystoneRarity::Magic => "magic",
-        WaystoneRarity::Rare => "rare",
-    }
-}
 
 const fn flag_key(flag: Flag) -> &'static str {
     match flag {
@@ -349,14 +331,10 @@ fn chest<'a>(scene: Scene<'a>, found: &MapSearch) -> Element<'a, Root> {
 
     let text = Some(found.text.as_str()).filter(|text| !text.is_empty());
     let len = regex_saved::search_len(&found.text);
-    let over = if len > SEARCH_LIMIT { tk::DANGER } else { tk::MUTED };
     let language = if view.names == GameNames::Pt { "mp.q.lang.pt" } else { "mp.q.lang.en" };
     card = card.push(widgets::code_box(theme, text, dict.t("map.regex.nothing"))).push(
-        row![
-            say(theme, format!("{len}/{SEARCH_LIMIT}"), Fs::Sm, over),
-            say(theme, dict.t(language), Fs::Sm, tk::MUTED).width(Length::Fill),
-        ]
-        .spacing(theme.px(14.0)),
+        row![regex_count(theme, len), say(theme, dict.t(language), Fs::Sm, tk::MUTED).width(Length::Fill)]
+            .spacing(theme.px(14.0)),
     );
 
     // O que não coube, ou não tem trecho só dele: o jogador precisa saber que a busca não o cobre.
@@ -383,17 +361,15 @@ fn chest<'a>(scene: Scene<'a>, found: &MapSearch) -> Element<'a, Root> {
     let ready = !found.text.is_empty() && len <= SEARCH_LIMIT;
     let send = |message: Message| ready.then_some(Root::Search(message));
     let copy = widgets::wide_btn(theme, Icon::Copy, dict.t("mp.q.copy"), send(Message::Copy(found.text.clone())), true);
-    let save = |key: &str, icon: Icon, fav: bool| {
+    let save = |words: String, icon: Icon, fav: bool| {
         let message = Message::Save { text: found.text.clone(), fav };
-        container(widgets::wide_btn(theme, icon, dict.t(key), send(message), false)).width(Length::FillPortion(1))
+        container(widgets::wide_btn(theme, icon, words, send(message), false)).width(Length::FillPortion(1))
     };
     let menu = dict.tp("mp.q.saveFav", &[("key", &config.hotkeys.regex_menu)]);
-    let fav = Message::Save { text: found.text.clone(), fav: true };
-    let fav = container(widgets::wide_btn(theme, Icon::Star, menu, send(fav), false)).width(Length::FillPortion(1));
     self::card(
-        card.push(Space::new().height(theme.px(2.0)))
-            .push(copy)
-            .push(row![save("mp.q.save", Icon::Bookmark, false), fav].spacing(theme.px(10.0))),
+        card.push(Space::new().height(theme.px(2.0))).push(copy).push(
+            row![save(dict.t("mp.q.save"), Icon::Bookmark, false), save(menu, Icon::Star, true)].spacing(theme.px(10.0)),
+        ),
     )
 }
 
@@ -615,9 +591,8 @@ fn site_lines(dict: Dictionary, site: SiteFilters) -> Vec<(String, Option<String
         };
         lines.push((dict.t("price.tierShort"), Some(range)));
     }
-    if site.rarity != WaystoneRarity::Any {
-        let rarity = dict.t(&format!("mp.site.rarity.{}", rarity_key(site.rarity)));
-        lines.push((dict.t("mp.site.rarity"), Some(rarity)));
+    if site.rarity != SiteRarity::Any {
+        lines.push((dict.t("mp.site.rarity"), Some(dict.t(site::rarity_key(site.rarity)))));
     }
     for (key, flag) in [
         ("mp.site.corrupted", site.corrupted),
@@ -663,8 +638,8 @@ mod testes {
             Message::Tier { min: 15, max: 16 },
             Message::PriceMax("5 ex".into()),
             Message::PriceMin("abc".into()),
-            Message::Coin(PriceCoin::Chaos),
-            Message::Rarity(WaystoneRarity::Rare),
+            Message::Coin(PriceUnit::Chaos),
+            Message::Rarity(SiteRarity::Rare),
             Message::Corrupted(Flag::No),
             Message::Delirious(Flag::Yes),
             Message::Sanctified(Flag::No),
@@ -674,13 +649,13 @@ mod testes {
         let site = SiteFilters {
             tier_min: 15,
             tier_max: 16,
-            rarity: WaystoneRarity::Rare,
+            rarity: SiteRarity::Rare,
             corrupted: Flag::No,
             delirious: Flag::Yes,
             sanctified: Flag::No,
             price_min: 0,
             price_max: 5,
-            coin: PriceCoin::Chaos,
+            coin: PriceUnit::Chaos,
         };
         let esperado = SearchOptions { avoid: false, avoid_skulls: 1, find: false, min_stars: 2, all: true, site };
         assert_eq!(mesa.log.search(), esperado);
@@ -823,7 +798,7 @@ mod testes {
                 manda(&mut mesa, &mut tela, Message::PriceMin("9".into()));
                 manda(&mut mesa, &mut tela, Message::PriceMax("5".into()));
                 manda(&mut mesa, &mut tela, Message::Corrupted(Flag::No));
-                manda(&mut mesa, &mut tela, Message::Rarity(WaystoneRarity::Magic));
+                manda(&mut mesa, &mut tela, Message::Rarity(SiteRarity::Magic));
             }
             for lang in UiLang::ALL {
                 for estado in &estados {

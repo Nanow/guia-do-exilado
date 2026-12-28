@@ -4,33 +4,22 @@
 //! As pedras-guia de `pedras-guia/` vêm dos exemplos do Guia do Exilado de origem (commit `305b480`, de 26/12/2026,
 //! licença MIT). Nenhuma delas tem modificador abissal: esses só têm os testes de texto de `maps::tokens`.
 
+mod comum;
+
+use std::sync::LazyLock;
+
+use comum::{itens, linhas};
 use gde_core::data::{GameData, GameNames, MapModDef};
 use gde_core::maps::tokens::token_hits;
-use gde_core::maps::{min_term, normalize_mod_line, PropSearch, PROP_SEARCH};
+use gde_core::maps::{normalize_mod_line, prop_term, PropSearch, PROP_SEARCH};
 
 const EN: &str = include_str!("pedras-guia/en.txt");
 const PT: &str = include_str!("pedras-guia/pt.txt");
 
-fn itens(texto: &str) -> Vec<&str> {
-    texto.split("=====").map(str::trim).filter(|item| !item.is_empty()).collect()
-}
-
-/// As linhas do item como o jogo as mostra: sem o cabeçalho de cada modificador (`{ Prefix Modifier … }`), sem a
-/// faixa de valores (`(12-14)`) e sem o aviso do fim da linha (`— Unscalable Value`), que só a cópia avançada traz.
-fn linhas(item: &str) -> Vec<String> {
-    let faixa = regex::Regex::new(r"\(-?\d+(?:\.\d+)?[-–]-?\d+(?:\.\d+)?\)").expect("padrão fixo");
-    item.lines()
-        .map(|linha| linha.trim().trim_start_matches('\u{3164}'))
-        .filter(|linha| !linha.is_empty() && !linha.starts_with('{') && !linha.starts_with("----"))
-        .map(|linha| linha.split(" — ").next().unwrap_or(linha))
-        .map(|linha| faixa.replace_all(linha, "").to_lowercase())
-        .collect()
-}
-
 /// O padrão e a linha do item na mesma forma: número, sinal e `%` viram `#`.
 fn forma(texto: &str) -> String {
-    let sinal = regex::Regex::new(r"[+-]?#%?").expect("padrão fixo");
-    sinal.replace_all(&normalize_mod_line(texto), "#").into_owned()
+    static SINAL: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"[+-]?#%?").expect("padrão fixo"));
+    SINAL.replace_all(&normalize_mod_line(texto), "#").into_owned()
 }
 
 /// A pedra-guia tem o modificador? Alguma variante com todas as linhas presentes.
@@ -103,8 +92,8 @@ fn o_minimo_acende_a_pedra_guia_que_chega_la_e_so_ela() {
                     e_esta.then(|| numero.parse::<i64>().ok()).flatten()
                 });
                 let acende = |minimo: i64| {
-                    let termo = min_term(busca.key, minimo, names);
-                    let expressao = regex::Regex::new(termo.trim_matches('"')).expect("padrão válido");
+                    let termo = prop_term(busca, minimo, false, names);
+                    let expressao = regex::Regex::new(&termo).expect("padrão válido");
                     visto.iter().any(|linha| expressao.is_match(linha))
                 };
                 match valor {

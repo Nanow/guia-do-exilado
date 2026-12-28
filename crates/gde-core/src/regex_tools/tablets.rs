@@ -15,9 +15,8 @@ use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
 use crate::config::{GameNames, Listing};
-use crate::maps::tokens::price_notes;
 use crate::regex_tools::saved::search_len;
-use crate::regex_tools::SEARCH_LIMIT;
+use crate::regex_tools::{clean, min_token_len, price_notes, SEARCH_LIMIT};
 
 // ───────────────────────── os dados ─────────────────────────
 
@@ -101,16 +100,35 @@ pub struct TradeStat {
     pub types: Vec<String>,
 }
 
+impl TradeStat {
+    /// O filtro vale para este tipo de tábua (nome em inglês)? Sem lista de tipos, vale para todos.
+    pub fn fits(&self, base: &str) -> bool {
+        self.types.is_empty() || self.types.iter().any(|each| each == base)
+    }
+}
+
+/// A categoria da tábua no site de trade.
+pub const CATEGORY: &str = "map.tablet";
+/// O filtro do site para as utilizações que restam (`# uses remaining (Tablets)`).
+pub const USES_STAT: &str = "pseudo.pseudo_number_of_uses_remaining";
+
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
 struct Raw {
     bases: Vec<Base>,
     mods: Vec<RawMod>,
     extra: Pair<Vec<String>>,
     affixes: Pair<Vec<String>>,
     names: Pair<NameWords>,
-    uses_stat: String,
     trade: HashMap<String, Vec<TradeStat>>,
+}
+
+/// O que os trechos de busca precisam conhecer além dos modificadores: as outras linhas de um item e as palavras dos
+/// nomes.
+#[derive(Debug)]
+struct Words {
+    extra: Pair<Vec<String>>,
+    affixes: Pair<Vec<String>>,
+    names: Pair<NameWords>,
 }
 
 /// Uma linha de modificador, com `#` no lugar do número.
@@ -158,7 +176,8 @@ impl StatLine {
 pub struct Tablets {
     pub bases: Vec<Base>,
     pub lines: Vec<StatLine>,
-    raw: Raw,
+    trade: HashMap<String, Vec<TradeStat>>,
+    words: Words,
     tokens: [OnceLock<Tokens>; 2],
 }
 
@@ -168,7 +187,13 @@ pub fn tablets() -> &'static Tablets {
     DATA.get_or_init(|| {
         let raw: Raw = serde_json::from_str(include_str!("../../../../assets/data/tablets.json"))
             .expect("assets/data/tablets.json é um JSON no formato esperado");
-        Tablets { bases: raw.bases.clone(), lines: stat_lines(&raw.mods), raw, tokens: [OnceLock::new(), OnceLock::new()] }
+        Tablets {
+            lines: stat_lines(&raw.mods),
+            bases: raw.bases,
+            trade: raw.trade,
+            words: Words { extra: raw.extra, affixes: raw.affixes, names: raw.names },
+            tokens: [OnceLock::new(), OnceLock::new()],
+        }
     })
 }
 
@@ -228,7 +253,7 @@ impl Tablets {
 
     /// Os filtros do site para uma linha.
     pub fn trade_stats(&self, key: &str) -> &[TradeStat] {
-        self.raw.trade.get(key).map_or(&[], Vec::as_slice)
+        self.trade.get(key).map_or(&[], Vec::as_slice)
     }
 
     fn tokens(&self, names: GameNames) -> &Tokens {
@@ -257,20 +282,16 @@ const fn tablet_class(names: GameNames) -> &'static str {
     }
 }
 
-const CLASS_NAMES: [&str; 38] = [
-    "Helmets", "Body Armours", "Gloves", "Boots", "Tower Shields", "Crest Shields", "Targes", "Shields", "Bucklers",
-    "Foci", "Quivers", "Wands", "Sceptres", "One Hand Swords", "One Hand Axes", "One Hand Maces", "Spears", "Claws",
-    "Daggers", "Flails", "Bows", "Crossbows", "Staves", "Quarterstaves", "Two Hand Swords", "Two Hand Axes",
-    "Two Hand Maces", "Talismans", "Traps", "Amulets", "Rings", "Belts", "Jewels", "Life Flasks", "Mana Flasks",
-    "Charms", "Relics", "Tablet",
-];
-
-const CLASS_NAMES_PT: [&str; 38] = [
-    "Elmos", "Peitorais", "Luvas", "Botas", "Escudos Torreões", "Escudos-brasão", "Tarjas", "Escudos", "Broquéis",
-    "Focos", "Aljavas", "Varinhas", "Cetros", "Espadas de Uma Mão", "Machados de Uma Mão", "Maças de Uma Mão",
-    "Lanças", "Garras", "Adagas", "Manguais", "Arcos", "Bestas", "Cajados", "Bastões", "Espadas de Duas Mãos",
-    "Machados de Duas Mãos", "Maças de Duas Mãos", "Talismãs", "Armadilhas", "Amuletos", "Anéis", "Cintos", "Joias",
-    "Frascos de Vida", "Frascos de Mana", "Patuás", "Relíquias", "Tábua",
+/// As classes de item que a regex de vendedor não lista, por não se comprarem na campanha. Com as de lá
+/// ([`super::VENDOR_CLASSES`]) são todas as que aparecem em "Item Class: …".
+const OTHER_CLASSES: [(&str, &str); 7] = [
+    ("Shields", "Escudos"),
+    ("Jewels", "Joias"),
+    ("Life Flasks", "Frascos de Vida"),
+    ("Mana Flasks", "Frascos de Mana"),
+    ("Charms", "Patuás"),
+    ("Relics", "Relíquias"),
+    ("Tablet", "Tábua"),
 ];
 
 /// As linhas que um item mostra além dos modificadores: o trecho não pode acertá-las.
@@ -322,17 +343,16 @@ const fn quality_words(names: GameNames) -> [&'static str; 2] {
 }
 
 fn common(names: GameNames) -> Vec<String> {
-    let (lines, class, classes): (&[&str], &str, &[&str]) = match names {
-        GameNames::Pt => (COMMON_PT, "classe do item: ", &CLASS_NAMES_PT),
-        GameNames::En => (COMMON, "item class: ", &CLASS_NAMES),
+    let (lines, class): (&[&str], &str) = match names {
+        GameNames::Pt => (COMMON_PT, "classe do item: "),
+        GameNames::En => (COMMON, "item class: "),
     };
-    lines.iter().map(|line| (*line).to_owned()).chain(classes.iter().map(|name| format!("{class}{name}"))).collect()
+    let pick = |en: &'static str, pt: &'static str| if names == GameNames::Pt { pt } else { en };
+    let sold = super::VENDOR_CLASSES.iter().flat_map(|group| group.options).map(|option| pick(option.en, option.pt));
+    let other = OTHER_CLASSES.iter().map(|(en, pt)| pick(en, pt));
+    lines.iter().map(|line| (*line).to_owned()).chain(sold.chain(other).map(|name| format!("{class}{name}"))).collect()
 }
 
-/// Minúsculas, um espaço só entre as palavras.
-fn clean(line: &str) -> String {
-    line.to_lowercase().split_whitespace().collect::<Vec<_>>().join(" ")
-}
 
 /// O texto na forma em que o trecho é procurado, um byte por letra. Em português, tudo que não é letra simples,
 /// número ou pontuação comum vira `.`, que na busca do jogo vale por qualquer letra: o trecho não depende de acento.
@@ -349,19 +369,21 @@ fn dotted(line: &str, names: GameNames) -> Vec<u8> {
         .collect()
 }
 
-/// As linhas juntas, uma por linha, com quebra antes da primeira e depois da última.
-fn wrap<'l>(lines: impl IntoIterator<Item = &'l Vec<u8>>) -> Vec<u8> {
-    let mut out = vec![b'\n'];
+/// As linhas juntas, uma por linha, com quebra antes da primeira e depois da última. O que o [`dotted`] devolve é só
+/// ASCII: um byte por letra, e a busca de texto da biblioteca padrão serve.
+fn wrap<'l>(lines: impl IntoIterator<Item = &'l Vec<u8>>) -> String {
+    let mut out = String::from("\n");
     for line in lines {
-        out.extend_from_slice(line);
-        out.push(b'\n');
+        out.extend(line.iter().map(|byte| char::from(*byte)));
+        out.push('\n');
     }
     out
 }
 
 /// `piece` aparece em `hay`? O `.` do pedaço vale por qualquer letra da mesma linha; `before` e `after` são quebras de
 /// linha, para o pedaço que só vale no começo ou no fim.
-fn occurs(hay: &[u8], piece: &[u8], before: bool, after: bool) -> bool {
+fn occurs(hay: &str, piece: &[u8], before: bool, after: bool) -> bool {
+    let bytes = hay.as_bytes();
     let mut needle = Vec::with_capacity(piece.len() + 2);
     let mut wild = Vec::with_capacity(piece.len() + 2);
     if before {
@@ -374,10 +396,11 @@ fn occurs(hay: &[u8], piece: &[u8], before: bool, after: bool) -> bool {
         needle.push(b'\n');
         wild.push(false);
     }
-    if needle.len() > hay.len() {
+    if needle.len() > bytes.len() {
         return false;
     }
-    // O maior pedaço sem curinga serve de âncora: a busca da biblioteca padrão o acha depressa.
+    // O maior pedaço sem curinga serve de âncora: a busca de texto da biblioteca padrão o acha depressa (medido em
+    // 28/12/2026: comparar janela por janela deixava a primeira busca em português três vezes mais lenta).
     let (mut at, mut size, mut start) = (0, 0, 0);
     for (end, any) in wild.iter().copied().chain(std::iter::once(true)).enumerate() {
         if any {
@@ -388,27 +411,23 @@ fn occurs(hay: &[u8], piece: &[u8], before: bool, after: bool) -> bool {
         }
     }
     let fits = |from: usize| {
-        needle.iter().zip(&wild).zip(&hay[from..from + needle.len()]).all(|((want, any), have)| {
+        needle.iter().zip(&wild).zip(&bytes[from..from + needle.len()]).all(|((want, any), have)| {
             if *any { *have != b'\n' } else { want == have }
         })
     };
     if size == 0 {
-        return (0..=hay.len() - needle.len()).any(fits);
+        return (0..=bytes.len() - needle.len()).any(fits);
     }
-    let anchor = &needle[at..at + size];
+    let Ok(anchor) = std::str::from_utf8(&needle[at..at + size]) else { return false };
     let mut from = 0;
-    while let Some(found) = find(&hay[from..], anchor) {
+    while let Some(found) = hay.get(from..).and_then(|rest| rest.find(anchor)) {
         let place = from + found;
-        if place >= at && place - at + needle.len() <= hay.len() && fits(place - at) {
+        if place >= at && place - at + needle.len() <= bytes.len() && fits(place - at) {
             return true;
         }
         from = place + 1;
     }
     false
-}
-
-fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
-    hay.windows(needle.len()).position(|window| window == needle)
 }
 
 /// Todo caractere de regex menos o `.`, que vale por qualquer letra.
@@ -450,7 +469,7 @@ fn render(line: &[u8], token: Token, dec: bool) -> String {
 /// ou no fim da linha (não serve para nomes, que dividem a linha com os afixos).
 fn shortest_token(
     line: &[u8],
-    others: &[u8],
+    others: &str,
     min: usize,
     anchors: bool,
     blocked: &[(usize, usize)],
@@ -491,6 +510,10 @@ fn shortest_token(
                     (best, best_cost) = (Some(form), cost);
                 }
             }
+            // Nenhum pedaço deste tamanho ou maior custa menos que o próprio tamanho: o primeiro que chega lá ganha.
+            if best_cost <= len {
+                return best;
+            }
         }
         len += 1;
     }
@@ -515,7 +538,7 @@ fn genders(phrase: &str) -> Vec<String> {
 /// O nome de um item tem linha própria: o da rara ("Voidtouched Invocation") e o da magica, com a base entre os afixos.
 /// Um pedaço acerta um nome quando cabe numa parte dele ou atravessa o espaço entre duas.
 struct NameGuard {
-    phrases: Vec<u8>,
+    phrases: String,
     parts: Vec<Vec<u8>>,
     tails: HashSet<Vec<u8>>,
     heads: HashSet<Vec<u8>>,
@@ -526,10 +549,10 @@ impl NameGuard {
         let low = |list: &[String]| -> Vec<String> {
             list.iter().map(|word| word.to_lowercase()).filter(|word| !word.trim().is_empty()).collect()
         };
-        let words = data.raw.names.of(names);
+        let words = data.words.names.of(names);
         let (first, second) = (low(&words.first), low(&words.second));
         let mut parts: Vec<String> = Vec::new();
-        for affix in low(data.raw.affixes.of(names)) {
+        for affix in low(data.words.affixes.of(names)) {
             let affix = clean(&affix);
             parts.extend(if names == GameNames::Pt { genders(&affix) } else { vec![affix] });
         }
@@ -632,7 +655,7 @@ impl Tokens {
     fn build(data: &Tablets, names: GameNames) -> Self {
         let forms: Vec<Vec<String>> = data.lines.iter().map(|line| line.forms(names)).collect();
         let extra: Vec<String> = data
-            .raw
+            .words
             .extra
             .of(names)
             .iter()
@@ -664,8 +687,9 @@ impl Tokens {
                     continue;
                 }
                 let line = dotted(raw, names);
-                let min = if names == GameNames::Pt { 4 } else { 3 };
-                let token = shortest_token(&line, &others, min, true, &unsure(raw, names), &|piece| guard.hits(piece));
+                let token = shortest_token(&line, &others, min_token_len(names), true, &unsure(raw, names), &|piece| {
+                    guard.hits(piece)
+                });
                 if let Some(token) = token {
                     hits.insert(raw.clone(), Hit { line, token });
                 }
@@ -790,33 +814,14 @@ pub enum Mode {
     AtLeast2,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Rarity {
-    #[default]
-    Any,
-    Normal,
-    Magic,
-    Rare,
-}
+/// A raridade pedida: a mesma escolha da busca de pedras-guia.
+pub use crate::price::SiteRarity as Rarity;
 
-impl Rarity {
-    pub const ALL: [Self; 4] = [Self::Any, Self::Normal, Self::Magic, Self::Rare];
-
-    /// A opção do site de trade, que também é a chave do nome na tela.
-    pub const fn option(self) -> Option<&'static str> {
-        match self {
-            Self::Any => None,
-            Self::Normal => Some("normal"),
-            Self::Magic => Some("magic"),
-            Self::Rare => Some("rare"),
-        }
-    }
-
-    /// "Rarity: Rare" / "Raridade: Raro", o bastante para não acertar outra linha.
-    fn term(self, names: GameNames) -> String {
-        let lead = if names == GameNames::Pt { "ridade: " } else { "y: " };
-        self.option().map_or_else(String::new, |option| format!("{lead}{}", &option[..1]))
-    }
+/// "Rarity: Rare" / "Raridade: Raro", o bastante para não acertar outra linha. A inicial é a mesma nos dois idiomas
+/// (Normal, Magic/Mágico, Rare/Raro).
+fn rarity_term(rarity: Rarity, names: GameNames) -> String {
+    let lead = if names == GameNames::Pt { "ridade: " } else { "y: " };
+    rarity.option().map_or_else(String::new, |option| format!("{lead}{}", &option[..1]))
 }
 
 /// O que o jogador escolheu numa busca de tábuas.
@@ -891,10 +896,43 @@ impl Selection {
 
     /// O mínimo de um modificador marcado em "Quero", dentro do que ele rola nos tipos escolhidos.
     pub fn set_min(&mut self, key: &str, min: i64) {
-        let top = self.possible().into_iter().find(|(line, _)| line.key == key).map_or(0, |(_, max)| max);
+        let top = tablets().line(key).map_or(0, |line| self.min_cap(line));
         if let Some((_, now)) = self.want.iter_mut().find(|(want, _)| want == key) {
-            *now = min.clamp(0, top.max(0));
+            *now = min.clamp(0, top);
         }
+    }
+
+    /// Até quanto dá para pedir de mínimo nesta linha, nos tipos escolhidos. Zero: aqui a linha não aceita mínimo
+    /// (tem mais de um número, ou não passa de 1).
+    pub fn min_cap(&self, line: &StatLine) -> i64 {
+        let top = if line.has_min() { line.max_on(&self.subs()) } else { 0 };
+        if top > 1 { top } else { 0 }
+    }
+
+    /// O mínimo que vale para a linha: o pedido, dentro do que ela rola nos tipos escolhidos agora. Trocar de tipo
+    /// não deixa para trás um mínimo que a linha não alcança mais.
+    pub fn min_for(&self, line: &StatLine) -> i64 {
+        self.min_of(&line.key).min(self.min_cap(line))
+    }
+
+    /// O mínimo de utilizações, dentro do que a tela deixa pedir.
+    pub fn set_min_uses(&mut self, uses: i64) {
+        self.min_uses = uses.clamp(0, MAX_USES);
+    }
+
+    /// Um passo para cima ou para baixo no mínimo de utilizações. Toda tábua tem pelo menos uma: abaixo de duas, o
+    /// filtro some.
+    pub fn step_uses(&mut self, up: bool) {
+        self.min_uses = match (up, self.min_uses) {
+            (true, uses) => (uses.max(1) + 1).min(MAX_USES),
+            (false, uses) if uses > 2 => uses - 1,
+            (false, _) => 0,
+        };
+    }
+
+    /// As chaves (`abyss`, `ritual`…) dos tipos escolhidos.
+    fn subs(&self) -> Vec<&'static str> {
+        tablets().bases.iter().filter(|base| self.has_base(&base.en)).map(|base| base.sub.as_str()).collect()
     }
 
     pub fn clear(&mut self) {
@@ -914,8 +952,7 @@ impl Selection {
     /// qualquer tábua.
     pub fn possible(&self) -> Vec<(&'static StatLine, i64)> {
         let data = tablets();
-        let subs: Vec<&str> =
-            data.bases.iter().filter(|base| self.has_base(&base.en)).map(|base| base.sub.as_str()).collect();
+        let subs = self.subs();
         data.lines
             .iter()
             .filter(|line| {
@@ -925,10 +962,6 @@ impl Selection {
             .collect()
     }
 
-    /// O mínimo que vale: o pedido, só onde a linha aceita mínimo.
-    fn min_for(&self, line: &StatLine) -> i64 {
-        if line.has_min() { self.min_of(&line.key) } else { 0 }
-    }
 }
 
 /// A busca pronta, e o que ficou de fora dela.
@@ -939,6 +972,13 @@ pub struct ModSearch {
     pub over: bool,
     /// As linhas pedidas ou evitadas que ficaram de fora: sem trecho, ou além do limite.
     pub cut: Vec<String>,
+}
+
+impl ModSearch {
+    /// A busca que dá para colar no jogo: há uma, e ela cabe no campo.
+    pub fn usable(&self) -> Option<&str> {
+        (!self.text.is_empty() && !self.over).then_some(self.text.as_str())
+    }
 }
 
 fn quote(terms: &[String]) -> String {
@@ -955,7 +995,7 @@ pub fn search(sel: &Selection, names: GameNames) -> ModSearch {
     let bases: Vec<String> =
         data.bases.iter().filter(|base| sel.has_base(&base.en)).map(|base| data.base_term(&base.en, names)).collect();
     required.push(if bases.is_empty() { tablet_class(names).to_owned() } else { bases.join("|") });
-    required.push(sel.rarity.term(names));
+    required.push(rarity_term(sel.rarity, names));
     // Toda tábua tem pelo menos uma utilização, e uma só é singular no jogo ("1 use remaining", "Resta 1 utilização").
     if sel.min_uses > 1 {
         let num = number_at_least(sel.min_uses);
@@ -1092,7 +1132,7 @@ pub fn trade(sel: &Selection, listing: Listing) -> TabletTrade {
         groups.push(json!({ "type": "count", "value": { "min": 1 }, "filters": implicits }));
     }
     if sel.min_uses > 1 {
-        let uses = json!({ "id": data.raw.uses_stat, "value": { "min": sel.min_uses } });
+        let uses = json!({ "id": USES_STAT, "value": { "min": sel.min_uses } });
         groups.push(json!({ "type": "and", "filters": [uses] }));
     }
 
@@ -1149,7 +1189,7 @@ pub fn trade(sel: &Selection, listing: Listing) -> TabletTrade {
     }
 
     let mut kind = Map::new();
-    kind.insert("category".into(), json!({ "option": "map.tablet" }));
+    kind.insert("category".into(), json!({ "option": CATEGORY }));
     if let Some(option) = sel.rarity.option() {
         kind.insert("rarity".into(), json!({ "option": option }));
     }
@@ -1185,7 +1225,6 @@ mod testes {
     fn os_dados_embutidos_abrem() {
         let dados = tablets();
         assert_eq!(dados.bases.len(), 8);
-        assert_eq!(dados.raw.mods.len(), 84);
         assert_eq!(dados.lines.len(), 82, "dois textos rolam em mais de um modificador");
         assert_eq!(dados.lines.iter().filter(|line| dados.everywhere(line)).count(), 24);
         for line in &dados.lines {
@@ -1220,17 +1259,22 @@ mod testes {
     fn o_trecho_de_cada_modificador_e_so_dele() {
         let dados = tablets();
         for names in IDIOMAS {
-            for line in &dados.lines {
+            // Cada forma como aparece no item, com um número no lugar do `#`: uma lista por linha.
+            let formas: Vec<Vec<String>> = dados
+                .lines
+                .iter()
+                .map(|line| line.forms(names).iter().map(|forma| com_numero(forma, line.dec)).collect())
+                .collect();
+            for (line, proprias) in dados.lines.iter().zip(&formas) {
                 let termo = dados.term(&line.key, 0, names);
                 assert!(!termo.is_empty(), "{names:?}: sem trecho para {}", line.key);
                 let rx = busca(&termo);
-                for forma in line.forms(names) {
-                    assert!(rx.is_match(&com_numero(&forma, line.dec)), "{names:?}: {termo:?} não acerta {forma:?}");
+                for forma in proprias {
+                    assert!(rx.is_match(forma), "{names:?}: {termo:?} não acerta {forma:?}");
                 }
-                for outra in dados.lines.iter().filter(|outra| outra.key != line.key) {
-                    for forma in outra.forms(names) {
-                        let texto = com_numero(&forma, outra.dec);
-                        assert!(!rx.is_match(&texto), "{names:?}: {termo:?} ({}) acerta {texto:?}", line.key);
+                for (outra, alheias) in dados.lines.iter().zip(&formas).filter(|(outra, _)| outra.key != line.key) {
+                    for texto in alheias {
+                        assert!(!rx.is_match(texto), "{names:?}: {termo:?} ({}) acerta {texto:?} ({})", line.key, outra.key);
                     }
                 }
             }
@@ -1242,8 +1286,8 @@ mod testes {
     fn os_trechos_nao_acertam_linha_comum_nota_de_preco_nem_nome() {
         let dados = tablets();
         for names in IDIOMAS {
-            let palavras = dados.raw.names.of(names);
-            let mut alheias: Vec<String> = dados.raw.extra.of(names).iter().map(|linha| clean(linha)).collect();
+            let palavras = dados.words.names.of(names);
+            let mut alheias: Vec<String> = dados.words.extra.of(names).iter().map(|linha| clean(linha)).collect();
             alheias.extend(common(names).iter().map(|linha| clean(linha)));
             alheias.extend(price_notes(names).iter().map(|linha| clean(linha)));
             // O nome da tábua rara e o da magica, com os afixos em volta da base.
@@ -1257,24 +1301,25 @@ mod testes {
                     }));
                 }
             }
-            let afixos: Vec<String> = dados.raw.affixes.of(names).iter().map(|afixo| clean(afixo)).collect();
+            for base in &dados.bases {
+                let nome = clean(base.name(names));
+                for afixo in dados.words.affixes.of(names).iter().map(|afixo| clean(afixo)) {
+                    nomes.extend([format!("{afixo} {nome}"), format!("{nome} {afixo}")]);
+                }
+            }
+            // As listas saem prontas daqui: montá-las dentro do laço de cada modificador era o que pesava no teste.
+            let alheias: Vec<String> = alheias.iter().map(|linha| com_numero(linha, false)).collect();
+            let nomes: Vec<String> = nomes.iter().map(|linha| com_numero(linha, false)).collect();
             for line in &dados.lines {
                 let termo = dados.term(&line.key, 0, names);
                 let rx = busca(&termo);
-                for linha in alheias.iter().chain(&nomes) {
-                    let texto = com_numero(linha, false);
-                    assert!(!rx.is_match(&texto), "{names:?}: {termo:?} ({}) acerta {texto:?}", line.key);
-                }
-                for base in &dados.bases {
-                    for afixo in &afixos {
-                        let nome = clean(base.name(names));
-                        for magica in [format!("{afixo} {nome}"), format!("{nome} {afixo}")] {
-                            assert!(!rx.is_match(&magica), "{names:?}: {termo:?} ({}) acerta {magica:?}", line.key);
-                        }
-                    }
+                for texto in alheias.iter().chain(&nomes) {
+                    assert!(!rx.is_match(texto), "{names:?}: {termo:?} ({}) acerta {texto:?}", line.key);
                 }
             }
             // O trecho do tipo acerta o nome dele, e só o dele.
+            let formas: Vec<String> =
+                dados.lines.iter().flat_map(|line| line.forms(names)).map(|forma| com_numero(&forma, false)).collect();
             for base in &dados.bases {
                 let termo = dados.base_term(&base.en, names);
                 assert!(termo.chars().count() >= 4, "{names:?}: {termo:?}");
@@ -1283,8 +1328,8 @@ mod testes {
                     let nome = clean(outra.name(names));
                     assert_eq!(rx.is_match(&nome), outra.en == base.en, "{names:?}: {termo:?} em {nome:?}");
                 }
-                for linha in alheias.iter().chain(dados.lines.iter().flat_map(|line| line.forms(names)).collect::<Vec<_>>().iter()) {
-                    assert!(!rx.is_match(&com_numero(linha, false)), "{names:?}: {termo:?} acerta {linha:?}");
+                for linha in alheias.iter().chain(&formas) {
+                    assert!(!rx.is_match(linha), "{names:?}: {termo:?} acerta {linha:?}");
                 }
             }
         }
@@ -1344,6 +1389,53 @@ mod testes {
         let sem = search(&sel, GameNames::En).text;
         sel.set_min(altares, 2);
         assert_eq!(search(&sel, GameNames::En).text, sem);
+    }
+
+    /// O mínimo pedido antes de escolher o tipo não sobra quando o tipo escolhido depois não chega lá: a busca do baú
+    /// e a do site pediriam um valor que a tábua não rola. Tirar o tipo devolve o mínimo que o jogador digitou.
+    #[test]
+    fn trocar_o_tipo_nao_deixa_um_minimo_que_a_linha_nao_alcanca() {
+        let altares = "Map contains # additional Shrines";
+        let linha = tablets().line(altares).expect("a linha existe");
+        let mut sel = Selection::default();
+        sel.toggle_want(altares);
+        sel.set_min(altares, 2);
+        assert_eq!((sel.min_cap(linha), sel.min_for(linha)), (2, 2));
+        let com_dois = search(&sel, GameNames::En).text;
+
+        sel.toggle_base("Ritual Tablet");
+        assert!(sel.wants(altares), "a Ritual Tablet também tem a linha");
+        assert_eq!((sel.min_cap(linha), sel.min_for(linha)), (0, 0), "na Ritual Tablet só rola um");
+        let mut sem_minimo = Selection { bases: vec!["Ritual Tablet".to_owned()], ..Selection::default() };
+        sem_minimo.toggle_want(altares);
+        assert_eq!(search(&sel, GameNames::En).text, search(&sem_minimo, GameNames::En).text);
+        let no_site = trade(&sel, Listing::default()).query;
+        assert!(!no_site.is_null() && !no_site.to_string().contains("\"min\":2"), "{no_site}");
+
+        sel.toggle_base("Ritual Tablet");
+        assert_eq!(sel.min_for(linha), 2, "sem o tipo, vale de novo o que foi digitado");
+        assert_eq!(search(&sel, GameNames::En).text, com_dois);
+    }
+
+    /// As utilizações andam de um em um, de 2 até o limite da tela; abaixo de 2 o filtro some (toda tábua tem uma).
+    #[test]
+    fn as_utilizacoes_andam_de_um_em_um() {
+        let mut sel = Selection::default();
+        sel.step_uses(true);
+        assert_eq!(sel.min_uses, 2, "o primeiro passo já pede duas");
+        sel.step_uses(true);
+        assert_eq!(sel.min_uses, 3);
+        sel.step_uses(false);
+        sel.step_uses(false);
+        assert_eq!(sel.min_uses, 0, "abaixo de duas, sem filtro");
+        sel.step_uses(false);
+        assert_eq!(sel.min_uses, 0);
+        sel.set_min_uses(999);
+        assert_eq!(sel.min_uses, MAX_USES);
+        sel.step_uses(true);
+        assert_eq!(sel.min_uses, MAX_USES);
+        sel.set_min_uses(-3);
+        assert_eq!(sel.min_uses, 0);
     }
 
     /// Além dos 250 do campo do jogo, o tipo fica, depois os pedidos na ordem em que foram marcados, e o resto é dito.

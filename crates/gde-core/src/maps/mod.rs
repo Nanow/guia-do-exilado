@@ -118,8 +118,9 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 
 use crate::config;
-use crate::data::{AtlasMap, GameNames, GameView};
+use crate::data::{AtlasMap, GameData, GameNames, GameView};
 use crate::item::{ModKind, ModPart, ParsedItem};
+pub use crate::price::{PriceUnit, SiteRarity};
 use crate::regex_tools::SEARCH_LIMIT;
 
 /// Caveiras na interface: 0 sem caveira, 1 = ☠ (atenção, nota 2), 2 = ☠☠ (perigoso, nota 3),
@@ -606,15 +607,10 @@ pub fn at_least_num(n: i64, round: bool) -> String {
     format!("({cabeca}|[2-9]..)")
 }
 
-/// Termo de busca de uma propriedade com mínimo: `"m rar.*(5[3-9]|[6-9].|\d..)%"`.
-pub fn min_term(key: &str, min: i64, names: GameNames) -> String {
-    let Some(busca) = PropSearch::of_key(key) else {
-        return String::new();
-    };
-    if min <= 0 {
-        return String::new();
-    }
-    format!("\"{}{}%\"", busca.prefix_in(names), at_least_num(min, false))
+/// O trecho de busca de uma propriedade com valor a partir de `min`: `m rar.*(5[3-9]|[6-9].|\d..)%`. Sem mínimo,
+/// qualquer valor positivo serve; com `round`, o mínimo desce para a dezena.
+pub fn prop_term(busca: &PropSearch, min: i64, round: bool, names: GameNames) -> String {
+    format!("{}{}%", busca.prefix_in(names), at_least_num(min.max(1), round))
 }
 
 /// Como combinar os modificadores desejados.
@@ -637,12 +633,8 @@ pub struct MapSearchInput {
     /// Ids desejados, do mais interessante para o menos.
     pub want: Vec<String>,
     pub find_mode: FindMode,
-    /// Mínimo de cada propriedade.
-    pub mins: HashMap<String, i64>,
     pub use_avoid: bool,
     pub use_find: bool,
-    /// O idioma em que o jogo está: os termos dos mínimos saem nele.
-    pub names: GameNames,
 }
 
 /// A busca pronta e o que não caiu nela.
@@ -656,7 +648,6 @@ pub struct MapSearch {
     pub no_token: Vec<String>,
     /// Ids que não couberam no limite do campo.
     pub cut: Vec<String>,
-    pub mins_used: Vec<String>,
 }
 
 /// Junta as opções do "pelo menos um". Mínimos com o mesmo número dividem o número:
@@ -688,9 +679,9 @@ fn join_any(parts: &[String]) -> String {
 
 /// Monta a busca de waystones.
 ///
-/// Os mínimos entram primeiro. Depois **o que o jogador procura reserva o seu espaço**, e só então entra o que ele
-/// evita, até onde couber: numa lista longa de evitar, quem fica de fora são os mais leves (a lista vem do mais
-/// perigoso para o menos), e não tudo o que ele procura.
+/// **O que o jogador procura reserva o seu espaço**, e só então entra o que ele evita, até onde couber: numa lista
+/// longa de evitar, quem fica de fora são os mais leves (a lista vem do mais perigoso para o menos), e não tudo o que
+/// ele procura. As propriedades com mínimo chegam aqui como trechos, pelos `tokens` ([`search_tokens`]).
 pub fn build_map_search(input: &MapSearchInput, tokens: &HashMap<String, String>) -> MapSearch {
     let mut res = MapSearch::default();
     let mut terms: Vec<String> = Vec::new();
@@ -701,20 +692,6 @@ pub fn build_map_search(input: &MapSearchInput, tokens: &HashMap<String, String>
         crate::regex_tools::saved::search_len(&juntos.join(" "))
     };
 
-    // Mínimos primeiro: são curtos e o jogador escolheu um a um.
-    if input.use_find {
-        for busca in PROP_SEARCH {
-            let termo = min_term(busca.key, input.mins.get(busca.key).copied().unwrap_or(0), input.names);
-            if termo.is_empty() {
-                continue;
-            }
-            if tamanho(&terms, std::slice::from_ref(&termo)) > SEARCH_LIMIT {
-                continue;
-            }
-            terms.push(termo);
-            res.mins_used.push(busca.key.to_string());
-        }
-    }
 
     // Encontrar: `a|b` (pelo menos um) ou `"a" "b"` (todos).
     let termos_de = |partes: &[String]| -> Vec<String> {
@@ -792,11 +769,8 @@ pub fn search_tokens(
         let Some(busca) = PropSearch::of_key(chave) else {
             continue;
         };
-        let minimo = cfg.mins.get(*chave).copied().unwrap_or(0).max(1);
-        tokens.insert(
-            (*id).to_string(),
-            format!("{}{}%", busca.prefix_in(names), at_least_num(minimo, cfg.round_mins)),
-        );
+        let minimo = cfg.mins.get(*chave).copied().unwrap_or(0);
+        tokens.insert((*id).to_string(), prop_term(busca, minimo, cfg.round_mins, names));
     }
     tokens
 }
@@ -826,60 +800,6 @@ impl Flag {
     }
 }
 
-/// A raridade da pedra-guia no site de trade.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum WaystoneRarity {
-    #[default]
-    Any,
-    Normal,
-    Magic,
-    Rare,
-}
-
-lenient_enum!(WaystoneRarity, [
-    ("any", WaystoneRarity::Any),
-    ("normal", WaystoneRarity::Normal),
-    ("magic", WaystoneRarity::Magic),
-    ("rare", WaystoneRarity::Rare),
-]);
-
-impl WaystoneRarity {
-    pub const ALL: [Self; 4] = [Self::Any, Self::Normal, Self::Magic, Self::Rare];
-
-    const fn option(self) -> Option<&'static str> {
-        match self {
-            Self::Any => None,
-            Self::Normal => Some("normal"),
-            Self::Magic => Some("magic"),
-            Self::Rare => Some("rare"),
-        }
-    }
-}
-
-/// A moeda do preço no site de trade (o `option` do filtro `price`).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum PriceCoin {
-    #[default]
-    Exalted,
-    Chaos,
-    Divine,
-}
-
-lenient_enum!(PriceCoin, [("exalted", PriceCoin::Exalted), ("chaos", PriceCoin::Chaos), ("divine", PriceCoin::Divine)]);
-
-impl PriceCoin {
-    pub const ALL: [Self; 3] = [Self::Exalted, Self::Chaos, Self::Divine];
-
-    pub const fn option(self) -> &'static str {
-        match self {
-            Self::Exalted => "exalted",
-            Self::Chaos => "chaos",
-            Self::Divine => "divine",
-        }
-    }
-}
 
 /// O menor e o maior tier de pedra-guia.
 pub const TIER_MIN: i64 = 1;
@@ -897,14 +817,14 @@ pub const DELIRIOUS_STAT: &str = "enchant.stat_1715784068";
 pub struct SiteFilters {
     pub tier_min: i64,
     pub tier_max: i64,
-    pub rarity: WaystoneRarity,
+    pub rarity: SiteRarity,
     pub corrupted: Flag,
     pub delirious: Flag,
     pub sanctified: Flag,
     /// Zero: sem limite.
     pub price_min: i64,
     pub price_max: i64,
-    pub coin: PriceCoin,
+    pub coin: PriceUnit,
 }
 
 impl Default for SiteFilters {
@@ -912,13 +832,13 @@ impl Default for SiteFilters {
         Self {
             tier_min: TIER_MIN,
             tier_max: TIER_MAX,
-            rarity: WaystoneRarity::Any,
+            rarity: SiteRarity::Any,
             corrupted: Flag::Any,
             delirious: Flag::Any,
             sanctified: Flag::Any,
             price_min: 0,
             price_max: 0,
-            coin: PriceCoin::Exalted,
+            coin: PriceUnit::Exalted,
         }
     }
 }
@@ -951,7 +871,7 @@ impl SiteFilters {
     /// Quantos filtros estão ligados, para a tela resumir.
     pub fn count(self) -> usize {
         usize::from(self.tier_min > TIER_MIN || self.tier_max < TIER_MAX)
-            + usize::from(self.rarity != WaystoneRarity::Any)
+            + usize::from(self.rarity != SiteRarity::Any)
             + [self.corrupted, self.delirious, self.sanctified].iter().filter(|flag| **flag != Flag::Any).count()
             + usize::from(self.price_min > 0 || self.price_max > 0)
     }
@@ -995,34 +915,26 @@ impl SearchOptions {
 
 /// Monta a busca a partir das notas e do interesse do jogador.
 ///
-/// `base` são os trechos de [`build_map_tokens`] no idioma `names`, que não mudam: quem chama os guarda
-/// ([`crate::GameData::map_tokens`]). Mods de versões antigas ficam de fora: economizam os 250 caracteres.
-pub fn search_by(
-    defs: &[MapModDef],
-    base: &HashMap<String, String>,
-    cfg: &config::MapInfo,
-    options: SearchOptions,
-    names: GameNames,
-) -> MapSearch {
+/// Sai no idioma `names`, com os trechos que os dados guardam para ele ([`crate::GameData::map_tokens`]). Mods de
+/// versões antigas ficam de fora: economizam os 250 caracteres.
+pub fn search_by(data: &GameData, cfg: &config::MapInfo, options: SearchOptions, names: GameNames) -> MapSearch {
     let SearchOptions { avoid, find, all, .. } = options;
-    let (a_evitar, desejados) = chosen(defs, cfg, options);
+    let (a_evitar, desejados) = chosen(&data.map_mods, cfg, options);
     build_map_search(
         &MapSearchInput {
             avoid: a_evitar.into_iter().map(|def| def.id.clone()).collect(),
             want: desejados.into_iter().map(|def| def.id.clone()).collect(),
             find_mode: if all { FindMode::All } else { FindMode::Any },
-            mins: HashMap::new(),
             use_avoid: avoid,
             use_find: find,
-            names,
         },
-        &search_tokens(base, cfg, names),
+        &search_tokens(data.map_tokens(names), cfg, names),
     )
 }
 
 /// A busca do baú no idioma em que o jogo está: o atalho de [`search_by`] para quem tem os dados à mão.
 pub fn search_for(view: GameView<'_>, cfg: &config::MapInfo, options: SearchOptions) -> MapSearch {
-    search_by(&view.data.map_mods, view.data.map_tokens(view.names), cfg, options, view.names)
+    search_by(view.data, cfg, options, view.names)
 }
 
 /// O que entra na busca, nas duas formas (a regex e a do site de trade): os modificadores a evitar, do mais perigoso
@@ -1601,8 +1513,10 @@ Players are periodically Cursed with Temporal Chains
 { Suffix Modifier \"of Nothing\" (Tier: 1) }
 Algo que o app não conhece de 7%";
 
-    fn dados() -> GameData {
-        GameData::load().expect("dados embutidos")
+    /// Lidos uma vez para todos os testes: os trechos de busca ficam guardados neles.
+    fn dados() -> &'static GameData {
+        static DADOS: LazyLock<GameData> = LazyLock::new(|| GameData::load().expect("dados embutidos"));
+        &DADOS
     }
 
     fn sem_nota(_id: &str) -> i64 {
@@ -1941,11 +1855,14 @@ Players are periodically Cursed with Temporal Chains";
     }
 
     #[test]
-    fn o_termo_do_minimo_sai_pronto() {
-        assert_eq!(min_term("rarity", 53, GameNames::En), r#""m rar.*(5[3-9]|[6-9].|\d..)%""#);
-        assert_eq!(min_term("rarity", 53, GameNames::Pt), r#""raridade de itens: .*(5[3-9]|[6-9].|\d..)%""#);
-        assert_eq!(min_term("rarity", 0, GameNames::En), "", "sem mínimo, sem termo");
-        assert_eq!(min_term("naoexiste", 50, GameNames::En), "");
+    fn o_trecho_da_propriedade_com_minimo_sai_pronto() {
+        let raridade = PropSearch::of_key("rarity").expect("a propriedade existe");
+        assert_eq!(prop_term(raridade, 53, false, GameNames::En), r"m rar.*(5[3-9]|[6-9].|\d..)%");
+        assert_eq!(prop_term(raridade, 53, false, GameNames::Pt), r"raridade de itens: .*(5[3-9]|[6-9].|\d..)%");
+        assert_eq!(prop_term(raridade, 53, true, GameNames::En), r"m rar.*([5-9].|\d..)%", "arredondado: de 50 para cima");
+        let qualquer = prop_term(raridade, 1, false, GameNames::En);
+        assert_eq!(prop_term(raridade, 0, false, GameNames::En), qualquer, "sem mínimo: qualquer valor positivo");
+        assert!(PropSearch::of_key("naoexiste").is_none());
     }
 
     /// Cada prefixo acerta só a linha da sua propriedade, nos dois idiomas e nas duas formas do "Pack Size".
@@ -1971,8 +1888,8 @@ Players are periodically Cursed with Temporal Chains";
         ];
         for (names, linhas) in [(GameNames::En, &en), (GameNames::Pt, &pt)] {
             for busca in PROP_SEARCH {
-                let termo = min_term(busca.key, 10, names);
-                let expressao = regex::Regex::new(termo.trim_matches('"')).expect("padrão válido");
+                let termo = prop_term(busca, 10, false, names);
+                let expressao = regex::Regex::new(&termo).expect("padrão válido");
                 for (chave, linha) in linhas {
                     assert_eq!(
                         expressao.is_match(&linha.to_lowercase()),
@@ -2073,21 +1990,6 @@ Players are periodically Cursed with Temporal Chains";
         assert_eq!(busca.no_token, vec!["nao-tem", "tambem-nao"]);
     }
 
-    #[test]
-    fn o_minimo_entra_antes_dos_mods() {
-        let busca = build_map_search(
-            &MapSearchInput {
-                want: vec!["a".into()],
-                mins: [("rarity".to_string(), 50i64)].into_iter().collect(),
-                find_mode: FindMode::Any,
-                use_find: true,
-                ..MapSearchInput::default()
-            },
-            &tokens_de_teste(),
-        );
-        assert_eq!(busca.text, r#""m rar.*([5-9].|\d..)%" "enf""#);
-        assert_eq!(busca.mins_used, vec!["rarity"]);
-    }
 
     /// Evitar vem antes no texto, mas quem escolhe o espaço primeiro é o que o jogador procura.
     #[test]
@@ -2172,23 +2074,22 @@ Players are periodically Cursed with Temporal Chains";
     fn a_busca_a_partir_das_notas_do_jogador() {
         let dados = dados();
         let cfg = config::MapInfo::default();
-        let base = dados.map_tokens(GameNames::En);
         // Temporal Chains já vem com nota 4, e a raridade já vem com estrela.
 
-        let so_evitar = search_by(&dados.map_mods, base, &cfg, opcoes(true, 3, false, 1, false), GameNames::En);
+        let so_evitar = search_by(dados, &cfg, opcoes(true, 3, false, 1, false), GameNames::En);
         assert!(so_evitar.text.starts_with("\"!"), "{}", so_evitar.text);
         assert!(so_evitar.avoid_used.contains(&"048".to_string()));
         assert!(so_evitar.want_used.is_empty());
 
-        let so_encontrar = search_by(&dados.map_mods, base, &cfg, opcoes(false, 3, true, 1, false), GameNames::En);
+        let so_encontrar = search_by(dados, &cfg, opcoes(false, 3, true, 1, false), GameNames::En);
         assert!(!so_encontrar.text.contains("\"!"), "{}", so_encontrar.text);
         assert!(so_encontrar.want_used.contains(&"p-rarity".to_string()));
 
-        let os_dois = search_by(&dados.map_mods, base, &cfg, opcoes(true, 3, true, 1, false), GameNames::En);
+        let os_dois = search_by(dados, &cfg, opcoes(true, 3, true, 1, false), GameNames::En);
         assert!(os_dois.text.contains("\"!"));
         assert!(os_dois.text.len() <= SEARCH_LIMIT);
         // Sem nenhum dos dois, não sai busca.
-        let nada = search_by(&dados.map_mods, base, &cfg, opcoes(false, 3, false, 1, false), GameNames::En);
+        let nada = search_by(dados, &cfg, opcoes(false, 3, false, 1, false), GameNames::En);
         assert_eq!(nada.text, "");
     }
 
@@ -2293,8 +2194,7 @@ Players are periodically Cursed with Temporal Chains";
                     for stars in 1..=3 {
                         for all in [false, true] {
                             let opcoes = opcoes(avoid, skulls, find, stars, all);
-                            let regex =
-                                search_by(&dados.map_mods, dados.map_tokens(GameNames::En), &cfg, opcoes, GameNames::En);
+                            let regex = search_by(dados, &cfg, opcoes, GameNames::En);
                             let site = trade_search_by(&dados.map_mods, &cfg, opcoes, config::Listing::default());
                             let da_regex: BTreeSet<&String> = regex
                                 .avoid_used
@@ -2445,13 +2345,13 @@ Players are periodically Cursed with Temporal Chains";
         let site = SiteFilters {
             tier_min: 15,
             tier_max: 16,
-            rarity: WaystoneRarity::Rare,
+            rarity: SiteRarity::Rare,
             corrupted: Flag::No,
             delirious: Flag::No,
             sanctified: Flag::Yes,
             price_min: 0,
             price_max: 5,
-            coin: PriceCoin::Chaos,
+            coin: PriceUnit::Chaos,
         };
         assert!(site.any());
         assert_eq!(site.count(), 6);
@@ -2494,7 +2394,7 @@ Players are periodically Cursed with Temporal Chains";
         assert!(!busca.is_empty());
         assert_eq!(busca.query["query"]["filters"]["map_filters"]["filters"]["map_tier"]["min"], 15);
         // A moeda sozinha não é filtro.
-        let so_moeda = SiteFilters { coin: PriceCoin::Divine, ..SiteFilters::default() };
+        let so_moeda = SiteFilters { coin: PriceUnit::Divine, ..SiteFilters::default() };
         assert!(!so_moeda.any());
         assert_eq!(so_moeda.count(), 0);
     }
@@ -2523,9 +2423,9 @@ Players are periodically Cursed with Temporal Chains";
         }))
         .expect("as opções leem");
         assert_eq!(lido.avoid_skulls, 2);
-        assert_eq!(lido.site.rarity, WaystoneRarity::Any);
+        assert_eq!(lido.site.rarity, SiteRarity::Any);
         assert_eq!(lido.site.corrupted, Flag::No);
-        assert_eq!(lido.site.coin, PriceCoin::Divine);
+        assert_eq!(lido.site.coin, PriceUnit::Divine);
         assert_eq!(lido.site.tier_min, 14);
         // E o que o app grava, ele lê de volta igual.
         let gravado = serde_json::to_value(lido).expect("as opções gravam");

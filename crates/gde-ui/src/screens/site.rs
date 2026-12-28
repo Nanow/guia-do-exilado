@@ -10,6 +10,7 @@ use iced::widget::{container, row, text};
 use iced::{Color, Element, Length, Padding};
 
 use gde_core::config::AppConfig;
+use gde_core::price::SiteRarity;
 use gde_core::Dictionary;
 
 use crate::theme::{self as tk, Fs, Theme};
@@ -101,6 +102,16 @@ pub fn flag<'a, M: 'a>(theme: Theme, icon: Icon, tint: Color, words: String) -> 
     ]
     .spacing(theme.px(8.0))
     .into()
+}
+
+/// O nome de uma raridade no filtro do site.
+pub const fn rarity_key(rarity: SiteRarity) -> &'static str {
+    match rarity {
+        SiteRarity::Any => "mp.site.rarity.any",
+        SiteRarity::Normal => "mp.site.rarity.normal",
+        SiteRarity::Magic => "mp.site.rarity.magic",
+        SiteRarity::Rare => "mp.site.rarity.rare",
+    }
 }
 
 /// "Liga: … · tipo de anúncio": os dois vêm dos ajustes da checagem de preço.

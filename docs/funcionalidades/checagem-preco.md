@@ -221,12 +221,15 @@ Desde 28/12/2026, a pedido do mantenedor: "na busca `Ctrl+D` e `Ctrl+Alt+D`, a o
 prefixos do item na hora de buscar".
 
 - **O que aparece:** dois chips no fim da grade dos números do item, **Prefixos** e **Sufixos**, cada um com mínimo e
-  máximo. Os dois vêm com o número do item ("3 – 3", "1 – 1") e **desligados, nas duas janelas**: o "tudo marcado" do
-  `Ctrl+Alt+D` é dos modificadores, não dos chips. Marcar a caixinha pede anúncios com a mesma quantidade do item; a
-  roda, o − e o +, o botão direito e (no `Ctrl+D`) o clique para digitar mudam os números, como nos outros chips.
+  máximo. Os dois vêm com o número do item ("3 – 3", "1 – 1"). No `Ctrl+Alt+D` vêm **marcados**, com o resto do "tudo
+  marcado" (pedido do mantenedor, 28/12/2026, depois de a primeira versão sair com eles desligados nas duas janelas): a
+  primeira busca já pede anúncios com a mesma quantidade do item. No `Ctrl+D` vêm **desligados**, e marcar a caixinha
+  pede a mesma coisa. A roda, o − e o +, o botão direito e (no `Ctrl+D`) o clique para digitar mudam os números, como
+  nos outros chips. Na tábua em que o plano escolhe o que sai marcado, ficam desligados também no `Ctrl+Alt+D`.
 - **Quando aparecem:** em item mágico ou raro com o lado de algum modificador conhecido (o cabeçalho do `Ctrl+Alt+C`).
   Não aparecem em único, gema, waystone, item normal, item não identificado nem com o texto básico
-  (`AffixCount::known`, `check::num_chips`). Um lado vazio não tira o chip: o item com 0 prefixos mostra "0 – 0".
+  (`AffixCount::known`, `PricePlan::counts_affixes`, `check::num_chips`). Um lado vazio não tira o chip: o item com 0
+  prefixos mostra "0 – 0".
 - **Como vai ao site:** pelos pseudo-mods `pseudo.pseudo_number_of_prefix_mods` ("# Prefix Modifiers") e
   `pseudo.pseudo_number_of_suffix_mods` ("# Suffix Modifiers"), na lista de modificadores da busca
   (`affix_count`, em `gde-core/src/price/mod.rs`).
@@ -250,8 +253,9 @@ Depende do atalho (decisão do mantenedor, 03/12/2026; as teclas trocaram de lug
 
 - **Ctrl+Alt+D** (`priceCheck`, a janela que fecha sozinha): **tudo o que a janela mostra vem marcado**, ou seja, pseudo-mods,
   propriedades e modificadores (`PricePlan::select_all`). Só os **Ocultos** ficam desmarcados: os mods que já entraram
-  na soma de um pseudo-mod (marcá-los repetiria a mesma exigência) e os mods do waystone. Os outros filtros (raridade,
-  nível do item, qualidade, encaixes, corrompido, quantidade de prefixos e de sufixos) seguem a regra de baixo.
+  na soma de um pseudo-mod (marcá-los repetiria a mesma exigência) e os mods do waystone. A **quantidade de prefixos e
+  de sufixos** vem marcada junto, com o número do item (desde 28/12/2026), onde a janela mostra os dois chips. Os
+  outros filtros (raridade, nível do item, qualidade, encaixes, corrompido) seguem a regra de baixo.
 - **Ctrl+D** (`priceLocked`, sem fechar sozinha): a escolha de sempre, descrita abaixo.
 
 A escolha do Ctrl+D segue o modelo do Exiled Exchange 2, com a mesma regra da 0.6.0: **nenhum modificador vem marcado.**

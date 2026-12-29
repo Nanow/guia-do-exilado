@@ -394,8 +394,9 @@ pub struct ItemFilterState {
     pub sockets: NumFilter,
     /// Nível exigido (só o máximo conta).
     pub req_level: NumFilter,
-    /// Quantos prefixos o anúncio pode ter. Vem desligado, com o mínimo e o máximo no número do item; o zero conta
-    /// ("nenhum prefixo"). Só quando a contagem é conhecida ([`AffixCount::known`]).
+    /// Quantos prefixos o anúncio pode ter. Vem desligado, com o mínimo e o máximo no número do item (o "marcar
+    /// tudo" do Ctrl+Alt+D liga: [`PricePlan::select_all`]); o zero conta ("nenhum prefixo"). Só quando a contagem é
+    /// conhecida ([`AffixCount::known`]).
     pub prefixes: NumFilter,
     /// O mesmo para os sufixos.
     pub suffixes: NumFilter,
@@ -499,6 +500,10 @@ impl PricePlan {
     /// [`build_plan`]. As escondidas ficam de fora: já entram somadas num pseudo-mod, ou não dizem nada do preço (os
     /// modificadores do waystone). Na tábua em que o plano escolheu ([`Self::own_choice`]) a escolha fica: com todo
     /// modificador marcado, no valor exato, a busca quase nunca acha outra igual.
+    ///
+    /// A quantidade de prefixos e de sufixos entra junto, com o número do item (pedido do mantenedor, 28/12/2026), só
+    /// onde a janela mostra os dois chips ([`Self::counts_affixes`]): um filtro ligado que não aparece não teria como
+    /// ser desligado.
     pub fn select_all(&mut self) {
         if self.own_choice {
             return;
@@ -506,6 +511,20 @@ impl PricePlan {
         for stat in self.stats.iter_mut().filter(|stat| !stat.hidden) {
             stat.enabled = true;
         }
+        if self.counts_affixes() {
+            self.filters.prefixes.enabled = true;
+            self.filters.suffixes.enabled = true;
+        }
+    }
+
+    /// A janela mostra os chips da quantidade de prefixos e de sufixos: o texto do item diz a contagem
+    /// ([`AffixCount::known`]) e os modificadores dele entram na busca. No único, na gema e no waystone não entram.
+    pub fn counts_affixes(&self) -> bool {
+        self.mode == PriceMode::Search
+            && self.affixes.known()
+            && self.unique.is_none()
+            && self.gem.is_none()
+            && !self.is_waystone
     }
 }
 
@@ -1615,7 +1634,7 @@ pub fn build_plan(item: &ParsedItem, data: &PriceData, range: f64) -> PricePlan 
         own_choice: false,
     };
     // A quantidade de prefixos e de sufixos, para quem quiser exigi-la (pedido do mantenedor, 28/12/2026): o número
-    // do item no mínimo e no máximo, desligado.
+    // do item no mínimo e no máximo, desligado. Quem liga é o "marcar tudo" do Ctrl+Alt+D ([`PricePlan::select_all`]).
     if plan.affixes.known() {
         let exato = |quantos: usize| NumFilter {
             enabled: false,
@@ -2931,25 +2950,69 @@ Item Level: 80
 { Suffix Modifier \"of the Kiln\" (Tier: 3) — Elemental, Fire, Resistance }
 +40(36-40)% to Fire Resistance";
 
-    /// A quantidade de prefixos e de sufixos vem com o número do item nos dois campos, desligada; sem o cabeçalho do
-    /// Ctrl+Alt+C o lado não é conhecido, e o filtro não existe.
+    /// A quantidade de prefixos e de sufixos vem com o número do item nos dois campos, desligada (o plano do Ctrl+D);
+    /// sem o cabeçalho do Ctrl+Alt+C o lado não é conhecido, e o filtro não existe.
     #[test]
     fn a_quantidade_de_prefixos_e_sufixos_vem_do_item_e_desligada() {
         let plan = build_plan(&parse_item(DOIS_E_UM).expect("é um item"), &dados(), FOLGA);
-        assert!(plan.affixes.known());
+        assert!(plan.affixes.known() && plan.counts_affixes());
         assert_eq!(plan.filters.prefixes, NumFilter { enabled: false, min: Some(2.0), max: Some(2.0) });
         assert_eq!(plan.filters.suffixes, NumFilter { enabled: false, min: Some(1.0), max: Some(1.0) });
-        // Desligada, não muda o corpo da busca; nem o "marcar tudo" do Ctrl+Alt+D a liga.
-        let mut tudo = plan.clone();
-        tudo.select_all();
-        assert!(!tudo.filters.prefixes.enabled && !tudo.filters.suffixes.enabled);
-        let corpo = build_search_query(&tudo, Listing::Securable, None);
+        // Desligada, não muda o corpo da busca.
+        let corpo = build_search_query(&plan, Listing::Securable, None);
         assert_eq!(corpo["query"]["stats"].as_array().map(Vec::len), Some(1));
         assert!(!corpo.to_string().contains("pseudo_number_of"), "{corpo}");
 
         let basico = build_plan(&parse_item(ARMADURA).expect("é um item"), &dados(), FOLGA);
-        assert!(!basico.affixes.known());
+        assert!(!basico.affixes.known() && !basico.counts_affixes());
         assert_eq!((basico.filters.prefixes, basico.filters.suffixes), (NumFilter::default(), NumFilter::default()));
+    }
+
+    /// O "marcar tudo" do Ctrl+Alt+D liga também a quantidade de prefixos e de sufixos, com o número do item, e ela
+    /// vai na busca. Só onde a janela mostra os chips: sem a contagem, no waystone, na gema e no único nada liga.
+    #[test]
+    fn marcar_tudo_liga_a_quantidade_de_prefixos_e_sufixos() {
+        let plan = build_plan(&parse_item(DOIS_E_UM).expect("é um item"), &dados(), FOLGA);
+        let mut tudo = plan.clone();
+        tudo.select_all();
+        assert_eq!(tudo.filters.prefixes, NumFilter { enabled: true, min: Some(2.0), max: Some(2.0) });
+        assert_eq!(tudo.filters.suffixes, NumFilter { enabled: true, min: Some(1.0), max: Some(1.0) });
+        let corpo = build_search_query(&tudo, Listing::Securable, None);
+        let grupos = corpo["query"]["stats"].as_array().expect("os grupos");
+        assert_eq!(grupos.len(), 1, "{corpo}");
+        let lista = grupos[0]["filters"].as_array().expect("a lista");
+        assert!(lista.contains(
+            &json!({ "id": "pseudo.pseudo_number_of_prefix_mods", "value": { "min": 2, "max": 2 }, "disabled": false })
+        ));
+        assert!(lista.contains(
+            &json!({ "id": "pseudo.pseudo_number_of_suffix_mods", "value": { "min": 1, "max": 1 }, "disabled": false })
+        ));
+
+        // O lado vazio liga igual, e vai como "não ter 1 ou mais".
+        let mut sem_prefixo = plan.clone();
+        sem_prefixo.affixes = AffixCount { prefixes: 0, suffixes: 1, max: 3 };
+        sem_prefixo.filters.prefixes = NumFilter { enabled: false, min: Some(0.0), max: Some(0.0) };
+        sem_prefixo.select_all();
+        let corpo = build_search_query(&sem_prefixo, Listing::Securable, None);
+        assert_eq!(
+            corpo["query"]["stats"][1],
+            json!({ "type": "not", "filters": [
+                { "id": "pseudo.pseudo_number_of_prefix_mods", "value": { "min": 1 }, "disabled": false },
+            ] })
+        );
+
+        // Onde os chips não aparecem, o "marcar tudo" não liga um filtro que o jogador não teria como desligar.
+        let desligada = |mut plano: PricePlan| {
+            plano.select_all();
+            !plano.filters.prefixes.enabled && !plano.filters.suffixes.enabled
+        };
+        assert!(desligada(build_plan(&parse_item(ARMADURA).expect("é um item"), &dados(), FOLGA)));
+        assert!(desligada(PricePlan { is_waystone: true, ..plan.clone() }));
+        assert!(desligada(PricePlan { gem: Some("Fireball".into()), ..plan.clone() }));
+        assert!(desligada(PricePlan { unique: Some(UniqueName::default()), ..plan.clone() }));
+        assert!(desligada(PricePlan { mode: PriceMode::Unsupported, ..plan.clone() }));
+        // Na tábua em que o plano escolheu, a escolha fica.
+        assert!(desligada(PricePlan { own_choice: true, ..plan }));
     }
 
     /// Ligada, a quantidade vai como o pseudo-mod do site. O item sem nenhum prefixo não tem o pseudo-mod: "nenhum" e

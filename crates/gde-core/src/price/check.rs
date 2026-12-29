@@ -722,7 +722,7 @@ pub fn num_chips(plan: &PricePlan) -> Vec<NumChip> {
     }
     // A quantidade de prefixos e de sufixos, quando o texto do item a diz. O waystone fica de fora: os modificadores
     // dele não entram na busca.
-    if plan.affixes.known() && plan.unique.is_none() && plan.gem.is_none() && !plan.is_waystone {
+    if plan.counts_affixes() {
         out.push(chip(NumKey::Prefixes, false));
         out.push(chip(NumKey::Suffixes, false));
     }

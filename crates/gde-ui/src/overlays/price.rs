@@ -365,6 +365,10 @@ pub struct PlanView {
     /// Um aviso sobre o preço do poe.ninja (não tinha o único, não respondeu, o item é corrompido), já traduzido.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ninja_note: Option<String>,
+    /// A janela desligou filtros ao abrir, para a busca caber no limite do site para quem busca sem login: quantos, já
+    /// traduzido.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fit_note: Option<String>,
     /// A qualidade simulada (ou a do item) e a do item, quando há defesa ou dano físico para recalcular.
     pub quality: Option<(f64, Option<f64>)>,
     pub stats: Vec<StatView>,
@@ -392,6 +396,10 @@ pub struct ResultView {
     /// O jogador mexeu num filtro depois da última busca: o botão chama.
     pub dirty: bool,
     pub error: Option<String>,
+    /// Os filtros marcados passam do limite do site para quem busca sem login, e a busca não sai: o aviso curto (ao
+    /// lado do botão) e a frase inteira, já traduzidos.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub over: Option<(String, String)>,
     pub can_open_site: bool,
     pub estimate: Option<EstimateView>,
     /// O menor e a mediana, já escritos.
@@ -1208,6 +1216,10 @@ fn filters<'a>(theme: Theme, dict: Dictionary, plan: &'a PlanView, keys: Keys<'_
     if let Some(reason) = &plan.reason {
         col = col.push(say(theme, reason.as_str(), Fs::Sm, tk::MUTED));
     }
+    // A janela desligou filtros para a busca caber no limite do site: quantos.
+    if let Some(note) = &plan.fit_note {
+        col = col.push(say(theme, note.as_str(), Fs::Xs, tk::WARN));
+    }
     if !plan.candidates.is_empty() {
         col = col.push(candidates(theme, dict, plan));
     }
@@ -1627,6 +1639,10 @@ fn results<'a>(theme: Theme, dict: Dictionary, plan: &'a PlanView, result: &'a R
     if let Some(error) = &result.error {
         col = col.push(say(theme, error.as_str(), Fs::Sm, tk::DANGER));
     }
+    // Filtros demais para o site: a busca espera o jogador desmarcar.
+    if let Some((_, over)) = &result.over {
+        col = col.push(say(theme, over.as_str(), Fs::Sm, tk::DANGER));
+    }
     let stale = result.dirty;
     match plan.mode {
         Mode::Bulk if !result.bulk.is_empty() => {
@@ -1874,6 +1890,10 @@ fn footer<'a>(theme: Theme, dict: Dictionary, plan: &PlanView, result: &ResultVi
             .spacing(4),
         );
     }
+    // Filtros demais para o site: o aviso fica ao lado do botão, que espera.
+    if let Some((short, _)) = &result.over {
+        line = line.push(say(theme, short.clone(), Fs::Sm, tk::DANGER));
+    }
     line = line.push(Space::new().width(Length::Fill));
     if result.can_open_site {
         line = line.push(
@@ -1915,11 +1935,11 @@ fn footer<'a>(theme: Theme, dict: Dictionary, plan: &PlanView, result: &ResultVi
 }
 
 /// O botão principal, na pele de forja. Com um filtro mudado depois da última busca, ele acende em brasa: a
-/// janela está mostrando a busca de antes.
+/// janela está mostrando a busca de antes. Com filtros demais para o site, ele espera, apagado.
 fn search_btn<'a>(theme: Theme, dict: Dictionary, result: &ResultView) -> Element<'a, Message> {
     let label = dict.t(if result.busy { "price.searching" } else { "price.search" });
-    let hot = result.dirty;
-    let ready = !result.busy;
+    let ready = !result.busy && result.over.is_none();
+    let hot = result.dirty && result.over.is_none();
     let ink = if ready { tk::FORGE_TEXT } else { tk::faded(tk::FORGE_TEXT) };
     let face = row![
         widgets::glyph(theme, Icon::Search, 14.0, ink),
@@ -2304,6 +2324,7 @@ pub(crate) mod testes {
                     quick: false,
                     ninja_wait: false,
                     ninja_note: None,
+                    fit_note: None,
                     quality: None,
                     stats: vec![StatView {
                         index: 0,

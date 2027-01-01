@@ -255,7 +255,9 @@ Depende do atalho (decisão do mantenedor, 03/12/2026; as teclas trocaram de lug
   propriedades e modificadores (`PricePlan::select_all`). Só os **Ocultos** ficam desmarcados: os mods que já entraram
   na soma de um pseudo-mod (marcá-los repetiria a mesma exigência) e os mods do waystone. A **quantidade de prefixos e
   de sufixos** vem marcada junto, com o número do item (desde 28/12/2026), onde a janela mostra os dois chips. Os
-  outros filtros (raridade, nível do item, qualidade, encaixes, corrompido) seguem a regra de baixo.
+  outros filtros (raridade, nível do item, qualidade, encaixes, corrompido) seguem a regra de baixo. Quando tudo
+  marcado passa do que o site aceita sem login, o Guia desmarca o que menos muda o resultado e diz quantos filtros
+  desmarcou (desde 31/12/2026; ver "O limite do site para a busca sem login").
 - **Ctrl+D** (`priceLocked`, sem fechar sozinha): a escolha de sempre, descrita abaixo.
 
 A escolha do Ctrl+D segue o modelo do Exiled Exchange 2, com a mesma regra da 0.6.0: **nenhum modificador vem marcado.**
@@ -309,6 +311,57 @@ modificador da lista sai com todos marcados (aqui, com nenhum).
 O mínimo de cada filtro fica abaixo do valor do item, pela **Folga dos filtros** (Configurações → Preço; 10% de fábrica, de 0 a
 30%). Com a faixa do tier conhecida, desce uma fração da faixa, sem passar do mínimo do tier.
 
+## O limite do site para a busca sem login
+
+Desde 31/12/2026, pelo relato do mantenedor: o `Ctrl+Alt+D` numa lança rara com 3 prefixos e 3 sufixos fazia o site
+responder "Query is too complex. Please reduce the amount of filters used. Logging in will increase this limit.". O
+Guia busca sem login, e continua assim ([../POLITICAS_GGG.md](../POLITICAS_GGG.md)). O site dá uma nota de
+complexidade a cada busca, e quem busca sem login só passa com a nota até **100**. A lança, com tudo marcado, dava 125.
+
+- **A conta** (medida em 31/12/2026 com cerca de 50 buscas de verdade; a resposta de toda busca aceita traz a nota, no
+  campo `complexity`):
+  - 20 de saída;
+  - 5 pelo nome e 5 pela base;
+  - cada bloco de filtros do site (tipo, equipamento, requisitos, diversos, troca) com algum filtro: 5, mais 5 por
+    filtro. Só a moeda do preço, sem valor, não custa;
+  - cada grupo de modificadores: 5 no "e" e no "não", 10 no de contagem, mais 5 por modificador.
+
+  O tipo de anúncio e a ordem não custam, e o filtro só com mínimo custa o mesmo que o com mínimo e máximo. Nota 100
+  passou; 105 foi recusada. A conta fica em `gde-core/src/price/budget.rs` (`score`), e as buscas medidas viraram teste.
+- **O "agrupar por vendedor"** (`collapse`) custa 5 ou 10 e só muda quantos anúncios do mesmo vendedor o site devolve;
+  a janela já junta as linhas do mesmo vendedor. Por isso ele só vai na busca quando sobra lugar
+  (`build_search_query`). É o primeiro a sair, sem aviso.
+- **Ao abrir a janela** (nos dois atalhos): se o que veio marcado passa do teto, o Guia desmarca filtros até caber,
+  do que menos muda o resultado para o que mais muda (`PricePlan::fit`), e uma linha debaixo dos filtros diz quantos
+  desmarcou. A ordem:
+  1. a quantidade de prefixos (ou de sufixos) que os modificadores marcados já garantem: com os 3 prefixos do raro
+     exigidos um a um, "3 prefixos" não tira anúncio nenhum;
+  2. "Espelhado: Não" e depois "Santificado: Não";
+  3. as linhas que já estão em outro filtro: a do aprimoramento (a runa se troca) e a do dano ou da defesa da própria
+     peça, quando o dano por segundo ou a defesa estão marcados;
+  4. a quantidade de prefixos e de sufixos que sobrou;
+  5. a habilidade concedida, os implícitos e os modificadores, do pior tier para o melhor;
+  6. por último, os encantamentos, as propriedades e os pseudo-mods.
+
+  Na lança do relato saem só três: as duas quantidades e o "Espelhado: Não". As 9 linhas ficam, e a busca vai com a
+  nota 100.
+- **Depois, com o jogador mexendo:** o Guia não desmarca mais nada sozinho. Se a escolha passar do teto, a janela diz
+  quantos filtros desmarcar (no rodapé e no lugar dos anúncios), o botão Pesquisar espera, e **a busca não sai**: assim
+  não gasta um pedido do limite de taxa com uma busca que o site recusaria. No `Ctrl+Alt+D`, cuja busca já saiu ao
+  abrir, o aviso aparece quando o jogador marca algo a mais.
+- **A prova da conta:** a cada busca aceita, o Guia compara a nota que o site devolveu com a que ele calculou. Se um
+  dia não bater (o site mudou a conta), o Guia para de se guiar por ela até ser fechado: não desmarca nem segura mais
+  nada, e a recusa volta a ser a do site. Fica uma linha no `debug.log`, sem nada do item.
+- **Se o site recusar mesmo assim**, a janela mostra a frase do Guia ("filtros demais para quem busca sem login.
+  Desmarque alguns filtros…") no lugar da frase do site, que manda fazer login, coisa que o Guia não faz.
+- **Conferido** em 31/12/2026: a conta, contra as notas que o site devolveu; as buscas que o Guia monta para a lança
+  do relato depois do ajuste (o site aceitou, com a nota 100, a mesma do Guia), para um waystone (70) e para uma gema
+  (65), mandadas ao site de verdade; os testes do `gde-core` (a ordem do que sai, a lança) e do `gde-ui` (a janela
+  abre dentro do teto, segura a busca a mais, troca a frase da recusa); as capturas `lanca-coube` e
+  `lanca-filtro-a-mais` do exemplo `preco`. **Não conferido: nada dentro do jogo.** Os grupos de peso do site não
+  foram medidos (a checagem de preço não usa); contam como o de contagem. O preço com valor mínimo ou máximo (que a
+  janela não manda) também não.
+
 ## Do texto do item ao modificador do site
 
 Cada linha de modificador do item vira um filtro só se o app achar o modificador dela na lista do site de trade
@@ -323,7 +376,14 @@ Desde então, as tentativas, da mais fiel para a menos:
      tudo o que tiver versão local (`#% increased Attack Speed`, `+# to Accuracy Rating`, `Culling Strike`). Nas luvas, na
      aljava e na bijuteria, velocidade de ataque e precisão continuam globais. Antes o app sempre usava a global, e o filtro,
      marcado, não achava o item;
-   - `(Charm)` no patuá, `(Flask)` no frasco, `(Jewel)` na joia, `(Gold Piles)` na tablet e no waystone.
+   - `(Charm)` no patuá, `(Flask)` no frasco, `(Jewel)` na joia, `(Gold Piles)` na tablet e no waystone;
+   - **o mesmo texto com dois ids, sem marca nenhuma** (desde 31/12/2026): o site guarda `#% increased Critical Hit
+     Chance` duas vezes no mesmo grupo, e só o segundo id (`stat_2375316951`) é o da arma. Com o primeiro, o global, a
+     busca numa categoria de arma achava **0 anúncios**; com o da arma, 19 mil lanças (medido em 31/12/2026). Na arma o
+     Guia usa agora o da arma; fora dela, o primeiro, como antes (a tabela `UNMARKED`, com o que foi medido). Dos outros
+     textos repetidos da lista, foram medidos `# to Spirit`, `# to all Attributes` e `#% increased Spirit`: o primeiro
+     id é o certo. Os demais (por exemplo `Has # Charm Slot`, `# to maximum Runic Ward`, `Dazes on Hit`) **não foram
+     medidos** e seguem com o primeiro.
 2. **O sentido trocado:** o jogo escreve `15% reduced Attribute Requirements` e o site só tem `#% increased Attribute
    Requirements`, com valor negativo (o "reduced Attribute Requirements" existe em 39 das 43 classes do Craft). A janela
    mostra a linha, o mínimo e o máximo como o item escreve; a busca manda com o sinal trocado: "pelo menos 31% reduced" vai
@@ -405,6 +465,7 @@ site de verdade.**
 | O aperto, a cópia e a leitura | `crates/gde-ui/src/ingame.rs` (`price_check`), `crates/gde-ui/src/app/trade.rs` (`price_key`, `price_tick`) |
 | A tecla ao jogo, a área de transferência, o modificador segurado | `crates/gde-platform/src/linux/keyboard.rs` e `windows/keyboard.rs`, `clipboard.rs`, `linux/mod.rs` e `windows/mod.rs` |
 | Do item à busca: filtros, pseudo-mods, corpo da busca | `crates/gde-core/src/price/mod.rs` (porte de `price-build.ts` e `price-data.service.ts`) |
+| O limite do site para a busca sem login: a nota da busca e o que sai para ela caber | `crates/gde-core/src/price/budget.rs` |
 | A tábua: a base, as utilizações, o id de cada linha e o que sai marcado | `crates/gde-core/src/price/tablet.rs` (os dados, em `assets/data/tablets.json`; os testes com a lista do site, em `crates/gde-core/tests/busca_de_tabua.rs`) |
 | O resultado: linhas, câmbio, poe.ninja, estimativa, quando a janela some | `crates/gde-core/src/price/check.rs` (porte de `price.service.ts`, `price-check.component.ts` e do `priceTick()`) |
 | A prévia do anúncio | `crates/gde-core/src/price/tip.rs` (porte de `price-tip.ts`) |
@@ -474,7 +535,8 @@ saíram para o site de verdade.
 - O texto do item é lido em inglês; o do cliente em português é traduzido antes. Nenhum item copiado de um cliente em
   português foi testado no app em Rust (ver [../LIMITACOES.md](../LIMITACOES.md)).
 - O nome, a base, a categoria, os modificadores e a prévia aparecem em inglês na janela, mesmo com o jogo em português.
-- Sem login e sem ligas privadas.
+- Sem login e sem ligas privadas. Sem login, o site limita quantos filtros uma busca pode ter: o Guia faz a busca
+  caber e avisa quando o jogador marca mais do que cabe (ver "O limite do site para a busca sem login").
 - Sem previsão de preço de raro por terceiros (o poeprices.info não suporta PoE 2 e receberia o texto do item): a
   estimativa é local.
 - O anoint vira filtro, mas o formato da linha `Allocates X` ainda não foi conferido no jogo (desde a 0.5.3).

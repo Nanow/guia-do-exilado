@@ -1,0 +1,31 @@
+Item Class: Spears
+Rarity: Rare
+Rune Edge
+Guardian Spear
+--------
+Physical Damage: 43-86 (augmented)
+Fire Damage: 74-110 (fire)
+Critical Hit Chance: 6.90% (augmented)
+Attacks per Second: 1.55
+--------
+Requires: Level 75, 50 Str, 127 Dex
+--------
+Item Level: 83
+--------
+{ Implicit Modifier }
+Prevent +6(3-7)% of Damage from Deflected Hits
+--------
+Grants Skill: Spear Throw
+--------
+{ Prefix Modifier "Cremating" (Tier: 2) — Damage, Elemental, Fire, Attack }
+Adds 74(62-85) to 110(101-129) Fire Damage
+{ Prefix Modifier "Devastating" (Tier: 1) — Damage, Elemental, Fire, Cold, Lightning }
+93(87-100)% increased Elemental Damage with Attacks
+{ Prefix Modifier "Burnished" (Tier: 8) — Damage, Physical, Attack }
+Adds 5(4-6) to 7(7-11) Physical Damage
+{ Suffix Modifier "of Calamity" (Tier: 3) — Attack, Critical }
+38(37-46)% increased Critical Hit Chance
+{ Suffix Modifier "of the Leopard" (Tier: 3) — Attribute }
++26(25-27) to Dexterity
+{ Suffix Modifier "of the Combatant" (Tier: 3) }
+Causes 56(51-60)% increased Stun Buildup

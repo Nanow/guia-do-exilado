@@ -24,3 +24,8 @@ price.ninjaHint = Pesquisar busca os anúncios no site de trade.
 price.ninjaMissing = O poe.ninja não tem o preço deste item {game:unique}: a busca foi no site de trade.
 price.ninjaFailed = O poe.ninja não respondeu: a busca foi no site de trade.
 price.ninjaCorrupted = O poe.ninja só tem o preço sem corrupção.
+# O limite do site de trade para quem busca sem login (o app não faz login): a janela faz a busca caber e avisa (31/12/2026).
+price.fit = Limite do site para busca sem login: {n} filtro(s) desmarcado(s) para a busca caber.
+price.over = Filtros demais para o site, que limita a busca sem login. Desmarque {n} filtro(s) para pesquisar.
+price.overShort = {n} filtro(s) a mais
+price.tooComplex = O site recusou a busca: filtros demais para quem busca sem login. Desmarque alguns filtros e pesquise de novo.

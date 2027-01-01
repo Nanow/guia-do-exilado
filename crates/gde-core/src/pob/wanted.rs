@@ -18,7 +18,7 @@ use serde::Deserialize;
 
 use crate::config::GameNames;
 use crate::craft;
-use crate::price::{class_of_category, normalize_stat, preferred_qualifiers, PriceData};
+use crate::price::{class_of_category, normalize_stat, Place, PriceData};
 
 use super::trade::TradeListing;
 use super::upgrade::Required;
@@ -589,7 +589,7 @@ pub fn on_site(key: &str, min: f64, category: &str, site: &PriceData) -> Option<
     let class = class_of_category(category).unwrap_or_default();
     // O número do exemplo não importa: o casamento é pelo texto.
     let line = key.replace('#', "30");
-    let explicit = site.match_line(&line, &["explicit"], |key| preferred_qualifiers(class, key));
+    let explicit = site.match_line(&line, &["explicit"], Place::of(class));
     let total = TOTALS
         .iter()
         .find(|(name, _)| *name == key)

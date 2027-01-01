@@ -10,6 +10,7 @@
 pub mod check;
 pub mod tablet;
 pub mod tip;
+pub mod wording;
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -19,6 +20,7 @@ use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
 pub use crate::config::Listing;
+pub use wording::Place;
 
 // ─────────────────────────────── tabelas ───────────────────────────────
 
@@ -664,8 +666,8 @@ pub struct OptionHit {
 /// Os dados do site de trade, indexados para consulta.
 #[derive(Debug, Default)]
 pub struct PriceData {
-    /// Texto normalizado → grupo → modificador.
-    stat_by_key: HashMap<String, HashMap<String, StatHit>>,
+    /// Texto normalizado → grupo → modificadores. Mais de um quando o site repete o texto ([`wording::choose`] escolhe).
+    stat_by_key: HashMap<String, HashMap<String, Vec<StatHit>>>,
     /// Os textos do site com qualificador no fim (` (Local)`, ` (Charm)`, ` (Jewel)`…), pelo texto sem ele: o item
     /// nunca escreve o qualificador. Texto sem qualificador → grupo → modificadores.
     qualified: HashMap<String, HashMap<String, Vec<StatHit>>>,
@@ -693,6 +695,9 @@ static OPCAO_NO_FIM: LazyLock<Regex> = LazyLock::new(|| {
 // - o site deixa alguns números no texto (`retain 40% of Glory`, `within 2m`, `for 60 seconds`);
 // - plural e singular (`0.1 metres` × `# metre`), `an additional` × `2 additional`, `additional` × `added`;
 // - número com melhoria (`+4(3)`), e frase do site com quebra de linha, que o item copia em duas linhas.
+//
+// Da revisão de todos os ids (01/01/2027) vieram mais duas, no módulo [`wording`]: o mesmo texto com mais de um id, e a
+// frase que o jogo escreve de outro jeito (`slower` × `faster`, `Always` × `#% chance to`).
 
 /// Qualificador no fim do texto do site, já normalizado: ` (local)`.
 static QUALIFICADOR: LazyLock<Regex> =
@@ -816,6 +821,8 @@ pub struct LineMatch {
     pub values: Vec<f64>,
     /// O item diz `reduced` e o site `increased` (ou o contrário).
     pub negated: bool,
+    /// O valor não está escrito na linha: é o que a frase quer dizer (`Always Poison on Hit` = 100).
+    pub implied: bool,
 }
 
 impl PriceData {
@@ -838,9 +845,7 @@ impl PriceData {
                     push_unique(dados.qualified.entry(sem.to_string()).or_default(), &grupo.id, &achado);
                 }
                 push_unique(dados.folded.entry(fold(&chave)).or_default(), &grupo.id, &achado);
-                let por_grupo = dados.stat_by_key.entry(chave).or_default();
-                // O primeiro de cada grupo fica: a lista vem do mais específico para o menos.
-                por_grupo.entry(grupo.id.clone()).or_insert(achado);
+                push_unique(dados.stat_by_key.entry(chave).or_default(), &grupo.id, &achado);
                 let Some(opcoes) = &entrada.option else {
                     continue;
                 };
@@ -905,51 +910,78 @@ impl PriceData {
     /// Id do site para um texto normalizado, preferindo os grupos na ordem dada.
     pub fn stat_id(&self, key: &str, kinds: &[&str]) -> Option<&StatHit> {
         let por_grupo = self.stat_by_key.get(key)?;
-        kinds.iter().find_map(|grupo| por_grupo.get(*grupo))
+        kinds.iter().find_map(|grupo| por_grupo.get(*grupo)?.first())
     }
 
-    /// O primeiro grupo (na ordem dada) em que o índice tem **um id só** para a chave.
-    fn unique_in(indice: &HashMap<String, HashMap<String, Vec<StatHit>>>, key: &str, kinds: &[&str]) -> Option<StatHit> {
-        let por_grupo = indice.get(key)?;
-        kinds
-            .iter()
-            .filter_map(|grupo| por_grupo.get(*grupo))
-            .find(|lista| lista.len() == 1)
-            .map(|lista| lista[0].clone())
+    /// O modificador do grupo com este texto; entre dois com o mesmo texto, o do item ([`wording::choose`]).
+    fn exact(&self, key: &str, group: &str, place: &Place) -> Option<StatHit> {
+        wording::choose(self.stat_by_key.get(key)?.get(group)?, key, group, place).cloned()
+    }
+
+    /// O modificador do grupo num índice que junta textos diferentes na mesma chave: só vale quando todos são o mesmo
+    /// texto. Com textos diferentes não dá para saber qual é o do item, e nenhum serve.
+    fn only_text(
+        indice: &HashMap<String, HashMap<String, Vec<StatHit>>>,
+        key: &str,
+        group: &str,
+        place: &Place,
+    ) -> Option<StatHit> {
+        let lista = indice.get(key)?.get(group)?;
+        let texto = normalize_trade(&lista.first()?.text);
+        if !lista.iter().all(|hit| normalize_trade(&hit.text) == texto) {
+            return None;
+        }
+        wording::choose(lista, &texto, group, place).cloned()
     }
 
     /// Acha o modificador do site para uma linha do item (o texto como o jogo copia, em inglês).
     ///
-    /// `kinds` são os grupos do site, na ordem de preferência; `prefer`, os qualificadores que o site usa para este
-    /// tipo de item ([`preferred_qualifiers`] — o `(Local)` da armadura e da arma, por exemplo), que vêm antes do texto
-    /// sem qualificador. Tentativas, da mais fiel para a menos: o texto exato; o sentido trocado (`reduced` ↔
-    /// `increased`); os números que o site escreve no texto; qualquer qualificador, se der um id só; e o texto
-    /// "dobrado" ([`fold`]), se der um id só.
-    pub fn match_line(&self, text: &str, kinds: &[&str], prefer: impl Fn(&str) -> &'static [&'static str]) -> Option<LineMatch> {
+    /// `kinds` são os grupos do site, na ordem de preferência; `place`, o item, que decide o qualificador
+    /// ([`preferred_qualifiers`] — o `(Local)` da armadura e da arma, por exemplo) e, no texto que o site repete, o id.
+    /// Um grupo só passa a vez ao seguinte depois de todas as tentativas: a linha profanada que o site guarda como `…
+    /// (Jewel)` é do grupo dos profanados, e não a do mesmo texto nos explícitos.
+    pub fn match_line(&self, text: &str, kinds: &[&str], place: Place) -> Option<LineMatch> {
         let tentativas = attempts(text);
+        kinds.iter().find_map(|grupo| self.match_in(&tentativas, grupo, &place))
+    }
+
+    /// A procura num grupo do site, da tentativa mais fiel para a menos: o texto exato; o sentido trocado (`reduced` ↔
+    /// `increased`); os números que o site escreve no texto; qualquer qualificador, se der um texto só; o texto
+    /// "dobrado" ([`fold`]), se der um texto só; e a outra frase do jogo para o mesmo modificador ([`wording::of_game`]).
+    fn match_in(&self, tentativas: &[Attempt], group: &str, place: &Place) -> Option<LineMatch> {
         let achou = |tentativa: &Attempt, hit: StatHit| LineMatch {
             hit,
             values: tentativa.values.clone(),
             negated: tentativa.negated,
+            implied: false,
         };
-        for tentativa in &tentativas {
-            for qualificador in prefer(&tentativa.key) {
-                if let Some(hit) = self.stat_id(&format!("{} ({qualificador})", tentativa.key), kinds) {
-                    return Some(achou(tentativa, hit.clone()));
+        for tentativa in tentativas {
+            if let Some(hit) = wording::instead(&tentativa.key, group, place).and_then(|key| self.exact(key, group, place)) {
+                return Some(achou(tentativa, hit));
+            }
+            for qualificador in place.qualifiers(&tentativa.key) {
+                if let Some(hit) = self.exact(&format!("{} ({qualificador})", tentativa.key), group, place) {
+                    return Some(achou(tentativa, hit));
                 }
             }
-            if let Some(hit) = self.stat_id(&tentativa.key, kinds) {
-                return Some(achou(tentativa, hit.clone()));
-            }
-        }
-        for tentativa in &tentativas {
-            if let Some(hit) = Self::unique_in(&self.qualified, &tentativa.key, kinds) {
+            if let Some(hit) = self.exact(&tentativa.key, group, place) {
                 return Some(achou(tentativa, hit));
             }
         }
-        tentativas
-            .iter()
-            .find_map(|tentativa| Self::unique_in(&self.folded, &fold(&tentativa.key), kinds).map(|hit| achou(tentativa, hit)))
+        for tentativa in tentativas {
+            if let Some(hit) = Self::only_text(&self.qualified, &tentativa.key, group, place) {
+                return Some(achou(tentativa, hit));
+            }
+        }
+        for tentativa in tentativas {
+            if let Some(hit) = Self::only_text(&self.folded, &fold(&tentativa.key), group, place) {
+                return Some(achou(tentativa, hit));
+            }
+        }
+        tentativas.iter().find_map(|tentativa| {
+            let mut frases = wording::of_game(&tentativa.key).iter().cloned().chain(wording::with_name(&tentativa.key));
+            frases.find_map(|frase| Some(frase.to_match(self.exact(&frase.site, group, place)?, tentativa)))
+        })
     }
 
     /// Modificador com opção (`Allocates Nome`): devolve o id e a opção escolhida.
@@ -1081,6 +1113,9 @@ fn types_for(modificador: &ItemMod, item_class: &str) -> Vec<&'static str> {
     }
     tipos
 }
+
+/// De quantas linhas do item é a maior frase do site com quebra de linha (as `Wind Skills which can be boosted…`).
+const MAX_JOINED_LINES: usize = 4;
 
 /// O valor que vai para o filtro. `Adds # to #` usa a média dos dois, como o Exiled Exchange 2.
 fn value_of(values: &[f64]) -> Option<f64> {
@@ -1835,9 +1870,14 @@ pub fn build_plan(item: &ParsedItem, data: &PriceData, range: f64) -> PricePlan 
     let mut stats: Vec<StatFilter> = Vec::new();
     let mut unmatched: Vec<String> = Vec::new();
     let mods: &[ItemMod] = if item.unidentified { &[] } else { &item.mods };
-    let prefer = |key: &str| preferred_qualifiers(&item.item_class, key);
+    let place = Place { item_class: &item.item_class, unique: if e_unico { &item.name } else { "" } };
     for (posicao, modificador) in mods.iter().enumerate() {
-        let tipos = types_for(modificador, &item.item_class);
+        let mut tipos = types_for(modificador, &item.item_class);
+        // A habilidade que o item concede (`Grants Skill: Level 18 Chaos Bolt`) tem grupo próprio no site. O jogo a
+        // copia sem cabeçalho, como se fosse um explícito.
+        if modificador.lines.first().is_some_and(|linha| line_text(linha).starts_with("Grants Skill: ")) {
+            tipos.push("skill");
+        }
         let mut linha = 0;
         while linha < modificador.lines.len() {
             let mut parts = modificador.lines[linha].clone();
@@ -1863,31 +1903,44 @@ pub fn build_plan(item: &ParsedItem, data: &PriceData, range: f64) -> PricePlan 
                 });
                 continue;
             }
+            // Frase do site com quebra de linha (`Adds Ritual Altars to a Map` + `# uses remaining`): o item a copia em
+            // mais de uma linha, e só as linhas juntas acham.
+            let juntas = || {
+                let cabem = (modificador.lines.len() - linha + 1).min(MAX_JOINED_LINES);
+                (2..=cabem).rev().find_map(|quantas| {
+                    let linhas = &modificador.lines[linha - 1..linha - 1 + quantas];
+                    let junto = linhas.iter().map(|linha| line_text(linha)).collect::<Vec<_>>().join("\n");
+                    let achado = data.match_line(&junto, &tipos, place)?;
+                    Some((achado, junto, linhas.concat(), quantas))
+                })
+            };
+            // Fora da tábua, as linhas juntas vêm antes: sozinha, a primeira de `#% increased Rarity of Items found` +
+            // `Your other Modifiers to Rarity … do not apply` acharia o modificador comum, que o item não tem.
+            let mut frase = if e_tablet { None } else { juntas() };
             // A tábua tem tabela própria: a lista do site escreve várias linhas dela só no singular, e a que ela
             // acha pode ser de outro tipo de tábua.
-            let mut achado = if e_tablet {
+            let mut achado = if frase.is_some() {
+                None
+            } else if e_tablet {
                 let base = plan.base_type.as_deref().unwrap_or_default();
                 tablet::match_line(&text, base, modificador.kind == ModKind::Prefix).or_else(|| {
-                    let mut do_site = data.match_line(&text, &tipos, prefer)?;
+                    let mut do_site = data.match_line(&text, &tipos, place)?;
                     if let Some(certo) = tablet::id_for_base(&do_site.hit.id, base) {
                         do_site.hit.id = certo.to_string();
                     }
                     Some(do_site)
                 })
             } else {
-                data.match_line(&text, &tipos, prefer)
+                data.match_line(&text, &tipos, place)
             };
-            // Frase do site com quebra de linha (`Adds Ritual Altars to a Map` + `# uses remaining`): o item a copia em
-            // duas linhas, e só as duas juntas acham.
-            if achado.is_none() && linha < modificador.lines.len() {
-                let seguinte = &modificador.lines[linha];
-                let junto = format!("{text}\n{}", line_text(seguinte));
-                if let Some(duas) = data.match_line(&junto, &tipos, prefer) {
-                    achado = Some(duas);
-                    text = junto;
-                    parts.extend(seguinte.iter().cloned());
-                    linha += 1;
-                }
+            if achado.is_none() && frase.is_none() && e_tablet {
+                frase = juntas();
+            }
+            if let Some((da_frase, junto, pedacos, quantas)) = frase {
+                achado = Some(da_frase);
+                text = junto;
+                parts = pedacos;
+                linha += quantas - 1;
             }
             let Some(achado) = achado else {
                 // O implícito da tábua que o site não reconhece não faz falta: a base já diz o que ele diz.
@@ -1903,6 +1956,8 @@ pub fn build_plan(item: &ParsedItem, data: &PriceData, range: f64) -> PricePlan 
                 Some(_) if e_tablet && achado.hit.kind == "implicit" => (None, None),
                 // A tábua vai no valor do item, sem folga para baixo (como no Exiled Exchange 2).
                 Some(valor) if e_tablet => (Some(valor), None),
+                // O valor que a frase quer dizer (`Always` = 100) não é rolagem: não tem folga.
+                Some(valor) if achado.implied => (Some(valor), None),
                 Some(valor) => {
                     let (min, max) = with_range(valor, range, bounds(&parts));
                     (Some(min), max)
@@ -3132,7 +3187,7 @@ Item Level: 80
 
     /// O id achado para a linha num item da classe dada.
     fn achar(classe: &str, linha: &str) -> Option<LineMatch> {
-        site().match_line(linha, EXPLICITO, |key| preferred_qualifiers(classe, key))
+        site().match_line(linha, EXPLICITO, Place::of(classe))
     }
 
     fn id(classe: &str, linha: &str) -> String {
@@ -3155,9 +3210,7 @@ Item Level: 80
         assert_eq!(id("Quivers", "5% increased Attack Speed"), "explicit.stat_681332047");
         assert_eq!(id("Rings", "+16 to Accuracy Rating"), "explicit.stat_803737631");
         // A melhoria de qualidade da arma também é local.
-        let melhoria = site().match_line("7% increased Attack Speed", &["enchant", "explicit"], |key| {
-            preferred_qualifiers("Quarterstaves", key)
-        });
+        let melhoria = site().match_line("7% increased Attack Speed", &["enchant", "explicit"], Place::of("Quarterstaves"));
         assert_eq!(melhoria.map(|m| m.hit.id).as_deref(), Some("enchant.stat_210067635"));
     }
 

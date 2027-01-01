@@ -676,7 +676,9 @@ fn translate_mod_line(line: &str, dicts: &PtDicts) -> String {
     // O que a lista do site não tem vem da frase oficial do PoE2DB: o site só escreve `aumentado` (com valor negativo),
     // e o jogo escreve `Requisitos de atributo reduzidos em 15%`.
     let do_jogo = game_mod_cands().get(&stat_key(corpo)).into_iter().flatten();
-    for candidato in do_site.chain(do_jogo) {
+    // E a frase que o site guarda de outro jeito (`Lacaios revivem #% mais devagar`) vem dos textos do próprio jogo.
+    let de_outro_jeito = game_phrase_cands().get(&stat_key(corpo)).into_iter().flatten();
+    for candidato in do_site.chain(do_jogo).chain(de_outro_jeito) {
         if let Some(pronto) = fill_en(candidato, corpo) {
             return format!("{pronto}{sem_escala}{marca}");
         }
@@ -684,12 +686,40 @@ fn translate_mod_line(line: &str, dicts: &PtDicts) -> String {
     line.to_string()
 }
 
+static SENTIDO_CONTRARIO: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)-#|\b(?:less|reduced|fewer|slower|shorter|lose)\b").expect("padrão fixo")
+});
+
+/// De quantas linhas é a maior frase que o jogo quebra.
+const MAX_LINHAS_JUNTAS: usize = 4;
+
+/// Um modificador de várias linhas, quando as linhas juntas são uma frase conhecida: o texto em inglês e quantas linhas
+/// ele ocupa. Os dois idiomas quebram a frase em lugares diferentes (o número de `Effect of Jewel Socket Passive Skills`
+/// fica na primeira linha em inglês e na segunda em português), e linha por linha o número se perderia.
+fn translate_joined(linhas: &[&str], dicts: &PtDicts) -> Option<(String, usize)> {
+    let seguidas = linhas.iter().take(MAX_LINHAS_JUNTAS).take_while(|linha| {
+        let linha = linha.trim();
+        !linha.is_empty() && !linha.starts_with('{') && !SEPARADOR.is_match(linha)
+    });
+    (2..=seguidas.count()).rev().find_map(|quantas| {
+        let junto = linhas[..quantas].iter().map(|linha| linha.trim()).collect::<Vec<_>>().join("\n");
+        let junto: String = junto.chars().filter(|c| *c != INVISIVEL).collect();
+        let chave = stat_key(&junto);
+        let do_site = dicts.stat_pt_to_en.get(&chave).into_iter().flatten();
+        let do_jogo = game_phrase_cands().get(&chave).into_iter().flatten();
+        do_site.chain(do_jogo).find_map(|candidato| fill_en(candidato, &junto)).map(|texto| (texto, quantas))
+    })
+}
+
 /// O texto em inglês do candidato com os números da linha em português; `None` quando a linha não é dele.
 fn fill_en(candidato: &StatCand, corpo: &str) -> Option<String> {
     let achado = candidato.regex().captures(corpo.trim())?;
     // Texto em português com `-#` (sentido invertido: "-7% de dano" = "7% less Damage"): o
     // número entra sem o sinal.
-    let invertido = candidato.pt.contains("-#");
+    //
+    // Só quando o inglês diz o contrário com palavra: num modificador o site escreve `-#%` no português e `increased` no
+    // inglês (`Spirit Reservation Efficiency`), e ali o sinal do item tem de ficar.
+    let invertido = candidato.pt.contains("-#") && SENTIDO_CONTRARIO.is_match(&candidato.en);
     let mut pronto = String::new();
     let mut fim_anterior = 0;
     // Cada `#` do texto em inglês recebe o grupo correspondente da expressão em português.
@@ -698,6 +728,8 @@ fn fill_en(candidato: &StatCand, corpo: &str) -> Option<String> {
         let numero = achado.get(posicao + 1).map(|g| g.as_str());
         match numero {
             None => pronto.push('#'),
+            // `+12% de vida máxima` não é o `12% less maximum Life` deste candidato: é o contrário dele.
+            Some(numero) if invertido && numero.starts_with('+') => return None,
             Some(numero) if invertido => pronto.push_str(numero.strip_prefix('-').unwrap_or(numero)),
             Some(numero) => pronto.push_str(numero),
         }
@@ -714,6 +746,26 @@ fn game_mod_cands() -> &'static StatMap {
         let mut out = StatMap::new();
         for linha in crate::regex_tools::game_mods() {
             out.entry(stat_key(linha.pt)).or_default().push(StatCand::new(linha.pt.to_string(), linha.en.to_string()));
+        }
+        out
+    })
+}
+
+/// As frases do jogo que a lista do site escreve de outro jeito (`assets/data/textos-do-trade.tsv`), pelo texto em
+/// português. A de várias linhas entra também linha por linha, como no [`build_stat_map`]: o item traz uma de cada vez.
+fn game_phrase_cands() -> &'static StatMap {
+    static CANDS: OnceLock<StatMap> = OnceLock::new();
+    CANDS.get_or_init(|| {
+        let mut out = StatMap::new();
+        let mut add = |pt: &str, en: &str| {
+            out.entry(stat_key(pt)).or_default().push(StatCand::new(pt.to_string(), en.to_string()));
+        };
+        for (pt, en) in crate::price::wording::game_phrases() {
+            let (linhas_pt, linhas_en): (Vec<&str>, Vec<&str>) = (pt.split('\n').collect(), en.split('\n').collect());
+            add(&pt, &en);
+            if linhas_pt.len() > 1 && linhas_pt.len() == linhas_en.len() {
+                linhas_pt.iter().zip(&linhas_en).for_each(|(pt, en)| add(pt, en));
+            }
         }
         out
     })
@@ -791,7 +843,14 @@ pub fn translate_item_text(raw: &str, dicts: &PtDicts) -> String {
     let mut secao = 0u32;
     let mut magico = false;
 
-    for linha_bruta in sem_cr.split('\n') {
+    let linhas: Vec<&str> = sem_cr.split('\n').collect();
+    // Linhas que já saíram junto com a de antes.
+    let mut ja_foram = 0;
+    for (n, linha_bruta) in linhas.iter().copied().enumerate() {
+        if ja_foram > 0 {
+            ja_foram -= 1;
+            continue;
+        }
         let linha = linha_bruta.trim();
         if SEPARADOR.is_match(linha) {
             secao += 1;
@@ -872,6 +931,11 @@ pub fn translate_item_text(raw: &str, dicts: &PtDicts) -> String {
         if let Some(achado) = UTILIZACOES.captures(linha) {
             let quantas = &achado[1];
             out.push(format!("{quantas} {} remaining", if quantas == "1" { "use" } else { "uses" }));
+            continue;
+        }
+        if let Some((texto, quantas)) = translate_joined(&linhas[n..], dicts) {
+            out.push(texto);
+            ja_foram = quantas - 1;
             continue;
         }
         out.push(translate_mod_line(linha, dicts));
@@ -1152,6 +1216,59 @@ Item Rompido";
 
     /// Texto em português com `-#` e em inglês com `less`: o número entra sem o sinal, senão viraria
     /// "menos menos".
+    /// Um anel com uma linha de modificador, no português do jogo, e as linhas dela em inglês.
+    fn linhas_em_ingles(linhas: &str, pares: &[(&str, &str)]) -> String {
+        let lado = |pega: fn(&(&str, &str)) -> String| {
+            let entries = pares.iter().enumerate().map(|(n, par)| StatEntry { id: format!("explicit.stat_{n}"), text: pega(par) });
+            vec![StatGroup { entries: entries.collect() }]
+        };
+        let mapa = build_stat_map(&lado(|par| par.0.into()), &lado(|par| par.1.into()));
+        let dicts = PtDicts { stat_pt_to_en: mapa, ..PtDicts::default() };
+        let item = format!("Classe do Item: Anéis\nRaridade: Raro\nA\nB\n--------\nNível do Item: 80\n--------\n{linhas}");
+        let traduzido = translate_item_text(&item, &dicts);
+        traduzido.rsplit_once("--------\n").expect("tem a seção dos modificadores").1.to_string()
+    }
+
+    #[test]
+    fn o_sinal_do_item_decide_o_sentido() {
+        // O site só tem o `less`; com `+` o item diz o contrário dele, e a frase vem dos textos do jogo.
+        let vida = [("-#% de vida máxima", "#% less maximum Life")];
+        assert_eq!(linhas_em_ingles("-12% de vida máxima", &vida), "12% less maximum Life");
+        assert_eq!(linhas_em_ingles("\u{3164}+12% de vida máxima", &vida), "+12% more maximum Life");
+        // Aqui o `-#` é só do português: o inglês do site é `increased`, e o valor fica negativo.
+        let reserva = [(
+            "-#% de eficiência na reserva de espírito das habilidades",
+            "#% increased Spirit Reservation Efficiency of Skills",
+        )];
+        assert_eq!(
+            linhas_em_ingles("-12% de eficiência na reserva de espírito das habilidades", &reserva),
+            "-12% increased Spirit Reservation Efficiency of Skills"
+        );
+    }
+
+    #[test]
+    fn a_frase_que_o_site_nao_tem_vem_dos_textos_do_jogo() {
+        assert_eq!(linhas_em_ingles("Lacaios revivem 10% mais devagar", &[]), "Minions Revive 10% slower");
+        // O site só a tem com o `(Frasco)` ou o `(Talismã)` no fim.
+        assert_eq!(linhas_em_ingles("Duração aumentada em 21%", &[]), "21% increased Duration");
+    }
+
+    #[test]
+    fn a_frase_de_varias_linhas_vai_inteira() {
+        // O número está em linhas diferentes nos dois idiomas.
+        let joia = [(
+            "Efeito das habilidades passivas dos encaixes de joia\ncontendo joias raras corrompidas aumentado em #%",
+            "#% increased Effect of Jewel Socket Passive Skills\ncontaining Corrupted Rare Jewels",
+        ), ("# de Força", "# to Strength")];
+        assert_eq!(
+            linhas_em_ingles(
+                "Efeito das habilidades passivas dos encaixes de joia\ncontendo joias raras corrompidas aumentado em 30%\n+5 de Força",
+                &joia
+            ),
+            "30% increased Effect of Jewel Socket Passive Skills\ncontaining Corrupted Rare Jewels\n+5 to Strength"
+        );
+    }
+
     #[test]
     fn sentido_invertido_perde_o_sinal() {
         let dicts = dicts();

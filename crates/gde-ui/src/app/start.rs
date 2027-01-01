@@ -93,7 +93,7 @@ pub(super) fn window_event(event: iced::Event, status: iced::event::Status, id: 
         {
             Some(Message::Find)
         }
-        // O Ctrl+V do Planejador do Craft, quando nenhum campo usou a tecla (num campo, o Ctrl+V cola no campo).
+        // O Ctrl+V do Craft (a Bancada e o Planejador), quando nenhum campo usou a tecla (num campo, o Ctrl+V cola no campo).
         iced::Event::Keyboard(Key::KeyPressed { key: Pressed::Character(letter), modifiers, .. })
             if status == iced::event::Status::Ignored && modifiers.command() && letter.eq_ignore_ascii_case("v") =>
         {

@@ -77,8 +77,8 @@ craftofexile.com.
 ### On your computer
 
 The app reads the game's `Client.txt` log, which window is in the foreground, and the clipboard — only right after you copy
-something with the game in the foreground, or when you click **Paste** (or press Ctrl+V) in the Craft tab's Planner or
-in the My build tab, with
+something with the game in the foreground, or when you click **Paste** (or press Ctrl+V) in the Craft tab (Bench or
+Planner) or in the My build tab, with
 the Guia window in the foreground: one read per click or key. In the optional keyboard-reading mode (evdev), it filters keys on the spot,
 reacts only to the shortcuts you configured, only with the game in the foreground, and never writes any key anywhere. It
 does not read game memory, inject code or capture the screen. See [SEGURANCA.md](SEGURANCA.md).
@@ -176,8 +176,8 @@ no endereço (é assim que o site importa o item), então clicar nele envia esse
 ### No seu computador
 
 O app lê o log do jogo (`Client.txt`), qual janela está na frente e a área de transferência — só logo depois de você copiar
-algo com o jogo na frente, ou quando você clica em **Colar** (ou aperta Ctrl+V) no Planejador da aba Craft ou na
-aba Minha build, com a janela
+algo com o jogo na frente, ou quando você clica em **Colar** (ou aperta Ctrl+V) na aba Craft (Bancada ou
+Planejador) ou na aba Minha build, com a janela
 do Guia na frente: uma leitura por clique ou tecla. No modo opcional de leitura do teclado (evdev), ele filtra as teclas na hora, reage só aos
 atalhos configurados, só com o jogo na frente, e nunca grava tecla nenhuma. Não lê a memória do jogo, não injeta código e
 não captura a tela. Ver [SEGURANCA.md](SEGURANCA.md).

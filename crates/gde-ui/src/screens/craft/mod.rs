@@ -41,6 +41,7 @@ use iced::{Background, Border, Color, Element, Length, Padding};
 use gde_core::craft::{self, CraftClassInfo, CraftRow, Material, ModLang, Omen};
 use gde_core::craft::bench::{self as craft_bench, Bench, MatTab, Rng, SideFilter, DEFAULT_ILVL, DEFAULT_SLUG};
 use gde_core::craft::odds::{self as craft_odds, Odds, Sample};
+use gde_core::craft::paste::{self as craft_paste, PasteError};
 use gde_core::craft::{CraftClassData, CraftItem, PoolGroup};
 use gde_core::craft::prices::CraftPrices;
 use gde_core::config::GameNames;
@@ -216,7 +217,7 @@ pub enum Key {
     Escape,
     /// Ctrl+Z: desfaz o último passo (na Bancada).
     Undo,
-    /// Ctrl+V: cola o item no Planejador (uma leitura da área de transferência por tecla).
+    /// Ctrl+V: cola o item na subaba aberta (uma leitura da área de transferência por tecla).
     Paste,
 }
 
@@ -261,6 +262,10 @@ pub enum Message {
     AddMod(String),
     Origin(Origin),
     Copy,
+    /// O Colar da Bancada: pede à raiz a área de transferência.
+    Paste,
+    /// O texto que a área de transferência devolveu, para a subaba que pediu.
+    Pasted(Sub, Option<String>),
     /// Marca (ou desmarca) um tipo de modificador como alvo, pela chave de `craft::mod_type`.
     Target(String),
     ClearTargets,
@@ -303,21 +308,15 @@ impl OddsJob {
     }
 }
 
-impl Message {
-    /// O texto que a área de transferência devolveu para o Planejador.
-    pub fn pasted(text: Option<String>) -> Self {
-        Self::Plan(planner::Message::Pasted(text))
-    }
-}
-
 /// O que a tela não resolve sozinha.
 #[derive(Debug)]
 pub enum Action {
     None,
     /// Pôr este texto na área de transferência (o item no formato do jogo).
     Copy(String),
-    /// Ler a área de transferência uma vez (o Colar ou o Ctrl+V do Planejador) e devolver em [`Message::pasted`].
-    Paste,
+    /// Ler a área de transferência uma vez (o Colar ou o Ctrl+V de uma subaba) e devolver em [`Message::Pasted`], com a
+    /// subaba que pediu.
+    Paste(Sub),
     /// Rodar uma conta do Planejador fora da interface: [`planner::Job::run`] devolve a mensagem.
     Work(planner::Job),
 }
@@ -639,7 +638,7 @@ impl State {
             Message::Plan(message) => {
                 let action = match self.planner.update(message, view, self.prices.as_ref()) {
                     planner::Act::None => Action::None,
-                    planner::Act::Paste => Action::Paste,
+                    planner::Act::Paste => Action::Paste(Sub::Planner),
                     planner::Act::Work(job) => Action::Work(job),
                     planner::Act::Bench(bench, targets) => {
                         self.open_bench(*bench, targets);
@@ -650,6 +649,7 @@ impl State {
                 self.refresh_pool();
                 return action;
             }
+            Message::Pasted(Sub::Planner, text) => return self.update(Message::Plan(planner::Message::Pasted(text)), view, now),
             Message::Sampled(key, sample) => {
                 self.sampled(key, sample);
                 return Action::None;
@@ -673,7 +673,7 @@ impl State {
 
     /// "Abrir na bancada" do Planejador: o craft de exemplo vai para a bancada, com o histórico, e os alvos da conta
     /// viram os alvos das Chances.
-    fn open_bench(&mut self, bench: Bench, targets: Vec<String>) {
+    fn open_bench(&mut self, bench: Bench, targets: impl IntoIterator<Item = String>) {
         self.slug = bench.data.slug.clone();
         self.ilvl_text = bench.ilvl.to_string();
         if !bench.materials.tabs().contains(&self.tab) {
@@ -685,16 +685,49 @@ impl State {
         self.sub = Sub::Bench;
     }
 
-    /// Esc e Ctrl+Z na Bancada, como o `@HostListener('window:keydown')` do app em Electron; Ctrl+V no Planejador.
+    /// O item colado do jogo vira o ponto de partida da bancada, no lugar do que estava nela; o texto que não serve só dá
+    /// o aviso, e a bancada fica como está. Na mesma classe os alvos continuam (é o mesmo craft, colado de novo depois de
+    /// um passo no jogo).
+    fn paste(&mut self, text: Option<String>, dict: Dictionary, view: GameView<'_>, now: Instant) {
+        let Some(text) = text.filter(|text| !text.trim().is_empty()) else {
+            self.say(dict.t("plan.paste.empty"), false, now);
+            return;
+        };
+        let pasted = match craft_paste::read(&text, &view.data.names_reverse) {
+            Ok(pasted) => pasted,
+            Err(err) => {
+                let class = if let PasteError::NoCraftData(class) = &err { class.as_str() } else { "" };
+                self.say(dict.tp(err.key(), &[("class", class)]), false, now);
+                return;
+            }
+        };
+        let mut said = vec![dict.t("craft.pasted")];
+        if pasted.mirrored {
+            said.push(dict.t("craft.pasted.mirrored"));
+        } else if pasted.item.corrupted {
+            said.push(dict.t("craft.pasted.corrupted"));
+        }
+        if !pasted.unknown.is_empty() {
+            said.push(dict.tp("craft.pasted.unknown", &[("n", &pasted.unknown.len().to_string())]));
+        }
+        if !pasted.advanced && !pasted.item.mods.is_empty() {
+            said.push(dict.t("craft.pasted.basic"));
+        }
+        let targets = if pasted.item.slug == self.slug { std::mem::take(&mut self.targets) } else { HashSet::new() };
+        self.open_bench(Bench::from_pasted(pasted), targets);
+        self.say(said.join(" · "), true, now);
+    }
+
+    /// Esc e Ctrl+Z na Bancada, como o `@HostListener('window:keydown')` do app em Electron; Ctrl+V nas duas subabas.
     pub fn key(&mut self, key: Key, view: GameView<'_>, now: Instant) -> Action {
         if self.sub == Sub::Planner {
-            return if key == Key::Paste { Action::Paste } else { Action::None };
+            return if key == Key::Paste { Action::Paste(Sub::Planner) } else { Action::None };
         }
         let messages: &[Message] = match key {
             // Abrir a revelação já solta o material: fechar e soltar juntos é o mesmo que o app em Electron fazia.
             Key::Escape => &[Message::CloseReveal, Message::Cancel],
             Key::Undo => &[Message::Undo],
-            Key::Paste => &[],
+            Key::Paste => return Action::Paste(Sub::Bench),
         };
         for message in messages {
             let _ = self.update(message.clone(), view, now);
@@ -952,6 +985,8 @@ impl State {
                     return Action::Copy(bench.copy_text());
                 }
             }
+            Message::Paste => return Action::Paste(Sub::Bench),
+            Message::Pasted(_, text) => self.paste(text, dict, view, now),
             Message::Target(fam) => {
                 if !self.targets.remove(&fam) {
                     self.targets.insert(fam);
@@ -1637,6 +1672,13 @@ mod testes {
         assert!(tag_chips(Theme::default(), &CraftRow::default(), ModLang::Pt).is_none());
     }
 
+    /// Um arco copiado com o Ctrl+Alt+C, com um fraturado e uma linha inventada, que o leitor não reconhece.
+    const COLADO: &str = "Item Class: Bows\nRarity: Rare\nDoom Song\nHeavy Bow\n--------\nSockets: S \n--------\n\
+        Item Level: 82\n--------\n{ Prefix Modifier \"Merciless\" (Tier: 1) — Damage, Physical, Attack }\n\
+        172(170-179)% increased Physical Damage\n\
+        { Fractured Suffix Modifier \"of the Mongoose\" (Tier: 8) — Attribute }\n+7(5-8) to Dexterity\n\
+        { Suffix Modifier \"of Nothing\" (Tier: 1) }\n+3 to Something Strange";
+
     fn dados() -> &'static GameData {
         static DATA: OnceLock<GameData> = OnceLock::new();
         DATA.get_or_init(|| GameData::load().unwrap())
@@ -2175,17 +2217,18 @@ mod testes {
         let texto = bancada(&state).copy_text();
         let passos = state.steps();
 
-        // Na Bancada, o Ctrl+V não faz nada; no Planejador, pede a leitura (e o Ctrl+Z não mexe na bancada escondida).
-        assert!(matches!(state.key(Key::Paste, view, Instant::now()), Action::None));
+        // O Ctrl+V pede a leitura para a subaba aberta; no Planejador, o Ctrl+Z não mexe na bancada escondida.
+        assert!(matches!(state.key(Key::Paste, view, Instant::now()), Action::Paste(Sub::Bench)));
         manda(&mut state, Message::Sub(Sub::Planner));
         assert_eq!(state.sub(), Sub::Planner);
-        assert!(matches!(state.key(Key::Paste, view, Instant::now()), Action::Paste));
+        assert!(matches!(state.key(Key::Paste, view, Instant::now()), Action::Paste(Sub::Planner)));
         assert!(matches!(state.key(Key::Undo, view, Instant::now()), Action::None));
         assert_eq!(state.steps(), passos);
-        assert!(matches!(manda(&mut state, Message::Plan(planner::Message::Paste)), Action::Paste));
+        assert!(matches!(manda(&mut state, Message::Plan(planner::Message::Paste)), Action::Paste(Sub::Planner)));
 
         // O item colado, um alvo que ele tem e um que falta, e a primeira conta.
-        manda(&mut state, Message::pasted(Some(texto)));
+        manda(&mut state, Message::Pasted(Sub::Planner, Some(texto)));
+        assert_eq!(state.steps(), passos, "o que se cola no Planejador não mexe na bancada");
         manda(&mut state, Message::Plan(planner::Message::ToggleMod(0)));
         let kind = {
             let item = &bancada(&state).item;
@@ -2225,6 +2268,93 @@ mod testes {
         manda(&mut state, conta_curta(job));
         assert_eq!(state.sub(), Sub::Bench);
         assert_eq!(state.targets.len(), 2, "os alvos da conta viram os alvos das Chances");
+    }
+
+    /// O Colar da Bancada: o item do jogo toma o lugar do que estava nela, com a classe, a base e o nível dele na faixa
+    /// de cima; a moeda funciona em cima dele, e o Reiniciar volta a ele.
+    #[test]
+    fn o_colar_da_bancada_poe_o_item_do_jogo() {
+        let mut state = State { rng: Rng::new(1), ..State::default() };
+        manda(&mut state, Message::Pick("alchemy".into()));
+        manda(&mut state, Message::Apply);
+        manda(&mut state, Message::Target("Dexterity".into()));
+        assert!(matches!(manda(&mut state, Message::Paste), Action::Paste(Sub::Bench)), "o botão pede a leitura");
+
+        manda(&mut state, Message::Pasted(Sub::Bench, Some(COLADO.into())));
+        assert_eq!((state.slug.as_str(), state.ilvl_text.as_str()), ("Bows", "82"));
+        assert_eq!(bancada(&state).base, "Heavy Bow");
+        assert_eq!(bancada(&state).item.mods.len(), 3);
+        assert_eq!(state.steps(), 0, "o histórico do item de antes saiu");
+        assert!(state.targets.contains("Dexterity"), "na mesma classe, os alvos continuam");
+        let toast = state.toast.clone().expect("diz o que entrou");
+        assert!(toast.ok && toast.text.contains("Linhas não reconhecidas: 1"), "{}", toast.text);
+        assert!(!toast.text.contains("Ctrl+Alt+C"), "o texto avançado já traz os tiers: {}", toast.text);
+
+        let colado = bancada(&state).item.clone();
+        manda(&mut state, Message::Pick("annul".into()));
+        manda(&mut state, Message::Apply);
+        assert_eq!(bancada(&state).item.mods.len(), 2, "{:?}", state.toast);
+        manda(&mut state, Message::Reset);
+        assert_eq!(bancada(&state).item, colado);
+
+        // Outra classe: os alvos do arco saem. O texto básico com modificador lembra do Ctrl+Alt+C.
+        let anel = "Item Class: Rings\nRarity: Magic\nRuby Ring of the Mongoose\n--------\nItem Level: 60\n--------\n+7 to Dexterity";
+        manda(&mut state, Message::Pasted(Sub::Bench, Some(anel.into())));
+        assert_eq!((state.slug.as_str(), state.ilvl_text.as_str()), ("Rings", "60"));
+        assert!(state.targets.is_empty());
+        assert!(state.toast.as_ref().is_some_and(|t| t.ok && t.text.contains("Ctrl+Alt+C")), "{:?}", state.toast);
+        // O aviso da faixa corta em 120 letras: o pior caso cabe nos dois idiomas.
+        for lang in [UiLang::PtBr, UiLang::En] {
+            let dict = Dictionary::new(lang);
+            let pior = [
+                dict.t("craft.pasted"),
+                dict.t("craft.pasted.corrupted"),
+                dict.tp("craft.pasted.unknown", &[("n", "6")]),
+            ];
+            assert!(pior.join(" · ").chars().count() <= 120, "{pior:?}");
+        }
+    }
+
+    /// O que não serve só dá o aviso: a bancada, o histórico e o material na mão ficam como estavam.
+    #[test]
+    fn o_colar_da_bancada_recusa_sem_mexer_em_nada() {
+        let mut state = State::default();
+        manda(&mut state, Message::Pick("alchemy".into()));
+        manda(&mut state, Message::Apply);
+        manda(&mut state, Message::Pick("exalt".into()));
+        let antes = bancada(&state).clone();
+        let unico = "Item Class: Bows\nRarity: Unique\nDeath's Harp\nHeavy Bow\n--------\nItem Level: 82";
+        let garra = "Item Class: Claws\nRarity: Rare\nX\nY Claw\n--------\nItem Level: 82";
+        for (texto, aviso) in [
+            (None, "vazia"),
+            (Some("  \n"), "vazia"),
+            (Some("qualquer coisa"), "não é de um item"),
+            (Some(unico), "não tem craft"),
+            (Some(garra), "Claws"),
+        ] {
+            manda(&mut state, Message::Pasted(Sub::Bench, texto.map(str::to_owned)));
+            let toast = state.toast.clone().expect("explica a recusa");
+            assert!(!toast.ok && toast.text.contains(aviso), "{}", toast.text);
+            assert_eq!(*bancada(&state), antes);
+            assert_eq!(state.selected.as_deref(), Some("exalt"));
+        }
+    }
+
+    /// O item colado desenha nos dois idiomas: com a linha desconhecida, o corrompido e o espelhado.
+    #[test]
+    fn o_item_colado_desenha_na_bancada() {
+        for (lang, names) in [(UiLang::PtBr, GameNames::Pt), (UiLang::En, GameNames::En), (UiLang::PtBr, GameNames::En)] {
+            for fim in ["", "\n--------\nCorrupted", "\n--------\nMirrored"] {
+                let mut state = State::default();
+                manda(&mut state, Message::Pasted(Sub::Bench, Some(format!("{COLADO}{fim}"))));
+                assert_eq!(bancada(&state).item.corrupted, !fim.is_empty());
+                assert_eq!(bancada(&state).mirrored, fim.ends_with("Mirrored"));
+                for pane in Pane::ALL {
+                    manda(&mut state, Message::Pane(pane));
+                    let _ = state.view(cena(lang, names));
+                }
+            }
+        }
     }
 
     #[test]

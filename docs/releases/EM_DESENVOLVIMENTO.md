@@ -8,7 +8,34 @@ sufixos** marcada (28/12/2026, a pedido do mantenedor). Conferido pelos testes d
 com os dois desligados) do exemplo `preco`. **Não foi conferido:** uma busca de verdade no site com tudo marcado, e
 **nada dentro do jogo**.
 
+E na Bancada do Craft, o **Colar** (01/01/2027, a pedido do mantenedor). Conferido pelos testes do `gde-core` e do `gde-ui`,
+pelo `clippy` e pelas capturas `colado` e `colado-recusado` do exemplo `craft` (e, à parte, com a janela de 1200 e de 1600
+e a interface em 110% e 120%). **Não foi conferido:** o Colar e o `Ctrl+V` no app aberto, com um item
+copiado do jogo.
+
+## Novo
+
+- **Craft: a Bancada aceita um item colado do jogo.** Copie o item no jogo (`Ctrl+C`, ou `Ctrl+Alt+C` para vir com os
+  tiers) e, na Bancada, clique em **Colar**, no título do item, ou aperte `Ctrl+V`. O item entra com a base, o nível e os
+  modificadores dele, e os materiais funcionam a partir daí. O **Reiniciar** volta ao item colado, para tentar de novo.
+  Até aqui só o Planejador aceitava colar. As runas que já estão no item, a qualidade e o valor do implícito não vêm
+  junto.
+
+  *Craft: the Bench now takes an item pasted from the game. Copy the item in the game (Ctrl+C, or Ctrl+Alt+C to bring the
+  tiers) and, on the Bench, click Paste in the item's title bar or press Ctrl+V. It arrives with its base, item level and
+  modifiers, and every material works from there. Reset goes back to the pasted item, so you can try again. Until now only
+  the Planner accepted a pasted item. Runes already in the item, its quality and the rolled implicit value are not
+  carried over.*
+
 ## Mudou
+
+- **Craft: o título do item na Bancada** deu lugar ao Colar. A contagem de ações ("Nenhuma ação", "4 ações") fica só na
+  janela mais larga que a padrão (a aba Histórico continua mostrando o número), e na janela estreita os botões perdem o
+  atalho escrito e depois o nome, que ficam na dica ao passar o mouse.
+
+  *Craft: the item title bar on the Bench made room for Paste. The action count now shows only when the window is wider
+  than the default (the History tab still has the number), and in a narrow window the buttons drop the written shortcut
+  and then the label, both kept in the tooltip.*
 
 - **Checagem de preço: no `Ctrl+Alt+D`, a quantidade de prefixos e de sufixos já vem marcada.** A janela desse atalho
   abre com tudo marcado, e os chips **Prefixos** e **Sufixos**, que saíram na 0.9.26 desligados, entram junto: a
@@ -31,3 +58,5 @@ com os dois desligados) do exemplo `preco`. **Não foi conferido:** uma busca de
 - `PricePlan::select_all` liga `filters.prefixes` e `filters.suffixes` quando `PricePlan::counts_affixes` diz que a
   janela mostra os dois chips (a mesma condição que o `check::num_chips` usa). Onde eles não aparecem (único, gema,
   waystone, sem a contagem), nada liga: um filtro ligado e escondido não teria como ser desligado.
+- `Bench::from_pasted` abre a bancada com o `Pasted` do leitor; `Bench::start` guarda o item, e o `reset` volta a ele. O
+  `craft::Action::Paste` e o `craft::Message::Pasted` levam a subaba que pediu, para o texto voltar a ela.

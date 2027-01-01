@@ -6,7 +6,7 @@
 //! e o Cold aberto; até a 1.0 do jogo o exemplo era o dano por tipo, que a varinha não tem mais. As cenas
 //! `bloodvial` e `bloodmark` mostram o amuleto com o Bloodvial na mão (cada sufixo é um botão) e depois da troca. As
 //! cenas `forgemark`, `reforja` e `reforjado` mostram o amuleto com o Auric Gold na mão, a marca à espera com o botão
-//! Reforjar e o fraturado que a reforja pôs.
+//! Reforjar e o fraturado que a reforja pôs. As cenas `colado` e `colado-recusado` mostram o Colar da bancada.
 //!
 //! ```bash
 //! cargo run -p gde-ui --example craft -- /tmp/craft
@@ -45,11 +45,21 @@ fn sufixo(slug: &str, fam: &str) -> String {
     linhas.max_by_key(|linha| linha.lvl).unwrap_or_else(|| panic!("{fam} em {slug}")).id.clone()
 }
 
+/// Um arco copiado do jogo com o Ctrl+Alt+C. A última linha é inventada, para a cena mostrar a que não está nos dados.
+const COLADO: &str = "Item Class: Bows\nRarity: Rare\nDoom Song\nHeavy Bow\n--------\nSockets: S \n--------\nItem Level: 82\n\
+    --------\n{ Prefix Modifier \"Merciless\" (Tier: 1) — Damage, Physical, Attack }\n172(170-179)% increased Physical Damage\n\
+    { Fractured Suffix Modifier \"of the Mongoose\" (Tier: 8) — Attribute }\n+7(5-8) to Dexterity\n\
+    { Suffix Modifier \"of Nothing\" (Tier: 1) }\n+3 to Something Strange";
+
 fn main() {
     let dir = std::env::args().nth(1).map_or_else(|| std::env::temp_dir().join("craft"), PathBuf::from);
     std::fs::create_dir_all(&dir).expect("a pasta das capturas");
     let data = GameData::load().expect("os dados embutidos");
-    let scenes: [(&str, Vec<craft::Message>); 20] = [
+    let scenes: [(&str, Vec<craft::Message>); 22] = [
+        // O item colado do jogo, com um fraturado e uma linha que o leitor não reconhece, e o Annulment na mão.
+        ("colado", vec![craft::Message::Pasted(craft::Sub::Bench, Some(COLADO.into())), craft::Message::Pick("annul".into())]),
+        // O texto que não é de item: a bancada fica como estava, com o aviso embaixo do item.
+        ("colado-recusado", vec![craft::Message::Pasted(craft::Sub::Bench, Some("qualquer coisa".into()))]),
         // O Auric Gold na mão, num amuleto com dois sufixos: cada modificador é um botão, e o clique marca aquele.
         (
             "forgemark",
@@ -235,10 +245,10 @@ fn main() {
             }
             // A janela padrão (ou a mínima), na escala de fábrica, sem o cabeçalho (65) e a barra de estado (35).
             let scale = config.app_scale() as f32;
-            // As cenas do Bloodvial usam uma janela mais alta, para os sufixos do cartão aparecerem sem rolar.
+            // As cenas do item colado e do Bloodvial usam uma janela mais alta, para os sufixos do cartão aparecerem sem rolar.
             let (width, height) = match *name {
                 "estreita" => (1200.0, 680.0),
-                "bloodvial" | "bloodmark" | "forgemark" | "reforja" | "reforjado" => (1320.0, 1080.0),
+                "colado" | "bloodvial" | "bloodmark" | "forgemark" | "reforja" | "reforjado" => (1320.0, 1080.0),
                 _ => (1320.0, 820.0),
             };
             let units = Size::new(width / scale, (height - 100.0) / scale);

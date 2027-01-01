@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Última atualização: 28/12/2026 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.26** (28/12/2026: tag `v0.9.26`,
+Última atualização: 01/01/2027 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.26** (28/12/2026: tag `v0.9.26`,
 Release pelo `release.yml`; a primeira com o Windows foi a 0.9.0, em 06/12/2026, e a primeira do app em Rust, a 0.7.0, em
 03/12/2026).
 
@@ -305,6 +305,10 @@ formato das telas ficou escrito. A CI por PR foi proposta e recusada. Detalhes e
   pedido): no `Ctrl+Alt+D` os dois chips vêm marcados, com o resto do "tudo marcado"; no `Ctrl+D` seguem desligados.
   Conferido pelos testes e pela captura da janela, não no jogo
   ([releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md)).
+- **Colar um item na Bancada do Craft** (01/01/2027, a pedido; depois da 0.9.26): o botão Colar e o `Ctrl+V`, que só o
+  Planejador tinha; o Reiniciar volta ao item colado. As runas já encaixadas, a qualidade e o valor do implícito não vêm
+  ([funcionalidades/craft.md](funcionalidades/craft.md), "Colar um item na Bancada"). Conferido pelos testes e pelas
+  capturas, não no app aberto nem no jogo.
 - Profit Calculator (hoje "em breve" em Ferramentas), o resto do Craft e as próximas fases da checagem de preço.
 
 ## Onde está cada coisa

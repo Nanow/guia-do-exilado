@@ -17,8 +17,9 @@ item, análise) e a faixa do gasto.
 1. Na faixa de cima, escolhe o **tipo de item** (a classe, com o nome oficial no idioma do jogo), a **base** (também com o
    nome oficial: "Arco Fanático" com o jogo em português) e o **iLvl**. A bancada abre num arco (Bows), iLvl 82, com a base de
    nível mais alto. Trocar a base recomeça o item; trocar o iLvl vale para o item de agora, sem apagar o que já foi feito.
+   Em vez de escolher, dá para **colar um item do jogo** ("Colar um item na Bancada", abaixo).
    Bases com encaixe têm o campo **Encaixes** (− e +; "Sockets" com o jogo em inglês), até o máximo da base. O botão redondo (↻,
-   "Reiniciar") volta ao item normal, sem histórico e sem gasto. **Copiar item** põe o item na área de transferência, em
+   "Reiniciar") volta ao item normal (ou ao item colado), sem histórico e sem gasto. **Copiar item** põe o item na área de transferência, em
    texto no formato que o jogo copia, sempre em inglês: uma linha de nome no item normal e no mágico (o mágico com os
    afixos), nome e base no raro (o nome é a própria base: a bancada não sorteia nome), o nível, as runas, os implícitos da
    base (`... (implicit)`), os modificadores e, no item corrompido, `Corrupted`. A bancada não rola o implícito: o que tem
@@ -94,6 +95,27 @@ item, análise) e a faixa do gasto.
 
 Material que não serve para o item agora fica apagado, com o **motivo escrito embaixo do nome**. Quando nenhum serve e o motivo
 é o mesmo para todos (os encaixes cheios, por exemplo), ele aparece uma vez só, em cima da lista.
+
+### Colar um item na Bancada (01/01/2027)
+
+Pedido do mantenedor. No jogo, Ctrl+C com o mouse no item (Ctrl+Alt+C traz também os tiers); no Guia, o botão **Colar**, no
+título da coluna do item, ou **Ctrl+V** com a Bancada aberta e nenhum campo de texto em uso. O leitor é o do Planejador
+(`craft_paste::read`), com as mesmas recusas: o que não é item, o único, o não identificado, o que não é equipamento e a
+classe sem dados só dão o aviso, e a bancada fica como estava.
+
+- O item colado **toma o lugar** do que estava na bancada, com o tipo, a base e o iLvl dele na faixa de cima. O
+  histórico e o gasto recomeçam (o Desfazer não volta ao item de antes). Os alvos das Chances continuam quando a classe
+  é a mesma.
+- O **Reiniciar volta ao item colado**, para tentar de novo a partir dele; escolher a base na lista, mesmo que seja a
+  mesma, larga o item colado e começa do normal.
+- A linha que não está nos dados entra com o selo "não reconhecido" no lugar do tier. Ela ocupa a vaga, e as moedas
+  podem tirá-la.
+- O corrompido e o espelhado entram, mas nenhuma moeda funciona neles (o aviso diz).
+- O título do item se ajusta à janela (`HEAD_COUNT`, `HEAD_KEYS` e `HEAD_WORDS`, em `item_card.rs`): a contagem de ações só
+  na mais larga que a padrão, e na estreita os botões ficam sem o atalho escrito e, por fim, só com o ícone; a dica diz o
+  que falta.
+- **Não vêm do texto:** as runas que já estão nos encaixes (eles aparecem vazios, na quantidade do item), a qualidade e
+  o valor que o implícito rolou (o cartão mostra a faixa da base).
 
 ## Planejador (subaba, desde 08/12/2026)
 
@@ -809,6 +831,8 @@ não usa a marca `est` (a tela não avisa que a chance é estimada).
 | `o_bloodmark_guarda_o_dono_do_bloodvial` | `gde-importar/src/craft.rs` | O campo `vials` sai da marca do conquistador, só nas linhas de Bloodmark |
 | `a_pool_e_as_chances_dao_o_mesmo_numero` | `gde-core/src/craft/bench.rs` | No arco, a aba Pool e a aba Chances dão a mesma chance a cada tipo, com o Chaos (raro cheio, Erasure, Whittling) e com o Homogenising |
 | `o_que_o_material_pode_tirar` | `gde-core/src/craft/bench.rs` | O selo "pode sair": o Annulment marca todos; com o presságio de lado, só os daquele lado; o Chaos com o Whittling, só o de menor nível; o Exalted e o material que não serve agora, nenhum |
+| `o_item_colado_e_o_ponto_de_partida` · `o_colado_espelhado_ou_corrompido_nao_aceita_moeda` | `gde-core/src/craft/bench.rs` | O item colado entra como veio, com os encaixes dele; o Reiniciar volta a ele, trocar a base o larga; o espelhado não se confunde com o corrompido, e nenhum aceita moeda |
+| `o_colar_da_bancada_poe_o_item_do_jogo` · `o_colar_da_bancada_recusa_sem_mexer_em_nada` · `o_item_colado_desenha_na_bancada` | `gde-ui/src/screens/craft/mod.rs` | O Colar troca a classe, a base e o iLvl, guarda os alvos na mesma classe e avisa o que não reconheceu; a recusa não mexe em nada; desenha nos dois idiomas |
 | `o_texto_copiado_segue_o_ctrl_c_do_jogo` | `gde-core/src/craft/bench.rs` | Uma linha de nome no normal, nome e base no raro, o implícito com a faixa e o `Corrupted`, e o leitor do app lê de volta |
 | `o_anel_fecha_sem_apostar` · `o_arco_dificil_para_e_diz_o_que_destrava` · `com_tier_minimo_nenhuma_tentativa_trava_o_alvo` · `a_perfect_essence_so_troca_lixo` | `gde-core/src/craft/slots.rs` | A receita por vaga, com os materiais de fábrica mais o Omen of Light: o anel com vida e duas resistências fecha sempre, sem alvo perdido e sem o Homogenising; o arco com quatro alvos difíceis para, e o roteiro aponta o Omen of Dextral Annulment; com tier mínimo nenhuma tentativa trava a família de um alvo; a Perfect Essence só troca lixo |
 | `sem_o_omen_of_light_a_profanacao_nao_e_fonte_segura` · `cinco_alvos_dizem_o_que_sobra` · `o_item_colado_continua_sem_perder_o_que_serve` | `gde-core/src/craft/slots.rs` | Com os materiais de fábrica (o Omen of Light desmarcado), a profanação é uma tentativa só: o anel para sem perder alvo e o roteiro aponta o presságio; cinco alvos passam das fontes seguras, e o roteiro diz quantos sobram; o item colado continua sem perder o que já serve |
@@ -840,12 +864,12 @@ Texto novo na tela tem de cumprir os testes dos dicionários: a mesma chave nos 
 | `crates/gde-core/src/craft/bench.rs` | A bancada: materiais por aba, histórico de 200 passos, gasto, cartão do item, listas de origem, ícones, texto copiado |
 | `crates/gde-core/src/craft/odds.rs` | O painel de chances |
 | `crates/gde-core/src/craft/prices.rs` | A conta do gasto com as cotações |
-| `crates/gde-core/src/craft/paste.rs` | Planejador: o leitor do item colado (texto do jogo → item da bancada) |
+| `crates/gde-core/src/craft/paste.rs` | Bancada e Planejador: o leitor do item colado (texto do jogo → item da bancada) |
 | `crates/gde-core/src/craft/plan.rs` | Planejador, Etapa 1: os alvos, a checagem do impossível, as receitas do catálogo e a simulação (com os contadores de alvo perdido, de passo de sorte e de parada) |
 | `crates/gde-core/src/craft/slots.rs` | Planejador: a receita por vaga (a divisão dos alvos pelas fontes, a estratégia que não aposta e o roteiro para a tela) |
 
 | `crates/gde-core/src/craft/optimizer.rs` | Planejador, Etapa 2: o melhor caminho (a conta em blocos, com o recomeço como um número só) e a conferência pela simulação |
-| `crates/gde-ui/src/screens/craft/planner.rs` | A subaba Planejador; o Colar e as contas fora da interface ficam em `craft_action` (`app/update.rs`) |
+| `crates/gde-ui/src/screens/craft/planner.rs` | A subaba Planejador; o Colar (também o da Bancada) e as contas fora da interface ficam em `craft_action` (`app/update.rs`) |
 | `crates/gde-ui/src/screens/craft/planner/guide.rs` | O plano guiado (a vista padrão): os três passos, os lugares do item, os assuntos, o plano sem risco com as saídas e o plano que arrisca |
 | `crates/gde-ui/src/screens/craft/` | A tela: `mod.rs` (estado, cabeçalho, rodapé), `materials.rs`, `item_card.rs`, `pool.rs`, `odds.rs`, `history.rs` (a aba Histórico) |
 | `crates/gde-ui/src/app/` | O pedido das cotações (`craft_prices`, em `mod.rs`) e as teclas Esc e Ctrl+Z (`update.rs`) |

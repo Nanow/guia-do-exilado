@@ -58,6 +58,7 @@ const CINTO_RARO: &str = include_str!("itens/cinto-raro-gloom-lash.txt");
 const ESSENCIA: &str = include_str!("itens/essencia-of-enhancement.txt");
 const GEMA_ESPIRITO: &str = include_str!("itens/gema-bruta-de-espirito.txt");
 const LANCA: &str = include_str!("itens/lanca-rara-rune-edge.txt");
+const ANEL_UNICO: &str = include_str!("itens/anel-unico-ventors-gamble.txt");
 
 const TODOS: &[(&str, &str)] = &[
     ("armadura rara", ARMADURA),
@@ -96,6 +97,7 @@ const TODOS: &[(&str, &str)] = &[
     ("essência", ESSENCIA),
     ("gema bruta de espírito", GEMA_ESPIRITO),
     ("lança rara", LANCA),
+    ("anel único", ANEL_UNICO),
 ];
 
 fn ler(texto: &str) -> ParsedItem {
@@ -775,6 +777,67 @@ fn o_critico_usa_o_id_da_arma_so_na_arma() {
     assert_eq!(id("Bows", &["fractured", "explicit"]).as_deref(), Some("fractured.stat_2375316951"));
     assert_eq!(id("Amulets", &["explicit"]).as_deref(), Some("explicit.stat_587431675"));
     assert_eq!(id("Quivers", &["explicit"]).as_deref(), Some("explicit.stat_587431675"));
+}
+
+/// O relato do mantenedor (01/01/2027): neste anel, as três resistências não iam para a busca. A faixa delas vem com o
+/// `+` no máximo (`(-40-+40)`), o leitor não a entendia, e a linha ia inteira procurar o modificador no site. Textos e
+/// ids da lista do site desse dia.
+#[test]
+fn o_anel_unico_com_faixa_de_negativo_a_positivo_vai_inteiro_para_a_busca() {
+    let grupo = |id: &str, pares: &[(&str, &str)]| RawStatGroup {
+        id: id.into(),
+        entries: pares
+            .iter()
+            .map(|(id, text)| gde_core::price::RawStat {
+                id: (*id).into(),
+                text: (*text).into(),
+                kind: String::new(),
+                option: None,
+            })
+            .collect(),
+    };
+    let site = PriceData::new(
+        &[
+            grupo(
+                "explicit",
+                &[
+                    ("explicit.stat_3299347043", "# to maximum Life"),
+                    ("explicit.stat_3981240776", "# to Spirit"),
+                    ("explicit.stat_3917489142", "#% increased Rarity of Items found"),
+                    ("explicit.stat_3372524247", "#% to Fire Resistance"),
+                    ("explicit.stat_4220027924", "#% to Cold Resistance"),
+                    ("explicit.stat_1671376347", "#% to Lightning Resistance"),
+                ],
+            ),
+            grupo("implicit", &[("implicit.stat_3917489142", "#% increased Rarity of Items found")]),
+        ],
+        &[],
+        &[],
+    );
+    let mut plan = build_plan(&ler(ANEL_UNICO), &site, 10.0);
+    assert!(plan.unmatched.is_empty(), "{:?}", plan.unmatched);
+
+    // Como o Ctrl+Alt+D abre: tudo marcado, e o mínimo com a folga de 10% da faixa.
+    plan.select_all();
+    let corpo = build_search_query(&plan, config::Listing::Securable, None);
+    let enviados: Vec<(&str, i64)> = corpo["query"]["stats"][0]["filters"]
+        .as_array()
+        .expect("a lista")
+        .iter()
+        .map(|filtro| (filtro["id"].as_str().unwrap_or_default(), filtro["value"]["min"].as_i64().unwrap_or_default()))
+        .collect();
+    assert_eq!(
+        enviados,
+        [
+            ("implicit.stat_3917489142", 12),
+            ("explicit.stat_3299347043", 71),
+            ("explicit.stat_3981240776", 13),
+            ("explicit.stat_3917489142", -1),
+            ("explicit.stat_3372524247", 12),
+            ("explicit.stat_4220027924", 26),
+            ("explicit.stat_1671376347", 12),
+        ]
+    );
 }
 
 /// As listas do site de trade, só com os modificadores que os itens daqui têm.

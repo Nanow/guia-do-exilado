@@ -42,9 +42,9 @@ static CABECALHO: LazyLock<Regex> = LazyLock::new(|| {
 static TIER_NO_CABECALHO: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\b(?:Tier|Rank)\s*:\s*(\d+)").expect("padrão fixo"));
 
-/// Valor com faixa: `45(40-49)`, `+12(8—15)`.
+/// Valor com faixa: `45(40-49)`, `+12(8—15)`, `+20(-40-+40)` (o jogo repete o `+` do texto no máximo).
 static FAIXA: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"([+-]?\d+(?:\.\d+)?)\((-?\d+(?:\.\d+)?)[-–](-?\d+(?:\.\d+)?)\)").expect("padrão fixo")
+    Regex::new(r"([+-]?\d+(?:\.\d+)?)\(([+-]?\d+(?:\.\d+)?)[-–]([+-]?\d+(?:\.\d+)?)\)").expect("padrão fixo")
 });
 
 /// Marca no fim da linha no texto básico: `… (implicit)`.
@@ -494,8 +494,13 @@ fn parse_line(line: &str) -> (Vec<ModPart>, Vec<f64>) {
             ..ModPart::default()
         });
         if max != min {
-            // Em módulo, porque mod negativo (`-15(-20--10)`) rola para o mesmo lado.
-            let qualidade = (value.abs() - min.abs()) / (max.abs() - min.abs());
+            let qualidade = if min * max < 0.0 {
+                // A faixa passa pelo zero (`+20(-40-+40)`): em módulo, os dois extremos seriam iguais.
+                (value - min) / (max - min)
+            } else {
+                // Em módulo, porque mod negativo (`-15(-20--10)`) rola para o mesmo lado.
+                (value.abs() - min.abs()) / (max.abs() - min.abs())
+            };
             rolagens.push(qualidade.clamp(0.0, 1.0));
         }
         fim_anterior = inteiro.end();
@@ -783,6 +788,22 @@ Item Level: 50
         assert_eq!(pedacos[0].max, Some(-10.0));
         // Em módulo: 15 entre 10 e 20 é a metade.
         assert_eq!(item.mods[0].roll, Some(0.5));
+    }
+
+    /// O jogo repete o sinal do texto no máximo: `+#%` de -40 a 40 sai `(-40-+40)`, e `#%` de -25 a 25, `(-25-25)`. As
+    /// duas passam pelo zero, e a rolagem é a distância do mínimo: em módulo, os dois extremos seriam iguais.
+    #[test]
+    fn a_faixa_que_passa_pelo_zero_e_lida_com_e_sem_o_mais() {
+        let rolagem = |linha: &str| {
+            let (pedacos, rolagens) = parse_line(linha);
+            (pedacos[0].value, pedacos[0].min, pedacos[0].max, rolagens)
+        };
+        let lida = |valor, min, max, qualidade| (Some(valor), Some(min), Some(max), vec![qualidade]);
+        assert_eq!(rolagem("+20(-40-+40)% to Fire Resistance"), lida(20.0, -40.0, 40.0, 0.75));
+        assert_eq!(rolagem("-40(-40-+40)% to Fire Resistance"), lida(-40.0, -40.0, 40.0, 0.0));
+        assert_eq!(rolagem("+40(-40-+40)% to Fire Resistance"), lida(40.0, -40.0, 40.0, 1.0));
+        assert_eq!(rolagem("0(-25-25)% increased Rarity of Items found"), lida(0.0, -25.0, 25.0, 0.5));
+        assert_eq!(rolagem("25(-25-25)% increased Rarity of Items found"), lida(25.0, -25.0, 25.0, 1.0));
     }
 
     #[test]

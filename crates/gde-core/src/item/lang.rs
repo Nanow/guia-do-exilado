@@ -31,8 +31,9 @@ pub fn is_pt_item_text(text: &str) -> bool {
     E_PT.is_match(text)
 }
 
+/// A faixa de um valor: `(40-49)`, e `(-40-+40)`, em que o jogo repete o `+` do texto no máximo.
 static FAIXA_EM_PARENTESES: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\((-?\d+(?:\.\d+)?)[-–](-?\d+(?:\.\d+)?)\)").expect("padrão fixo")
+    Regex::new(r"\(([+-]?\d+(?:\.\d+)?)[-–]([+-]?\d+(?:\.\d+)?)\)").expect("padrão fixo")
 });
 static QUALQUER_NUMERO: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[+-]?\d+(?:\.\d+)?").expect("padrão fixo"));
@@ -1212,6 +1213,18 @@ Item Rompido";
             translate_mod_line("+45(40-49) ao Rating de Evasão", &dicts),
             "+45(40-49) to Evasion Rating"
         );
+    }
+
+    /// A faixa de negativo a positivo traz o `+` no máximo (`(-40-+40)`), e passa inteira para o inglês.
+    #[test]
+    fn a_faixa_com_o_mais_no_maximo_tambem_e_traduzida() {
+        assert_eq!(stat_key("+20(-40-+40) ao Rating de Evasão"), "# ao rating de evasão");
+        let dicts = dicts();
+        assert_eq!(
+            translate_mod_line("+20(-40-+40) ao Rating de Evasão", &dicts),
+            "+20(-40-+40) to Evasion Rating"
+        );
+        assert_eq!(translate_mod_line("-7(-40-+40) de Força", &dicts), "-7(-40-+40) to Strength");
     }
 
     /// Texto em português com `-#` e em inglês com `less`: o número entra sem o sinal, senão viraria

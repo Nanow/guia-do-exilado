@@ -69,6 +69,13 @@ trades.today = Hoje
 craft.keepShort = Manter na mão
 craft.keys.port = Clique no item para aplicar · botão direito ou Esc solta o material · Ctrl+Z desfaz
 craft.cancel = Soltar o material
+craft.pasteTip = Põe aqui o item que você copiou no jogo (Ctrl+V). Copiado com Ctrl+Alt+C, ele traz também os tiers.
+craft.pasted = Item colado na bancada
+craft.pasted.mirrored = Espelhado: nenhuma moeda funciona nele
+craft.pasted.corrupted = Corrompido: nenhuma moeda funciona nele
+craft.pasted.unknown = Linhas não reconhecidas: {n}
+craft.pasted.basic = Com Ctrl+Alt+C no jogo, os tiers saem exatos
+craft.mirrored = Espelhado
 craft.noPrices = Sem cotações por enquanto (poe.ninja)
 # Termos do jogo ({game:...}): o original escreve "presságio" e "runa" direto.
 craft.tab.omens = {game:Omen}s

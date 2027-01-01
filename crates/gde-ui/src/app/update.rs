@@ -5,8 +5,8 @@ use super::*;
 /// O que a aba Craft pede à raiz.
 ///
 /// - Copiar: o item da bancada vai para a área de transferência.
-/// - Colar (o botão Colar ou o Ctrl+V do Planejador): **uma** leitura da área de transferência pela janela do Guia, que
-///   está em foco porque o clique ou a tecla vieram dela (docs/POLITICAS_GGG.md). Não passa pela camada de sistema, que só
+/// - Colar (o botão Colar ou o Ctrl+V, na Bancada e no Planejador): **uma** leitura da área de transferência pela janela
+///   do Guia, que está em foco porque o clique ou a tecla vieram dela (docs/POLITICAS_GGG.md). Não passa pela camada de sistema, que só
 ///   lê com o jogo em foco, para a consulta de preço.
 /// - Uma conta do Planejador: roda numa thread fora da interface e volta como mensagem.
 /// - O sorteio das Chances, se a escolha pediu um: o mesmo caminho.
@@ -22,7 +22,7 @@ pub(super) fn craft_action(app: &mut App, action: craft::Action) -> Task<Message
     let task = match action {
         craft::Action::None => Task::none(),
         craft::Action::Copy(text) => app.copy(text),
-        craft::Action::Paste => iced::clipboard::read().map(|text| Message::Craft(craft::Message::pasted(text))),
+        craft::Action::Paste(sub) => iced::clipboard::read().map(move |text| Message::Craft(craft::Message::Pasted(sub, text))),
         craft::Action::Work(job) => {
             let lost = job.lost();
             crate::net_task::blocking(move || job.run(), move |done| Message::Craft(done.unwrap_or(lost)))

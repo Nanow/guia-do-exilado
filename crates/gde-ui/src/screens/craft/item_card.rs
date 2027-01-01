@@ -8,6 +8,7 @@ use iced::{Background, Border, Color, Element, Length, Padding};
 
 use gde_core::craft::{Forgemark, ModSource, Rarity};
 use gde_core::craft::bench::{self as craft_bench, Bench, ItemView, ModLine, RevealOrigin};
+use gde_core::craft::paste as craft_paste;
 use gde_core::{Dictionary, GameView};
 
 use super::{
@@ -48,11 +49,15 @@ pub(super) fn view<'a>(state: &'a State, bench: &'a Bench, theme: Theme, dict: D
         1 => dict.t("craft.oneAction"),
         n => dict.tp("craft.actions", &[("n", &n.to_string())]),
     };
+    let mut title = Row::new().spacing(theme.px(12.0)).align_y(iced::Alignment::Center).width(Length::Fill).push(panel_title(theme, dict.t("craft.item")));
+    if theme.room() >= HEAD_COUNT {
+        title = title.push(note(theme, actions, tk::MUTED));
+    }
+    let undo = (steps > 0).then_some(Message::Undo);
     let head = row![
-        panel_title(theme, dict.t("craft.item")),
-        note(theme, actions, tk::MUTED),
-        Space::new().width(Length::Fill),
-        undo_btn(theme, dict, (steps > 0).then_some(Message::Undo)),
+        title,
+        head_btn(theme, Icon::Download, [dict.t("plan.paste"), dict.t("craft.pasteTip")], "Ctrl+V", Some(Message::Paste)),
+        head_btn(theme, Icon::ArrowLeft, [dict.t("craft.undoShort"), dict.t("craft.historyUndo")], "Ctrl+Z", undo),
     ]
     .spacing(theme.px(12.0))
     .align_y(iced::Alignment::Center)
@@ -60,18 +65,29 @@ pub(super) fn view<'a>(state: &'a State, bench: &'a Bench, theme: Theme, dict: D
     frame(theme, head, scroll(theme, item(state, bench, &card, theme, dict, view)), Some(hand(state, bench, theme, dict, view)))
 }
 
-/// O "Desfazer", com o atalho do lado.
-fn undo_btn<'a>(theme: Theme, dict: Dictionary, message: Option<Message>) -> Element<'a, Message> {
+/// O que cabe no título do item, pelo [`Theme::room`] (a coluna dele é a que encolhe com a janela): a quantas ações o item
+/// está, que a aba Histórico também diz; o atalho escrito nos botões; e o nome deles. O que sai fica na dica do botão.
+const HEAD_COUNT: f32 = 1.06;
+const HEAD_KEYS: f32 = 0.98;
+const HEAD_WORDS: f32 = 0.91;
+
+/// Um botão do título do item (o Colar, o Desfazer): o nome e a dica, e o atalho do lado.
+fn head_btn<'a>(theme: Theme, icon: Icon, [label, tip]: [String; 2], keys: &'a str, message: Option<Message>) -> Element<'a, Message> {
     let on = message.is_some();
     let ink = if on { tk::TEXT_2 } else { tk::faded(tk::TEXT_2) };
-    let face = row![
-        widgets::glyph(theme, Icon::ArrowLeft, theme.px(14.0), ink),
-        text(dict.t("craft.undoShort")).font(tk::body_font()).size(theme.fs(Fs::Sm)),
-        text("Ctrl+Z").font(tk::body_font()).size(theme.fs(Fs::Xs)).color(if on { tk::MUTED } else { tk::faded(tk::MUTED) }),
-    ]
-    .spacing(theme.px(8.0))
-    .align_y(iced::Alignment::Center);
-    button(face)
+    let mut face = Row::new()
+        .height(Length::Fixed(theme.px(20.0)))
+        .spacing(theme.px(8.0))
+        .align_y(iced::Alignment::Center)
+        .push(widgets::glyph(theme, icon, theme.px(14.0), ink));
+    if theme.room() >= HEAD_WORDS {
+        face = face.push(text(label).font(tk::body_font()).size(theme.fs(Fs::Sm)));
+    }
+    if theme.room() >= HEAD_KEYS {
+        let faint = if on { tk::MUTED } else { tk::faded(tk::MUTED) };
+        face = face.push(text(keys).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(faint));
+    }
+    let face = button(face)
         .padding(Padding::from([theme.px(6.0), theme.px(12.0)]))
         .on_press_maybe(message)
         .style(move |_, status| {
@@ -83,8 +99,8 @@ fn undo_btn<'a>(theme: Theme, dict: Dictionary, message: Option<Message>) -> Ele
                 border: Border { color: if lit { tk::COPPER_DIM } else { tk::LINE_2 }, width: 1.0, radius: Radius::new(tk::RADIUS_SM) },
                 ..Default::default()
             }
-        })
-        .into()
+        });
+    widgets::hint(theme, face, tip, tooltip::Position::Bottom)
 }
 
 /// O cartão do item. Com o material na mão, ele inteiro é o botão de aplicar.
@@ -106,7 +122,7 @@ fn item<'a>(state: &'a State, bench: &Bench, card: &ItemView, theme: Theme, dict
     }
     let mut meta = format!("{} · iLvl {}", view.term(rarity_key(card.rarity)), card.ilvl);
     if card.corrupted {
-        meta = format!("{meta} · {}", dict.t("craft.corrupted"));
+        meta = format!("{meta} · {}", dict.t(if bench.mirrored { "craft.mirrored" } else { "craft.corrupted" }));
     }
     head = head.push(note(theme, meta, if card.corrupted { tk::DANGER } else { tk::MUTED }));
     if holding {
@@ -331,10 +347,15 @@ fn mod_line<'a>(
     let (tier, tint) = if line.fractured { (format!("◆ T{}", line.tier), tk::EDGE) } else { (format!("T{}", line.tier), tk::COPPER_2) };
     let lang = mod_lang(view);
     let source = bench.item.mods.iter().find(|m| m.uid == line.uid).map(|m| &m.row);
+    // A linha do item colado que não está nos dados: ocupa a vaga, mas não se sabe o tier nem a faixa.
+    let unknown = source.is_some_and(craft_paste::is_unknown);
     // A faixa do tier ("Dano físico aumentado em (155—169)%") aparece com o mouse em cima do T.
     let range = source.map(|row| craft_bench::row_text(row, lang));
     let pill = tier_pill(theme, tier, tint);
-    if !slot {
+    if unknown {
+        let label = dict.t("plan.tagUnknown");
+        right = right.push(badge(theme, if line.fractured { format!("◆ {label}") } else { label }, tk::MUTED));
+    } else if !slot {
         right = right.push(match range {
             Some(range) => tooltip(pill, widgets::tip(theme, range, 320.0), tooltip::Position::Top).gap(theme.px(4.0)).into(),
             None => pill,

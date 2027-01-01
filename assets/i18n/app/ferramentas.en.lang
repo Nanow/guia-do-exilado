@@ -66,6 +66,13 @@ trades.today = Today
 craft.keepShort = Keep in hand
 craft.keys.port = Click the item to apply · right click or Esc puts the material down · Ctrl+Z undoes
 craft.cancel = Put the material down
+craft.pasteTip = Puts here the item you copied in the game (Ctrl+V). Copied with Ctrl+Alt+C, it also brings the tiers.
+craft.pasted = Item pasted on the bench
+craft.pasted.mirrored = Mirrored: no currency works on it
+craft.pasted.corrupted = Corrupted: no currency works on it
+craft.pasted.unknown = Lines not recognised: {n}
+craft.pasted.basic = With Ctrl+Alt+C in the game, the tiers are exact
+craft.mirrored = Mirrored
 craft.noPrices = No prices yet (poe.ninja)
 # Game terms ({game:...}): the original writes "omen" and "rune" directly.
 craft.tab.omens = {game:Omen}s

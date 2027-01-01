@@ -1,6 +1,6 @@
-//! O item colado no planejador de Craft.
+//! O item colado no Craft, na Bancada e no Planejador.
 //!
-//! O jogador copia o item no jogo (Ctrl+C, ou Ctrl+Alt+C com os tiers) e cola na subaba Planejador. Aqui o texto vira o
+//! O jogador copia o item no jogo (Ctrl+C, ou Ctrl+Alt+C com os tiers) e cola numa das duas subabas. Aqui o texto vira o
 //! item da bancada ([`CraftItem`]): a classe e a base saem do nome da base, e cada modificador é ligado a uma linha dos
 //! dados do Craft pelo texto sem os números ([`craft::text_shape`]) e pelos valores (a linha em cujas faixas cabem os
 //! números do item; com o Ctrl+Alt+C, a linha com as mesmas faixas).
@@ -50,7 +50,7 @@ impl PasteError {
     }
 }
 
-/// O item colado, pronto para o planejador.
+/// O item colado, pronto para a bancada e para o planejador.
 #[derive(Debug, Clone)]
 pub struct Pasted {
     pub data: CraftClassData,

@@ -82,7 +82,7 @@ há o que resolver, a Ajuda (i), a engrenagem das Configurações e os botões d
   links do guia de cada build e o **Seguir**. Ver [builds.md](builds.md).
 - **Craft** (`screens/craft/`): a bancada de craft, aba própria desde 02/12/2026 (antes era *Craft (BETA)*, dentro das
   Ferramentas). Os materiais à esquerda, o item no meio com a faixa "na mão", e à direita as abas Chances, Pool e Histórico;
-  o gasto embaixo. Ver [craft.md](craft.md).
+  o gasto embaixo. O item pode vir do jogo, pelo Colar. Ver [craft.md](craft.md).
 - **Economia** (`screens/economy/`): preços do poe.ninja em 16 categorias (as duas da liga, Verisium e Forgemarks & Bloodmarks, desde 13/12/2026; as Tábuas, com uma linha por raridade, desde 16/12/2026), em Divine e Exalted, com cotações rápidas, busca,
   ordem por coluna, gráfico de 7 dias, painel de detalhes, conversor e "abrir no poe.ninja". Pede cada categoria uma vez e
   guarda por 30 min; não atualiza sozinha com a aba aberta, só ao voltar a ela com preços de 30 min ou mais, ou no botão

@@ -17,6 +17,7 @@ use crate::craft::{
     MatTier, Material, ModLang, ModSource, Omen, PoolGroup, PoolOpts, Rarity, Side, TierMap, FLUXES, OMENS,
 };
 use super::odds::{self, Odds};
+use super::paste::Pasted;
 use crate::i18n::UiLang;
 
 /// Quantos passos o desfazer guarda, como no app em Electron.
@@ -318,6 +319,10 @@ pub struct Bench {
     pub history: Vec<Step>,
     /// O que foi usado, na ordem do primeiro uso: id do material (ou do presságio) e quantas vezes.
     pub used: Vec<(String, u32)>,
+    /// O item colado do jogo de que a bancada partiu: o [`Bench::reset`] volta a ele. `None` = partiu de uma base normal.
+    pub start: Option<CraftItem>,
+    /// O item colado é espelhado: o jogo não deixa mexer nele, como no corrompido (o `item.corrupted` também fica ligado).
+    pub mirrored: bool,
 }
 
 impl Bench {
@@ -332,7 +337,29 @@ impl Bench {
         let item = fresh(&data, &base, ilvl);
         let materials = Materials::of(&data, &item.base);
         let tiers = craft::tier_map(&data);
-        Self { data, materials, tiers, base, ilvl: ilvl.clamp(1, 100), item, history: Vec::new(), used: Vec::new() }
+        Self {
+            data,
+            materials,
+            tiers,
+            base,
+            ilvl: ilvl.clamp(1, 100),
+            item,
+            history: Vec::new(),
+            used: Vec::new(),
+            start: None,
+            mirrored: false,
+        }
+    }
+
+    /// A bancada com o item colado do jogo ([`craft::paste`]) como ponto de partida, sem histórico e sem gasto.
+    pub fn from_pasted(pasted: Pasted) -> Self {
+        let Pasted { data, item, mirrored, .. } = pasted;
+        let mut bench = Self::with(data, item.ilvl);
+        bench.pick_base(&item.base.name);
+        bench.start = Some(item.clone());
+        bench.item = item;
+        bench.mirrored = mirrored;
+        bench
     }
 
     /// As bases da classe, da de nível mais alto para a mais baixa.
@@ -340,16 +367,23 @@ impl Bench {
         sorted_bases(&self.data)
     }
 
-    /// Começa de novo: item normal, sem histórico e sem gasto.
+    /// Começa de novo, sem histórico e sem gasto: o item colado como ele veio ou, sem item colado, o normal da base. O
+    /// nível é o de agora nos dois casos.
     pub fn reset(&mut self) {
-        self.item = fresh(&self.data, &self.base, self.ilvl);
+        self.item = match &self.start {
+            Some(start) => CraftItem { ilvl: self.ilvl, ..start.clone() },
+            None => fresh(&self.data, &self.base, self.ilvl),
+        };
         self.history.clear();
         self.used.clear();
     }
 
+    /// Troca a base e começa do item normal dela: o item colado sai.
     pub fn pick_base(&mut self, name: &str) {
         if self.data.bases.iter().any(|base| base.name == name) {
             self.base = name.to_owned();
+            self.start = None;
+            self.mirrored = false;
             self.reset();
             self.materials.set_base(&self.data, &self.item.base);
         }
@@ -1258,6 +1292,49 @@ mod testes {
         }
         assert_eq!(bench.history.len(), MAX_HISTORY);
         assert_eq!(bench.history[0].label, "Divine Orb", "o mais antigo saiu");
+    }
+
+    /// O item colado é o ponto de partida: entra como veio, o Reiniciar volta a ele depois das moedas, e trocar a base o
+    /// larga.
+    #[test]
+    fn o_item_colado_e_o_ponto_de_partida() {
+        let texto = "Item Class: Bows\nRarity: Magic\nHeavy Bow of the Mongoose\n--------\nSockets: S \n--------\n\
+                     Item Level: 70\n--------\n+7 to Dexterity (fractured)";
+        let colado = craft::paste::read(texto, &crate::data::ReverseNames::default()).expect("item");
+        let item = colado.item.clone();
+        let mut bench = Bench::from_pasted(colado);
+        assert_eq!((bench.base.as_str(), bench.ilvl), ("Heavy Bow", 70));
+        assert_eq!(bench.item, item);
+        assert_eq!(bench.item.sockets, 1, "os soquetes são os do item, e não o máximo da base");
+        assert_eq!(bench.materials, Bench::open("Bows", 70).map(|mut b| { b.pick_base("Heavy Bow"); b.materials }).unwrap());
+        assert!(bench.history.is_empty() && bench.used.is_empty() && !bench.mirrored);
+
+        let mut rnd = dado();
+        bench.apply(&craft::currency("regal").unwrap().clone(), &[], &mut rnd).unwrap();
+        bench.set_ilvl(82);
+        assert_ne!(bench.item.mods, item.mods);
+        bench.reset();
+        assert_eq!(bench.item, CraftItem { ilvl: 82, ..item }, "volta ao colado, com o nível de agora");
+        assert!(bench.history.is_empty() && bench.used.is_empty());
+
+        bench.pick_base("Heavy Bow");
+        assert!(bench.item.mods.is_empty() && bench.start.is_none());
+        bench.reset();
+        assert_eq!(bench.item.rarity, Rarity::Normal, "sem item colado, o Reiniciar é o da base");
+    }
+
+    /// O espelhado se distingue do corrompido, e nenhum dos dois aceita moeda.
+    #[test]
+    fn o_colado_espelhado_ou_corrompido_nao_aceita_moeda() {
+        for (marca, espelhado) in [("Mirrored", true), ("Corrupted", false)] {
+            let texto = format!("Item Class: Bows\nRarity: Magic\nHeavy Bow of the Mongoose\n--------\nItem Level: 82\n\
+                                 --------\n+7 to Dexterity\n--------\n{marca}");
+            let colado = craft::paste::read(&texto, &crate::data::ReverseNames::default()).expect("item");
+            let mut bench = Bench::from_pasted(colado);
+            assert_eq!(bench.mirrored, espelhado, "{marca}");
+            let erro = bench.apply(&craft::currency("regal").unwrap().clone(), &[], &mut dado()).unwrap_err();
+            assert_eq!(erro.key, "craft.err.corrupted", "{marca}");
+        }
     }
 
     #[test]

@@ -459,8 +459,7 @@ pub fn weighted_count(body: &Value) -> usize {
 /// O site recusou a busca por ser complexa demais? (A mensagem é do site, em inglês; as palavras são as que a PR do
 /// `upstream` viu.)
 pub fn is_complex(message: &str) -> bool {
-    let message = message.to_lowercase();
-    ["complex", "too many", "exceeds"].iter().any(|word| message.contains(word))
+    crate::price::budget::refused(message)
 }
 
 /// A mesma busca com metade dos modificadores do grupo (os de maior ganho ficam). No grupo de pesos, o mínimo baixa na

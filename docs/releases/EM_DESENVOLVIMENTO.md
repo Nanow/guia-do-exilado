@@ -8,6 +8,12 @@ sufixos** marcada (28/12/2026, a pedido do mantenedor). Conferido pelos testes d
 com os dois desligados) do exemplo `preco`. **Não foi conferido:** uma busca de verdade no site com tudo marcado, e
 **nada dentro do jogo**.
 
+E, em 31/12/2026, pelo relato do mantenedor: a checagem de preço deixa de receber do site o "Query is too complex […]
+Logging in will increase this limit" (a busca agora cabe no limite de quem busca sem login), e a chance de crítico de
+uma arma volta a achar anúncios. Conferido pelos testes do `gde-core` e do `gde-ui`, pelo `clippy`, e por buscas de
+verdade no site (a conta do limite, o id do crítico e a busca da lança do relato depois do ajuste). **Não foi
+conferido: nada dentro do jogo.**
+
 E na Bancada do Craft, o **Colar** (01/01/2027, a pedido do mantenedor). Conferido pelos testes do `gde-core` e do `gde-ui`,
 pelo `clippy` e pelas capturas `colado` e `colado-recusado` do exemplo `craft` (e, à parte, com a janela de 1200 e de 1600
 e a interface em 110% e 120%). **Não foi conferido:** o Colar e o `Ctrl+V` no app aberto, com um item
@@ -53,8 +59,42 @@ copiado do jogo.
   both chips and press Search. Ctrl+D is unchanged: both stay off. This applies wherever the chips are shown (magic and
   rare items copied with the advanced text); on tablets, where the app picks what starts ticked, they stay off.*
 
+## Corrigido
+
+- **Checagem de preço: o site mandava fazer login.** Num raro com muitos modificadores (uma lança com 3 prefixos e 3
+  sufixos, por exemplo), o `Ctrl+Alt+D` abria com tudo marcado e o site respondia "Query is too complex. Please reduce
+  the amount of filters used. Logging in will increase this limit.". O Guia busca sem login, e sem login o site limita
+  quantos filtros uma busca pode ter. Agora o Guia faz a conta do site antes de buscar:
+  - ao abrir, se o que veio marcado não cabe, ele desmarca o que menos muda o resultado (primeiro a quantidade de
+    prefixos e de sufixos que os modificadores marcados já garantem, depois "Espelhado: Não" e "Santificado: Não", e só
+    então linhas, do pior tier para o melhor) e diz, debaixo dos filtros, quantos desmarcou. Naquela lança saem três
+    filtros e os 9 modificadores ficam;
+  - se o jogador marcar mais do que cabe, a janela diz quantos filtros desmarcar e o Pesquisar espera, em vez de a
+    busca ir e voltar recusada;
+  - o "agrupar por vendedor" do site só vai na busca quando sobra lugar (a janela já junta os anúncios do mesmo
+    vendedor).
+
+  *Price check: the site kept asking to log in. On a rare with many modifiers, Ctrl+Alt+D opened with everything
+  ticked and the site answered "Query is too complex […] Logging in will increase this limit". The app searches without
+  login, and the site caps how many filters such a search may have. The app now does the site's sum before searching:
+  on open it unticks what changes the result least and says how many filters it unticked; if you tick more than fits,
+  the window says how many to untick and Search waits.*
+- **Checagem de preço: a chance de crítico de uma arma achava 0 anúncios.** O site guarda "#% increased Critical Hit
+  Chance" com dois ids, e o Guia usava o primeiro, que não é o das armas. Com essa linha marcada numa arma, a busca não
+  achava nada. Agora a arma usa o id certo.
+
+  *Price check: a weapon's critical hit chance found no listings. The site keeps that line under two ids and the app
+  used the one that is not for weapons. Weapons now use the right one.*
+
 ## Para quem mexe no código
 
+- A nota de complexidade do site fica em `gde-core/src/price/budget.rs`: `score` (a conta, medida em 31/12/2026),
+  `PricePlan::excess` e `PricePlan::fit`. O `SearchResult` do `gde-net` ganhou `complexity`, a nota que o site devolve;
+  a janela compara as duas e, se um dia não baterem, para de se guiar pela conta (`State::off_budget`).
+  `pob::upgrade::is_complex` usa agora o mesmo `budget::refused`.
+- `build_search_query` só manda o `collapse` quando a busca ainda cabe no teto com ele.
+- `PriceData::match_line` consulta a tabela `UNMARKED` (texto sem marca que o site guarda com dois ids) antes de cair
+  no primeiro id.
 - `PricePlan::select_all` liga `filters.prefixes` e `filters.suffixes` quando `PricePlan::counts_affixes` diz que a
   janela mostra os dois chips (a mesma condição que o `check::num_chips` usa). Onde eles não aparecem (único, gema,
   waystone, sem a contagem), nada liga: um filtro ligado e escondido não teria como ser desligado.

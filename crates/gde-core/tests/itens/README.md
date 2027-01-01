@@ -4,7 +4,7 @@ Texto que o Path of Exile 2 põe na área de transferência quando o jogador cop
 Ctrl+Alt+C). São itens **reais**, não escritos à mão: é contra eles que o `item.rs`, o `price.rs` e o
 `maps.rs` são conferidos, em `../itens_reais.rs`.
 
-São 35 itens e cobrem todas as classes que o app sabe tratar — armadura, as sete famílias de arma,
+São 36 itens e cobrem todas as classes que o app sabe tratar — armadura, as sete famílias de arma,
 bijuteria, joia, frasco, patuá, relíquia, aljava, broquel, gema, gema bruta, moeda, essência, runa,
 fragmento, tablet e waystone.
 
@@ -23,6 +23,14 @@ A **data** é a do commit que acrescentou aquele item na suíte do Sidekick, ou 
 quando ele foi copiado do jogo. Isso importa: o texto do item muda de patch para patch. Os dois
 waystones de dezembro de 2025 são de um patch em que o waystone era escrito de outra forma, e foram
 **os itens recentes que revelaram os defeitos** que os antigos não pegavam.
+
+### Do jogo do mantenedor
+
+Este não veio do Sidekick: foi copiado do jogo pelo mantenedor (Ctrl+Alt+C), na liga 1.0.
+
+| Arquivo | Copiado em | O que exercita |
+| --- | --- | --- |
+| `lanca-rara-rune-edge.txt` | 31/12 | lança rara com 3 prefixos e 3 sufixos: com tudo marcado, a busca passava do limite do site para quem busca sem login; e a chance de crítico da arma, que o site guarda com dois ids |
 
 ### Os recentes (junho a novembro de 2026)
 

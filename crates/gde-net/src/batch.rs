@@ -189,7 +189,7 @@ mod tests {
     }
 
     fn busca(n: usize) -> SearchResult {
-        SearchResult { id: "Q1".into(), result: (0..n).map(|i| format!("{i:02x}")).collect(), total: n as u64, inexact: false }
+        SearchResult { id: "Q1".into(), result: (0..n).map(|i| format!("{i:02x}")).collect(), total: n as u64, inexact: false, complexity: None }
     }
 
     /// A tela de mentira: guarda as esperas e o progresso, e aperta Parar depois de `stop_after` dormidas.

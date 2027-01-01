@@ -7,6 +7,7 @@
 //! isso é do `gde-net`. Aqui elas são só entrada: [`PriceData::new`] recebe o JSON já lido e monta os
 //! índices; nada neste módulo busca nada.
 
+pub mod budget;
 pub mod check;
 pub mod tablet;
 pub mod tip;
@@ -671,6 +672,8 @@ pub struct PriceData {
     qualified: HashMap<String, HashMap<String, Vec<StatHit>>>,
     /// Os textos do site "dobrados" ([`fold`]): plural, `an additional`, `added`. Só vale quando acha um id só.
     folded: HashMap<String, HashMap<String, Vec<StatHit>>>,
+    /// Os textos de [`UNMARKED`], com todos os ids que o site tem para eles. Texto → grupo → modificadores.
+    unmarked: HashMap<String, HashMap<String, Vec<StatHit>>>,
     static_by_text: HashMap<String, StaticEntry>,
     static_by_id: HashMap<String, StaticEntry>,
     option_stats: Vec<OptionStat>,
@@ -710,6 +713,16 @@ static ESPACOS_DA_LINHA: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\s+").expect("padrão fixo"));
 /// Até quantos números da linha entram na procura dos números fixos do site (2^n tentativas).
 const MAX_NUMEROS_FIXOS: usize = 6;
+
+/// Textos que o site guarda duas vezes no mesmo grupo, com ids diferentes e sem o qualificador no fim: a lista não diz
+/// qual é a versão do próprio item, e o primeiro id nem sempre é ela. Cada linha: o texto normalizado, o qualificador
+/// que falta e o id dessa versão (sem o grupo na frente).
+///
+/// Só entra aqui o que foi medido no site. Em 31/12/2026: a chance de crítico da arma. Com o primeiro id da lista
+/// (`stat_587431675`) a busca não acha arma nenhuma; com o segundo, 19.887 lanças. Nos outros textos repetidos
+/// conferidos (`# to Spirit` e `# to all Attributes` no amuleto, `#% increased Spirit` no cetro) o primeiro id é o
+/// certo, e o segundo não acha nada.
+const UNMARKED: &[(&str, &str, &str)] = &[("#% increased critical hit chance", "local", "stat_2375316951")];
 
 /// Guarda o achado no grupo, sem repetir o id.
 fn push_unique(grupos: &mut HashMap<String, Vec<StatHit>>, grupo: &str, achado: &StatHit) {
@@ -838,6 +851,9 @@ impl PriceData {
                     push_unique(dados.qualified.entry(sem.to_string()).or_default(), &grupo.id, &achado);
                 }
                 push_unique(dados.folded.entry(fold(&chave)).or_default(), &grupo.id, &achado);
+                if UNMARKED.iter().any(|(texto, _, _)| *texto == chave) {
+                    push_unique(dados.unmarked.entry(chave.clone()).or_default(), &grupo.id, &achado);
+                }
                 let por_grupo = dados.stat_by_key.entry(chave).or_default();
                 // O primeiro de cada grupo fica: a lista vem do mais específico para o menos.
                 por_grupo.entry(grupo.id.clone()).or_insert(achado);
@@ -918,13 +934,25 @@ impl PriceData {
             .map(|lista| lista[0].clone())
     }
 
+    /// A versão do próprio item de um texto que o site guarda duas vezes sem dizer qual é qual ([`UNMARKED`]), no
+    /// primeiro grupo (na ordem dada) que a tem.
+    fn unmarked(&self, key: &str, qualifier: &str, kinds: &[&str]) -> Option<&StatHit> {
+        let (_, _, id) = UNMARKED.iter().find(|(texto, falta, _)| *texto == key && *falta == qualifier)?;
+        let por_grupo = self.unmarked.get(key)?;
+        kinds
+            .iter()
+            .filter_map(|grupo| por_grupo.get(*grupo))
+            .find_map(|lista| lista.iter().find(|hit| hit.id.rsplit('.').next() == Some(*id)))
+    }
+
     /// Acha o modificador do site para uma linha do item (o texto como o jogo copia, em inglês).
     ///
     /// `kinds` são os grupos do site, na ordem de preferência; `prefer`, os qualificadores que o site usa para este
     /// tipo de item ([`preferred_qualifiers`] — o `(Local)` da armadura e da arma, por exemplo), que vêm antes do texto
     /// sem qualificador. Tentativas, da mais fiel para a menos: o texto exato; o sentido trocado (`reduced` ↔
     /// `increased`); os números que o site escreve no texto; qualquer qualificador, se der um id só; e o texto
-    /// "dobrado" ([`fold`]), se der um id só.
+    /// "dobrado" ([`fold`]), se der um id só. Onde o site guarda o texto duas vezes sem o qualificador, a versão do
+    /// item sai da tabela [`UNMARKED`].
     pub fn match_line(&self, text: &str, kinds: &[&str], prefer: impl Fn(&str) -> &'static [&'static str]) -> Option<LineMatch> {
         let tentativas = attempts(text);
         let achou = |tentativa: &Attempt, hit: StatHit| LineMatch {
@@ -935,6 +963,9 @@ impl PriceData {
         for tentativa in &tentativas {
             for qualificador in prefer(&tentativa.key) {
                 if let Some(hit) = self.stat_id(&format!("{} ({qualificador})", tentativa.key), kinds) {
+                    return Some(achou(tentativa, hit.clone()));
+                }
+                if let Some(hit) = self.unmarked(&tentativa.key, qualificador, kinds) {
                     return Some(achou(tentativa, hit.clone()));
                 }
             }
@@ -2099,7 +2130,6 @@ pub fn build_search_query(
     if !f.listed.is_empty() {
         set(&mut filters, "trade_filters", "indexed", json!({ "option": f.listed }));
     }
-    set(&mut filters, "trade_filters", "collapse", json!({ "option": "true" }));
 
     let mut lista_de_stats: Vec<Value> = Vec::new();
     for stat in &plan.stats {
@@ -2160,7 +2190,19 @@ pub fn build_search_query(
     query.insert("stats".into(), Value::Array(grupos));
     query.insert("filters".into(), Value::Object(filters));
 
-    json!({ "query": Value::Object(query), "sort": { "price": "asc" } })
+    let mut corpo = json!({ "query": Value::Object(query), "sort": { "price": "asc" } });
+    // "Agrupar os anúncios do mesmo vendedor" entra por último, e só quando cabe no teto do site para a busca sem
+    // login ([`budget`]): ele custa o mesmo que um filtro (dois, sem outro filtro no bloco dele), e a janela já junta
+    // os anúncios repetidos de um vendedor ([`check::group`]). Entre ele e um filtro que o jogador marcou, fica o
+    // filtro.
+    let tem_bloco = corpo["query"]["filters"].get("trade_filters").is_some();
+    let custo = if tem_bloco { budget::STEP } else { 2 * budget::STEP };
+    if budget::score(&corpo) + custo <= budget::CEILING {
+        if let Some(filtros) = corpo["query"]["filters"].as_object_mut() {
+            set(filtros, "trade_filters", "collapse", json!({ "option": "true" }));
+        }
+    }
+    corpo
 }
 
 /// Em que grupo da busca o filtro entra: no "e" (o anúncio tem de ter) ou no "não" (não pode ter).

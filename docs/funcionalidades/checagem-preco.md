@@ -443,6 +443,13 @@ ou nos dados sumiu do site. O que estava errado ou faltando:
   Com dois números (`Adds 19 to 29`), o filtro pede a média, como nas linhas do item. E a lista do editor parava na 60ª runa,
   herança do app em Electron, que tinha busca por texto: até 34 por peça não tinham como ser escolhidas.
 
+**O que a revisão não olhou, e a conferência depois dela (01/01/2027):** ela passou as frases direto pelo buscador de ids, sem a
+faixa que o `Ctrl+Alt+C` traz, e por isso não viu a do Ventor's Gamble. Na conferência, o item inteiro foi montado como o jogo o
+copia e passou pela leitura e pela busca, com e sem a faixa, no código de antes da revisão, no da 0.9.27 e no de agora: 5.198
+modificadores diferentes do PoB2 0.28.1, as linhas dos itens únicos e as 4.856 frases com número da lista do site em português. A
+revisão não perdeu nenhum; a faixa com o `+` já falhava antes dela (Ventor's Gamble, Glimpse of Chaos, Adonia's Ego e Hateforge), e agora
+nenhum muda de filtro por causa da faixa. Os formatos de faixa do jogo foram montados a partir dos itens copiados que existem.
+
 Para repetir: `cargo run -p gde-importar -- textos-do-trade <pasta do Exiled Exchange 2>` e `… augments <pasta>`.
 
 **O que continua sem filtro**, porque o site não tem a frase: a habilidade sem nível (`Grants Skill: Parry`, que todo escudo

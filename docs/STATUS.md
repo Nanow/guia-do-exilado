@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Última atualização: 01/01/2027 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.26** (28/12/2026: tag `v0.9.26`,
+Última atualização: 01/01/2027 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.27** (01/01/2027: tag `v0.9.27`,
 Release pelo `release.yml`; a primeira com o Windows foi a 0.9.0, em 06/12/2026, e a primeira do app em Rust, a 0.7.0, em
 03/12/2026).
 
@@ -41,8 +41,9 @@ próprio, listado em "Onde está cada coisa".
    ignorados), na 0.9.22, com o PoB2 dentro da Minha build, 1.860 (6 ignorados), na 0.9.23, com o que saiu até
    21/12/2026, 1.863 (6 ignorados), na 0.9.24, com os Forgemarks no Craft e a prévia do anúncio corrigida no Windows,
    1.877 (6 ignorados), na 0.9.25, com a 1.0.1 do jogo, o PoB2 0.28 e quatro regras do Craft corrigidas, 1.893 (6
-   ignorados), e na 0.9.26, com a busca de mapas refeita, as tábuas e o aviso de versão nova, 1.958 (6 ignorados) e o
-   clippy limpo, no Windows.
+   ignorados), na 0.9.26, com a busca de mapas refeita, as tábuas e o aviso de versão nova, 1.958 (6 ignorados), e na
+   0.9.27, com a busca no limite do site, a revisão dos ids de modificador e o Colar da Bancada, 1.998 (6 ignorados) e
+   o clippy limpo, no Windows.
    **No GitHub, em 06/12/2026:** os workflows "Linux" e "Windows" passaram no `main` (clippy, testes e os pacotes; a
    primeira vez da camada do Windows compilada e testada num Linux, e a primeira do `windows.yml`), e de novo na tag
    `v0.9.0`.
@@ -57,7 +58,9 @@ próprio, listado em "Onde está cada coisa".
    nota de preço, a "Busca mais curta", o salvar no F6 e os filtros do site de trade; os 17 modificadores abissais; as
    tábuas na Criar Regex (Ferramentas › Regex), com a mesma busca no site; e a tábua na checagem de preço (pela base,
    com as utilizações e só o que pesa no preço marcado). Nada disso foi testado dentro do jogo; as notas dizem o resto.
-7. **Ainda sem versão (01/01/2027): a revisão de todos os ids de modificador** do site de trade: textos com mais de um id,
+7. **Na 0.9.27 (01/01/2027, PRs #148, #149, #150 e #151):** as notas estão em [releases/v0.9.27.md](releases/v0.9.27.md). O
+   `Ctrl+Alt+D` com a quantidade de prefixos e de sufixos marcada, o Colar na Bancada do Craft, a busca no limite do site
+   sem login e **a revisão de todos os ids de modificador** do site de trade: textos com mais de um id,
    cerca de 400 frases e as 222 habilidades que faltavam, a tradução do português e as runas do editor. O que foi
    feito e como repetir: [funcionalidades/checagem-preco.md](funcionalidades/checagem-preco.md), "A revisão de todos os
    ids". Nada foi testado dentro do jogo.
@@ -305,21 +308,21 @@ formato das telas ficou escrito. A CI por PR foi proposta e recusada. Detalhes e
   [releases/v0.9.26.md](releases/v0.9.26.md)): dois chips na janela do `Ctrl+D` e do
   `Ctrl+Alt+D`, com o número do item e desligados; "nenhum prefixo" vai ao site num grupo "não"
   ([funcionalidades/checagem-preco.md](funcionalidades/checagem-preco.md), "Quantidade de prefixos e de sufixos").
-  Conferida pelos testes, pela captura e por buscas de verdade, não no jogo. **Depois da 0.9.26** (28/12/2026, a
+  Conferida pelos testes, pela captura e por buscas de verdade, não no jogo. **Na 0.9.27** (28/12/2026, a
   pedido): no `Ctrl+Alt+D` os dois chips vêm marcados, com o resto do "tudo marcado"; no `Ctrl+D` seguem desligados.
   Conferido pelos testes e pela captura da janela, não no jogo
-  ([releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md)).
-- **Colar um item na Bancada do Craft** (01/01/2027, a pedido; depois da 0.9.26): o botão Colar e o `Ctrl+V`, que só o
+  ([releases/v0.9.27.md](releases/v0.9.27.md)).
+- **Colar um item na Bancada do Craft** (01/01/2027, a pedido; saiu na 0.9.27): o botão Colar e o `Ctrl+V`, que só o
   Planejador tinha; o Reiniciar volta ao item colado. As runas já encaixadas, a qualidade e o valor do implícito não vêm
   ([funcionalidades/craft.md](funcionalidades/craft.md), "Colar um item na Bancada"). Conferido pelos testes e pelas
   capturas, não no app aberto nem no jogo.
-- **O limite do site para a busca sem login** (31/12/2026, pelo relato do mantenedor; depois da 0.9.26): o site
+- **O limite do site para a busca sem login** (31/12/2026, pelo relato do mantenedor; saiu na 0.9.27): o site
   recusava a checagem de um raro cheio com "Query is too complex […] Logging in will increase this limit". O Guia faz
   agora a conta do site (teto 100, medida no próprio site), desmarca ao abrir o que menos muda o resultado e segura a
   busca quando o jogador marca mais do que cabe; e a chance de crítico de arma usa o id do site que acha arma
   ([funcionalidades/checagem-preco.md](funcionalidades/checagem-preco.md), "O limite do site para a busca sem login").
   Conferido pelos testes e por buscas de verdade, não no jogo
-  ([releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md)).
+  ([releases/v0.9.27.md](releases/v0.9.27.md)).
 - Profit Calculator (hoje "em breve" em Ferramentas), o resto do Craft e as próximas fases da checagem de preço.
 
 ## Onde está cada coisa

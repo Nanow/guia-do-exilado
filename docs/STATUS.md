@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Última atualização: 01/01/2027 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.27** (01/01/2027: tag `v0.9.27`,
+Última atualização: 01/01/2027 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.28** (01/01/2027: tag `v0.9.28`,
 Release pelo `release.yml`; a primeira com o Windows foi a 0.9.0, em 06/12/2026, e a primeira do app em Rust, a 0.7.0, em
 03/12/2026).
 
@@ -41,9 +41,9 @@ próprio, listado em "Onde está cada coisa".
    ignorados), na 0.9.22, com o PoB2 dentro da Minha build, 1.860 (6 ignorados), na 0.9.23, com o que saiu até
    21/12/2026, 1.863 (6 ignorados), na 0.9.24, com os Forgemarks no Craft e a prévia do anúncio corrigida no Windows,
    1.877 (6 ignorados), na 0.9.25, com a 1.0.1 do jogo, o PoB2 0.28 e quatro regras do Craft corrigidas, 1.893 (6
-   ignorados), na 0.9.26, com a busca de mapas refeita, as tábuas e o aviso de versão nova, 1.958 (6 ignorados), e na
-   0.9.27, com a busca no limite do site, a revisão dos ids de modificador e o Colar da Bancada, 1.998 (6 ignorados) e
-   o clippy limpo, no Windows.
+   ignorados), na 0.9.26, com a busca de mapas refeita, as tábuas e o aviso de versão nova, 1.958 (6 ignorados), na
+   0.9.27, com a busca no limite do site, a revisão dos ids de modificador e o Colar da Bancada, 1.998 (6 ignorados), e na
+   0.9.28, com a faixa de negativo a positivo lida na checagem de preço, 2.001 (6 ignorados) e o clippy limpo, no Windows.
    **No GitHub, em 06/12/2026:** os workflows "Linux" e "Windows" passaram no `main` (clippy, testes e os pacotes; a
    primeira vez da camada do Windows compilada e testada num Linux, e a primeira do `windows.yml`), e de novo na tag
    `v0.9.0`.
@@ -64,6 +64,9 @@ próprio, listado em "Onde está cada coisa".
    cerca de 400 frases e as 222 habilidades que faltavam, a tradução do português e as runas do editor. O que foi
    feito e como repetir: [funcionalidades/checagem-preco.md](funcionalidades/checagem-preco.md), "A revisão de todos os
    ids". Nada foi testado dentro do jogo.
+8. **Na 0.9.28 (01/01/2027, PR #153):** a faixa que vai de negativo a positivo (`+20(-40-+40)%`), que tirava da busca de preço as
+   três resistências do Ventor's Gamble; o mesmo no jogo em português e no texto que vai para o PoB2. As notas:
+   [releases/v0.9.28.md](releases/v0.9.28.md). Nada foi testado dentro do jogo.
 
 ## PoE2 1.0 (11/12/2026)
 

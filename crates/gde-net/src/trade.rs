@@ -113,6 +113,8 @@ pub struct SearchResult {
     pub result: Vec<String>,
     pub total: u64,
     pub inexact: bool,
+    /// A nota de complexidade que o site deu à busca (o `complexity` da resposta), quando ele a manda.
+    pub complexity: Option<u32>,
 }
 
 /// O que a busca de câmbio (bulk) devolveu.
@@ -811,6 +813,7 @@ fn parse_search(json: &Value) -> SearchResult {
             .unwrap_or_default(),
         total: json["total"].as_u64().unwrap_or(0),
         inexact: json["inexact"].as_bool().unwrap_or(false),
+        complexity: json["complexity"].as_u64().and_then(|nota| u32::try_from(nota).ok()),
     }
 }
 
@@ -1264,8 +1267,10 @@ mod tests {
 
     #[test]
     fn a_busca_le_ids_total_e_inexact() {
-        let r = parse_search(&json!({"id":"Q1","result":["a1","b2"],"total":120,"inexact":true}));
-        assert_eq!(r, SearchResult { id: "Q1".into(), result: vec!["a1".into(), "b2".into()], total: 120, inexact: true });
+        let r = parse_search(&json!({"id":"Q1","complexity":45,"result":["a1","b2"],"total":120,"inexact":true}));
+        let esperado =
+            SearchResult { id: "Q1".into(), result: vec!["a1".into(), "b2".into()], total: 120, inexact: true, complexity: Some(45) };
+        assert_eq!(r, esperado);
         assert_eq!(parse_search(&json!({})), SearchResult::default());
     }
 

@@ -8,6 +8,12 @@ sufixos** marcada (28/12/2026, a pedido do mantenedor). Conferido pelos testes d
 com os dois desligados) do exemplo `preco`. **Não foi conferido:** uma busca de verdade no site com tudo marcado, e
 **nada dentro do jogo**.
 
+E, em 31/12/2026, pelo relato do mantenedor: a checagem de preço deixa de receber do site o "Query is too complex […]
+Logging in will increase this limit" (a busca agora cabe no limite de quem busca sem login), e a chance de crítico de
+uma arma volta a achar anúncios. Conferido pelos testes do `gde-core` e do `gde-ui`, pelo `clippy`, e por buscas de
+verdade no site (a conta do limite, o id do crítico e a busca da lança do relato depois do ajuste). **Não foi
+conferido: nada dentro do jogo.**
+
 E na Bancada do Craft, o **Colar** (01/01/2027, a pedido do mantenedor). Conferido pelos testes do `gde-core` e do `gde-ui`,
 pelo `clippy` e pelas capturas `colado` e `colado-recusado` do exemplo `craft` (e, à parte, com a janela de 1200 e de 1600
 e a interface em 110% e 120%). **Não foi conferido:** o Colar e o `Ctrl+V` no app aberto, com um item
@@ -33,42 +39,13 @@ conferido:** a janela de preço com os filtros novos, e **nada dentro do jogo**.
   carried over.*
 
 - **Checagem de preço: a habilidade que o item concede** (`Grants Skill: Level 18 Chaos Bolt`, das varinhas, cajados e
-  cetros) virou filtro. No `Ctrl+D` vem desmarcada; no `Ctrl+Alt+D`, que marca tudo, vem marcada.
+  cetros) virou filtro. No `Ctrl+D` vem desmarcada; no `Ctrl+Alt+D`, que marca tudo, vem marcada, e é a primeira linha de
+  modificador a sair quando a busca não cabe no limite do site.
 
   *Price check: the skill an item grants ("Grants Skill: Level 18 Chaos Bolt" on wands, staves and sceptres) is now a
-  filter. Unticked on Ctrl+D; ticked on Ctrl+Alt+D, which ticks everything.*
+  filter. Unticked on Ctrl+D; ticked on Ctrl+Alt+D, which ticks everything, and the first modifier line to go when the search
+  does not fit the site's limit.*
 
-## Corrigido
-
-- **Checagem de preço: modificadores que não achavam nada.** O site guarda alguns textos com dois ou três ids, e o Guia
-  usava sempre o primeiro. Agora o item escolhe: o crítico da própria arma, o dano mágico da varinha e do foco, a
-  proteção rúnica (Runic Ward) da armadura, o espírito da runa na armadura, as habilidades-chave das joias únicas e outros.
-
-  *Price check: some modifiers never found a listing. The site keeps a few texts under two or three ids and the app always
-  used the first. The item now decides: a weapon's own critical hit chance, spell damage on wands and foci, Runic Ward on
-  armour, Spirit from a rune in body armour, keystones on unique jewels, and others.*
-
-- **Checagem de preço: linhas que o Guia não reconhecia** (`Minions Revive 10% slower`, `Always Poison on Hit`, `Lose 2% of
-  maximum Life on Kill`…). São cerca de 400 frases que o jogo escreve de um jeito e o site de outro.
-
-  *Price check: lines the app did not recognise, about 400 phrases the game words differently from the trade site.*
-
-- **Com o jogo em português**, o roubo de vida e de mana das armas procurava o modificador de luva e anel, `+12% de vida
-  máxima` podia virar o contrário, e a duração de frascos e talismãs não era reconhecida.
-
-  *With the game in Portuguese, life and mana leech on weapons searched for the glove and ring modifier, "+12% de vida
-  máxima" could turn into its opposite, and flask and charm duration was not recognised.*
-
-- **Editor de runas: 12 runas com o valor errado, e as que não apareciam.** A lista parava na 60ª runa, e até 34 por peça
-  ficavam de fora. As Rebirth Runes pediam de 21 a 30% de vida por segundo no lugar de
-  0,35 a 0,5%, e a Warding Rune of Hollowing, -15 onde o site guarda 15. Entraram também o Bat Idol e a Lesser Charging Rune,
-  e a runa de dano com dois números (`Adds 19 to 29`) pede a média, como as linhas do item.
-
-  *Rune editor: the list stopped at the 60th rune, leaving out up to 34 per item, and 12 runes had the wrong value (Rebirth Runes asked for 21 to 30% life per second instead of 0.35 to 0.5%;
-  Warding Rune of Hollowing for -15 where the site stores 15). Bat Idol and Lesser Charging Rune were added, and a damage rune
-  with two numbers ("Adds 19 to 29") now asks for the average, like the item's own lines.*
-
-## Mudou
 ## Mudou
 
 - **Craft: o título do item na Bancada** deu lugar ao Colar. A contagem de ações ("Nenhuma ação", "4 ações") fica só na
@@ -95,8 +72,69 @@ conferido:** a janela de preço com os filtros novos, e **nada dentro do jogo**.
   both chips and press Search. Ctrl+D is unchanged: both stay off. This applies wherever the chips are shown (magic and
   rare items copied with the advanced text); on tablets, where the app picks what starts ticked, they stay off.*
 
+## Corrigido
+
+- **Checagem de preço: o site mandava fazer login.** Num raro com muitos modificadores (uma lança com 3 prefixos e 3
+  sufixos, por exemplo), o `Ctrl+Alt+D` abria com tudo marcado e o site respondia "Query is too complex. Please reduce
+  the amount of filters used. Logging in will increase this limit.". O Guia busca sem login, e sem login o site limita
+  quantos filtros uma busca pode ter. Agora o Guia faz a conta do site antes de buscar:
+  - ao abrir, se o que veio marcado não cabe, ele desmarca o que menos muda o resultado (primeiro a quantidade de
+    prefixos e de sufixos que os modificadores marcados já garantem, depois "Espelhado: Não" e "Santificado: Não", e só
+    então linhas, do pior tier para o melhor) e diz, debaixo dos filtros, quantos desmarcou. Naquela lança saem três
+    filtros e os 9 modificadores ficam;
+  - se o jogador marcar mais do que cabe, a janela diz quantos filtros desmarcar e o Pesquisar espera, em vez de a
+    busca ir e voltar recusada;
+  - o "agrupar por vendedor" do site só vai na busca quando sobra lugar (a janela já junta os anúncios do mesmo
+    vendedor).
+
+  *Price check: the site kept asking to log in. On a rare with many modifiers, Ctrl+Alt+D opened with everything
+  ticked and the site answered "Query is too complex […] Logging in will increase this limit". The app searches without
+  login, and the site caps how many filters such a search may have. The app now does the site's sum before searching:
+  on open it unticks what changes the result least and says how many filters it unticked; if you tick more than fits,
+  the window says how many to untick and Search waits.*
+- **Checagem de preço: a chance de crítico de uma arma achava 0 anúncios.** O site guarda "#% increased Critical Hit
+  Chance" com dois ids, e o Guia usava o primeiro, que não é o das armas. Com essa linha marcada numa arma, a busca não
+  achava nada. Agora a arma usa o id certo.
+
+  *Price check: a weapon's critical hit chance found no listings. The site keeps that line under two ids and the app
+  used the one that is not for weapons. Weapons now use the right one.*
+
+- **Checagem de preço: outros modificadores que não achavam nada**, pelo mesmo motivo do crítico. O site guarda alguns textos
+  com dois ou três ids, e o Guia usava sempre o primeiro. Agora o item escolhe: o dano mágico da varinha e do foco, a
+  proteção rúnica (Runic Ward) da armadura, o espírito da runa na armadura, as habilidades-chave das joias únicas e outros.
+
+  *Price check: other modifiers never found a listing, for the same reason as the critical hit chance. The site keeps a few
+  texts under two or three ids and the app always used the first. The item now decides: spell damage on wands
+  and foci, Runic Ward on armour, Spirit from a rune in body armour, keystones on unique jewels, and others.*
+
+- **Checagem de preço: linhas que o Guia não reconhecia** (`Minions Revive 10% slower`, `Always Poison on Hit`, `Lose 2% of
+  maximum Life on Kill`…). São cerca de 400 frases que o jogo escreve de um jeito e o site de outro.
+
+  *Price check: lines the app did not recognise, about 400 phrases the game words differently from the trade site.*
+
+- **Com o jogo em português**, o roubo de vida e de mana das armas procurava o modificador de luva e anel, `+12% de vida
+  máxima` podia virar o contrário, e a duração de frascos e talismãs não era reconhecida.
+
+  *With the game in Portuguese, life and mana leech on weapons searched for the glove and ring modifier, "+12% de vida
+  máxima" could turn into its opposite, and flask and charm duration was not recognised.*
+
+- **Editor de runas: 12 runas com o valor errado, e as que não apareciam.** A lista parava na 60ª runa, e até 34 por peça
+  ficavam de fora. As Rebirth Runes pediam de 21 a 30% de vida por segundo no lugar de 0,35 a 0,5%, e a Warding Rune of
+  Hollowing, -15 onde o site guarda 15. Entraram também o Bat Idol e a Lesser Charging Rune, e a runa de dano com dois
+  números (`Adds 19 to 29`) pede a média, como as linhas do item.
+
+  *Rune editor: the list stopped at the 60th rune, leaving out up to 34 per item, and 12 runes had the wrong
+  value (Rebirth Runes asked for 21 to 30% life per second instead of 0.35 to 0.5%; Warding Rune of Hollowing for -15 where
+  the site stores 15). Bat Idol and Lesser Charging Rune were added, and a damage rune with two numbers ("Adds 19 to 29")
+  now asks for the average, like the item's own lines.*
+
 ## Para quem mexe no código
 
+- A nota de complexidade do site fica em `gde-core/src/price/budget.rs`: `score` (a conta, medida em 31/12/2026),
+  `PricePlan::excess` e `PricePlan::fit`. O `SearchResult` do `gde-net` ganhou `complexity`, a nota que o site devolve;
+  a janela compara as duas e, se um dia não baterem, para de se guiar pela conta (`State::off_budget`).
+  `pob::upgrade::is_complex` usa agora o mesmo `budget::refused`.
+- `build_search_query` só manda o `collapse` quando a busca ainda cabe no teto com ele.
 - `PricePlan::select_all` liga `filters.prefixes` e `filters.suffixes` quando `PricePlan::counts_affixes` diz que a
   janela mostra os dois chips (a mesma condição que o `check::num_chips` usa). Onde eles não aparecem (único, gema,
   waystone, sem a contagem), nada liga: um filtro ligado e escondido não teria como ser desligado.

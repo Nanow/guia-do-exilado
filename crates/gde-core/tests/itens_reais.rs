@@ -16,8 +16,8 @@ use gde_core::item::{parse_item, ModKind, ModOrigin, ParsedItem};
 use gde_core::item::lang::{build_stat_map, translate_item_text, PtDicts, StatEntry, StatGroup};
 use gde_core::maps::{is_map, read_waystone};
 use gde_core::price::{
-    build_plan, build_search_query, Corrupted, PriceData, PriceMode, RawStatGroup, RawStaticEntry,
-    RawStaticGroup, StatKind,
+    budget, build_plan, build_search_query, Corrupted, Place, PriceData, PriceMode, RawStatGroup,
+    RawStaticEntry, RawStaticGroup, StatKind,
 };
 
 // ─────────────────────────── os itens ───────────────────────────
@@ -57,6 +57,7 @@ const CINTO_DUAS_VEZES: &str = include_str!("itens/cinto-unico-headhunter-duas-v
 const CINTO_RARO: &str = include_str!("itens/cinto-raro-gloom-lash.txt");
 const ESSENCIA: &str = include_str!("itens/essencia-of-enhancement.txt");
 const GEMA_ESPIRITO: &str = include_str!("itens/gema-bruta-de-espirito.txt");
+const LANCA: &str = include_str!("itens/lanca-rara-rune-edge.txt");
 
 const TODOS: &[(&str, &str)] = &[
     ("armadura rara", ARMADURA),
@@ -94,6 +95,7 @@ const TODOS: &[(&str, &str)] = &[
     ("cinto raro", CINTO_RARO),
     ("essência", ESSENCIA),
     ("gema bruta de espírito", GEMA_ESPIRITO),
+    ("lança rara", LANCA),
 ];
 
 fn ler(texto: &str) -> ParsedItem {
@@ -662,6 +664,117 @@ fn as_linhas_dos_itens_reais_acham_o_modificador_certo_do_site() {
     assert_eq!(filtro["id"], "explicit.stat_3639275092");
     assert_eq!(filtro["value"]["max"], -31, "{filtro}");
     assert!(filtro["value"]["min"].is_null(), "{filtro}");
+}
+
+/// As linhas da lança na lista **de verdade** do site (textos e ids de 31/12/2026). O texto do crítico vem duas vezes
+/// no mesmo grupo, sem o `(Local)`: o primeiro id é o global, e só o segundo acha arma.
+fn site_da_lanca() -> PriceData {
+    let grupo = |id: &str, pares: &[(&str, &str)]| RawStatGroup {
+        id: id.into(),
+        entries: pares
+            .iter()
+            .map(|(id, text)| gde_core::price::RawStat {
+                id: (*id).into(),
+                text: (*text).into(),
+                kind: String::new(),
+                option: None,
+            })
+            .collect(),
+    };
+    let stats = vec![
+        grupo(
+            "explicit",
+            &[
+                ("explicit.stat_709508406", "Adds # to # Fire Damage"),
+                ("explicit.stat_387439868", "#% increased Elemental Damage with Attacks"),
+                ("explicit.stat_1940865751", "Adds # to # Physical Damage"),
+                ("explicit.stat_587431675", "#% increased Critical Hit Chance"),
+                ("explicit.stat_2375316951", "#% increased Critical Hit Chance"),
+                ("explicit.stat_3261801346", "# to Dexterity"),
+                ("explicit.stat_791928121", "Causes #% increased Stun Buildup"),
+            ],
+        ),
+        grupo("implicit", &[("implicit.stat_3552135623", "Prevent +#% of Damage from Deflected Hits")]),
+        grupo(
+            "fractured",
+            &[
+                ("fractured.stat_587431675", "#% increased Critical Hit Chance"),
+                ("fractured.stat_2375316951", "#% increased Critical Hit Chance"),
+            ],
+        ),
+    ];
+    PriceData::new(&stats, &[], &[])
+}
+
+/// O relato do mantenedor (31/12/2026): o Ctrl+Alt+D nesta lança, com os 9 filtros marcados, fazia o site responder
+/// "Query is too complex. […] Logging in will increase this limit.". A busca dava nota 125, e o teto de quem busca sem
+/// login é 100. O corpo que sai daqui foi mandado ao site no mesmo dia: passou, com a nota 100.
+#[test]
+fn a_lanca_rara_com_tudo_marcado_cabe_no_teto_do_site() {
+    let listing = config::Listing::Securable;
+    let mut plan = build_plan(&ler(LANCA), &site_da_lanca(), 10.0);
+    assert_eq!(plan.category.as_deref(), Some("weapon.spear"));
+    assert!(plan.unmatched.is_empty(), "{:?}", plan.unmatched);
+    plan.select_all();
+    assert_eq!(plan.stats.iter().filter(|stat| stat.enabled).count(), 9);
+    // Com tudo marcado, o "agrupar por vendedor" já fica de fora, e ainda sobram 3 filtros.
+    assert_eq!(budget::score(&build_search_query(&plan, listing, None)), 115);
+    assert_eq!(plan.excess(listing), 3);
+
+    // Saem a quantidade de prefixos e a de sufixos (os 3 de cada lado já estão exigidos um a um) e o "Espelhado: Não".
+    assert_eq!(plan.fit(listing), 3);
+    assert_eq!(plan.excess(listing), 0);
+    assert_eq!(plan.stats.iter().filter(|stat| stat.enabled).count(), 9, "nenhuma linha saiu");
+    let f = &plan.filters;
+    assert!(!f.prefixes.enabled && !f.suffixes.enabled && !f.no_mirrored);
+    assert!(f.no_sanctified);
+    assert_eq!(f.corrupted, Corrupted::No);
+
+    let corpo = build_search_query(&plan, listing, None);
+    assert_eq!(budget::score(&corpo), budget::CEILING);
+    let filtros = &corpo["query"]["filters"];
+    assert_eq!(filtros["type_filters"]["filters"]["category"]["option"], "weapon.spear");
+    assert_eq!(filtros["equipment_filters"]["filters"], serde_json::json!({ "edps": { "min": 128 }, "pdps": { "min": 89 } }));
+    assert_eq!(
+        filtros["misc_filters"]["filters"],
+        serde_json::json!({ "corrupted": { "option": "false" }, "sanctified": { "option": "false" } })
+    );
+    assert!(filtros.get("trade_filters").is_none(), "{filtros}");
+    let grupos = corpo["query"]["stats"].as_array().expect("os grupos");
+    assert_eq!(grupos.len(), 1);
+    let minimos: Vec<(&str, i64)> = grupos[0]["filters"]
+        .as_array()
+        .expect("a lista")
+        .iter()
+        .map(|filtro| (filtro["id"].as_str().unwrap_or_default(), filtro["value"]["min"].as_i64().unwrap_or_default()))
+        .collect();
+    assert_eq!(
+        minimos,
+        [
+            ("implicit.stat_3552135623", 5),
+            ("explicit.stat_709508406", 89),
+            ("explicit.stat_387439868", 91),
+            ("explicit.stat_1940865751", 5),
+            // O crítico da arma: o segundo id do site, não o primeiro.
+            ("explicit.stat_2375316951", 37),
+            ("explicit.stat_3261801346", 25),
+            ("explicit.stat_791928121", 55),
+        ]
+    );
+}
+
+/// O mesmo texto fora da arma fica com o primeiro id do site, o global; na arma, com o da arma, também no grupo do
+/// trincado.
+#[test]
+fn o_critico_usa_o_id_da_arma_so_na_arma() {
+    let site = site_da_lanca();
+    let id = |classe: &str, grupos: &[&str]| {
+        site.match_line("38% increased Critical Hit Chance", grupos, Place::of(classe)).map(|achado| achado.hit.id)
+    };
+    assert_eq!(id("Spears", &["explicit"]).as_deref(), Some("explicit.stat_2375316951"));
+    assert_eq!(id("Bows", &["fractured", "explicit"]).as_deref(), Some("fractured.stat_2375316951"));
+    assert_eq!(id("Amulets", &["explicit"]).as_deref(), Some("explicit.stat_587431675"));
+    assert_eq!(id("Quivers", &["explicit"]).as_deref(), Some("explicit.stat_587431675"));
 }
 
 /// As listas do site de trade, só com os modificadores que os itens daqui têm.

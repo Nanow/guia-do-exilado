@@ -33,6 +33,7 @@ const GEMA: &str = include_str!("../../gde-core/tests/itens/gema-herald-of-ice.t
 const ELMO: &str = include_str!("../../gde-core/tests/itens/elmo-unico-ironride.txt");
 const CINTO: &str = "Item Class: Belts\nRarity: Unique\nHeavy Belt\n--------\nItem Level: 82\n--------\nUnidentified\n";
 const TABUA: &str = include_str!("../../gde-core/tests/itens/tablet-rara-voidtouched-invocation.txt");
+const LANCA: &str = include_str!("../../gde-core/tests/itens/lanca-rara-rune-edge.txt");
 
 /// O site de mentira.
 struct Site {
@@ -55,8 +56,16 @@ impl TradeApi for Site {
                 { "id": "explicit.esinc", "text": "#% increased Energy Shield", "type": "explicit" },
                 { "id": "explicit.lifeinc", "text": "#% increased maximum Life", "type": "explicit" },
                 { "id": "explicit.regen", "text": "# Life Regeneration per second", "type": "explicit" },
-                { "id": "explicit.attrreq", "text": "#% reduced Attribute Requirements", "type": "explicit" }
+                { "id": "explicit.attrreq", "text": "#% reduced Attribute Requirements", "type": "explicit" },
+                { "id": "explicit.stat_709508406", "text": "Adds # to # Fire Damage", "type": "explicit" },
+                { "id": "explicit.stat_387439868", "text": "#% increased Elemental Damage with Attacks", "type": "explicit" },
+                { "id": "explicit.stat_1940865751", "text": "Adds # to # Physical Damage", "type": "explicit" },
+                { "id": "explicit.stat_587431675", "text": "#% increased Critical Hit Chance", "type": "explicit" },
+                { "id": "explicit.stat_2375316951", "text": "#% increased Critical Hit Chance", "type": "explicit" },
+                { "id": "explicit.stat_3261801346", "text": "# to Dexterity", "type": "explicit" },
+                { "id": "explicit.stat_791928121", "text": "Causes #% increased Stun Buildup", "type": "explicit" }
             ]}, { "id": "implicit", "entries": [
+                { "id": "implicit.stat_3552135623", "text": "Prevent +#% of Damage from Deflected Hits", "type": "implicit" },
                 { "id": "implicit.rech", "text": "#% increased Energy Shield Recharge Rate", "type": "implicit" },
                 { "id": "implicit.stat_3166002380", "text": "Adds Ritual Altars to a Map \n# use remaining", "type": "implicit" }
             ]}, { "id": "pseudo", "entries": [
@@ -90,7 +99,7 @@ impl TradeApi for Site {
         if self.limite {
             return Err(NetError::retry_in(NetErrorKind::RateLimited, 42));
         }
-        Ok(SearchResult { id: "Q1w2e3".into(), result: (0..14).map(|i| format!("id{i}")).collect(), total: 87, inexact: false })
+        Ok(SearchResult { id: "Q1w2e3".into(), result: (0..14).map(|i| format!("id{i}")).collect(), total: 87, inexact: false, complexity: None })
     }
     fn fetch_listings(&self, ids: &[String], _: &str) -> Result<Vec<Value>, NetError> {
         Ok(ids
@@ -243,6 +252,10 @@ fn main() {
             shot("raro-afixos", ARMADURA, true, false, &afixos, &cfg);
             shot("raro-mexido", ARMADURA, false, false, &[PriceCommand::ShowHidden, PriceCommand::ToggleStat(0), PriceCommand::Rarity], &cfg);
             shot("limite", ARMADURA, false, true, &[], &cfg);
+            // O limite do site para a busca sem login: a lança cheia abre com três filtros desmarcados e o aviso;
+            // com um filtro marcado a mais, a janela diz quantos desmarcar e o Pesquisar espera.
+            shot("lanca-coube", LANCA, false, false, &[], &cfg);
+            shot("lanca-filtro-a-mais", LANCA, false, false, &[PriceCommand::ToggleNum(NumKey::Ilvl), PriceCommand::NoMirrored], &cfg);
             shot("precos-longos", ARMADURA, false, false, &[], &cfg);
             shot("cambio", MOEDA, false, false, &[], &cfg);
             // Com o jogo em português: os nomes das moedas são os oficiais do PoE2DB.

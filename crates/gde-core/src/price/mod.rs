@@ -7,6 +7,7 @@
 //! isso é do `gde-net`. Aqui elas são só entrada: [`PriceData::new`] recebe o JSON já lido e monta os
 //! índices; nada neste módulo busca nada.
 
+pub mod budget;
 pub mod check;
 pub mod tablet;
 pub mod tip;
@@ -2154,7 +2155,6 @@ pub fn build_search_query(
     if !f.listed.is_empty() {
         set(&mut filters, "trade_filters", "indexed", json!({ "option": f.listed }));
     }
-    set(&mut filters, "trade_filters", "collapse", json!({ "option": "true" }));
 
     let mut lista_de_stats: Vec<Value> = Vec::new();
     for stat in &plan.stats {
@@ -2215,7 +2215,19 @@ pub fn build_search_query(
     query.insert("stats".into(), Value::Array(grupos));
     query.insert("filters".into(), Value::Object(filters));
 
-    json!({ "query": Value::Object(query), "sort": { "price": "asc" } })
+    let mut corpo = json!({ "query": Value::Object(query), "sort": { "price": "asc" } });
+    // "Agrupar os anúncios do mesmo vendedor" entra por último, e só quando cabe no teto do site para a busca sem
+    // login ([`budget`]): ele custa o mesmo que um filtro (dois, sem outro filtro no bloco dele), e a janela já junta
+    // os anúncios repetidos de um vendedor ([`check::group`]). Entre ele e um filtro que o jogador marcou, fica o
+    // filtro.
+    let tem_bloco = corpo["query"]["filters"].get("trade_filters").is_some();
+    let custo = if tem_bloco { budget::STEP } else { 2 * budget::STEP };
+    if budget::score(&corpo) + custo <= budget::CEILING {
+        if let Some(filtros) = corpo["query"]["filters"].as_object_mut() {
+            set(filtros, "trade_filters", "collapse", json!({ "option": "true" }));
+        }
+    }
+    corpo
 }
 
 /// Em que grupo da busca o filtro entra: no "e" (o anúncio tem de ter) ou no "não" (não pode ter).

@@ -24,3 +24,8 @@ price.ninjaHint = Search looks up the listings on the trade site.
 price.ninjaMissing = poe.ninja has no price for this {game:unique} item, so the trade site was searched.
 price.ninjaFailed = poe.ninja didn't answer, so the trade site was searched.
 price.ninjaCorrupted = poe.ninja only has the uncorrupted price.
+# The trade site's limit for searches without login (the app never logs in): the window makes the search fit and says so (31/12/2026).
+price.fit = Site limit for searches without login: {n} filter(s) unchecked so the search fits.
+price.over = Too many filters for the site, which limits searches without login. Uncheck {n} filter(s) to search.
+price.overShort = {n} filter(s) too many
+price.tooComplex = The site refused the search: too many filters for a search without login. Uncheck some filters and search again.

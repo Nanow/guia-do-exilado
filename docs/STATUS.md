@@ -313,6 +313,13 @@ formato das telas ficou escrito. A CI por PR foi proposta e recusada. Detalhes e
   Planejador tinha; o Reiniciar volta ao item colado. As runas já encaixadas, a qualidade e o valor do implícito não vêm
   ([funcionalidades/craft.md](funcionalidades/craft.md), "Colar um item na Bancada"). Conferido pelos testes e pelas
   capturas, não no app aberto nem no jogo.
+- **O limite do site para a busca sem login** (31/12/2026, pelo relato do mantenedor; depois da 0.9.26): o site
+  recusava a checagem de um raro cheio com "Query is too complex […] Logging in will increase this limit". O Guia faz
+  agora a conta do site (teto 100, medida no próprio site), desmarca ao abrir o que menos muda o resultado e segura a
+  busca quando o jogador marca mais do que cabe; e a chance de crítico de arma usa o id do site que acha arma
+  ([funcionalidades/checagem-preco.md](funcionalidades/checagem-preco.md), "O limite do site para a busca sem login").
+  Conferido pelos testes e por buscas de verdade, não no jogo
+  ([releases/EM_DESENVOLVIMENTO.md](releases/EM_DESENVOLVIMENTO.md)).
 - Profit Calculator (hoje "em breve" em Ferramentas), o resto do Craft e as próximas fases da checagem de preço.
 
 ## Onde está cada coisa

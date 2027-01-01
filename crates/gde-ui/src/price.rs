@@ -298,6 +298,11 @@ struct Check {
     quick: bool,
     /// Por que o Ctrl+Alt+D buscou no site em vez de ficar no poe.ninja (chave do dicionário).
     ninja_note: Option<&'static str>,
+    /// Quantos filtros a janela desligou ao abrir para a busca caber no teto do site (`PricePlan::fit`). Volta a zero
+    /// quando o jogador mexe num filtro: daí em diante a escolha é dele.
+    trimmed: usize,
+    /// A nota que o app calculou para a busca que saiu, para comparar com a que o site devolve.
+    sent_score: Option<u32>,
 }
 
 /// A checagem de preço, do lado do app.
@@ -313,6 +318,9 @@ pub struct State {
     values_loading: bool,
     /// As runas, núcleos d'alma e ídolos: lidos na primeira vez que o editor abre.
     augments: Option<Arc<Vec<price::Augment>>>,
+    /// A nota que o site devolveu numa busca não bateu com a conta do app (`price::budget`): o site mudou a conta. Até
+    /// o app fechar, a janela deixa de desligar filtros e de segurar a busca, e quem decide é o site.
+    off_budget: bool,
     token: u64,
     serial: u64,
     check: Option<Check>,
@@ -452,6 +460,8 @@ impl State {
             uniques_wait: None,
             quick: false,
             ninja_note: None,
+            trimmed: 0,
+            sent_score: None,
         });
         let need_data = self.data.is_none();
         let need_league = self.league.is_empty();
@@ -496,6 +506,9 @@ impl State {
         if !check.locked {
             plan.select_all();
         }
+        // O site recusa, a quem busca sem login, a busca com filtros demais: o que passa do teto sai antes de ela ir,
+        // do que menos muda o resultado para o que mais muda, e a janela diz quantos saíram.
+        check.trimmed = if self.off_budget { 0 } else { plan.fit(check.listing) };
         if plan.mode == PriceMode::Unsupported {
             check.item = Some(item);
             let key = plan.reason.clone().unwrap_or_else(|| "price.unsupported".into());
@@ -561,6 +574,11 @@ impl State {
         if check.busy || check.preparing {
             return;
         }
+        // Acima do teto do site, a busca não sai: a janela diz quantos filtros desmarcar, e o pedido que o site ia
+        // recusar não é feito.
+        if !self.off_budget && plan.excess(check.listing) > 0 {
+            return;
+        }
         self.token += 1;
         let token = self.token;
         let league = self.league.clone();
@@ -586,6 +604,7 @@ impl State {
             }
             (PriceMode::Search, _) => {
                 let query = price::build_search_query(plan, check.listing, None);
+                check.sent_score = Some(price::budget::score(&query));
                 Some((Job::Search { token, league, query }, None))
             }
             _ => None,
@@ -696,6 +715,14 @@ impl State {
                 let Some(check) = &mut self.check else { return effects };
                 match result {
                     Ok(found) => {
+                        // A nota que o site deu à busca é a prova da conta do app. Se não bater, o site mudou a
+                        // conta: a janela para de se guiar por ela.
+                        if let (Some(site), Some(app)) = (found.complexity, check.sent_score) {
+                            if site != app && !self.off_budget {
+                                self.off_budget = true;
+                                effects.push(Effect::Log("checagem de preço: a nota do site não bateu com a conta do app"));
+                            }
+                        }
                         check.total = found.total;
                         check.query_id = found.id.clone();
                         let pages: Vec<Vec<String>> =
@@ -970,6 +997,7 @@ impl State {
         }
         if touched {
             check.dirty = true;
+            check.trimmed = 0;
         }
     }
 
@@ -1065,11 +1093,22 @@ impl State {
             total: check.total,
             busy: check.busy,
             dirty: check.dirty,
-            error: check.error.as_ref().map(|err| net_text(err, dict)),
+            error: check.error.as_ref().map(|err| match &err.kind {
+                // A recusa por filtros demais (o teto mudou no site, ou a conta do app): a frase do app, que diz o que
+                // fazer, no lugar da do site, que manda fazer login.
+                NetErrorKind::Site(message) if price::budget::refused(message) => dict.t("price.tooComplex"),
+                _ => net_text(err, dict),
+            }),
             can_open_site: !check.query_id.is_empty(),
             ..Default::default()
         };
         if let Some(plan) = &check.plan {
+            // Filtros demais para o teto do site: quantos desmarcar (a mesma conta que segura a busca, em `search`).
+            let over = if self.off_budget { 0 } else { plan.excess(check.listing) };
+            if over > 0 {
+                let n = over.to_string();
+                result.over = Some((dict.tp("price.overShort", &[("n", &n)]), dict.tp("price.over", &[("n", &n)])));
+            }
             result.estimate = check::estimate(plan, &check.rows, check.total).map(|e| EstimateView {
                 mid: parts(e.mid),
                 low: parts(e.low),
@@ -1581,6 +1620,7 @@ fn plan_view(
         candidates: plan.candidates.iter().map(candidate).collect(),
         quick: check.quick,
         ninja_wait: check.quick && check.uniques_wait.is_some(),
+        fit_note: (check.trimmed > 0).then(|| dict.tp("price.fit", &[("n", &check.trimmed.to_string())])),
         ninja_note: match (check.ninja_note, &check.reference) {
             (Some(key), _) => Some(dict.t(key)),
             // O preço que o poe.ninja tem é o do único sem corrupção.
@@ -1670,6 +1710,12 @@ mod testes {
         /// Os únicos do poe.ninja (de qualquer página), e se o pedido deles falha.
         unicos: Vec<NinjaUnique>,
         unicos_falham: bool,
+        /// Outras listas do site, no lugar das de sempre.
+        listas: Option<TradeData>,
+        /// O corpo de cada busca que chegou.
+        corpos: Mutex<Vec<Value>>,
+        /// A nota de complexidade que o site devolve na busca (`None` = não devolve).
+        nota: Option<u32>,
     }
 
     impl Site {
@@ -1735,7 +1781,7 @@ mod testes {
             if self.sem_dados {
                 return Err(NetError::new(NetErrorKind::NotReady));
             }
-            Ok(Arc::new(listas()))
+            Ok(Arc::new(self.listas.clone().unwrap_or_else(listas)))
         }
         fn stats_pt(&self) -> Result<Arc<TradeData>, NetError> {
             self.anota("listas-pt".into());
@@ -1743,11 +1789,12 @@ mod testes {
         }
         fn search(&self, league: &str, query: &Value) -> Result<SearchResult, NetError> {
             self.anota(format!("busca {league} {}", query["query"]["stats"][0]["filters"].as_array().map_or(0, Vec::len)));
+            self.corpos.lock().unwrap().push(query.clone());
             if let Some(err) = self.falha_busca.lock().unwrap().take() {
                 return Err(err);
             }
             let result = (0..self.achados).map(|i| format!("id{i}")).collect();
-            Ok(SearchResult { id: "Q1w2".into(), result, total: self.achados as u64 * 3, inexact: false })
+            Ok(SearchResult { id: "Q1w2".into(), result, total: self.achados as u64 * 3, inexact: false, complexity: self.nota })
         }
         fn fetch_listings(&self, ids: &[String], query_id: &str) -> Result<Vec<Value>, NetError> {
             self.anota(format!("anúncios {} {query_id}", ids.len()));
@@ -2804,6 +2851,160 @@ mod testes {
         assert!(!Outside::PriceCheck.quits() && !Outside::PriceLocked.quits());
     }
 
+    // ── o limite do site para a busca sem login ──
+
+    const LANCA: &str = include_str!("../../gde-core/tests/itens/lanca-rara-rune-edge.txt");
+    const RECUSA: &str = "Query is too complex. Please reduce the amount of filters used. Logging in will increase this limit.";
+
+    /// O site com as linhas da lança (os ids são os da lista de verdade).
+    fn site_da_lanca() -> Site {
+        let linha = |id: &str, text: &str| json!({ "id": id, "text": text, "type": "explicit" });
+        let listas = TradeData {
+            stats: json!([
+                { "id": "explicit", "label": "Explicit", "entries": [
+                    linha("explicit.stat_709508406", "Adds # to # Fire Damage"),
+                    linha("explicit.stat_387439868", "#% increased Elemental Damage with Attacks"),
+                    linha("explicit.stat_1940865751", "Adds # to # Physical Damage"),
+                    linha("explicit.stat_587431675", "#% increased Critical Hit Chance"),
+                    linha("explicit.stat_2375316951", "#% increased Critical Hit Chance"),
+                    linha("explicit.stat_3261801346", "# to Dexterity"),
+                    linha("explicit.stat_791928121", "Causes #% increased Stun Buildup"),
+                ]},
+                { "id": "implicit", "label": "Implicit", "entries": [
+                    linha("implicit.stat_3552135623", "Prevent +#% of Damage from Deflected Hits"),
+                ]}
+            ]),
+            ..listas()
+        };
+        Site { achados: 1, listas: Some(listas), ..Default::default() }
+    }
+
+    fn buscas(site: &Site) -> usize {
+        site.corpos.lock().unwrap().len()
+    }
+
+    /// O relato de 31/12/2026: o Ctrl+Alt+D numa lança rara cheia fazia o site responder que a busca era complexa
+    /// demais e mandar fazer login. Agora a busca sai dentro do teto, com as 9 linhas, e a janela diz o que desligou.
+    #[test]
+    fn o_ctrl_alt_d_cabe_no_limite_do_site() {
+        let (site, cfg) = (site_da_lanca(), config());
+        let mut state = State::default();
+        abre(&mut state, &site, &cfg, LANCA, false);
+        let corpo = site.corpos.lock().unwrap().first().cloned().expect("a busca saiu");
+        assert_eq!(price::budget::score(&corpo), price::budget::CEILING, "{corpo}");
+        assert_eq!(corpo["query"]["stats"][0]["filters"].as_array().map_or(0, Vec::len), 7, "{corpo}");
+        assert_eq!(corpo["query"]["filters"]["equipment_filters"]["filters"].as_object().map_or(0, |f| f.len()), 2);
+
+        let v = quadro(&state, &cfg);
+        let plano = v.plan.as_ref().unwrap();
+        assert_eq!((plano.enabled_count, plano.total_count), (9, 9));
+        // Saíram a quantidade de prefixos, a de sufixos e o "Espelhado: Não".
+        let nota = plano.fit_note.as_deref().expect("a janela diz quantos filtros desligou");
+        assert!(nota.contains('3'), "{nota}");
+        assert!(!plano.no_mirrored && plano.no_sanctified);
+        assert!(plano.chips.iter().filter(|chip| matches!(chip.key, NumKey::Prefixes | NumKey::Suffixes)).all(|chip| !chip.enabled));
+        assert!(v.result.over.is_none() && v.result.error.is_none());
+        assert_eq!(v.result.rows.len(), 1);
+
+        // Mexeu num filtro: daí em diante a escolha é do jogador, e o aviso de abertura some.
+        let linha = plano.stats.iter().find(|s| s.enabled && !s.pseudo && s.head.is_none()).map(|s| s.index).unwrap();
+        state.update(Message::Command(PriceCommand::ToggleStat(linha)), &cfg);
+        assert!(quadro(&state, &cfg).plan.unwrap().fit_note.is_none());
+
+        // Em inglês também.
+        let mut em_ingles = cfg.clone();
+        em_ingles.ui.lang = UiLang::En;
+        let mut state = State::default();
+        abre(&mut state, &site, &em_ingles, LANCA, false);
+        let nota = quadro(&state, &em_ingles).plan.unwrap().fit_note.unwrap();
+        assert!(nota.contains("3 filter(s)"), "{nota}");
+    }
+
+    /// Marcar mais do que cabe: a janela diz quantos filtros desmarcar e a busca não sai, em vez de ir e voltar
+    /// recusada. Desmarcou, volta a sair.
+    #[test]
+    fn filtro_a_mais_segura_a_busca_ate_caber() {
+        let (site, cfg) = (site_da_lanca(), config());
+        let mut state = State::default();
+        abre(&mut state, &site, &cfg, LANCA, false);
+        assert_eq!(buscas(&site), 1);
+
+        // O nível do item a mais: um filtro acima do teto.
+        state.update(Message::Command(PriceCommand::ToggleNum(NumKey::Ilvl)), &cfg);
+        let v = quadro(&state, &cfg);
+        let (curto, inteiro) = v.result.over.clone().expect("a janela avisa");
+        assert_eq!(curto, texto(&cfg, "price.overShort").replace("{n}", "1"));
+        assert_eq!(inteiro, texto(&cfg, "price.over").replace("{n}", "1"));
+        let efeitos = state.update(Message::Command(PriceCommand::Search), &cfg);
+        assert!(efeitos.is_empty() && state.take_jobs().is_empty(), "a busca não sai");
+        assert_eq!(buscas(&site), 1);
+        assert!(!quadro(&state, &cfg).result.busy);
+
+        // Mais um (o "Espelhado: Não" de volta): dois a mais.
+        state.update(Message::Command(PriceCommand::NoMirrored), &cfg);
+        let (curto, _) = quadro(&state, &cfg).result.over.unwrap();
+        assert_eq!(curto, texto(&cfg, "price.overShort").replace("{n}", "2"));
+
+        // Desmarcou dois: cabe, e o Pesquisar busca.
+        state.update(Message::Command(PriceCommand::NoMirrored), &cfg);
+        state.update(Message::Command(PriceCommand::NoSanctified), &cfg);
+        assert!(quadro(&state, &cfg).result.over.is_none());
+        let efeitos = state.update(Message::Command(PriceCommand::Search), &cfg);
+        assert_eq!(efeitos, [Effect::Run(JobTag::Search)]);
+        roda(&mut state, &site, &cfg, efeitos);
+        assert_eq!(buscas(&site), 2);
+        let corpo = site.corpos.lock().unwrap().last().cloned().unwrap();
+        assert_eq!(price::budget::score(&corpo), price::budget::CEILING);
+        assert_eq!(corpo["query"]["filters"]["type_filters"]["filters"]["ilvl"]["min"], 83);
+    }
+
+    /// Se o site recusar mesmo assim (o teto dele mudou), a frase é a do app, que diz o que fazer, e não a do site,
+    /// que manda fazer login.
+    #[test]
+    fn a_recusa_do_site_ganha_a_frase_do_app() {
+        let (site, cfg) = (site_da_lanca(), config());
+        *site.falha_busca.lock().unwrap() = Some(NetError::new(NetErrorKind::Site(RECUSA.into())));
+        let mut state = State::default();
+        abre(&mut state, &site, &cfg, LANCA, false);
+        let erro = quadro(&state, &cfg).result.error.expect("o erro aparece");
+        assert_eq!(erro, texto(&cfg, "price.tooComplex"));
+        assert!(!erro.contains("Logging in"));
+        // Outra recusa do site continua com a frase dele.
+        *site.falha_busca.lock().unwrap() = Some(NetError::new(NetErrorKind::Site("Invalid query".into())));
+        let efeitos = state.update(Message::Command(PriceCommand::Search), &cfg);
+        roda(&mut state, &site, &cfg, efeitos);
+        assert!(quadro(&state, &cfg).result.error.unwrap().contains("Invalid query"));
+    }
+
+    /// A nota que o site devolve é a prova da conta do app. Enquanto bate, nada muda; se um dia não bater (o site
+    /// mudou a conta), a janela para de se guiar por ela até o app fechar: não desliga filtro nem segura a busca.
+    #[test]
+    fn nota_diferente_da_do_site_solta_a_busca() {
+        let cfg = config();
+        // A nota bate: a janela continua segurando o que passa.
+        let site = Site { nota: Some(100), ..site_da_lanca() };
+        let mut state = State::default();
+        let efeitos = abre(&mut state, &site, &cfg, LANCA, false);
+        assert!(!efeitos.iter().any(|efeito| matches!(efeito, Effect::Log(_))), "{efeitos:?}");
+        state.update(Message::Command(PriceCommand::ToggleNum(NumKey::Ilvl)), &cfg);
+        assert!(quadro(&state, &cfg).result.over.is_some());
+
+        // A nota não bate: fica registrado, e daí em diante quem decide é o site.
+        let site = Site { nota: Some(60), ..site_da_lanca() };
+        let mut state = State::default();
+        let efeitos = abre(&mut state, &site, &cfg, LANCA, false);
+        assert!(efeitos.contains(&Effect::Log("checagem de preço: a nota do site não bateu com a conta do app")));
+        state.update(Message::Command(PriceCommand::ToggleNum(NumKey::Ilvl)), &cfg);
+        assert!(quadro(&state, &cfg).result.over.is_none());
+        let efeitos = state.update(Message::Command(PriceCommand::Search), &cfg);
+        assert_eq!(efeitos, [Effect::Run(JobTag::Search)]);
+        // A checagem seguinte abre com tudo marcado, sem desligar nada.
+        roda(&mut state, &site, &cfg, efeitos);
+        abre(&mut state, &site, &cfg, LANCA, false);
+        let plano = quadro(&state, &cfg).plan.unwrap();
+        assert!(plano.fit_note.is_none() && plano.no_mirrored);
+    }
+
     /// Os dois idiomas têm todas as chaves que a janela usa.
     #[test]
     fn os_textos_da_janela_existem_nos_dois_idiomas() {
@@ -2824,6 +3025,8 @@ mod testes {
             "price.status.online", "price.status.afk", "price.status.offline", "price.results",
             // A tábua (28/12/2026).
             "price.th.uses", "price.r.tablet",
+            // O limite do site para a busca sem login (31/12/2026).
+            "price.fit", "price.over", "price.overShort", "price.tooComplex",
         ];
         for lang in UiLang::ALL {
             let dict = Dictionary::new(lang);

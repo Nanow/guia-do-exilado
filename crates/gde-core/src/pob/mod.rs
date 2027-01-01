@@ -513,7 +513,7 @@ pub fn whole(value: f64, lang: UiLang) -> String {
 }
 
 static FAIXA: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(\d)\((-?\d+(?:\.\d+)?)[-–—](-?\d+(?:\.\d+)?)\)").expect("padrão fixo"));
+    LazyLock::new(|| Regex::new(r"(\d)\(([+-]?\d+(?:\.\d+)?)[-–—]([+-]?\d+(?:\.\d+)?)\)").expect("padrão fixo"));
 
 /// O texto detalhado do jogo (o Ctrl+Alt+C, que o atalho copia) no formato do Ctrl+C comum, que é o que o PoB2 lê: sem
 /// as linhas `{ Prefix Modifier ... }` e sem as faixas de cada número (`42(39-42)%` vira `42%`). O implícito, que no
@@ -621,6 +621,9 @@ Ancestral Tiara</Item></Items>
         assert!(comum.ends_with("\n-10% to Chaos Resistance"), "{comum}");
         assert!(comum.contains("+25 to maximum Runic Ward (rune)"));
         assert!(comum.contains("84 (augmented) Int"), "o que não é faixa fica");
+        // A faixa de negativo a positivo leva o `+` no máximo.
+        assert_eq!(plain_item_text("+20(-40-+40)% to Fire Resistance"), "+20% to Fire Resistance");
+        assert_eq!(plain_item_text("-7(-40-+40)% to Cold Resistance"), "-7% to Cold Resistance");
         let ja_comum = "Item Class: Rings\nRarity: Rare\nX\nRuby Ring\n--------\n+10% to Fire Resistance (implicit)";
         assert_eq!(plain_item_text(ja_comum), ja_comum);
     }

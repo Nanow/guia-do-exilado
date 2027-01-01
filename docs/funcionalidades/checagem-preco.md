@@ -398,6 +398,12 @@ Desde então, as tentativas, da mais fiel para a menos:
 Cada grupo do site (explícito, profanado, runa…) passa por todas as tentativas antes do seguinte: o `Recover #% of maximum
 Mana on Kill` profanado, que o site só tem como `… (Jewel)`, caía no explícito de mesmo texto.
 
+**A faixa de cada número** (`45(40-49)`) sai do texto antes da procura e vira o mínimo e o máximo da rolagem. Quando ela vai
+de um valor negativo a um positivo num modificador que o jogo escreve com sinal, o máximo vem com o `+`: `+20(-40-+40)% to
+Fire Resistance`, do Ventor's Gamble. Até a 0.9.27 o leitor não entendia esse `+`, e a linha ia inteira procurar o modificador
+no site: não achava, e ficava só na contagem das não reconhecidas. Na faixa que passa pelo zero, com ou sem o `+`, a qualidade
+da rolagem é a distância do mínimo.
+
 E ainda: o número com melhoria (`+4(3)`) entra com o valor de agora; a frase do site com quebra de linha (`Adds Ritual Altars
 to a Map` + `# use remaining`, da tablet) junta as linhas do item num filtro só, até quatro (fora da tablet, as linhas juntas
 vêm antes da linha sozinha); a relíquia procura no grupo `sanctum` do site; e o `Allocates Incendiary()` da Megalomaniac (cabeçalho `{ Enhancement }`) acha o explícito `Allocates Incendiary`.

@@ -130,7 +130,8 @@ O que acontece a cada aperto:
 - **Simular qualidade:** recalcula a defesa e o dano físico para outra qualidade.
 - **Editor de runas:** simula encaixar runa, núcleo d'alma ou ídolo nos encaixes vazios. Sem busca por texto (a janela não
   tem teclado): a lista rola com a roda. Os dados são os do Exiled Exchange 2 (`assets/data/augments.json`, os da 1.0 do
-  jogo desde 14/12/2026), que dizem em que tipo de peça cada efeito vale. Nos três escudos da 1.0 valem os efeitos que
+  jogo desde 14/12/2026), que dizem em que tipo de peça cada efeito vale; o importador separa o número de cada efeito e passa
+  para segundos o que vem por minuto (01/01/2027). Nos três escudos da 1.0 valem os efeitos que
   vêm com o nome de cada um (`TowerShield`, `CrestShield`, `Targe`) e os que os dados ainda marcam só com `Shield`, o
   escudo de antes (`price::aug_fits`); a armadilha é `TrapTool`. O efeito que vem sem o filtro do site de trade não
   entra na lista.
@@ -379,11 +380,8 @@ Desde então, as tentativas, da mais fiel para a menos:
    - `(Charm)` no patuá, `(Flask)` no frasco, `(Jewel)` na joia, `(Gold Piles)` na tablet e no waystone;
    - **o mesmo texto com dois ids, sem marca nenhuma** (desde 31/12/2026): o site guarda `#% increased Critical Hit
      Chance` duas vezes no mesmo grupo, e só o segundo id (`stat_2375316951`) é o da arma. Com o primeiro, o global, a
-     busca numa categoria de arma achava **0 anúncios**; com o da arma, 19 mil lanças (medido em 31/12/2026). Na arma o
-     Guia usa agora o da arma; fora dela, o primeiro, como antes (a tabela `UNMARKED`, com o que foi medido). Dos outros
-     textos repetidos da lista, foram medidos `# to Spirit`, `# to all Attributes` e `#% increased Spirit`: o primeiro
-     id é o certo. Os demais (por exemplo `Has # Charm Slot`, `# to maximum Runic Ward`, `Dazes on Hit`) **não foram
-     medidos** e seguem com o primeiro.
+     busca numa categoria de arma achava **0 anúncios**; com o da arma, 19 mil lanças (medido em 31/12/2026). O tipo do
+     item escolhe, aqui e nos outros textos repetidos (a tabela `TWINS`; ver "A revisão de todos os ids", abaixo).
 2. **O sentido trocado:** o jogo escreve `15% reduced Attribute Requirements` e o site só tem `#% increased Attribute
    Requirements`, com valor negativo (o "reduced Attribute Requirements" existe em 39 das 43 classes do Craft). A janela
    mostra a linha, o mínimo e o máximo como o item escreve; a busca manda com o sinal trocado: "pelo menos 31% reduced" vai
@@ -395,19 +393,60 @@ Desde então, as tentativas, da mais fiel para a menos:
 5. **O texto "dobrado"**, se der um id só: plural e singular (`0.1 metres` × `# metre`, `Charm Slots` × `Charm Slot`,
    `10 uses remaining` × `# use remaining`), `2 additional bolts` × `an additional bolt`, `additional` × `added` (o cetro:
    `Allies in your Presence deal # to # added Attack Fire Damage`).
+6. **A outra frase do jogo** para o mesmo modificador, da tabela `assets/data/textos-do-trade.tsv` (ver abaixo).
+
+Cada grupo do site (explícito, profanado, runa…) passa por todas as tentativas antes do seguinte: o `Recover #% of maximum
+Mana on Kill` profanado, que o site só tem como `… (Jewel)`, caía no explícito de mesmo texto.
 
 E ainda: o número com melhoria (`+4(3)`) entra com o valor de agora; a frase do site com quebra de linha (`Adds Ritual Altars
-to a Map` + `# use remaining`, da tablet) junta as duas linhas do item num filtro só; a relíquia procura no grupo `sanctum`
-do site; e o `Allocates Incendiary()` da Megalomaniac (cabeçalho `{ Enhancement }`) acha o explícito `Allocates Incendiary`.
+to a Map` + `# use remaining`, da tablet) junta as linhas do item num filtro só, até quatro (fora da tablet, as linhas juntas
+vêm antes da linha sozinha); a relíquia procura no grupo `sanctum` do site; e o `Allocates Incendiary()` da Megalomaniac (cabeçalho `{ Enhancement }`) acha o explícito `Allocates Incendiary`.
 
 **Cliente em português:** antes de tudo isso, o item é traduzido para o inglês pela lista do site em português. O que ela não
-tem (os `reduzidos`, que o site só escreve como `aumentado`) vem da frase oficial do PoE2DB, `assets/data/modificadores.tsv`.
+tem (os `reduzidos`, que o site só escreve como `aumentado`) vem da frase oficial do PoE2DB, `assets/data/modificadores.tsv`, e,
+por último, da tabela `textos-do-trade.tsv`. O sinal decide o sentido: `+12% de vida máxima` não é o `#% less maximum Life` que
+o site escreve `-#% de vida máxima`. A frase de várias linhas é traduzida inteira, porque os dois idiomas a quebram em lugares
+diferentes.
 
-**O que continua sem filtro**, porque o site não tem a frase: dos prefixos e sufixos do PoE2DB, só o `#% chance to Daze on
-Hit` e o `#% chance for Attack Hits to apply Incision` (o site tem `Attack Hits apply Incision`, sem chance), os dois
-profanados de luvas; e, nos itens de teste, o texto da runa `Forged by the Passion of Aldur`. Conferido com a lista do site
-de 02/12/2026: 856 das 858 linhas (tipo de item × texto) acham o modificador. **Nenhuma busca com esses filtros foi feita no
-site de verdade.**
+### A revisão de todos os ids (01/01/2027)
+
+A lista do site (9.682 entradas, 222 delas as habilidades) foi comparada com duas fontes que não dependem uma da outra: os
+ids de cada modificador no PoB2 0.28.1 e as frases e regras do Exiled Exchange 2 (de 31/12/2026). Onde as duas não bastavam, a
+quantidade de anúncios no site decidiu: com o id errado a busca não dá erro, ela só não acha nada. Nenhum id escrito no código
+ou nos dados sumiu do site. O que estava errado ou faltando:
+
+- **O mesmo texto com dois ou três ids.** O app usava sempre o primeiro. Quem decide agora é o item (`TWINS`, em
+  `price/wording.rs`): o crítico da própria arma, o `#% more Spell Damage` da varinha e do foco (o primeiro id é o do cajado), o
+  `#% more Spell Fire Damage` do cajado, a proteção rúnica (`Runic Ward`) da peça de armadura e a do resto, o `#% increased
+  Spirit` fora do cetro, a runa de espírito na armadura, o ganho de experiência fora de tablets e waystones, o `Dazes on Hit`
+  da arma única, as habilidades-chave da joia única e alguns únicos. O `# to all Attributes` fica com o primeiro id também na
+  arma, ao contrário do que diz o Exiled Exchange 2: 21.399 anúncios contra 838. O mesmo com o `random non-damaging
+  Shrine buff`: 13.097 contra nenhum.
+- **A frase do jogo que o site guarda de outro jeito** (`Minions Revive 10% slower` × `Minions Revive #% faster`, `Always
+  Poison on Hit` = 100% de `#% chance to Poison on Hit`, `Lose` × `Recover`): a tabela `textos-do-trade.tsv`, com o sentido, o
+  valor e a frase em português; cerca de 400 frases passaram a ser reconhecidas. O valor segue o texto do **site** (medido:
+  `#% less` e `-# second` são positivos). Com outra quantidade de números nas duas frases, o filtro vai sem valor.
+- **A habilidade que o item concede** (`Grants Skill: Level 18 Chaos Bolt`): o grupo `skill` do site não era consultado. Ela
+  aparece como filtro, desmarcada no `Ctrl+D`.
+- **Uma frase em português para dois modificadores:** o roubo de vida e de mana da própria arma e o do personagem. A tradução
+  só traz um deles, e o tipo do item escolhe (`SAME_IN_PT`). Sete pares de passivas (`Atribui Ruína` é Ruin e Ruination) não
+  têm como ser separados.
+- **As runas** (`augments.json`): a fonte manda em cada efeito os números de todos os efeitos da runa, e alguns por minuto ou
+  com o sinal contrário ao do site. 50 efeitos de 39 runas estavam errados nos dados; na janela, que mostra um efeito por runa,
+  12 (as Rebirth Runes, de 0,35 a 0,5% de vida por segundo, pediam de 21 a 30%). Faltavam o Bat Idol e a Lesser Charging Rune.
+  Com dois números (`Adds 19 to 29`), o filtro pede a média, como nas linhas do item. E a lista do editor parava na 60ª runa,
+  herança do app em Electron, que tinha busca por texto: até 34 por peça não tinham como ser escolhidas.
+
+Para repetir: `cargo run -p gde-importar -- textos-do-trade <pasta do Exiled Exchange 2>` e `… augments <pasta>`.
+
+**O que continua sem filtro**, porque o site não tem a frase: a habilidade sem nível (`Grants Skill: Parry`, que todo escudo
+daquele tipo tem), o `You can only Socket` das joias de esmeralda e de safira e o `Wind Skills…` de um chão que não seja o
+incendiado (o site guarda os três números num texto só, e não se sabe como), e modificadores que o PoB2 ainda lista e o jogo
+não dá mais; e, nos itens de teste, o texto da runa `Forged by the Passion of Aldur`. O `When stealing …` acha o modificador,
+sem dizer de qual monstro. Conferido com a lista do site de 01/01/2027: das linhas do PoB2 que dizem de que item são, todas as
+que o site tem acham o id certo; e, de ponta a ponta, o id e o sentido do valor batem com os do Exiled Exchange 2 em 97% das
+frases, nos dois idiomas (a diferença é do teste, que põe toda frase num anel). **Foram feitas buscas de verdade só para decidir
+entre ids**, não com um item do jogo.
 
 ## A rede
 

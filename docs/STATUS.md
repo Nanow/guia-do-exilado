@@ -57,6 +57,10 @@ próprio, listado em "Onde está cada coisa".
    nota de preço, a "Busca mais curta", o salvar no F6 e os filtros do site de trade; os 17 modificadores abissais; as
    tábuas na Criar Regex (Ferramentas › Regex), com a mesma busca no site; e a tábua na checagem de preço (pela base,
    com as utilizações e só o que pesa no preço marcado). Nada disso foi testado dentro do jogo; as notas dizem o resto.
+7. **Ainda sem versão (01/01/2027): a revisão de todos os ids de modificador** do site de trade: textos com mais de um id,
+   cerca de 400 frases e as 222 habilidades que faltavam, a tradução do português e as runas do editor. O que foi
+   feito e como repetir: [funcionalidades/checagem-preco.md](funcionalidades/checagem-preco.md), "A revisão de todos os
+   ids". Nada foi testado dentro do jogo.
 
 ## PoE2 1.0 (11/12/2026)
 

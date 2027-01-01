@@ -19,6 +19,11 @@ pelo `clippy` e pelas capturas `colado` e `colado-recusado` do exemplo `craft` (
 e a interface em 110% e 120%). **Não foi conferido:** o Colar e o `Ctrl+V` no app aberto, com um item
 copiado do jogo.
 
+E a **revisão de todos os ids de modificador do site de trade** (01/01/2027, a pedido do mantenedor), contra os dados do
+PoB2 0.28.1 e do Exiled Exchange 2. Conferido pelos testes do `gde-core` e do `gde-importar`, por uma passagem de milhares de
+linhas de modificador pelo caminho do app, antes e depois, e por buscas no site só para decidir entre ids repetidos. **Não foi
+conferido:** a janela de preço com os filtros novos, e **nada dentro do jogo**.
+
 ## Novo
 
 - **Craft: a Bancada aceita um item colado do jogo.** Copie o item no jogo (`Ctrl+C`, ou `Ctrl+Alt+C` para vir com os
@@ -32,6 +37,14 @@ copiado do jogo.
   modifiers, and every material works from there. Reset goes back to the pasted item, so you can try again. Until now only
   the Planner accepted a pasted item. Runes already in the item, its quality and the rolled implicit value are not
   carried over.*
+
+- **Checagem de preço: a habilidade que o item concede** (`Grants Skill: Level 18 Chaos Bolt`, das varinhas, cajados e
+  cetros) virou filtro. No `Ctrl+D` vem desmarcada; no `Ctrl+Alt+D`, que marca tudo, vem marcada, e é a primeira linha de
+  modificador a sair quando a busca não cabe no limite do site.
+
+  *Price check: the skill an item grants ("Grants Skill: Level 18 Chaos Bolt" on wands, staves and sceptres) is now a
+  filter. Unticked on Ctrl+D; ticked on Ctrl+Alt+D, which ticks everything, and the first modifier line to go when the search
+  does not fit the site's limit.*
 
 ## Mudou
 
@@ -86,6 +99,35 @@ copiado do jogo.
   *Price check: a weapon's critical hit chance found no listings. The site keeps that line under two ids and the app
   used the one that is not for weapons. Weapons now use the right one.*
 
+- **Checagem de preço: outros modificadores que não achavam nada**, pelo mesmo motivo do crítico. O site guarda alguns textos
+  com dois ou três ids, e o Guia usava sempre o primeiro. Agora o item escolhe: o dano mágico da varinha e do foco, a
+  proteção rúnica (Runic Ward) da armadura, o espírito da runa na armadura, as habilidades-chave das joias únicas e outros.
+
+  *Price check: other modifiers never found a listing, for the same reason as the critical hit chance. The site keeps a few
+  texts under two or three ids and the app always used the first. The item now decides: spell damage on wands
+  and foci, Runic Ward on armour, Spirit from a rune in body armour, keystones on unique jewels, and others.*
+
+- **Checagem de preço: linhas que o Guia não reconhecia** (`Minions Revive 10% slower`, `Always Poison on Hit`, `Lose 2% of
+  maximum Life on Kill`…). São cerca de 400 frases que o jogo escreve de um jeito e o site de outro.
+
+  *Price check: lines the app did not recognise, about 400 phrases the game words differently from the trade site.*
+
+- **Com o jogo em português**, o roubo de vida e de mana das armas procurava o modificador de luva e anel, `+12% de vida
+  máxima` podia virar o contrário, e a duração de frascos e talismãs não era reconhecida.
+
+  *With the game in Portuguese, life and mana leech on weapons searched for the glove and ring modifier, "+12% de vida
+  máxima" could turn into its opposite, and flask and charm duration was not recognised.*
+
+- **Editor de runas: 12 runas com o valor errado, e as que não apareciam.** A lista parava na 60ª runa, e até 34 por peça
+  ficavam de fora. As Rebirth Runes pediam de 21 a 30% de vida por segundo no lugar de 0,35 a 0,5%, e a Warding Rune of
+  Hollowing, -15 onde o site guarda 15. Entraram também o Bat Idol e a Lesser Charging Rune, e a runa de dano com dois
+  números (`Adds 19 to 29`) pede a média, como as linhas do item.
+
+  *Rune editor: the list stopped at the 60th rune, leaving out up to 34 per item, and 12 runes had the wrong
+  value (Rebirth Runes asked for 21 to 30% life per second instead of 0.35 to 0.5%; Warding Rune of Hollowing for -15 where
+  the site stores 15). Bat Idol and Lesser Charging Rune were added, and a damage rune with two numbers ("Adds 19 to 29")
+  now asks for the average, like the item's own lines.*
+
 ## Para quem mexe no código
 
 - A nota de complexidade do site fica em `gde-core/src/price/budget.rs`: `score` (a conta, medida em 31/12/2026),
@@ -93,10 +135,11 @@ copiado do jogo.
   a janela compara as duas e, se um dia não baterem, para de se guiar pela conta (`State::off_budget`).
   `pob::upgrade::is_complex` usa agora o mesmo `budget::refused`.
 - `build_search_query` só manda o `collapse` quando a busca ainda cabe no teto com ele.
-- `PriceData::match_line` consulta a tabela `UNMARKED` (texto sem marca que o site guarda com dois ids) antes de cair
-  no primeiro id.
 - `PricePlan::select_all` liga `filters.prefixes` e `filters.suffixes` quando `PricePlan::counts_affixes` diz que a
   janela mostra os dois chips (a mesma condição que o `check::num_chips` usa). Onde eles não aparecem (único, gema,
   waystone, sem a contagem), nada liga: um filtro ligado e escondido não teria como ser desligado.
 - `Bench::from_pasted` abre a bancada com o `Pasted` do leitor; `Bench::start` guarda o item, e o `reset` volta a ele. O
   `craft::Action::Paste` e o `craft::Message::Pasted` levam a subaba que pediu, para o texto voltar a ela.
+- `PriceData::match_line` recebe um `price::Place` (a classe e, no único, o nome) no lugar da função de qualificadores, e
+  procura grupo por grupo. Os textos com mais de um id, as frases que mudam e as que o português junta ficam em
+  `price/wording.rs`; a tabela `assets/data/textos-do-trade.tsv` sai de `gde-importar -- textos-do-trade`.

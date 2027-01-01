@@ -16,8 +16,8 @@ use gde_core::item::{parse_item, ModKind, ModOrigin, ParsedItem};
 use gde_core::item::lang::{build_stat_map, translate_item_text, PtDicts, StatEntry, StatGroup};
 use gde_core::maps::{is_map, read_waystone};
 use gde_core::price::{
-    budget, build_plan, build_search_query, Corrupted, PriceData, PriceMode, RawStatGroup, RawStaticEntry,
-    RawStaticGroup, StatKind,
+    budget, build_plan, build_search_query, Corrupted, Place, PriceData, PriceMode, RawStatGroup,
+    RawStaticEntry, RawStaticGroup, StatKind,
 };
 
 // ─────────────────────────── os itens ───────────────────────────
@@ -769,8 +769,7 @@ fn a_lanca_rara_com_tudo_marcado_cabe_no_teto_do_site() {
 fn o_critico_usa_o_id_da_arma_so_na_arma() {
     let site = site_da_lanca();
     let id = |classe: &str, grupos: &[&str]| {
-        let prefer = |chave: &str| gde_core::price::preferred_qualifiers(classe, chave);
-        site.match_line("38% increased Critical Hit Chance", grupos, prefer).map(|achado| achado.hit.id)
+        site.match_line("38% increased Critical Hit Chance", grupos, Place::of(classe)).map(|achado| achado.hit.id)
     };
     assert_eq!(id("Spears", &["explicit"]).as_deref(), Some("explicit.stat_2375316951"));
     assert_eq!(id("Bows", &["fractured", "explicit"]).as_deref(), Some("fractured.stat_2375316951"));

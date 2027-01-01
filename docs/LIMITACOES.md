@@ -124,14 +124,20 @@ não vale no menu: só o mouse.
     entraram do mesmo jeito as duas de suporte da 1.0.1 (Scattered Fragments e Toxic Residue); o Exile-UI 1.67.3
     também não as traz. Quem refizer o `gems.json` com o `areas-e-gemas` tem de rodar o `gemas-que-faltam` em seguida.
   - **As runas** (`augments.json`) são as da 1.0 desde 14/12/2026, do Exiled Exchange 2; desde 26/12/2026, as da
-    1.0.104 dele (312 nomes). Duas "Legacy of" (Ervig's Cane e Rondel de Ezo) vêm de lá sem efeito, porque o site de
+    1.0.104 dele (312 nomes), e desde 01/01/2027, as de 31/12/2026 (314, com a Lesser Charging Rune). Duas "Legacy of" (Ervig's Cane e Rondel de Ezo) vêm de lá sem efeito, porque o site de
     trade não tem o filtro delas, e não aparecem no editor de runas da checagem de preço. Dez efeitos ganham o filtro
     no importador (`FILTROS`, em `gde-importar/src/augments.rs`): os de Keeper of the Arc, Shiversting e Winter's Bite
     desde 16/12/2026, e os de Elevore, Gatecrasher, Redbeak, The Fallen Formation (dois), Wulfsbane e Aegis Aurora
     desde 26/12/2026, cada um conferido com uma busca de verdade no site. A checagem de 21/12/2026 dizia que a 1.0.103
     e a 1.0.104 não tinham mudado nada nessa lista: tinham, e só entraram em 26/12. Três efeitos em segundos vêm da
     fonte em milissegundos (8000, 4000 e 1000), e o site espera segundos (com 8000 não acha nada, com 8 acha): o
-    importador converte. Os valores não foram conferidos dentro do jogo.
+    importador converte. Em 01/01/2027, a revisão de todos os ids achou 50 efeitos de 39 runas com o valor de outro efeito
+    da mesma runa, por minuto no lugar de por segundo ou com o sinal trocado (12 runas apareciam erradas na janela, que mostra
+    um efeito por runa): o importador passou a separá-los. A Lesser Charging Rune, que o
+    Exiled Exchange 2 ainda não tem, entra pela lista `QUE_FALTAM`. Os valores não foram conferidos dentro do jogo.
+  - **Sete pares de passivas com o mesmo nome em português** no site de trade (`Atribui Ruína` é Ruin e Ruination;
+    também Represália, Partimento, Incendiário, Golpe Rápido, Sede de Poder e Brados Ensurdecedores): com o item copiado
+    em português não há como saber qual é, e o app usa o primeiro da lista.
   - **13 itens da 1.0 ainda não têm figura** na janela de preço, porque o PoE2DB não a tinha em 26/12/2026: Blessed
     Bonds, Caged Mammoth, Demigod's Virtue, Forbidden Gaze, Merit of Service, The Deepest Tower, The Road Warrior,
     Guiding Palm, The Dancing Dervish, Wylund's Stake, Forgotten By Time, a gema Unleash e um item que o

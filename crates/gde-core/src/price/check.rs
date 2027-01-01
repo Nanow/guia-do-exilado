@@ -870,11 +870,9 @@ pub struct AugRow {
     pub value: f64,
 }
 
-/// Quantas linhas o editor mostra (como o app em Electron).
-pub const AUG_ROWS: usize = 60;
-
 /// O que cada runa (`kind` = `rune`, `soulcore` ou `idol`) dá no tipo de equipamento `category`, vezes os
-/// soquetes vazios. Porte do `augRows`, sem a busca por texto (a janela não tem teclado).
+/// soquetes vazios. Porte do `augRows`, sem a busca por texto (a janela não tem teclado) e, por isso, sem o corte em 60
+/// linhas: sem a busca, as que vinham depois (até 34 por peça) não tinham como ser escolhidas.
 pub fn aug_rows(augments: &[crate::price::Augment], category: &str, empty: u32, kind: &str) -> Vec<AugRow> {
     let n = f64::from(empty.max(1));
     augments
@@ -882,11 +880,15 @@ pub fn aug_rows(augments: &[crate::price::Augment], category: &str, empty: u32, 
         .filter(|a| a.kind == kind)
         .filter_map(|a| {
             let efeito = a.effects.iter().find(|e| e.cats.iter().any(|c| crate::price::aug_fits(c, category)))?;
+            // `0.35 × 3` dá 1.0499999999999998, e com uma casa a mais o "pelo menos" deixaria de fora o próprio item.
+            let total = |valor: f64| (valor * n * 1000.0).round() / 1000.0;
             let mut valores = efeito.values.iter();
+            // Os números deste efeito; o que não tem número no texto traz um só.
+            let quantos = efeito.text.matches('#').count().max(1).min(efeito.values.len());
             let mut text = String::with_capacity(efeito.text.len() + 4);
             for c in efeito.text.chars() {
                 if c == '#' {
-                    let v = valores.next().copied().unwrap_or(0.0) * n;
+                    let v = total(valores.next().copied().unwrap_or(0.0));
                     text.push_str(&crate::price::number_text_pub(v));
                 } else {
                     text.push(c);
@@ -896,10 +898,9 @@ pub fn aug_rows(augments: &[crate::price::Augment], category: &str, empty: u32, 
                 name: a.name.clone(),
                 text,
                 id: efeito.id.clone(),
-                value: efeito.values.first().copied().unwrap_or(0.0) * n,
+                value: total(super::value_of(&efeito.values[..quantos]).unwrap_or(0.0)),
             })
         })
-        .take(AUG_ROWS)
         .collect()
 }
 
@@ -1464,6 +1465,20 @@ mod testes {
         // A lista de verdade abre e tem runas para armadura.
         let de_verdade = crate::price::augments();
         assert!(!aug_rows(&de_verdade, "Body Armour", 1, "rune").is_empty());
+        // Os números de verdade (revistos em 01/01/2027): cada efeito com o dele, por segundo e sem sobra na conta.
+        let valor = |tipo: &str, vazios: u32, nome: &str| {
+            let linha = aug_rows(&de_verdade, tipo, vazios, "rune").into_iter().find(|l| l.name == nome);
+            linha.map(|l| (l.text, l.value)).expect(nome)
+        };
+        assert_eq!(valor("Body Armour", 3, "Lesser Rebirth Rune"), ("Regenerate 1.05% of maximum Life per second".into(), 1.05));
+        assert_eq!(valor("Boots", 1, "Rune of Liberation").1, 0.3);
+        assert_eq!(valor("Helmet", 1, "Lesser Charging Rune").1, 8.0);
+        // A lista não tem corte: a peça de corpo tem mais de 90 runas.
+        assert!(aug_rows(&de_verdade, "Body Armour", 1, "rune").len() > 90);
+        // Com dois números, a média, como nas linhas do item.
+        let nucleos = aug_rows(&de_verdade, "Bow", 1, "soulcore");
+        let caos = nucleos.iter().find(|l| l.name == "Citaqualotl's Soul Core of Foulness").map(|l| (l.text.as_str(), l.value));
+        assert_eq!(caos, Some(("Adds 19 to 29 Chaos damage", 24.0)));
         // Nos escudos da 1.0 valem a runa que os dados ainda marcam com "Shield" (Desert Rune) e a que já vem com o
         // nome novo (Ancient Rune of Retaliation); o Idol of Greust dá um efeito no Targe e outro no Tower Shield.
         let nomes = |tipo: &str, kind: &str| aug_rows(&de_verdade, tipo, 1, kind).into_iter().map(|l| l.name).collect::<Vec<_>>();

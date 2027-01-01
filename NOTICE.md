@@ -279,7 +279,9 @@ afiliado, endossado nem patrocinado pela Grinding Gear Games. Os nomes de áreas
 aparecem em inglês, como no cliente do jogo, apenas para fins de referência.
 
 
-`assets/data/augments.json` (runas, núcleos d'alma e ídolos por tipo de equipamento) deriva dos dados do Exiled Exchange 2 (MIT, © 2020 Alexander Drozdov, kvan7), via o comando `augments` do `gde-importar` (antes, `scripts/import-ee2-augments.mjs`). Desde 14/12/2026 são os da versão 1.0.101 dele (13/12/2026), com as runas da 1.0 do jogo.
+`assets/data/augments.json` (runas, núcleos d'alma e ídolos por tipo de equipamento) deriva dos dados do Exiled Exchange 2 (MIT, © 2020 Alexander Drozdov, kvan7), via o comando `augments` do `gde-importar` (antes, `scripts/import-ee2-augments.mjs`). Desde 14/12/2026 são os da versão 1.0.101 dele (13/12/2026), com as runas da 1.0 do jogo; desde 01/01/2027, os do commit `5b794ed` (31/12/2026).
+
+`assets/data/textos-do-trade.tsv` (as frases do jogo que o site de trade guarda de outro jeito, em inglês e em português) deriva dos mesmos dados (`stats.ndjson`, MIT, © 2020 Alexander Drozdov, kvan7, commit `5b794ed`), via o comando `textos-do-trade` do `gde-importar`, comparados com as listas públicas do site de trade. Os ids dos modificadores foram conferidos com os dados do [PoB2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2); nenhum dado dele foi copiado nesta tabela.
 
 
 ## Bibliotecas em Rust

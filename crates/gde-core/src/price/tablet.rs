@@ -214,7 +214,7 @@ pub(super) fn match_line(text: &str, base: &str, prefix: bool) -> Option<LineMat
     let candidatos = || tablets().trade_stats(&line.key).iter().filter(|stat| stat.fits(base));
     let stat = candidatos().find(|stat| (stat.types.len() == 1) != prefix).or_else(|| candidatos().next())?;
     let kind = stat.id.split('.').next().unwrap_or("explicit").to_string();
-    Some(LineMatch { hit: StatHit { id: stat.id.clone(), text: line.key.clone(), kind }, values, negated: stat.neg })
+    Some(LineMatch { hit: StatHit { id: stat.id.clone(), text: line.key.clone(), kind }, values, negated: stat.neg, implied: false })
 }
 
 /// O id que a lista do site deu a uma linha que a tabela não conhece, quando ele só vale para outro tipo de tábua

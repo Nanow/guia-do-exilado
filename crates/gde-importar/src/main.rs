@@ -14,6 +14,7 @@ mod base;
 mod craft;
 mod exileui;
 mod figuras;
+mod frases;
 mod gemas;
 mod icone_do_app;
 mod icones;
@@ -36,6 +37,9 @@ Comandos que leem uma cópia local de outro projeto:
   areas-e-gemas <pasta do Exile-UI>      data/areas.json e data/gems.json
   mods-de-mapa <pasta do Exile-UI>       data/map-mods.json
   augments <pasta do Exiled-Exchange-2>  data/augments.json (runas, núcleos d'alma e ídolos)
+  textos-do-trade <pasta do Exiled-Exchange-2>
+                          data/textos-do-trade.tsv (o que o jogo escreve diferente da lista do site de
+                          trade, nos dois idiomas; pede também as duas listas ao site)
 
 Comandos que pedem ao poe2db.tw (um pedido por vez, com pausa):
   missoes                 data/quests.json (nome em português pareado pelo endereço da missão)
@@ -125,6 +129,7 @@ fn executar(argumentos: Vec<String>) -> Resultado<()> {
         "areas-e-gemas" => exileui::areas_e_gemas(&pastas, &pasta("pasta do Exile-UI")?),
         "mods-de-mapa" => exileui::mods_de_mapa(&pastas, &pasta("pasta do Exile-UI")?),
         "augments" => augments::importar(&pastas, &pasta("pasta do Exiled-Exchange-2")?),
+        "textos-do-trade" => frases::importar(&pastas, &Http::new(), &pasta("pasta do Exiled-Exchange-2")?),
         "missoes" => sem_parametros().and_then(|()| missoes::missoes(&pastas, &Http::new())),
         "nomes" => sem_parametros().and_then(|()| nomes::nomes(&pastas, &Http::new())),
         "chefes" => sem_parametros().and_then(|()| nomes::chefes(&pastas, &Http::new())),

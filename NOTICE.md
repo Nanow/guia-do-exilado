@@ -231,11 +231,11 @@ núcleos d'alma, fragmentos...) e as três ligas em `assets/icons/misc/` também
 do `gde-importar`, que em 13/12/2026 trouxe 25, de itens da 1.0 do jogo, e em 14/12/2026 mais 3), e vão embutidos no
 programa para as abas Economia e Guias aparecerem sem pedir imagem à internet.
 
-As figuras das bases de equipamento em `assets/icons/bases/` (558 imagens, as das 47 classes da bancada de Craft)
+As figuras das bases de equipamento em `assets/icons/bases/` (568 imagens, as das 55 classes da bancada de Craft)
 também são arte do **Path of Exile 2 © Grinding Gear Games**, baixadas do CDN do [PoE2DB](https://poe2db.tw/) — 172
 pelo `import-poe2db-craft.mjs` do app em Electron (30/11/2026), 263 em 02/12/2026, para as classes novas, 116 em
-11/12/2026, para as bases e as classes da 1.0 do jogo, e 7 em 14/12/2026, para as bases novas dos três escudos — e vão
-embutidas no programa para o cartão do item da bancada.
+11/12/2026, para as bases e as classes da 1.0 do jogo, 7 em 14/12/2026, para as bases novas dos três escudos, e
+8 em 02/01/2027, as dos jewels — e vão embutidas no programa para o cartão do item da bancada.
 
 As figuras dos itens em `assets/icons/poe2db/` (1.542 imagens, 196 delas da 1.0 do jogo, 65 de 11/12/2026, 128 de 14/12/2026 e 3 de 16/12/2026: únicos, gemas, frascos, charms, jewels, waystones, tablets,
 relíquias, as armas fora da bancada de Craft e as moedas que o poe.ninja não lista) também são arte do

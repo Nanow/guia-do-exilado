@@ -14,7 +14,8 @@
 //!
 //! Cada página de classe do PoE2DB (ex.: `/us/Bows`) traz um objeto JSON `new ModsView({...})` com os modificadores
 //! (tier a tier: nível, peso, família, texto com faixas), as essências, os profanados, os soquetáveis e as outras
-//! fontes, e a lista de bases em HTML. A página em português (`/pt/Bows`) dá os textos traduzidos: as linhas são
+//! fontes, e a lista de bases em HTML. A página em português (`/br/Bows`; até o fim de 2026 era `/pt/Bows`, que em
+//! 02/01/2027 já respondia 404) dá os textos traduzidos: as linhas são
 //! pareadas pela posição e conferidas pelo nível e pela família; a que não confere é procurada pela família, pelo lado,
 //! pelo nível e pelos números do texto (ver [`parear`]), e só a que não for achada fica sem português (a essência e a
 //! liga ainda ganham o português que outra classe já tinha para a mesma linha: [`PortuguesDasOutras`]; e a linha que a
@@ -44,7 +45,7 @@
 //!   as de algumas fontes (as do Thrud's Might, `destruction`); em 22/12/2026 o `Code` sumiu das páginas, e essas
 //!   linhas também ganham o id montado. O id só vale dentro do arquivo da classe: nada o grava na config;
 //! - as outras ganham um id montado, `<lista>:<família>:<gen>:<nível>`. A `<lista>` não aparece (nem os dois-pontos
-//!   dela) nos modificadores normais, e é `Essence`, `Desecrated` ou o id da fonte (`soul`, `corrupted`,
+//!   dela) nos modificadores normais, e é `Essence`, `Emotion`, `Desecrated` ou o id da fonte (`soul`, `corrupted`,
 //!   `sacrifice`...) nas outras listas; a `<família>` é a primeira de `ModFamilyList` (`x` se não houver); o `<gen>` é
 //!   o `ModGenerationTypeID` (1 prefixo, 2 sufixo); o `<nível>` é o `Level`. Ex.: `Intelligence:2:1`,
 //!   `Essence:SpellSkillLevel:1:72`, `corrupted:IncreasedMana:5:1`;
@@ -104,14 +105,20 @@ const fn classe(slug: &'static str, group: &'static str, kind: &'static str, att
     Classe { slug, group, kind, attr }
 }
 
+/// O grupo dos jewels.
+const JEWEL: &str = "jewel";
+
 /// As 13 primeiras são as do app em Electron; as outras são a expansão de 02/12/2026 e, no fim, as quatro classes que
-/// chegaram com a 1.0 do jogo (11/12/2026). A ordem é a do `index.json`.
+/// chegaram com a 1.0 do jogo (11/12/2026) e os oito jewels (02/01/2027). A ordem é a do `index.json`.
+///
+/// Cada jewel é uma classe daqui porque tem a pool dele, numa página que é a do **item** (`/us/Ruby`), e não a da classe:
+/// a base sai do cartão do item ([`base_do_item`]).
 ///
 /// Os três escudos eram `Shields_str`, `Shields_str_dex` e `Shields_str_int` (uma classe só, com a página dividida
 /// pelo atributo) até a 1.0, que os fez três classes: Tower Shields, Targes e Crest Shields. Em 11/12/2026 as páginas
 /// novas do PoE2DB ainda não tinham a calculadora de modificadores: os arquivos são os de antes, com o nome novo, e
 /// a importação deles dá erro até o site publicar.
-const CLASSES: [Classe; 47] = [
+const CLASSES: [Classe; 55] = [
     classe("Bows", "weapon", "bow", ""),
     classe("Rings", "jewellery", "ring", ""),
     classe("Amulets", "jewellery", "amulet", ""),
@@ -159,6 +166,14 @@ const CLASSES: [Classe; 47] = [
     classe("Two_Hand_Swords", "weapon", "twosword", ""),
     classe("Daggers", "weapon", "dagger", ""),
     classe("Traps", "weapon", "trap", ""),
+    classe("Ruby", JEWEL, "jewel", ""),
+    classe("Emerald", JEWEL, "jewel", ""),
+    classe("Sapphire", JEWEL, "jewel", ""),
+    classe("Diamond", JEWEL, "jewel", ""),
+    classe("Time-Lost_Ruby", JEWEL, "timelost", ""),
+    classe("Time-Lost_Emerald", JEWEL, "timelost", ""),
+    classe("Time-Lost_Sapphire", JEWEL, "timelost", ""),
+    classe("Time-Lost_Diamond", JEWEL, "timelost", ""),
 ];
 
 /// As outras fontes de modificador: a lista do `ModsView` e o id que ela ganha no arquivo.
@@ -193,9 +208,9 @@ const FONTES_EM_INGLES: [&str; 1] = ["bloodmark"];
 /// da importação diz quantas famílias a página e o arquivo têm: tirar a classe daqui quando a página tiver as que faltam.
 const MODIFICADORES_DE_ANTES: [&str; 3] = ["Tower_Shields", "Targes", "Crest_Shields"];
 
-/// As listas do `ModsView` que viram `mods`, `essences`/`alloys`, `desecrated` e `sockets` (as das fontes estão em
-/// [`FONTES`]). Lista com linhas fora destas aparece no resumo da classe, para quem mantém o app saber que existe.
-const LISTAS_LIDAS: [&str; 5] = ["normal", "essence", "perfect_essence", "desecrated", "socketable"];
+/// As listas do `ModsView` que viram `mods`, `essences`/`alloys`, `emotions`, `desecrated` e `sockets` (as das fontes
+/// estão em [`FONTES`]). Lista com linhas fora destas aparece no resumo da classe, para quem mantém o app saber que existe.
+const LISTAS_LIDAS: [&str; 6] = ["normal", "essence", "perfect_essence", "liquid", "desecrated", "socketable"];
 
 // ─────────────────────────────── o formato do arquivo ───────────────────────────────
 
@@ -213,6 +228,10 @@ struct DadosDaClasse {
     mods: Vec<Linha>,
     essences: Vec<Linha>,
     alloys: Vec<Linha>,
+    /// O que cada Liquid Emotion garante no jewel (a lista `liquid`). As outras classes não têm, e o campo não sai no
+    /// arquivo delas.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    emotions: Vec<Linha>,
     desecrated: Vec<Linha>,
     sockets: Vec<Soquetavel>,
     sources: Vec<Fonte>,
@@ -428,7 +447,7 @@ fn importar_classe(
     de_todas: &DeAntes,
 ) -> Resultado<String> {
     let us = pagina(cache, http, "us", classe.slug)?;
-    let pt = pagina(cache, http, "pt", classe.slug)?;
+    let pt = pagina(cache, http, "br", classe.slug)?;
     let mut montada = montar(classe, &us, &pt, nomes, &de_todas.pesos)?;
     let de_outra_classe = de_todas.portugues.completar(&mut montada.dados);
     // O arquivo de antes (o da `--saida`, se já houver, ou o de `assets/`), lido antes de ser trocado.
@@ -589,13 +608,13 @@ fn aviso_dos_implicitos(quantas: usize) -> String {
 /// três páginas já eram as da 1.0. Importar a classe inteira trocaria os modificadores de antes por essa lista.
 fn trocar_bases(classe: &Classe, pastas: &Pastas, http: &Http, cache: &Path, com_figuras: bool) -> Resultado<String> {
     let us = pagina(cache, http, "us", classe.slug)?;
-    let pt = pagina(cache, http, "pt", classe.slug)?;
+    let pt = pagina(cache, http, "br", classe.slug)?;
     let de_antes = pastas.ler(&format!("{PASTA}/{}.json", classe.slug));
     if !de_antes.exists() {
         return Err("--so-bases troca as bases de um arquivo que já existe, e esta classe ainda não tem um".into());
     }
     let mut dados = ler_json(&de_antes)?;
-    let (mut novas, figuras) = bases_das_paginas(&us, &pt, classe.slug)?;
+    let (mut novas, figuras) = bases_da_classe(classe, &us, &pt)?;
     let sem_implicito = implicitos_de_antes(&mut novas, &dados);
     let antes = dados["bases"].as_array().map_or(0, Vec::len);
     let agora = novas.len();
@@ -649,7 +668,7 @@ fn implicitos_de_antes(bases: &mut [Base], antes: &Value) -> usize {
 fn textos_de_antes(dados: &mut DadosDaClasse, antes: &Value) -> usize {
     let mut de_antes: BTreeMap<&str, &str> = BTreeMap::new();
     let das_fontes = antes["sources"].as_array().into_iter().flatten().flat_map(|fonte| fonte["rows"].as_array());
-    let das_listas = ["mods", "essences", "alloys", "desecrated"].into_iter().filter_map(|lista| antes[lista].as_array());
+    let das_listas = ["mods", "essences", "alloys", "emotions", "desecrated"].into_iter().filter_map(|lista| antes[lista].as_array());
     for linha in das_listas.chain(das_fontes).flatten() {
         if let (Some(id), Some(texto)) = (linha["id"].as_str(), linha["en"].as_str().filter(|texto| !texto.is_empty())) {
             de_antes.insert(id, texto);
@@ -660,6 +679,7 @@ fn textos_de_antes(dados: &mut DadosDaClasse, antes: &Value) -> usize {
         .iter_mut()
         .chain(&mut dados.essences)
         .chain(&mut dados.alloys)
+        .chain(&mut dados.emotions)
         .chain(&mut dados.desecrated)
         .chain(dados.sources.iter_mut().flat_map(|fonte| &mut fonte.rows));
     let mut quantas = 0;
@@ -673,8 +693,8 @@ fn textos_de_antes(dados: &mut DadosDaClasse, antes: &Value) -> usize {
 }
 
 /// A linha que a página em português manda em inglês (ou sem texto) fica com o português do arquivo de antes, se a lista
-/// e o inglês são os mesmos, e a função diz quantas foram. Vale para os modificadores, as essências, as ligas, os
-/// profanados, os soquetáveis, as outras fontes (menos as de [`FONTES_EM_INGLES`]) e o implícito das bases.
+/// e o inglês são os mesmos, e a função diz quantas foram. Vale para os modificadores, as essências, as ligas, as
+/// emoções, os profanados, os soquetáveis, as outras fontes (menos as de [`FONTES_EM_INGLES`]) e o implícito das bases.
 ///
 /// Visto em 26/12/2026, depois da 1.0.1 do jogo: a página em português passou a mostrar em inglês o "Surpassing chance
 /// to Pierce a target" (21 linhas, em dez classes) e o implícito "Fissures Branch an additional time" de dois bordões,
@@ -694,7 +714,7 @@ fn portugues_de_antes(dados: &mut DadosDaClasse, antes: &Value) -> usize {
             }
         }
     };
-    for lista in ["mods", "essences", "alloys", "desecrated", "sockets"] {
+    for lista in ["mods", "essences", "alloys", "emotions", "desecrated", "sockets"] {
         guardar(lista, &antes[lista]);
     }
     for fonte in antes["sources"].as_array().into_iter().flatten() {
@@ -715,6 +735,7 @@ fn portugues_de_antes(dados: &mut DadosDaClasse, antes: &Value) -> usize {
         ("mods", &mut dados.mods),
         ("essences", &mut dados.essences),
         ("alloys", &mut dados.alloys),
+        ("emotions", &mut dados.emotions),
         ("desecrated", &mut dados.desecrated),
     ];
     for (lista, linhas) in listas {
@@ -841,13 +862,14 @@ impl Montada {
     fn resumo(&self, figuras_baixadas: usize) -> String {
         let dados = &self.dados;
         let mut texto = format!(
-            "{}: {} bases, {} tiers, {} essências, {} ligas, {} profanados, {} soquetáveis, {} outras fontes; \
+            "{}: {} bases, {} tiers, {} essências, {} ligas, {} emoções, {} profanados, {} soquetáveis, {} outras fontes; \
              ids: {} pelo Code, {} montados, {} repetidos (com #2, #3...)",
             dados.slug,
             dados.bases.len(),
             dados.mods.len(),
             dados.essences.len(),
             dados.alloys.len(),
+            dados.emotions.len(),
             dados.desecrated.len(),
             dados.sockets.len(),
             dados.sources.len(),
@@ -890,7 +912,7 @@ fn rola_no_item(linha: &Value) -> bool {
 fn montar(classe: &Classe, us: &str, pt: &str, nomes: &mut NomesDasEtiquetas, pesos: &Pesos) -> Resultado<Montada> {
     let en = mods_view(us)?;
     let br = mods_view(pt)?;
-    let (lista_de_bases, figuras) = bases_das_paginas(us, pt, classe.slug)?;
+    let (lista_de_bases, figuras) = bases_da_classe(classe, us, pt)?;
 
     // A ordem das chamadas é a da numeração dos ids repetidos (ver o comentário do módulo).
     let mut ids = Ids::default();
@@ -903,7 +925,9 @@ fn montar(classe: &Classe, us: &str, pt: &str, nomes: &mut NomesDasEtiquetas, pe
     let mut estimados = [0; 4];
     let provisorias = normais.iter().filter(|linha| fica(linha)).map(pesos::provisorio);
     for (linha, provisoria) in mods.iter_mut().zip(provisorias) {
-        if !provisoria {
+        // Nos jewels toda linha vem com o 1: o site não publica o peso de nenhuma. Ficam todas com 1, a mesma chance
+        // cada, sem estimar pelos dados das outras classes (o peso de um anel não diz nada sobre um jewel).
+        if !provisoria || classe.group == JEWEL {
             continue;
         }
         let (peso, origem) = pesos.estimar(classe.slug, &linha.fam, &linha.en, linha.lvl.as_i64().unwrap_or(0));
@@ -919,6 +943,7 @@ fn montar(classe: &Classe, us: &str, pt: &str, nomes: &mut NomesDasEtiquetas, pe
     // As essências comuns e as perfeitas (com as ligas) numa lista só, como no script antigo.
     let das_essencias = |view: &Value| [lista(view, "essence"), lista(view, "perfect_essence")].concat();
     let essencias = juntar(&das_essencias(&en), &das_essencias(&br), Origem::Essencia, None, &mut ids, nomes);
+    let emotions = juntar(lista(&en, "liquid"), lista(&br, "liquid"), Origem::Emocao, None, &mut ids, nomes);
     let profanados = (lista(&en, "desecrated"), lista(&br, "desecrated"));
     let desecrated = juntar(profanados.0, profanados.1, Origem::Profanado, None, &mut ids, nomes);
     let sources = fontes(&en, &br, &mut ids, nomes);
@@ -941,6 +966,7 @@ fn montar(classe: &Classe, us: &str, pt: &str, nomes: &mut NomesDasEtiquetas, pe
         mods,
         essences,
         alloys,
+        emotions,
         desecrated,
         sockets: soquetaveis(&en, &br),
         sources,
@@ -968,7 +994,35 @@ fn texto(html: &str) -> String {
         "#39" => "'",
         _ => " ",
     });
-    faixas_em_ordem(ESPACOS.replace_all(&saida, " ").trim())
+    let saida = ESPACOS.replace_all(&saida, " ");
+    faixas_em_ordem(sem_texto_cru(saida.trim()).trim())
+}
+
+/// O texto sem o que o PoE2DB ainda mostra cru, com o nome interno da estatística. Visto nos jewels em 02/01/2027:
+///
+/// - `local jewel effect base radius [300]`, numa linha só dele, embaixo do "Upgrades Radius to Large" (que é o que o
+///   jogo escreve): a linha sai;
+/// - `minion area of effect +% [3,6]`, num profanado dos jewels: é a mesma estatística do "Minions have (5—8)%
+///   increased Area of Effect" da lista normal, com os valores entre colchetes, e fica com o texto dela. Na página em
+///   português ele vem igual, e o texto sai em inglês ([`lacaios_em_portugues`] o traduz).
+fn sem_texto_cru(texto: &str) -> std::borrow::Cow<'_, str> {
+    static RAIO: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?m)^\s*local jewel effect base radius \[\d+\]\s*(?:\n|\z)").expect("padrão fixo"));
+    static LACAIOS: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"minion area of effect \+% \[(\d+),(\d+)\]").expect("padrão fixo"));
+    if !texto.contains("local jewel effect") && !texto.contains("minion area of effect") {
+        return std::borrow::Cow::Borrowed(texto);
+    }
+    let sem_raio = RAIO.replace_all(texto, "");
+    std::borrow::Cow::Owned(LACAIOS.replace_all(&sem_raio, "Minions have ($1—$2)% increased Area of Effect").into_owned())
+}
+
+/// O "Minions have (3—6)% increased Area of Effect" que [`sem_texto_cru`] escreveu na página em português, com a frase
+/// que a mesma página usa para essa estatística na lista normal.
+fn lacaios_em_portugues(texto: &str) -> String {
+    static LACAIOS: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"Minions have (\(\d+—\d+\))% increased Area of Effect").expect("padrão fixo"));
+    LACAIOS.replace_all(texto, "Lacaios têm a área de efeito aumentada em $1%").into_owned()
 }
 
 /// A faixa com o menor número primeiro: `(20—12)% reduced` vira `(12—20)% reduced`.
@@ -1116,6 +1170,8 @@ fn de_soquetaveis(linhas: &[Value]) -> bool {
 enum Origem {
     Normal,
     Essencia,
+    /// O que uma Liquid Emotion garante num jewel: leva os mesmos campos da essência.
+    Emocao,
     Profanado,
     /// Uma das [`FONTES`], com o id dela.
     Fonte(&'static str),
@@ -1133,6 +1189,7 @@ fn id_de(linha: &Value, origem: Origem) -> (String, bool) {
     let id = match origem {
         Origem::Normal => montado,
         Origem::Essencia => format!("Essence:{montado}"),
+        Origem::Emocao => format!("Emotion:{montado}"),
         Origem::Profanado => format!("Desecrated:{montado}"),
         Origem::Fonte(fonte) => format!("{fonte}:{montado}"),
     };
@@ -1253,7 +1310,8 @@ fn linha_mod(linha: &Value, pt: Option<&Value>, origem: Origem, ids: &mut Ids, n
         nomes.guardar(pt, Idioma::Pt);
     }
     let etiquetas = etiquetas(linha);
-    let name = (origem != Origem::Essencia).then(|| {
+    let de_material = matches!(origem, Origem::Essencia | Origem::Emocao);
+    let name = (!de_material).then(|| {
         let en = linha.get("Name").cloned().unwrap_or(Value::Null);
         let pt = pt.and_then(|pt| pt.get("Name")).filter(|nome| !nome.is_null()).cloned().unwrap_or_else(|| en.clone());
         NomeDaLinha { en, pt }
@@ -1262,7 +1320,7 @@ fn linha_mod(linha: &Value, pt: Option<&Value>, origem: Origem, ids: &mut Ids, n
     let lord = (origem == Origem::Profanado)
         .then(|| etiquetas.iter().find_map(|etiqueta| etiqueta.strip_suffix("_mod")).unwrap_or_default().to_owned());
     let vials = if matches!(origem, Origem::Fonte("bloodmark")) { donos_do_bloodmark(linha) } else { Vec::new() };
-    let essencia = (origem == Origem::Essencia).then(|| DaEssencia {
+    let essencia = de_material.then(|| DaEssencia {
         essence: Bilingue {
             en: nome_do_link(linha.get("Name")),
             pt: nome_do_link(pt.unwrap_or(linha).get("Name")),
@@ -1274,7 +1332,9 @@ fn linha_mod(linha: &Value, pt: Option<&Value>, origem: Origem, ids: &mut Ids, n
             _ => false,
         },
         alloy: verdade(linha.get("IsAlloy")),
-        removes: verdade(linha.get("Removes")),
+        // A emoção sempre tira um modificador ("Removes a random modifer and Augments a Rare Basic Jewel with a new
+        // guaranteed Crafted modifier"); a linha dela não traz o `Removes` que a essência tem.
+        removes: origem == Origem::Emocao || verdade(linha.get("Removes")),
         req: numero(linha.get("reqlvl")),
         items: lista(linha, "spawn_no").to_vec(),
     });
@@ -1286,7 +1346,7 @@ fn linha_mod(linha: &Value, pt: Option<&Value>, origem: Origem, ids: &mut Ids, n
         w: numero(linha.get("DropChance")),
         tags: etiquetas.into_iter().filter(|etiqueta| !etiqueta.ends_with("_mod")).collect(),
         en: texto_de(linha.get("str")),
-        pt: pt.map_or_else(String::new, |pt| texto_de(pt.get("str"))),
+        pt: pt.map_or_else(String::new, |pt| lacaios_em_portugues(&texto_de(pt.get("str")))),
         name,
         lord,
         vials,
@@ -1512,6 +1572,40 @@ fn bases_da_aba(html: &str, inicio: usize) -> Vec<BaseLida> {
 /// `[DNT-UNUSED] Venerable Defender`): não existe para o jogador.
 fn fora_do_jogo(nome: &str) -> bool {
     nome.starts_with("[DNT")
+}
+
+/// As bases da classe e as figuras delas: as da lista da página ou, no jewel, a do próprio item da página.
+fn bases_da_classe(classe: &Classe, us: &str, pt: &str) -> Resultado<(Vec<Base>, Vec<String>)> {
+    if classe.group != JEWEL {
+        return bases_das_paginas(us, pt, classe.slug);
+    }
+    let base = base_do_item(us).ok_or("página sem o cartão do item")?;
+    let figura = base.img.clone();
+    let traduzida: Vec<BaseLida> = base_do_item(pt).into_iter().collect();
+    Ok((bases_pareadas(vec![base], &traduzida), vec![figura]))
+}
+
+/// A base de uma página que é a do próprio item (os jewels): o nome do cartão (`<span class="lc">Ruby</span>`) e a figura
+/// do lado dele. O cartão diz `Jewels` como propriedade, que é a classe, e o raio do Time-Lost como texto cru do jogo
+/// (`local jewel effect base radius [1000]`): nenhum dos dois entra. Jewel não pede nível (o `DropLevel` da página é o de
+/// queda).
+fn base_do_item(html: &str) -> Option<BaseLida> {
+    static NOME: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?s)class="newItemPopup NormalPopup.*?<span class="lc">([^<]+)</span>"#).expect("padrão fixo")
+    });
+    static FIGURA: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?s)<div class="itemboximage">.*?<img[^>]*src="([^"]+)""#).expect("padrão fixo")
+    });
+    let nome = NOME.captures(html)?;
+    let depois = &html[nome.get(0)?.end()..];
+    Some(BaseLida {
+        name: texto(&nome[1]),
+        img: FIGURA.captures(depois).map_or_else(String::new, |achado| achado[1].to_owned()),
+        props: Vec::new(),
+        req: String::new(),
+        lvl: 0,
+        implicit: Vec::new(),
+    })
 }
 
 /// As bases da classe nos dois idiomas, e o endereço da figura de cada uma, como a página o dá.
@@ -2407,8 +2501,60 @@ mod testes {
         assert_eq!(montada.figuras, ["https://cdn.poe2db.tw/image/Art/2DItems/Quivers/Basetypes/QuiverFire.webp"]);
         assert_eq!((montada.ids.pelo_code, montada.ids.montados, montada.ids.repetidos), (2, 6, 1));
         assert_eq!(montada.fora, [("bonded".to_owned(), 2)], "a lista que o importador não lê aparece no resumo");
-        assert!(montada.resumo(0).starts_with("Quivers: 1 bases, 2 tiers, 2 essências, 1 ligas, 1 profanados, 1 soquetáveis, 2 outras fontes; ids: 2 pelo Code, 6 montados, 1 repetidos"));
+        assert!(montada.resumo(0).starts_with("Quivers: 1 bases, 2 tiers, 2 essências, 1 ligas, 0 emoções, 1 profanados, 1 soquetáveis, 2 outras fontes; ids: 2 pelo Code, 6 montados, 1 repetidos"));
         assert!(montada.resumo(0).ends_with("listas da página que o importador não lê: bonded (2)"));
+    }
+
+    /// O jewel: a página é a do item, com a base no cartão dele, a lista `liquid` das emoções e todo peso em 1.
+    #[test]
+    fn o_jewel_sai_da_pagina_do_item_com_as_emocoes() {
+        let pagina = |nome: &str, view: &Value| {
+            format!(
+                concat!(
+                    r#"<html><div id="RubyJewelStr" class="tab-pane"><div realm="poe2" class="newItemPopup NormalPopup item-popup--poe2 ">"#,
+                    r#"<div class="itemName typeLine"><span class="lc">{}</span></div><div class="property">Jewels</div>"#,
+                    r#"<div class="implicitMod">local jewel effect base radius [1000]</div></div>"#,
+                    r#"<div class="itemboximage"><img loading="lazy" src="https://cdn.poe2db.tw/image/Art/2DItems/Jewels/SpecialRubyJewel.webp"/></div></div>"#,
+                    "<script>new ModsView({});</script></html>"
+                ),
+                nome, view
+            )
+        };
+        let raio = |texto: &str| json!({"Level": "1", "ModGenerationTypeID": "1", "ModFamilyList": ["JewelRadiusLargerRadius"], "DropChance": 1, "str": texto});
+        let emocao = |link: &str, texto: &str| {
+            json!({"Name": format!(r#"<a class="whiteitem" href="x">{link}</a>"#), "Level": "1", "reqlvl": 0, "ModGenerationTypeID": "2", "ModFamilyList": ["AncientX"], "str": texto})
+        };
+        let profanado = json!({"Level": "1", "ModGenerationTypeID": "1", "ModFamilyList": ["AbyssJewelMod"], "DropChance": 1, "str": "(5—8)% increased Minion Damage<br>minion area of effect +% [3,6]"});
+        let en = json!({
+            "normal": [raio("Upgrades Radius to Large<br>local jewel effect base radius [300]")],
+            "liquid": [emocao("Ancient Diluted Liquid Ire", "Small Passive Skills in Radius also grant 1% x")],
+            "desecrated": [profanado.clone()],
+        });
+        let br = json!({
+            "normal": [raio("Melhora o Raio para Grande<br>local jewel effect base radius [300]")],
+            "liquid": [emocao("Ira Líquida Diluída Antiga", "Habilidades Passivas Pequenas no Raio concedem 1% x")],
+            "desecrated": [profanado],
+        });
+        let classe = CLASSES.iter().find(|classe| classe.slug == "Time-Lost_Ruby").unwrap();
+        let montada =
+            montar(classe, &pagina("Time-Lost Ruby", &en), &pagina("Rubi Perdido no Tempo", &br), &mut NomesDasEtiquetas::default(), &Pesos::default())
+                .unwrap();
+        let dados = &montada.dados;
+        let base = &dados.bases[0];
+        assert_eq!((dados.bases.len(), base.name.as_str(), base.pt.as_str()), (1, "Time-Lost Ruby", "Rubi Perdido no Tempo"));
+        assert_eq!((base.img.as_str(), base.lvl), ("icons/bases/SpecialRubyJewel.webp", 0));
+        assert!(base.props.is_empty() && base.req.is_empty() && base.implicit.is_empty(), "a classe e o raio cru não entram");
+        assert_eq!(montada.figuras, ["https://cdn.poe2db.tw/image/Art/2DItems/Jewels/SpecialRubyJewel.webp"]);
+        assert_eq!((dados.mods[0].en.as_str(), dados.mods[0].pt.as_str()), ("Upgrades Radius to Large", "Melhora o Raio para Grande"));
+        assert_eq!(dados.mods[0].w, 1.0, "sem estimar o peso");
+        let emocao = &dados.emotions[0];
+        assert_eq!((emocao.id.as_str(), emocao.pt.as_str()), ("Emotion:AncientX:2:1", "Habilidades Passivas Pequenas no Raio concedem 1% x"));
+        let material = emocao.essencia.as_ref().expect("a emoção diz o material");
+        assert_eq!((material.essence.en.as_str(), material.essence.pt.as_str()), ("Ancient Diluted Liquid Ire", "Ira Líquida Diluída Antiga"));
+        assert!(material.removes && !material.perfect && !material.alloy);
+        assert_eq!(dados.desecrated[0].en, "(5—8)% increased Minion Damage\nMinions have (3—6)% increased Area of Effect");
+        assert!(dados.desecrated[0].pt.ends_with("\nLacaios têm a área de efeito aumentada em (3—6)%"), "{}", dados.desecrated[0].pt);
+        assert!(montada.fora.is_empty(), "{:?}", montada.fora);
     }
 
     #[test]
@@ -2437,17 +2583,31 @@ mod testes {
     }
 
     #[test]
-    fn as_classes_sao_as_43_do_script_antigo_e_as_4_da_1_0() {
-        assert_eq!(CLASSES.len(), 47);
+    fn as_classes_sao_as_43_do_script_antigo_as_4_da_1_0_e_os_8_jewels() {
+        assert_eq!(CLASSES.len(), 55);
         let slugs: HashSet<&str> = CLASSES.iter().map(|classe| classe.slug).collect();
-        assert_eq!(slugs.len(), 47, "slug repetido");
+        assert_eq!(slugs.len(), 55, "slug repetido");
         assert_eq!(CLASSES[0], classe("Bows", "weapon", "bow", ""));
         assert_eq!(CLASSES[13], classe("Helmets_str", "armour", "helmet", "str"));
         assert_eq!(CLASSES[30], classe("Boots_dex_int", "armour", "boots", "dex_int"));
         assert_eq!(CLASSES[42], classe("Talismans", "weapon", "talisman", ""));
         // Os escudos, que a 1.0 do jogo dividiu em três classes, ficam onde estavam.
         assert_eq!(CLASSES[10..13].iter().map(|classe| classe.slug).collect::<Vec<_>>(), ["Tower_Shields", "Targes", "Crest_Shields"]);
-        assert_eq!(CLASSES[43..].iter().map(|classe| classe.kind).collect::<Vec<_>>(), ["onesword", "twosword", "dagger", "trap"]);
+        assert_eq!(CLASSES[43..47].iter().map(|classe| classe.kind).collect::<Vec<_>>(), ["onesword", "twosword", "dagger", "trap"]);
+        assert_eq!(
+            CLASSES[47..].iter().map(|classe| (classe.slug, classe.kind)).collect::<Vec<_>>(),
+            [
+                ("Ruby", "jewel"),
+                ("Emerald", "jewel"),
+                ("Sapphire", "jewel"),
+                ("Diamond", "jewel"),
+                ("Time-Lost_Ruby", "timelost"),
+                ("Time-Lost_Emerald", "timelost"),
+                ("Time-Lost_Sapphire", "timelost"),
+                ("Time-Lost_Diamond", "timelost"),
+            ]
+        );
+        assert!(CLASSES[47..].iter().all(|classe| classe.group == JEWEL) && CLASSES[..47].iter().all(|classe| classe.group != JEWEL));
         for classe in CLASSES.iter().filter(|classe| classe.group == "armour") {
             assert!(classe.slug.ends_with(&format!("_{}", classe.attr)), "{}", classe.slug);
         }

@@ -314,7 +314,7 @@ impl Planner {
         }
         let marked = self.marked_targets();
         for (side, title) in [(Side::Prefix, "craft.prefixes"), (Side::Suffix, "craft.suffixes")] {
-            let max = craft::side_cap(&item.base, side, Rarity::Rare);
+            let max = craft::side_cap_with(&item.base, &item.mods, side, Rarity::Rare);
             let mods: Vec<(usize, &CraftMod)> = item.mods.iter().enumerate().filter(|(_, m)| m.row.gen == side).collect();
             // Os alvos deste lado que ainda não estão no item.
             let wanted: Vec<usize> = (0..self.targets.len())

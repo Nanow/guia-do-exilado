@@ -43,7 +43,7 @@ fn blocked(bench: &Bench, dict: Dictionary, mat: &Material) -> Option<String> {
 const fn tier_key(tier: MatTier) -> &'static str {
     match tier {
         MatTier::Lesser => "craft.tierName.lesser",
-        MatTier::Normal => "craft.tierName.normal",
+        MatTier::Normal | MatTier::Emotion => "craft.tierName.normal",
         MatTier::Greater => "craft.tierName.greater",
         MatTier::Perfect => "craft.tierName.perfect",
         MatTier::Corrupted | MatTier::Alloy => "craft.tierName.corrupted",
@@ -70,8 +70,18 @@ fn tier_label(view: GameView<'_>, dict: Dictionary, mat: &Material) -> String {
 pub(super) fn desc(dict: Dictionary, view: GameView<'_>, mat: &Material) -> (String, Option<String>) {
     let lang = mod_lang(view);
     let (phrase, fixed) = match mat.action {
+        // A emoção de lado sorteado garante uma de duas linhas: as duas aparecem.
+        Action::Essence if mat.alt.is_some() => {
+            let lines: Vec<String> = mat.rows().map(|row| craft_bench::row_text(row, lang)).collect();
+            let both = match lines.as_slice() {
+                [a, b] => dict.tp("craft.desc.emotionOr", &[("a", a), ("b", b)]),
+                _ => lines.join("\n"),
+            };
+            (dict.t("craft.desc.emotionTwo"), Some(both))
+        }
         Action::Essence => {
             let key = match mat.tier {
+                MatTier::Emotion => "craft.desc.emotion",
                 MatTier::Alloy => "craft.desc.alloy",
                 MatTier::Perfect | MatTier::Corrupted => "craft.desc.essencePerfect",
                 _ => "craft.desc.essence",
@@ -382,6 +392,13 @@ fn entry<'a>(shelf: &Shelf<'_, '_>, group: &MatGroup, pref: Option<&Material>, d
         } else if mat.min_lvl > 0 {
             notes.push(note(theme, dict.t("craft.minLvlMore"), tk::MUTED));
         }
+    } else if on && mat.tier == MatTier::Emotion {
+        // Uma por item, sem o presságio de lado; e o que a de lado sorteado tem de próprio.
+        if mat.alt.is_some() {
+            let opens = mat.row.as_ref().is_some_and(|row| row.fam == craft::EXTRA_MOD_FAMILY);
+            notes.push(note(theme, dict.t(if opens { "craft.emotion.extra" } else { "craft.emotion.effect" }), tk::MUTED));
+        }
+        notes.push(note(theme, dict.t("craft.emotion.more"), tk::MUTED));
     } else if on && mat.min_lvl > 0 {
         notes.push(note(theme, dict.t("craft.minLvlMore"), tk::MUTED));
     }

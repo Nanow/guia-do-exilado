@@ -72,7 +72,7 @@ fn missoes_em_ingles(html: &str) -> Vec<(Cartao, bool, String, String)> {
 pub fn missoes(pastas: &Pastas, http: &Http) -> Resultado<()> {
     let ingles = http.texto("https://poe2db.tw/us/Quest")?.ok_or("poe2db.tw/us/Quest respondeu com erro")?;
     pausa(800);
-    let portugues = http.texto("https://poe2db.tw/pt/Quest")?.ok_or("poe2db.tw/pt/Quest respondeu com erro")?;
+    let portugues = http.texto("https://poe2db.tw/br/Quest")?.ok_or("poe2db.tw/br/Quest respondeu com erro")?;
     let saida = montar(&ingles, &portugues, &crate::base::hoje());
     let total = saida["quests"].as_array().map_or(0, Vec::len);
     let com_portugues = saida["quests"].as_array().into_iter().flatten().filter(|q| q.get("namePt").is_some()).count();
@@ -108,7 +108,7 @@ fn montar(ingles: &str, portugues: &str, data: &str) -> Value {
     let (mes, dia) = resto.split_once('-').unwrap_or((resto, ""));
     json!({
         "_source": format!(
-            "Missões e recompensas de poe2db.tw (/us/Quest). Nomes em português: poe2db.tw (/pt/Quest), pareados pelo \
+            "Missões e recompensas de poe2db.tw (/us/Quest). Nomes em português: poe2db.tw (/br/Quest), pareados pelo \
              endereço de cada missão ({dia}/{mes}/{ano})."
         ),
         "quests": missoes,
@@ -358,7 +358,7 @@ mod testes {
         assert_eq!(
             saida,
             json!({
-                "_source": "Missões e recompensas de poe2db.tw (/us/Quest). Nomes em português: poe2db.tw (/pt/Quest), \
+                "_source": "Missões e recompensas de poe2db.tw (/us/Quest). Nomes em português: poe2db.tw (/br/Quest), \
                             pareados pelo endereço de cada missão (02/12/2026).",
                 "quests": [
                     {"name": "Reaching Clearfell", "namePt": "Chegando em Clearfell", "act": "Act 1", "optional": false,

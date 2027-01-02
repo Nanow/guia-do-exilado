@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Última atualização: 01/01/2027 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.28** (01/01/2027: tag `v0.9.28`,
+Última atualização: 02/01/2027 · app em **Rust**, Linux e Windows (em teste) · versão **0.9.28** (01/01/2027: tag `v0.9.28`,
 Release pelo `release.yml`; a primeira com o Windows foi a 0.9.0, em 06/12/2026, e a primeira do app em Rust, a 0.7.0, em
 03/12/2026).
 
@@ -326,6 +326,10 @@ formato das telas ficou escrito. A CI por PR foi proposta e recusada. Detalhes e
   ([funcionalidades/checagem-preco.md](funcionalidades/checagem-preco.md), "O limite do site para a busca sem login").
   Conferido pelos testes e por buscas de verdade, não no jogo
   ([releases/v0.9.27.md](releases/v0.9.27.md)).
+- **Os jewels no Craft** (02/01/2027, a pedido; ainda sem versão): os oito, na Bancada e no Planejador, com as Liquid Emotions, o
+  Preserved Cranium e a Raw Bloodstone ([funcionalidades/craft.md](funcionalidades/craft.md), "Os jewels"). Junto, o Colar
+  passa a reconhecer o modificador de duas linhas do Ctrl+Alt+C em qualquer item, e o importador usa a pasta `/br/` do
+  PoE2DB. Conferido pelos testes e pelas capturas do exemplo `craft`, não no app aberto nem no jogo.
 - Profit Calculator (hoje "em breve" em Ferramentas), o resto do Craft e as próximas fases da checagem de preço.
 
 ## Onde está cada coisa

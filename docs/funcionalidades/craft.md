@@ -1,7 +1,7 @@
 # Simulador de Craft (aba Craft)
 
 Estado: **aba própria do cabeçalho, sem o selo de BETA**, desde 02/12/2026 (antes ficava em Ferramentas → Craft (BETA)). Entrou
-na 0.6.0 (app em Electron, 30/11/2026, 13 classes de item) e foi portado para o app em Rust em 02/12/2026, já com 43 classes (47 desde 11/12/2026, com as da 1.0 do jogo), o
+na 0.6.0 (app em Electron, 30/11/2026, 13 classes de item) e foi portado para o app em Rust em 02/12/2026, já com 43 classes (47 desde 11/12/2026, com as da 1.0 do jogo, e 55 desde 02/01/2027, com os oito jewels), o
 painel de chances e o gasto com cotação. A tela foi redesenhada no mesmo dia, pelo desenho que o autor aprovou no canvas
 "Craft — tela exclusiva". **Nada disto foi usado dentro do jogo.** Na tela, a bancada só foi vista pelos testes, pela captura do
 app em modo captura (`GDE_TAB=craft`) e pelas capturas do exemplo `craft` (`cargo run -p gde-ui --example craft -- <pasta>`,
@@ -27,8 +27,8 @@ item, análise) e a faixa do gasto.
    linha, e os implícitos e o `Corrupted` não saíam. Na janela estreita, a frase embaixo do título some, para a bancada
    não perder altura.
 2. Na coluna da esquerda, escolhe o **tipo de material** na trilha de ícones (Moedas — o nome segue o idioma do jogo —,
-   Essências, Profanar, Ligas, Fluxes, Forgemarks, Bloodmarks, Encaixes e Presságios; Ligas, Forgemarks, Bloodmarks e
-   Encaixes só nas classes que têm) e o **material** na
+   Emoções, Essências, Profanar, Ligas, Fluxes, Forgemarks, Bloodmarks, Encaixes e Presságios; cada uma só nas classes
+   que têm: o jewel tem Emoções e não tem Essências nem Fluxes) e o **material** na
    lista ao lado: um por linha, **já aberta** (desde 11/12/2026, a opção C do canvas "Craft — materiais com descrição e
    os perfeitos à vista"). A linha traz o ícone, o nome com o preço por unidade ao lado, **o que o material faz** numa
    frase curta e, na essência, na liga e no que se encaixa, o modificador garantido, em azul. Os níveis do mesmo material
@@ -373,6 +373,7 @@ Pool; e `bench-chances`, com um arco raro e o Exalted na mão.
 | Essências | Lesser, normal e Greater: mágico → raro, com o modificador garantido. **Perfect**: raro, tira 1 e garante o modificador; se o lado dele está cheio, tira desse lado. Só as essências que existem para a classe; o modificador garantido respeita o iLvl. **Um modificador de criação por item** (patch 0.5): essência, Perfect, corrompida e Alloy disputam a mesma vaga, e o material é recusado num item que já tem um modificador de essência ("o item já tem um modificador de essência ou de liga"). Tirado esse modificador (Annulment, Chaos), a vaga abre de novo. Até 08/12/2026 a bancada deixava empilhar |
 | Essências corrompidas (Hysteria, Delirium, Horror, Insanity, the Abyss, the Breach) | agem como as Perfect |
 | Alloys (Temple) | raro: tira 1 e garante o modificador do Alloy para a classe (Adaptive, Celestial, Cyclonic, Expansive, Mystic, Prismatic, Protective, Runic, Sovereign, Swift, Transcendent, The Runebinder's e The Runefather's, conforme a classe) |
+| Liquid Emotions (só nos jewels) | raro: tira 1 e garante o modificador da emoção, como o Alloy, e disputa a mesma vaga de modificador de criação. A Potent Liquid Ferocity (jewels comuns) e a Contempt sorteiam entre um prefixo e um sufixo. Ver "Os jewels" |
 | Flux | mágico ou raro: troca **todas** as resistências das outras famílias pela do flux — Blazing → Fire, Chilling → Cold, Crackling → Lightning, Void → Chaos —, cada uma no mesmo tier e com o valor na mesma posição da faixa, como diz o texto do jogo (PoE2DB: "Transforms all…"). A fraturada fica. O item pode sair com duas da mesma resistência, e já ter a de destino não impede; recusa só sem nada para trocar. Até 02/12/2026 trocava uma só e recusava quando o item já tinha a de destino. **Não conferido no jogo** |
 | Bloodvial (liga da 1.0; desde 14/12/2026) | item de nível 65 ou mais, com pelo menos um sufixo revelado e **nenhum modificador fraturado**: troca **o sufixo que o jogador escolher** por um Bloodmark da classe, no mesmo lugar, **já fraturado**. Cada classe tem os Bloodvials do tipo dela: **Komaki** nas armas, **Eldra** nas armaduras, **Rithva** no anel e no amuleto, **Sevira** no amuleto e no cinto (escudo, foco, aljava e cetro não têm Bloodmark). O Bloodmark respeita a família, como todo modificador, e todos os que cabem têm a mesma chance. Ver "O Bloodvial", abaixo |
 | Forgemarks (liga da 1.0; desde 21/12/2026) | item **sem modificador fraturado**: troca **o modificador que o jogador escolher**, de qualquer lado, por uma **marca**, e o item pode ter várias. O botão **Reforjar** troca cada marca por um modificador **fraturado** do mesmo lado, sorteado da pool do item (Greater: nível 35 ou mais; Perfect: 50 ou mais, com a exceção por tipo das moedas). As de **subir tier** (Sanguar Resin, Thread e Oil; item de nível até 35) marcam o modificador, e a reforja põe o tier de cima. Com marca à espera, só mais marcas e runas servem. Arma e aljava têm os Irons e a Resin; armadura, escudo, broquel, foco e cinto, os Hides e a Thread; anel e amuleto, os Golds e o Oil. Ver "Os Forgemarks", abaixo |
@@ -452,6 +453,56 @@ Até 02/12/2026 (relato do autor) as opções saíam só dos exclusivos, e a rev
 armaduras, Shields e Bucklers (não têm exclusivo de prefixo), qualquer profanado em Sceptres (a classe não tem exclusivo) e
 item abaixo do nível 65. O app em Rust corrigiu isso no mesmo dia; **o app 0.6.0 em Electron continua com o defeito**.
 
+### Os jewels (02/01/2027)
+
+Pedido do mantenedor. No seletor, **Jewels** ("Joias" com o jogo em português) é um tipo só, e a lista de bases traz os oito:
+Ruby, Emerald, Sapphire e Diamond, e os Time-Lost de cada um. Nos dados cada um é uma classe, porque o PoE2DB dá uma página
+e uma pool para cada; escolher outro na lista de bases recomeça o item.
+
+| O quê | Regra na bancada | De onde vem |
+| --- | --- | --- |
+| Limite | Raro com 2 prefixos e 2 sufixos; mágico com 1 e 1 (`craft::side_cap`) | Nenhuma página lida diz. A joia rara copiada do jogo que está nos testes (de antes da 1.0) tem 2 e 2. **Não conferido na 1.0** |
+| Pesos | Todos iguais | O PoE2DB não publica peso nenhum para jewel (o `DropChance` é 1 em toda linha). A aba Pool avisa |
+| Níveis | Toda linha é de nível 1 e de tier único: as moedas Greater e Perfect não mudam o que sai | PoE2DB |
+| Moedas | As de sempre (Transmutation a Fracturing), com os presságios delas | PoE2DB |
+| Osso | Só o **Preserved Cranium**. Sem lorde: o presságio de lorde é recusado | PoE2DB (o texto do Cranium) |
+| Forgemark | Só a **Raw Bloodstone** ("Marca da Forja (Joias)") | PoE2DB e o site de trade |
+| Não tem | Essências, Alloys, Fluxes, encaixes e Bloodmarks | PoE2DB (as páginas não trazem nenhum) |
+
+**As Liquid Emotions** (aba Emoções; `craft::emotion_materials`, `MatTier::Emotion`): cada uma tira um modificador ao acaso de
+um jewel raro e põe o dela, garantido. Os jewels comuns usam as Diluted, as normais, as Concentrated e as Potent; os Time-Lost,
+as versões Ancient. Contam como o modificador de criação do item (o mesmo lugar da essência): só um por item.
+
+- **Duas dão um prefixo ou um sufixo, sorteado** (`Material::alt`, a segunda linha): a Potent Liquid Ferocity (efeito dos
+  modificadores do outro lado aumentado, só nos comuns) e a Potent Liquid Contempt, com a Ancient. A bancada sorteia metade
+  para cada lado; só um guia de jogador fala em metade, e o site não publica. Quando um dos lados não cabe, sai o outro.
+- **A Contempt abre uma vaga a mais do outro lado** ("+1 Suffix Modifier allowed" no prefixo e o contrário no sufixo): o raro
+  fica com 2 e 3 ou 3 e 2 (`craft::item_caps`, `side_cap_with`), e o Exalted enche a quinta. Ela **entra fraturada**
+  (`enters_fractured`): as notas da 1.0.0 dizem que o modificador dela passa a contar como fraturado. Por isso não sai mais,
+  e o item recusa o Fracturing Orb e a Raw Bloodstone.
+- **A Ferocity só é mostrada:** os valores dos outros modificadores não são recalculados.
+- **Os presságios de Crystallisation não valem para as emoções:** o texto deles fala em Perfect e Corrupted Essence, e as
+  notas da 1.0 só acrescentam os Alloys.
+
+**Colar um jewel do jogo** funciona na Bancada e no Planejador. O leitor ganhou duas correções: o modificador de **duas
+linhas** do Ctrl+Alt+C, que virava "não reconhecido" em **qualquer** classe (a armadura com escudo de energia, por exemplo), e
+a linha sem número nenhum ("Upgrades Radius to Large") no Ctrl+C simples, que fazia o leitor descartar todos os
+modificadores do jewel.
+
+**No Planejador**, as emoções entram como fonte de alvo, menos as duas de lado sorteado (a conta supõe que o material garante
+sempre a mesma linha). O jewel colado com a Contempt aceita três alvos do lado que ela abriu (`plan::check_item`); numa base
+nova a conta volta a dois. Um alvo que só vem da emoção com outro do lado contrário faz a receita por vaga parar, porque não há
+presságio que proteja o outro; o melhor caminho resolve, enchendo antes o lado da emoção.
+
+**Não conferido no jogo:** nada dos jewels foi usado no jogo. Em especial: o limite de 2 e 2 na 1.0; a chance de cada lado na
+Ferocity e na Contempt; se a Contempt entra num item que já tem um fraturado (a bancada deixa) e se ocupa o lugar do
+modificador de criação (a bancada diz que sim); o Crystallisation com emoção; e o que a revelação do Cranium oferece.
+
+Testes: `os_oito_jewels_abrem_com_a_base_e_os_pesos_iguais`, `o_jewel_tem_so_os_materiais_dele`,
+`o_jewel_raro_enche_com_dois_e_dois`, `a_emocao_troca_um_modificador_pelo_dela`,
+`a_contempt_abre_a_quinta_vaga_e_entra_fraturada` e `o_cranium_profana_e_revela_no_jewel` (`craft/mod.rs`), e os de nome com
+"jewel" ou "joia" em `bench.rs`, `paste.rs`, `plan.rs`, `optimizer.rs` e na tela (`o_jewel_na_bancada`).
+
 ## Chances (`crates/gde-core/src/craft/odds.rs`)
 
 Novo no app em Rust (02/12/2026, a pedido do autor). Usa a mesma pool e os mesmos pesos do simulador, então os dois nunca
@@ -483,10 +534,10 @@ discordam.
 
 ## Gasto e cotações (`crates/gde-core/src/craft/prices.rs`; o pedido em `crates/gde-ui/src/app/mod.rs`, `craft_prices`)
 
-- Na primeira vez que a aba Craft abre, o app pede ao poe.ninja dez categorias: Currency, Essences, Ritual
+- Na primeira vez que a aba Craft abre, o app pede ao poe.ninja onze categorias: Currency, Essences, Ritual
   (presságios), Abyss (ossos), Expedition (fluxes), Runes, SoulCores, Idols, desde 13/12/2026, Verisium (as ligas:
   sem ela, as 13 Alloys ficavam sem cotação) e, desde 14/12/2026, Forgemarks (a categoria "Forgemarks & Bloodmarks",
-  para o preço dos Bloodvials; a Economia e a checagem de preço já a pediam). A liga é a da checagem de preço; vazia, a
+  para o preço dos Bloodvials; a Economia e a checagem de preço já a pediam) e, desde 02/01/2027, Delirium (as Liquid Emotions dos jewels). A liga é a da checagem de preço; vazia, a
   sugerida (antes, o app pede a lista de ligas ao site de trade e ao poe.ninja). O que sai na rede:
   [../PRIVACIDADE.md](../PRIVACIDADE.md).
 - Os pedidos rodam fora da interface, um depois do outro. A resposta fica no cache em memória do `gde-net` (30 min),
@@ -506,7 +557,8 @@ discordam.
 ## De onde vem cada modificador (aba Pool)
 
 Abas: **Base** (a pool das moedas, com a chance), **Profanados** (os tipos que só saem por profanação, com o lorde:
-Amanamu, Kurgal, Ulaman), **Essências** (cada essência e o que cada nível dela garante nesta classe), **Ligas** (as Alloys
+Amanamu, Kurgal, Ulaman), **Essências** (cada essência e o que cada nível dela garante nesta classe), **Emoções** (só no jewel: o que cada Liquid
+Emotion garante, com as duas linhas da que sorteia o lado), **Ligas** (as Alloys
 do Templo, só nas classes que têm: lado, iLvl e o modificador garantido) e **Outros** (abaixo).
 
 No cartão do item, o modificador de essência leva o selo "Essência"; o profanado, o nome do lorde (ou "Profanado"); o
@@ -572,8 +624,9 @@ dos materiais ("Marcas da Forja" com o jogo em português), em todas as classes 
 | Arma e aljava | Crimson Iron, Sanguine Iron, Sovereign Iron | Sanguar Resin |
 | Armadura, escudo, broquel, foco e cinto | Scarlet Hide, Incurable Hide, Undying Hide | Sanguar Thread |
 | Anel e amuleto | Vermilion Gold, Auric Gold, Eternal Gold | Sanguar Oil |
+| Jewel (desde 02/01/2027) | Raw Bloodstone (só a normal) | — |
 
-A Raw Bloodstone (a das joias) não entra: a bancada não tem joias. Na lista, as três marcas são uma linha com os chips de
+Na lista, as três marcas são uma linha com os chips de
 nível, e a de subir tier é outra.
 
 **Como se usa.** Com a moeda na mão, cada modificador que pode receber a marca vira um botão no cartão, dos dois lados,
@@ -611,7 +664,7 @@ Prata Carmesim) por Resina, Segmento e Óleo Sanguar, e o importador parou de de
 vem da categoria Forgemarks do poe.ninja, que a bancada já pedia.
 
 **Fora:** o Planejador não usa Forgemarks (as contas param com marca à espera); o item **colado do jogo** com uma marca
-entra com a linha como modificador desconhecido; a Raw Bloodstone e as joias.
+entra com a linha como modificador desconhecido.
 
 **Não conferido no jogo:** tudo o que está em "O que a bancada supõe", se a marca serve em item mágico e no modificador
 de essência, se a família vale para o fraturado que a reforja põe, e o custo da reforja.
@@ -640,7 +693,7 @@ prática** não foi conferido no jogo.
 - **Classe:** o nome oficial do `assets/data/names-pt.json` (seção `classes`), com os atributos encurtados das palavras
   oficiais: STR/DEX/INT em inglês, FOR/DES/INT em português (`craft::class_label`). Exemplo: "Body Armours (STR/DEX)" e
   "Peitorais (FOR/DES)". Decisão de 02/12/2026: antes a tela dizia "Armaduras de corpo (FOR)", que não é o nome do jogo.
-- **Base, propriedades, implícitos e modificadores:** os próprios dados trazem inglês e português (páginas `/us/` e `/pt/` do
+- **Base, propriedades, implícitos e modificadores:** os próprios dados trazem inglês e português (páginas `/us/` e `/br/` do
   PoE2DB). Sem português, fica o inglês. Hoje todas as linhas de modificador dos dados têm o texto em português.
 - **Materiais e presságios:** pelo `names-pt.json` (`GameView::game_name`). As ligas que ele não tem (Protective Alloy,
   The Runebinder's Alloy) usam o nome em português que vem nos próprios dados do Craft ("Liga Protetora", "A Liga do Fundidor
@@ -674,17 +727,17 @@ prática** não foi conferido no jogo.
   gde-importar -- figuras` (a lista de itens do site de trade, com a figura do PoE2DB para o que ainda não tem; também só
   acrescenta).
 - As **figuras das bases** (no cartão do item, no máximo 128 × 152, sem aumentar as pequenas; a pedido do autor, 02/12/2026)
-  ficam em `assets/icons/bases/`: 551 WebP (435 até a 0.5 do jogo e 116 da 1.0), as de todas as 47 classes, do
+  ficam em `assets/icons/bases/`: 568 WebP, as de todas as 55 classes (as 8 dos jewels, de 02/01/2027), do
   `cdn.poe2db.tw`, baixadas pelo importador do Craft.
 
 ## Dados (`assets/data/craft/`)
 
-- 43 arquivos `<Slug>.json`, um por página de classe do PoE2DB, e o `index.json` (4,7 MB no total). Entram no executável por
+- 55 arquivos `<Slug>.json`, um por página de classe do PoE2DB, e o `index.json` (5,6 MB no total). Entram no executável por
   `include_str!` (a lista `CLASSES` de `crates/gde-core/src/craft/mod.rs`); o JSON de uma classe só é lido quando ela abre
   (`craft::class_data`).
 - Cada arquivo traz as bases (nome em inglês e português, figura, propriedades, requisitos, implícitos), os modificadores tier
-  a tier (família, lado, nível, peso, etiquetas, texto em inglês e português com as faixas), as essências, os alloys, os
-  profanados (com o lorde), os soquetáveis e as outras fontes. O `index.json` traz também o nome de cada etiqueta
+  a tier (família, lado, nível, peso, etiquetas, texto em inglês e português com as faixas), as essências, os alloys, as
+  emoções (nos jewels), os profanados (com o lorde), os soquetáveis e as outras fontes. O `index.json` traz também o nome de cada etiqueta
   (`tags`: `lightning` = Lightning / Eletricidade, como as páginas do PoE2DB mostram), que a pool e o Planejador mostram
   (`craft::tag_name`); um teste cobra que toda etiqueta dos dados tenha nome nos dois idiomas.
 - As classes: Bows, Rings, Amulets, Belts; Body Armours, Helmets, Gloves e Boots, cada uma nas seis combinações de atributo;
@@ -711,7 +764,8 @@ cargo run -p gde-importar -- craft --saida <pasta>      # grava numa pasta de te
 
 O que ele faz:
 
-1. Para cada classe da lista `CLASSES` do `craft.rs`, pede `poe2db.tw/us/<Slug>` e `poe2db.tw/pt/<Slug>`, com 1,5 s de pausa
+1. Para cada classe da lista `CLASSES` do `craft.rs`, pede `poe2db.tw/us/<Slug>` e `poe2db.tw/br/<Slug>` (até o fim de 2026 era
+   `/pt/`, que em 02/01/2027 respondia 404), com 1,5 s de pausa
    antes de cada pedido. As páginas ficam na pasta de `--cache` (sem ela, numa pasta temporária do sistema; nunca dentro
    do projeto) e não são pedidas de novo: para pedir de novo depois de um patch, apagar a pasta ou dar outra.
 2. Lê de cada página o JSON embutido `new ModsView({...})` (modificadores tier a tier, essências, profanados, soquetáveis e
@@ -810,8 +864,8 @@ não usa a marca `est` (a tela não avisa que a chance é estimada).
 | Teste | Onde | O que cobra |
 | --- | --- | --- |
 | `todas_as_classes_abrem` | `gde-core/src/craft/mod.rs` | O `index.json` e a lista embutida têm as mesmas classes; cada uma abre, tem base, prefixo e sufixo e aceita uma Transmutation |
-| `toda_etiqueta_tem_nome` | `gde-core/src/craft/mod.rs` | Toda etiqueta dos 43 arquivos tem nome em inglês e em português no `index.json` (Lightning = Eletricidade); o texto das tags e a busca por tag |
-| `os_arquivos_de_craft_abrem` | `gde-core/src/craft/mod.rs` | O número de classes (hoje 43): mudar junto |
+| `toda_etiqueta_tem_nome` | `gde-core/src/craft/mod.rs` | Toda etiqueta dos 55 arquivos tem nome em inglês e em português no `index.json` (Lightning = Eletricidade); o texto das tags e a busca por tag |
+| `os_arquivos_de_craft_abrem` | `gde-core/src/craft/mod.rs` | O número de classes (hoje 55): mudar junto |
 | `rotulo_da_classe_e_o_nome_do_jogo` | `gde-core/src/craft/mod.rs` | **Os dois idiomas do jogo:** toda classe tem nome oficial em português no `names-pt.json`, e o rótulo começa pelo nome oficial em inglês e em português |
 | `toda_classe_revela_prefixo_e_sufixo` | `gde-core/src/craft/mod.rs` | A revelação dá 3 opções de famílias diferentes nos dois lados |
 | `um_modificador_de_criacao_por_item` | `gde-core/src/craft/mod.rs` | Com um modificador de essência no arco, outra Perfect e um Alloy são recusados; sem ele, os dois servem |
@@ -896,7 +950,7 @@ Texto novo na tela tem de cumprir os testes dos dicionários: a mesma chave nos 
   ainda não tinha nesse dia. Os presságios de Coronation ficaram de fora: não se conseguem desde a 0.3.0. Falta também
   a divisão exata da receita por vaga (hoje ela escolhe por contagem de alvos sem fonte, não pelo número de passos).
 
-- Outras classes: Claws, Daggers, Flails, One Hand Axes, One Hand Swords, Two Hand Axes, Two Hand Swords, Traps, Jewels, Life
+- Outras classes: Claws, Daggers, Flails, One Hand Axes, One Hand Swords, Two Hand Axes, Two Hand Swords, Traps, Life
   Flasks, Mana Flasks, Charms, Waystones, Tablet e Relics.
 
 ## Pontos conhecidos

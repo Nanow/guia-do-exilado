@@ -11,8 +11,8 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::craft::{
-    self, alloy_materials, bloodvial_materials, bone_materials, essence_materials, essence_type, forgemark_materials,
-    max_sockets, socket_materials, Action,
+    self, alloy_materials, bloodvial_materials, bone_materials, emotion_materials, essence_materials, essence_type,
+    forgemark_materials, max_sockets, socket_materials, Action,
     ApplyError, ApplyResult, CraftBase, CraftClassData, CraftItem, CraftMod, CraftRow, CraftSocket, Forgemark,
     MatTier, Material, ModLang, ModSource, Omen, PoolGroup, PoolOpts, Rarity, Side, TierMap, FLUXES, OMENS,
 };
@@ -37,6 +37,8 @@ pub enum MatTab {
     Essences,
     Desecrate,
     Alloys,
+    /// As Liquid Emotions, nos jewels.
+    Emotions,
     Fluxes,
     /// As moedas de Forgemark da liga da 1.0 do jogo (os Irons, as Hides, os Golds e as de subir tier).
     Forgemarks,
@@ -53,6 +55,7 @@ impl MatTab {
             Self::Essences => "craft.tab.essences",
             Self::Desecrate => "craft.tab.desecrate",
             Self::Alloys => "craft.tab.alloys",
+            Self::Emotions => "craft.tab.emotions",
             Self::Fluxes => "craft.tab.fluxes",
             Self::Forgemarks => "craft.tab.forgemarks",
             Self::Bloodmarks => "craft.tab.bloodmarks",
@@ -71,6 +74,7 @@ pub const fn tier_rank(tier: MatTier) -> u8 {
         MatTier::Perfect => 3,
         MatTier::Corrupted => 4,
         MatTier::Alloy => 5,
+        MatTier::Emotion => 6,
     }
 }
 
@@ -110,6 +114,10 @@ pub struct Materials {
     pub essences: Vec<Material>,
     pub bones: Vec<Material>,
     pub alloys: Vec<Material>,
+    /// As Liquid Emotions, só nos jewels ([`craft::emotion_materials`]).
+    pub emotions: Vec<Material>,
+    /// Os fluxos ([`FLUXES`]). Vazio nos jewels: nenhum modificador deles é uma resistência elementar para trocar.
+    pub fluxes: Vec<Material>,
     /// As moedas de Forgemark que servem na classe ([`craft::forgemark_materials`]).
     pub forgemarks: Vec<Material>,
     /// Os Bloodvials que servem na classe ([`craft::bloodvial_materials`]).
@@ -125,6 +133,8 @@ impl Materials {
             essences: essence_materials(data),
             bones: bone_materials(data),
             alloys: alloy_materials(data),
+            emotions: emotion_materials(data),
+            fluxes: if data.group == craft::JEWEL_GROUP { Vec::new() } else { FLUXES.clone() },
             forgemarks: forgemark_materials(data),
             bloodvials: bloodvial_materials(data),
             sockets: socket_materials(data, base),
@@ -144,8 +154,9 @@ impl Materials {
             .iter()
             .chain(&self.essences)
             .chain(&self.alloys)
+            .chain(&self.emotions)
             .chain(&self.bones)
-            .chain(FLUXES.iter())
+            .chain(&self.fluxes)
             .chain(&self.forgemarks)
             .chain(&self.bloodvials)
             .chain(&self.sockets)
@@ -155,13 +166,23 @@ impl Materials {
         self.all().find(|m| m.id == id)
     }
 
-    /// As abas que existem para a classe (sem soquete, sem alloy...).
+    /// As abas que existem para a classe (sem soquete, sem alloy...). O jewel não tem a de essências nem a de fluxos, e
+    /// só ele tem a de emoções.
     pub fn tabs(&self) -> Vec<MatTab> {
-        let mut tabs = vec![MatTab::Currencies, MatTab::Essences, MatTab::Desecrate];
+        let mut tabs = vec![MatTab::Currencies];
+        if !self.emotions.is_empty() {
+            tabs.push(MatTab::Emotions);
+        }
+        if !self.essences.is_empty() {
+            tabs.push(MatTab::Essences);
+        }
+        tabs.push(MatTab::Desecrate);
         if !self.alloys.is_empty() {
             tabs.push(MatTab::Alloys);
         }
-        tabs.push(MatTab::Fluxes);
+        if !self.fluxes.is_empty() {
+            tabs.push(MatTab::Fluxes);
+        }
         if !self.forgemarks.is_empty() {
             tabs.push(MatTab::Forgemarks);
         }
@@ -183,7 +204,8 @@ impl Materials {
             MatTab::Desecrate if self.bones.is_empty() => Vec::new(),
             MatTab::Desecrate => vec![MatGroup { key: "bones".into(), list: self.bones.clone() }],
             MatTab::Alloys => group_by(&self.alloys, |m| m.name.clone()),
-            MatTab::Fluxes => FLUXES.iter().map(|m| MatGroup { key: m.id.clone(), list: vec![m.clone()] }).collect(),
+            MatTab::Emotions => group_by(&self.emotions, |m| m.name.clone()),
+            MatTab::Fluxes => self.fluxes.iter().map(|m| MatGroup { key: m.id.clone(), list: vec![m.clone()] }).collect(),
             // As três marcas numa linha (Normal, Greater, Perfect), e a de subir tier na dela.
             MatTab::Forgemarks => {
                 group_by(&self.forgemarks, |m| if m.mark == Some(Forgemark::Upgrading) { m.id.clone() } else { "forgemark".into() })
@@ -209,8 +231,13 @@ impl Materials {
         match tab {
             MatTab::Currencies => vec!["Chaos Orb"],
             MatTab::Essences => [names(&self.essences), vec!["Essence of Abrasion"]].concat(),
-            MatTab::Desecrate => self.bones.get(1).map(|m| m.name.as_str()).into_iter().chain(["Preserved Rib"]).collect(),
+            // O do meio (Preserved); o jewel só tem o dele.
+            MatTab::Desecrate => {
+                let osso = self.bones.get(1).or_else(|| self.bones.first());
+                osso.map(|m| m.name.as_str()).into_iter().chain(["Preserved Rib"]).collect()
+            }
             MatTab::Alloys => self.alloys.first().map(|m| m.name.as_str()).into_iter().collect(),
+            MatTab::Emotions => names(&self.emotions),
             MatTab::Fluxes => vec!["Blazing Flux"],
             MatTab::Forgemarks => self.forgemarks.first().map(|m| m.name.as_str()).into_iter().collect(),
             MatTab::Bloodmarks => self.bloodvials.first().map(|m| m.name.as_str()).into_iter().collect(),
@@ -753,7 +780,7 @@ pub struct ItemView {
     pub suf: Vec<ModLine>,
     pub free_pre: usize,
     pub free_suf: usize,
-    /// Quantos cabem em cada lado (prefixos, sufixos) nesta raridade e nesta base ([`craft::side_caps`]).
+    /// Quantos cabem em cada lado (prefixos, sufixos) no item, nesta raridade ([`craft::item_caps`]).
     pub max: [usize; 2],
     pub ilvl: u32,
     pub corrupted: bool,
@@ -777,7 +804,7 @@ pub fn item_view(item: &CraftItem, tiers: &TierMap, lang: ModLang) -> ItemView {
     };
     let pre: Vec<ModLine> = item.mods.iter().filter(|m| m.row.gen == Side::Prefix).map(line).collect();
     let suf: Vec<ModLine> = item.mods.iter().filter(|m| m.row.gen == Side::Suffix).map(line).collect();
-    let max = craft::side_caps(&item.base, item.rarity);
+    let max = craft::item_caps(item, item.rarity);
     let base = if pt && !item.base.pt.is_empty() { item.base.pt.clone() } else { item.base.name.clone() };
     let name = if item.rarity == Rarity::Magic {
         [pre.first().map(|m| m.name.as_str()), Some(base.as_str()), suf.first().map(|m| m.name.as_str())]
@@ -898,23 +925,23 @@ pub fn desecrated_list(data: &CraftClassData, side: SideFilter, query: &str, lan
     out
 }
 
-/// Um tipo de essência (ou de alloy) e o que cada nível dele garante nesta classe.
+/// Um tipo de essência (ou de alloy, ou de emoção) e o que cada nível dele garante nesta classe.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OriginGroup {
     /// O tipo, em inglês (`Essence of Abrasion`).
     pub kind: String,
-    /// O material de cada nível e a linha garantida.
+    /// O material de cada nível e a linha garantida; a emoção de lado sorteado vem duas vezes, uma por lado.
     pub rows: Vec<(Material, CraftRow)>,
 }
 
-/// "Essências" e "Alloys": o que cada material garante. `shown` dá o nome no idioma do jogo, para a busca.
+/// "Essências", "Alloys" e "Emoções": o que cada material garante. `shown` dá o nome no idioma do jogo, para a busca.
 pub fn origin_groups(mats: &[Material], side: SideFilter, query: &str, lang: ModLang, shown: &dyn Fn(&str) -> String) -> Vec<OriginGroup> {
     let query = query.trim().to_lowercase();
     group_by(mats, |m| essence_type(&m.name))
         .into_iter()
         .map(|group| OriginGroup {
             kind: group.key.clone(),
-            rows: group.list.iter().filter_map(|m| m.row.clone().map(|row| (m.clone(), row))).collect(),
+            rows: group.list.iter().flat_map(|m| m.rows().map(|row| (m.clone(), row.clone()))).collect(),
         })
         .filter(|group| {
             group.rows.iter().any(|(_, row)| side.lets(row.gen))
@@ -1823,5 +1850,35 @@ mod testes {
         assert!(aljava.materials.find("forgemark:crimson-iron").is_some());
         let cinto = Bench::open("Belts", 82).expect("Belts.json abre");
         assert!(cinto.materials.find("forgemark:scarlet-hide").is_some() && cinto.materials.find("forgemark:vermilion-gold").is_none());
+    }
+
+    /// O jewel tem a aba das emoções no lugar das de essências e fluxos, e o limite do cartão segue o item: com a
+    /// Contempt, 2 e 3 ou 3 e 2.
+    #[test]
+    fn a_bancada_do_jewel() {
+        let mut bench = Bench::open("Ruby", 82).expect("rubi");
+        assert_eq!(
+            bench.materials.tabs(),
+            [MatTab::Currencies, MatTab::Emotions, MatTab::Desecrate, MatTab::Forgemarks, MatTab::Omens]
+        );
+        assert_eq!(bench.materials.groups(MatTab::Emotions).len(), 13);
+        assert_eq!(bench.materials.tab_icon_names(MatTab::Desecrate)[0], "Preserved Cranium");
+        // Na lista de origem, a emoção de lado sorteado mostra as duas linhas.
+        let grupos = origin_groups(&bench.materials.emotions, SideFilter::All, "", ModLang::En, &|nome| nome.to_owned());
+        let linhas = |nome: &str| grupos.iter().find(|g| g.kind == nome).map(|g| g.rows.len());
+        assert_eq!((linhas("Potent Liquid Contempt"), linhas("Diluted Liquid Ire")), (Some(2), Some(1)));
+
+        let mut rng = Rng::new(3);
+        bench.apply(craft::currency("alchemy").expect("moeda"), &[], &mut || rng.next_f64()).expect("alchemy");
+        assert_eq!(item_view(&bench.item, &bench.tiers, ModLang::Pt).max, [2, 2]);
+        let contempt = bench.materials.find("emotion:Potent Liquid Contempt").cloned().expect("a emoção");
+        assert_eq!(at_risk(&bench.item, &bench.data, &contempt, &[]).len(), 4);
+        bench.apply(&contempt, &[], &mut || rng.next_f64()).expect("contempt");
+        let cartao = item_view(&bench.item, &bench.tiers, ModLang::Pt);
+        assert_eq!((cartao.max.iter().sum::<usize>(), cartao.free_pre + cartao.free_suf), (5, 1));
+        assert!(bench.copy_text().starts_with("Item Class: Jewels\nRarity: Rare\nRuby\nRuby\n"), "{}", bench.copy_text());
+        // As outras classes continuam como estavam.
+        let arco = Bench::open("Bows", 82).expect("arco");
+        assert!(arco.materials.emotions.is_empty() && arco.materials.tabs().contains(&MatTab::Fluxes));
     }
 }

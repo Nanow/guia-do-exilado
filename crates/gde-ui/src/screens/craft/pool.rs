@@ -21,20 +21,33 @@ fn side_head<'a>(theme: Theme, dict: Dictionary, side: Side) -> Element<'a, Mess
     widgets::eyebrow(theme, &dict.t(if side == Side::Prefix { "craft.prefixHead" } else { "craft.suffixHead" }))
 }
 
-pub(super) fn view<'a>(state: &'a State, bench: &'a Bench, theme: Theme, dict: Dictionary, view: GameView<'_>) -> Element<'a, Message> {
-    let lang = mod_lang(view);
-    let mut origins = vec![(Origin::Base, "craft.origin.base"), (Origin::Desecrated, "craft.origin.desecrated"), (Origin::Essence, "craft.origin.essence")];
+/// As listas de origem que a classe tem. O jewel não tem a de essências, e só ele tem a de emoções.
+pub(super) fn origins(bench: &Bench) -> Vec<(Origin, &'static str)> {
+    let mut origins = vec![(Origin::Base, "craft.origin.base"), (Origin::Desecrated, "craft.origin.desecrated")];
+    if !bench.materials.essences.is_empty() {
+        origins.push((Origin::Essence, "craft.origin.essence"));
+    }
+    if !bench.materials.emotions.is_empty() {
+        origins.push((Origin::Emotion, "craft.origin.emotion"));
+    }
     if !bench.materials.alloys.is_empty() {
         origins.push((Origin::Alloy, "craft.origin.alloy"));
     }
-    if !craft_bench::other_list(&bench.data, "", lang).is_empty() {
+    if !craft_bench::other_list(&bench.data, "", craft::ModLang::En).is_empty() {
         origins.push((Origin::Other, "craft.origin.other"));
     }
+    origins
+}
+
+pub(super) fn view<'a>(state: &'a State, bench: &'a Bench, theme: Theme, dict: Dictionary, view: GameView<'_>) -> Element<'a, Message> {
+    let lang = mod_lang(view);
+    let origins = origins(bench);
     let tabs = origins.iter().fold(Row::new().spacing(theme.px(6.0)), |line, (origin, key)| {
         // O ícone de quem dá aquela origem: um osso, uma essência, uma liga (os mesmos das abas de material).
         let tab = match origin {
             Origin::Desecrated => Some(MatTab::Desecrate),
             Origin::Essence => Some(MatTab::Essences),
+            Origin::Emotion => Some(MatTab::Emotions),
             Origin::Alloy => Some(MatTab::Alloys),
             Origin::Base | Origin::Other => None,
         };
@@ -70,6 +83,9 @@ pub(super) fn view<'a>(state: &'a State, bench: &'a Bench, theme: Theme, dict: D
                     .align_y(iced::Alignment::Center),
             );
             body = body.push(note(theme, dict.t("craft.pool.hint"), tk::MUTED));
+            if bench.data.group == craft::JEWEL_GROUP {
+                body = body.push(note(theme, dict.t("craft.pool.equalWeights"), tk::MUTED));
+            }
             let mut list = Column::new().spacing(theme.px(4.0));
             let mut last: Option<Side> = None;
             for group in shown_groups {
@@ -86,11 +102,14 @@ pub(super) fn view<'a>(state: &'a State, bench: &'a Bench, theme: Theme, dict: D
             body = body.push(sides).push(note(theme, dict.t("craft.origin.desecratedHint"), tk::MUTED));
             origin_rows(theme, dict, state.side, craft_bench::desecrated_list(&bench.data, state.side, &state.query, lang), true)
         }
-        Origin::Essence | Origin::Alloy => {
+        Origin::Essence | Origin::Emotion | Origin::Alloy => {
             let alloy = state.origin == Origin::Alloy;
-            let hint = if alloy { "craft.origin.alloyHint" } else { "craft.origin.essenceHint" };
+            let (hint, mats) = match state.origin {
+                Origin::Alloy => ("craft.origin.alloyHint", &bench.materials.alloys),
+                Origin::Emotion => ("craft.origin.emotionHint", &bench.materials.emotions),
+                _ => ("craft.origin.essenceHint", &bench.materials.essences),
+            };
             body = body.push(sides).push(note(theme, dict.t(hint), tk::MUTED));
-            let mats = if alloy { &bench.materials.alloys } else { &bench.materials.essences };
             let name = |en: &str| shown(view, en);
             let groups = craft_bench::origin_groups(mats, state.side, &state.query, lang, &name);
             let mut list = Column::new().spacing(theme.px(8.0));

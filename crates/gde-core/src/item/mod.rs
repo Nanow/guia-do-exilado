@@ -394,8 +394,12 @@ pub fn parse_item(raw: &str) -> Option<ParsedItem> {
             continue;
         }
 
-        // Ctrl+C básico: linhas de modificador sem cabeçalho.
-        if secao.iter().all(|linha| LINHA_DE_MOD.is_match(linha)) {
+        // Ctrl+C básico: linhas de modificador sem cabeçalho. No jewel mágico ou raro basta uma linha com número: há
+        // modificador sem nenhum ("Upgrades Radius to Large"), e o rodapé dele não tem número. No resto a seção toda
+        // precisa ter: o texto de ambientação dos únicos não é modificador, e os waystones avisam "não lido" por aí.
+        let de_mod = |linha: &&str| LINHA_DE_MOD.is_match(linha);
+        let jewel = item.item_class == "Jewels" && matches!(item.rarity.as_str(), "Magic" | "Rare");
+        if secao.iter().all(de_mod) || (jewel && secao.iter().any(de_mod)) {
             for linha in secao {
                 let (texto, kind) = clean_suffix(linha);
                 let (pedacos, _) = parse_line(&texto);

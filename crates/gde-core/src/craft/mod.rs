@@ -2,7 +2,9 @@
 //! mudou e já se conhece (11/12/2026): o Fracturing Orb pede quatro modificadores que possam ser fraturados, e o Flux
 //! troca uma resistência só. Desde 14/12/2026, também o Bloodvial da liga da 1.0, que troca um sufixo à escolha do
 //! jogador por um Bloodmark ([`Action::Bloodmark`]). Desde 21/12/2026, os Forgemarks: a moeda marca o modificador
-//! escolhido ([`Action::Forgemark`]) e a reforja resolve as marcas ([`reforge`]).
+//! escolhido ([`Action::Forgemark`]) e a reforja resolve as marcas ([`reforge`]). Desde 02/01/2027, os jewels: cada um
+//! dos oito é uma classe, com o limite de modificadores dele ([`side_cap`]) e as Liquid Emotions
+//! ([`emotion_materials`]).
 //!
 //! Porte de `craft-types.ts`, `craft-engine.ts` e das consultas de `craft-data.service.ts`. Tudo
 //! aqui é função pura: o sorteio entra como parâmetro (`rnd`), então o teste manda a sequência que
@@ -87,6 +89,9 @@ pub struct CraftBase {
     pub lvl: u32,
     pub implicit: Vec<String>,
     pub pt_implicit: Vec<String>,
+    /// É um jewel: cabem menos modificadores nele ([`side_cap`]). Posto por [`class_data`]; não vem do arquivo.
+    #[serde(skip)]
+    pub jewel: bool,
 }
 
 /// Uma linha de modificador: um tier de uma família.
@@ -160,6 +165,8 @@ pub struct CraftClassData {
     pub desecrated: Vec<CraftRow>,
     /// Alloys (Temple): guardam o modificador garantido da classe.
     pub alloys: Vec<CraftRow>,
+    /// Liquid Emotions: o modificador que cada uma garante no jewel. Vazio nas outras classes.
+    pub emotions: Vec<CraftRow>,
     pub sockets: Vec<CraftSocket>,
     pub sources: Vec<CraftSource>,
 }
@@ -207,30 +214,39 @@ pub const fn max_per_side(rarity: Rarity) -> usize {
     }
 }
 
-/// Quanto o implícito da base muda o limite de um lado: "+1 Prefix Modifier allowed", "-2 Suffix Modifiers allowed".
-/// São os anéis e amuletos Dusk, Gloam, Penumbra e Tenebrous e os amuletos Lament, Portent, Absent, Twisted e
-/// Distorted (PoE2DB, a página de cada base).
-fn side_shift(base: &CraftBase, side: Side) -> isize {
+/// O grupo das oito classes de jewel nos dados.
+pub const JEWEL_GROUP: &str = "jewel";
+
+/// Quantos modificadores cabem por lado num jewel **raro**: 2 prefixos e 2 sufixos (o mágico fica com 1 e 1, como todo
+/// item). O PoE2DB não escreve esse limite em lugar nenhum. A joia rara copiada do jogo que está nos testes
+/// (`tests/itens/joia-rara-soul-bliss.txt`) tem exatamente 2 e 2; **na 1.0 não foi conferido**.
+const JEWEL_RARE_PER_SIDE: usize = 2;
+
+/// Quanto um texto muda o limite de um lado: "+1 Prefix Modifier allowed", "-2 Suffix Modifiers allowed". 0 para todo
+/// outro texto.
+fn allowance(texto: &str, side: Side) -> isize {
     let palavra = match side {
         Side::Prefix => "Prefix",
         Side::Suffix => "Suffix",
     };
-    base.implicit
-        .iter()
-        .filter_map(|texto| {
-            let resto = texto.strip_suffix(" Modifiers allowed").or_else(|| texto.strip_suffix(" Modifier allowed"))?;
-            let (numero, lado) = resto.split_once(' ')?;
-            if lado != palavra {
-                return None;
-            }
-            numero.replace('\u{2212}', "-").parse::<isize>().ok()
-        })
-        .sum()
+    let Some(resto) = texto.strip_suffix(" Modifiers allowed").or_else(|| texto.strip_suffix(" Modifier allowed")) else {
+        return 0;
+    };
+    match resto.split_once(' ') {
+        Some((numero, lado)) if lado == palavra => numero.replace('\u{2212}', "-").parse().unwrap_or(0),
+        _ => 0,
+    }
+}
+
+/// Quanto o implícito da base muda o limite de um lado ([`allowance`]). São os anéis e amuletos Dusk, Gloam, Penumbra e
+/// Tenebrous e os amuletos Lament, Portent, Absent, Twisted e Distorted (PoE2DB, a página de cada base).
+fn side_shift(base: &CraftBase, side: Side) -> isize {
+    base.implicit.iter().map(|texto| allowance(texto, side)).sum()
 }
 
 /// Quantos modificadores explícitos cabem deste lado num item desta base, na raridade dada: o limite da raridade
 /// ([`max_per_side`]) mais o que o implícito da base muda (o Dusk Ring raro tem 4 prefixos e 2 sufixos; o Absent
-/// Amulet, 2 e 2).
+/// Amulet, 2 e 2). No jewel raro o limite é outro, 2 e 2 ([`JEWEL_RARE_PER_SIDE`]).
 ///
 /// O implícito só vale no item **raro**: o mágico fica com 1 e 1 em toda base, como no Craft of Exile. O PoE2DB só
 /// traz o texto do implícito, e o mágico dessas bases não foi conferido no jogo.
@@ -239,6 +255,7 @@ pub fn side_cap(base: &CraftBase, side: Side, rarity: Rarity) -> usize {
     if rarity != Rarity::Rare {
         return padrao;
     }
+    let padrao = if base.jewel { JEWEL_RARE_PER_SIDE } else { padrao };
     padrao.saturating_add_signed(side_shift(base, side))
 }
 
@@ -250,6 +267,32 @@ pub fn side_caps(base: &CraftBase, rarity: Rarity) -> [usize; 2] {
 /// Quantos modificadores explícitos cabem no item ao todo: 6 no raro de base comum, 5 no Lament Amulet, 4 no Absent.
 pub fn mods_cap(base: &CraftBase, rarity: Rarity) -> usize {
     side_caps(base, rarity).iter().sum()
+}
+
+/// Como [`side_cap`], contando o que os modificadores do item mudam: o "+1 Suffix Modifier allowed" da Potent Liquid
+/// Contempt, um prefixo, deixa o jewel raro com 2 prefixos (ele conta como um) e 3 sufixos. Só jewel tem modificador
+/// assim entre os explícitos.
+pub fn side_cap_with(base: &CraftBase, mods: &[CraftMod], side: Side, rarity: Rarity) -> usize {
+    let da_base = side_cap(base, side, rarity);
+    if !base.jewel || rarity != Rarity::Rare {
+        return da_base;
+    }
+    da_base.saturating_add_signed(mods.iter().map(|modificador| allowance(&modificador.row.en, side)).sum())
+}
+
+/// O limite dos dois lados do item como ele está ([`side_cap_with`]), na raridade dada: prefixos e sufixos.
+pub fn item_caps(item: &CraftItem, rarity: Rarity) -> [usize; 2] {
+    [Side::Prefix, Side::Suffix].map(|lado| side_cap_with(&item.base, &item.mods, lado, rarity))
+}
+
+/// A família do "+1 Prefix Modifier allowed" e do "+1 Suffix Modifier allowed", que só a Potent Liquid Contempt e a
+/// Ancient Potent Liquid Contempt dão.
+pub const EXTRA_MOD_FAMILY: &str = "MaxPrefixMaxSuffix";
+
+/// O modificador conta como fraturado desde que entra no item: o de modificador a mais do Contempt, que as notas da 1.0
+/// dizem que passou a ser um modificador fraturado. Por isso ele não sai, e o item não aceita outro fraturado.
+pub(crate) fn enters_fractured(row: &CraftRow) -> bool {
+    row.fam == EXTRA_MOD_FAMILY
 }
 
 /// De onde o modificador veio.
@@ -355,6 +398,8 @@ pub enum MatTier {
     Perfect,
     Corrupted,
     Alloy,
+    /// Liquid Emotion, num jewel.
+    Emotion,
 }
 
 /// Fluxo: famílias convertidas e a família de destino.
@@ -375,8 +420,11 @@ pub struct Material {
     /// Greater/Perfect: só rola modificadores a partir deste nível.
     pub min_lvl: u32,
     pub tier: MatTier,
-    /// Essências e alloys: a linha garantida.
+    /// Essências, alloys e emoções: a linha garantida.
     pub row: Option<CraftRow>,
+    /// A emoção que dá um prefixo **ou** um sufixo (Ferocity e Contempt): a outra linha. Qual das duas entra é sorteado
+    /// ([`guaranteed_rows`]).
+    pub alt: Option<CraftRow>,
     /// Ossos: nível máximo do item (Gnawed).
     pub max_ilvl: Option<u32>,
     /// Altered Collarbone: a revelação também oferece Otherworldly.
@@ -398,6 +446,7 @@ impl Material {
             min_lvl,
             tier,
             row: None,
+            alt: None,
             max_ilvl: None,
             altered: false,
             flux: None,
@@ -405,6 +454,12 @@ impl Material {
             vial: None,
             mark: None,
         }
+    }
+
+    /// As linhas que o material pode garantir: uma, ou as duas da emoção de lado sorteado. Vazio para os que não
+    /// garantem nada.
+    pub fn rows(&self) -> impl Iterator<Item = &CraftRow> {
+        self.row.iter().chain(&self.alt)
     }
 }
 
@@ -466,11 +521,17 @@ impl Omen {
     }
 
     /// O presságio age quando se usa este material: os da ação dele e, na essência que troca um modificador (Perfect,
-    /// corrompida ou Alloy), os de Crystallisation. Na essência comum eles continuam na mão, sem ser gastos.
+    /// corrompida ou Alloy), os de Crystallisation. Na essência comum eles continuam na mão, sem ser gastos, e na
+    /// Liquid Emotion também: o texto deles só fala em "Perfect or Corrupted Essence", e as notas da 1.0 só acrescentam
+    /// os Alloys (não conferido no jogo).
     pub fn applies_to_mat(&self, mat: &Material) -> bool {
         self.actions.iter().any(|acao| match acao {
             OmenAction::On(action) => *action == mat.action,
-            OmenAction::Swap => mat.action == Action::Essence && mat.row.as_ref().is_some_and(|row| swaps(mat, row)),
+            OmenAction::Swap => {
+                mat.action == Action::Essence
+                    && mat.tier != MatTier::Emotion
+                    && mat.row.as_ref().is_some_and(|row| swaps(mat, row))
+            }
             OmenAction::Reveal => false,
         })
     }
@@ -669,8 +730,18 @@ pub fn omen(id: &str) -> Option<&'static Omen> {
 
 /// Os ossos da profanação. O tipo depende da classe, pelo texto de cada osso no PoE2DB: o Collarbone "Desecrates a
 /// Rare Amulet, Ring or Belt"; o Jawbone, "a Rare Weapon or Quiver"; o Rib, "a Rare Armour" (o escudo, o broquel e o
-/// foco entram aqui). Até 22/12/2026 a aljava usava o Rib.
+/// foco entram aqui). Até 22/12/2026 a aljava usava o Rib. O jewel só tem um, o Preserved Cranium ("Desecrates a Rare
+/// Jewel"), sem versão Gnawed nem Ancient.
 pub fn bone_materials(data: &CraftClassData) -> Vec<Material> {
+    if data.group == JEWEL_GROUP {
+        return vec![Material::simple(
+            "desecrate:Preserved Cranium",
+            Action::Desecrate,
+            "Preserved Cranium",
+            0,
+            MatTier::Normal,
+        )];
+    }
     let parte = match (data.group.as_str(), data.kind.as_str()) {
         ("jewellery", _) => "Collarbone",
         ("weapon", _) | (_, "quiver") => "Jawbone",
@@ -787,6 +858,32 @@ pub fn alloy_materials(data: &CraftClassData) -> Vec<Material> {
     out
 }
 
+/// As Liquid Emotions, que só servem em jewel: cada uma tira um modificador e garante o dela ("Removes a random modifier
+/// and Augments a Rare Basic Jewel with a new guaranteed Crafted modifier"; as Ancient, num Rare Time-Lost Jewel). É a
+/// mesma conta da Perfect Essence e do Alloy, e a mesma vaga de modificador de criação.
+///
+/// Uma por nome. A Ferocity e a Contempt têm duas linhas, um prefixo e um sufixo: a segunda fica em [`Material::alt`].
+pub fn emotion_materials(data: &CraftClassData) -> Vec<Material> {
+    let mut out: Vec<Material> = Vec::new();
+    for linha in &data.emotions {
+        let Some(nome) = linha.essence.as_ref().map(|emocao| emocao.en.as_str()).filter(|nome| !nome.is_empty()) else {
+            continue;
+        };
+        match out.iter_mut().find(|material| material.name == nome) {
+            None => out.push(Material {
+                row: Some(linha.clone()),
+                ..Material::simple(&format!("emotion:{nome}"), Action::Essence, nome, 0, MatTier::Emotion)
+            }),
+            Some(ja) => {
+                if ja.alt.is_none() && ja.row.as_ref().is_some_and(|primeira| primeira.gen != linha.gen) {
+                    ja.alt = Some(linha.clone());
+                }
+            }
+        }
+    }
+    out
+}
+
 /// Os fluxos, que trocam o tipo das resistências elementais.
 pub static FLUXES: LazyLock<Vec<Material>> = LazyLock::new(|| {
     let montar = |id: &str, nome: &str, de: &[&str], para: &str| Material {
@@ -848,12 +945,13 @@ pub fn bloodvial_materials(data: &CraftClassData) -> Vec<Material> {
 
 /// Onde servem as moedas de Forgemark, pelo texto de cada uma no PoE2DB: "on a Weapon or Quiver" (os Irons e a
 /// Sanguar Resin), "on an Armour or Belt" (as Hides e a Sanguar Thread) e "on an Amulet or Ring" (os Golds e o
-/// Sanguar Oil). O Raw Bloodstone, das joias, fica de fora: a bancada não tem joias.
+/// Sanguar Oil). O jewel tem uma moeda só dele, o Raw Bloodstone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MarkFit {
     Weapon,
     Armour,
     Jewellery,
+    Jewel,
 }
 
 /// Onde a classe entra nas moedas de Forgemark. Escudo, broquel e foco contam como armadura, como no site de trade (que
@@ -863,15 +961,18 @@ pub fn mark_fit(data: &CraftClassData) -> Option<MarkFit> {
         ("weapon", _) | (_, "quiver") => Some(MarkFit::Weapon),
         ("armour", _) | (_, "shield" | "buckler" | "focus" | "belt") => Some(MarkFit::Armour),
         (_, "ring" | "amulet") => Some(MarkFit::Jewellery),
+        (JEWEL_GROUP, _) => Some(MarkFit::Jewel),
         _ => None,
     }
 }
 
-/// As moedas de Forgemark de cada lugar: a normal, a Greater, a Perfect e a de subir tier (PoE2DB, 21/12/2026).
-const FORGEMARKS: [(MarkFit, [&str; 4]); 3] = [
-    (MarkFit::Weapon, ["Crimson Iron", "Sanguine Iron", "Sovereign Iron", "Sanguar Resin"]),
-    (MarkFit::Armour, ["Scarlet Hide", "Incurable Hide", "Undying Hide", "Sanguar Thread"]),
-    (MarkFit::Jewellery, ["Vermilion Gold", "Auric Gold", "Eternal Gold", "Sanguar Oil"]),
+/// As moedas de Forgemark de cada lugar: a normal, a Greater, a Perfect e a de subir tier (PoE2DB, 21/12/2026). O jewel
+/// só tem a normal.
+const FORGEMARKS: [(MarkFit, &[&str]); 4] = [
+    (MarkFit::Weapon, &["Crimson Iron", "Sanguine Iron", "Sovereign Iron", "Sanguar Resin"]),
+    (MarkFit::Armour, &["Scarlet Hide", "Incurable Hide", "Undying Hide", "Sanguar Thread"]),
+    (MarkFit::Jewellery, &["Vermilion Gold", "Auric Gold", "Eternal Gold", "Sanguar Oil"]),
+    (MarkFit::Jewel, &["Raw Bloodstone"]),
 ];
 
 /// O nível máximo do item para a marca de subir tier ("cannot be used on items higher than item level 35").
@@ -906,8 +1007,8 @@ pub fn forgemark_materials(data: &CraftClassData) -> Vec<Material> {
 }
 
 /// O texto da marca no item, como o site de trade escreve nas duas línguas (`api/trade2/data/stats`, os
-/// `explicit.forgemarked`, 21/12/2026): "Greater Forgemark (Weapons)", "Marca da Forja Maior (Armas)". É texto do
-/// jogo, como o dos modificadores.
+/// `explicit.forgemarked`, 21/12/2026; o do jewel, 02/01/2027): "Greater Forgemark (Weapons)", "Marca da Forja Maior
+/// (Armas)", "Forgemark (Jewel)". É texto do jogo, como o dos modificadores.
 pub fn mark_text(mark: Forgemark, fit: MarkFit) -> Bilingual {
     let (en, pt) = match mark {
         Forgemark::Normal => ("Forgemark", "Marca da Forja"),
@@ -919,6 +1020,7 @@ pub fn mark_text(mark: Forgemark, fit: MarkFit) -> Bilingual {
         MarkFit::Weapon => ("Weapons", "Armas"),
         MarkFit::Armour => ("Armour", "Armaduras"),
         MarkFit::Jewellery => ("Jewellery", "Pedrarias"),
+        MarkFit::Jewel => ("Jewel", "Joias"),
     };
     Bilingual { en: format!("{en} ({onde_en})"), pt: format!("{pt} ({onde_pt})") }
 }
@@ -978,8 +1080,17 @@ pub fn max_sockets(data: &CraftClassData, base: &CraftBase) -> u32 {
     por_tipo
 }
 
-/// O nome oficial da classe em inglês, como no `Item Class:` do jogo (`Body_Armours_str` → `Body Armours`).
+/// O arquivo é o de um jewel (`Ruby`, `Time-Lost_Diamond`).
+pub fn is_jewel(slug: &str) -> bool {
+    matches!(slug.strip_prefix("Time-Lost_").unwrap_or(slug), "Ruby" | "Emerald" | "Sapphire" | "Diamond")
+}
+
+/// O nome oficial da classe em inglês, como no `Item Class:` do jogo (`Body_Armours_str` → `Body Armours`). Os oito
+/// jewels são uma classe só no jogo, `Jewels`.
 pub fn class_name_en(slug: &str) -> String {
+    if is_jewel(slug) {
+        return "Jewels".to_owned();
+    }
     let sem_atributo = ["_str_dex", "_str_int", "_dex_int", "_str", "_dex", "_int"]
         .iter()
         .find_map(|fim| slug.strip_suffix(fim))
@@ -990,7 +1101,8 @@ pub fn class_name_en(slug: &str) -> String {
 /// O rótulo da classe no seletor do craft, no idioma do **jogo** (é nome do jogo): `Gloves (STR/DEX)` ou
 /// `Luvas (FOR/DES)`. `pt` traduz o nome oficial em inglês (`names-pt.json`, pelo `GameView`); sem tradução, fica o
 /// inglês. Os atributos são encurtados das palavras oficiais (Strength/Força, Dexterity/Destreza,
-/// Intelligence/Inteligência).
+/// Intelligence/Inteligência). Os oito jewels saem com o mesmo rótulo (`Jewels`, `Joias`): a tela os mostra como uma
+/// classe só e escolhe qual deles na lista de bases.
 pub fn class_label(info: &CraftClassInfo, game_pt: bool, pt: impl Fn(&str) -> Option<String>) -> String {
     let en = class_name_en(&info.slug);
     let nome = if game_pt { pt(&en).unwrap_or_else(|| en.clone()) } else { en };
@@ -1305,7 +1417,13 @@ fn shape(text: &str) -> String {
 /// O texto sem o que muda de um tier para outro, o mesmo que o tipo do modificador usa ([`mod_type`]). Serve para ligar
 /// a linha de um item copiado do jogo (`+19 to Dexterity`) à linha dos dados (`+(17—20) to Dexterity`), em inglês ou
 /// em português: os dois lados passam pela mesma conta.
+///
+/// Espaço na ponta das linhas não conta: o "Increases and Reductions to" dos jewels Time-Lost continua na linha de baixo
+/// com um espaço na frente, e quem lê o item copiado tira esse espaço.
 pub fn text_shape(text: &str) -> String {
+    if text.contains('\n') {
+        return shape(&text.lines().map(str::trim).collect::<Vec<_>>().join("\n"));
+    }
     shape(text)
 }
 
@@ -1389,9 +1507,9 @@ fn count(item: &CraftItem, gen: Side) -> usize {
         .count()
 }
 
-/// Cabe mais um modificador deste lado, no limite da raridade dada e da base do item ([`side_cap`])?
+/// Cabe mais um modificador deste lado, no limite da raridade dada, da base e do que o item já tem ([`side_cap_with`])?
 pub fn slot_open(item: &CraftItem, gen: Side, rarity: Rarity) -> bool {
-    count(item, gen) < side_cap(&item.base, gen, rarity)
+    count(item, gen) < side_cap_with(&item.base, &item.mods, gen, rarity)
 }
 
 /// O que restringe o sorteio agora.
@@ -1512,7 +1630,7 @@ pub fn add_manual(item: &CraftItem, row: &CraftRow, rnd: &mut dyn FnMut() -> f64
     let cabe = |rarity: Rarity| {
         [Side::Prefix, Side::Suffix]
             .into_iter()
-            .all(|lado| count(item, lado) + usize::from(row.gen == lado) <= side_cap(&item.base, lado, rarity))
+            .all(|lado| count(item, lado) + usize::from(row.gen == lado) <= side_cap_with(&item.base, &item.mods, lado, rarity))
     };
     let degraus: &[Rarity] = if item.rarity == Rarity::Rare { &[Rarity::Rare] } else { &[Rarity::Magic, Rarity::Rare] };
     let Some(rarity) = degraus.iter().copied().find(|rarity| cabe(*rarity)) else {
@@ -1602,13 +1720,21 @@ pub fn removal_candidates(item: &CraftItem, mat: &Material, omens: &[&Omen]) -> 
     match mat.action {
         Action::Chaos => removable(item, side, has_effect(&omens, Effect::Whittling), false),
         Action::Annul => removable(item, side, false, has_effect(&omens, Effect::Light)),
-        Action::Essence => match &mat.row {
-            Some(row) if swaps(mat, row) => {
-                let de = side.or_else(|| (!slot_open(item, row.gen, item.rarity)).then_some(row.gen));
-                removable(item, de, false, false)
-            }
-            _ => Vec::new(),
-        },
+        Action::Essence => {
+            // Na emoção de lado sorteado, o que qualquer um dos dois lados pode tirar: a chance de cada um não é mais a
+            // mesma quando só um dos lados está cheio.
+            let mut saem: Vec<usize> = guaranteed_rows(item, mat)
+                .into_iter()
+                .filter(|row| swaps(mat, row))
+                .flat_map(|row| {
+                    let de = side.or_else(|| (!slot_open(item, row.gen, item.rarity)).then_some(row.gen));
+                    removable(item, de, false, false)
+                })
+                .collect();
+            saem.sort_unstable();
+            saem.dedup();
+            saem
+        }
         // Com o Omen of Putrefaction sai tudo, não um ao acaso.
         Action::Desecrate if !has_effect(&omens, Effect::Putrefaction) => match desecrate_slot(item, side) {
             DesecrateSlot::Replace(candidatos) => candidatos,
@@ -1662,7 +1788,7 @@ fn desecrate_slot(item: &CraftItem, side: Option<Side>) -> DesecrateSlot {
         Some(Side::Suffix) => "craft.err.noSuffix",
         None => "craft.err.full",
     };
-    if item.mods.len() < mods_cap(&item.base, item.rarity) {
+    if item.mods.len() < item_caps(item, item.rarity).iter().sum() {
         return DesecrateSlot::None(sem_vaga);
     }
     let candidatos = removable(item, side, false, false);
@@ -1673,9 +1799,29 @@ fn desecrate_slot(item: &CraftItem, side: Option<Side>) -> DesecrateSlot {
     DesecrateSlot::Replace(candidatos)
 }
 
-/// A essência tira um modificador em vez de subir a raridade: Perfect, corrompida ou Alloy.
-fn swaps(mat: &Material, row: &CraftRow) -> bool {
-    matches!(mat.tier, MatTier::Perfect | MatTier::Corrupted | MatTier::Alloy) || row.removes
+/// A essência tira um modificador em vez de subir a raridade: Perfect, corrompida, Alloy ou Liquid Emotion.
+pub fn swaps(mat: &Material, row: &CraftRow) -> bool {
+    matches!(mat.tier, MatTier::Perfect | MatTier::Corrupted | MatTier::Alloy | MatTier::Emotion) || row.removes
+}
+
+/// As linhas entre as quais o material sorteia a que garante, cada uma com a mesma chance. Quase sempre é uma só; a
+/// Ferocity e a Contempt têm um prefixo e um sufixo, e entra a que couber: o lado com vaga, ou cheio com um modificador
+/// que possa sair. Sem nenhuma que caiba, ficam todas, e quem aplica diz o motivo.
+///
+/// O jogo não diz como o lado é escolhido: a metade para cada um vem de um guia de jogadores, **não conferido no jogo**.
+pub fn guaranteed_rows<'m>(item: &CraftItem, mat: &'m Material) -> Vec<&'m CraftRow> {
+    let linhas: Vec<&CraftRow> = mat.rows().collect();
+    if linhas.len() < 2 {
+        return linhas;
+    }
+    let cabem: Vec<&CraftRow> = linhas
+        .iter()
+        .copied()
+        .filter(|linha| {
+            slot_open(item, linha.gen, item.rarity) || !removable(item, Some(linha.gen), false, false).is_empty()
+        })
+        .collect();
+    if cabem.is_empty() { linhas } else { cabem }
 }
 
 /// Tira um modificador removível (não fraturado). `None` quando não há nenhum.
@@ -2018,7 +2164,7 @@ pub fn apply_on(
             // Exaltation; o Craft of Exile também tira as etiquetas antes de sortear).
             let etiquetas: Option<HashSet<String>> = tem(Effect::Homogenising)
                 .then(|| src.mods.iter().flat_map(|modificador| modificador.row.tags.iter().cloned()).collect());
-            if item.mods.len() + quantos > mods_cap(&item.base, Rarity::Rare) {
+            if item.mods.len() + quantos > item_caps(&item, Rarity::Rare).iter().sum() {
                 return fail("craft.err.full");
             }
             for _ in 0..quantos {
@@ -2263,10 +2409,12 @@ pub fn apply_on(
             };
         }
         Action::Essence => {
-            let Some(row) = &mat.row else {
+            let linhas = guaranteed_rows(src, mat);
+            let sorteada = if linhas.len() > 1 { (rnd() * linhas.len() as f64).floor() as usize } else { 0 };
+            let Some(row) = linhas.get(sorteada.min(linhas.len().saturating_sub(1))).copied() else {
                 return fail("craft.err.noPool");
             };
-            // Perfect, corrompida e alloy tiram um modificador em vez de subir a raridade.
+            // Perfect, corrompida, alloy e emoção tiram um modificador em vez de subir a raridade.
             let perfect = swaps(mat, row);
             if perfect {
                 if src.rarity != Rarity::Rare {
@@ -2276,8 +2424,8 @@ pub fn apply_on(
                 return fail("craft.err.needMagic");
             }
             // Desde o patch 0.5, um modificador de criação por item, e essência, Perfect e alloy disputam a mesma vaga
-            // (as notas do patch, citadas no fórum oficial). Não conferido no jogo se ele recusa a moeda ou troca o
-            // modificador de criação antigo: a bancada recusa.
+            // (as notas do patch, citadas no fórum oficial); a emoção também põe um "Crafted modifier". Não conferido no
+            // jogo se ele recusa a moeda ou troca o modificador de criação antigo: a bancada recusa.
             if src
                 .mods
                 .iter()
@@ -2315,7 +2463,8 @@ pub fn apply_on(
                     "craft.err.noSuffix"
                 });
             }
-            let modificador = make_mod(row, rnd, ModSource::Essence);
+            let mut modificador = make_mod(row, rnd, ModSource::Essence);
+            modificador.fractured = enters_fractured(row);
             item.mods.push(modificador.clone());
             added.push(modificador);
         }
@@ -2722,6 +2871,8 @@ const CLASSES: &[(&str, &str)] = &[
     ("Crest_Shields", include_str!("../../../../assets/data/craft/Crest_Shields.json")),
     ("Crossbows", include_str!("../../../../assets/data/craft/Crossbows.json")),
     ("Daggers", include_str!("../../../../assets/data/craft/Daggers.json")),
+    ("Diamond", include_str!("../../../../assets/data/craft/Diamond.json")),
+    ("Emerald", include_str!("../../../../assets/data/craft/Emerald.json")),
     ("Foci", include_str!("../../../../assets/data/craft/Foci.json")),
     ("Gloves_dex", include_str!("../../../../assets/data/craft/Gloves_dex.json")),
     ("Gloves_dex_int", include_str!("../../../../assets/data/craft/Gloves_dex_int.json")),
@@ -2740,11 +2891,17 @@ const CLASSES: &[(&str, &str)] = &[
     ("Quarterstaves", include_str!("../../../../assets/data/craft/Quarterstaves.json")),
     ("Quivers", include_str!("../../../../assets/data/craft/Quivers.json")),
     ("Rings", include_str!("../../../../assets/data/craft/Rings.json")),
+    ("Ruby", include_str!("../../../../assets/data/craft/Ruby.json")),
+    ("Sapphire", include_str!("../../../../assets/data/craft/Sapphire.json")),
     ("Sceptres", include_str!("../../../../assets/data/craft/Sceptres.json")),
     ("Spears", include_str!("../../../../assets/data/craft/Spears.json")),
     ("Staves", include_str!("../../../../assets/data/craft/Staves.json")),
     ("Talismans", include_str!("../../../../assets/data/craft/Talismans.json")),
     ("Targes", include_str!("../../../../assets/data/craft/Targes.json")),
+    ("Time-Lost_Diamond", include_str!("../../../../assets/data/craft/Time-Lost_Diamond.json")),
+    ("Time-Lost_Emerald", include_str!("../../../../assets/data/craft/Time-Lost_Emerald.json")),
+    ("Time-Lost_Ruby", include_str!("../../../../assets/data/craft/Time-Lost_Ruby.json")),
+    ("Time-Lost_Sapphire", include_str!("../../../../assets/data/craft/Time-Lost_Sapphire.json")),
     ("Tower_Shields", include_str!("../../../../assets/data/craft/Tower_Shields.json")),
     ("Traps", include_str!("../../../../assets/data/craft/Traps.json")),
     ("Two_Hand_Maces", include_str!("../../../../assets/data/craft/Two_Hand_Maces.json")),
@@ -2759,14 +2916,17 @@ pub fn index() -> CraftIndex {
 
 /// Os dados de uma classe. `None` quando a classe não existe (ou o arquivo está quebrado).
 ///
-/// O JSON é lido na hora: são 4,7 MB no total (47 classes: 43 desde a expansão de 02/12/2026 e as 4 da 1.0 do jogo), e a tela de craft usa
-/// uma classe por vez. Quem chama guarda o resultado.
+/// O JSON é lido na hora: são 5,6 MB no total (55 classes: 43 desde a expansão de 02/12/2026, as 4 da 1.0 do jogo e os 8
+/// jewels), e a tela de craft usa uma classe por vez. Quem chama guarda o resultado.
 pub fn class_data(slug: &str) -> Option<CraftClassData> {
     let texto = class_text(slug)?;
     let mut data: CraftClassData = serde_json::from_str(&texto).ok()?;
     // O tipo de cada linha é calculado uma vez aqui: a pool, o tier e as chances (4.000 sorteios) o pedem muito.
     for linha in rows_mut(&mut data) {
         linha.kind = type_of(linha);
+    }
+    for base in &mut data.bases {
+        base.jewel = data.group == JEWEL_GROUP;
     }
     // E o texto do tipo, que compara os tiers.
     let genericos = generic_texts(&data);
@@ -2777,7 +2937,7 @@ pub fn class_data(slug: &str) -> Option<CraftClassData> {
 }
 
 /// Só nos testes: o [`class_data`] de cada classe, lido uma vez por bateria. Quase todo teste do Craft abre o arco ou o
-/// anel, e vários passam pelas 47 classes. Quem precisa mexer nos dados, ou ficar com eles, faz o `clone`.
+/// anel, e vários passam pelas 55 classes. Quem precisa mexer nos dados, ou ficar com eles, faz o `clone`.
 #[cfg(test)]
 pub(crate) fn class_data_once(slug: &str) -> &'static CraftClassData {
     use std::sync::OnceLock;
@@ -2810,11 +2970,15 @@ pub(crate) fn class_text(slug: &str) -> Option<std::borrow::Cow<'static, str>> {
 
 /// A classe de um item pelo nome em inglês: a base (`Attuned Wand`) ou o nome do item mágico, que traz a base no meio (a
 /// maior que couber nele). `None` quando nenhuma classe tem a base.
+///
+/// Os jewels ficam de fora: só a busca das armas usa isto, e `Ruby` ou `Diamond` aparecem no meio do nome de item de
+/// outra classe (`Ruby Charm`).
 pub(crate) fn slug_of_item(nome: &str) -> Option<&'static str> {
     static BASES: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
         let base = Regex::new(r#"\{"name":"([^"]+)","img":"#).expect("padrão fixo");
         CLASSES
             .iter()
+            .filter(|(slug, _)| !is_jewel(slug))
             .flat_map(|(slug, texto)| base.captures_iter(texto).filter_map(|c| c.get(1)).map(|nome| (nome.as_str(), *slug)))
             .collect()
     });
@@ -2823,13 +2987,14 @@ pub(crate) fn slug_of_item(nome: &str) -> Option<&'static str> {
     })
 }
 
-/// Todas as linhas da classe: moeda, essência, profanação, Alloy e as outras fontes, nesta ordem.
+/// Todas as linhas da classe: moeda, essência, profanação, Alloy, emoção e as outras fontes, nesta ordem.
 fn rows(data: &CraftClassData) -> impl Iterator<Item = &CraftRow> {
     data.mods
         .iter()
         .chain(&data.essences)
         .chain(&data.desecrated)
         .chain(&data.alloys)
+        .chain(&data.emotions)
         .chain(data.sources.iter().flat_map(|fonte| &fonte.rows))
 }
 
@@ -2840,6 +3005,7 @@ fn rows_mut(data: &mut CraftClassData) -> impl Iterator<Item = &mut CraftRow> {
         .chain(data.essences.iter_mut())
         .chain(data.desecrated.iter_mut())
         .chain(data.alloys.iter_mut())
+        .chain(data.emotions.iter_mut())
         .chain(data.sources.iter_mut().flat_map(|fonte| fonte.rows.iter_mut()))
 }
 
@@ -2941,9 +3107,10 @@ mod testes {
     #[test]
     fn os_arquivos_de_craft_abrem() {
         let indice = index();
-        // 13 do app em Electron e 30 da expansão de 02/12/2026 (luvas, botas, elmos, broquéis, focos, aljavas e armas).
-        assert_eq!(indice.classes.len(), 47);
-        assert_eq!(class_slugs().len(), 47);
+        // 13 do app em Electron, 30 da expansão de 02/12/2026 (luvas, botas, elmos, broquéis, focos, aljavas e armas), 4
+        // da 1.0 do jogo e os 8 jewels de 02/01/2027.
+        assert_eq!(indice.classes.len(), 55);
+        assert_eq!(class_slugs().len(), 55);
         for classe in &indice.classes {
             let dados = class_data(&classe.slug)
                 .unwrap_or_else(|| panic!("{} tem de abrir", classe.slug));
@@ -4674,7 +4841,7 @@ mod testes {
     /// Cada classe tem os Bloodvials do tipo dela, como o texto de cada um diz no jogo: o de Komaki em arma, o de Eldra
     /// em armadura, o de Rithva em amuleto ou anel e o de Sevira em amuleto ou cinto. Desde a 1.0.1 do jogo (PoE2DB,
     /// 26/12/2026), o de Eldra também tem Bloodmarks em escudo, broquel e foco, e o cetro tem os do de Komaki: só a
-    /// aljava fica sem. E toda linha de Bloodmark tem dono conhecido: sem dono, nenhum Bloodvial a daria.
+    /// aljava e os jewels ficam sem. E toda linha de Bloodmark tem dono conhecido: sem dono, nenhum Bloodvial a daria.
     #[test]
     fn cada_classe_tem_os_bloodvials_do_tipo_dela() {
         let sem = ["Quivers"];
@@ -4686,7 +4853,7 @@ mod testes {
                 "Rings" => &["rithva"],
                 "Amulets" => &["rithva", "sevira"],
                 "Belts" => &["sevira"],
-                _ if sem.contains(&slug) => &[],
+                _ if sem.contains(&slug) || is_jewel(slug) => &[],
                 _ if de_armadura.iter().any(|tipo| slug.starts_with(tipo)) => &["eldra"],
                 _ => &["komaki"],
             };
@@ -4889,11 +5056,12 @@ mod testes {
 
     /// Toda classe tem as quatro moedas de Forgemark do lugar dela, como o texto de cada uma diz: os Irons e a Sanguar
     /// Resin em arma ou aljava, as Hides e a Sanguar Thread em armadura ou cinto (escudo, broquel e foco contam como
-    /// armadura), os Golds e o Sanguar Oil em amuleto ou anel.
+    /// armadura), os Golds e o Sanguar Oil em amuleto ou anel. O jewel tem outra conta: só o Raw
+    /// Bloodstone ([`o_jewel_tem_so_os_materiais_dele`]).
     #[test]
     fn cada_classe_tem_os_forgemarks_do_lugar_dela() {
         let armadura = ["Body_Armours", "Boots", "Gloves", "Helmets"];
-        for slug in class_slugs() {
+        for slug in class_slugs().into_iter().filter(|slug| !is_jewel(slug)) {
             let data = class_data_once(slug);
             let esperado = match slug {
                 "Rings" | "Amulets" => ["Vermilion Gold", "Auric Gold", "Eternal Gold", "Sanguar Oil"],
@@ -5119,7 +5287,9 @@ mod testes {
                 usados += 1;
             }
         }
-        assert_eq!(usados, 3 * class_slugs().len());
+        // As três em cada classe, e a única de cada jewel.
+        let jewels = class_slugs().into_iter().filter(|slug| is_jewel(slug)).count();
+        assert_eq!((jewels, usados), (8, 3 * (class_slugs().len() - jewels) + jewels));
     }
 
     // ───────────────────── as regras conferidas no PoE2DB em 22/12/2026 ─────────────────────
@@ -5165,7 +5335,7 @@ mod testes {
             assert_eq!(side_caps(base, Rarity::Normal), [0, 0], "{nome}");
             assert_eq!(mods_cap(base, Rarity::Rare), raro[0] + raro[1], "{nome}");
         }
-        // Nas outras bases, 3 e 3. E todo implícito de limite dos dados foi entendido: se o PoE2DB trouxer um texto novo
+        // Nas outras bases, 3 e 3 (2 e 2 no jewel). E todo implícito de limite dos dados foi entendido: se o PoE2DB trouxer um texto novo
         // ("Modifier allowed" escrito de outro jeito), este teste acusa em vez de a base ficar com o limite errado.
         let mut com_limite = 0;
         for slug in class_slugs() {
@@ -5174,7 +5344,8 @@ mod testes {
                 let mudam = [Side::Prefix, Side::Suffix].into_iter().filter(|lado| side_shift(base, *lado) != 0).count();
                 assert_eq!(textos, mudam, "{slug}: {} ({:?})", base.name, base.implicit);
                 if textos == 0 {
-                    assert_eq!(side_caps(base, Rarity::Rare), [3, 3], "{slug}: {}", base.name);
+                    let comum = if is_jewel(slug) { [2, 2] } else { [3, 3] };
+                    assert_eq!(side_caps(base, Rarity::Rare), comum, "{slug}: {}", base.name);
                 } else {
                     com_limite += 1;
                 }
@@ -5381,5 +5552,215 @@ mod testes {
                 assert_eq!(lados(&item), lados(&marcado));
             }
         }
+    }
+
+    // ─────────────────────────────── os jewels (02/01/2027) ───────────────────────────────
+
+    fn jewels() -> Vec<&'static str> {
+        class_slugs().into_iter().filter(|slug| is_jewel(slug)).collect()
+    }
+
+    fn emocao(data: &CraftClassData, nome: &str) -> Material {
+        emotion_materials(data).into_iter().find(|m| m.name == nome).unwrap_or_else(|| panic!("{}: {nome}", data.slug))
+    }
+
+    /// Cada jewel é uma classe daqui com a base dele, e o jogo os chama todos de `Jewels`. Nenhum peso é publicado: todos
+    /// contam igual. E nada do texto interno do jogo, que o PoE2DB mostra nessas páginas, sobra nos dados.
+    #[test]
+    fn os_oito_jewels_abrem_com_a_base_e_os_pesos_iguais() {
+        assert_eq!(
+            jewels(),
+            ["Diamond", "Emerald", "Ruby", "Sapphire", "Time-Lost_Diamond", "Time-Lost_Emerald", "Time-Lost_Ruby", "Time-Lost_Sapphire"]
+        );
+        for slug in jewels() {
+            let data = class_data_once(slug);
+            assert_eq!((data.group.as_str(), class_name_en(slug).as_str()), (JEWEL_GROUP, "Jewels"));
+            assert_eq!(data.bases.len(), 1, "{slug}");
+            let base = &data.bases[0];
+            assert_eq!(base.name, slug.replace('_', " "));
+            assert!(base.jewel && !base.pt.is_empty() && base.pt != base.name && !base.img.is_empty(), "{slug}: {base:?}");
+            assert!(data.mods.iter().all(|linha| linha.w == 1.0 && linha.lvl == 1), "{slug}");
+            assert!(data.essences.is_empty() && data.alloys.is_empty() && data.sockets.is_empty(), "{slug}");
+            assert!(!data.desecrated.is_empty() && !data.emotions.is_empty(), "{slug}");
+            for linha in rows(data) {
+                let cru = |texto: &str| texto.contains("local jewel") || texto.contains("+%") || texto.contains('[');
+                assert!(!cru(&linha.en) && !cru(&linha.pt), "{slug}: {} / {}", linha.en, linha.pt);
+                assert!(!linha.pt.is_empty(), "{slug}: sem português: {}", linha.en);
+            }
+        }
+        assert!(class_data_once("Rings").bases.iter().all(|base| !base.jewel));
+    }
+
+    /// O jewel usa as moedas comuns, o Preserved Cranium, as emoções e o Raw Bloodstone.
+    #[test]
+    fn o_jewel_tem_so_os_materiais_dele() {
+        for slug in jewels() {
+            let data = class_data_once(slug);
+            let nomes = |lista: Vec<Material>| lista.into_iter().map(|m| m.name).collect::<Vec<_>>();
+            assert_eq!(nomes(bone_materials(data)), ["Preserved Cranium"], "{slug}");
+            assert_eq!(nomes(forgemark_materials(data)), ["Raw Bloodstone"], "{slug}");
+            assert!(essence_materials(data).is_empty() && alloy_materials(data).is_empty(), "{slug}");
+            let emocoes = emotion_materials(data);
+            let antigas = slug.starts_with("Time-Lost");
+            assert!(emocoes.iter().all(|m| m.name.starts_with("Ancient ") == antigas), "{slug}: {:?}", nomes(emocoes.clone()));
+            assert!(emocoes.iter().all(|m| m.action == Action::Essence && m.tier == MatTier::Emotion && m.row.is_some()));
+            // As de dois lados: a Contempt em todos; a Ferocity, só nos comuns.
+            let dois: Vec<&str> = emocoes.iter().filter(|m| m.alt.is_some()).map(|m| m.name.as_str()).collect();
+            let esperado: &[&str] =
+                if antigas { &["Ancient Potent Liquid Contempt"] } else { &["Potent Liquid Ferocity", "Potent Liquid Contempt"] };
+            assert_eq!(dois, esperado, "{slug}");
+            assert_eq!(max_sockets(data, &data.bases[0]), 0);
+        }
+        assert!(emotion_materials(class_data_once("Rings")).is_empty());
+        let rubi = class_data_once("Ruby");
+        assert_eq!(mark_text(Forgemark::Normal, mark_fit(rubi).expect("tem marca")).pt, "Marca da Forja (Joias)");
+    }
+
+    /// O jewel raro enche com 2 prefixos e 2 sufixos: o Alchemy para aí, o Exalted não cabe mais, e o Fracturing Orb,
+    /// que pede quatro, serve.
+    #[test]
+    fn o_jewel_raro_enche_com_dois_e_dois() {
+        let mut rnd = lcg();
+        for slug in jewels() {
+            let data = class_data_once(slug);
+            let normal = CraftItem { rarity: Rarity::Normal, ..raro_de(data, 0, 0) };
+            let magico = usar(&usar(&normal, data, moeda("transmute"), &[], &mut rnd), data, moeda("augment"), &[], &mut rnd);
+            assert_eq!(lados(&magico), [1, 1], "{slug}");
+            let cheio = usar(&normal, data, moeda("alchemy"), &[], &mut rnd);
+            assert_eq!(lados(&cheio), [2, 2], "{slug}");
+            assert_eq!(apply(&cheio, data, moeda("exalt"), &[], &mut rnd).key(), Some("craft.err.full"));
+            assert!(apply(&cheio, data, moeda("fracture"), &[], &mut rnd).is_ok());
+            // Nível 1 em toda linha: a Perfect não tira nenhum tipo da pool.
+            let vazio = raro_de(data, 0, 0);
+            let pool = |min_lvl| eligible_rows(&vazio, data, PoolOpts { min_lvl, side: None, rarity: None }).len();
+            assert_eq!(pool(0), pool(50), "{slug}");
+        }
+    }
+
+    /// A emoção tira um modificador e garante o dela, no raro, uma por item; o Crystallisation não vale para ela.
+    #[test]
+    fn a_emocao_troca_um_modificador_pelo_dela() {
+        let data = class_data_once("Ruby");
+        let mut rnd = lcg();
+        let ira = emocao(data, "Diluted Liquid Ire");
+        let linha = ira.row.clone().expect("a linha");
+        let sem_a_familia = |prefixos: usize, sufixos: usize| {
+            let mut item = raro_de(data, 0, 0);
+            for (lado, quantos) in [(Side::Prefix, prefixos), (Side::Suffix, sufixos)] {
+                let fora: HashSet<&str> = data.emotions.iter().map(|l| l.fam.as_str()).collect();
+                let linhas = data.mods.iter().filter(|l| l.gen == lado && !fora.contains(l.fam.as_str()));
+                let mut familias = HashSet::new();
+                let escolhidas = linhas.filter(|l| familias.insert(l.fam.as_str())).take(quantos);
+                item.mods.extend(escolhidas.map(|l| make_mod(l, &mut || 0.5, ModSource::Explicit)).collect::<Vec<_>>());
+            }
+            item
+        };
+        let cheio = sem_a_familia(2, 2);
+        // Prefixos cheios: sai um deles.
+        let podem = removal_candidates(&cheio, &ira, &[]);
+        assert!(podem.len() == 2 && podem.iter().all(|&k| cheio.mods[k].row.gen == Side::Prefix));
+        let ApplyResult::Ok { item, added, removed, .. } = apply(&cheio, data, &ira, &[], &mut rnd) else { panic!("serve") };
+        assert_eq!((added[0].row.fam.as_str(), added[0].src, added[0].fractured), (linha.fam.as_str(), ModSource::Essence, false));
+        assert_eq!((removed.len(), removed[0].row.gen, lados(&item)), (1, Side::Prefix, [2, 2]));
+        // Uma por item, e só no raro com o que tirar.
+        let outra = emocao(data, "Liquid Despair");
+        assert_eq!(apply(&item, data, &outra, &[], &mut rnd).key(), Some("craft.err.hasCrafted"));
+        assert_eq!(apply(&raro_de(data, 0, 0), data, &ira, &[], &mut rnd).key(), Some("craft.err.noRemovable"));
+        assert_eq!(apply(&CraftItem { rarity: Rarity::Magic, ..sem_a_familia(1, 1) }, data, &ira, &[], &mut rnd).key(), Some("craft.err.needRare"));
+        // O presságio de Crystallisation fica na mão: a troca é a mesma, e ele não é gasto.
+        let sinistral = omen("om-sin-crys").expect("o presságio existe");
+        assert!(!sinistral.applies_to_mat(&ira) && omens_for(&[sinistral], &ira).is_empty());
+        let meio = sem_a_familia(1, 2);
+        assert_eq!(removal_candidates(&meio, &ira, &[sinistral]).len(), 3);
+    }
+
+    /// A Contempt põe um prefixo **ou** um sufixo, sorteado: abre uma vaga a mais do outro lado, entra fraturada e fica.
+    #[test]
+    fn a_contempt_abre_a_quinta_vaga_e_entra_fraturada() {
+        let mut rnd = lcg();
+        for slug in ["Diamond", "Time-Lost_Sapphire"] {
+            let data = class_data_once(slug);
+            let nome = if slug.starts_with("Time") { "Ancient Potent Liquid Contempt" } else { "Potent Liquid Contempt" };
+            let contempt = emocao(data, nome);
+            let cheio = raro_de(data, 2, 2);
+            assert_eq!(removal_candidates(&cheio, &contempt, &[]).len(), 4, "qualquer um dos dois lados");
+            let mut vezes = [0; 2];
+            for _ in 0..400 {
+                let ApplyResult::Ok { item, added, removed, .. } = apply(&cheio, data, &contempt, &[], &mut rnd) else { panic!("serve") };
+                let lado = added[0].row.gen;
+                assert!(added[0].fractured && removed[0].row.gen == lado);
+                let esperado = if lado == Side::Prefix { [2, 3] } else { [3, 2] };
+                assert_eq!((item_caps(&item, Rarity::Rare), lados(&item)), (esperado, [2, 2]));
+                assert_eq!(side_caps(&item.base, Rarity::Rare), [2, 2], "o da base não muda");
+                vezes[usize::from(lado == Side::Suffix)] += 1;
+                // O Exalted entra na vaga nova, e aí o item está cheio, com cinco.
+                let cinco = usar(&item, data, moeda("exalt"), &[], &mut rnd);
+                assert_eq!(lados(&cinco), esperado);
+                assert_eq!(apply(&cinco, data, moeda("exalt"), &[], &mut rnd).key(), Some("craft.err.full"));
+                // Fraturada: o Annulment não a tira, e o item não aceita outro fraturado.
+                assert!(removable(&cinco, None, false, false).iter().all(|&k| cinco.mods[k].row.fam != EXTRA_MOD_FAMILY));
+                let marca = &forgemark_materials(data)[0];
+                assert_eq!(apply(&cinco, data, moeda("fracture"), &[], &mut rnd).key(), Some("craft.err.alreadyFractured"));
+                assert_eq!(apply(&cinco, data, marca, &[], &mut rnd).key(), Some("craft.err.alreadyFractured"));
+            }
+            assert!(vezes.iter().all(|&n| n > 150), "{slug}: os dois lados saem: {vezes:?}");
+
+            // Com os prefixos presos, só cabe do outro lado.
+            let mut preso = cheio.clone();
+            for m in preso.mods.iter_mut().filter(|m| m.row.gen == Side::Prefix) {
+                m.fractured = true;
+            }
+            for _ in 0..30 {
+                let ApplyResult::Ok { added, .. } = apply(&preso, data, &contempt, &[], &mut rnd) else { panic!("cabe no sufixo") };
+                assert_eq!(added[0].row.gen, Side::Suffix);
+            }
+            assert!(why_not(&preso, data, &contempt, &[]).is_none());
+        }
+    }
+
+    /// O Preserved Cranium profana o jewel, e a revelação oferece até três, com os exclusivos dele entre elas. O presságio
+    /// de lorde não serve: os exclusivos do jewel não são de lorde nenhum.
+    #[test]
+    fn o_cranium_profana_e_revela_no_jewel() {
+        let mut rnd = lcg();
+        for slug in jewels() {
+            let data = class_data_once(slug);
+            let osso = &bone_materials(data)[0];
+            let item = usar(&raro_de(data, 1, 1), data, osso, &[], &mut rnd);
+            assert_eq!(item.mods.len(), 3, "{slug}");
+            let mut exclusivos = 0;
+            for _ in 0..200 {
+                let opcoes = reveal_options(&item, data, &mut rnd);
+                assert_eq!(opcoes.len(), 3, "{slug}");
+                exclusivos += opcoes.iter().filter(|linha| linha.fam.starts_with("Abyss")).count();
+                let (revelado, _) = reveal(&item, opcoes[0], &mut rnd).expect("a opção cabe");
+                assert!(first_unrevealed(&revelado).is_none());
+            }
+            assert!(exclusivos > 0, "{slug}: os exclusivos aparecem");
+            let lorde = omen("om-liege").expect("o presságio existe");
+            assert_eq!(apply(&raro_de(data, 1, 1), data, osso, &[lorde], &mut rnd).key(), Some("craft.err.omenLord"));
+            let dextral = omen("om-dex-necro").expect("o presságio existe");
+            let sufixo = usar(&raro_de(data, 1, 1), data, osso, &[dextral], &mut rnd);
+            assert_eq!(first_unrevealed(&sufixo).expect("profanou").row.gen, Side::Suffix);
+        }
+    }
+
+    /// Os oito jewels são uma classe só no seletor, no idioma do jogo.
+    #[test]
+    fn o_rotulo_do_jewel_e_o_da_classe() {
+        let info = |slug: &str| index().classes.into_iter().find(|c| c.slug == slug).expect("no índice");
+        let pt = |en: &str| (en == "Jewels").then(|| "Joias".to_owned());
+        for slug in jewels() {
+            assert_eq!(class_label(&info(slug), false, pt), "Jewels");
+            assert_eq!(class_label(&info(slug), true, pt), "Joias");
+        }
+    }
+
+    /// A busca das armas acha a classe pelo nome do item, e o nome de um jewel no meio do nome de outra coisa não conta.
+    #[test]
+    fn o_jewel_nao_atrapalha_a_classe_pelo_nome() {
+        assert_eq!(slug_of_item("Ruby Ring"), Some("Rings"));
+        assert_eq!(slug_of_item("Ruby Charm"), None);
+        assert_eq!(slug_of_item("Ruby"), None);
     }
 }

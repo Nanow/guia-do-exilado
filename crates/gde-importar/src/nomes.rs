@@ -1,5 +1,5 @@
-//! `names-pt.json`: o nome oficial em português de cada coisa do jogo, vindo das páginas `/pt/` do poe2db.tw. Porte
-//! do `import-poe2db-names.mjs`, do `import-boss-names.mjs`, do `import-reward-names.mjs` e do
+//! `names-pt.json`: o nome oficial em português de cada coisa do jogo, vindo das páginas `/br/` do poe2db.tw (`/pt/` até
+//! o fim de 2026). Porte do `import-poe2db-names.mjs`, do `import-boss-names.mjs`, do `import-reward-names.mjs` e do
 //! `merge-names-extra.mjs`.
 //!
 //! **Diferença de propósito:** os scripts antigos refaziam o arquivo do zero. Aqui eles só **acrescentam** o que
@@ -18,7 +18,8 @@ use crate::base::{
 };
 
 const ARQUIVO: &str = "data/names-pt.json";
-const POE2DB_PT: &str = "https://poe2db.tw/pt/";
+/// A pasta do português. Até o fim de 2026 era `/pt/`, que em 02/01/2027 respondia 404.
+const POE2DB_PT: &str = "https://poe2db.tw/br/";
 const POE2DB_US: &str = "https://poe2db.tw/us/";
 /// As moedas e os itens do câmbio no site oficial de trade, com os mesmos ids nas duas línguas.
 const CAMBIO_EN: &str = "https://www.pathofexile.com/api/trade2/data/static";
@@ -253,7 +254,7 @@ pub fn nomes(pastas: &Pastas, http: &Http) -> Resultado<()> {
         println!("{categoria}: {} links", vistos.len());
     }
 
-    let unicos = Regex::new(r##"href="/pt/([^"#?]+)"><span class="uniqueName">([^<]+)</span>"##).expect("padrão fixo");
+    let unicos = Regex::new(r##"href="/(?:br|pt)/([^"#?]+)"><span class="uniqueName">([^<]+)</span>"##).expect("padrão fixo");
     if let Some(html) = http.texto(&format!("{POE2DB_PT}Unique_item"))? {
         let mut vistos = HashSet::new();
         for link in unicos.captures_iter(&html) {
@@ -286,7 +287,7 @@ pub fn nomes(pastas: &Pastas, http: &Http) -> Resultado<()> {
     nomes.gravar(pastas)
 }
 
-/// `monsters`: os chefes do guia, pelo título da página `/pt/<chefe>` (com o nome inteiro ou o curto).
+/// `monsters`: os chefes do guia, pelo título da página `/br/<chefe>` (com o nome inteiro ou o curto).
 pub fn chefes(pastas: &Pastas, http: &Http) -> Resultado<()> {
     let mut nomes = Nomes::abrir(pastas)?;
     for chefe in CHEFES {
@@ -355,7 +356,7 @@ pub fn itens_de_recompensa(pastas: &Pastas, http: &Http) -> Resultado<()> {
 }
 
 /// `items`: currencies, essências, presságios, runas e núcleos d'alma de `names-pt-extra.txt` (uma linha
-/// `Endereço_em_inglês|Nome em português`, copiadas das páginas `/pt/` do poe2db). Sem rede.
+/// `Endereço_em_inglês|Nome em português`, copiadas das páginas em português do poe2db). Sem rede.
 pub fn nomes_extra(pastas: &Pastas) -> Resultado<()> {
     let mut nomes = Nomes::abrir(pastas)?;
     for (ingles, portugues) in ler_extra(include_str!("../names-pt-extra.txt")) {
@@ -528,6 +529,7 @@ mod testes {
     #[test]
     fn links_com_e_sem_a_pasta_do_idioma() {
         assert_eq!(sem_idioma("/pt/Shroud"), "Shroud");
+        assert_eq!(sem_idioma("/br/Shroud"), "Shroud");
         assert_eq!(sem_idioma("Shroud"), "Shroud");
         assert_eq!(sem_idioma("/Shroud"), "Shroud");
     }

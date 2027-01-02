@@ -208,7 +208,7 @@ impl Kit {
             exalt_side: [omen_ok("om-sin-exal"), omen_ok("om-dex-exal")],
             erasure: [omen_ok("om-sin-eras"), omen_ok("om-dex-eras")],
             necro: [omen_ok("om-sin-necro"), omen_ok("om-dex-necro")],
-            crys: [omen_ok("om-sin-crys"), omen_ok("om-dex-crys")],
+            crys: ["om-sin-crys", "om-dex-crys"].map(|id| plan.crystallises() && omen_ok(id)),
             whittling: omen_ok("om-whit"),
             light: omen_ok("om-light"),
             echoes: omen_ok(ECHOES),
@@ -243,10 +243,12 @@ struct Look {
     /// A vaga de criação está ocupada.
     creation: bool,
     dese: Dese,
+    /// Quantos cabem de cada lado no item, já raro ([`craft::item_caps`]).
+    caps: [usize; 2],
 }
 
 impl Look {
-    fn empty(n: usize) -> Self {
+    fn empty(n: usize, caps: [usize; 2]) -> Self {
         Self {
             kept: vec![false; n],
             locked: vec![false; n],
@@ -257,6 +259,7 @@ impl Look {
             kept_loose: 0,
             creation: false,
             dese: Dese::Free,
+            caps,
         }
     }
 
@@ -326,7 +329,8 @@ impl<'p> SlotPolicy<'p> {
             .collect();
         let sample = (0..plan.targets.len())
             .map(|i| {
-                let rows = plan.data.mods.iter().filter(|row| row.w > 0.0).chain(&plan.data.essences).chain(&plan.data.alloys);
+                let rows = plan.data.mods.iter().filter(|row| row.w > 0.0).chain(&plan.data.essences);
+                let rows = rows.chain(&plan.data.alloys).chain(&plan.data.emotions);
                 rows.chain(&plan.data.desecrated).filter(|row| row.lvl <= ilvl && serves(i, row)).max_by_key(|row| row.lvl).cloned()
             })
             .collect();
@@ -350,7 +354,7 @@ impl<'p> SlotPolicy<'p> {
 
     fn look(&self, item: &CraftItem) -> Look {
         let n = self.n();
-        let mut look = Look::empty(n);
+        let mut look = Look::empty(n, craft::item_caps(item, Rarity::Rare));
         look.kept_mod = vec![false; item.mods.len()];
         for (k, m) in item.mods.iter().enumerate() {
             let s = ix(m.row.gen);
@@ -451,7 +455,7 @@ impl<'p> SlotPolicy<'p> {
     /// alvo que deixa sem alvo um lado com o Crystallisation marcado: a troca tira dali, sem arriscar o que veio. Sem o
     /// presságio, nenhum.
     fn fishing(&self) -> Vec<usize> {
-        let vazio = Look::empty(self.n());
+        let vazio = Look::empty(self.n(), craft::side_caps(&self.plan.start.base, Rarity::Rare));
         let base = self.split(&vazio, Rarity::Normal);
         let troca = base.creation.filter(|&(_, troca)| troca).map(|(i, _)| i);
         if base.uncovered <= 0 || (troca.is_some() && !self.kit.crys.contains(&true)) {
@@ -506,10 +510,9 @@ impl<'p> SlotPolicy<'p> {
         self.missing(look, side).into_iter().filter(|&i| self.plan.sources[i].currency && !look.locked[i]).collect()
     }
 
-    /// As vagas de cada lado no item raro, pelo limite da base ([`craft::side_caps`]).
+    /// As vagas de cada lado no item raro ([`Look::caps`]).
     fn free(&self, look: &Look) -> [usize; 2] {
-        let limites = craft::side_caps(&self.plan.start.base, Rarity::Rare);
-        [limites[0].saturating_sub(look.count[0]), limites[1].saturating_sub(look.count[1])]
+        [look.caps[0].saturating_sub(look.count[0]), look.caps[1].saturating_sub(look.count[1])]
     }
 
     /// O Exalted do lado cai mesmo naquele lado: o outro está cheio, o presságio de lado está marcado ou o outro lado

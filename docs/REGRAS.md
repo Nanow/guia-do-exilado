@@ -71,7 +71,7 @@ Detalhes em [SEGURANCA.md](SEGURANCA.md) e [POLITICAS_GGG.md](POLITICAS_GGG.md).
   inglês só quando não existir.
 - **Nome do jogo é sempre o oficial do PoE2DB, nunca tradução própria.** Onde procurar: `assets/data/names-pt.json`,
   `assets/data/modificadores.tsv`, `assets/data/map-mods-nomes.tsv`, `assets/data/textos-do-jogo.tsv`, ou o poe2db.tw (`/us/`
-  e `/pt/`). Rótulo curto pode **encurtar** o texto oficial, mas só com palavras dele (o teste `os_nomes_usam_as_palavras_do_jogo`
+  e `/br/`). Rótulo curto pode **encurtar** o texto oficial, mas só com palavras dele (o teste `os_nomes_usam_as_palavras_do_jogo`
   cobra isso).
 - **Termo do jogo dentro de um texto da interface segue o idioma do jogo.** Nos dados, o nome fica em inglês e
   `GameView::localize`/`game_name` traduz. No dicionário, o termo vai marcado (`{game:waystones}`) e o `Dictionary`, criado

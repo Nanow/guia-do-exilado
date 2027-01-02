@@ -562,7 +562,7 @@ impl<'p> Model<'p> {
                 };
             }
         }
-        let cabe = |lado: Side| usize::from(estado.junk[side_index(lado)]) <= self.cap(lado, Rarity::Rare);
+        let cabe = |lado: Side| usize::from(estado.junk[side_index(lado)]) <= self.cap(&estado, lado, Rarity::Rare);
         (cabe(Side::Prefix) && cabe(Side::Suffix)).then_some(estado)
     }
 
@@ -585,14 +585,18 @@ impl<'p> Model<'p> {
         self.count(s, Side::Prefix) + self.count(s, Side::Suffix)
     }
 
-    /// Quantos modificadores cabem do lado, pela raridade e pela base do item ([`craft::side_cap`]).
-    fn cap(&self, side: Side, rarity: Rarity) -> usize {
-        craft::side_cap(&self.plan.start.base, side, rarity)
+    /// Quantos modificadores cabem do lado, pela raridade e pela base do item ([`craft::side_cap`]). No item colado
+    /// (`lineage` 0), conta também o que um fraturado dele muda ([`craft::side_cap_with`]): o modificador a mais do
+    /// Contempt, no jewel.
+    fn cap(&self, s: &State, side: Side, rarity: Rarity) -> usize {
+        let inicio = &self.plan.start;
+        let presos: &[craft::CraftMod] = if s.lineage == 0 { &inicio.mods } else { &[] };
+        craft::side_cap_with(&inicio.base, presos, side, rarity)
     }
 
     /// Quantos modificadores cabem no item raro (6 na base comum).
-    fn full(&self) -> usize {
-        craft::mods_cap(&self.plan.start.base, Rarity::Rare)
+    fn full(&self, s: &State) -> usize {
+        self.cap(s, Side::Prefix, Rarity::Rare) + self.cap(s, Side::Suffix, Rarity::Rare)
     }
 
     /// Põe um modificador sorteado, só do lado `allowed` quando há um.
@@ -611,7 +615,7 @@ impl<'p> Model<'p> {
         let raridade = rarity_of(s.rarity);
         let mut saidas: Vec<(State, f64)> = Vec::new();
         for lado in [Side::Prefix, Side::Suffix] {
-            if allowed.is_some_and(|so| so != lado) || self.count(&s, lado) >= self.cap(lado, raridade) {
+            if allowed.is_some_and(|so| so != lado) || self.count(&s, lado) >= self.cap(&s, lado, raridade) {
                 continue;
             }
             let l = side_index(lado);
@@ -627,7 +631,7 @@ impl<'p> Model<'p> {
             let fixo = if s.lineage == 0 { self.fixed_junk[l] } else { 0 };
             let ocupado = f64::from(s.junk[l] + fixo) * pool.junk_avg[l];
             let lixo = (pool.junk[l] - ocupado).max(0.0);
-            if lixo > 0.0 && usize::from(s.junk[l]) < self.cap(lado, Rarity::Rare) {
+            if lixo > 0.0 && usize::from(s.junk[l]) < self.cap(&s, lado, Rarity::Rare) {
                 let mut t = s;
                 t.junk[l] += 1;
                 saidas.push((t, lixo));
@@ -711,7 +715,7 @@ impl<'p> Model<'p> {
     /// Abyssal Echoes gasto). `None` quando ela não serve (ou é igual a outra mais simples).
     fn outcomes(&self, s: &State, a: &ActionDef) -> Option<(Vec<(State, f64)>, f64)> {
         let raridade = rarity_of(s.rarity);
-        let lado_livre = |lado: Side| self.count(s, lado) < self.cap(lado, raridade);
+        let lado_livre = |lado: Side| self.count(s, lado) < self.cap(s, lado, raridade);
         let mut de_novo = 0.0;
         let saidas = match a.kind {
             Kind::Transmute if raridade == Rarity::Normal && self.total(s) == 0 => {
@@ -729,7 +733,7 @@ impl<'p> Model<'p> {
                 let mut t = *s;
                 t.rarity = rarity_code(Rarity::Rare);
                 let mut atual = vec![(t, 1.0)];
-                for _ in 0..self.full().min(4) {
+                for _ in 0..self.full(s).min(4) {
                     let mut proximo = Vec::new();
                     for (estado, p) in atual {
                         let adicoes = self.add(estado, None, a.min_lvl());
@@ -742,7 +746,7 @@ impl<'p> Model<'p> {
                 }
                 atual
             }
-            Kind::Exalt(lado) if raridade == Rarity::Rare && self.total(s) < self.full() => {
+            Kind::Exalt(lado) if raridade == Rarity::Rare && self.total(s) < self.full(s) => {
                 // O presságio de lado só vale quando o outro lado também tem vaga (senão é o Exalted sozinho).
                 if let Some(lado) = lado {
                     if !lado_livre(lado) || !lado_livre(lado.other()) {
@@ -751,10 +755,10 @@ impl<'p> Model<'p> {
                 }
                 self.add(*s, lado, a.min_lvl())
             }
-            Kind::Exalt2(lado) if raridade == Rarity::Rare && self.total(s) + 2 <= self.full() => {
+            Kind::Exalt2(lado) if raridade == Rarity::Rare && self.total(s) + 2 <= self.full(s) => {
                 // Com o lado: os dois cabem nele e o outro lado tem vaga (senão é o Greater sem o presságio de lado).
                 if let Some(lado) = lado {
-                    if self.count(s, lado) + 2 > self.cap(lado, raridade) || !lado_livre(lado.other()) {
+                    if self.count(s, lado) + 2 > self.cap(s, lado, raridade) || !lado_livre(lado.other()) {
                         return None;
                     }
                 }
@@ -824,7 +828,7 @@ impl<'p> Model<'p> {
             Kind::Essence(e) if raridade == Rarity::Magic && s.creation == 0 && s.tgt[e] == ABSENT => {
                 // O item vira raro e o modificador garantido precisa caber no lado dele: na base comum sempre cabe (o
                 // mágico tem no máximo 1 por lado), mas não na de 1 prefixo ou 1 sufixo ([`craft::side_cap`]).
-                if self.count(s, self.sides[e]) >= self.cap(self.sides[e], Rarity::Rare) {
+                if self.count(s, self.sides[e]) >= self.cap(s, self.sides[e], Rarity::Rare) {
                     return None;
                 }
                 let mut t = *s;
@@ -857,7 +861,7 @@ impl<'p> Model<'p> {
                         .collect(),
                 )
             }
-            Kind::ExaltHomo(lado) if raridade == Rarity::Rare && self.total(s) < self.full() => {
+            Kind::ExaltHomo(lado) if raridade == Rarity::Rare && self.total(s) < self.full(s) => {
                 // Só no item sem lixo: o lixo tem etiquetas que a conta não conhece. Com fraturado que não é alvo, também
                 // não.
                 let fixo = s.lineage == 0 && self.fixed_junk != [0, 0];
@@ -1038,8 +1042,11 @@ fn build_actions(plan: &Plan, tiers: &[MatTier]) -> (Vec<ActionDef>, f64) {
         }
         if let Some(mat) = plan.pick_essence(&fontes.perfect) {
             poe(Kind::Perfect(i, None), mat.clone(), Vec::new());
-            poe(Kind::Perfect(i, Some(Side::Prefix)), mat.clone(), vec![omen("om-sin-crys")]);
-            poe(Kind::Perfect(i, Some(Side::Suffix)), mat, vec![omen("om-dex-crys")]);
+            // Na Liquid Emotion o Crystallisation não vale: seria a mesma troca, com um presságio de enfeite.
+            if omen("om-sin-crys").applies_to_mat(&mat) {
+                poe(Kind::Perfect(i, Some(Side::Prefix)), mat.clone(), vec![omen("om-sin-crys")]);
+                poe(Kind::Perfect(i, Some(Side::Suffix)), mat, vec![omen("om-dex-crys")]);
+            }
         }
     }
     // Os ossos marcados: um sem piso (o Gnawed até o iLvl 64, senão o Preserved) e o Ancient (piso 40), com ou sem o
@@ -2454,5 +2461,65 @@ mod testes {
         // Sem lixo do lado do presságio (e sem alvo solto ali), ele não tem o que tirar.
         s.junk[side_index(de)] = 0;
         assert!(model.outcomes(&s, com).is_none());
+    }
+
+    fn rubi(familias: &[&str], item: impl FnOnce(&craft::CraftClassData) -> CraftItem) -> Plan {
+        let data = craft::class_data_once("Ruby").clone();
+        let alvos = familias.iter().map(|f| Target::new(tipo(&data, f), None)).collect();
+        let item = item(&data);
+        Plan::new(data, item, alvos, precos(None)).with_off(crate::craft::plan::DEFAULT_OFF.iter().copied())
+    }
+
+    /// No jewel, a conta para em 2 prefixos e 2 sufixos, e a emoção entra sem versão com o Omen of Crystallisation.
+    #[test]
+    fn o_melhor_caminho_do_jewel_cabe_em_dois_e_dois() {
+        let plan = rubi(&["FireDamagePercentage", "AttackDamage", "CriticalStrikeMultiplier"], |data| bench::fresh(data, "Ruby", 82));
+        let cancel = AtomicBool::new(false);
+        let model = Model::new(&plan, &[MatTier::Normal]);
+        assert!(model.actions.iter().any(|a| matches!(a.kind, Kind::Perfect(_, None))), "a emoção é uma ação");
+        assert!(!model.actions.iter().any(|a| matches!(a.kind, Kind::Perfect(_, Some(_)))), "sem o Crystallisation");
+        let grafo = explore(&model, &[model.fresh_state()], &cancel).expect("grafo");
+        assert!(grafo.states.iter().all(|s| model.count(s, Side::Prefix) <= 2 && model.count(s, Side::Suffix) <= 2));
+        let melhor = best_path(&plan, &rapido(), &cancel).expect("caminho");
+        let medido = melhor.measured.as_ref().expect("conferido");
+        assert!(medido.complete(), "chegou em {}", medido.success());
+        assert!(melhor.gap().expect("os dois") < 0.3, "calculado {:?}, medido {:?}", melhor.calculated_moves(), medido.moves);
+    }
+
+    /// Um alvo que só vem da emoção e outro do lado contrário: o caminho enche o lado da emoção antes de usá-la, e a
+    /// troca só pode tirar dali. Chega sempre, sem presságio nenhum de fora da lista de fábrica.
+    #[test]
+    fn o_melhor_caminho_do_jewel_com_alvo_so_da_emocao() {
+        let data = craft::class_data_once("Ruby").clone();
+        let da_emocao = data.emotions.iter().find(|row| row.fam == "JewelStatusOnHitWhileSocketed").expect("a linha");
+        let alvos = vec![Target::new(craft::mod_type(da_emocao).into_owned(), None), Target::new(tipo(&data, "FireDamagePercentage"), None)];
+        let item = bench::fresh(&data, "Ruby", 82);
+        let plan = Plan::new(data, item, alvos, precos(None)).with_off(crate::craft::plan::DEFAULT_OFF.iter().copied());
+        let melhor = best_path(&plan, &rapido(), &AtomicBool::new(false)).expect("caminho");
+        let medido = melhor.measured.as_ref().expect("conferido");
+        assert!(medido.complete(), "chegou em {}", medido.success());
+        let usa = |tier: MatTier| medido.steps.iter().any(|s| matches!(&s.step, Step::Use { mat, .. } if mat.tier == tier));
+        assert!(usa(MatTier::Emotion), "{:?}", medido.steps);
+        assert!(melhor.gap().expect("os dois") < 0.3, "calculado {:?}, medido {:?}", melhor.calculated_moves(), medido.moves);
+    }
+
+    /// No jewel colado com a Contempt, os três sufixos cabem; numa base nova não cabem mais (a Contempt vai embora), e a
+    /// conta tem de terminar mesmo assim, sem trocar de base no caminho.
+    #[test]
+    fn o_jewel_colado_com_a_contempt_aceita_tres_sufixos() {
+        let plan = rubi(&["CriticalStrikeMultiplier", "LifeLeech", "LifeRegenerationRate"], |data| {
+            let linha = data.emotions.iter().find(|row| row.fam == craft::EXTRA_MOD_FAMILY && row.gen == Side::Prefix).expect("a Contempt");
+            let mut contempt = craft::make_mod(linha, &mut || 0.5, craft::ModSource::Essence);
+            contempt.fractured = true;
+            CraftItem { rarity: Rarity::Rare, mods: vec![contempt], ..bench::fresh(data, "Ruby", 82) }
+        });
+        let cancel = AtomicBool::new(false);
+        let model = Model::new(&plan, &[MatTier::Normal]);
+        let inicio = model.state_of(&plan.start).expect("o item cabe no modelo");
+        assert_eq!((model.cap(&inicio, Side::Prefix, Rarity::Rare), model.cap(&inicio, Side::Suffix, Rarity::Rare)), (2, 3));
+        assert_eq!(model.cap(&model.fresh_state(), Side::Suffix, Rarity::Rare), 2);
+        let melhor = best_path(&plan, &rapido(), &cancel).expect("caminho");
+        let medido = melhor.measured.as_ref().expect("conferido");
+        assert!(medido.success() > 0.9, "chegou em {}, parou em {}", medido.success(), medido.stopped);
     }
 }

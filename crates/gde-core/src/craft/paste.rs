@@ -85,7 +85,7 @@ static FRATURADO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\s\(fractu
 enum Pool {
     /// Rola com moeda.
     Mods,
-    /// Essência, Perfect Essence ou Alloy: o modificador de criação.
+    /// Essência, Perfect Essence, Alloy ou Liquid Emotion: o modificador de criação.
     Creation,
     Desecrated,
 }
@@ -107,7 +107,7 @@ impl<'d> RowIndex<'d> {
         let mut by_shape: HashMap<String, Vec<Candidate<'d>>> = HashMap::new();
         let listas: [(Vec<&'d CraftRow>, Pool); 3] = [
             (data.mods.iter().filter(|row| row.w > 0.0).collect(), Pool::Mods),
-            (data.essences.iter().chain(&data.alloys).collect(), Pool::Creation),
+            (data.essences.iter().chain(&data.alloys).chain(&data.emotions).collect(), Pool::Creation),
             (data.desecrated.iter().collect(), Pool::Desecrated),
         ];
         for (rows, pool) in listas {
@@ -306,7 +306,8 @@ fn from_row(candidate: &Candidate<'_>, copied: &Copied) -> CraftMod {
             Pool::Creation => ModSource::Essence,
             Pool::Desecrated => ModSource::Desecrated,
         },
-        fractured: copied.fractured,
+        // O modificador a mais do Contempt é fraturado mesmo sem a marca no texto (o de antes da 1.0 pode não ter).
+        fractured: copied.fractured || craft::enters_fractured(candidate.row),
         unrevealed: false,
         altered: false,
         lord: None,
@@ -319,7 +320,7 @@ fn from_row(candidate: &Candidate<'_>, copied: &Copied) -> CraftMod {
 fn unknown_mod(copied: &Copied, n: usize, mods: &[CraftMod], base: &CraftBase, rarity: Rarity) -> CraftMod {
     let lado = copied.side.unwrap_or_else(|| {
         let prefixos = mods.iter().filter(|m| m.row.gen == Side::Prefix).count();
-        if prefixos < craft::side_cap(base, Side::Prefix, rarity) { Side::Prefix } else { Side::Suffix }
+        if prefixos < craft::side_cap_with(base, mods, Side::Prefix, rarity) { Side::Prefix } else { Side::Suffix }
     });
     CraftMod {
         uid: craft::new_uid(),
@@ -396,14 +397,16 @@ pub fn read(raw: &str, names: &ReverseNames) -> Result<Pasted, PasteError> {
         // `#% increased Armour and Energy Shield`) vem em linhas soltas: primeiro tenta três juntas, depois duas.
         let maximo = if parsed.advanced { 1 } else { 3.min(explicitos.len() - i) };
         let vagas = [Side::Prefix, Side::Suffix].map(|lado| {
-            craft::side_cap(&base, lado, rarity).saturating_sub(mods.iter().filter(|m| m.row.gen == lado).count())
+            craft::side_cap_with(&base, &mods, lado, rarity).saturating_sub(mods.iter().filter(|m| m.row.gen == lado).count())
         });
         let (mut copied, achado, usadas) = (1..=maximo)
             .rev()
             .find_map(|quantas| {
                 let junto = Copied::of(&explicitos[i..i + quantas]);
-                let achado =
-                    best(&index, &junto, ilvl, vagas).filter(|c| c.row.en.matches('\n').count() + 1 == quantas);
+                // As linhas do texto juntado, e não quantas linhas soltas se juntou: no Ctrl+Alt+C o modificador de duas
+                // linhas já vem inteiro.
+                let linhas = junto.text.matches('\n').count();
+                let achado = best(&index, &junto, ilvl, vagas).filter(|c| c.row.en.matches('\n').count() == linhas);
                 achado.map(|achado| (junto, Some(achado), quantas))
             })
             .unwrap_or_else(|| (Copied::of(&explicitos[i..=i]), None, 1));
@@ -601,5 +604,89 @@ Corrompido";
         assert!(is_unknown(&colado.item.mods[0].row));
         // Uma moeda de verdade funciona em cima dele.
         assert!(apply(&colado.item, &colado.data, moeda("annul"), &[], &mut || 0.0).is_ok());
+    }
+
+    /// A joia rara de verdade (copiada do jogo antes da 1.0): a classe do texto é `Jewels`, a base diz qual das oito
+    /// daqui, e a linha do rodapé ("Place into an allocated Jewel Socket...") não vira modificador.
+    #[test]
+    fn a_joia_de_verdade_entra_na_bancada() {
+        let texto = include_str!("../../tests/itens/joia-rara-soul-bliss.txt");
+        let colado = read(texto, &sem_nomes()).expect("joia");
+        assert_eq!((colado.data.slug.as_str(), colado.item.base.name.as_str(), colado.item.ilvl), ("Emerald", "Emerald", 26));
+        assert!(colado.unknown.is_empty(), "{:?}", colado.unknown);
+        let lado = |lado: Side| colado.item.mods.iter().filter(|m| m.row.gen == lado).count();
+        assert_eq!((lado(Side::Prefix), lado(Side::Suffix)), (2, 2));
+    }
+
+    /// O jewel montado na bancada, com a emoção e a vaga a mais da Contempt, copiado e colado volta igual: a Contempt
+    /// continua fraturada, e o jewel Time-Lost não vira o comum.
+    #[test]
+    fn o_jewel_da_bancada_copiado_volta_igual() {
+        let mut rng = Rng::new(5);
+        for (slug, emocao) in
+            [("Ruby", "Potent Liquid Contempt"), ("Time-Lost_Ruby", "Ancient Potent Liquid Contempt"), ("Sapphire", "Diluted Liquid Guilt")]
+        {
+            let dados = craft::class_data(slug).expect("classe");
+            for _ in 0..8 {
+                let mut bench = Bench::with(dados.clone(), 80);
+                bench.apply(moeda("transmute"), &[], &mut || rng.next_f64()).expect("transmute");
+                let magico = read(&bench.copy_text(), &sem_nomes()).expect("mágico");
+                assert_eq!((magico.data.slug.as_str(), magico.item.mods.len()), (slug, 1), "{}", bench.copy_text());
+                bench.reset();
+                bench.apply(moeda("alchemy"), &[], &mut || rng.next_f64()).expect("alchemy");
+                let material = bench.materials.emotions.iter().find(|m| m.name == emocao).cloned().expect("emoção");
+                if bench.apply(&material, &[], &mut || rng.next_f64()).is_err() {
+                    continue; // A família da emoção já estava no item.
+                }
+                let _ = bench.apply(moeda("exalt"), &[], &mut || rng.next_f64());
+                let texto = bench.copy_text();
+                let colado = read(&texto, &sem_nomes()).expect("raro");
+                assert_eq!(colado.data.slug, slug);
+                assert_eq!(colado.item.mods.len(), bench.item.mods.len(), "{texto}");
+                let presos = |item: &CraftItem| item.mods.iter().filter(|m| m.fractured).count();
+                assert_eq!(presos(&colado.item), presos(&bench.item), "{texto}");
+                assert_eq!(craft::item_caps(&colado.item, Rarity::Rare), craft::item_caps(&bench.item, Rarity::Rare), "{texto}");
+            }
+        }
+    }
+
+    /// No Ctrl+Alt+C, o modificador de duas linhas vem inteiro, debaixo de um cabeçalho só: a armadura com escudo de
+    /// energia, por exemplo. Até 02/01/2027 ele virava um modificador desconhecido.
+    #[test]
+    fn o_modificador_de_duas_linhas_bate_no_texto_avancado() {
+        let mut vistos = 0;
+        for slug in ["Body_Armours_str_int", "Gloves_dex_int", "Two_Hand_Maces"] {
+            let data = craft::class_data(slug).expect("classe");
+            let base = data.bases.last().expect("base").name.clone();
+            let classe = craft::class_name_en(slug);
+            for linha in data.mods.iter().filter(|linha| linha.w > 0.0 && linha.en.contains('\n')) {
+                // Cada faixa no menor valor dela.
+                let texto = VAGA.replace_all(&linha.en, |c: &regex::Captures<'_>| {
+                    c.get(1).or_else(|| c.get(3)).map_or(String::new(), |n| n.as_str().to_owned())
+                });
+                let lado = if linha.gen == Side::Prefix { "Prefix" } else { "Suffix" };
+                let item = format!(
+                    "Item Class: {classe}\nRarity: Rare\nX\n{base}\n--------\nItem Level: 82\n--------\n{{ {lado} Modifier \"X\" }}\n{texto}"
+                );
+                let colado = read(&item, &sem_nomes()).expect("item");
+                assert!(colado.unknown.is_empty(), "{slug}: {:?}", colado.unknown);
+                assert_eq!(colado.item.mods[0].row.fam, linha.fam, "{slug}: {texto}");
+                vistos += 1;
+            }
+        }
+        assert!(vistos > 10, "{vistos}");
+    }
+
+    /// O modificador que troca o dano no raio vem em duas linhas, e a de baixo começa com um espaço nos dados.
+    #[test]
+    fn o_jewel_com_a_linha_quebrada_bate() {
+        let texto = "Item Class: Jewels\nRarity: Rare\nX\nTime-Lost Ruby\n--------\nRadius: Medium\n--------\nItem Level: 80\n--------\n\
+            { Crafted Prefix Modifier \"X\" }\nIncreases and Reductions to\n Cold and Lightning Damage in Radius are transformed to apply to Fire Damage\n\
+            { Prefix Modifier \"Y\" }\nUpgrades Radius to Medium\n--------\n\
+            Place into an allocated Jewel Socket on the Passive Skill Tree. Right click to remove from the Socket.";
+        let colado = read(texto, &sem_nomes()).expect("joia");
+        assert_eq!((colado.data.slug.as_str(), colado.item.mods.len()), ("Time-Lost_Ruby", 2));
+        assert!(colado.unknown.is_empty(), "{:?}", colado.unknown);
+        assert_eq!(colado.item.mods[0].src, ModSource::Essence);
     }
 }

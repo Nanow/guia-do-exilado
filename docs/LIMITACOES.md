@@ -155,8 +155,12 @@ não vale no menu: só o mouse.
     bancada supõe o que ele não diz: o fraturado da reforja sai do mesmo lado do modificador marcado; o que sobe de tier
     (Sanguar Resin, Thread e Oil) não fica fraturado e vai para o tier de cima mesmo acima do nível do item; com marca
     à espera, as outras moedas são recusadas (só mais marcas e runas); a reforja não custa nada; escudo, broquel e foco
-    usam as moedas de armadura. A Raw Bloodstone não entra (a bancada não tem joias), e o Planejador para com marca à
-    espera.
+    usam as moedas de armadura. O Planejador para com marca à espera.
+  - **Os jewels no Craft** (desde 02/01/2027) seguem o PoE2DB e as notas da 1.0, sem conferência no jogo. O limite do raro
+    (2 prefixos e 2 sufixos) não está escrito em nenhuma página lida; os pesos não são públicos, e a conta trata todos os
+    modificadores como iguais; a Liquid Ferocity e a Liquid Contempt sorteiam o lado meio a meio, e a Ferocity só aparece
+    (os valores dos outros modificadores não mudam). O Planejador não usa essas duas. Detalhes:
+    [funcionalidades/craft.md](funcionalidades/craft.md), "Os jewels".
   - **Os Bloodmarks e os Bloodvials aparecem em inglês** também com o jogo em português, por enquanto (decisão de
     14/12/2026). Desde 16/12/2026 a calculadora em português do PoE2DB traz a lista, e dá para importá-la se a decisão
     mudar; até lá o importador os mantém em inglês (`FONTES_EM_INGLES`, em `gde-importar/src/craft.rs`). As armadilhas

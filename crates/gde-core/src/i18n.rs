@@ -209,6 +209,13 @@ const GAME_WORDS: &[(&str, &str, &str)] = &[
     ("rare", "rare", "raro"),
     ("essence", "essence", "essência"),
     ("essences", "essences", "essências"),
+    // Os jewels ("Item Class: Jewels" = "Classe do Item: Joias") e as Liquid Emotions, que os craftam (Diluted Liquid Ire
+    // = Ira Líquida Diluída; o título da página é "Emoções Líquidas"): PoE2DB, 02/01/2027.
+    ("jewels", "jewels", "joias"),
+    ("liquid emotion", "Liquid Emotion", "Emoção Líquida"),
+    ("liquid emotions", "Liquid Emotions", "Emoções Líquidas"),
+    ("emotion", "emotion", "emoção"),
+    ("emotions", "emotions", "emoções"),
     // Moedas das receitas do planejador, encurtadas do nome oficial (Regal Orb = Orbe Régio, Orb of Alchemy = Orbe da
     // Alquimia: `names-pt.json`, itens).
     ("regal", "regal", "régio"),

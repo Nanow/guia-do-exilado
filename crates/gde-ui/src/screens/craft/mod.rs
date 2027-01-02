@@ -90,6 +90,7 @@ pub enum Origin {
     Base,
     Desecrated,
     Essence,
+    Emotion,
     Alloy,
     Other,
 }
@@ -470,6 +471,29 @@ fn mat_name(view: GameView<'_>, mat: &Material) -> String {
         .and_then(|row| row.essence.as_ref())
         .filter(|essence| essence.en == mat.name && !essence.pt.is_empty())
         .map_or(official, |essence| essence.pt.clone())
+}
+
+/// As classes do seletor, com o nome oficial no idioma do JOGO (PoE2DB) e os atributos encurtados. Os oito jewels, que
+/// nos dados são uma classe cada, entram como uma só, igual ao jogo ("Joias"): qual deles, quem escolhe é a lista de
+/// bases ([`jewel_choices`]). O valor é o do jewel que está na bancada, ou o do primeiro.
+fn class_choices(view: GameView<'_>, classes: &[craft::CraftClassInfo], slug: &str) -> Vec<Choice> {
+    let pt = |en: &str| view.data.pt_name(en, Some(NameKind::Classes)).map(str::to_owned);
+    let first = classes.iter().find(|class| craft::is_jewel(&class.slug)).map(|class| class.slug.as_str());
+    let jewel = if craft::is_jewel(slug) { Some(slug) } else { first };
+    classes
+        .iter()
+        .filter(|class| !craft::is_jewel(&class.slug) || jewel == Some(class.slug.as_str()))
+        .map(|class| Choice { value: class.slug.clone(), label: craft::class_label(class, view.names == GameNames::Pt, pt) })
+        .collect()
+}
+
+/// Os oito jewels, para a lista de bases: o valor é a classe de cada um nos dados.
+fn jewel_choices(view: GameView<'_>, classes: &[craft::CraftClassInfo]) -> Vec<Choice> {
+    classes
+        .iter()
+        .filter(|class| craft::is_jewel(&class.slug))
+        .map(|class| Choice { value: class.slug.clone(), label: view.game_name(&class.slug.replace('_', " "), Some(NameKind::Bases)) })
+        .collect()
 }
 
 /// O nome de uma base no idioma do jogo. Os dados do Craft trazem o `pt` da base em inglês quando o PoE2DB não
@@ -860,6 +884,9 @@ impl State {
                     if !bench.materials.tabs().contains(&self.tab) {
                         self.tab = MatTab::Currencies;
                     }
+                    if !pool::origins(&bench).iter().any(|(origin, _)| *origin == self.origin) {
+                        self.origin = Origin::Base;
+                    }
                     self.bench = Some(bench);
                     self.targets.clear();
                     self.forget();
@@ -1248,16 +1275,7 @@ impl State {
             title = title.push(text(dict.t("craft.sub")).font(tk::body_font()).size(theme.fs(Fs::Xs)).color(tk::MUTED));
         }
 
-        let classes: Vec<Choice> = self
-            .classes
-            .iter()
-            .map(|class| {
-                // O nome oficial da classe no idioma do JOGO (PoE2DB), com os atributos encurtados.
-                let pt = |en: &str| view.data.pt_name(en, Some(NameKind::Classes)).map(str::to_owned);
-                let label = craft::class_label(class, view.names == GameNames::Pt, pt);
-                Choice { value: class.slug.clone(), label }
-            })
-            .collect();
+        let classes = class_choices(view, &self.classes, &self.slug);
         let class = classes.iter().find(|c| c.value == self.slug).cloned();
         let mut controls = Row::new().spacing(theme.px(12.0)).align_y(iced::Alignment::End).push(labeled(
             theme,
@@ -1275,12 +1293,16 @@ impl State {
                 })
                 .collect();
             let base = bases.iter().find(|b| b.value == bench.base).cloned();
+            // O jewel tem uma base só nos dados: a lista traz os oito, e escolher outro troca a classe.
+            let bases = if craft::is_jewel(&self.slug) {
+                let jewels = jewel_choices(view, &self.classes);
+                let jewel = jewels.iter().find(|j| j.value == self.slug).cloned();
+                widgets::select(theme, jewels, jewel, |j: Choice| Message::Class(j.value))
+            } else {
+                widgets::select(theme, bases, base, |b: Choice| Message::Base(b.value))
+            };
             controls = controls
-                .push(labeled(
-                    theme,
-                    dict.t("craft.base"),
-                    container(widgets::select(theme, bases, base, |b: Choice| Message::Base(b.value))).width(Length::Fixed(theme.px(230.0))),
-                ))
+                .push(labeled(theme, dict.t("craft.base"), container(bases).width(Length::Fixed(theme.px(230.0)))))
                 .push(labeled(
                     theme,
                     dict.t("craft.ilvl"),
@@ -2051,6 +2073,54 @@ mod testes {
         assert!(bancada(&state).item.socketed.is_empty());
     }
 
+    /// O jewel na tela (02/01/2027): uma classe só no seletor e os oito na lista de bases, a aba e a lista que ele não tem saem, a emoção entra pela
+    /// bancada, e a de lado sorteado mostra as duas linhas que pode dar.
+    #[test]
+    fn o_jewel_na_bancada() {
+        let mut state = State::default();
+        manda(&mut state, Message::Tab(MatTab::Essences));
+        manda(&mut state, Message::Origin(Origin::Essence));
+        manda(&mut state, Message::Class("Ruby".into()));
+        assert_eq!((state.tab, state.origin), (MatTab::Currencies, Origin::Base), "o jewel não tem essências");
+        for (names, classe, rubi, antigo) in
+            [(GameNames::Pt, "Joias", "Rubi", "Rubi Perdido no Tempo"), (GameNames::En, "Jewels", "Ruby", "Time-Lost Ruby")]
+        {
+            let das_classes = class_choices(jogo(names), &state.classes, "Ruby");
+            let joias: Vec<&Choice> = das_classes.iter().filter(|c| c.label == classe).collect();
+            assert_eq!(joias.iter().map(|c| c.value.as_str()).collect::<Vec<_>>(), ["Ruby"], "uma entrada só");
+            assert!(class_choices(jogo(names), &state.classes, "Time-Lost_Ruby").iter().any(|c| c.value == "Time-Lost_Ruby"));
+            assert!(class_choices(jogo(names), &state.classes, "Bows").iter().any(|c| c.value == "Ruby"), "do arco, o primeiro");
+            let bases = jewel_choices(jogo(names), &state.classes);
+            let nome = |slug: &str| bases.iter().find(|b| b.value == slug).map(|b| b.label.as_str());
+            assert_eq!((bases.len(), nome("Ruby"), nome("Time-Lost_Ruby")), (8, Some(rubi), Some(antigo)));
+        }
+
+        for material in ["alchemy", "emotion:Potent Liquid Contempt", "exalt"] {
+            manda(&mut state, Message::Pick(material.into()));
+            manda(&mut state, Message::Apply);
+            assert!(state.toast.as_ref().is_some_and(|t| t.ok), "{material}: {:?}", state.toast);
+        }
+        assert_eq!(bancada(&state).item.mods.len(), 5, "a Contempt abriu a quinta vaga");
+        manda(&mut state, Message::Tab(MatTab::Emotions));
+        manda(&mut state, Message::Origin(Origin::Emotion));
+        for (lang, names) in [(UiLang::PtBr, GameNames::Pt), (UiLang::En, GameNames::En)] {
+            let view = GameView { data: dados(), lang, names };
+            let dict = Dictionary::new(lang).with_game(names);
+            let contempt = bancada(&state).materials.find("emotion:Potent Liquid Contempt").expect("a emoção");
+            let (_, dois) = materials::desc(dict, view, contempt);
+            let dois = dois.expect("as duas linhas");
+            let (prefixo, sufixo) =
+                if names == GameNames::Pt { ("prefixo", "sufixo") } else { ("Prefix Modifier", "Suffix Modifier") };
+            assert!(dois.contains(prefixo) && dois.contains(sufixo), "{dois}");
+            for pane in Pane::ALL {
+                state.pane = pane;
+                let _ = state.view(cena(lang, names));
+            }
+        }
+        manda(&mut state, Message::Class("Bows".into()));
+        assert_eq!((state.tab, state.origin), (MatTab::Currencies, Origin::Base), "e o arco não tem emoções");
+    }
+
     #[test]
     fn copiar_o_aviso_some_sozinho_e_a_pool_abre() {
         let mut state = State::default();
@@ -2069,20 +2139,18 @@ mod testes {
         assert_eq!(bancada(&state).used_count(), 0);
     }
 
-    /// As 43 classes aparecem com o nome oficial no idioma do jogo, abrem, aceitam uma moeda e desenham.
+    /// As 55 classes aparecem com o nome oficial no idioma do jogo, abrem, aceitam uma moeda e desenham.
     #[test]
     fn todas_as_classes_abrem_aplicam_e_desenham() {
         let mut state = State::default();
         assert_eq!(state.classes.len(), craft::class_slugs().len(), "todo arquivo embutido está no índice");
-        assert!(state.classes.len() >= 43, "{}", state.classes.len());
+        assert!(state.classes.len() >= 55, "{}", state.classes.len());
         for names in [GameNames::En, GameNames::Pt] {
             let view = jogo(names);
-            let rotulos: HashSet<String> = state
-                .classes
-                .iter()
-                .map(|c| craft::class_label(c, names == GameNames::Pt, |en| view.data.pt_name(en, Some(NameKind::Classes)).map(str::to_owned)))
-                .collect();
-            assert_eq!(rotulos.len(), state.classes.len(), "um nome para cada classe: {rotulos:?}");
+            let escolhas = class_choices(view, &state.classes, "Bows");
+            let rotulos: HashSet<&str> = escolhas.iter().map(|c| c.label.as_str()).collect();
+            assert_eq!(rotulos.len(), escolhas.len(), "um nome para cada classe: {rotulos:?}");
+            assert_eq!(escolhas.len() + 7, state.classes.len(), "os oito jewels são uma entrada só");
         }
         let slugs: Vec<String> = state.classes.iter().map(|c| c.slug.clone()).collect();
         for slug in slugs {
@@ -2370,7 +2438,7 @@ mod testes {
             state.update(Message::Prices(prices), view, Instant::now());
             for tab in bancada(&state).materials.tabs() {
                 for pane in Pane::ALL {
-                    for origin in [Origin::Base, Origin::Desecrated, Origin::Essence, Origin::Alloy, Origin::Other] {
+                    for origin in [Origin::Base, Origin::Desecrated, Origin::Essence, Origin::Emotion, Origin::Alloy, Origin::Other] {
                         state.tab = tab;
                         state.pane = pane;
                         state.origin = origin;
@@ -2456,9 +2524,9 @@ mod testes {
     fn as_linhas_dizem_o_que_o_material_faz() {
         let Scene { dict, view, .. } = cena(UiLang::PtBr, GameNames::En);
         let moeda = |id: &str| materials::desc(dict, view, craft::currency(id).unwrap());
-        assert_eq!(moeda("exalt"), ("Põe mais 1 modificador num raro (até 6).".to_owned(), None));
+        assert_eq!(moeda("exalt"), ("Põe mais 1 modificador num raro que ainda tenha vaga.".to_owned(), None));
         let (frase, fixo) = moeda("exalt:greater");
-        assert_eq!(frase, "Põe mais 1 modificador num raro (até 6). Só rola modificadores de nível 35 ou mais.");
+        assert_eq!(frase, "Põe mais 1 modificador num raro que ainda tenha vaga. Só rola modificadores de nível 35 ou mais.");
         assert!(fixo.is_none());
 
         let state = State::default();

@@ -53,9 +53,11 @@ const COLADO: &str = "Item Class: Bows\nRarity: Rare\nDoom Song\nHeavy Bow\n----
 
 fn main() {
     let dir = std::env::args().nth(1).map_or_else(|| std::env::temp_dir().join("craft"), PathBuf::from);
+    // Um segundo argumento guarda só as cenas de nome com esse começo (`-- <pasta> jewel`).
+    let only = std::env::args().nth(2).unwrap_or_default();
     std::fs::create_dir_all(&dir).expect("a pasta das capturas");
     let data = GameData::load().expect("os dados embutidos");
-    let scenes: [(&str, Vec<craft::Message>); 22] = [
+    let scenes: [(&str, Vec<craft::Message>); 25] = [
         // O item colado do jogo, com um fraturado e uma linha que o leitor não reconhece, e o Annulment na mão.
         ("colado", vec![craft::Message::Pasted(craft::Sub::Bench, Some(COLADO.into())), craft::Message::Pick("annul".into())]),
         // O texto que não é de item: a bancada fica como estava, com o aviso embaixo do item.
@@ -224,6 +226,45 @@ fn main() {
                 craft::Message::Origin(craft::Origin::Alloy),
             ],
         ),
+        // Os jewels (02/01/2027): a aba das emoções com a de lado sorteado na mão, a pool sem pesos e o maior rótulo.
+        (
+            "jewel",
+            vec![
+                craft::Message::Class("Ruby".into()),
+                craft::Message::Pick("alchemy".into()),
+                craft::Message::Apply,
+                craft::Message::Tab(MatTab::Emotions),
+                craft::Message::Search("potent".into()),
+                craft::Message::Pick("emotion:Potent Liquid Contempt".into()),
+                craft::Message::Pane(craft::Pane::Pool),
+                craft::Message::Origin(craft::Origin::Emotion),
+            ],
+        ),
+        // A joia rara copiada do jogo, no Planejador.
+        (
+            "jewel-planejador",
+            vec![
+                craft::Message::Sub(craft::Sub::Planner),
+                craft::Message::Pasted(
+                    craft::Sub::Planner,
+                    Some(include_str!("../../gde-core/tests/itens/joia-rara-soul-bliss.txt").into()),
+                ),
+            ],
+        ),
+        (
+            "jewel-antigo",
+            vec![
+                craft::Message::Class("Time-Lost_Sapphire".into()),
+                craft::Message::Pick("alchemy".into()),
+                craft::Message::Apply,
+                craft::Message::Pick("emotion:Ancient Potent Liquid Contempt".into()),
+                craft::Message::Apply,
+                craft::Message::Pick("exalt".into()),
+                craft::Message::Apply,
+                craft::Message::Pick("chaos".into()),
+                craft::Message::Pane(craft::Pane::Pool),
+            ],
+        ),
         (
             "estreita",
             vec![
@@ -237,7 +278,7 @@ fn main() {
     for (lang, names) in [(UiLang::PtBr, GameNames::Pt), (UiLang::En, GameNames::En)] {
         let mut config = gde_core::config::prepare(None, lang).config;
         config.ui.game_names = names;
-        for (name, messages) in &scenes {
+        for (name, messages) in scenes.iter().filter(|(name, _)| name.starts_with(&only)) {
             let mut state = craft::State::default();
             let view = GameView { data: &data, lang, names };
             for message in messages {
@@ -248,7 +289,7 @@ fn main() {
             // As cenas do item colado e do Bloodvial usam uma janela mais alta, para os sufixos do cartão aparecerem sem rolar.
             let (width, height) = match *name {
                 "estreita" => (1200.0, 680.0),
-                "colado" | "bloodvial" | "bloodmark" | "forgemark" | "reforja" | "reforjado" => (1320.0, 1080.0),
+                "jewel" | "colado" | "bloodvial" | "bloodmark" | "forgemark" | "reforja" | "reforjado" => (1320.0, 1080.0),
                 _ => (1320.0, 820.0),
             };
             let units = Size::new(width / scale, (height - 100.0) / scale);

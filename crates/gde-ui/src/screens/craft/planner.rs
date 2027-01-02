@@ -16,7 +16,7 @@ use iced::border::Radius;
 use iced::widget::{button, column, container, row, scrollable, text, Column, Row, Space};
 use iced::{Background, Border, Color, Element, Length, Padding};
 
-use gde_core::craft::{self, Action, CraftMod, CraftRow, Effect, MatTier, Material, Rarity, Side, TierMap};
+use gde_core::craft::{self, Action, CraftMod, CraftRow, Effect, Material, Rarity, Side, TierMap};
 use gde_core::craft::bench::Bench;
 use gde_core::craft::optimizer::{self as craft_optimizer, BestPath, Facts, Level, OptError, OptOpts, PathStep};
 use gde_core::craft::paste::{self as craft_paste, PasteError, Pasted};
@@ -523,7 +523,7 @@ impl Planner {
     /// Um tipo que o item colado não tem, de uma família que ele não tem, num lado com lugar e que sai das moedas.
     fn missing_kind(&self) -> Option<String> {
         let item = &self.pasted.as_ref()?.item;
-        let room = |side: Side| item.mods.iter().filter(|m| m.row.gen == side).count() < craft::side_cap(&item.base, side, Rarity::Rare);
+        let room = |side: Side| item.mods.iter().filter(|m| m.row.gen == side).count() < craft::side_cap_with(&item.base, &item.mods, side, Rarity::Rare);
         self.options
             .iter()
             .find(|o| o.currency && room(o.side) && item.mods.iter().all(|m| m.row.fam != o.fam))
@@ -591,7 +591,7 @@ impl Planner {
     /// O que impede a conta (alvo impossível, família repetida...).
     fn problems(&self) -> Vec<craft_plan::Problem> {
         match &self.pasted {
-            Some(pasted) => craft_plan::check(&pasted.data, &pasted.item.base, pasted.item.ilvl, &self.targets),
+            Some(pasted) => craft_plan::check_item(&pasted.data, &pasted.item, &self.targets),
             None => Vec::new(),
         }
     }
@@ -875,7 +875,7 @@ impl Planner {
         let item = &pasted.item;
         let mut list = Column::new();
         for (side, head) in [(Side::Prefix, "craft.prefixes"), (Side::Suffix, "craft.suffixes")] {
-            let max = craft::side_cap(&item.base, side, item.rarity);
+            let max = craft::side_cap_with(&item.base, &item.mods, side, item.rarity);
             let mods: Vec<(usize, &CraftMod)> = item.mods.iter().enumerate().filter(|(_, m)| m.row.gen == side).collect();
             let count = dict.tp("plan.sideCount", &[("n", &mods.len().to_string()), ("max", &max.to_string())]);
             list = list.push(side_head(theme, dict.t(head), count));
@@ -941,7 +941,7 @@ impl Planner {
             notes.push(dict.t(if pasted.mirrored { "plan.mirrored" } else { "plan.corrupted" }));
         } else if item.rarity != Rarity::Normal {
             let free = |side: Side| {
-                let max = craft::side_cap(&item.base, side, Rarity::Rare);
+                let max = craft::side_cap_with(&item.base, &item.mods, side, Rarity::Rare);
                 max.saturating_sub(item.mods.iter().filter(|m| m.row.gen == side).count()).to_string()
             };
             notes.push(format!(
@@ -982,7 +982,7 @@ impl Planner {
                 for side in [Side::Prefix, Side::Suffix] {
                     let rows: Vec<usize> = (0..self.targets.len()).filter(|&i| self.targets[i].side() == side).collect();
                     let head = if side == Side::Prefix { "craft.prefixes" } else { "craft.suffixes" };
-                    let max = craft::side_cap(&pasted.item.base, side, Rarity::Rare);
+                    let max = craft::side_cap_with(&pasted.item.base, &pasted.item.mods, side, Rarity::Rare);
                     let count = dict.tp("plan.sideCount", &[("n", &rows.len().to_string()), ("max", &max.to_string())]);
                     body = body.push(side_head(theme, dict.t(head), count));
                     if rows.is_empty() {
@@ -2166,8 +2166,8 @@ impl Planner {
             Action::Annul => say("plan.why.annul", ""),
             Action::Essence => {
                 let guaranteed = mat.row.as_ref().map(|row| craft::generic_text(row, mod_lang(view))).unwrap_or_default();
-                // A Perfect Essence, a corrompida e o Alloy tiram um modificador em troca; a essência comum, não.
-                let swaps = matches!(mat.tier, MatTier::Perfect | MatTier::Corrupted | MatTier::Alloy) || mat.row.as_ref().is_some_and(|row| row.removes);
+                // A Perfect Essence, a corrompida, o Alloy e a emoção tiram um modificador em troca; a essência comum, não.
+                let swaps = mat.row.as_ref().is_some_and(|row| craft::swaps(mat, row));
                 if swaps { say("plan.why.swap", &guaranteed) } else { dict.tp("plan.why.essence", &[("mod", &guaranteed)]) }
             }
             Action::Desecrate => {

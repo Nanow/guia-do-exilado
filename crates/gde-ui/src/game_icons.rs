@@ -8,7 +8,7 @@
 //! em troca de nenhum host novo na lista fechada da rede). Os 576 do poe.ninja estão em WebP sem perda desde 02/12/2026:
 //! os mesmos pixels do PNG que o site entrega, e 1,1 MB a menos no executável.
 //!
-//! As figuras das bases (`icons/bases/`, 435 WebP, as de todas as 43 classes da bancada de Craft) vêm do PoE2DB, pelo
+//! As figuras das bases (`icons/bases/`, os WebP de todas as classes da bancada de Craft) vêm do PoE2DB, pelo
 //! caminho que os dados do Craft guardam no `img` de cada base; o cartão do item da bancada as mostra.
 //!
 //! Desde 04/12/2026, o resto do que o site de trade negocia (`icons/poe2db/`, 1.346 WebP, 10,5 MB: únicos, gemas,
@@ -55,7 +55,7 @@ mod testes {
         gde_core::data::GameData::load().expect("os dados embutidos abrem").icons
     }
 
-    /// As figuras que as bases das 43 classes do Craft usam.
+    /// As figuras que as bases das classes do Craft usam.
     fn bases() -> HashSet<String> {
         gde_core::craft::class_slugs()
             .into_iter()

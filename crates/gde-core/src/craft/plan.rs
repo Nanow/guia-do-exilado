@@ -73,7 +73,8 @@ pub struct Sources {
     pub currency: bool,
     /// Essências (Lesser, normal e Greater) que garantem o alvo: levam o item mágico a raro.
     pub essences: Vec<Material>,
-    /// Perfect Essences, essências corrompidas e Alloys que garantem o alvo: trocam um modificador do item raro.
+    /// Perfect Essences, essências corrompidas, Alloys e Liquid Emotions que garantem o alvo: trocam um modificador do
+    /// item raro.
     pub perfect: Vec<Material>,
     /// Só a profanação dá este tipo (um exclusivo de lorde). Os das moedas também saem da revelação.
     pub desecrated: bool,
@@ -83,16 +84,15 @@ impl Sources {
     pub fn of(target: &Target, data: &CraftClassData, ilvl: u32, tiers: &TierMap) -> Self {
         let serve = |row: &CraftRow| row.lvl <= ilvl && target.accepts(row, tiers);
         let currency = data.mods.iter().any(|row| row.w > 0.0 && serve(row));
-        let (perfect, essences): (Vec<Material>, Vec<Material>) = craft::essence_materials(data)
+        let (perfect, essences): (Vec<Material>, Vec<Material>) = creation_materials(data)
             .into_iter()
-            .chain(craft::alloy_materials(data))
             .filter(|mat| mat.row.as_ref().is_some_and(serve))
             .partition(removes);
         let desecrated = !currency && essences.is_empty() && perfect.is_empty() && data.desecrated.iter().any(serve);
         Self { currency, essences, perfect, desecrated }
     }
 
-    /// Só vem de um modificador de criação (essência, Perfect Essence ou Alloy).
+    /// Só vem de um modificador de criação (essência, Perfect Essence, Alloy ou Liquid Emotion).
     pub fn creation_only(&self) -> bool {
         !self.currency && (!self.essences.is_empty() || !self.perfect.is_empty())
     }
@@ -102,9 +102,20 @@ impl Sources {
     }
 }
 
-/// A essência tira um modificador em vez de subir a raridade (Perfect, corrompida, Alloy), como no [`craft::apply`].
+/// A essência tira um modificador em vez de subir a raridade (Perfect, corrompida, Alloy, Liquid Emotion), como no
+/// [`craft::apply`].
 fn removes(mat: &Material) -> bool {
-    matches!(mat.tier, MatTier::Perfect | MatTier::Corrupted | MatTier::Alloy) || mat.row.as_ref().is_some_and(|row| row.removes)
+    mat.row.as_ref().is_some_and(|row| craft::swaps(mat, row))
+}
+
+/// Os materiais que garantem um modificador e que o planejador sabe usar: as essências, os Alloys e as Liquid Emotions.
+/// Ficam de fora as emoções que dão um prefixo ou um sufixo ao acaso (Ferocity e Contempt): a conta supõe que o
+/// material garante sempre a mesma linha.
+fn creation_materials(data: &CraftClassData) -> Vec<Material> {
+    let mut lista = craft::essence_materials(data);
+    lista.extend(craft::alloy_materials(data));
+    lista.extend(craft::emotion_materials(data).into_iter().filter(|mat| mat.alt.is_none()));
+    lista
 }
 
 /// Um tipo de modificador para a busca "Adicionar modificador".
@@ -124,11 +135,12 @@ pub struct TargetOption {
     pub desecrated: bool,
 }
 
-/// Os tipos que o item pode ter no nível dele: os das moedas, os das essências e Alloys e os exclusivos da profanação.
+/// Os tipos que o item pode ter no nível dele: os das moedas, os das essências, Alloys e emoções e os exclusivos da
+/// profanação.
 pub fn target_options(data: &CraftClassData, ilvl: u32) -> Vec<TargetOption> {
     let tiers = craft::tier_map(data);
     let mut por_tipo: HashMap<String, TargetOption> = HashMap::new();
-    let essencias = craft::essence_materials(data).into_iter().chain(craft::alloy_materials(data));
+    let essencias = creation_materials(data).into_iter();
     let linhas = data
         .mods
         .iter()
@@ -193,6 +205,16 @@ pub struct Problem {
 /// A checagem do impossível, antes de simular (seção 4 do estudo). Vazio = dá para tentar. `base` é a base do item: o
 /// implícito de algumas muda quantos prefixos e sufixos cabem ([`craft::side_cap`]).
 pub fn check(data: &CraftClassData, base: &CraftBase, ilvl: u32, targets: &[Target]) -> Vec<Problem> {
+    check_with(data, craft::side_caps(base, Rarity::Rare), ilvl, targets)
+}
+
+/// Como [`check`], para o item colado: o jewel com o modificador a mais do Contempt aceita um alvo a mais daquele lado
+/// ([`craft::item_caps`]).
+pub fn check_item(data: &CraftClassData, item: &CraftItem, targets: &[Target]) -> Vec<Problem> {
+    check_with(data, craft::item_caps(item, Rarity::Rare), item.ilvl, targets)
+}
+
+fn check_with(data: &CraftClassData, caps: [usize; 2], ilvl: u32, targets: &[Target]) -> Vec<Problem> {
     let tiers = craft::tier_map(data);
     let mut problemas = Vec::new();
     let fontes: Vec<Sources> = targets.iter().map(|alvo| Sources::of(alvo, data, ilvl, &tiers)).collect();
@@ -205,7 +227,7 @@ pub fn check(data: &CraftClassData, base: &CraftBase, ilvl: u32, targets: &[Targ
             continue;
         }
         // Não sai neste nível: ou o tipo não existe até ele, ou o tier mínimo pede um nível maior.
-        let todas = data.mods.iter().chain(&data.essences).chain(&data.alloys).chain(&data.desecrated);
+        let todas = data.mods.iter().chain(&data.essences).chain(&data.alloys).chain(&data.emotions).chain(&data.desecrated);
         let mesmo_tipo: Vec<&CraftRow> = todas.filter(|row| craft::mod_type(row) == alvo.kind).collect();
         let no_tier = mesmo_tipo.iter().filter(|row| alvo.accepts(row, &tiers)).map(|row| row.lvl).min();
         match no_tier {
@@ -215,10 +237,9 @@ pub fn check(data: &CraftClassData, base: &CraftBase, ilvl: u32, targets: &[Targ
             _ => problemas.push(Problem { key: "plan.check.notAtIlvl", target: i, other: None, n: None }),
         }
     }
-    for lado in [Side::Prefix, Side::Suffix] {
+    for (lado, limite) in [Side::Prefix, Side::Suffix].into_iter().zip(caps) {
         let do_lado: Vec<usize> = (0..targets.len()).filter(|&i| targets[i].side() == lado).collect();
-        // O número da mensagem é o limite do lado nesta base (3 na base comum).
-        let limite = craft::side_cap(base, lado, Rarity::Rare);
+        // O número da mensagem é o limite do lado neste item (3 na base comum, 2 no jewel).
         if let Some(&sobra) = do_lado.get(limite) {
             problemas.push(Problem { key: "plan.check.sideFull", target: sobra, other: None, n: Some(limite as u32) });
         }
@@ -273,7 +294,7 @@ pub enum MaterialGroup {
     /// As versões Greater e Perfect das moedas.
     Coins,
     Omens,
-    /// Essências, Perfect Essences e Alloys.
+    /// Essências, Perfect Essences, Alloys e Liquid Emotions.
     Essences,
     /// Os ossos da profanação.
     Bones,
@@ -671,6 +692,13 @@ impl Plan {
             .cloned()
     }
 
+    /// Algum alvo tem uma troca garantida em que o Omen of Crystallisation vale (Perfect, corrompida ou Alloy; na Liquid
+    /// Emotion ele não vale: [`Omen::applies_to_mat`]).
+    pub(crate) fn crystallises(&self) -> bool {
+        craft::omen("om-sin-crys")
+            .is_some_and(|omen| self.sources.iter().flat_map(|fontes| &fontes.perfect).any(|mat| omen.applies_to_mat(mat)))
+    }
+
     /// A opção da revelação que serve a um alvo que falta no item, pela [`Plan::reveal_order`]. `None` = nenhuma serve.
     pub fn pick_reveal(&self, item: &CraftItem, options: &[&CraftRow]) -> Option<usize> {
         let feitos = self.look(item).done;
@@ -749,7 +777,7 @@ impl Plan {
             pressagios.push("om-homo");
         }
         // O Crystallisation só serve a quem tem Perfect Essence, essência corrompida ou Alloy de algum alvo.
-        if self.sources.iter().any(|fontes| !fontes.perfect.is_empty()) {
+        if self.crystallises() {
             pressagios.extend(["om-sin-crys", "om-dex-crys"]);
         }
         // Os ossos e os presságios da profanação: ela escolhe entre três opções e, com o Omen of Light, se repete sem
@@ -1673,7 +1701,7 @@ impl<'p> RecipePolicy<'p> {
         if faltam.iter().any(|&i| look.blocker[i] == Some(true) || !self.plan.sources[i].currency) {
             return Some(self.give_up());
         }
-        let limites = craft::side_caps(&item.base, item.rarity);
+        let limites = craft::item_caps(item, item.rarity);
         let mut precisa = [0usize; 2];
         let mut bloqueado = [0usize; 2];
         for &i in &faltam {
@@ -1750,7 +1778,7 @@ impl<'p> RecipePolicy<'p> {
             None => {}
         }
         // O lado do alvo cheio: o osso só entraria tirando um modificador ao acaso (ou nem entraria). Abre a vaga antes.
-        let limites = craft::side_caps(&item.base, item.rarity);
+        let limites = craft::item_caps(item, item.rarity);
         if look.count[s] >= limites[s] {
             return if look.junk[s] == 0 { self.give_up() } else { self.remove(item, look, lado) };
         }
@@ -2658,5 +2686,60 @@ mod testes {
         let plan = Plan::new(data.clone(), base_branca(&data, 82), alvos, precos_da_profanacao());
         let (specs, _) = plan.recipes();
         assert!(specs.iter().any(|s| s.id == RecipeId::Essence) && specs.iter().all(|s| !s.homo), "{specs:?}");
+    }
+
+    /// O rubi raro com a Contempt dos prefixos ("+1 Suffix Modifier allowed"), fraturada: cabem 2 prefixos e 3 sufixos.
+    fn rubi_com_a_contempt(data: &CraftClassData) -> CraftItem {
+        let linha = data.emotions.iter().find(|row| row.fam == craft::EXTRA_MOD_FAMILY && row.gen == Side::Prefix).expect("a Contempt");
+        let mut modificador = craft::make_mod(linha, &mut || 0.5, ModSource::Essence);
+        modificador.fractured = true;
+        CraftItem { rarity: Rarity::Rare, mods: vec![modificador], ..bench::fresh(data, "Ruby", 82) }
+    }
+
+    /// No jewel, os alvos das emoções entram (menos as de lado sorteado), a essência não existe, e o limite da checagem é
+    /// 2 e 2 — ou 3 do lado que a Contempt abriu no item colado.
+    #[test]
+    fn os_alvos_e_a_checagem_do_jewel() {
+        let data = craft::class_data_once("Ruby");
+        let opcoes = target_options(data, 82);
+        let tem = |fam: &str| opcoes.iter().any(|o| o.kind.starts_with(&format!("{fam}|")));
+        assert!(tem("JewelStatusOnHitWhileSocketed"), "só vem da emoção");
+        assert!(!tem(craft::EXTRA_MOD_FAMILY) && !tem("LocalPrefixSuffixEffect"), "o lado é sorteado");
+        let sufixos: Vec<Target> = ["CriticalStrikeMultiplier", "LifeLeech", "LifeRegenerationRate"].iter().map(|f| Target::new(tipo(data, f), None)).collect();
+        let p = check(data, &data.bases[0], 82, &sufixos);
+        assert!(p.iter().any(|p| p.key == "plan.check.sideFull" && p.n == Some(2) && p.target == 2), "{p:?}");
+        let novo = bench::fresh(data, "Ruby", 82);
+        assert_eq!(check_item(data, &novo, &sufixos), p, "sem a Contempt, o mesmo");
+        let aberto = rubi_com_a_contempt(data);
+        assert_eq!(craft::item_caps(&aberto, Rarity::Rare), [2, 3]);
+        assert!(check_item(data, &aberto, &sufixos).is_empty());
+    }
+
+    /// As receitas do jewel: a emoção serve ao alvo que só vem dela, e nenhuma aposta um alvo que já veio. O
+    /// Crystallisation não entra nos materiais (não vale para as emoções), então com um alvo do outro lado a receita por
+    /// vaga para, como no anel sem o presságio; quem resolve é o melhor caminho
+    /// (`o_melhor_caminho_do_jewel_com_alvo_so_da_emocao`).
+    #[test]
+    fn as_receitas_do_jewel_nao_apostam() {
+        let data = craft::class_data_once("Ruby");
+        let da_emocao = data.emotions.iter().find(|row| row.fam == "JewelStatusOnHitWhileSocketed").expect("a linha");
+        let alvos = vec![Target::new(craft::mod_type(da_emocao).into_owned(), None), Target::new(tipo(data, "FireDamagePercentage"), None)];
+        let plan = Plan::new(data.clone(), bench::fresh(data, "Ruby", 82), alvos, precos()).with_off(DEFAULT_OFF.iter().copied());
+        assert!(plan.sources[0].creation_only() && !plan.sources[0].perfect.is_empty(), "{:?}", plan.sources[0]);
+        let materiais = plan.materials();
+        assert!(materiais.iter().any(|m| m.name.contains("Liquid")), "{materiais:?}");
+        assert!(materiais.iter().all(|m| !m.name.contains("Crystallisation")), "{materiais:?}");
+        let (specs, _) = plan.recipes();
+        let resultados: Vec<RecipeResult> = specs.iter().map(|spec| plan.simulate(spec, &poucas(), &AtomicBool::new(false))).collect();
+        for r in &resultados {
+            assert_eq!(r.lost, 0.0, "{:?} perdeu alvo", r.spec.id);
+            assert!((r.success() + r.stopped - 1.0).abs() < 1e-9, "{:?}: chegou {} + parou {}", r.spec.id, r.success(), r.stopped);
+        }
+        // Com um alvo só, o da emoção, a receita fecha sempre.
+        let mut so_ela = plan;
+        so_ela = Plan::new(data.clone(), so_ela.start.clone(), vec![so_ela.targets[0].clone()], precos()).with_off(DEFAULT_OFF.iter().copied());
+        let (specs, _) = so_ela.recipes();
+        let fechou = specs.iter().map(|spec| so_ela.simulate(spec, &poucas(), &AtomicBool::new(false))).any(|r| r.complete());
+        assert!(fechou, "{:?}", specs.iter().map(|s| s.id).collect::<Vec<_>>());
     }
 }

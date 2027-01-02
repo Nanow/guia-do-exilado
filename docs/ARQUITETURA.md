@@ -242,9 +242,9 @@ scripts em Node do app antigo; os do Craft entraram nele em 11/12/2026 (antes er
 | `gemas-que-faltam` | poe2db (as listas de gemas) e a lista do site de trade; depois do `areas-e-gemas`, só acrescenta | `data/gems.json` |
 | `augments <pasta>` | Uma cópia do Exiled Exchange 2 | `data/augments.json` |
 | `textos-do-trade <pasta>` | Uma cópia do Exiled Exchange 2 e as duas listas do site de trade | `data/textos-do-trade.tsv` |
-| `missoes` | poe2db (`/us/Quest` e `/pt/Quest`) | `data/quests.json` |
-| `nomes` · `chefes` · `itens-de-recompensa` | poe2db (`/pt/`) | `data/names-pt.json` |
-| `craft [classes]` | poe2db (`/us/<Classe>` e `/pt/<Classe>`, e as figuras das bases no CDN dele) | `data/craft/<Classe>.json`, `data/craft/index.json`, `icons/bases/` (ver [funcionalidades/craft.md](funcionalidades/craft.md), "Refazer os dados") |
+| `missoes` | poe2db (`/us/Quest` e `/br/Quest`) | `data/quests.json` |
+| `nomes` · `chefes` · `itens-de-recompensa` | poe2db (`/br/`) | `data/names-pt.json` |
+| `craft [classes]` | poe2db (`/us/<Classe>` e `/br/<Classe>`, e as figuras das bases no CDN dele) | `data/craft/<Classe>.json`, `data/craft/index.json`, `icons/bases/` (ver [funcionalidades/craft.md](funcionalidades/craft.md), "Refazer os dados") |
 | `nomes-do-cambio` | Site de trade (`/api/trade2/data/static`, nas duas línguas) e poe2db (as gemas de linhagem) | `data/names-pt.json` |
 | `nomes-extra` | `crates/gde-importar/names-pt-extra.txt` | `data/names-pt.json` |
 | `recompensas-no-guia` | `data/quests.json` | `data/guide.json` |
